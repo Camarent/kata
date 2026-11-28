@@ -14,8 +14,9 @@
 #                                     build and test, editor test, and the browser tests (when browsers
 #                                     are installed), run as concurrent jobs
 #   merge and full: the extension build runs once, and the browser deps install once, before the
-#                                     jobs start. The jobs (pytest, extension tests and js audit, editor
-#                                     tests, browser tests) run concurrently. The script waits for every
+#                                     jobs start. The jobs (pytest, extension tests and js audit then the
+#                                     browser tests, editor tests) run concurrently; the browser tests
+#                                     wait for the extension tests, which rebuild extension/dist. The script waits for every
 #                                     job and exits 1 with CHECK-ALL FAILED at <job> for the first red one.
 #                                     Each job logs to its own file under the run dir; a red job's log is
 #                                     printed, a green job prints only its "check-all:" notice lines (skip
@@ -221,6 +222,14 @@ run_browser() {
   step browser .venv/bin/python -m pytest tests/browser -m browser -n auto --maxprocesses "$BROWSER_MAX_WORKERS"
 }
 
+# The extension tests (build.test.ts, sidepanelBoot.test.ts) rebuild extension/dist, which build.mjs
+# removes before it writes. Running the browser cases in the same job, after them, keeps a case from
+# copying dist while a test rebuilds it (a setup error that only shows under load).
+run_extension_then_browser() {
+  run_extension_tests
+  run_browser
+}
+
 # run_parallel <label=function>...: run each function as a background job, wait for every job, then
 # exit 1 with CHECK-ALL FAILED at <label> for the first red job in argument order. Each job logs to
 # RUN_TMP/<label>.log: a red job's log is printed in full, a green job's only its "check-all:" lines.
@@ -267,10 +276,10 @@ case "$MODE" in
   setup) ;;
   unit)  run_lint; run_tests -m 'not integration and not e2e and not smoke and not browser' ;;
   py)    start_postgres; run_python ;;
-  merge) start_postgres; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_tests editor=run_editor browser=run_browser ;;
+  merge) start_postgres; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_then_browser editor=run_editor ;;
   ext)   run_extension; run_editor ;;
   editor) run_editor ;;
   browser) if scripts/dev/install-browsers.sh --status; then build_extension; prepare_browser; fi; run_browser ;;
-  full)  start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_tests editor=run_editor browser=run_browser; run_reports ;;
+  full)  start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_then_browser editor=run_editor; run_reports ;;
 esac
 echo "CHECK-ALL OK ($MODE)"
