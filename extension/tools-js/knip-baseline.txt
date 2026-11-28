@@ -5,3 +5,5 @@
 src/ui/panel/examRun.ts
 # exam-mode phase 02 task-6: readExamQuestion is pure and unmounted until the recorder task wires it; remove this line then
 src/examModeReader.ts
+# exam-mode phase 02 task-3: ExamModeFlag is unmounted until the gate and recorder tasks import it; remove this line then
+src/examMode.ts

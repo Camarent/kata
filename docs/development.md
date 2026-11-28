@@ -97,12 +97,13 @@ extension's typescript 7). Each check goes through `extension/tools-js/baseline-
 - Baseline files take one entry per line. Lines starting with `#` are comments and are ignored.
 - madge baseline: zero cycles. The 6 cycles found without `skipTypeImports` are all closed by
   type-only imports.
-- knip baseline: 2 unmounted modules. `src/ui/panel/examRun.ts` is kept pending an owner decision.
+- knip baseline: 3 unmounted modules. `src/ui/panel/examRun.ts` is kept pending an owner decision.
   `src/examModeReader.ts` is the pure exam question reader, unmounted until the recorder task
-  wires it. The other unmounted modules were mounted and their lines removed. Remove a line when
+  wires it. `src/examMode.ts` is the exam mode flag, unmounted until the gate and recorder tasks
+  import it. The other unmounted modules were mounted and their lines removed. Remove a line when
   its module is mounted or deleted.
 - `tests/foundation/test_js_audit_baselines.py` checks that `check-all.sh` names both gates, that
-  the knip baseline lists exactly two entries and that each is an existing file, and that the madge
+  the knip baseline lists exactly three entries and that each is an existing file, and that the madge
   baseline is empty with `skipTypeImports` on.
 
 ## Coverage baseline
