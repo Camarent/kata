@@ -819,3 +819,59 @@ export const LIST_DELETE_TEXT = {
   error: TEXT_LIST_DELETE[4],
 } as const;
 
+export const TEXT_EM_SWITCH = [
+  "Exam mode",
+  "Answers on this page are recorded while on.",
+] as const;
+
+export const TEXT_EM_PIN = [
+  "Exam mode",
+  "Exam mode is on: recording",
+] as const;
+
+export const TEXT_EM_UNREADABLE = [
+  "This question cannot be read. Exam mode skips it.",
+] as const;
+
+export const TEXT_EM_RESULT = [
+  "Exam mode result",
+  "Topics",
+  "Suggestions",
+  "Score",
+  "Date",
+  "Pass or fail",
+  "Picked by hand",
+] as const;
+
+export const TEXT_EM_PROPOSALS = [
+  "Confirm",
+  "Dismiss",
+  "Needs practice",
+] as const;
+
+export const TEXT_EM_ERROR = [
+  "Kata core is not reachable. Exam mode is off.",
+  "Exam mode ended: the session was idle.",
+] as const;
+
+/** Named exam-mode strings: read these by key, not by TEXT_EM_<ID> position. Each value is one entry of the named TEXT_EM_ array. */
+export const EXAM_MODE_TEXT = {
+  switchLabel: TEXT_EM_SWITCH[0],
+  switchEffect: TEXT_EM_SWITCH[1],
+  pinMenu: TEXT_EM_PIN[0],
+  pinTooltip: TEXT_EM_PIN[1],
+  unreadableText: TEXT_EM_UNREADABLE[0],
+  resultTitle: TEXT_EM_RESULT[0],
+  resultTopics: TEXT_EM_RESULT[1],
+  resultWeak: TEXT_EM_RESULT[2],
+  resultScore: TEXT_EM_RESULT[3],
+  resultDate: TEXT_EM_RESULT[4],
+  resultPassfail: TEXT_EM_RESULT[5],
+  resultPicked: TEXT_EM_RESULT[6],
+  propConfirm: TEXT_EM_PROPOSALS[0],
+  propDismiss: TEXT_EM_PROPOSALS[1],
+  propNeedsPractice: TEXT_EM_PROPOSALS[2],
+  errorCore: TEXT_EM_ERROR[0],
+  errorIdle: TEXT_EM_ERROR[1],
+} as const;
+

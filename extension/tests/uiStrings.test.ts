@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as strings from "../src/ui/strings";
 
@@ -15,6 +15,16 @@ const table: Record<string, readonly string[]> = Object.fromEntries(
 ) as Record<string, readonly string[]>;
 /** Const name of a screen id: `TEXT_` plus the id upper-cased with `-` as `_`. */
 const constName = (id: string): string => `TEXT_${id.toUpperCase().replace(/-/g, "_")}`;
+/** Absolute path of a repo file, found by walking up from the extension folder (docs sit above it). */
+function findUp(rel: string): string {
+  let dir = process.cwd();
+  while (!existsSync(join(dir, rel))) {
+    const parent = dirname(dir);
+    if (parent === dir) throw new Error(`${rel} not found above ${process.cwd()}`);
+    dir = parent;
+  }
+  return join(dir, rel);
+}
 /** Every string of every const, flattened. */
 const allStrings = Object.values(table).flat();
 
@@ -41,8 +51,8 @@ const BANNED: { pattern: RegExp; why: string }[] = [
 
 describe("ui strings pinned to the screen inventory", () => {
   it("exports one const per inventory screen id", () => {
-    expect(screens).toHaveLength(48);
-    expect(Object.keys(table)).toHaveLength(48);
+    expect(screens).toHaveLength(54);
+    expect(Object.keys(table)).toHaveLength(54);
     for (const screen of screens) {
       expect(table).toHaveProperty([constName(screen.id)]);
     }
@@ -239,6 +249,43 @@ describe("ui strings pinned to the screen inventory", () => {
       for (const [key, text] of Object.entries(expected)) {
         expect(group[key], `${name}.${key}`).toBe(text);
       }
+    }
+  });
+
+  it("every examMode inventory screen has a const and its strings are in the design doc", () => {
+    const doc = readFileSync(findUp("docs/design/exam-mode-screens.md"), "utf-8");
+    const examScreens = screens.filter((screen) => screen.id.startsWith("em-"));
+    expect(examScreens.length).toBeGreaterThan(0);
+    for (const screen of examScreens) {
+      expect(table, screen.id).toHaveProperty([constName(screen.id)]);
+      for (const text of screen.text) {
+        expect(doc, `${screen.id}: ${text}`).toContain(text);
+      }
+    }
+  });
+
+  it("named exam-mode keys map to their inventory strings", () => {
+    const examNamed: Record<keyof typeof strings.EXAM_MODE_TEXT, string> = {
+      switchLabel: "Exam mode",
+      switchEffect: "Answers on this page are recorded while on.",
+      pinMenu: "Exam mode",
+      pinTooltip: "Exam mode is on: recording",
+      unreadableText: "This question cannot be read. Exam mode skips it.",
+      resultTitle: "Exam mode result",
+      resultTopics: "Topics",
+      resultWeak: "Suggestions",
+      resultScore: "Score",
+      resultDate: "Date",
+      resultPassfail: "Pass or fail",
+      resultPicked: "Picked by hand",
+      propConfirm: "Confirm",
+      propDismiss: "Dismiss",
+      propNeedsPractice: "Needs practice",
+      errorCore: "Kata core is not reachable. Exam mode is off.",
+      errorIdle: "Exam mode ended: the session was idle.",
+    };
+    for (const [key, text] of Object.entries(examNamed)) {
+      expect(strings.EXAM_MODE_TEXT[key as keyof typeof examNamed], key).toBe(text);
     }
   });
 

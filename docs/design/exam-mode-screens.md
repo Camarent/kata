@@ -1,6 +1,8 @@
 # Exam mode: proposed screens and strings
 
-Status: proposed
+Status: approved by owner on 2026-11-28; the em- ids are in the screen inventory
+(`extension/tests/fixtures/screen-inventory.json`) and in `extension/src/ui/strings.ts`
+(`TEXT_EM_*` lists and the keyed `EXAM_MODE_TEXT` group).
 
 Decision D-J (`docs/decisions.md`, "Exam mode: D-J strings owner step"): phase 1 writes the proposed
 screens and strings here. The owner approves them; a later task adds the approved strings to the
