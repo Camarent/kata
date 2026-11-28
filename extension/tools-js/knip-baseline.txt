@@ -7,3 +7,5 @@ src/ui/panel/examRun.ts
 src/examModeReader.ts
 # exam-mode phase 02 task-3: ExamModeFlag is unmounted until the gate and recorder tasks import it; remove this line then
 src/examMode.ts
+# exam mode core client, unmounted until the exam-mode UI calls it (phase 02, task 2 adds it ahead of the UI)
+src/coreClientExamMode.ts

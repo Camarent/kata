@@ -477,8 +477,42 @@ export class CoreClient {
     body?: unknown,
     options: RequestOptions = {},
   ): Promise<T> {
-    const headers: Record<string, string> = {};
     const payload = options.rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
+    return this.send<T>(method, path, payload, options, async (res) => {
+      if (res.status === 412) {
+        const conflict = (await res.json().catch(() => ({}))) as { revision?: number; doc?: ProgressDoc | null };
+        throw new CoreConflictError(conflict.revision ?? 0, conflict.doc ?? null);
+      }
+      if (!res.ok) throw new CoreHttpError(res.status, await errorCode(res));
+      if (res.status === 204) return undefined as T;
+      return (await res.json()) as T;
+    });
+  }
+
+  /**
+   * Like `request`, but a non-2xx answer comes back as its status instead of a thrown error, and its
+   * body is never read. Network failure, timeout and 401 still throw, as in `request`.
+   */
+  async requestStatus<T>(method: string, path: string, body?: unknown): Promise<{ status: number; body?: T }> {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    return this.send<{ status: number; body?: T }>(method, path, payload, {}, async (res) => {
+      if (!res.ok || res.status === 204) return { status: res.status };
+      return { status: res.status, body: (await res.json()) as T };
+    });
+  }
+
+  /**
+   * The shared fetch scaffold for `request` and `requestStatus`: headers, the timeout timer, the
+   * abort-to-timeout mapping and the 401 check. `handle` reads the response while the timer still runs.
+   */
+  private async send<R>(
+    method: string,
+    path: string,
+    payload: BodyInit | undefined,
+    options: RequestOptions,
+    handle: (res: Response) => Promise<R>,
+  ): Promise<R> {
+    const headers: Record<string, string> = {};
     if (payload !== undefined) headers["Content-Type"] = "application/json";
     if (options.ifMatch !== undefined) headers["If-Match"] = `"${options.ifMatch}"`;
     if (this.token) headers["Authorization"] = `Bearer ${this.token}`;
@@ -499,13 +533,7 @@ export class CoreClient {
         throw new CoreOfflineError();
       }
       if (res.status === 401) throw new CoreAuthError();
-      if (res.status === 412) {
-        const conflict = (await res.json().catch(() => ({}))) as { revision?: number; doc?: ProgressDoc | null };
-        throw new CoreConflictError(conflict.revision ?? 0, conflict.doc ?? null);
-      }
-      if (!res.ok) throw new CoreHttpError(res.status, await errorCode(res));
-      if (res.status === 204) return undefined as T;
-      return (await res.json()) as T;
+      return await handle(res);
     } catch (err) {
       if (controller.signal.aborted && !(err instanceof CoreTimeoutError)) throw new CoreTimeoutError();
       throw err;
