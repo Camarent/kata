@@ -586,23 +586,6 @@
         "title": "ConceptOut",
         "type": "object"
       },
-      "ConfirmIn": {
-        "properties": {
-          "concept_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "maxItems": 200,
-            "title": "Concept Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "concept_ids"
-        ],
-        "title": "ConfirmIn",
-        "type": "object"
-      },
       "CountsOut": {
         "properties": {
           "known": {
@@ -876,6 +859,46 @@
           "choice"
         ],
         "title": "DecideIn",
+        "type": "object"
+      },
+      "DecisionOut": {
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "concept_id"
+        ],
+        "title": "DecisionOut",
+        "type": "object"
+      },
+      "DismissIn": {
+        "properties": {
+          "key": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "DismissIn",
         "type": "object"
       },
       "DocumentAccepted": {
@@ -2006,6 +2029,66 @@
         "title": "PointOut",
         "type": "object"
       },
+      "ProposalOut": {
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          }
+        },
+        "required": [
+          "key",
+          "concept_id",
+          "topic_id",
+          "name",
+          "decision"
+        ],
+        "title": "ProposalOut",
+        "type": "object"
+      },
       "QuestionOut": {
         "properties": {
           "choices": {
@@ -2822,6 +2905,49 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "kata_core__api__routes__exam_mode_proposals__ConfirmIn": {
+        "properties": {
+          "key": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "ConfirmIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__exams__ConfirmIn": {
+        "properties": {
+          "concept_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Concept Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "concept_ids"
+        ],
+        "title": "ConfirmIn",
         "type": "object"
       },
       "kata_core__api__routes__jokes__SourceOut": {
@@ -4266,6 +4392,198 @@
         "summary": "End"
       }
     },
+    "/exam-mode/sessions/{session_id}/proposals": {
+      "get": {
+        "description": "The closed session's proposals with their stored decision. 409 while the session is open.",
+        "operationId": "proposals_exam_mode_sessions__session_id__proposals_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProposalOut"
+                  },
+                  "title": "Response Proposals Exam Mode Sessions  Session Id  Proposals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Proposals"
+      }
+    },
+    "/exam-mode/sessions/{session_id}/proposals/confirm": {
+      "post": {
+        "description": "Mark the proposal's concept learning. A repeat call returns the stored decision.",
+        "operationId": "confirm_proposal_exam_mode_sessions__session_id__proposals_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__exam_mode_proposals__ConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Proposal"
+      }
+    },
+    "/exam-mode/sessions/{session_id}/proposals/dismiss": {
+      "post": {
+        "description": "Drop the proposal. A repeat call returns the stored decision.",
+        "operationId": "dismiss_proposal_exam_mode_sessions__session_id__proposals_dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dismiss Proposal"
+      }
+    },
     "/exam-mode/sessions/{session_id}/result": {
       "post": {
         "description": "Store the exam result on the session. 422 when the score is over the cap.",
@@ -4478,7 +4796,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ConfirmIn"
+                "$ref": "#/components/schemas/kata_core__api__routes__exams__ConfirmIn"
               }
             }
           },
