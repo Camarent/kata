@@ -113,6 +113,7 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/kata_core/retrieval/` - hybrid retrieval: `embedder.py` (embedder interface, fake and model embedders), `fusion.py` (RRF), `store.py` (entry writes and keyword search), `retriever.py` (keyword plus vector ranks fused).
 - `core/migrations/0023_m23_jobs.sql` - `page_summary` and `reader_document` (M23).
 - `core/migrations/0024_joke_cache.sql` - `joke_cache` (M23).
+- `core/migrations/0025_exam_mode.sql` - `exam_mode_session`, `exam_mode_signal`, `exam_mode_proposal_decision` (exam mode recorder core; see "Exam mode (recorder core)").
 - `core/kata_core/summary/`, `core/kata_core/reader/` and `core/kata_core/jokes/` - page summary, reader document and joke jobs (M23 sections below).
 - `core/kata_core/jobs/needs_cloud.py` - `needs_cloud` and `needs_cloud_for_kind`: true when the task class is cloud-only and no cloud token is set. The cloud token is read from the provider named by `[models] cloud` (`cloud_provider_section`, default `anthropic`; `cloud_token_present`). `exam_analyse` is local only, so `needs_cloud` is false for it.
 
@@ -410,6 +411,39 @@ Area > topic > concept identity, the aliases, the definition line, the ignored l
 - Proposal routes under `/exam-mode` (`core/kata_core/api/routes/exam_mode_proposals.py`, router at `:31`): `GET /exam-mode/sessions/{session_id}/proposals` (`:80`, 409 while the session is open), `POST /exam-mode/sessions/{session_id}/proposals/confirm` (`:102`) and `POST /exam-mode/sessions/{session_id}/proposals/dismiss` (`:119`). Each is a thin wrapper over `core/kata_core/exam_mode/proposals.py`: `ProposalError` gives 422, `SessionOpenError` gives 409, another user's session gives 404.
 - Their paths and models (`ProposalOut`, `DecisionOut`, `DismissIn`, `ConfirmIn`) are exported to `docs/openapi.json` (`core/kata_core/api/openapi_export.py` `main`), and `tests/core/test_openapi_export.py` fails when the committed file drifts.
 - Tests: `tests/core/test_api_exam_mode.py`, `tests/core/test_api_exam_mode_analysis.py`, `tests/core/test_api_exam_mode_proposals.py`.
+
+## Exam mode (recorder core)
+
+Exam mode records the questions a user sees in a practice exam, then proposes the weak concepts. It is not the M25 course exam (that is the dojo course exam under "Quiz and exam results"). Contracts in [api](../api.md).
+
+Tables (migration `core/migrations/0025_exam_mode.sql`, additive only):
+
+- `exam_mode_session` - one row per run: `user_id` (cascade on user delete), `started_at`, `last_activity_at`, `ended_at` NULL while open, `end_reason` (`button` or `idle`), `site_host`, `result_date`, `passed`, `score` (text), `picked_topic_ids` (bigint array). A partial unique index allows at most one open session per user.
+- `exam_mode_signal` - one row per captured question: `session_id` (cascade), `position`, `status` (`pending`, `analysed`, `failed`, `skipped`), `topic_id`, `proposed_topic`, `concept_ids`, `proposed_names`, `outcome` (`likely_right`, `likely_wrong`, `unsure`, `unknown`), `created_at`, `analysed_at`; `UNIQUE (session_id, position)`.
+- `exam_mode_proposal_decision` - the owner's answer per proposed concept: `session_id` and `proposal_key` as primary key, `decision` (`confirmed` or `dismissed`), `concept_id`, `decided_at`.
+- No table holds question text: a question lives only in the lane (RAM) until the worker reports it. Names are capped and sanitised by the caller.
+
+Modules (`core/kata_core/`):
+
+- `exam_mode/lane.py` - `AnalysisLane`: in-memory queue of questions for the worker; one lock, `lease` hands each ticket to one worker, time comes in as a parameter.
+- `exam_mode/matching.py` - parses and validates the model's JSON reply, then matches it read-only to the taxonomy.
+- `exam_mode/proposals.py` - groups the weak analysed signals of a closed session into proposals (keys `concept:<id>` or `name:<topic_id or 0>:<lower name>`) and confirms or dismisses them.
+- `exam_mode/sessions.py` - session lifecycle and the lazy idle end (`settle_idle`); no timer ends a session.
+- `storage/exam_mode.py` - table access; functions take the connection and never commit.
+- Routes: `api/routes/exam_mode.py` (sessions, result, signals), `api/routes/exam_mode_analysis.py` (`/exam-mode/analysis`: next, output, fail), `api/routes/exam_mode_proposals.py` (proposals, confirm, dismiss).
+
+Settings (`[exam_mode]` in `config/kata.example.toml`): `idle_timeout_seconds` (10800), `analysis_lease_seconds` (120), `lane_max_items` (200), `max_question_chars` (4000), `max_name_chars` (80). Each has an env override `KATA_EXAM_MODE_<KEY>`; see [configuration](../configuration.md).
+
+Failure modes:
+
+- A core restart drops the lane: queued questions and their text are lost. Sessions and decisions in the database survive.
+- Text lives in RAM only and is never logged. A full lane answers 503 and the signal row is `failed`.
+- A worker `fail` retries the item once, then the signal row is `failed`.
+
+Invariants and gotchas:
+
+- Only the caller's own sessions are visible: another user's id answers 404.
+- Proposals are computed at read time from stored signals; a stored decision wins over the computed one.
 
 ## Quiz and exam results
 
