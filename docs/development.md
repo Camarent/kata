@@ -97,7 +97,8 @@ extension's typescript 7). Each check goes through `extension/tools-js/baseline-
 - Baseline files take one entry per line. Lines starting with `#` are comments and are ignored.
 - madge baseline: zero cycles. The 6 cycles found without `skipTypeImports` are all closed by
   type-only imports.
-- knip baseline: 4 unmounted modules. `src/ui/panel/examRun.ts` is kept pending an owner decision.
+- knip baseline: 5 unmounted modules. `src/ui/panel/examRun.ts` is kept pending an owner decision.
+  `src/examModeQueue.ts` (exam-mode queue) is listed until the recorder task wires it, then its line is removed.
   `src/examModeReader.ts` is the pure exam question reader, unmounted until the recorder task
   wires it. `src/examMode.ts` is the exam mode flag, unmounted until the gate and recorder tasks
   import it. `src/coreClientExamMode.ts` is the exam mode core client, kept until the exam-mode UI

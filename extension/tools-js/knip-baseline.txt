@@ -9,3 +9,5 @@ src/examModeReader.ts
 src/examMode.ts
 # exam mode core client, unmounted until the exam-mode UI calls it (phase 02, task 2 adds it ahead of the UI)
 src/coreClientExamMode.ts
+# exam-mode phase 02 task-8: createExamModeQueue is unmounted until the recorder task wires it; remove this line then
+src/examModeQueue.ts
