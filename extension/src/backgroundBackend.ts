@@ -1,6 +1,9 @@
 import { originOf, syncBridge } from "./bridgeRegister";
 import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS } from "./config";
-import { CoreAuthError, CoreClient, type ConceptMark, type TopicOverview } from "./coreClient";
+import { CoreAuthError, CoreClient, CoreHttpError, type ConceptMark, type TopicOverview } from "./coreClient";
+import * as examApi from "./coreClientExamMode";
+import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSession } from "./coreClientExamMode";
+import { ExamModeFlag, type ExamSessionReply } from "./examMode";
 import * as trackApi from "./coreClientTracks";
 import type { DecisionPoint, ExamResult, ConceptAlias, IgnoredConcept, Joke, JokeSource, MiniQuestion, NamedList, PointIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
 import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
@@ -72,6 +75,17 @@ export interface Backend {
   importExamResult(payload: string): Promise<ExamResult>;
   confirmExamResult(resultId: number, conceptIds: number[]): Promise<ExamResult>;
   dismissExamResult(resultId: number): Promise<ExamResult>;
+  /** Starts (or resumes) the caller's exam session and turns exam mode on. */
+  examModeStart(siteHost?: string): Promise<void>;
+  /** Ends the exam session and turns exam mode off; a session the core already ended counts as ended. */
+  examModeEnd(): Promise<void>;
+  /** The exam-mode flag, or null when off; an idle-expired flag is cleared and its session ended. */
+  examModeState(): Promise<ExamSessionReply | null>;
+  examModeSaveResult(input: ExamModeResultIn): Promise<void>;
+  examModeProposals(): Promise<ExamModeProposal[]>;
+  /** Confirms a topic proposal; `topicId` is needed for a name proposal. */
+  examModeConfirm(key: string, topicId?: number): Promise<ExamModeProposalDecision>;
+  examModeDismiss(key: string): Promise<ExamModeProposalDecision>;
   /** Concepts the caller ignores, for the ignored list. */
   ignored(): Promise<IgnoredConcept[]>;
   ignoreConcept(conceptId: number): Promise<void>;
@@ -120,6 +134,19 @@ function highlightsOf(result: ConceptScanResult): HighlightResult[] {
   return result.blocks.map((block) => ({ blockId: block.blockId, topic, known: false, concepts: block.concepts }));
 }
 
+/** HTTP status the core answers when a session is already ended. */
+const HTTP_CONFLICT = 409;
+
+/** The exam-mode flag value of a core session; times become epoch milliseconds. */
+function examReplyOf(session: ExamModeSession): ExamSessionReply {
+  return {
+    sessionId: String(session.id),
+    startedAt: Date.parse(session.started_at),
+    lastActivityAt: Date.parse(session.last_activity_at),
+    idleTimeoutSeconds: session.idle_timeout_seconds,
+  };
+}
+
 /** Builds the backend over the chrome tabs API and the extension storage area. */
 export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: typeof fetch): Backend {
   const tokens = new TokenStore(area);
@@ -133,6 +160,31 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
   };
 
   const scanner = createConceptScanner({ api, tokens, clientFor, pollMs: POLL_MS, maxWaitMs: MAX_WAIT_MS });
+
+  const examFlag = new ExamModeFlag(area, api.storage?.onChanged ?? { addListener() {} });
+  // The session this backend started or ended last: result and proposal calls still need its id after end.
+  let lastExamSessionId: number | null = null;
+  const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());
+  /** Id of the exam session: the flagged one, else the last one this backend ended; null when none. */
+  const examSessionId = async (): Promise<number | null> => {
+    await examFlag.load();
+    const current = examFlag.current();
+    if (current !== null) return Number(current.sessionId);
+    return lastExamSessionId;
+  };
+  const requireExamSession = async (): Promise<number> => {
+    const sessionId = await examSessionId();
+    if (sessionId === null) throw new Error("no exam session");
+    return sessionId;
+  };
+  /** Ends the session on the core; a 409 means the core already ended it, which counts as ended. */
+  const endOnCore = async (client: CoreClient, sessionId: number): Promise<void> => {
+    try {
+      await examApi.endSession(client, sessionId);
+    } catch (err) {
+      if (!(err instanceof CoreHttpError && err.status === HTTP_CONFLICT)) throw err;
+    }
+  };
 
   return {
     progress: createProgressBridge(clientFor, tokens),
@@ -340,6 +392,52 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
 
     async dismissExamResult(resultId) {
       return trackApi.dismissExamResult(clientFor(await requireSession()), resultId);
+    },
+
+    async examModeStart(siteHost) {
+      const session = await examApi.startSession(await examClient(), siteHost);
+      lastExamSessionId = session.id;
+      await examFlag.set(examReplyOf(session));
+    },
+
+    async examModeEnd() {
+      const sessionId = await examSessionId();
+      if (sessionId === null) return;
+      await endOnCore(await examClient(), sessionId);
+      lastExamSessionId = sessionId;
+      await examFlag.clear();
+    },
+
+    async examModeState() {
+      await examFlag.load();
+      const current = examFlag.current();
+      if (current === null) return null;
+      if (examFlag.expired()) {
+        // Idle past the timeout: the core session ends once, then the flag clears itself.
+        // If the core is unreachable the flag stays, so the next call retries the end.
+        const sessionId = Number(current.sessionId);
+        await endOnCore(await examClient(), sessionId);
+        lastExamSessionId = sessionId;
+        await examFlag.clear();
+        return null;
+      }
+      return current;
+    },
+
+    async examModeSaveResult(input) {
+      await examApi.saveResult(await examClient(), await requireExamSession(), input);
+    },
+
+    async examModeProposals() {
+      return examApi.listProposals(await examClient(), await requireExamSession());
+    },
+
+    async examModeConfirm(key, topicId) {
+      return examApi.confirmProposal(await examClient(), await requireExamSession(), key, topicId);
+    },
+
+    async examModeDismiss(key) {
+      return examApi.dismissProposal(await examClient(), await requireExamSession(), key);
     },
 
     async ignored() {

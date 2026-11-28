@@ -4,6 +4,8 @@ import type { HighlightResult } from "./highlight";
 import type { ServerSignIn } from "./backgroundBackend";
 import type { ModelhostEngine, ModelhostOutput } from "./coreClient";
 import type { ConceptMark, PointIn, TrackIn, TrackPatch } from "./coreClientTypes";
+import type { ExamModeResultIn } from "./coreClientExamMode";
+import type { StorageChangeSource } from "./examMode";
 
 /** Message the side panel sends to the page through the background script. */
 export type ContentMessage =
@@ -47,6 +49,8 @@ export interface ChromeLike extends PanelOpenApi {
   };
   runtime: RuntimeLike;
   scripting: ScriptingLike;
+  /** Storage change events: the exam-mode flag follows other tabs through them. Optional in tests. */
+  storage?: { onChanged: StorageChangeSource };
 }
 
 /** Review state of one concept: known, learning or new. */
@@ -116,6 +120,13 @@ export type PanelMessage =
   | { type: "panel:importExamResult"; payload: string }
   | { type: "panel:confirmExamResult"; resultId: number; conceptIds: number[] }
   | { type: "panel:dismissExamResult"; resultId: number }
+  | { type: "panel:examMode:start"; siteHost?: string }
+  | { type: "panel:examMode:end" }
+  | { type: "panel:examMode:state" }
+  | { type: "panel:examMode:saveResult"; input: ExamModeResultIn }
+  | { type: "panel:examMode:proposals" }
+  | { type: "panel:examMode:confirm"; key: string; topicId?: number }
+  | { type: "panel:examMode:dismiss"; key: string }
   | { type: "panel:ignored" }
   | { type: "panel:ignoreConcept"; conceptId: number }
   | { type: "panel:imageAction"; label: string }

@@ -59,6 +59,11 @@ export class ExamModeFlag {
     this.cached = isExamModeValue(value) ? value : null;
   }
 
+  /** The cached flag value, or null when off. Call load() first to read storage. */
+  current(): ExamModeValue | null {
+    return this.cached;
+  }
+
   /** True while a session is cached and its idle timeout has not passed. */
   isOn(now: number = Date.now()): boolean {
     return this.cached !== null && !this.expired(now);

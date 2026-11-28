@@ -76,6 +76,14 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:confirmExamResult": (backend, message) =>
     refusable(() => backend.confirmExamResult(message.resultId, message.conceptIds)),
   "panel:dismissExamResult": (backend, message) => refusable(() => backend.dismissExamResult(message.resultId)),
+  "panel:examMode:start": (backend, message) => refusable(() => backend.examModeStart(message.siteHost)),
+  "panel:examMode:end": (backend) => refusable(() => backend.examModeEnd()),
+  "panel:examMode:state": (backend) => refusable(() => backend.examModeState()),
+  "panel:examMode:saveResult": (backend, message) => refusable(() => backend.examModeSaveResult(message.input)),
+  "panel:examMode:proposals": (backend) => refusable(() => backend.examModeProposals()),
+  "panel:examMode:confirm": (backend, message) =>
+    refusable(() => backend.examModeConfirm(message.key, message.topicId)),
+  "panel:examMode:dismiss": (backend, message) => refusable(() => backend.examModeDismiss(message.key)),
   "panel:ignored": (backend) => refusable(() => backend.ignored()),
   "panel:ignoreConcept": (backend, message) => refusable(() => backend.ignoreConcept(message.conceptId)),
   // Image concepts need a vision model (D33, D16), not built: the image menu has no concepts to act on yet.
