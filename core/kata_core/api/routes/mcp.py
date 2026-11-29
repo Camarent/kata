@@ -1,7 +1,7 @@
-"""MCP route: POST /mcp answers one JSON-RPC message for the caller's `mcp`-scoped device token.
+"""MCP route: POST /mcp answers one JSON-RPC message for the caller's OIDC bearer token.
 
-Only tokens of scope `mcp` pass here. An `api` token gets 401, and an `mcp` token gets 401 on
-the `api` routes (the default scope, see `api.deps.current_user`).
+The token is validated like every API route (`api.deps.current_user`): 401 when missing or
+invalid, 403 for a machine token. Scope tokens are gone.
 """
 
 from __future__ import annotations
@@ -9,32 +9,27 @@ from __future__ import annotations
 import json
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 
-from kata_core.api.deps import BEARER_PREFIX, Conn, get_cfg
-from kata_core.auth.service import authenticate
+from kata_core.api.deps import Conn, current_user, get_cfg
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.mcp.rpc import JSONRPC_VERSION, PARSE_ERROR, handle
 
 router = APIRouter(prefix="/mcp")
 
-MCP_SCOPE = "mcp"
+Caller = Annotated[UserContext, Depends(current_user)]
 
 
 @router.post("")
 async def mcp_post(
     request: Request,
+    ctx: Caller,
     conn: Conn,
     cfg: Annotated[Config, Depends(get_cfg)],
 ) -> Response:
     """Answer one JSON-RPC message. 204 when no reply is due (a notification)."""
-    authorization = request.headers.get("authorization")
-    if authorization is None or not authorization.startswith(BEARER_PREFIX):
-        raise HTTPException(status_code=401, detail="missing bearer token")
-    ctx = authenticate(conn, authorization[len(BEARER_PREFIX) :], MCP_SCOPE)
-    if ctx is None:
-        raise HTTPException(status_code=401, detail="invalid or revoked token")
     raw = await request.body()
     try:
         message: Any = json.loads(raw)

@@ -75,7 +75,7 @@ The remaining slowest phase is pytest in merge and full, about 75 s each.
 
 ### Slowest tests (pre-speed run)
 
-The slowest tests below are from the pre-speed `--py` run (see Before), not re-measured after task 16.
+The slowest tests below are from the pre-speed `--py` run (see Before), not re-measured after task 16 or after the OIDC auth swap, which changed the shared test fixtures.
 `pytest --durations=15` output, same selection as the `--py` gate. Paths are repo-relative.
 
 ```

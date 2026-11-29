@@ -12,12 +12,12 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.scan.reassign import reassign_word
 
 router = APIRouter(prefix="/scan")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 
 
 class ReassignIn(BaseModel):

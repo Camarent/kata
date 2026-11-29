@@ -203,7 +203,7 @@ A separate job process (`kata-jobs`) is not built at first. It is split out when
 |---|---|---|---|---|
 | Browser extension | TypeScript, WebExtension MV3, Firefox first | content script (text extraction with Readability, segmenter, block marks, "silent here" switch, navigation detection); side panel (card, summary, questions, "I know this", character; opens scan and ask streams itself); background part (short API calls, cache, outbox) | page cards and marks by page key, last knowledge snapshot, outbox, token | core API |
 | Editor extension | TypeScript, VS Code API | diagnostics for quiet marks, local stop patterns, panel with the character, git hook installer, MCP configuration helper | cache of file-hunk results, outbox, token in the editor's secret storage | core API |
-| Device tool `kata` | decided by the terminal spike (R3); proposed: Python standard library only, because it has a pseudo-terminal module and the runtime named before (Node) needs a native add-on for one (Verify) | `enrol`, `term`, `flush`, `precommit`, `postcommit`, `hooks install`, `progress import` | spool directory, token file | core API |
+| Device tool `kata` | decided by the terminal spike (R3); proposed: Python standard library only, because it has a pseudo-terminal module and the runtime named before (Node) needs a native add-on for one (Verify) | `enrol` (kept until task 10 removes the enrolment path), `term`, `flush`, `precommit`, `postcommit`, `hooks install`, `progress import` | spool directory, token file | core API |
 | Terminal session `kata term` | part of the device tool; one process per session, started by the user | section 5.4 | none beyond the spool | core API |
 | Git hooks | shell scripts | pre-commit: local gitleaks, then optional concept hints; post-commit: bypass detection | marker file in the repository's git directory | gitleaks binary, device tool |
 | Phone page | TypeScript, installable web page served by the core | questions, review of cards, "add a link", journal view | service-worker cache, outbox in browser storage, session cookie | core API (same origin) |
@@ -343,7 +343,7 @@ In M0 the same pull code runs over loopback: a minimal `kata-worker` on the work
 
 Worker to core only (bearer token, scope `worker`, section 11.2). The session id from `register` travels in every later call; there is no session key and no worker address.
 
-Proposed, historical: this worker protocol was not built. The real worker API is `POST /v1/jobs` (`core/kata_core/api/routes/jobs.py:86`).
+Proposed, historical: this worker protocol was not built. The real worker API is `POST /v1/jobs` (`core/kata_core/api/routes/jobs.py`); the OIDC auth swap changed that route's auth dependency only.
 
 | Call | Content | Answer |
 |---|---|---|

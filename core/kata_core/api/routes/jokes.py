@@ -14,14 +14,14 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user, get_cfg
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.jokes.service import next_joke, request_refill
 from kata_core.jokes.sources import enabled_sources
 
 router = APIRouter(prefix="/jokes")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 

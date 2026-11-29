@@ -24,3 +24,5 @@ write: blocked
 ## End to end
 
 Status: done
+
+Note: the `jobs.py` line numbers above are from the probe run; the OIDC auth swap later changed every route's auth dependency, so they have moved.

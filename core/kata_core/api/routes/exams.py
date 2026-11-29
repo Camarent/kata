@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user, get_cfg
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.exams.parse import ExamParseError
 from kata_core.exams.service import (
@@ -28,7 +28,7 @@ from kata_core.storage.exam_results import StoredResult
 
 router = APIRouter(prefix="/exams")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 

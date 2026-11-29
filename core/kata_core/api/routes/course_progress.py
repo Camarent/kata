@@ -21,7 +21,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from kata_core.api.deps import Conn, current_user, get_cfg, require_feature
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.trainer.progress import (
     RevisionConflict,
@@ -34,7 +34,7 @@ from kata_core.trainer.store import get_course
 
 router = APIRouter(prefix="/v1/courses", dependencies=[Depends(require_feature("trainer"))])
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 READY = "ready"
 
 

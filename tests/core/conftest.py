@@ -12,7 +12,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.config import Config, load_config
 from kata_core.storage.provision import connect, create_database, drop_database, migrate
 
@@ -20,6 +20,7 @@ TESTS_DIR = Path(__file__).resolve().parents[1]
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
+from support.oidc import FakeOidcValidator
 from support.scratch_db import CREATED_DB_NAMES, ScratchDatabase
 
 
@@ -83,5 +84,6 @@ def client(db: ScratchDatabase, cfg: Config) -> Iterator[TestClient]:
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = FakeOidcValidator
     with TestClient(app) as http:
         yield http

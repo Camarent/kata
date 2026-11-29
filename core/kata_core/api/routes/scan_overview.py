@@ -10,12 +10,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.scan.overview import topic_overview
 
 router = APIRouter(prefix="/scan")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 
 
 @router.get("/overview")

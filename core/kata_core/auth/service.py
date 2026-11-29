@@ -28,14 +28,37 @@ SECRET_BYTES = 32
 
 @dataclass(frozen=True)
 class AuthContext:
+    """Caller of one request, from a validated OIDC bearer token.
+
+    `user_id` is None for a machine (client credentials) token, which never owns a user.
+    `client_id` is the OAuth client of a machine token, or the `client_id` claim when present.
+    """
+
+    user_id: int | None
+    client_id: str | None
+    machine: bool
+
+
+@dataclass(frozen=True)
+class UserContext:
+    """Caller of an API route: an interactive user, never a machine. Routes take this type."""
+
+    user_id: int
+    client_id: str | None
+
+
+@dataclass(frozen=True)
+class DeviceGrant:
+    """User and device behind a legacy device token (enrolment path, see `authenticate`)."""
+
     user_id: int
     device_id: int
 
 
 class Authenticator(Protocol):
-    """Seam the API depends on. TokenAuthenticator is the only implementation in M0."""
+    """Seam for device-token checks. TokenAuthenticator is the only implementation (legacy, task 10 removes it)."""
 
-    def authenticate(self, conn: psycopg.Connection[Any], credentials: str) -> AuthContext | None: ...
+    def authenticate(self, conn: psycopg.Connection[Any], credentials: str) -> DeviceGrant | None: ...
 
 
 def hash_secret(raw: str) -> str:
@@ -89,13 +112,16 @@ def issue_scoped_token(
     return raw
 
 
-def authenticate(conn: psycopg.Connection[Any], token: str, scope: str = "api") -> AuthContext | None:
-    """Return the user and device for an active device `token` of `scope`, or None."""
+def authenticate(conn: psycopg.Connection[Any], token: str, scope: str = "api") -> DeviceGrant | None:
+    """Return the user and device for an active device `token` of `scope`, or None.
+
+    Legacy device-token check, not used for API requests (those take OIDC bearer tokens).
+    """
     found = find_by_token_hash(conn, hash_secret(token), scope)
     if found is None:
         return None
     user_id, device_id = found
-    return AuthContext(user_id=user_id, device_id=device_id)
+    return DeviceGrant(user_id=user_id, device_id=device_id)
 
 
 def revoke(conn: psycopg.Connection[Any], device_id: int) -> bool:
@@ -106,5 +132,5 @@ def revoke(conn: psycopg.Connection[Any], device_id: int) -> bool:
 class TokenAuthenticator:
     """Authenticator that checks device tokens against the devices table."""
 
-    def authenticate(self, conn: psycopg.Connection[Any], credentials: str) -> AuthContext | None:
+    def authenticate(self, conn: psycopg.Connection[Any], credentials: str) -> DeviceGrant | None:
         return authenticate(conn, credentials)

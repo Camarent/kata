@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user, get_cfg, refuse_needs_cloud
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.jobs.queue import enqueue
 from kata_core.reader.job_kinds import READER_EXTRACT_KIND
@@ -27,7 +27,7 @@ ACCEPTED_TYPES = ("application/pdf", "image/png", "image/jpeg", "image/webp")
 
 router = APIRouter(prefix="/reader")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 

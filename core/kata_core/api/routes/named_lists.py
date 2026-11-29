@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user, get_cfg, require_feature
 from kata_core.api.routes.courses import CourseAcceptedOut, _course_out, queue_course
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.lists.store import (
     ConceptList,
@@ -36,7 +36,7 @@ from kata_core.trainer.rungs import START_RUNG_MAX, START_RUNG_MIN
 
 router = APIRouter(prefix="/v1/lists")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 

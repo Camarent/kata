@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.delivery.messages import Message, deliver_pending, enqueue_decisions
 from kata_core.events.envelope import Rejection, validate
@@ -24,7 +24,7 @@ from kata_core.policy.engine import EventKind, Policy
 
 router = APIRouter()
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 
 MAX_EVENTS_PER_BATCH = 100
 TERMINAL_ERROR_TYPE = "terminal.error"
@@ -115,7 +115,7 @@ def post_events(request: Request, ctx: Caller, conn: Conn, body: EventsIn) -> Ev
                 )
             )
             continue
-        outcome = ingest(conn, ctx.user_id, ctx.device_id, checked, now)
+        outcome = ingest(conn, ctx.user_id, None, checked, now)
         results.append(EventResultOut(event_id=checked.event_id, status=outcome))
         if outcome == "accepted":
             decisions = policy.observe(

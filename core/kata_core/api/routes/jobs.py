@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user, get_cfg, get_registry, refuse_needs_cloud
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.jobs.queue import (
     DEFAULT_KIND,
@@ -33,7 +33,7 @@ from kata_core.storage.taxonomy import ensure_category, ensure_topic
 
 router = APIRouter(prefix="/jobs")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 
 
 class EnqueueRequest(BaseModel):

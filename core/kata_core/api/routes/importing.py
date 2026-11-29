@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.importer.skill_list import ParseError, import_list
 
 router = APIRouter(prefix="/import")
@@ -22,7 +22,7 @@ class ImportResponse(BaseModel):
 @router.post("", response_model=ImportResponse)
 async def import_skill_list(
     request: Request,
-    ctx: Annotated[AuthContext, Depends(current_user)],
+    ctx: Annotated[UserContext, Depends(current_user)],
     conn: Conn,
 ) -> ImportResponse:
     """Body: UTF-8 text, one 'Category / Topic [= Alias]' per line. A bad line or non-UTF-8 body is 422 and changes nothing."""

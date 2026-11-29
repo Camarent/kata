@@ -13,11 +13,13 @@ from typing import Annotated, Any
 import psycopg
 from fastapi import Depends, Header, HTTPException, Request
 
-from kata_core.auth.service import AuthContext, Authenticator, TokenAuthenticator
+from kata_core.auth.oidc import Claims, OidcValidator
+from kata_core.auth.service import AuthContext, Authenticator, TokenAuthenticator, UserContext
 from kata_core.config import Config
 from kata_core.jobs.needs_cloud import needs_cloud_for_kind
 from kata_core.jobs.runner import Registry, load_registry
 from kata_core.storage.provision import connect
+from kata_core.storage.users import get_or_create_by_sub
 
 BEARER_PREFIX = "Bearer "
 
@@ -70,18 +72,81 @@ def refuse_needs_cloud(cfg: Config, kind: str) -> None:
 
 
 def get_authenticator() -> Authenticator:
+    """Legacy device-token seam; unused by the OIDC routes, kept until task 10 removes it."""
     return TokenAuthenticator()
+
+
+def get_validator(request: Request) -> OidcValidator:
+    """The app's one OIDC validator (it caches the JWKS), built on first use and kept on `app.state`."""
+    validator: OidcValidator | None = getattr(request.app.state, "oidc", None)
+    if validator is None:
+        validator = OidcValidator(request.app.state.cfg)
+        request.app.state.oidc = validator
+    return validator
+
+
+def _bearer_claims(authorization: str | None, validator: OidcValidator) -> Claims:
+    """The validated claims of `Authorization: Bearer <token>`; 401 when missing or invalid."""
+    if authorization is None or not authorization.startswith(BEARER_PREFIX):
+        raise HTTPException(status_code=401, detail="missing bearer token")
+    claims = validator.validate(authorization[len(BEARER_PREFIX) :])
+    if claims is None or not claims.subject:
+        raise HTTPException(status_code=401, detail="invalid or revoked token")
+    return claims
+
+
+def _claim_text(claims: Claims, claim_name: str) -> str | None:
+    value = claims.claims.get(claim_name)
+    return value if isinstance(value, str) and value else None
+
+
+def _caller(conn: psycopg.Connection[Any], cfg: Config, claims: Claims) -> AuthContext:
+    """The caller behind validated `claims`. A machine subject never creates a user."""
+    client_id = _claim_text(claims, "client_id")
+    prefix = str(cfg.get("oidc", "machine_sub_prefix"))
+    if not prefix:
+        # Without a prefix a client-credentials subject is indistinguishable from a user: refuse all bearers.
+        raise HTTPException(status_code=503, detail="oidc.machine_sub_prefix is not set")
+    if claims.subject.startswith(prefix):
+        return AuthContext(user_id=None, client_id=claims.subject, machine=True)
+    display = _claim_text(claims, str(cfg.get("oidc", "name_claim"))) or _claim_text(
+        claims, str(cfg.get("oidc", "username_claim"))
+    )
+    user_id = get_or_create_by_sub(conn, claims.subject, display)
+    return AuthContext(user_id=user_id, client_id=client_id, machine=False)
 
 
 def current_user(
     conn: Conn,
-    authenticator: Annotated[Authenticator, Depends(get_authenticator)],
+    cfg: Annotated[Config, Depends(get_cfg)],
+    validator: Annotated[OidcValidator, Depends(get_validator)],
     authorization: Annotated[str | None, Header()] = None,
-) -> AuthContext:
-    """Return the user and device behind `Authorization: Bearer <token>`; 401 otherwise."""
-    if authorization is None or not authorization.startswith(BEARER_PREFIX):
-        raise HTTPException(status_code=401, detail="missing bearer token")
-    ctx = authenticator.authenticate(conn, authorization[len(BEARER_PREFIX) :])
-    if ctx is None:
-        raise HTTPException(status_code=401, detail="invalid or revoked token")
-    return ctx
+) -> UserContext:
+    """The user behind a validated interactive OIDC bearer token.
+
+    401 when the token is missing or invalid; 403 for a machine token (never a user).
+    """
+    ctx = _caller(conn, cfg, _bearer_claims(authorization, validator))
+    if ctx.user_id is None:
+        raise HTTPException(status_code=403, detail="machine token not allowed here")
+    return UserContext(user_id=ctx.user_id, client_id=ctx.client_id)
+
+
+def machine_or_user(route_name: str) -> Callable[..., AuthContext]:
+    """Dependency factory: a machine token passes only on a route in `oidc.machine_routes`.
+
+    Interactive tokens pass everywhere. Any other machine token gets 403.
+    """
+
+    def _dependency(
+        conn: Conn,
+        cfg: Annotated[Config, Depends(get_cfg)],
+        validator: Annotated[OidcValidator, Depends(get_validator)],
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> AuthContext:
+        ctx = _caller(conn, cfg, _bearer_claims(authorization, validator))
+        if ctx.machine and route_name not in list(cfg.get("oidc", "machine_routes")):
+            raise HTTPException(status_code=403, detail="machine token not allowed here")
+        return ctx
+
+    return _dependency

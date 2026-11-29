@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user, get_cfg, refuse_needs_cloud, require_feature
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import MAX_COURSES_UNLIMITED, Config
 from kata_core.jobs.queue import enqueue
 from kata_core.knowledge.mastery import base_score
@@ -48,7 +48,7 @@ MISSING_STATE = "missing"  # a course concept no longer visible to the caller (d
 
 router = APIRouter(prefix="/v1/courses", dependencies=[Depends(require_feature("trainer"))])
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 

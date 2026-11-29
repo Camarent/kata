@@ -24,7 +24,7 @@ import psycopg
 import pytest
 import uvicorn
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.auth.admin import run
 from kata_core.config import Config, load_config
 
@@ -49,6 +49,7 @@ for _path in (str(WORKER_DIR), str(TESTS_DIR)):
 from fakes import fake_model as fake_model_module
 from fakes.fake_model import FakeModel
 from kata_worker.loop import run_forever
+from support.oidc import DeviceBridgeValidator
 
 _spec = importlib.util.spec_from_file_location("kata_e2e_core_conftest", CORE_CONFTEST)
 assert _spec is not None and _spec.loader is not None
@@ -72,6 +73,8 @@ def live_core(cfg: Config, db: _core_conftest.ScratchDatabase) -> Iterator[str]:
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
+    # The live core takes a fake OIDC token or, until enrolment is removed, a device token.
+    app.dependency_overrides[get_validator] = lambda: DeviceBridgeValidator(db)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
     thread = threading.Thread(target=server.run, name="e2e-live-core", daemon=True)
     thread.start()
@@ -175,7 +178,9 @@ def running_worker(
 def driver_js(tmp_path: Path) -> Path:
     """Bundle driver.ts with esbuild; jsdom stays inside the bundle."""
     if shutil.which("node") is None or not ESBUILD.exists():
-        pytest.fail("e2e tests need node on PATH and `npm ci` run in extension/ (see docs/development.md)")
+        pytest.fail(
+            "e2e tests need node on PATH and `npm ci` run in extension/ (see docs/development.md)"
+        )
     out = tmp_path / "driver.mjs"
     # jsdom cannot be bundled as ESM, so it stays external; node resolves it from
     # tmp_path/node_modules, a symlink to the extension's installed modules.

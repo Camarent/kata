@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user, get_cfg
-from kata_core.auth.service import AuthContext, redeem, revoke
+from kata_core.auth.service import UserContext, redeem, revoke
 from kata_core.config import Config
 from kata_core.storage.devices import list_devices
 from kata_core.storage.users import get_user
@@ -46,7 +46,7 @@ def enrol(
 
 
 @router.get("/me", response_model=MeResponse)
-def me(ctx: Annotated[AuthContext, Depends(current_user)], conn: Conn) -> MeResponse:
+def me(ctx: Annotated[UserContext, Depends(current_user)], conn: Conn) -> MeResponse:
     user = get_user(conn, ctx.user_id)
     if user is None:
         raise HTTPException(status_code=401, detail="user no longer exists")
@@ -56,7 +56,7 @@ def me(ctx: Annotated[AuthContext, Depends(current_user)], conn: Conn) -> MeResp
 @router.delete("/devices/{device_id}", status_code=204)
 def revoke_own_device(
     device_id: int,
-    ctx: Annotated[AuthContext, Depends(current_user)],
+    ctx: Annotated[UserContext, Depends(current_user)],
     conn: Conn,
 ) -> Response:
     """Revoke one of the caller's own devices. 404 for unknown, foreign or already revoked ones."""

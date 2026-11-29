@@ -13,14 +13,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from kata_core.api.deps import Conn, current_user, get_cfg, require_feature
 from kata_core.api.routes.course_progress import READY
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.trainer.open_link import load_signing_key, sign
 from kata_core.trainer.store import get_course
 
 router = APIRouter(prefix="/v1/courses", dependencies=[Depends(require_feature("trainer"))])
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 

@@ -26,7 +26,7 @@ D47 (`docs/decisions.md`, section D47) puts document reading in a sandboxed cont
 - `reader/kata_reader/config.py`, `limits.py` - `[reader]` config and the caps.
 - `worker/kata_worker/reader_spool.py` - spool protocol v1, worker side (the worker never imports `kata_reader`).
 - `worker/kata_worker/handlers/reader_extract.py` - the `reader.extract` job ([worker](worker.md), M23 section).
-- `core/kata_core/reader/` and `core/kata_core/api/routes/reader.py` - upload, job queue and output hook in core ([core](core.md)).
+- `core/kata_core/reader/` and `core/kata_core/api/routes/reader.py` - upload, job queue and output hook in core ([core](core.md)). The OIDC auth swap changed `reader.py`'s auth dependency only.
 - `deploy/compose.yaml:126` - the `reader` service; `:190`, `:191` the `reader-in` and `reader-out` volumes.
 
 ## Spool protocol v1

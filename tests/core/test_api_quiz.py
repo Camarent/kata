@@ -11,12 +11,11 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn
-from kata_core.auth.service import new_enrolment
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.config import Config
 from kata_core.storage.concepts import set_concept_mark
 from kata_core.storage.quiz import put_questions, put_source
-from kata_core.storage.users import create_user
+from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -26,12 +25,7 @@ LICENCE = "Python Software Foundation License (https://docs.python.org/3/license
 
 def _token_for(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
     """Create user `name`, enrol one device, return the bearer header for it."""
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": "phone"})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    return bearer_for(db, name)
 
 
 def _user_id(db: ScratchDatabase, name: str) -> int:
@@ -132,6 +126,7 @@ def _client_for_class(db: ScratchDatabase, cfg: Config, quiz_class: str) -> Test
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = FakeOidcValidator
     return TestClient(app)
 
 

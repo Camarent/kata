@@ -8,10 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
 from kata_core.storage.jokes import put_joke
-from kata_core.storage.users import create_user
+from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -94,12 +93,7 @@ def test_allowed_joke_paths_exist() -> None:
 def test_unserved_and_served_joke_text_are_in_no_job_payload(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
-    with db.connect() as conn:
-        uid = create_user(conn, "ana")
-        code = new_enrolment(conn, uid, cfg, NOW)
-    enrol = client.post("/auth/enrol", json={"code": code, "label": "phone"})
-    assert enrol.status_code == 200
-    headers = {"Authorization": f"Bearer {enrol.json()['token']}"}
+    headers = bearer_for(db, "ana")
     state: Any = client.app.state  # FastAPI's State accepts any attribute; typed Any for the set
     state.cfg = _joke_cfg(cfg)
     with db.connect() as conn:
@@ -112,7 +106,9 @@ def test_unserved_and_served_joke_text_are_in_no_job_payload(
     assert resp.json()["text"] == MARKER
     with db.connect() as conn:
         payloads = [str(r[0]) for r in conn.execute("SELECT payload FROM jobs").fetchall()]
-        unserved = conn.execute("SELECT count(*) FROM joke_cache WHERE served_at IS NULL").fetchone()
+        unserved = conn.execute(
+            "SELECT count(*) FROM joke_cache WHERE served_at IS NULL"
+        ).fetchone()
     assert unserved is not None and unserved[0] == 1, "the second joke must stay unserved"
     assert payloads, "the refill should have queued a fetch job"
     for marker in (MARKER, MARKER_UNSERVED):

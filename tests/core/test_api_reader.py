@@ -11,10 +11,9 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn
-from kata_core.auth.service import new_enrolment
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.config import Config
-from kata_core.storage.users import create_user
+from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -24,12 +23,7 @@ PNG_TYPE = "image/png"
 
 def _token_for(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
     """Create user `name`, enrol one device, return the bearer header for it."""
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": "phone"})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    return bearer_for(db, name)
 
 
 def _client_with(
@@ -50,6 +44,7 @@ def _client_with(
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = FakeOidcValidator
     return TestClient(app)
 
 
@@ -97,7 +92,9 @@ def test_good_png_is_202_and_job_input_is_the_document_id_only(
     body = resp.json()
     assert isinstance(body["id"], int) and isinstance(body["document_id"], int)
     with db.connect() as conn:
-        rows = conn.execute("SELECT kind, payload FROM jobs WHERE kind = 'reader.extract'").fetchall()
+        rows = conn.execute(
+            "SELECT kind, payload FROM jobs WHERE kind = 'reader.extract'"
+        ).fetchall()
     assert [(str(r[0]), json.loads(r[1])) for r in rows] == [
         ("reader.extract", {"document_id": body["document_id"]})
     ]

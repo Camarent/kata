@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
 from kata_core.auth.admin import run
 from kata_core.config import Config
+from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -19,11 +20,7 @@ def _enrol(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> d
     """Admin creates user `name` and an enrolment code; the device redeems it. Return bearer headers."""
     with db.connect() as conn:
         assert run(conn, ["create-user", name], cfg, NOW).startswith("created user ")
-        out = run(conn, ["enrol", name], cfg, NOW)
-    code = out.rsplit(": ", 1)[1]
-    resp = client.post("/auth/enrol", json={"code": code, "label": f"{name}-phone"})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    return bearer_for(db, name)
 
 
 def _enqueue_claim_result(

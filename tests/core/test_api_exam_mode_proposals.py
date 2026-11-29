@@ -14,15 +14,14 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.api.routes import exam_mode as exam_routes
 from kata_core.api.routes import exam_mode_proposals as proposal_routes
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
 from kata_core.storage.concepts import create_concept
 from kata_core.storage.exam_mode import insert_signal, mark_signal
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
-from kata_core.storage.users import create_user
+from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
@@ -47,17 +46,13 @@ def client(db: ScratchDatabase, cfg: Config, clock: dict[str, datetime]) -> Iter
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = FakeOidcValidator
     with TestClient(app) as http:
         yield http
 
 
 def _headers(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, REAL_NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": name})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    return bearer_for(db, name)
 
 
 def _start(client: TestClient, headers: dict[str, str]) -> int:
@@ -144,7 +139,9 @@ def test_list_after_end_groups_by_key(client: TestClient, db: ScratchDatabase, c
     assert all(item["decision"] is None for item in resp.json())
 
 
-def test_list_settles_idle_session_first(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_list_settles_idle_session_first(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _headers(client, db, cfg, "idle-owner")
     topic = _topic(db)
     session_id = _start(client, headers)
@@ -204,7 +201,9 @@ def test_dismiss_then_confirm_keeps_the_dismissal(
     assert listed.json()[0]["decision"] == {"decision": "dismissed", "concept_id": None}
 
 
-def test_confirm_name_without_topic_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_confirm_name_without_topic_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _headers(client, db, cfg, "no-topic")
     session_id = _start(client, headers)
     _signal(db, session_id, 1, "likely_wrong", None, [], ["Traits"])
@@ -219,7 +218,9 @@ def test_confirm_name_without_topic_is_422(client: TestClient, db: ScratchDataba
     assert resp.status_code == 422
 
 
-def test_dismiss_name_without_topic_is_200(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_dismiss_name_without_topic_is_200(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _headers(client, db, cfg, "dismiss-no-topic")
     session_id = _start(client, headers)
     _signal(db, session_id, 1, "likely_wrong", None, [], ["Traits"])

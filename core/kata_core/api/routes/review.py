@@ -17,13 +17,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.review import review_concepts, review_tree
 from kata_core.storage.concept_rank import UNMARKED, SortField, SortOrder
 
 router = APIRouter(prefix="/v1/review")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 ReviewState = Literal["new", "learning", "known"]
 
 

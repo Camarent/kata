@@ -63,7 +63,7 @@ Project items after Milestone 0.
       cap can overshoot by more than one call. The store write itself (`add_usage` in
       `core/kata_core/storage/usage.py`) is an upsert. Models run with `unpriced_ok` record
       no spend at all, so they are outside the cap.
-- [ ] `POST /usage` trusts client-reported `micro_usd`: `core/kata_core/api/routes/usage.py`
+- [ ] `POST /usage` trusts client-reported `micro_usd`: `core/kata_core/api/routes/usage.py` (the OIDC auth swap changed only this route's auth dependency; the trust gap is unchanged)
       adds the value with no server-side price check, so a client can under-report spend.
       Decide whether the server prices the call or the cap stays advisory (see
       [`decisions.md`](decisions.md)).

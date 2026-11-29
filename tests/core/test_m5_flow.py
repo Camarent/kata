@@ -11,13 +11,12 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from kata_core.api.routes.plan import get_now
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
 from kata_core.knowledge.store import TRAINER_UPDATE_KIND
 from kata_core.storage.concepts import concept_mark_source, create_concept
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
-from kata_core.storage.users import create_user
 from kata_core.trainer.store import add_item_map, create_course, set_status
+from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -31,12 +30,7 @@ def _token_for(
     client: TestClient, db: ScratchDatabase, cfg: Config, name: str
 ) -> tuple[int, dict[str, str]]:
     """Create user `name`, enrol one device, return (user id, bearer header for it)."""
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": "phone"})
-    assert resp.status_code == 200
-    return uid, {"Authorization": f"Bearer {resp.json()['token']}"}
+    return bearer_and_user(db, name)
 
 
 def _fixed_clock(client: TestClient) -> None:
