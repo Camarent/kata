@@ -11,7 +11,7 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - Host: Ubuntu Server LTS, 2 cores, 3 GB memory, 32 GB disk; Docker installed by `deploy/provision-vm.sh`; the private network client is a prerequisite installed by hand (ufw allows its interface, `provision-vm.sh:159`).
 - No public access: the reverse proxy (caddy) serves TLS over the private network only, with cert files written by `deploy/systemd/kata-cert.service`.
 - `deploy/ship.sh` runs a deep health check after each start (`deploy/ship.sh:123` `deep_health`).
-- The restore drill (`deploy/restore.sh`, design 4.3 steps 3 to 5) runs against a temporary Postgres; its tests are in `tests/scripts/test_restore.py`.
+- The restore drill (`deploy/restore.sh`, design 4.3 steps 3 to 5) runs against a temporary Postgres; its tests are in `tests/scripts/test_restore.py`. Those tests seed `jobs` rows (the `devices` table is gone after migration 0028), and a device entry in the tombstone is skipped on replay.
 - Nightly encrypted dump: `deploy/systemd/kata-backup.timer` runs `deploy/backup.sh` at 02:30.
 - The first run on a real VM is tracked in [`docs/backlog.md`](../backlog.md).
 

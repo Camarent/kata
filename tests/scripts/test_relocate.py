@@ -41,13 +41,13 @@ def _path_with_pg_tools() -> str:
 
 
 def _seed(cfg: Config, database: str) -> None:
-    """Migrate the database and add two users and two devices."""
+    """Migrate the database and add two users and two jobs (a user-owned table that cascades)."""
     with connect(cfg, database) as conn:
         migrate(conn)
         conn.execute("INSERT INTO users (id, name) VALUES (1, 'a'), (2, 'b')")
         conn.execute(
-            "INSERT INTO devices (id, user_id, label, token_hash) "
-            "VALUES (10, 1, 'x', 'h1'), (11, 2, 'y', 'h2')"
+            "INSERT INTO jobs (id, user_id, payload, status) "
+            "VALUES (10, 1, 'p1', 'queued'), (11, 2, 'p2', 'queued')"
         )
         conn.commit()
 
@@ -247,8 +247,6 @@ def test_real_run_copies_files_by_path_and_verifies(
     assert stat.S_IMODE(copied.stat().st_mode) == 0o600
     with connect(cfg, target_db) as conn:
         users = conn.execute("SELECT count(*) FROM users").fetchone()
-        devices = conn.execute("SELECT count(*) FROM devices").fetchone()
-        revoked = conn.execute("SELECT revoked_at IS NOT NULL FROM devices WHERE id = 10").fetchone()
+        jobs = conn.execute("SELECT count(*) FROM jobs").fetchone()
     assert users == (2,)
-    assert devices == (2,)
-    assert revoked == (True,)  # the tombstone was replayed
+    assert jobs == (2,)  # the device tombstone entry is skipped: no devices table after 0028

@@ -19,15 +19,6 @@ def test_user_create_get_list_delete(db: ScratchDatabase) -> None:
 def test_delete_user_cascades(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         uid = create_user(conn, "fay")
-        # Rows of the tables task 11 drops still cascade with their user until then.
-        conn.execute(
-            "INSERT INTO enrolment_codes (user_id, code_hash, expires_at) VALUES (%s, 'hash-cascade', now())",
-            (uid,),
-        )
-        conn.execute(
-            "INSERT INTO devices (user_id, label, token_hash) VALUES (%s, 'tablet', 'token-hash-3')",
-            (uid,),
-        )
         conn.execute("INSERT INTO categories (name) VALUES ('music') ")
         topic_id = conn.execute(
             "INSERT INTO topics (category_id, label, owner_user_id) "
@@ -45,7 +36,7 @@ def test_delete_user_cascades(db: ScratchDatabase) -> None:
 
         assert delete_user(conn, uid) is True
 
-        for table in ("enrolment_codes", "devices", "marks", "jobs"):
+        for table in ("marks", "jobs"):
             count = conn.execute(
                 f"SELECT count(*) FROM {table} WHERE user_id = %s", (uid,)
             ).fetchone()
