@@ -380,6 +380,8 @@ describe("background wiring", () => {
       status,
       concept_ids: [],
       error: null,
+      publish_state: status === "ready" ? "ready" : "building",
+      open_url: status === "ready" ? openUrl : null,
       created_at: "",
       updated_at: "",
     });
@@ -390,9 +392,6 @@ describe("background wiring", () => {
           JSON.stringify({ items: [course(4, "ready"), course(5, "processing")], limit: 5, total: 2 }),
           { status: 200 },
         );
-      }
-      if (init?.method === "POST" && url.endsWith("/v1/courses/4/open")) {
-        return new Response(JSON.stringify({ url: openUrl }), { status: 200 });
       }
       if (init?.method === "DELETE" && url.endsWith("/v1/courses/4")) {
         return new Response(null, { status: 204 });
@@ -482,7 +481,7 @@ describe("background wiring", () => {
     expect(reply).toMatchObject({ ok: false, status: 409, code: "course_limit" });
   });
 
-  it("openCourse opens the core URL in a new tab", async () => {
+  it("openCourse opens the course's open_url in a new tab", async () => {
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), courseFetch("http://127.0.0.1:8080/c/4/")));
     const reply = (await chrome.send({ type: "panel:openCourse", courseId: 4 })) as PanelReply;
@@ -490,18 +489,57 @@ describe("background wiring", () => {
     expect(chrome.api.tabs.create).toHaveBeenCalledWith({ url: "http://127.0.0.1:8080/c/4/" });
   });
 
-  it("openCourse refuses a URL on a foreign origin and opens no tab", async () => {
+  it.each(["draft", "queued", "building", "failed"])(
+    "openCourse on a %s course without open_url shows the not-published text and opens no tab",
+    async (publishState) => {
+      const chrome = fakeChrome();
+      const unpublished = { id: 6, title: "C6", status: "ready", concept_ids: [], error: null, publish_state: publishState, open_url: null, created_at: "", updated_at: "" };
+      const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ items: [unpublished], limit: 5, total: 1 }), { status: 200 })) as unknown as typeof fetch;
+      wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
+      const reply = (await chrome.send({ type: "panel:openCourse", courseId: 6 })) as PanelReply;
+      expect(reply).toEqual({ ok: false, error: "This course is not published yet." });
+      expect(chrome.api.tabs.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it("openCourse treats a course without the open_url field as not published", async () => {
     const chrome = fakeChrome();
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), courseFetch("https://evil.example/c/4/")));
-    const reply = (await chrome.send({ type: "panel:openCourse", courseId: 4 })) as PanelReply;
-    expect(reply).toEqual({ ok: false, error: "course link is outside the core" });
+    const older = { id: 6, title: "C6", status: "ready", concept_ids: [], error: null, publish_state: "ready", created_at: "", updated_at: "" };
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ items: [older], limit: 5, total: 1 }), { status: 200 })) as unknown as typeof fetch;
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
+    const reply = (await chrome.send({ type: "panel:openCourse", courseId: 6 })) as PanelReply;
+    expect(reply).toEqual({ ok: false, error: "This course is not published yet." });
     expect(chrome.api.tabs.create).not.toHaveBeenCalled();
   });
 
-  it("openCourse refuses a course that is not ready and opens no tab", async () => {
+  it.each(["https://evil.example/x", "file:///etc/passwd"])(
+    "openCourse refuses an open_url outside the saved core (%s) and opens no tab",
+    async (openUrl) => {
+      const chrome = fakeChrome();
+      wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), courseFetch(openUrl)));
+      const reply = (await chrome.send({ type: "panel:openCourse", courseId: 4 })) as PanelReply;
+      expect(reply).toEqual({ ok: false, error: "course link is outside the core" });
+      expect(chrome.api.tabs.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it("openCourse accepts only the origin of the saved session, not the default core", async () => {
+    const savedArea = () => memoryArea({ "kata.session": { baseUrl: "https://kata.example:9443", token: "t" } });
+    const otherOrigin = fakeChrome();
+    wireBackground(otherOrigin.api, createBackend(otherOrigin.api, savedArea(), courseFetch("http://127.0.0.1:8080/c/4/")));
+    const refused = (await otherOrigin.send({ type: "panel:openCourse", courseId: 4 })) as PanelReply;
+    expect(refused).toEqual({ ok: false, error: "course link is outside the core" });
+    expect(otherOrigin.api.tabs.create).not.toHaveBeenCalled();
+    const sameOrigin = fakeChrome();
+    wireBackground(sameOrigin.api, createBackend(sameOrigin.api, savedArea(), courseFetch("https://kata.example:9443/c/4/")));
+    expect(await sameOrigin.send({ type: "panel:openCourse", courseId: 4 })).toEqual({ ok: true });
+    expect(sameOrigin.api.tabs.create).toHaveBeenCalledWith({ url: "https://kata.example:9443/c/4/" });
+  });
+
+  it("openCourse on an id that is not in the course list opens no tab", async () => {
     const chrome = fakeChrome();
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), courseFetch("http://127.0.0.1:8080/c/5/")));
-    const reply = (await chrome.send({ type: "panel:openCourse", courseId: 5 })) as PanelReply;
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), courseFetch("https://learn.invalid/courses/4")));
+    const reply = (await chrome.send({ type: "panel:openCourse", courseId: 99 })) as PanelReply;
     expect(reply).toEqual({ ok: false, error: "course is not ready" });
     expect(chrome.api.tabs.create).not.toHaveBeenCalled();
   });
@@ -907,25 +945,6 @@ describe("sign-in, server change and disconnect", () => {
       "unregister:kata-bridge",
       "register:kata-bridge:https://*/c/*",
     ]);
-  });
-
-  it("openCourse accepts only the origin of the saved session", async () => {
-    const area = memoryArea({ "kata.session": { baseUrl: "https://kata.example:9443", token: "t" } });
-    const chrome = fakeChrome();
-    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith("/v1/courses")) {
-        return new Response(JSON.stringify({ items: [{ id: 4, title: "C", status: "ready", concept_ids: [], error: null, created_at: "", updated_at: "" }] }), { status: 200 });
-      }
-      if (init?.method === "POST" && url.endsWith("/v1/courses/4/open")) {
-        return new Response(JSON.stringify({ url: "http://127.0.0.1:8080/c/4/" }), { status: 200 });
-      }
-      return new Response(JSON.stringify({ detail: "not found" }), { status: 404 });
-    }) as unknown as typeof fetch;
-    wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
-    const reply = (await chrome.send({ type: "panel:openCourse", courseId: 4 })) as PanelReply;
-    expect(reply).toEqual({ ok: false, error: "course link is outside the core" });
-    expect(chrome.api.tabs.create).not.toHaveBeenCalled();
   });
 
   it("disconnect clears the session and the bridge but keeps the offline queue", async () => {

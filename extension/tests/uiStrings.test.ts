@@ -112,6 +112,7 @@ describe("ui strings pinned to the screen inventory", () => {
       deleteAsk: "Delete this course?",
       deleteYes: "Yes, delete",
       deleteFailed: "Could not delete the course.",
+      notPublished: "This course is not published yet.",
     };
     for (const [key, text] of Object.entries(coursesNamed)) {
       expect(strings.COURSES_TAB_TEXT[key as keyof typeof coursesNamed], key).toBe(text);

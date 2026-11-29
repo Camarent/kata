@@ -31,3 +31,4 @@ and are not repeated here. The sign-in rows of that inventory now read the OIDC 
 | em-error | `em-error-idle` | Exam mode ended: the session was idle. | error panel, after idle timeout | shown when idle timeout ends the session |
 
 The approved strings live in `extension/src/ui/strings.ts` (`EXAM_MODE_TEXT`, with the `TEXT_EM_*` lists) and in `extension/tests/fixtures/screen-inventory.json`.
+The courses tab strings (`COURSES_TAB_TEXT`, including the "This course is not published yet." notice) sit in the same two files; they are not exam mode strings and are not listed here.

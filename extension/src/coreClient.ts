@@ -362,12 +362,6 @@ export class CoreClient {
     return deleteCourse(this, courseId);
   }
 
-  /** Open a ready course; returns the URL the panel should show it at. */
-  async openCourse(courseId: number): Promise<string> {
-    const res = await this.request<{ url: string }>("POST", `/v1/courses/${courseId}/open`);
-    return res.url;
-  }
-
   /** The stored progress document of a course and its revision. */
   getProgress(courseId: number): Promise<CourseProgress> {
     return this.request<CourseProgress>("GET", `/v1/courses/${courseId}/progress`);

@@ -255,14 +255,6 @@ describe("CoreClient course routes", () => {
     expect(courses.map((c) => c.id)).toEqual([2]);
   });
 
-  it("openCourse posts to /v1/courses/{id}/open and returns the url", async () => {
-    const { fn, calls } = fakeFetch(200, { url: "http://127.0.0.1:8080/c/5?sig=x" });
-    const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    expect(await client.openCourse(5)).toBe("http://127.0.0.1:8080/c/5?sig=x");
-    expect(calls[0].method).toBe("POST");
-    expect(calls[0].url).toBe(`${BASE}/v1/courses/5/open`);
-  });
-
   it("getProgress gets the progress document and revision", async () => {
     const { fn, calls } = fakeFetch(200, { revision: 3, doc: { items: { "7": { ok: 1, bad: 0 } } } });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });

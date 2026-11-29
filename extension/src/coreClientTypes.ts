@@ -98,6 +98,10 @@ export interface CourseSummary {
   /** Course version; a regenerated course is version 2 or higher. */
   version: number;
   error: string | null;
+  /** Learn-platform build state: draft, queued, building, ready or failed. */
+  publish_state: string;
+  /** The learn course URL; null until publish_state is `ready`. */
+  open_url: string | null;
   created_at: string;
   updated_at: string;
 }

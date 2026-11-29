@@ -34,10 +34,11 @@ def test_panel_course_page_with_version(browser_name: str, driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     open_panel(driver, browser_name)
     received: list[str] = []
-    routes: dict[str, Any] = {f"/v1/courses/{COURSE_ID}/open": {}, "/v1/courses": STUB_LIST}
+    routes: dict[str, Any] = {}
     with stub_core(routes, received) as base_url:
-        # The stub serves the same dict it was started with, so the open URL can name the stub port now.
-        routes[f"/v1/courses/{COURSE_ID}/open"] = {"url": f"{base_url}/c/{COURSE_ID}"}
+        # The stub serves the same dict it was started with, so the course open_url can name the stub port now.
+        course_url = f"{base_url}/c/{COURSE_ID}"
+        routes["/v1/courses"] = {**STUB_LIST, "items": [{**STUB_LIST["items"][0], "open_url": course_url}]}
         seed_session(driver, base_url)
         grant_host_permission(driver, base_url)
         driver.get(panel_url(browser_name))
@@ -57,10 +58,12 @@ def test_panel_course_page_with_version(browser_name: str, driver: Any) -> None:
         wait.until(present("main.course-page"))
         assert _text(driver, "main.course-page h1") == "Algebra"
         assert _text(driver, "main.course-page p.course-version") == "Version 2"
-        # Open course also opens the course URL in a new tab; close that tab and return to the panel.
-        for handle in set(driver.window_handles) - opened_before:
+        # Open course also opens the course's open_url in a new tab; check that tab, close it and return to the panel.
+        opened_tabs = set(driver.window_handles) - opened_before
+        assert len(opened_tabs) == 1
+        for handle in opened_tabs:
             driver.switch_to.window(handle)
+            wait.until(lambda d: d.current_url == course_url)
             driver.close()
         driver.switch_to.window(panel_window)
     assert "GET /v1/courses" in received
-    assert f"POST /v1/courses/{COURSE_ID}/open" in received

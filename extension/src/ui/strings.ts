@@ -371,6 +371,7 @@ export const TEXT_COURSES_TAB = [
   "Delete this course?",
   "Yes, delete",
   "Could not delete the course.",
+  "This course is not published yet.",
 ] as const;
 
 /** Named courses-tab strings: read these by key, not by TEXT_COURSES_TAB position. Each value is one TEXT_COURSES_TAB entry. */
@@ -385,6 +386,7 @@ export const COURSES_TAB_TEXT = {
   deleteAsk: TEXT_COURSES_TAB[26],
   deleteYes: TEXT_COURSES_TAB[27],
   deleteFailed: TEXT_COURSES_TAB[28],
+  notPublished: TEXT_COURSES_TAB[29],
 } as const;
 
 /**

@@ -15,6 +15,7 @@ import { createProgressBridge, type ProgressBridge } from "./progressBridge";
 import { runScan, type ScanResult } from "./scanSession";
 import type { ChromeLike, CourseList, ModelhostRequest, ModelhostResult, ReviewRow, ScanResponse } from "./messages";
 import { validateServerUrl } from "./serverUrl";
+import { COURSES_TAB_TEXT } from "./ui/strings";
 import { TokenStore, type StorageArea } from "./tokenStore";
 import type { Session } from "./types";
 
@@ -314,13 +315,11 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
 
     async openCourse(courseId) {
       const session = await requireSession();
-      const client = clientFor(session);
-      if (!(await client.listCourses()).some((course) => course.id === courseId)) {
-        throw new Error("course is not ready");
-      }
-      const url = await client.openCourse(courseId);
-      if (!isCoreUrl(url, session.baseUrl)) throw new Error("course link is outside the core");
-      await api.tabs.create({ url });
+      const course = (await clientFor(session).listCourses()).find((listed) => listed.id === courseId);
+      if (course === undefined) throw new Error("course is not ready");
+      if (!course.open_url) throw new Error(COURSES_TAB_TEXT.notPublished);
+      if (!isCoreUrl(course.open_url, session.baseUrl)) throw new Error("course link is outside the core");
+      await api.tabs.create({ url: course.open_url });
     },
 
     async deleteCourse(courseId) {
@@ -455,7 +454,7 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
   };
 }
 
-/** True when `url` parses and has the origin (scheme, host, port) of the session's base URL; else refused. */
+/** True when `url` has the origin of the saved session's core; the course link opens only there. */
 function isCoreUrl(url: string, baseUrl: string): boolean {
   try {
     return new URL(url).origin === originOf(baseUrl);
