@@ -1,6 +1,7 @@
 import type { CourseList, ModelhostRequest, ModelhostResult, PanelMessage, PanelReply, ReviewRow, ReviewState } from "./messages";
 import { renderPanel, type PanelHandlers, type PanelRow, type PanelTab, type PanelState, type ServerFormInput } from "./sidepanel";
 import { TokenStore, type StorageArea } from "./tokenStore";
+import { EXAM_MODE_KEY, type StorageChangeSource } from "./examMode";
 import { CoreHttpError } from "./coreClient";
 import type {
   ConceptAlias,
@@ -32,7 +33,7 @@ export interface OriginsRequest {
 /** The part of `chrome` the side panel page uses; tests pass a fake with these members. */
 export interface PanelChromeLike {
   runtime: { sendMessage(message: PanelMessage): Promise<PanelReply> };
-  storage: { local: StorageArea };
+  storage: { local: StorageArea; onChanged?: StorageChangeSource };
   permissions: {
     request(request: OriginsRequest): Promise<boolean>;
     remove(request: OriginsRequest): Promise<boolean>;
@@ -68,7 +69,19 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     state.courseLimit = list?.limit;
     state.courseTotal = list?.total;
   };
-  if (state.session !== null) await loadCourses();
+  /** Reads whether exam mode is on from the background; a refused or failed read counts as off. Never rejects. */
+  const loadExamMode = async (): Promise<void> => {
+    try {
+      const reply = await api.runtime.sendMessage({ type: "panel:examMode:state" });
+      state.examMode = reply.ok && reply.data != null;
+    } catch {
+      state.examMode = false;
+    }
+  };
+  if (state.session !== null) {
+    await loadCourses();
+    await loadExamMode();
+  }
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -234,6 +247,17 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
       draw();
     },
 
+    async onExamModeToggle(next: boolean) {
+      // A refused start or end leaves the switch where the core left it: the re-read below decides.
+      try {
+        await send<void>({ type: next ? "panel:examMode:start" : "panel:examMode:end" });
+      } catch {
+        // Shown by the re-read: the switch keeps the state the core reports.
+      }
+      await loadExamMode();
+      draw();
+    },
+
     examEntry: {
       async onSave(input) {
         // The score field is a percentage from 0 to 100 ("85"); the core takes a fraction from 0 to 1.
@@ -395,6 +419,12 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     onListJokeSources: () => send<JokeSource[]>({ type: "panel:listJokeSources" }),
   };
 
+  // Exam mode changed in another tab or the background: re-read it so the switch follows.
+  api.storage.onChanged?.addListener((changes) => {
+    if (changes[EXAM_MODE_KEY] === undefined) return;
+    void loadExamMode().then(draw);
+  });
+
   // The origin permission was removed (here or in the browser UI): fall back to first-run.
   api.permissions.onRemoved.addListener((removed) => {
     const pattern = originPattern(state.session);
@@ -438,7 +468,7 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
     mountPanelStyle(document);
     void bootPanel(root, {
       runtime: { sendMessage: (message) => chrome.runtime.sendMessage<PanelMessage, PanelReply>(message) },
-      storage: { local: chrome.storage.local },
+      storage: { local: chrome.storage.local, onChanged: chrome.storage.onChanged },
       permissions: {
         request: (request) => chrome.permissions.request(request),
         remove: (request) => chrome.permissions.remove(request),

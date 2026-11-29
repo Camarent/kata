@@ -1,7 +1,7 @@
 import type { StorageArea } from "./tokenStore";
 
 /** Storage key holding the exam-mode flag as one value. */
-const EXAM_MODE_KEY = "kata.examMode";
+export const EXAM_MODE_KEY = "kata.examMode";
 
 /** The exam session as the core replies to start it. Times are epoch milliseconds. */
 export interface ExamSessionReply {

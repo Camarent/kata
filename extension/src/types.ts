@@ -120,6 +120,8 @@ export interface PanelHandlers {
   onOpenExamEntry?: () => void;
   /** Settings home: the user opened one settings page; the panel draws it when it has a screen for it. */
   onOpenSettingsPage?: (page: SettingsPage) => void | Promise<void>;
+  /** Settings tab: the user flipped the exam-mode switch; true starts exam mode, false ends it. */
+  onExamModeToggle?: (next: boolean) => void;
   /** Feed tabs: aliases, page summary, jokes and concept views; each sends one panel message. */
   onListConceptAliases?: (conceptId: number) => Promise<ConceptAlias[]>;
   onAddConceptAlias?: (conceptId: number, alias: string) => Promise<ConceptAlias>;

@@ -13,6 +13,7 @@ import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TrackSortKey, TracksTabProps } from "./ui/panel/tracksTab";
 import { routeScreen } from "./ui/panel/router";
+import { renderExamModeSwitch } from "./ui/panel/examModeSwitch";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
 import { ERROR_TEXT, SCANNING_TEXT, partialText } from "./ui/panel/statusText";
 
@@ -86,6 +87,8 @@ export interface PanelState {
   examScreen?: { kind: "entry"; failed: boolean } | { kind: "result"; result: ExamResult; confirmFailed?: boolean } | null;
   /** Ignored concepts for the ignored list page. */
   ignored?: IgnoredRowView[];
+  /** Exam mode is on; the settings tab draws its switch in this state. */
+  examMode?: boolean;
 }
 
 import type { PanelHandlers, PanelTab, ServerFormInput, SignInInput } from "./types";
@@ -343,7 +346,12 @@ function renderSettingsView(state: PanelState, handlers: PanelHandlers): HTMLEle
   const open = (page: SettingsPage) => {
     void handlers.onOpenSettingsPage?.(page);
   };
-  tab.append(routeScreen("settings-home", undefined, { onOpen: open }), renderLocalModel(handlers));
+  tab.append(routeScreen("settings-home", undefined, { onOpen: open }));
+  const onExamModeToggle = handlers.onExamModeToggle;
+  if (onExamModeToggle !== undefined) {
+    tab.append(renderExamModeSwitch({ on: state.examMode === true }, { onToggle: onExamModeToggle }));
+  }
+  tab.append(renderLocalModel(handlers));
   const onOpenExamEntry = handlers.onOpenExamEntry;
   if (onOpenExamEntry !== undefined) tab.append(button(EXAM_ENTRY_OPEN, () => onOpenExamEntry(), "open-exam-entry"));
   return tab;

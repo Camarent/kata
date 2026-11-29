@@ -301,6 +301,102 @@ describe("bootPanel", () => {
     });
   });
 
+  describe("exam mode switch", () => {
+    /** Fake chrome whose background keeps exam mode in `background.on`; `fire` runs the storage.onChanged listeners. */
+    function examChrome(initiallyOn: boolean) {
+      const background = { on: initiallyOn, failState: false };
+      const listeners: Array<(changes: Record<string, { newValue?: unknown }>) => void> = [];
+      const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> => {
+        if (message.type === "panel:examMode:state") {
+          if (background.failState) throw new Error("transport down");
+          return { ok: true, data: background.on ? { sessionId: "7" } : null };
+        }
+        if (message.type === "panel:examMode:start") background.on = true;
+        if (message.type === "panel:examMode:end") background.on = false;
+        return { ok: true };
+      });
+      const api: PanelChromeLike = {
+        runtime: { sendMessage },
+        storage: {
+          local: memoryArea({ "kata.session": signedIn }),
+          onChanged: { addListener: (listener) => void listeners.push(listener) },
+        },
+        permissions: fakePermissions(),
+      };
+      const fire = (changes: Record<string, { newValue?: unknown }>) => listeners.forEach((listener) => listener(changes));
+      return { api, sendMessage, background, fire };
+    }
+
+    /** The role=switch button of the settings tab, or null before the tab is drawn. */
+    const switchButton = (): HTMLButtonElement | null => root.querySelector<HTMLButtonElement>('button[role="switch"]');
+
+    it("shows the exam mode the background reports on boot", async () => {
+      const { api } = examChrome(true);
+      await bootPanel(mountPoint(), api);
+      openTab("settings");
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
+    });
+
+    it("turning the switch on sends panel:examMode:start and shows the re-read state", async () => {
+      const { api, sendMessage } = examChrome(false);
+      await bootPanel(mountPoint(), api);
+      openTab("settings");
+      await vi.waitFor(() => expect(switchButton()).not.toBeNull());
+      switchButton()!.click();
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:start" }));
+      expect(sendMessage.mock.calls.some(([message]) => message.type === "panel:examMode:end")).toBe(false);
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
+    });
+
+    it("turning the switch off sends panel:examMode:end and shows the re-read state", async () => {
+      const { api, sendMessage } = examChrome(true);
+      await bootPanel(mountPoint(), api);
+      openTab("settings");
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
+      switchButton()!.click();
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:end" }));
+      expect(sendMessage.mock.calls.some(([message]) => message.type === "panel:examMode:start")).toBe(false);
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
+    });
+
+    it("a kata.examMode change re-reads the state and redraws the switch", async () => {
+      const { api, background, fire } = examChrome(false);
+      await bootPanel(mountPoint(), api);
+      openTab("settings");
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
+      background.on = true;
+      fire({ "kata.examMode": { newValue: { sessionId: "7" } } });
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
+    });
+
+    it("a change under another storage key does not re-read exam mode", async () => {
+      const { api, sendMessage, fire } = examChrome(false);
+      await bootPanel(mountPoint(), api);
+      const reads = () => sendMessage.mock.calls.filter(([message]) => message.type === "panel:examMode:state").length;
+      const before = reads();
+      fire({ "kata.other": { newValue: 1 } });
+      expect(reads()).toBe(before);
+    });
+
+    it("a refused state read at boot counts as off and the panel still draws", async () => {
+      const { api, background } = examChrome(true);
+      background.failState = true;
+      await bootPanel(mountPoint(), api);
+      openTab("settings");
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
+    });
+
+    it("a failed re-read on a storage change counts as off without an unhandled rejection", async () => {
+      const { api, background, fire } = examChrome(true);
+      await bootPanel(mountPoint(), api);
+      openTab("settings");
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
+      background.failState = true;
+      fire({ "kata.examMode": {} });
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
+    });
+  });
+
   describe("Scan page", () => {
     const connected = { baseUrl: "http://localhost:8000", token: "t" };
     const scanRows = [
