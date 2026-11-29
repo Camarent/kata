@@ -35,7 +35,7 @@ def get_or_create_by_sub(
     another user, the name becomes "user-<sub>". A second call with the same `sub` returns
     the same id and changes nothing.
     """
-    existing = _user_id_by_sub(conn, sub)
+    existing = user_id_by_sub(conn, sub)
     if existing is not None:
         return existing
     fallback = f"{SUB_NAME_PREFIX}{sub}"
@@ -49,7 +49,7 @@ def get_or_create_by_sub(
         if row is not None:
             return int(row[0])
         # Nothing inserted: either the subject was created meanwhile or the name is taken.
-        existing = _user_id_by_sub(conn, sub)
+        existing = user_id_by_sub(conn, sub)
         if existing is not None:
             return existing
     raise RuntimeError(f"get_or_create_by_sub: no free user name for subject {sub!r}")
@@ -61,7 +61,8 @@ def get_sub(conn: psycopg.Connection[Any], user_id: int) -> str | None:
     return None if row is None or row[0] is None else str(row[0])
 
 
-def _user_id_by_sub(conn: psycopg.Connection[Any], sub: str) -> int | None:
+def user_id_by_sub(conn: psycopg.Connection[Any], sub: str) -> int | None:
+    """Return the id of the user linked to OIDC subject `sub`, or None when no user has it."""
     row = conn.execute("SELECT id FROM users WHERE oidc_sub = %s", (sub,)).fetchone()
     return None if row is None else int(row[0])
 

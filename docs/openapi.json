@@ -1083,6 +1083,17 @@
             "maxItems": 100,
             "title": "Events",
             "type": "array"
+          },
+          "user_sub": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Sub"
           }
         },
         "required": [
@@ -7263,7 +7274,7 @@
     },
     "/v1/events": {
       "post": {
-        "description": "Ingest one batch for the caller. Only accepted events reach the policy; its decisions\nare queued, then the caller's pending messages are delivered in this response.\n\n`reason` is only sent for rejected events (`exclude_unset`), so accepted results omit it.",
+        "description": "Ingest one batch for the caller's user (a machine token names it by `user_sub`). Only\naccepted events reach the policy; its decisions are queued, then the user's pending messages\nare delivered in this response.\n\n`reason` is only sent for rejected events (`exclude_unset`), so accepted results omit it.",
         "operationId": "post_events_v1_events_post",
         "parameters": [
           {

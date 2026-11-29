@@ -343,7 +343,7 @@ In M0 the same pull code runs over loopback: a minimal `kata-worker` on the work
 
 Worker to core only (bearer token, scope `worker`, section 11.2). The session id from `register` travels in every later call; there is no session key and no worker address.
 
-Proposed, historical: this worker protocol was not built. The real worker API is `POST /v1/jobs` (`core/kata_core/api/routes/jobs.py`); the OIDC auth swap changed that route's auth dependency only.
+Proposed, historical: this worker protocol was not built. The real worker API is `POST /v1/jobs` (`core/kata_core/api/routes/jobs.py`); the OIDC auth swap changed that route's auth dependency only. The worker routes in `core/kata_core/api/routes/jobs.py` (`jobs.pull`, `jobs.result`, `jobs.output`, `jobs.fail`) also accept a machine token that works across users; a user token stays scoped to its own jobs.
 
 | Call | Content | Answer |
 |---|---|---|
