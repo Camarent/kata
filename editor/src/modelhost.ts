@@ -3,6 +3,7 @@
 // bearer token as the poster; the answer is `{ok, text}` (core/kata_core/modelhost/job_kinds.py).
 import type { KataConfig } from "./config";
 import type { FetchFn } from "./poster";
+import { sendWithToken, type TokenSource } from "./oidc";
 
 export const UP_KIND = "modelhost.up";
 export const USE_KIND = "modelhost.use";
@@ -51,15 +52,18 @@ export async function runModelhostJob(
   fetchFn: FetchFn,
   sleep: Sleep,
   settings: PollSettings,
+  tokens: TokenSource,
 ): Promise<ModelhostResult> {
-  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${cfg.token}` };
+  const headersFor = (token: string) => ({
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${token}`,
+  });
+  const body = JSON.stringify({ kind, payload });
   let enqueued: Response;
   try {
-    enqueued = await fetchFn(`${cfg.serverUrl}/jobs`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ kind, payload }),
-    });
+    enqueued = await sendWithToken(tokens, (token) =>
+      fetchFn(`${cfg.serverUrl}/jobs`, { method: "POST", headers: headersFor(token), body }),
+    );
   } catch (err) {
     return { status: "error", reason: err instanceof Error ? err.message : String(err) };
   }
@@ -73,7 +77,9 @@ export async function runModelhostJob(
   for (let poll = 0; poll < settings.maxPolls; poll++) {
     let answer: Response;
     try {
-      answer = await fetchFn(`${cfg.serverUrl}/jobs/${id.id}`, { method: "GET", headers });
+      answer = await sendWithToken(tokens, (token) =>
+        fetchFn(`${cfg.serverUrl}/jobs/${id.id}`, { method: "GET", headers: headersFor(token) }),
+      );
     } catch (err) {
       return { status: "error", reason: err instanceof Error ? err.message : String(err) };
     }

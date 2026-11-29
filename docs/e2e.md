@@ -4,7 +4,7 @@ The end-to-end test in `tests/e2e/` runs the whole Milestone 0 loop in one proce
 
 ## What the test covers
 
-1. **Scan.** A Node driver enrols its device with the issued code, then runs the bundled extension code on a lesson page (three paragraphs in the test) and sends each block to the core for tagging.
+1. **Scan.** A Node driver redeems the issued code itself (`POST /auth/enrol` in `tests/e2e/driver.ts`; the extension no longer enrols), then runs the bundled extension code on a lesson page (three paragraphs in the test) and sends each block to the core for tagging.
 2. **Tag.** The worker leases each queued job, asks the fake model for a category and topic, and writes the topic back to the core.
 3. **I know this.** The driver presses "I know this" on the first block's topic through its offline queue. The core stores a mark with status `known`.
 4. **Read back.** A second device of the same user calls `GET /marks` over HTTP, independent of the driver, and must see the same mark.

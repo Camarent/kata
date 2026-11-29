@@ -5,6 +5,7 @@ import { JSDOM } from "jsdom";
 import { scanBlocks } from "../../extension/src/scanner";
 import { runScan, type ScanResult } from "../../extension/src/scanSession";
 import { CoreClient } from "../../extension/src/coreClient";
+import { CoreAuthError } from "../../extension/src/coreClientErrors";
 import { OfflineQueue } from "../../extension/src/offlineQueue";
 import type { StorageArea } from "../../extension/src/tokenStore";
 
@@ -43,14 +44,27 @@ function memoryArea(): StorageArea {
   };
 }
 
+/** Redeem an enrolment code for a device token (POST /auth/enrol). The extension no longer enrols. */
+async function redeemCode(baseUrl: string, code: string, label: string): Promise<string> {
+  const res = await fetch(`${baseUrl}/auth/enrol`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, label }),
+  });
+  if (res.status === 401) throw new CoreAuthError();
+  if (!res.ok) throw new Error(`enrol failed with HTTP ${res.status}`);
+  const body = (await res.json()) as { token: string };
+  return body.token;
+}
+
 async function main(): Promise<void> {
   const input = parseInput(process.argv[2]);
   const dom = new JSDOM(input.html);
   // The scanner reads the browser global `Node` (Node.TEXT_NODE); expose jsdom's as in a page.
   Object.assign(globalThis, { Node: dom.window.Node });
   const blocks = scanBlocks(dom.window.document as unknown as Document);
-  const client = new CoreClient({ baseUrl: input.baseUrl, timeoutMs: input.maxWaitMs });
-  await client.enrol(input.code, "e2e-ext");
+  const token = await redeemCode(input.baseUrl, input.code, "e2e-ext");
+  const client = new CoreClient({ baseUrl: input.baseUrl, timeoutMs: input.maxWaitMs, token });
 
   const results: ScanResult[] = await runScan(
     client,

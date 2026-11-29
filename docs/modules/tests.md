@@ -86,7 +86,7 @@ Baseline gate timings (before the speed-up) are in `docs/testing.md`.
 - M6 course open and bridge tests (paths only): core `tests/core/test_open_link.py` (token sign, verify, expiry), `test_api_course_open.py` (`POST /v1/courses/{id}/open`), `test_api_course_serve.py` (`GET /c/{token}/{path}` headers and uniform 404), `test_api_progress_wire.py` (progress bridge wire format), `test_main.py` (startup refuses without the open-link key); extension `extension/tests/bridge.test.ts` (session saved with the server URL and OIDC tokens, no enrolment token), `bridgeRegister.test.ts`, `pageStub.test.ts`, `progressBridge.test.ts`, `coreClient.test.ts`, `wiring.test.ts`. Proxy rule: `tests/scripts/test_caddyfile_rules.py` requires every path matcher to cover `/c/*`.
 - `tests/core/test_allocate.py:134` `test_allocation_fits_budget` - parametrized over fixed seeds `range(200)` (seeds 0..199), so every run checks the same 200 random inputs; a failure names its seed.
 - `tests/e2e/conftest.py` - live core, enrolment, fake model, running worker, driver bundle.
-- `tests/e2e/driver.ts` - Node driver that runs the real extension modules in jsdom.
+- `tests/e2e/driver.ts` - Node driver that runs the real extension modules in jsdom; it redeems the enrol code itself (`redeemCode`), since the extension no longer enrols.
 - `tests/e2e/test_driver.py` - driver alone against a fake core (scan, tag, mark; auth error exits 1).
 - `tests/e2e/test_fixtures.py` - the e2e fixtures themselves.
 - `docs/e2e.md` - how to run the e2e test and what each failure means.
