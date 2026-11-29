@@ -3312,5 +3312,106 @@
       "Show in panel",
       "Back"
     ]
+  },
+  {
+    "id": "em-switch",
+    "surface": "exam-mode-panel",
+    "title": "Exam mode switch",
+    "journeys": [],
+    "root": false,
+    "data": [],
+    "controls": [],
+    "exits": [],
+    "states": [],
+    "terms": [],
+    "text": [
+      "Exam mode",
+      "Answers on this page are recorded while on."
+    ]
+  },
+  {
+    "id": "em-pin",
+    "surface": "exam-mode-page",
+    "title": "Exam mode pin menu",
+    "journeys": [],
+    "root": false,
+    "data": [],
+    "controls": [],
+    "exits": [],
+    "states": [],
+    "terms": [],
+    "text": [
+      "Exam mode",
+      "Exam mode is on: recording"
+    ]
+  },
+  {
+    "id": "em-unreadable",
+    "surface": "exam-mode-page",
+    "title": "Exam mode unreadable page",
+    "journeys": [],
+    "root": false,
+    "data": [],
+    "controls": [],
+    "exits": [],
+    "states": [],
+    "terms": [],
+    "text": [
+      "This question cannot be read. Exam mode skips it."
+    ]
+  },
+  {
+    "id": "em-result",
+    "surface": "exam-mode-panel",
+    "title": "Exam mode result",
+    "journeys": [],
+    "root": false,
+    "data": [],
+    "controls": [],
+    "exits": [],
+    "states": [],
+    "terms": [],
+    "text": [
+      "Exam mode result",
+      "Topics",
+      "Suggestions",
+      "Score",
+      "Date",
+      "Pass or fail",
+      "Picked by hand"
+    ]
+  },
+  {
+    "id": "em-proposals",
+    "surface": "exam-mode-panel",
+    "title": "Exam mode proposals",
+    "journeys": [],
+    "root": false,
+    "data": [],
+    "controls": [],
+    "exits": [],
+    "states": [],
+    "terms": [],
+    "text": [
+      "Confirm",
+      "Dismiss",
+      "Needs practice"
+    ]
+  },
+  {
+    "id": "em-error",
+    "surface": "exam-mode-panel",
+    "title": "Exam mode error",
+    "journeys": [],
+    "root": false,
+    "data": [],
+    "controls": [],
+    "exits": [],
+    "states": [],
+    "terms": [],
+    "text": [
+      "Kata core is not reachable. Exam mode is off.",
+      "Exam mode ended: the session was idle."
+    ]
   }
 ]

@@ -97,11 +97,15 @@ extension's typescript 7). Each check goes through `extension/tools-js/baseline-
 - Baseline files take one entry per line. Lines starting with `#` are comments and are ignored.
 - madge baseline: zero cycles. The 6 cycles found without `skipTypeImports` are all closed by
   type-only imports.
-- knip baseline: 1 unmounted module, `src/ui/panel/examRun.ts`, kept pending an owner decision. The
-  other unmounted modules were mounted and their lines removed. Remove a line when its module is
-  mounted or deleted.
+- knip baseline: 4 unmounted modules. `src/ui/panel/examRun.ts` is kept pending an owner decision.
+  `src/examModeQueue.ts` (exam-mode queue) is listed until the recorder task wires it, then its line is removed.
+  `src/examModeReader.ts` is the pure exam question reader, unmounted until the recorder task
+  wires it. `src/examMode.ts` left the baseline: the background entry imports it (exam-mode gate).
+  `src/coreClientExamMode.ts` is the exam mode core client, kept until the exam-mode UI
+  calls it. The other unmounted modules were mounted and their lines removed. Remove a line when
+  its module is mounted or deleted.
 - `tests/foundation/test_js_audit_baselines.py` checks that `check-all.sh` names both gates, that
-  the knip baseline lists exactly one entry and that it is an existing file, and that the madge
+  the knip baseline lists exactly four entries and that each is an existing file, and that the madge
   baseline is empty with `skipTypeImports` on.
 
 ## Coverage baseline
@@ -168,7 +172,7 @@ scripts/dev/pg.sh stop
 The server listens on `127.0.0.1` only, with trust authentication, role and database
 `kata_dev`. The role is allowed to create databases because each test creates and drops a
 scratch one. Configuration comes from `config/kata.example.toml` (M26 added `[models]`, `[provider_openai]` and `vision` keys there) plus `KATA_*` environment
-overrides, which `pg.sh env` prints; no config file is copied or generated.
+overrides, which `pg.sh env` prints; no config file is copied or generated. The `[exam_mode]` section (five limits) is in the same two files.
 
 | Variable | Default | Meaning |
 |---|---|---|

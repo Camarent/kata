@@ -17,6 +17,12 @@ import { renderCoursePage } from "./coursePage";
 import { renderCoursesTab } from "./coursesTab";
 import { renderExamEntry } from "./examEntry";
 import { renderExamProposals } from "./examProposals";
+import {
+  renderExamModeProposals,
+  type ExamModeProposalRow,
+  type ExamModeProposalsHandlers,
+} from "./examModeProposals";
+import { renderExamModeResult } from "./examModeResult";
 import { renderExamResult } from "./examResult";
 import { renderIgnoredList } from "./ignoredList";
 import { renderListDelete } from "./listDelete";
@@ -69,6 +75,8 @@ export interface ScreenArgs {
   "exam-result-entry": { props: Arg<typeof renderExamEntry, 0>; ctx: Arg<typeof renderExamEntry, 1> };
   "exam-result-proposals": { props: Arg<typeof renderExamProposals, 0>; ctx: Arg<typeof renderExamProposals, 1> };
   "exam-result": { props: Arg<typeof renderExamResult, 0>; ctx: Arg<typeof renderExamResult, 1> };
+  "em-proposals": { props: ExamModeProposalRow[]; ctx: ExamModeProposalsHandlers };
+  "em-result": { props: Arg<typeof renderExamModeResult, 0>; ctx: Arg<typeof renderExamModeResult, 1> };
   "settings-home": { props: undefined; ctx: Arg<typeof renderSettingsHome, 0> };
   "settings-connection": { props: Arg<typeof renderSettingsConnection, 0>; ctx: Arg<typeof renderSettingsConnection, 1> };
   "signout-confirm": { props: Arg<typeof renderSignOutConfirm, 0>; ctx: Arg<typeof renderSignOutConfirm, 1> };
@@ -119,6 +127,8 @@ export const SCREENS: InventoryRegistry = {
   "exam-result-entry": (props, handlers) => renderExamEntry(props, handlers),
   "exam-result-proposals": (props, handlers) => renderExamProposals(props, handlers),
   "exam-result": (props, handlers) => renderExamResult(props, handlers),
+  "em-proposals": (props, handlers) => renderExamModeProposals(props, handlers),
+  "em-result": (props, handlers) => renderExamModeResult(props, handlers),
   "settings-home": (_props, handlers) => renderSettingsHome(handlers),
   "settings-connection": (props, handlers) => renderSettingsConnection(props, handlers),
   "signout-confirm": (props, handlers) => renderSignOutConfirm(props, handlers),

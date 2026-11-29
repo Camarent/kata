@@ -1,6 +1,9 @@
 import { originOf, syncBridge } from "./bridgeRegister";
 import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS } from "./config";
 import { CoreAuthError, CoreClient, type ConceptMark, type TopicOverview } from "./coreClient";
+import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSignalIn, ExamModeSignalOutcome } from "./coreClientExamMode";
+import { createExamModeBackend } from "./backgroundBackendExamMode";
+import { ExamModeFlag, type ExamSessionReply } from "./examMode";
 import * as trackApi from "./coreClientTracks";
 import type { DecisionPoint, ExamResult, ConceptAlias, IgnoredConcept, Joke, JokeSource, MiniQuestion, NamedList, PointIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
 import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
@@ -72,6 +75,19 @@ export interface Backend {
   importExamResult(payload: string): Promise<ExamResult>;
   confirmExamResult(resultId: number, conceptIds: number[]): Promise<ExamResult>;
   dismissExamResult(resultId: number): Promise<ExamResult>;
+  /** Starts (or resumes) the caller's exam session and turns exam mode on. */
+  examModeStart(siteHost?: string): Promise<void>;
+  /** Ends the exam session and turns exam mode off; a session the core already ended counts as ended. */
+  examModeEnd(): Promise<void>;
+  /** The exam-mode flag, or null when off; an idle-expired flag is cleared and its session ended. */
+  examModeState(): Promise<ExamSessionReply | null>;
+  examModeSaveResult(input: ExamModeResultIn): Promise<void>;
+  examModeProposals(): Promise<ExamModeProposal[]>;
+  /** Confirms a topic proposal; `topicId` is needed for a name proposal. */
+  examModeConfirm(key: string, topicId?: number): Promise<ExamModeProposalDecision>;
+  examModeDismiss(key: string): Promise<ExamModeProposalDecision>;
+  /** Posts one captured question to the exam session `sessionId`; the status only is read back. */
+  examModeSignal(sessionId: number, signal: ExamModeSignalIn): Promise<ExamModeSignalOutcome>;
   /** Concepts the caller ignores, for the ignored list. */
   ignored(): Promise<IgnoredConcept[]>;
   ignoreConcept(conceptId: number): Promise<void>;
@@ -132,9 +148,19 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
     return session;
   };
 
-  const scanner = createConceptScanner({ api, tokens, clientFor, pollMs: POLL_MS, maxWaitMs: MAX_WAIT_MS });
+  const examFlag = new ExamModeFlag(area, api.storage?.onChanged ?? { addListener() {} });
+  const scanner = createConceptScanner({
+    api,
+    tokens,
+    clientFor,
+    pollMs: POLL_MS,
+    maxWaitMs: MAX_WAIT_MS,
+    blocked: () => examFlag.isOn(),
+  });
+  const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());
 
   return {
+    ...createExamModeBackend({ examClient, examFlag, stopRescan: () => scanner.stopRescan() }),
     progress: createProgressBridge(clientFor, tokens),
 
     async signIn(input) {

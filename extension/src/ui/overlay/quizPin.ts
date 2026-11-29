@@ -14,6 +14,8 @@ export interface QuizPinProps {
   newConceptCount: number;
   focus: boolean;
   offline: boolean;
+  /** True while exam mode is on: no quiz pin is drawn. Default: not blocked. */
+  blocked?: boolean;
 }
 
 /** Callback of the section quiz pin: start a mini quiz for this section only. */
@@ -23,10 +25,11 @@ export interface QuizPinActions {
 
 /**
  * Section quiz pin card: "Quiz this section" with "5 questions", and the offline notice with the
- * button disabled. Returns null in focus mode (no inline quiz offers) or with no new concepts.
+ * button disabled. Returns null in focus mode (no inline quiz offers), in exam mode (`blocked`) or
+ * with no new concepts.
  */
 export function renderQuizPin(doc: Document, props: QuizPinProps, actions: QuizPinActions): HTMLElement | null {
-  if (props.focus || props.newConceptCount <= 0) return null;
+  if (props.blocked || props.focus || props.newConceptCount <= 0) return null;
   const card = doc.createElement("div");
   card.className = "quiz-pin";
   const start = menuButton(doc, LABEL, "btn", () => actions.onStart(), props.offline);

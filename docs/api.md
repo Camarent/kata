@@ -6,6 +6,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 
 - Base address: the core listens on `core.host` and `core.port` (defaults `127.0.0.1` and `8080`).
 - Bodies are JSON unless noted. Responses are JSON unless the status is 204 (no body).
+- The schema of every route, the exam-mode `/exam-mode` routes included, is committed in `docs/openapi.json`; the route list below is the human-readable view of it. Exam-mode request bodies have size caps: `site_host` at most 253 chars, `choices` at most 10 items of 300 chars each, `picked_topic_ids` at most 100 items; an oversized body is 422 before any row is written.
 - Every route except `POST /auth/enrol`, `GET /v1/health/deep` and `GET /c/{token}/{path}` needs `Authorization: Bearer <token>`. A missing or malformed header returns 401 `missing bearer token`. An unknown or revoked token returns 401 `invalid or revoked token`.
 - The user id always comes from the token, never from the body or the path.
 - A route marked with a feature (`trainer`, `syllabus`, `planning`) answers 404 `{"detail": "feature disabled: <name>"}` when that feature is off in the config (`[<name>] enabled`).
@@ -106,6 +107,17 @@ This guide covers the core HTTP API, the skill list file format, the database an
 | GET | `/v1/health/deep` | none | none | 200 `{"status": "ok", "checks": {"db", "migrations"}}` | 503 `{"status": "fail", "failed": [...], "checks"}` when the database is unreachable or migrations are pending |
 | GET | `/capabilities` | none | none | 200 capabilities document, schema 2 (`models`, `fits_together`, `loaded_now`) | not a core route: served by the model host info service at `[modelhost] info_url` (default `http://127.0.0.1:11435`); the worker reads it, see [worker](modules/worker.md) |
 | POST | `/mcp` | bearer, `mcp` scope | one JSON-RPC 2.0 message (see MCP below) | 200 JSON-RPC reply; 204 for a valid notification (no `id`) | 401 missing, invalid or revoked token, or an `api` token; 200 with JSON-RPC error `-32700` for bad JSON |
+| POST | `/exam-mode/sessions` | bearer | `{"site_host"?: str}` | 200 session JSON with `idle_timeout_seconds`: the caller's open session, or a new one | an open session that has gone idle ends first (lazy idle end) |
+| GET | `/exam-mode/sessions/{session_id}` | bearer | none | 200 session JSON | 404 another user's id or an unknown id |
+| POST | `/exam-mode/sessions/{session_id}/end` | bearer | none | 200 session JSON; idempotent, an ended session answers 200 unchanged | 404 another user's id or an unknown id |
+| POST | `/exam-mode/sessions/{session_id}/result` | bearer | `{"result_date", "passed", "score", "picked_topic_ids"}` (score capped) | 200 session JSON with the result | 404 another user's id or an unknown id; 422 score over the cap |
+| POST | `/exam-mode/sessions/{session_id}/signals` | bearer | `{"position", "question", "choices", "picked"}` (question at most `max_question_chars`) | 202 `{"position", "status"}` queued; 200 `{"position", "recorded": false}` when the position is already recorded | 404 another user's id or an unknown id; 409 session ended; 422 question over `max_question_chars`; 503 lane full (row `failed`); the question text is never logged or returned |
+| GET | `/exam-mode/analysis/next` | bearer | none | 200 `{"ticket", "session_id", "position", "question", "choices", "picked"}` (leases the oldest queued question for `analysis_lease_seconds`) | 204 when the lane is empty |
+| POST | `/exam-mode/analysis/{ticket}/output` | bearer | `{"topic", "concepts", "outcome"}` (the model reply, parsed and matched) | 204; the signal row is `analysed` with derived columns only, and the ticket is completed | 404 unknown ticket; 422 a bad body (the signal is `failed` and the item is dropped) |
+| POST | `/exam-mode/analysis/{ticket}/fail` | bearer | none | 204; the item is retried once, then the signal row is `failed` | 404 unknown ticket |
+| GET | `/exam-mode/sessions/{session_id}/proposals` | bearer | none | 200 list of `{"key", "concept_id", "topic_id", "name", "decision"}`; `decision` is null until a confirm or dismiss | 404 another user's id or an unknown id; 409 session still open (a lazily idle session ends first) |
+| POST | `/exam-mode/sessions/{session_id}/proposals/confirm` | bearer | `{"key", "topic_id"?}` | 200 `{"decision", "concept_id"}`; a repeat call returns the stored decision | 404 another user's id or an unknown id; 409 session still open; 422 a name proposal without `topic_id` |
+| POST | `/exam-mode/sessions/{session_id}/proposals/dismiss` | bearer | `{"key"}` | 200 `{"decision", "concept_id"}`; a repeat call returns the stored decision | 404 another user's id or an unknown id; 409 session still open |
 
 Notes:
 
@@ -200,7 +212,7 @@ Category / Topic = Alias
 
 ### Configuration
 
-The CLIs and the core read a TOML file. Its path comes from the `KATA_CONFIG` environment variable, or from `--config` where the CLI accepts it. Each key can be overridden by an environment variable named in the README. The example file is `config/kata.example.toml`; the OpenAI-compatible provider token is the env var named by `[provider_openai] api_key_env`, not a key in the file.
+The CLIs and the core read a TOML file. Its path comes from the `KATA_CONFIG` environment variable, or from `--config` where the CLI accepts it. Each key can be overridden by an environment variable named in the README. The example file is `config/kata.example.toml` (it includes the `[exam_mode]` section and the `exam_analyse` task class); the OpenAI-compatible provider token is the env var named by `[provider_openai] api_key_env`, not a key in the file.
 
 The database password is not in the file. The file names an environment variable in `[database] password_env`; set that variable to the password.
 

@@ -3,3 +3,9 @@
 # Each entry below is an unmounted module the owner keeps pending a decision: not deleted, not dead code to remove now.
 # panel module, unmounted (A1), kept pending owner decision
 src/ui/panel/examRun.ts
+# exam-mode phase 02 task-6: readExamQuestion is pure and unmounted until the recorder task wires it; remove this line then
+src/examModeReader.ts
+# exam mode core client, unmounted until the exam-mode UI calls it (phase 02, task 2 adds it ahead of the UI)
+src/coreClientExamMode.ts
+# exam-mode phase 02 task-8: createExamModeQueue is unmounted until the recorder task wires it; remove this line then
+src/examModeQueue.ts

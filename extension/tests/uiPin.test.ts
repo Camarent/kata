@@ -1,7 +1,30 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Pin, mountPin } from "../src/ui/card/pin";
 import { PinPositionStore, clampPinPosition } from "../src/ui/card/pinPosition";
 import type { StorageArea } from "../src/tokenStore";
+import { EXAM_MODE_TEXT } from "../src/ui/strings";
+
+/** Stand-in for the exam-mode flag: `on` is the flag, `listeners` hear its changes, `toggles` log the menu. */
+const exam = vi.hoisted(() => ({
+  on: false,
+  listeners: new Set<() => void>(),
+  toggles: [] as boolean[],
+}));
+
+vi.mock("../src/examModeContent", () => ({
+  contentExamMode: () => ({
+    isOn: () => exam.on,
+    subscribe(listener: () => void) {
+      exam.listeners.add(listener);
+      return () => {
+        exam.listeners.delete(listener);
+      };
+    },
+  }),
+  toggleExamMode(on: boolean) {
+    exam.toggles.push(on);
+  },
+}));
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -175,7 +198,7 @@ describe("mountPin", () => {
   it("shows one Undo in the mini-menu and calls onUndo once", async () => {
     const { pin, calls } = await mount(new PinPositionStore(fakeArea()));
     pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
-    const buttons = pin.element.querySelectorAll<HTMLButtonElement>(".pin-menu button");
+    const buttons = pin.element.querySelectorAll<HTMLButtonElement>(".pin-menu .menu-undo");
     expect(buttons.length).toBe(1);
     expect(buttons[0]?.textContent).toBe("Undo");
     buttons[0]?.click();
@@ -198,5 +221,92 @@ describe("mountPin", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await flush();
     expect(pin.menuOpen).toBe(false);
+  });
+});
+
+describe("mountPin exam-mode dot and menu entry", () => {
+  let parent: HTMLElement;
+  let pins: Pin[];
+
+  beforeEach(() => {
+    exam.on = false;
+    exam.listeners.clear();
+    exam.toggles.length = 0;
+    parent = document.createElement("div");
+    document.body.append(parent);
+    pins = [];
+  });
+
+  afterEach(() => {
+    for (const pin of pins) pin.dispose();
+    parent.remove();
+  });
+
+  const mount = async (): Promise<Pin> => {
+    const pin = await mountPin(parent, new PinPositionStore(fakeArea()), {
+      canUndo: () => true,
+      onUndo: () => undefined,
+    });
+    pins.push(pin);
+    return pin;
+  };
+  const dot = (pin: Pin): Element | null => pin.element.querySelector(".pin-exam-dot");
+  /** Fires the flag change the way storage does: the flag moves, then every listener hears it. */
+  const flagChanges = (on: boolean): void => {
+    exam.on = on;
+    for (const listener of exam.listeners) listener();
+  };
+
+  it("shows no exam dot and the normal tooltip while exam mode is off", async () => {
+    const pin = await mount();
+    expect(dot(pin)).toBeNull();
+    expect(pin.element.querySelector('button[aria-label="kata"]')?.getAttribute("title")).toBe("kata");
+  });
+
+  it("shows the exam dot and the exam tooltip while exam mode is on", async () => {
+    exam.on = true;
+    const pin = await mount();
+    expect(dot(pin)).not.toBeNull();
+    const pinButtons = pin.element.querySelectorAll<HTMLButtonElement>("button.pinbtn");
+    for (const button of pinButtons) {
+      expect(button.title).toBe(EXAM_MODE_TEXT.pinTooltip);
+      expect(button.getAttribute("aria-label")).toBe(EXAM_MODE_TEXT.pinTooltip);
+    }
+  });
+
+  it("shows and hides the dot when the flag changes in another tab", async () => {
+    const pin = await mount();
+    flagChanges(true);
+    expect(dot(pin)).not.toBeNull();
+    flagChanges(false);
+    expect(dot(pin)).toBeNull();
+  });
+
+  it("stops following the flag after dispose", async () => {
+    const pin = await mount();
+    pin.dispose();
+    pins.length = 0;
+    expect(exam.listeners.size).toBe(0);
+  });
+
+  it("sends exam mode on once when the menu entry is clicked while off", async () => {
+    const pin = await mount();
+    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
+    pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-exam-mode")?.click();
+    expect(exam.toggles).toEqual([true]);
+    expect(pin.menuOpen).toBe(false);
+  });
+
+  it("sends exam mode off when the menu entry is clicked while on", async () => {
+    exam.on = true;
+    const pin = await mount();
+    pin.element.querySelector<HTMLButtonElement>("button.pinbtn")?.click();
+    pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-exam-mode")?.click();
+    expect(exam.toggles).toEqual([false]);
+  });
+
+  it("labels the menu entry with the inventory string", async () => {
+    const pin = await mount();
+    expect(pin.element.querySelector(".pin-menu .menu-exam-mode")?.textContent).toBe(EXAM_MODE_TEXT.pinMenu);
   });
 });

@@ -5,7 +5,8 @@
  */
 import { el } from "../dom";
 import { createPopover } from "../popover";
-import { TEXT_PIN, TEXT_PIN_COLLAPSED } from "../strings";
+import { EXAM_MODE_TEXT, TEXT_PIN, TEXT_PIN_COLLAPSED } from "../strings";
+import { contentExamMode, toggleExamMode } from "../../examModeContent";
 import { type PinPosition, type PinPositionStore, clampPinPosition } from "./pinPosition";
 
 const [MASCOT_LABEL, , COLLAPSE_LABEL, , , , UNDO_LABEL, NOTHING_TO_UNDO_LABEL] = TEXT_PIN;
@@ -14,6 +15,8 @@ const [OPEN_COLLAPSED_LABEL] = TEXT_PIN_COLLAPSED;
 const GRIP_GLYPH = "⋮";
 /** Collapse glyph; the label is on the button as aria-label and title. */
 const COLLAPSE_GLYPH = "−";
+/** Exam-mode dot: a small filled circle at the pin's corner, shown only while exam mode is on. */
+const EXAM_DOT_STYLE = "position:absolute;top:0;right:0;width:8px;height:8px;border-radius:50%;background:#d33;pointer-events:none;";
 
 /** Undo state and action the mini-menu calls. */
 export interface PinActions {
@@ -58,10 +61,19 @@ export async function mountPin(parent: HTMLElement, store: PinPositionStore, act
 
   const undo = el("button", UNDO_LABEL, "menu-undo");
   undo.type = "button";
+  const examToggle = el("button", EXAM_MODE_TEXT.pinMenu, "menu-exam-mode");
+  examToggle.type = "button";
   const menu = el("div", undefined, "pin-menu");
   menu.setAttribute("role", "menu");
-  menu.append(undo);
+  menu.append(undo, examToggle);
   const popover = createPopover(mascot, menu);
+
+  const exam = contentExamMode();
+  examToggle.addEventListener("click", () => {
+    // Before the first storage read resolves, isOn() is false: a click that early asks to start.
+    popover.close();
+    toggleExamMode(!exam.isOn());
+  });
 
   const refreshUndo = (): void => {
     const can = actions.canUndo();
@@ -134,6 +146,7 @@ export async function mountPin(parent: HTMLElement, store: PinPositionStore, act
   const stored = await store.load();
   if (stored) place(stored.x, stored.y);
 
+  let unsubscribeExam: () => void = () => undefined;
   const pin: Pin = {
     element: root,
     get collapsed() {
@@ -155,6 +168,7 @@ export async function mountPin(parent: HTMLElement, store: PinPositionStore, act
     },
     dispose(): void {
       popover.close();
+      unsubscribeExam();
       window.removeEventListener("resize", onResize);
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", onUp);
@@ -164,7 +178,24 @@ export async function mountPin(parent: HTMLElement, store: PinPositionStore, act
   collapse.addEventListener("click", () => pin.collapse());
   collapsedBtn.addEventListener("click", () => pin.expand());
 
+  // Exam dot and tooltips follow the flag; the subscription ends in dispose.
+  const examDot = el("span", undefined, "pin-exam-dot");
+  examDot.style.cssText = EXAM_DOT_STYLE;
+  const refreshExam = (): void => {
+    const on = exam.isOn();
+    if (on) root.append(examDot);
+    else examDot.remove();
+    const mascotTip = on ? EXAM_MODE_TEXT.pinTooltip : MASCOT_LABEL;
+    const collapsedTip = on ? EXAM_MODE_TEXT.pinTooltip : OPEN_COLLAPSED_LABEL;
+    mascot.title = mascotTip;
+    mascot.setAttribute("aria-label", mascotTip);
+    collapsedBtn.title = collapsedTip;
+    collapsedBtn.setAttribute("aria-label", collapsedTip);
+  };
+  unsubscribeExam = exam.subscribe(refreshExam);
+
   applyView();
   refreshUndo();
+  refreshExam();
   return pin;
 }

@@ -17,6 +17,8 @@ import type { MarkOutcome } from "./offlineQueue";
 import type { IgnoredListHandlers } from "./ui/panel/ignoredList";
 import type { ExamEntryHandlers } from "./ui/panel/examEntry";
 import type { ExamResultHandlers } from "./ui/panel/examResult";
+import type { ExamModeResultHandlers } from "./ui/panel/examModeResult";
+import type { ExamModeProposalsHandlers } from "./ui/panel/examModeProposals";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { TrackDetailHandlers } from "./ui/panel/trackDetail";
@@ -116,10 +118,16 @@ export interface PanelHandlers {
   examEntry?: ExamEntryHandlers;
   /** Exam result screen actions (Done confirms the right answers). */
   examResult?: ExamResultHandlers;
+  /** Exam mode result screen (after the switch is turned off): Save, Done. */
+  examModeResult?: ExamModeResultHandlers;
+  /** Exam mode proposals screen (after a saved result): Confirm and Dismiss per row. */
+  examModeProposals?: ExamModeProposalsHandlers;
   /** Settings tab: the user chose Enter exam result. */
   onOpenExamEntry?: () => void;
   /** Settings home: the user opened one settings page; the panel draws it when it has a screen for it. */
   onOpenSettingsPage?: (page: SettingsPage) => void | Promise<void>;
+  /** Settings tab: the user flipped the exam-mode switch; true starts exam mode, false ends it. */
+  onExamModeToggle?: (next: boolean) => void;
   /** Feed tabs: aliases, page summary, jokes and concept views; each sends one panel message. */
   onListConceptAliases?: (conceptId: number) => Promise<ConceptAlias[]>;
   onAddConceptAlias?: (conceptId: number, alias: string) => Promise<ConceptAlias>;

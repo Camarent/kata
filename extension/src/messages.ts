@@ -4,6 +4,8 @@ import type { HighlightResult } from "./highlight";
 import type { ServerSignIn } from "./backgroundBackend";
 import type { ModelhostEngine, ModelhostOutput } from "./coreClient";
 import type { ConceptMark, PointIn, TrackIn, TrackPatch } from "./coreClientTypes";
+import type { ExamModeResultIn } from "./coreClientExamMode";
+import type { StorageChangeSource } from "./examMode";
 
 /** Message the side panel sends to the page through the background script. */
 export type ContentMessage =
@@ -18,6 +20,18 @@ export interface PageMutatedMessage {
   type: "page:mutated";
 }
 
+/**
+ * Sent by the page to the background while exam mode is on, once per changed question. Fire and
+ * forget: the content side never reads a reply. `picked` is the index of the chosen choice, or null.
+ */
+export interface ExamReadingMessage {
+  type: "examMode:reading";
+  position: number;
+  question: string;
+  choices: string[];
+  picked: number | null;
+}
+
 /** Answer to `scan`: the page blocks, id and text only (no DOM references). */
 export interface ScanResponse {
   blocks: { id: string; text: string }[];
@@ -28,7 +42,7 @@ export interface RuntimeLike {
   onMessage: {
     addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void): void;
   };
-  sendMessage(message: PageMutatedMessage | PanelMessage): Promise<unknown>;
+  sendMessage(message: PageMutatedMessage | ExamReadingMessage | PanelMessage): Promise<unknown>;
 }
 
 /** Reply to a panel message: the result, or the error text; `status` and `code` are set when the core refused it (CoreHttpError). */
@@ -47,6 +61,8 @@ export interface ChromeLike extends PanelOpenApi {
   };
   runtime: RuntimeLike;
   scripting: ScriptingLike;
+  /** Storage change events: the exam-mode flag follows other tabs through them. Optional in tests. */
+  storage?: { onChanged: StorageChangeSource };
 }
 
 /** Review state of one concept: known, learning or new. */
@@ -116,6 +132,13 @@ export type PanelMessage =
   | { type: "panel:importExamResult"; payload: string }
   | { type: "panel:confirmExamResult"; resultId: number; conceptIds: number[] }
   | { type: "panel:dismissExamResult"; resultId: number }
+  | { type: "panel:examMode:start"; siteHost?: string }
+  | { type: "panel:examMode:end" }
+  | { type: "panel:examMode:state" }
+  | { type: "panel:examMode:saveResult"; input: ExamModeResultIn }
+  | { type: "panel:examMode:proposals" }
+  | { type: "panel:examMode:confirm"; key: string; topicId?: number }
+  | { type: "panel:examMode:dismiss"; key: string }
   | { type: "panel:ignored" }
   | { type: "panel:ignoreConcept"; conceptId: number }
   | { type: "panel:imageAction"; label: string }

@@ -586,23 +586,6 @@
         "title": "ConceptOut",
         "type": "object"
       },
-      "ConfirmIn": {
-        "properties": {
-          "concept_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "maxItems": 200,
-            "title": "Concept Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "concept_ids"
-        ],
-        "title": "ConfirmIn",
-        "type": "object"
-      },
       "CountsOut": {
         "properties": {
           "known": {
@@ -876,6 +859,46 @@
           "choice"
         ],
         "title": "DecideIn",
+        "type": "object"
+      },
+      "DecisionOut": {
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "concept_id"
+        ],
+        "title": "DecisionOut",
+        "type": "object"
+      },
+      "DismissIn": {
+        "properties": {
+          "key": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "DismissIn",
         "type": "object"
       },
       "DocumentAccepted": {
@@ -1793,6 +1816,54 @@
         "title": "ModuleOut",
         "type": "object"
       },
+      "NextOut": {
+        "properties": {
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "picked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picked"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "integer"
+          },
+          "ticket": {
+            "title": "Ticket",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket",
+          "session_id",
+          "position",
+          "question",
+          "choices",
+          "picked"
+        ],
+        "title": "NextOut",
+        "type": "object"
+      },
       "OutputRequest": {
         "properties": {
           "output": {
@@ -1958,6 +2029,66 @@
         "title": "PointOut",
         "type": "object"
       },
+      "ProposalOut": {
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          }
+        },
+        "required": [
+          "key",
+          "concept_id",
+          "topic_id",
+          "name",
+          "decision"
+        ],
+        "title": "ProposalOut",
+        "type": "object"
+      },
       "QuestionOut": {
         "properties": {
           "choices": {
@@ -2060,6 +2191,40 @@
         "title": "RegeneratePreviewOut",
         "type": "object"
       },
+      "ResultIn": {
+        "properties": {
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "picked_topic_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "title": "Picked Topic Ids",
+            "type": "array"
+          },
+          "result_date": {
+            "format": "date",
+            "title": "Result Date",
+            "type": "string"
+          },
+          "score": {
+            "maxLength": 40,
+            "title": "Score",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result_date",
+          "passed",
+          "score",
+          "picked_topic_ids"
+        ],
+        "title": "ResultIn",
+        "type": "object"
+      },
       "ResultRequest": {
         "properties": {
           "category": {
@@ -2123,6 +2288,163 @@
           "relevance"
         ],
         "title": "ReviewConceptOut",
+        "type": "object"
+      },
+      "SessionOut": {
+        "properties": {
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "idle_timeout_seconds": {
+            "title": "Idle Timeout Seconds",
+            "type": "integer"
+          },
+          "last_activity_at": {
+            "format": "date-time",
+            "title": "Last Activity At",
+            "type": "string"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          },
+          "picked_topic_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Picked Topic Ids",
+            "type": "array"
+          },
+          "result_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Date"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "site_host": {
+            "title": "Site Host",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "site_host",
+          "started_at",
+          "last_activity_at",
+          "ended_at",
+          "end_reason",
+          "result_date",
+          "passed",
+          "score",
+          "picked_topic_ids",
+          "idle_timeout_seconds"
+        ],
+        "title": "SessionOut",
+        "type": "object"
+      },
+      "SignalIn": {
+        "properties": {
+          "choices": {
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Choices",
+            "type": "array"
+          },
+          "picked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picked"
+          },
+          "position": {
+            "minimum": 0.0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "question",
+          "choices"
+        ],
+        "title": "SignalIn",
+        "type": "object"
+      },
+      "StartIn": {
+        "properties": {
+          "site_host": {
+            "default": "",
+            "maxLength": 253,
+            "title": "Site Host",
+            "type": "string"
+          }
+        },
+        "title": "StartIn",
         "type": "object"
       },
       "SummaryOut": {
@@ -2587,6 +2909,49 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "kata_core__api__routes__exam_mode_proposals__ConfirmIn": {
+        "properties": {
+          "key": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "ConfirmIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__exams__ConfirmIn": {
+        "properties": {
+          "concept_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Concept Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "concept_ids"
+        ],
+        "title": "ConfirmIn",
         "type": "object"
       },
       "kata_core__api__routes__jokes__SourceOut": {
@@ -3691,6 +4056,668 @@
         "summary": "Viewed Concept Route"
       }
     },
+    "/exam-mode/analysis/next": {
+      "get": {
+        "description": "Lease the oldest queued question for `lane_seconds`. 204 when the lane is empty.",
+        "operationId": "next_item_exam_mode_analysis_next_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "204": {
+            "description": "lane empty"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Next Item"
+      }
+    },
+    "/exam-mode/analysis/{ticket}/fail": {
+      "post": {
+        "description": "Give a leased question back. It is retried once; on the final drop its signal is marked failed.",
+        "operationId": "post_fail_exam_mode_analysis__ticket__fail_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "title": "Ticket",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "ticket not leased"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Fail"
+      }
+    },
+    "/exam-mode/analysis/{ticket}/output": {
+      "post": {
+        "description": "Store the analysis of a leased question and complete the ticket. 422 drops it as failed.",
+        "operationId": "post_output_exam_mode_analysis__ticket__output_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "title": "Ticket",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "ticket not leased"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Output"
+      }
+    },
+    "/exam-mode/sessions": {
+      "post": {
+        "description": "The user's open session, or a new one. An open session that has gone idle ends first.",
+        "operationId": "start_exam_mode_sessions_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StartIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start"
+      }
+    },
+    "/exam-mode/sessions/{session_id}": {
+      "get": {
+        "description": "One of the user's sessions. 404 for another user's id or an unknown id.",
+        "operationId": "get_one_exam_mode_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get One"
+      }
+    },
+    "/exam-mode/sessions/{session_id}/end": {
+      "post": {
+        "description": "End the session by the user's button. Idempotent: a session already ended returns 200 unchanged.",
+        "operationId": "end_exam_mode_sessions__session_id__end_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End"
+      }
+    },
+    "/exam-mode/sessions/{session_id}/proposals": {
+      "get": {
+        "description": "The closed session's proposals with their stored decision. 409 while the session is open.",
+        "operationId": "proposals_exam_mode_sessions__session_id__proposals_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProposalOut"
+                  },
+                  "title": "Response Proposals Exam Mode Sessions  Session Id  Proposals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Proposals"
+      }
+    },
+    "/exam-mode/sessions/{session_id}/proposals/confirm": {
+      "post": {
+        "description": "Mark the proposal's concept learning. A repeat call returns the stored decision.",
+        "operationId": "confirm_proposal_exam_mode_sessions__session_id__proposals_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__exam_mode_proposals__ConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Proposal"
+      }
+    },
+    "/exam-mode/sessions/{session_id}/proposals/dismiss": {
+      "post": {
+        "description": "Drop the proposal. A repeat call returns the stored decision.",
+        "operationId": "dismiss_proposal_exam_mode_sessions__session_id__proposals_dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dismiss Proposal"
+      }
+    },
+    "/exam-mode/sessions/{session_id}/result": {
+      "post": {
+        "description": "Store the exam result on the session. 422 when the score is over the cap.",
+        "operationId": "post_result_exam_mode_sessions__session_id__result_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Result"
+      }
+    },
+    "/exam-mode/sessions/{session_id}/signals": {
+      "post": {
+        "description": "Record one captured question. 202 queued, 200 when the position is already recorded.\n\n409 when the session has ended. 422 when the question is over `max_question_chars`. The row is\n`skipped` with no lane item when the analysis task needs the cloud and no token is set. The row is\n`failed` and the answer 503 when the lane is full. The question text is never logged or returned.",
+        "operationId": "post_signal_exam_mode_sessions__session_id__signals_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Signal"
+      }
+    },
     "/exams/import": {
       "post": {
         "description": "Body: the exam result JSON (see kata_core.exams.parse). Stores it as pending and changes no mark.\n422 when the payload is malformed, is not UTF-8, or names a concept the caller cannot see.\n413 when the body passes `[exams] max_import_bytes`, by Content-Length or by the bytes streamed.",
@@ -3773,7 +4800,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ConfirmIn"
+                "$ref": "#/components/schemas/kata_core__api__routes__exams__ConfirmIn"
               }
             }
           },

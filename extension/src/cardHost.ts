@@ -22,6 +22,8 @@ export interface CardHostOptions {
   onScanned?: () => void;
   /** Called when an undoable action happens (`undo` reverts it) or is gone (`null`). */
   onUndoable?: (undo: (() => void) | null) => void;
+  /** False while exam mode is on: no joke is asked for and none is shown. Default: allowed. */
+  jokeAllowed?: () => boolean;
 }
 
 /** Page-wide state the cards hold: focus mode on, and the core unreachable (the last scan found it down). */
@@ -186,8 +188,8 @@ export function mountCardHost(
   const scan = async (): Promise<void> => {
     showScan({ kind: "scanning" });
     const card = current;
-    // A joke keeps the wait short, but never while focus mode is on.
-    if (!isFocusOn(focusEnds, Date.now)) void showJoke(() => current === card);
+    // A joke keeps the wait short, but never while focus mode or exam mode is on.
+    if (!isFocusOn(focusEnds, Date.now) && (options.jokeAllowed?.() ?? true)) void showJoke(() => current === card);
     const status = await requestScan(runtime);
     serverDown = status.kind === "serverDown";
     if (status.kind === "done") {
