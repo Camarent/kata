@@ -256,12 +256,12 @@ Runs on the owner's machine inside a git checkout. The device package `kata_devi
 `kata term` runs the owner's shell inside a PTY, records each typed command line (masked) and the error kinds seen in the output, and sends them as `terminal.command` and `terminal.error` events to `POST /v1/events`. It runs only when the owner starts it. SSH capture is not proven (`docs/decisions.md`, `docs/open-questions.md`).
 
 ### Public surface
-Env names: `KATA_URL` (core base URL), `KATA_TOKEN` (device token), `KATA_TERM_MASKS` (path of the private mask list; default `~/.config/kata/term-masks`). Also read: `KATA_TERM_ACTIVE` (set in the child shell), `SHELL`, `XDG_STATE_HOME`.
-- `core/kata_term/cli.py:86` `main` - entry point; `core/kata_term/cli.py:40` `default_spool_path` gives `<state>/kata/term-spool.jsonl`.
+Env names: `KATA_URL` (core base URL), `KATA_USER_SUB` (owner subject; the bearer comes from the `[term]` client-credentials keys in the `KATA_CONFIG` file, not from the environment), `KATA_TERM_MASKS` (path of the private mask list; default `~/.config/kata/term-masks`). Also read: `KATA_TERM_ACTIVE` (set in the child shell), `SHELL`, `XDG_STATE_HOME`.
+- `core/kata_term/cli.py:96` `main` - entry point; `core/kata_term/cli.py:43` `default_spool_path` gives `<state>/kata/term-spool.jsonl`.
 - `core/kata_term/session.py:34` `run_session` - PTY relay; line buffer feeds `on_command`, an output scan feeds `on_error` with a kind.
 - `core/kata_term/mask.py:34` `load_masks`, `core/kata_term/mask.py:61` `mask_command`, `core/kata_term/mask.py:69` `default_mask_path`, `core/kata_term/mask.py:20` `BUILTIN_PATTERNS`, `core/kata_term/mask.py:13` `MASK_TOKEN`.
 - `core/kata_term/spool.py:22` `append`, `core/kata_term/spool.py:50` `read_all`, `core/kata_term/spool.py:68` `rewrite_without` - JSONL spool.
-- `core/kata_term/client.py:28` `ClientError`, `core/kata_term/client.py:32` `build_event`, `core/kata_term/client.py:48` `post_batch` - stdlib `urllib` batch post.
+- `core/kata_term/client.py:32` `ClientError`, `core/kata_term/client.py:36` `build_event`, `core/kata_term/client.py:63` `post_batch` - stdlib `urllib` batch post.
 
 ### Key files
 - `core/kata_term/cli.py` - wiring: mask, spool, flush after each command and at exit, print `nudge` and `stop` messages.
@@ -272,7 +272,7 @@ Env names: `KATA_URL` (core base URL), `KATA_TOKEN` (device token), `KATA_TERM_M
 - The error signal is a kind only; no output text is stored or sent.
 - Closed set: `core/kata_term/session.py:30` `ERROR_KINDS` (built from `ERROR_PATTERNS` at line 24) is the full set of kinds `on_error` may receive: `not_found`, `traceback`, `permission`, `error`. Adding a kind means changing `ERROR_PATTERNS` and this list together; `tests/term/test_term_session.py:140` asserts every reported kind is in `ERROR_KINDS`, and `test_every_error_kind_has_a_case` asserts every kind has a test case.
 - Masking runs before the spool write. The mask list and load errors are never logged or printed.
-- Delivery is at-least-once: `core/kata_term/cli.py:65` `_flush` drops an event from the spool only after its batch post returns; the server dedupes by `event_id`, so a retry is safe.
+- Delivery is at-least-once: `core/kata_term/cli.py:68` `_flush` drops an event from the spool only after its batch post returns; the server dedupes by `event_id`, so a retry is safe.
 - A failed post keeps events spooled; the session continues silently.
 
 ### Depends on / used by

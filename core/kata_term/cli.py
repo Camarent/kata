@@ -17,13 +17,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from kata_core.config import ConfigError, load_config
+from kata_core.learn.credentials import TokenError, TokenUnavailable
+
 from kata_term import client, mask, spool
 from kata_term.session import run_session
 
 USAGE_EXIT = 2
 ACTIVE_ENV = "KATA_TERM_ACTIVE"
 URL_ENV = "KATA_URL"
-TOKEN_ENV = "KATA_TOKEN"
+USER_SUB_ENV = "KATA_USER_SUB"
 SHELL_ENV = "SHELL"
 DEFAULT_SHELL = "/bin/sh"
 XDG_STATE_ENV = "XDG_STATE_HOME"
@@ -62,10 +65,16 @@ def _report(message: dict[str, Any]) -> None:
     print(prefix + text, file=sys.stderr)
 
 
-def _flush(spool_path: Path, base_url: str, token: str, opener: client.Opener) -> None:
+def _flush(
+    spool_path: Path,
+    base_url: str,
+    user_sub: str,
+    token_source: Callable[[], str],
+    opener: client.Opener,
+) -> None:
     """Post every spooled event in batches; drop the settled ones and print the messages.
 
-    A ClientError stops posting: the unsettled events stay spooled and nothing is printed.
+    A ClientError or TokenError stops posting: the unsettled events stay spooled and nothing is printed.
     """
     events = spool.read_all(spool_path)
     settled: set[str] = set()
@@ -73,9 +82,10 @@ def _flush(spool_path: Path, base_url: str, token: str, opener: client.Opener) -
     try:
         for start in range(0, len(events), client.MAX_BATCH):
             batch = events[start : start + client.MAX_BATCH]
-            messages.extend(client.post_batch(base_url, token, batch, opener))
+            token = token_source()
+            messages.extend(client.post_batch(base_url, token, batch, opener, user_sub=user_sub))
             settled.update(event["event_id"] for event in batch)
-    except client.ClientError:
+    except (client.ClientError, TokenError):
         pass  # the rest stays spooled; try again after the next command or at exit
     if settled:
         spool.rewrite_without(spool_path, settled)
@@ -90,11 +100,13 @@ def main(
     runner: Runner = run_session,
     stdin_fd: int | None = None,
     stdout_fd: int | None = None,
+    token_source: Callable[[], str] | None = None,
 ) -> int:
     """Run `kata term`: `kata term [-- shell args...]`. Return the shell's exit code.
 
     The shell is the argv after `--`, else $SHELL, else /bin/sh. `runner` runs the pty session;
-    the default fds are this process's stdin and stdout.
+    the default fds are this process's stdin and stdout. `token_source` returns the bearer; by
+    default it is built from the config (KATA_CONFIG) `[term]` section.
     """
     if env.get(ACTIVE_ENV):
         print("kata term: already inside a kata term session", file=sys.stderr)
@@ -103,10 +115,23 @@ def main(
         print("usage: kata term [-- shell args...]", file=sys.stderr)
         return USAGE_EXIT
     base_url = env.get(URL_ENV)
-    token = env.get(TOKEN_ENV)
-    if not base_url or not token:
-        print(f"kata term: {URL_ENV} and {TOKEN_ENV} must be set", file=sys.stderr)
+    user_sub = env.get(USER_SUB_ENV)
+    if not base_url or not user_sub:
+        print(f"kata term: {URL_ENV} and {USER_SUB_ENV} must be set", file=sys.stderr)
         return USAGE_EXIT
+    if token_source is None:
+        try:
+            token_source = client.token_source(load_config(env=env)).get
+        except ConfigError as exc:
+            print(f"kata term: {exc}", file=sys.stderr)
+            return USAGE_EXIT
+        try:
+            token_source()  # probe once: a missing secret or client id fails here, not silently later
+        except TokenUnavailable:
+            pass  # the server is down for now: events stay spooled and the next post tries again
+        except TokenError as exc:
+            print(f"kata term: {exc}", file=sys.stderr)
+            return USAGE_EXIT
 
     shell = argv[1:] or [env.get(SHELL_ENV) or DEFAULT_SHELL]
     masks = mask.load_masks(mask.default_mask_path(env))
@@ -114,7 +139,7 @@ def main(
 
     def on_command(line: str) -> None:
         _record(spool_path, COMMAND_EVENT, {"command": mask.mask_command(line, masks)})
-        _flush(spool_path, base_url, token, opener)
+        _flush(spool_path, base_url, user_sub, token_source, opener)
 
     def on_error(kind: str) -> None:
         _record(spool_path, ERROR_EVENT, {"kind": kind})
@@ -125,4 +150,4 @@ def main(
     try:
         return runner(shell, on_command, on_error, in_fd, out_fd, env=child_env)
     finally:
-        _flush(spool_path, base_url, token, opener)
+        _flush(spool_path, base_url, user_sub, token_source, opener)

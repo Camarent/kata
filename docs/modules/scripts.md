@@ -43,7 +43,7 @@ Run the bench with the project venv: `.venv/bin/python3 scripts/bench/lesson_che
 - `scripts/dev/reader_probe.py` - live reader probe: writes `/spool/in` files for the worker, polls `/spool/out/<id>/result.json` via the `worker` and `reader` services, runs two sandbox checks, writes the report (`docs/research/reader-live.md` is its filled output); tested by `tests/scripts/test_reader_probe.py`.
 - `scripts/dev/check_research_note.py` - research note checker (`python3 scripts/dev/check_research_note.py NOTE.md`); tested by `tests/scripts/test_check_research_note.py`, which also checks `docs/research/m23-sources.md`.
 - `scripts/dev/install-browsers.sh` - pinned Firefox and geckodriver install, user level, no sudo. Change a version, URL and sha256 pin together.
-- `scripts/dev/pg.sh` - throwaway Postgres for tests and local work: `start`, `stop`, `env` (prints the `KATA_*` variables that point the tests at it). Loopback only, trust auth; uses local `initdb`/`pg_ctl` or Docker.
+- `scripts/dev/pg.sh` - throwaway Postgres for tests and local work: `start`, `stop`, `env` (a `pg.sh` subcommand, not a Python name; prints the `KATA_*` variables that point the tests at it). Loopback only, trust auth; uses local `initdb`/`pg_ctl` or Docker.
 - `scripts/dev/install-hooks.sh` - sets `core.hooksPath=.githooks` to enable the privacy hooks. The blocklist is a regex in the user's own git config (`privacy.blocklist`), never in the repo.
 - `scripts/deploy/check_image_rules.py` - Dockerfile and `.dockerignore` rules; tested by `tests/scripts/test_check_image_rules.py`.
 - `scripts/deploy/validate_stack.py` - compose and config template rules; tested by `tests/scripts/test_validate_stack.py`.
