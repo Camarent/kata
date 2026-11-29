@@ -7409,6 +7409,68 @@
         "summary": "List Journal"
       }
     },
+    "/v1/learn/courses/{course}/topic-stats": {
+      "get": {
+        "operationId": "topic_stats_v1_learn_courses__course__topic_stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course",
+            "required": true,
+            "schema": {
+              "title": "Course",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "title": "Response Topic Stats V1 Learn Courses  Course  Topic Stats Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Topic Stats"
+      }
+    },
     "/v1/lists": {
       "get": {
         "description": "The caller's lists in name order, each with its item count.",
