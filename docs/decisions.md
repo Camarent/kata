@@ -877,6 +877,26 @@ Status: implemented. Proposals are shown only after the mode ends. They group an
 
 Status: implemented. New UI strings are not added to the screen inventory in phase 1. Phase 1 writes the proposed screens and strings to `docs/design/exam-mode-screens.md`. The owner approves them; a later task adds the approved strings to the inventory and the string table.
 
+## Learn platform: one sign-in method (Pocket ID OIDC)
+
+Decided 2026-11-29. Pocket ID OIDC is the only auth method for kata: browser sign-in in the extension, and client-credentials tokens for machine callers (worker, term, learn calls). Device tokens, enrolment codes, `POST /auth/enrol` and the admin `enrol` command are removed. Reason: kata and learn-platform share one identity provider, so a user has one login. Limit: the first interactive sign-in of an unknown subject creates its user row.
+
+## Learn platform: learner id is the OIDC sub
+
+Decided 2026-11-29. A kata user is identified by the OIDC `sub` claim, stored in `users.oidc_sub` (`core/migrations/0026_oidc_publish.sql`, unique). Calls to learn-platform send that `sub` as the learner id (`user`); kata never invents a learner id. A user with no `oidc_sub` gets 404 on topic stats. Reason: learn-platform keys progress by the same subject as Pocket ID.
+
+## Learn platform: machine routes list
+
+Decided 2026-11-29. A machine (client-credentials) token has the `sub` prefix `[oidc] machine_sub_prefix` (default `client-`) and may call only the routes in `[oidc] machine_routes` (default `jobs.pull`, `jobs.result`, `jobs.output`, `jobs.fail`, `events.ingest`). Every other route answers 403 to a machine token. An empty `machine_sub_prefix` refuses every bearer. Reason: only these routes are open to machine callers; every other route stays user-only. Limit: a new machine route is a config change plus a code review, not automatic.
+
+## Learn platform: publish seam (course.publish)
+
+Decided 2026-11-29. Kata no longer builds courses. The `course.generate` output hook stores the drafts and queues `course.publish` (`core/kata_core/trainer/publish.py`, `KIND`). That job PUTs the course source to learn-platform, then polls the platform build and mirrors `publish_state` (`queued`, `building`, `ready`, `failed`). The dojo build (`course.build`, the dojo CLI adapter, signed open links and `GET /c/{token}/{path}`) is removed. With `[learn_api] base_url` empty nothing is queued. Reason: learn-platform builds and serves courses; kata keeps only the link to them. Limit: a course shows as published only after the platform reports `ready`.
+
+## Learn platform: open_url is set only when ready
+
+Decided 2026-11-29. A course response carries `open_url` (from `[learn_api] open_url_template`, with `{learn_course_id}` replaced) only when `publish_state` is `ready`; before that it is null. The learn course id is `[learn_api] course_prefix` plus the kata course name. Reason: the link must not point at a course the platform has not built. Limit: the template is a config value; kata does not check that the URL resolves.
+
 ## Exam mode: D-K leak tests
 
 Status: implemented. Core: a signal with a sentinel question goes through the lane, and every text, varchar and jsonb column of every table, plus the captured logs, must hold no sentinel. Worker: the handler's logs and posted output must hold no sentinel. Extension: the queue and reader never write or log the sentinel.

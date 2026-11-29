@@ -143,6 +143,17 @@ relocate.sh --confirm-maintenance <source-database> <target-database>
 
 The script copies config and secret files by path, takes row counts, dumps through `backup.sh`, and restores through `restore.sh`. It needs `KATA_RELOCATE_TOMBSTONE`; without the tombstone, revoked tokens and deleted data would come back. You do these steps by hand, and the script prints them as reminders: switch the old core to maintenance mode (the core has no maintenance command yet), start the new core and run the deep health check, switch the address, and keep the stopped old database for the set days before you wipe it.
 
+## Learn platform: operator steps (Pocket ID)
+
+Done by hand by the owner, once per environment. Kata cannot create these clients.
+
+1. In Pocket ID, register a public PKCE client for the browser extension. Its redirect URL is the one `chrome.identity.getRedirectURL` returns in the installed extension.
+2. Register a client-credentials client for the worker and one for the term client (`[worker] client_id`, `[term] client_id`). Set each secret as its env var or secret file (`client_secret_env`, `client_secret_file`) on the host; the secret never goes in the config file.
+3. Register a client-credentials client for the topic-stats and publish calls (`[learn_api] client_id`). Put its id in `TOPIC_STATS_CLIENT_IDS` on learn-platform, or the topic-stats calls are refused. Set its secret as `[learn_api] client_secret_env` (default `KATA_LEARN_API_CLIENT_SECRET`) or `client_secret_file` on the host.
+4. Restart the core and the worker after the secrets are in place, then check the core log: the first topic-stats call must not return 401.
+
+`grep -nF TOPIC_STATS_CLIENT_IDS docs/deployment.md` finds this step.
+
 ## Manual lint (D23)
 
 shellcheck and hadolint are not in the gate image. Run them by hand where installed:

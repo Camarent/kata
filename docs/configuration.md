@@ -212,6 +212,16 @@ Defaults are the values in `config/kata.example.toml`. The example values are pl
 
 `worker.token_env` is no longer read: the worker authenticates with `worker.client_id` and its client secret. The row stays only so the table matches `config/kata.example.toml`.
 
+## Learn platform secrets and clients
+
+Pocket ID OIDC is the only sign-in method. Config holds names and ids only; a client secret never appears in a config file, a log or an error.
+
+- Secret lookup (`core/kata_core/learn/credentials.py`, `load_client_secret`): the env var named by `client_secret_env` wins; when that env var is unset or empty, the file named by `client_secret_file` is read. Neither set is an error that names the keys, not the values.
+- `[learn_api]` is the kata client of learn-platform: `client_id`, `client_secret_env` (default `KATA_LEARN_API_CLIENT_SECRET`) or `client_secret_file`. Topic-stats calls use `topic_stats_scope`; course publish calls use `publish_scope` and `publish_client_id` (empty = `client_id`).
+- `[worker]` and `[term]` each take their own client-credentials client: `client_id`, `scope`, `resource`, and their secret env or file.
+- The machine token `sub` starts with `[oidc] machine_sub_prefix` (default `client-`). A machine token may call only the `[oidc] machine_routes` list; every other route gets 403.
+- `[learn_api] base_url` empty turns the learn integration off: topic stats answer 404 and no publish job is queued.
+
 ## Models: generic names, provider sections and vision (M26)
 
 `[models]` maps the generic names `cloud` and `local` to a provider name (`cloud = "anthropic"`,
