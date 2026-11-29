@@ -40,7 +40,6 @@ def test_example_has_required_sections() -> None:
     assert set(data) == {
         "core",
         "database",
-        "auth",
         "worker",
         "jobs",
         "scan",
@@ -120,7 +119,6 @@ def test_example_has_required_sections() -> None:
     assert data["local_capability"]["vision"] == "cloud-only"
     assert set(data["core"]) == {"host", "port", "public_url"}
     assert set(data["database"]) == {"host", "port", "name", "user", "password_env"}
-    assert set(data["auth"]) == {"token_ttl_seconds", "enrolment_ttl_seconds"}
     assert set(data["worker"]) == {
         "poll_interval_seconds",
         "request_timeout_seconds",

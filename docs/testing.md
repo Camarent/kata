@@ -75,7 +75,7 @@ The remaining slowest phase is pytest in merge and full, about 75 s each.
 
 ### Slowest tests (pre-speed run)
 
-The slowest tests below are from the pre-speed `--py` run (see Before), not re-measured after task 16 or after the OIDC auth swap, which changed the shared test fixtures.
+The slowest tests below are from the pre-speed `--py` run (see Before), not re-measured after task 16, after the OIDC auth swap, which changed the shared test fixtures, or after task 10 removed the device enrolment fixtures. `test_fixtures.py::test_enrolled_devices_of_one_user_get_distinct_tokens` is now `test_enrolled_users_bearer_reaches_auth_me`, and `test_lesson_round_trip` posts a bearer, not an enrol code.
 `pytest --durations=15` output, same selection as the `--py` gate. Paths are repo-relative.
 
 ```

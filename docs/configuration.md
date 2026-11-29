@@ -14,8 +14,6 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `database.name` | "kata_dev" | `KATA_DATABASE_NAME` |
 | `database.user` | "kata_dev" | `KATA_DATABASE_USER` |
 | `database.password_env` | "KATA_DATABASE_PASSWORD" | `KATA_DATABASE_PASSWORD_ENV` |
-| `auth.token_ttl_seconds` | 3600 | `KATA_AUTH_TOKEN_TTL_SECONDS` |
-| `auth.enrolment_ttl_seconds` | 86400 | `KATA_AUTH_ENROLMENT_TTL_SECONDS` |
 | `oidc.issuer` | "" | `KATA_OIDC_ISSUER` |
 | `oidc.audience` | "" | `KATA_OIDC_AUDIENCE` |
 | `oidc.jwks_cache_seconds` | 3600 | `KATA_OIDC_JWKS_CACHE_SECONDS` |

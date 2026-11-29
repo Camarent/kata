@@ -16,7 +16,7 @@ VALID_USE = '{"engine": "ollama"}'
 
 
 def _user_token(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    """Create user `name`, enrol one device for them and return the bearer headers."""
+    """Create user `name`, sign in the user for them and return the bearer headers."""
     return bearer_for(db, name)
 
 

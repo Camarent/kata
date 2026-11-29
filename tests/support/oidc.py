@@ -10,7 +10,6 @@ from typing import Any
 
 import psycopg
 from kata_core.auth.oidc import Claims
-from kata_core.auth.service import authenticate
 from kata_core.storage.users import create_user
 
 from support.scratch_db import ScratchDatabase
@@ -35,32 +34,6 @@ class FakeOidcValidator:
             expires_at=FAR_FUTURE,
             claims={"sub": sub, "iss": "https://issuer.test", "aud": "kata-test"},
         )
-
-
-class DeviceBridgeValidator(FakeOidcValidator):
-    """Live e2e core: also lets a legacy device token (enrolment path, removed by task 10) pass.
-
-    The worker and the extension still enrol with a code and send the device token. A device token is
-    mapped to the subject `sub-<user id>` and the user row is linked to it, so the request resolves to
-    the device's user like an OIDC login would.
-    """
-
-    def __init__(self, db: ScratchDatabase) -> None:
-        self._db = db
-
-    def validate(self, token: str) -> Claims | None:
-        claims = super().validate(token)
-        if claims is not None:
-            return claims
-        with self._db.connect() as conn:
-            grant = authenticate(conn, token)
-            if grant is None:
-                return None
-            conn.execute(
-                "UPDATE users SET oidc_sub = %s WHERE id = %s",
-                (f"sub-{grant.user_id}", grant.user_id),
-            )
-        return super().validate(f"{FAKE_PREFIX}sub-{grant.user_id}")
 
 
 def bearer_for(db: ScratchDatabase, name: str) -> dict[str, str]:

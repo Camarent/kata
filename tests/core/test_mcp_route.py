@@ -2,20 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
 from fastapi.testclient import TestClient
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
 from kata_core.mcp.gate import DATA_PREFIX
 from kata_core.retrieval.embedder import FakeEmbedder
 from kata_core.retrieval.store import add_entry
-from kata_core.storage.users import create_user
 from support.oidc import FAKE_PREFIX, bearer_for
 from support.scratch_db import ScratchDatabase
-
-NOW = datetime.now(UTC)  # the API checks tokens against the real clock
 
 
 def _rpc(client: TestClient, headers: dict[str, str], message: dict[str, Any]) -> Any:
@@ -29,13 +24,8 @@ def test_no_token_is_401(client: TestClient) -> None:
     )
 
 
-def test_device_token_is_401_on_mcp(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
-    with db.connect() as conn:
-        uid = create_user(conn, "cy")
-        code = new_enrolment(conn, uid, cfg, NOW)
-    enrol = client.post("/auth/enrol", json={"code": code, "label": "phone"})
-    assert enrol.status_code == 200
-    headers = {"Authorization": f"Bearer {enrol.json()['token']}"}
+def test_opaque_token_is_401_on_mcp(client: TestClient) -> None:
+    headers = {"Authorization": "Bearer not-an-oidc-token"}
     resp = _rpc(client, headers, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     assert resp.status_code == 401
 

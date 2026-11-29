@@ -999,42 +999,6 @@
         "title": "EnqueueResponse",
         "type": "object"
       },
-      "EnrolRequest": {
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "label"
-        ],
-        "title": "EnrolRequest",
-        "type": "object"
-      },
-      "EnrolResponse": {
-        "properties": {
-          "expires_in": {
-            "title": "Expires In",
-            "type": "integer"
-          },
-          "token": {
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token",
-          "expires_in"
-        ],
-        "title": "EnrolResponse",
-        "type": "object"
-      },
       "EventResultOut": {
         "properties": {
           "event_id": {
@@ -3146,94 +3110,6 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/auth/devices/{device_id}": {
-      "delete": {
-        "description": "Revoke one of the caller's own devices. 404 for unknown, foreign or already revoked ones.",
-        "operationId": "revoke_own_device_auth_devices__device_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "device_id",
-            "required": true,
-            "schema": {
-              "title": "Device Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Revoke Own Device"
-      }
-    },
-    "/auth/enrol": {
-      "post": {
-        "description": "Redeem an enrolment code once; return the raw device token (shown once).",
-        "operationId": "enrol_auth_enrol_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EnrolRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EnrolResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Enrol"
-      }
-    },
     "/auth/me": {
       "get": {
         "operationId": "me_auth_me_get",

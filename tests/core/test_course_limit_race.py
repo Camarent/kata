@@ -27,7 +27,7 @@ GATE_TIMEOUT_SECONDS = 1.0
 def _user(
     client: TestClient, db: ScratchDatabase, cfg: Config, request: pytest.FixtureRequest, name: str
 ) -> tuple[int, dict[str, str]]:
-    """Create user `name`, enrol one device, return (user id, bearer header). Rows are removed at test end."""
+    """Create user `name`, sign in the user, return (user id, bearer header). Rows are removed at test end."""
     uid, headers = bearer_and_user(db, name)
     request.addfinalizer(lambda: _remove_user(db, uid))
     return uid, headers

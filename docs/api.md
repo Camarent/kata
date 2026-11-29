@@ -1,4 +1,4 @@
-# API, provisioning and enrolment guide
+# API, provisioning and sign-in guide
 
 This guide covers the core HTTP API, the skill list file format, the database and admin CLIs, and how to run the tests.
 
@@ -7,7 +7,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 - Base address: the core listens on `core.host` and `core.port` (defaults `127.0.0.1` and `8080`).
 - Bodies are JSON unless noted. Responses are JSON unless the status is 204 (no body).
 - The schema of every route, the exam-mode `/exam-mode` routes included, is committed in `docs/openapi.json`; the route list below is the human-readable view of it. Exam-mode request bodies have size caps: `site_host` at most 253 chars, `choices` at most 10 items of 300 chars each, `picked_topic_ids` at most 100 items; an oversized body is 422 before any row is written.
-- Every route except `POST /auth/enrol`, `GET /v1/health/deep` and `GET /c/{token}/{path}` needs `Authorization: Bearer <token>`. A missing or malformed header returns 401 `missing bearer token`. An unknown or revoked token returns 401 `invalid or revoked token`.
+- Every route except `GET /v1/health/deep` and `GET /c/{token}/{path}` needs `Authorization: Bearer <token>`, an OIDC access token from Pocket ID. A missing or malformed header returns 401 `missing bearer token`. An invalid token returns 401 `invalid or revoked token`.
 - The user id always comes from the token, never from the body or the path.
 - A route marked with a feature (`trainer`, `syllabus`, `planning`) answers 404 `{"detail": "feature disabled: <name>"}` when that feature is off in the config (`[<name>] enabled`).
 
@@ -15,9 +15,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 
 | Method | Path | Auth | Body | Success | Errors |
 |---|---|---|---|---|---|
-| POST | `/auth/enrol` | none | `{"code": str, "label": str}` | 200 `{"token": str, "expires_in": int}` | 401 invalid or used enrolment code |
 | GET | `/auth/me` | bearer | none | 200 `{"user_id": int, "name": str}` | 401 user no longer exists |
-| DELETE | `/auth/devices/{device_id}` | bearer | none | 204 | 404 device not found |
 | GET | `/topics` | bearer | none | 200 list of `{"id", "category", "label", "private"}` | |
 | POST | `/topics` | bearer | `{"category": str, "label": str, "private": bool = false}` | 200 `{"id", "category", "label", "private"}` | 422 on empty fields |
 | POST | `/topics/{topic_id}/aliases` | bearer | `{"alias": str}` | 200 `{"id", "topic_id", "alias", "private": true}` | 404 topic not found |
@@ -166,7 +164,7 @@ Delivery is at-most-once. Each message is returned once: when it is returned, it
 
 ## MCP
 
-`POST /mcp` answers one JSON-RPC 2.0 message per request body. It takes only tokens of scope `mcp` (issued by `mint-mcp-token`). The user id comes from the token, never from the message. Batches are not supported: a JSON array gets `-32600`.
+`POST /mcp` answers one JSON-RPC 2.0 message per request body. It takes the same OIDC bearer tokens as the other routes. The user id comes from the token, never from the message. Batches are not supported: a JSON array gets `-32600`.
 
 Methods:
 
@@ -244,23 +242,15 @@ Users exist only because an admin created them. There is no self sign-up.
 
 ```
 PYTHONPATH=core python3 -m kata_core.auth.admin create-user NAME
-PYTHONPATH=core python3 -m kata_core.auth.admin enrol USER_NAME
-PYTHONPATH=core python3 -m kata_core.auth.admin revoke DEVICE_ID
-PYTHONPATH=core python3 -m kata_core.auth.admin mint-mcp-token USER_NAME LABEL
 ```
 
 - `create-user NAME` creates a user and prints its id.
-- `enrol USER_NAME` prints an enrolment code once. The code is not stored. The user redeems it with `POST /auth/enrol`.
-- `revoke DEVICE_ID` revokes an active device, so its token stops working.
-- `mint-mcp-token USER_NAME LABEL` issues a device token of scope `mcp` (stored in `devices.scope`) and prints it once (`core/kata_core/auth/admin.py:39`). Use it for an assistant that calls `POST /mcp`; the token does not work on the `api` routes.
 
-## Enrolment flow
+## Sign-in flow
 
 1. An admin runs `create-user` once for the person.
-2. The admin runs `enrol` for that user and passes the printed code to the person.
-3. The person's client calls `POST /auth/enrol` with the code and a device label. The code works once.
-4. The response carries the raw token once. The client stores it and sends it as `Authorization: Bearer <token>`.
-5. `DELETE /auth/devices/{device_id}` or `revoke` ends a device's access.
+2. The person signs in with Pocket ID in the browser. The client sends the OIDC access token as `Authorization: Bearer <token>`.
+3. Access ends when the identity provider stops issuing tokens for that person.
 
 ## Tests
 

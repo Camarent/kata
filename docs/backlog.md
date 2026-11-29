@@ -56,7 +56,8 @@ Project items after Milestone 0.
       Its setup also installs `requirements-browser.txt` into a fresh `.venv` when that file exists.
       The browser cases run in xdist workers (`-n auto`, at most 4), each with its own profile and temp dir.
 - [ ] Several API tests were pinned to a fixed date and failed once the real clock passed the
-      token lifetime; fixed, but check new tests for fixed dates.
+      token lifetime (the `[auth]` token keys in `config/kata.example.toml` and
+      `deploy/kata.host.toml` are gone since the OIDC swap); fixed, but check new tests for fixed dates.
 - [ ] Cost cap check-then-record is not atomic: `CappedProvider.complete` in
       `worker/kata_worker/providers/cost.py` reads `usage_today()`, calls the provider, then
       records. Two concurrent calls can both pass the check before either records, so the

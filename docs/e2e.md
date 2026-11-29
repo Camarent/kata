@@ -4,7 +4,7 @@ The end-to-end test in `tests/e2e/` runs the whole Milestone 0 loop in one proce
 
 ## What the test covers
 
-1. **Scan.** A Node driver redeems the issued code itself (`POST /auth/enrol` in `tests/e2e/driver.ts`; the extension no longer enrols), then runs the bundled extension code on a lesson page (three paragraphs in the test) and sends each block to the core for tagging.
+1. **Scan.** A Node driver (`tests/e2e/driver.ts`) takes a bearer token from the payload (no enrolment route exists any more), then runs the bundled extension code on a lesson page (three paragraphs in the test) and sends each block to the core for tagging.
 2. **Tag.** The worker leases each queued job, asks the fake model for a category and topic, and writes the topic back to the core.
 3. **I know this.** The driver presses "I know this" on the first block's topic through its offline queue. The core stores a mark with status `known`.
 4. **Read back.** A second device of the same user calls `GET /marks` over HTTP, independent of the driver, and must see the same mark.
@@ -28,8 +28,8 @@ Run it from the repository root. To run only the round trip: `python3 -m pytest 
 
 ## How the pieces connect
 
-- **Live core.** `live_core` in `tests/e2e/conftest.py` serves the core app with uvicorn in a thread, on `127.0.0.1` at a free port, against a scratch database. Since the OIDC swap its `get_validator` override accepts a fake OIDC token or a device token until enrolment is removed.
-- **Enrolment.** `enrolled` and `issue_code` create users and devices through the core, so each device gets a real bearer token.
+- **Live core.** `live_core` in `tests/e2e/conftest.py` serves the core app with uvicorn in a thread, on `127.0.0.1` at a free port, against a scratch database. Since the OIDC swap its `get_validator` override accepts a fake OIDC token only; device tokens and enrolment codes are gone.
+- **Sign-in.** `enrolled` (`tests/e2e/conftest.py`) signs a user in with a fake OIDC subject and returns its bearer token; `issue_code` no longer exists.
 - **Fake model.** `fake_model` (`tests/fakes/fake_model.py`) is an HTTP server in a thread. It returns scripted replies in order and records each request. The worker reads its URL from `KATA_MODEL_BASE_URL`.
 - **Worker.** `running_worker` runs `kata_worker.loop.run_forever` in a thread. It reads `KATA_WORKER_CORE_URL` and polls every second. The OIDC swap changed the e2e conftest fixtures around it, not the loop.
 - **Node driver.** `run_driver` runs the bundled driver with `node` on a JSON payload (base URL, code, HTML, poll interval, max wait). It prints one JSON line with `results` and `marksAfterPress`.

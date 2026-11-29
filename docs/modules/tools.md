@@ -22,7 +22,7 @@ Declares the repo's quality gates. Each gate is a plain command and mirrors the 
 ## Invariants and gotchas
 - Gate names are exact (`test_entry_names_are_exact`); renaming breaks the test.
 - No `cmd` may contain the qrun wrapper (`test_no_cmd_runs_through_qrun`, `tests/foundation/test_gates.py:45`); the expected list lives in `EXPECTED_GATES` (`tests/foundation/test_gates.py:7`), so change both together.
-- Lint and type config live in `pyproject.toml` (`[tool.ruff]` line length 100; `[tool.mypy]` strict on `core`). Runtime dependencies sit in `[project]` `dependencies`, which includes `PyJWT[crypto]`; tools do not read them.
+- Lint and type config live in `pyproject.toml` (`[tool.ruff]` line length 100; `[tool.mypy]` strict on `core`). Runtime dependencies sit in `[project]` `dependencies`, which includes `PyJWT[crypto]` (the OIDC token check in `core`; device tokens are gone); tools do not read them.
 
 ## Depends on / used by
 - Depends on: `.venv` tools (ruff, mypy, pytest), npm in `extension/` (versions TODO(verify): no `engines` field in any `package.json`; root `.nvmrc` pins Node 26).

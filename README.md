@@ -69,9 +69,9 @@ Chrome:
 
 ### 3. Connect
 
-1. On the core machine, with `KATA_CONFIG` set to your config file, create the user with `PYTHONPATH=core python3 -m kata_core.auth.admin create-user NAME`. Then print an enrolment code with `PYTHONPATH=core python3 -m kata_core.auth.admin enrol NAME`. The code is shown once and is not stored.
+1. Sign in with Pocket ID (the OIDC issuer set in `[oidc]`). The core creates your user on the first signed-in request. To create a user ahead of time, run `PYTHONPATH=core python3 -m kata_core.auth.admin create-user NAME` on the core machine, with `KATA_CONFIG` set to your config file.
 2. Open the kata side panel from the toolbar button.
-3. Type the server URL (origin only, for example `http://127.0.0.1:8080`), the enrolment code and a device label, then click Connect. Accept the browser's permission prompt for that address.
+3. Type the server URL (origin only, for example `http://127.0.0.1:8080`), then click Connect and sign in with Pocket ID in the browser tab that opens. Accept the browser's permission prompt for that address.
 
 Not tested in a real browser yet: the permission prompt, the bridge registration and the course-page bridge (see [`docs/decisions.md`](docs/decisions.md), the entry titled "Extension has no build-time server config").
 

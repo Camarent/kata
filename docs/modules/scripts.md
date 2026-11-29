@@ -78,7 +78,7 @@ Run the bench with the project venv: `.venv/bin/python3 scripts/bench/lesson_che
 
 - Refused (exit 2, no request sent) unless `KATA_SMOKE_LOCAL=1` and a base URL is given: `--base-url` wins over `KATA_SMOKE_LOCAL_BASE_URL` (`scripts/smoke/local_model.py:240-241`). Also refused when the config does not load, the cases do not load, or no model is named (`scripts/smoke/local_model.py:236-252`).
 - Models: `--model` (repeatable) picks models; without it the run uses `[smoke_local] models` in the order written (`scripts/smoke/local_model.py:251`, `:106`). The example is `models = "kata-l"` (`config/kata.example.toml:83`).
-- Config keys in `[smoke_local]` (`config/kata.example.toml:82-86`): `models`; `case_timeout_seconds` (180) per case; `warmup_timeout_seconds` (600) for the first request; `num_ctx` (8192), used only for the context warning. `[model] base_url` and `model_name` are overridden per run, not read from the example. The `[oidc]` comment edit in the example file moved no `[smoke_local]` line.
+- Config keys in `[smoke_local]` (`config/kata.example.toml:82-86`): `models`; `case_timeout_seconds` (180) per case; `warmup_timeout_seconds` (600) for the first request; `num_ctx` (8192), used only for the context warning. `[model] base_url` and `model_name` are overridden per run, not read from the example. The `[oidc]` comment edit in the example file moved no `[smoke_local]` line; removing the `[auth]` TTL keys in task 10 moved none either.
 - Warm-up: each model gets one request first (`scripts/smoke/local_model.py:138`, `:205`). Its result is neither printed nor counted, so a slow cold load does not fail a case.
 - Context warning: a case whose prompt estimate is over 75 percent of `num_ctx` prints `WARN model=... case=... prompt_estimate_tokens=... num_ctx=... over 75 percent` before it is sent (`scripts/smoke/local_model.py:64`, `:146-153`). It does not stop the case.
 - Output, one line per case (`scripts/smoke/smoke_core.py:320`, `format_timed_line`): `<case> PASS|FAIL class=... prompt_tokens=... completion_tokens=... seconds=... tokens_per_s=... reason=<JSON> excerpt=<JSON>`. The excerpt is cut to 200 characters. Then one summary line per model: `summary model=... passes=N/M mean_seconds=... mean_tokens_per_s=... reasoning_effort=...` (`unset` when empty; `scripts/smoke/local_model.py:221-227`).
@@ -92,7 +92,7 @@ Run the bench with the project venv: `.venv/bin/python3 scripts/bench/lesson_che
 - Backup: `deploy/backup.sh [database]` writes one encrypted `pg_dump -Fc` per run into `KATA_BACKUP_DIR`: `kata-<UTC stamp>.dump.enc`, its `.hmac` sidecar and, when present, a copy of the tombstone file. The dump is written under a temporary name and renamed when complete. Dumps older than `KATA_BACKUP_RETENTION_DAYS` (default 14) are deleted. The passphrase is read from `KATA_BACKUP_PASSPHRASE_FILE` and never put on a command line. `deploy/restore.sh` checks the HMAC before it decrypts.
 
 ## Invariants and gotchas
-- `kata_db.py` needs the `core` package on `PYTHONPATH`; it imports `kata_core` directly.
+- `kata_db.py` needs the `core` package on `PYTHONPATH`; it imports `kata_core` directly. The admin CLI in `kata_core.auth.admin` keeps only `create-user`; no script calls an `enrol` command.
 - `drop NAME` is destructive; it drops the database if it exists.
 - `migrate` applies only pending migrations; running it twice is a no-op (tested).
 - Bench refuses any embedder other than `fake` before any DB work (`scripts/bench/lesson_check_bench.py:67`, `:94`); no model loads.

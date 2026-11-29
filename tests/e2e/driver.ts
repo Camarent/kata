@@ -11,7 +11,7 @@ import type { StorageArea } from "../../extension/src/tokenStore";
 
 interface DriverInput {
   baseUrl: string;
-  code: string;
+  token: string;
   html: string;
   pollMs: number;
   maxWaitMs: number;
@@ -21,7 +21,7 @@ function parseInput(raw: string | undefined): DriverInput {
   if (raw === undefined) throw new Error("missing JSON input in argv[2]");
   const value = JSON.parse(raw) as Partial<DriverInput>;
   if (typeof value.baseUrl !== "string") throw new Error("input.baseUrl must be a string");
-  if (typeof value.code !== "string") throw new Error("input.code must be a string");
+  if (typeof value.token !== "string") throw new Error("input.token must be a string");
   if (typeof value.html !== "string") throw new Error("input.html must be a string");
   if (typeof value.pollMs !== "number") throw new Error("input.pollMs must be a number");
   if (typeof value.maxWaitMs !== "number") throw new Error("input.maxWaitMs must be a number");
@@ -44,18 +44,6 @@ function memoryArea(): StorageArea {
   };
 }
 
-/** Redeem an enrolment code for a device token (POST /auth/enrol). The extension no longer enrols. */
-async function redeemCode(baseUrl: string, code: string, label: string): Promise<string> {
-  const res = await fetch(`${baseUrl}/auth/enrol`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code, label }),
-  });
-  if (res.status === 401) throw new CoreAuthError();
-  if (!res.ok) throw new Error(`enrol failed with HTTP ${res.status}`);
-  const body = (await res.json()) as { token: string };
-  return body.token;
-}
 
 async function main(): Promise<void> {
   const input = parseInput(process.argv[2]);
@@ -63,8 +51,13 @@ async function main(): Promise<void> {
   // The scanner reads the browser global `Node` (Node.TEXT_NODE); expose jsdom's as in a page.
   Object.assign(globalThis, { Node: dom.window.Node });
   const blocks = scanBlocks(dom.window.document as unknown as Document);
-  const token = await redeemCode(input.baseUrl, input.code, "e2e-ext");
-  const client = new CoreClient({ baseUrl: input.baseUrl, timeoutMs: input.maxWaitMs, token });
+  // Check the bearer once up front: a rejected token is a CoreAuthError, not an empty scan.
+  const me = await fetch(`${input.baseUrl}/auth/me`, {
+    headers: { Authorization: `Bearer ${input.token}` },
+  });
+  if (me.status === 401) throw new CoreAuthError();
+  if (!me.ok) throw new Error(`auth check failed with HTTP ${me.status}`);
+  const client = new CoreClient({ baseUrl: input.baseUrl, timeoutMs: input.maxWaitMs, token: input.token });
 
   const results: ScanResult[] = await runScan(
     client,

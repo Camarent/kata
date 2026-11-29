@@ -14,7 +14,7 @@ import psycopg
 from fastapi import Depends, Header, HTTPException, Request
 
 from kata_core.auth.oidc import Claims, OidcValidator
-from kata_core.auth.service import AuthContext, Authenticator, TokenAuthenticator, UserContext
+from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
 from kata_core.jobs.needs_cloud import needs_cloud_for_kind
 from kata_core.jobs.runner import Registry, load_registry
@@ -69,11 +69,6 @@ def refuse_needs_cloud(cfg: Config, kind: str) -> None:
         raise HTTPException(
             status_code=409, detail={"code": "needs_cloud", "message": NEEDS_CLOUD_MESSAGE}
         )
-
-
-def get_authenticator() -> Authenticator:
-    """Legacy device-token seam; unused by the OIDC routes, kept until task 10 removes it."""
-    return TokenAuthenticator()
 
 
 def get_validator(request: Request) -> OidcValidator:

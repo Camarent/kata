@@ -22,10 +22,6 @@ name = "kata_dev"
 user = "kata_dev"
 password_env = "KATA_DATABASE_PASSWORD"
 
-[auth]
-token_ttl_seconds = 3600
-enrolment_ttl_seconds = 86400
-
 [oidc]
 issuer = ""
 audience = ""

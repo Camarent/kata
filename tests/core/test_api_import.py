@@ -16,7 +16,7 @@ BAD_LIST = "Languages / Python\nno separator here\n"
 
 
 def _user_token(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    """Create user `name`, enrol one device, return the bearer header."""
+    """Create user `name`, sign in the user, return the bearer header."""
     return bearer_for(db, name)
 
 

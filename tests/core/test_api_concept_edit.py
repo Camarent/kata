@@ -14,7 +14,7 @@ NOW = datetime.now(UTC)  # the API checks tokens against the real clock
 
 
 def _token_for(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    """Create user `name`, enrol one device, return the bearer header for it."""
+    """Create user `name`, sign in the user, return the bearer header for it."""
     return bearer_for(db, name)
 
 

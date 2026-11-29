@@ -11,8 +11,8 @@ Single source of truth for the knowledge model, taxonomy and marks. Exposes the 
 HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/kata_core/api/app.py:11` `create_app(cfg)` - FastAPI factory. Launcher: `python -m kata_core` (`core/kata_core/__main__.py:33` runs `uvicorn.run(create_app(cfg))`).
 - `core/kata_core/api/routes/__init__.py:14` `include_routers(app)` - includes every module that defines `router`.
-- `core/kata_core/api/deps.py:25` `get_cfg`, `:30` `get_conn`, `:39` `get_registry`, `:48` `require_feature(name)` (404 `feature disabled: <name>` when `[<name>] enabled` is off), `:72` `get_authenticator`, `:76` `current_user` - request dependencies.
-- `core/kata_core/api/routes/auth.py:35` `POST /enrol`, `:48` `GET /me`, `:56` `DELETE /devices/{device_id}`.
+- `core/kata_core/api/deps.py:25` `get_cfg`, `:30` `get_conn`, `:39` `get_registry`, `:48` `require_feature(name)` (404 `feature disabled: <name>` when `[<name>] enabled` is off), `get_validator`, `current_user` - request dependencies.
+- `core/kata_core/api/routes/auth.py:22` `GET /me` (the only auth route; sign-in is OIDC).
 - `core/kata_core/api/routes/concepts.py:85` `POST /concepts`, `:94` `GET /concepts/marks`, `:112` `PUT /concepts/{id}/mark`, `:135` `DELETE /concepts/{id}/mark`; request models `ConceptIn` `:39`, `ConceptMarkIn` `:71`.
 - `core/kata_core/api/routes/importing.py:22` `POST /import`.
 - `core/kata_core/api/routes/jobs.py:87` `POST /jobs` (409 `needs_cloud` at `:93` for a kind whose class is `cloud-only` with no cloud token, `refuse_needs_cloud` at `:96`), `:105` `GET /jobs/next` (`?kind=` repeatable, default `tag`), `:124` `POST /jobs/{id}/result`, `:139` `POST /jobs/{id}/output` (`report_output`; 413 above `[jobs] max_output_bytes`), `:175` `POST /jobs/{id}/fail`, `:183` `GET /jobs/{id}`.
@@ -25,8 +25,8 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/kata_core/lesson_check/checker.py:30` `ConceptCheck`, `:40` `check_lesson(conn, retriever, cfg, user_id, concept_ids)`, `:60` `_check_one` (the rule order below).
 - `core/kata_core/api/routes/marks.py:33` `GET /marks`, `:42` `PUT /marks/{topic_id}`, `:55` `DELETE /marks/{topic_id}`.
 - `core/kata_core/api/routes/topics.py:52` `GET /topics`, `:61` `POST /topics`, `:70` `POST /topics/{id}/aliases`.
-- `core/kata_core/auth/service.py:41` `hash_secret`, `:49` `new_enrolment`, `:62` `redeem`, `:92` `authenticate`, `:101` `revoke`, `:35` `Authenticator` (Protocol), `:106` `TokenAuthenticator`.
-- `core/kata_core/auth/admin.py:32` `build_parser`, `:55` `run`, `:77` `main`; CLI `python3 -m kata_core.auth.admin` (`:91`).
+- `core/kata_core/auth/service.py` `AuthContext`, `UserContext` (the request's resolved identity).
+- `core/kata_core/auth/admin.py` `build_parser`, `run`, `main`; CLI `python3 -m kata_core.auth.admin create-user NAME`.
 - `core/kata_core/api/routes/usage.py:33` `POST /usage` (`record_usage`, 204), `:40` `GET /usage` (`read_usage`, returns `UsageOut` `:27`); request model `UsageIn` `:23`.
 - `core/kata_core/storage/usage.py:14` `add_usage(conn, user_id, day, micro_usd)` - one atomic upsert, raises `ValueError` (`:17`) when negative; `:26` `get_usage(conn, user_id, day) -> (micro_usd, calls)`.
 - Trainer and mastery: see "Trainer (M5)" below for the routes, job kinds, tables and mastery rules.
@@ -36,8 +36,7 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/kata_core/jobs/runner.py:40` `Registry` (`handlers`, `output_hooks`), `:45` `load_registry()` (imports every `kata_core.<pkg>.job_kinds`; a kind registered twice raises `ValueError`), `:100` `run_once(conn, registry, now, lease_seconds)` (claims one job with a handler; a handler error marks it failed), `:128` `run_output_hook`, `:141` `serve(...)`, `:167` `run_forever(cfg, registry)`.
 - `core/kata_core/jobs/__main__.py:17` `main` - entry for `python -m kata_core.jobs` (core-run job runner; `run_forever`).
 - `core/kata_core/storage/provision.py:34` `connect`, `:52` `create_database`, `:58` `drop_database`, `:91` `migrate`.
-- `core/kata_core/storage/devices.py:13` `add_device`, `:30` `find_by_token_hash`, `:46` `revoke_device`.
-- `core/kata_core/storage/users.py:15` `create_user`, `:41` `create_enrolment`, `:57` `consume_enrolment`.
+- `core/kata_core/storage/users.py:15` `create_user`.
 - `core/kata_core/storage/marks.py:15` `set_mark`, `:46` `is_known`.
 - `core/kata_core/storage/concepts.py:16` `CONCEPT_STATES`, `:17` `MARK_SOURCES` (`user`, `trainer`), `:20` `create_concept`, `:36` `concept_visible`, `:50` `set_concept_mark(..., source=...)`, `:75` `concept_mark_source`, `:86` `list_concept_marks_detail`, `:103` `get_concept_mark_detail`, `:119` `clear_concept_mark`, `:128` `concept_label`.
 - `core/kata_core/storage/taxonomy.py:27` `ensure_topic`, `:48` `add_alias`, `:64` `topic_visible`, `:73` `find_topic`.
@@ -48,8 +47,7 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/kata_core/retrieval/fusion.py:6` `rrf(rankings, k)` - reciprocal rank fusion, an item at rank r scores `1 / (k + r)`.
 - `core/kata_core/retrieval/store.py:16` `add_entry(...)` (stores body, embedding and `embedder.name`), `:35` `keyword_search(conn, user_id, query, limit)` (`websearch_to_tsquery('simple', ...)`, `:44-46`).
 - `core/kata_core/retrieval/retriever.py:22` `Hit`, `:29` `Retriever`, `:43` `from_config(conn, cfg)` (reads `[retrieval] rrf_k` `:47` and `candidate_limit` `:48`), `:51` `search(user_id, query, limit)`, `:72` `_vector_ranking` (cosine in Python over visible entries of the same `embedder.name`).
-- `core/kata_core/api/routes/mcp.py:26` `POST /mcp` (`mcp_post`; scope check via `MCP_SCOPE` `:22`; 204 for a notification); `authenticate` at `:35`.
-- `core/kata_core/auth/service.py:80` `issue_scoped_token(conn, user_id, label, scope)`, `:92` `authenticate(conn, token, scope="api")`; `core/kata_core/storage/devices.py:30` `find_by_token_hash` matches only the given scope; `core/kata_core/auth/admin.py:70` issues `mcp` tokens.
+- `core/kata_core/api/routes/mcp.py:26` `POST /mcp` (`mcp_post`; 204 for a notification).
 - `core/kata_core/mcp/rpc.py:58` `handle(conn, cfg, user_id, message, at)` - answers one decoded message, None for a notification; `:29` `TOOLS` (`tools/list` payload); `:18` `PROTOCOL_VERSION`; error codes `:24-27`.
 - `core/kata_core/mcp/tools.py:46` `kata_search(conn, cfg, user_id, query, limit, at)` (limit clamped 1..10, `:22-23`); `:61` `kata_concept_state(conn, user_id, concept, at)`; `:78` `_finish` (gate, then journal).
 - `core/kata_core/mcp/gate.py:45` `gate(text) -> GateResult(allowed, text, reason)`; `:40` `safe_concept_name`; `:22` `MAX_RESULT_BYTES` 4096.

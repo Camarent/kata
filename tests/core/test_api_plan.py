@@ -27,7 +27,7 @@ LARGE_BUDGET = 140
 
 
 def _token_for(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> tuple[int, dict[str, str]]:
-    """Create user `name`, enrol one device, return (user id, bearer header for it)."""
+    """Create user `name`, sign in the user, return (user id, bearer header for it)."""
     return bearer_and_user(db, name)
 
 

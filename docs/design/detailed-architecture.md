@@ -869,6 +869,8 @@ Warning threshold: one message per period when crossed. At the cap: degraded beh
 
 #### 11.2 Authentication flow
 
+Historical: the flow below (enrolment codes, `POST /v1/auth/enrol`, device tokens) is not built. The implemented core removed enrolment codes and device tokens and signs in with OIDC (Pocket ID); see `docs/ARCHITECTURE.md`.
+
 1. First start: a command on the core host creates the first admin and prints an enrolment code.
 2. The admin creates a user and an enrolment code through the admin API or command. The code is single-use, lives 15 minutes, and is stored hashed.
 3. The device sends `POST /v1/auth/enrol` with the code, a device name and its kind. The core creates the device and returns a token once: a random 256-bit value with a short public id prefix. The core stores only its SHA-256. The scope is fixed by the kind the code was issued for.

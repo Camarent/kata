@@ -21,7 +21,7 @@ MAX_BATCH = 100
 def _token_for(
     client: TestClient, db: ScratchDatabase, cfg: Config, name: str
 ) -> tuple[int, dict[str, str]]:
-    """Create user `name`, enrol one device, return the user id and the bearer header for it."""
+    """Create user `name`, sign in the user, return the user id and the bearer header for it."""
     return bearer_and_user(db, name)
 
 
