@@ -6,9 +6,11 @@ import { mountCardHost, type CardHost, type CardRuntime, type PageState } from "
 import { attachImageMenus, createOverlayHost, type OverlayHost } from "./overlayHost";
 import { mountPin, type Pin } from "./ui/card/pin";
 import { PinPositionStore } from "./ui/card/pinPosition";
-import type { ContentMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
+import type { ContentMessage, ExamReadingMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
 import { ExamModeFlag } from "./examMode";
 import { contentGate, failClosedFlag } from "./examModeGate";
+import { readExamQuestion, type ExamQuestion } from "./examModeReader";
+import { hideExamUnreadable, showExamUnreadable } from "./ui/overlay/examModeUnreadable";
 
 export type { ContentMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
 
@@ -39,6 +41,72 @@ function watchPage(doc: Document, onChange: () => void, ignore?: Node): () => vo
   });
   observer.observe(doc.body, { subtree: true, childList: true, characterData: true });
   return () => observer.disconnect();
+}
+
+/** Quiet time after the last page change before the question is read again, in milliseconds. */
+const EXAM_READ_DEBOUNCE_MS = 400;
+
+/** What the question watch asks of the exam flag: whether it is on, and the session id it belongs to. */
+export interface ExamWatchFlag {
+  isOn(): boolean;
+  sessionId(): string | null;
+}
+
+/**
+ * Watches `doc` for question changes while exam mode is on and reports each new reading through
+ * `send`, which must not block. Position counts readings within one session. An identical repeated
+ * reading is not re-sent; an unreadable page shows the notice and sends nothing. Returns the stop function.
+ */
+export function watchExamQuestion(
+  doc: Document,
+  flag: ExamWatchFlag,
+  send: (message: ExamReadingMessage) => void,
+  read: (doc: Document) => ExamQuestion = readExamQuestion,
+): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let session: string | null = null;
+  let position = 0;
+  let lastKey: string | null = null;
+
+  const readNow = (): void => {
+    if (!flag.isOn()) {
+      hideExamUnreadable(doc);
+      return;
+    }
+    const id = flag.sessionId();
+    if (id !== session) {
+      session = id;
+      position = 0;
+      lastKey = null;
+    }
+    const reading = read(doc);
+    if (reading.kind === "unreadable") {
+      showExamUnreadable(doc);
+      return;
+    }
+    hideExamUnreadable(doc);
+    const key = JSON.stringify([reading.question, reading.choices, reading.picked]);
+    if (key === lastKey) return;
+    lastKey = key;
+    position += 1;
+    const picked = reading.picked === null ? null : reading.choices.indexOf(reading.picked);
+    send({ type: "examMode:reading", position, question: reading.question, choices: reading.choices, picked });
+  };
+  const schedule = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      readNow();
+    }, EXAM_READ_DEBOUNCE_MS);
+  };
+  const observer = new MutationObserver(schedule);
+  observer.observe(doc.body, { subtree: true, childList: true, characterData: true });
+  doc.addEventListener("change", schedule, true);
+  return () => {
+    observer.disconnect();
+    doc.removeEventListener("change", schedule, true);
+    clearTimeout(timer);
+  };
 }
 
 /** Answers one content message against `doc`; unknown messages get no answer. */
@@ -187,10 +255,17 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
   let floating: FloatingUi | undefined;
   const idle: PageState = { focusOn: false, offline: false };
   // The flag fails closed: until storage is read once (and if the read fails) exam mode counts as on.
-  const flag = failClosedFlag(new ExamModeFlag(chrome.storage.local, chrome.storage.onChanged));
+  const rawFlag = new ExamModeFlag(chrome.storage.local, chrome.storage.onChanged);
+  const flag = failClosedFlag(rawFlag);
   const gate = contentGate(flag);
   flag.load().catch(() => undefined);
   registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate);
+  // Readings are fire and forget: the content side never waits for the background to answer.
+  watchExamQuestion(
+    document,
+    { isOn: () => flag.isOn(), sessionId: () => rawFlag.current()?.sessionId ?? null },
+    (message) => void chrome.runtime.sendMessage(message).catch(() => undefined),
+  );
   // A failed mount is already cleaned up; the page works without the floating UI.
   mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate)
     .then((ui) => {

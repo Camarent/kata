@@ -2,7 +2,7 @@ import { originOf, syncBridge } from "./bridgeRegister";
 import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS } from "./config";
 import { CoreAuthError, CoreClient, CoreHttpError, type ConceptMark, type TopicOverview } from "./coreClient";
 import * as examApi from "./coreClientExamMode";
-import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSession } from "./coreClientExamMode";
+import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSession, ExamModeSignalIn, ExamModeSignalOutcome } from "./coreClientExamMode";
 import { ExamModeFlag, type ExamSessionReply } from "./examMode";
 import * as trackApi from "./coreClientTracks";
 import type { DecisionPoint, ExamResult, ConceptAlias, IgnoredConcept, Joke, JokeSource, MiniQuestion, NamedList, PointIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
@@ -86,6 +86,8 @@ export interface Backend {
   /** Confirms a topic proposal; `topicId` is needed for a name proposal. */
   examModeConfirm(key: string, topicId?: number): Promise<ExamModeProposalDecision>;
   examModeDismiss(key: string): Promise<ExamModeProposalDecision>;
+  /** Posts one captured question to the exam session `sessionId`; the status only is read back. */
+  examModeSignal(sessionId: number, signal: ExamModeSignalIn): Promise<ExamModeSignalOutcome>;
   /** Concepts the caller ignores, for the ignored list. */
   ignored(): Promise<IgnoredConcept[]>;
   ignoreConcept(conceptId: number): Promise<void>;
@@ -446,6 +448,10 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
 
     async examModeDismiss(key) {
       return examApi.dismissProposal(await examClient(), await requireExamSession(), key);
+    },
+
+    async examModeSignal(sessionId, signal) {
+      return examApi.postSignal(await examClient(), sessionId, signal);
     },
 
     async ignored() {

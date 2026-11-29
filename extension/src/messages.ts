@@ -20,6 +20,18 @@ export interface PageMutatedMessage {
   type: "page:mutated";
 }
 
+/**
+ * Sent by the page to the background while exam mode is on, once per changed question. Fire and
+ * forget: the content side never reads a reply. `picked` is the index of the chosen choice, or null.
+ */
+export interface ExamReadingMessage {
+  type: "examMode:reading";
+  position: number;
+  question: string;
+  choices: string[];
+  picked: number | null;
+}
+
 /** Answer to `scan`: the page blocks, id and text only (no DOM references). */
 export interface ScanResponse {
   blocks: { id: string; text: string }[];
@@ -30,7 +42,7 @@ export interface RuntimeLike {
   onMessage: {
     addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void): void;
   };
-  sendMessage(message: PageMutatedMessage | PanelMessage): Promise<unknown>;
+  sendMessage(message: PageMutatedMessage | ExamReadingMessage | PanelMessage): Promise<unknown>;
 }
 
 /** Reply to a panel message: the result, or the error text; `status` and `code` are set when the core refused it (CoreHttpError). */

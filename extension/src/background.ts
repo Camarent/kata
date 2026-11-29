@@ -7,7 +7,8 @@ import { failClosedFlag, gateBackend } from "./examModeGate";
 import { TokenStore } from "./tokenStore";
 import { handlePanelMessage, isPanelMessage } from "./backgroundPanel";
 import type { ProgressDoc } from "./coreClient";
-import type { ChromeLike, PageMutatedMessage, PanelReply } from "./messages";
+import type { ChromeLike, ExamReadingMessage, PageMutatedMessage, PanelReply } from "./messages";
+import { createExamModeQueue, type ExamModeQueue, type ExamModeSend } from "./examModeQueue";
 import type { ProgressBridge } from "./progressBridge";
 
 export type { ChromeLike, PanelReply } from "./messages";
@@ -30,6 +31,46 @@ function isPageMutatedMessage(message: unknown): message is PageMutatedMessage {
   return typeof message === "object" && message !== null && (message as { type?: unknown }).type === "page:mutated";
 }
 
+/** True when `message` is the content script's report of one exam-mode question reading. */
+function isExamReadingMessage(message: unknown): message is ExamReadingMessage {
+  if (typeof message !== "object" || message === null) return false;
+  const m = message as { type?: unknown; position?: unknown; question?: unknown; choices?: unknown; picked?: unknown };
+  return (
+    m.type === "examMode:reading" &&
+    typeof m.position === "number" &&
+    typeof m.question === "string" &&
+    Array.isArray(m.choices) &&
+    (m.picked === null || typeof m.picked === "number")
+  );
+}
+
+/** The exam flag the readings belong to, and the clock the idle timeout is read against (injected for tests). */
+export interface ExamReadingSource {
+  flag: ExamModeFlag;
+  now?: () => number;
+}
+
+/**
+ * Builds the queue that posts exam readings to the core. Each reading goes to the session the flag
+ * holds when it is sent. A 'sent' outcome touches the idle clock; an 'ended' outcome clears the flag.
+ */
+function createReadingQueue(backend: Backend, source: ExamReadingSource, now: () => number): ExamModeQueue {
+  const { flag } = source;
+  const send: ExamModeSend = async (signal) => {
+    const session = flag.current();
+    // No session to post to: throw, so the reading is dropped and the flag is left alone.
+    if (session === null) throw new Error("no exam session");
+    return backend.examModeSignal(Number(session.sessionId), signal);
+  };
+  return createExamModeQueue(send, (report) => {
+    if (report.outcome === "ended") {
+      flag.clear().catch((err: unknown) => console.error(err));
+    } else if (report.outcome === "sent" && !flag.expired(now())) {
+      flag.touch(now()).catch((err: unknown) => console.error(err));
+    }
+  });
+}
+
 /** True when `message` is one of the content-bridge message shapes. */
 function isBridgeMessage(message: unknown): message is BridgeMessage {
   if (typeof message !== "object" || message === null) return false;
@@ -42,7 +83,9 @@ function isBridgeMessage(message: unknown): message is BridgeMessage {
  * flushes the offline mark queue; panel messages go to the backend; bridge messages
  * from the course pages go to the progress service.
  */
-export function wireBackground(api: ChromeLike, backend: Backend): void {
+export function wireBackground(api: ChromeLike, backend: Backend, exam?: ExamReadingSource): void {
+  const now = exam?.now ?? Date.now;
+  const readings = exam ? createReadingQueue(backend, exam, now) : undefined;
   api.action.onClicked.addListener((tab) => {
     if (tab.windowId === undefined) return;
     openPanel(api, tab.windowId).catch((err: unknown) => console.error(err));
@@ -58,6 +101,13 @@ export function wireBackground(api: ChromeLike, backend: Backend): void {
     if (isPageMutatedMessage(message)) {
       const tabId = (sender as { tab?: { id?: number } }).tab?.id;
       if (tabId !== undefined) backend.pageMutated(tabId);
+      return false;
+    }
+    if (isExamReadingMessage(message)) {
+      // Fire and forget: no reply. A reading arriving with exam mode off or without a session is dropped.
+      if (exam && readings && exam.flag.isOn(now()) && exam.flag.current() !== null) {
+        readings.enqueue({ position: message.position, question: message.question, choices: message.choices, picked: message.picked });
+      }
       return false;
     }
     if ((message as { type?: unknown } | null)?.type === "card:openPanel") {
@@ -83,8 +133,9 @@ export function wireBackground(api: ChromeLike, backend: Backend): void {
 if (typeof chrome !== "undefined" && chrome.action) {
   // The flag is read once here; the gate checks its cache on every call, so it stays in step with storage.
   // Listeners must register at once (a woken worker loses events otherwise), so the gate stays closed until the load ends.
-  const examFlag = failClosedFlag(new ExamModeFlag(chrome.storage.local, chrome.storage.onChanged));
+  const rawFlag = new ExamModeFlag(chrome.storage.local, chrome.storage.onChanged);
+  const examFlag = failClosedFlag(rawFlag);
   examFlag.load().catch((err: unknown) => console.error(err));
-  wireBackground(chrome, gateBackend(createBackend(chrome, chrome.storage.local), examFlag));
+  wireBackground(chrome, gateBackend(createBackend(chrome, chrome.storage.local), examFlag), { flag: rawFlag });
   wireBridgeRegistration(chrome.runtime, chrome.scripting, chrome.permissions, new TokenStore(chrome.storage.local));
 }
