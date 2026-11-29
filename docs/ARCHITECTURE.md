@@ -44,7 +44,7 @@ Reference docs: `docs/api.md` (routes, file format, CLIs), `docs/e2e.md` (end-to
 20. Exam mode: `/exam-mode/sessions` routes start, read, end and record the result of a session; signals queue captured questions for analysis, and an idle session ends lazily; after a session closes, its proposals are listed and confirmed or dismissed under `/exam-mode/sessions/{session_id}/proposals`. The worker leases queued questions from `/exam-mode/analysis/next` and posts each result to `/exam-mode/analysis/{ticket}/output` or `/fail`. The routes are in `docs/api.md`, and their schema is in `docs/openapi.json`.
 
 ## Entry points
-- API app factory: `core/kata_core/api/app.py:11` `create_app(cfg)`. Launcher: `python -m kata_core` (`core/kata_core/__main__.py:33` runs `uvicorn.run(create_app(cfg))`).
+- API app factory: `core/kata_core/api/app.py:11` `create_app(cfg)`. Launcher: `python -m kata_core` (`core/kata_core/__main__.py:26` runs `uvicorn.run(create_app(cfg))`).
 - Worker: `python -m kata_worker` (`worker/kata_worker/__main__.py:28` `main`); reads `[worker]` and the token env var; loop in `worker/kata_worker/loop.py:70` `run_forever`.
 - Core job runner: `python -m kata_core.jobs` (`core/kata_core/jobs/__main__.py:17` `main`) runs the core-side job handlers and output hooks; no service in `deploy/compose.yaml` starts it.
 - Admin CLI: `python3 -m kata_core.auth.admin` (`core/kata_core/auth/admin.py` `main`; only `create-user` remains), run with `PYTHONPATH=core`.
