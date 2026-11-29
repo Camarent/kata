@@ -47,18 +47,56 @@ function hangingFetch(): typeof fetch {
     })) as unknown as typeof fetch;
 }
 
-describe("CoreClient routes", () => {
-  it("enrol posts code and label, returns token and keeps it for later calls", async () => {
-    const { fn, calls } = fakeFetch(200, { token: "tok-1", expires_in: 3600 });
-    const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.enrol("CODE", "laptop")).toBe("tok-1");
-    expect(calls[0].method).toBe("POST");
-    expect(calls[0].url).toBe(`${BASE}/auth/enrol`);
-    expect(calls[0].body).toEqual({ code: "CODE", label: "laptop" });
-    expect(calls[0].headers["Authorization"]).toBeUndefined();
+/** Fake bearer source: `access` answers in order (the last one repeats); `refreshed` answers a refresh. */
+function fakeAuth(access: string[], refreshed: string | null = null) {
+  const queue = [...access];
+  return {
+    accessToken: vi.fn(async () => (queue.length > 1 ? (queue.shift() as string) : queue[0])),
+    refresh: vi.fn(async () => refreshed),
+  };
+}
 
+describe("CoreClient routes", () => {
+  it("sends the session access token as bearer on every call", async () => {
+    const { fn, calls } = fakeFetch(200, { id: 7 });
+    const auth = fakeAuth(["acc-1", "acc-2"]);
+    const client = new CoreClient({ baseUrl: BASE, auth, timeoutMs: 1000, fetchImpl: fn });
     await client.enqueue("page text");
-    expect(calls[1].headers["Authorization"]).toBe("Bearer tok-1");
+    await client.enqueue("more");
+    expect(calls[0].headers["Authorization"]).toBe("Bearer acc-1");
+    expect(calls[1].headers["Authorization"]).toBe("Bearer acc-2");
+    expect(auth.refresh).not.toHaveBeenCalled();
+  });
+
+  it("refreshes once and retries once after a 401, then returns the retry's answer", async () => {
+    const seen: (string | undefined)[] = [];
+    const answers = [401, 200];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push((init?.headers as Record<string, string>)["Authorization"]);
+      return new Response(JSON.stringify({ id: 9 }), { status: answers.shift() ?? 200, headers: { "Content-Type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const auth = fakeAuth(["stale"], "fresh");
+    const client = new CoreClient({ baseUrl: BASE, auth, timeoutMs: 1000, fetchImpl });
+    expect(await client.enqueue("x")).toBe(9);
+    expect(auth.refresh).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual(["Bearer stale", "Bearer fresh"]);
+  });
+
+  it("throws CoreAuthError when the retry after the refresh is refused too", async () => {
+    const { fn, calls } = fakeFetch(401, { detail: "nope" });
+    const auth = fakeAuth(["stale"], "fresh");
+    const client = new CoreClient({ baseUrl: BASE, auth, timeoutMs: 1000, fetchImpl: fn });
+    await expect(client.enqueue("x")).rejects.toBeInstanceOf(CoreAuthError);
+    expect(auth.refresh).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("throws CoreAuthError on 401 when the refresh finds no session", async () => {
+    const { fn, calls } = fakeFetch(401, { detail: "nope" });
+    const auth = fakeAuth(["stale"], null);
+    const client = new CoreClient({ baseUrl: BASE, auth, timeoutMs: 1000, fetchImpl: fn });
+    await expect(client.enqueue("x")).rejects.toBeInstanceOf(CoreAuthError);
+    expect(calls).toHaveLength(1);
   });
 
   it("enqueue posts payload to /jobs and returns the id", async () => {

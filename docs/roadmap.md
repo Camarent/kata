@@ -26,7 +26,7 @@ Open:
   (the core has no route that starts an exam run yet). The six page overlays are mounted by
   `extension/src/overlayHost.ts` (`whichOne.ts` is opened from the hover menu `hlMenu.ts`).
   The course page `extension/src/ui/panel/coursePage.ts` is mounted from Open course on the courses tab
-  (task-18, `renderCoursesView` in `extension/src/sidepanel.ts`, boot in `extension/src/sidepanelBoot.ts`).
+  (task-18, `renderCoursesView` in `extension/src/sidepanel.ts`, boot in `extension/src/sidepanelBoot.ts`, which shows the first-run sign-in form when signed out).
   The exam result screen `extension/src/ui/panel/examResult.ts` is mounted in the panel.
 - Track create: Save (`trackCreateHandlers` `onCreate` in `extension/src/sidepanelTracks.ts`) sends `panel:createTrack` with name and deadline, then reloads the Tracks list; a refused save shows the form's error line. Add source and Quiz open their screens.
 - Track detail loads the real track (name, deadline, items as sources). The core `Track` has no goal, progress, velocity, finishEarly, tooSlow or dropReason, so `trackDetailView` in `extension/src/sidepanelTracks.ts` gives them neutral empty values: open work, needs core fields.

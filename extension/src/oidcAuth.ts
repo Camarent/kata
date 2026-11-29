@@ -23,8 +23,8 @@ export interface IdentityArea {
 
 /** Subset of the crypto API used here (random bytes and SHA-256). */
 export interface CryptoArea {
-  getRandomValues<T extends ArrayBufferView>(array: T): T;
-  subtle: { digest(algorithm: string, data: BufferSource): Promise<ArrayBuffer> };
+  getRandomValues<T extends ArrayBufferView<ArrayBuffer>>(array: T): T;
+  subtle: { digest(algorithm: AlgorithmIdentifier, data: BufferSource): Promise<ArrayBuffer> };
 }
 
 /** Everything the sign-in module touches from outside. */
@@ -145,6 +145,16 @@ export class OidcSession {
     const refreshed = this.refresh(stored);
     if (now < stored.expiresAt) return stored.accessToken;
     return refreshed;
+  }
+
+  /**
+   * Forces a refresh, for a 401 from the core. Resolves the access token, or null when signed out
+   * or when the refresh failed (the stored tokens are then cleared).
+   */
+  async refreshNow(): Promise<string | null> {
+    const stored = await this.deps.tokens.loadOidcTokens();
+    if (stored === null) return null;
+    return this.refresh(stored);
   }
 
   /** Shares one refresh between callers: a second call while one runs gets the same promise. */

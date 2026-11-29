@@ -5,7 +5,9 @@ import type { StorageArea } from "../src/tokenStore";
 import { EXAM_MODE_KEY } from "../src/examMode";
 import { EXAM_MODE_TEXT } from "../src/ui/strings";
 
-const signedIn = { baseUrl: "http://localhost:8000", token: "t" };
+const signedIn = { baseUrl: "http://localhost:8000" };
+/** OIDC tokens of a signed-in panel: without them the boot shows the sign-in form. */
+const oidcTokens = { accessToken: "acc", refreshToken: "ref", expiresAt: Date.now() + 3600_000 };
 
 /** In-memory storage area with the StorageArea shape. */
 function memoryArea(initial: Record<string, unknown> = {}): StorageArea {
@@ -33,7 +35,7 @@ function examFlowChrome(handle: (message: PanelMessage) => Promise<PanelReply> |
   const api: PanelChromeLike = {
     runtime: { sendMessage },
     storage: {
-      local: memoryArea({ "kata.session": signedIn }),
+      local: memoryArea({ "kata.session": signedIn, "kata.oidc": oidcTokens }),
       onChanged: { addListener: (listener) => void listeners.push(listener) },
     },
     permissions: {

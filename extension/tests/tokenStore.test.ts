@@ -18,7 +18,7 @@ function fakeArea(initial: Record<string, unknown> = {}): StorageArea & { data: 
   };
 }
 
-const session = { baseUrl: "http://127.0.0.1:8765", token: "secret-token" };
+const session = { baseUrl: "http://127.0.0.1:8765" };
 
 describe("TokenStore", () => {
   it("round-trips a saved session", async () => {
@@ -42,7 +42,7 @@ describe("TokenStore", () => {
   });
 
   it("loads a corrupt value as null", async () => {
-    const store = new TokenStore(fakeArea({ "kata.session": { baseUrl: 42, token: "t" } }));
+    const store = new TokenStore(fakeArea({ "kata.session": { baseUrl: 42 } }));
     expect(await store.loadSession()).toBeNull();
   });
 

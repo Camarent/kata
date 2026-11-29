@@ -2,6 +2,7 @@ import type { PanelOpenApi } from "./browser";
 import type { ScriptingLike } from "./bridgeRegister";
 import type { HighlightResult } from "./highlight";
 import type { ServerSignIn } from "./backgroundBackend";
+import type { IdentityArea } from "./oidcAuth";
 import type { ModelhostEngine, ModelhostOutput } from "./coreClient";
 import type { ConceptMark, PointIn, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
@@ -50,6 +51,8 @@ export type PanelReply = { ok: true; data?: unknown } | { ok: false; error: stri
 
 /** The part of `chrome` the background script uses; tests pass a fake with these members. */
 export interface ChromeLike extends PanelOpenApi {
+  /** chrome.identity, for the browser sign-in (OIDC). Optional in tests; absent means sign-in fails. */
+  identity?: IdentityArea;
   action: {
     onClicked: { addListener(listener: (tab: { windowId?: number }) => void): void };
   };

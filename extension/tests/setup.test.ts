@@ -9,7 +9,7 @@ describe("test setup", () => {
 
   it("exposes the shared types", () => {
     const block: Block = { id: "b1", text: "hello" };
-    const session: Session = { baseUrl: "http://localhost", token: "x" };
+    const session: Session = { baseUrl: "http://localhost" };
     expect([block.id, session.token]).toHaveLength(2);
   });
 });

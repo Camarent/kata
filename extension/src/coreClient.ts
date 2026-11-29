@@ -1,4 +1,4 @@
-/** HTTP client for the local kata core: enrol, jobs, marks. Every call has a timeout. */
+/** HTTP client for the local kata core: health, jobs, marks. Every call has a timeout. */
 
 import type {
   CourseAccepted,
@@ -76,9 +76,21 @@ export type {
 } from "./coreClientTypes";
 
 
+/**
+ * Bearer source of the signed-in session (the OIDC session): the current access token, and a
+ * forced refresh after the core answered 401. Both resolve null when there is no session.
+ */
+export interface BearerSource {
+  accessToken(): Promise<string | null>;
+  refresh(): Promise<string | null>;
+}
+
 export interface CoreClientOptions {
   baseUrl: string;
+  /** A fixed bearer token; `auth` wins when both are given. */
   token?: string;
+  /** The signed-in session: its access token is sent on every call. */
+  auth?: BearerSource;
   timeoutMs: number;
   fetchImpl?: typeof fetch;
 }
@@ -146,13 +158,15 @@ interface RequestOptions {
 
 export class CoreClient {
   private readonly baseUrl: string;
-  private token: string | undefined;
+  private readonly token: string | undefined;
+  private readonly auth: BearerSource | undefined;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
 
   constructor(opts: CoreClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
     this.token = opts.token;
+    this.auth = opts.auth;
     this.timeoutMs = opts.timeoutMs;
     this.fetchImpl = opts.fetchImpl ?? ((input, init) => fetch(input, init));
   }
@@ -187,13 +201,6 @@ export class CoreClient {
     } finally {
       clearTimeout(timer);
     }
-  }
-
-  /** Redeem an enrolment code; returns the device token and keeps it for later calls. */
-  async enrol(code: string, label: string): Promise<string> {
-    const res = await this.request<{ token: string }>("POST", "/auth/enrol", { code, label });
-    this.token = res.token;
-    return res.token;
   }
 
   /** Queue a tagging job for `payload`; returns the job id. */
@@ -515,22 +522,29 @@ export class CoreClient {
     const headers: Record<string, string> = {};
     if (payload !== undefined) headers["Content-Type"] = "application/json";
     if (options.ifMatch !== undefined) headers["If-Match"] = `"${options.ifMatch}"`;
-    if (this.token) headers["Authorization"] = `Bearer ${this.token}`;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      let res: Response;
+    const attempt = async (bearer: string | null | undefined): Promise<Response> => {
+      const withAuth = bearer ? { ...headers, Authorization: `Bearer ${bearer}` } : headers;
       try {
-        res = await this.fetchImpl(`${this.baseUrl}${path}`, {
+        return await this.fetchImpl(`${this.baseUrl}${path}`, {
           method,
-          headers,
+          headers: withAuth,
           body: payload,
           signal: controller.signal,
         });
       } catch {
         if (controller.signal.aborted) throw new CoreTimeoutError();
         throw new CoreOfflineError();
+      }
+    };
+    try {
+      let res = await attempt(this.auth ? await this.auth.accessToken() : this.token);
+      // A 401 with a signed-in session: refresh once and retry once; still refused means signed out.
+      if (res.status === 401 && this.auth) {
+        const fresh = await this.auth.refresh();
+        if (fresh !== null) res = await attempt(fresh);
       }
       if (res.status === 401) throw new CoreAuthError();
       return await handle(res);

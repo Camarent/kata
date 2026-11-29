@@ -56,6 +56,7 @@ function fakeChrome(overrides: Partial<ChromeLike["tabs"]> = {}) {
     },
   };
   const api: ChromeLike = {
+    identity: signInIdentity(),
     action: {
       onClicked: {
         addListener(listener) {
@@ -179,7 +180,7 @@ describe("background wiring", () => {
 
   it("opens the side panel on action click and flushes the queue", async () => {
     const area = memoryArea({
-      "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" },
+      "kata.session": { baseUrl: "http://127.0.0.1:8080" },
       "kata.pending": [3],
     });
     const fetchImpl = vi.fn(async () => new Response(null, { status: 204 })) as unknown as typeof fetch;
@@ -192,7 +193,7 @@ describe("background wiring", () => {
   });
 
   it("opens the panel through sidebarAction when the browser has no sidePanel", async () => {
-    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const fetchImpl = vi.fn(async () => new Response(null, { status: 204 })) as unknown as typeof fetch;
     const chrome = fakeChrome();
     const sidebarOpen = vi.fn(async () => undefined);
@@ -214,7 +215,7 @@ describe("background wiring", () => {
   });
 
   it("known click while the core is offline returns queued", async () => {
-    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const fetchImpl = vi.fn(async () => {
       throw new TypeError("fetch failed");
     }) as unknown as typeof fetch;
@@ -228,7 +229,7 @@ describe("background wiring", () => {
   });
 
   it("scan message asks the active tab for blocks and polls each job", async () => {
-    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (init?.method === "POST" && url.endsWith("/jobs")) {
@@ -256,7 +257,7 @@ describe("background wiring", () => {
   });
 
   it("scan fails clearly when the page gives no blocks", async () => {
-    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const chrome = fakeChrome({ sendMessage: vi.fn(async () => undefined) });
     wireBackground(chrome.api, createBackend(chrome.api, area));
     const reply = (await chrome.send({ type: "panel:scan" })) as PanelReply;
@@ -264,7 +265,7 @@ describe("background wiring", () => {
   });
 
   it("review merges each concept mark with its lesson check, mark state wins", async () => {
-    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (init?.method === "POST" && url.endsWith("/lesson-check")) {
@@ -301,7 +302,7 @@ describe("background wiring", () => {
   });
 
   it("review with no concept marks returns no rows and makes no lesson-check call", async () => {
-    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })) as unknown as typeof fetch;
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
@@ -312,7 +313,7 @@ describe("background wiring", () => {
   });
 
   it("setConcept PUTs the new state of one concept mark", async () => {
-    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({}), { status: 200 })) as unknown as typeof fetch;
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
@@ -325,7 +326,7 @@ describe("background wiring", () => {
   });
 
   it("setConcept offline queues the mark, the pending count shows it, and flush sends in order", async () => {
-    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     let online = false;
     const sent: string[] = [];
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
@@ -346,7 +347,7 @@ describe("background wiring", () => {
   });
 
   it("setConcept rethrows an auth error instead of queueing it", async () => {
-    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+    const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const fetchImpl = vi.fn(async () => new Response(null, { status: 401 })) as unknown as typeof fetch;
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
@@ -399,7 +400,7 @@ describe("background wiring", () => {
       return new Response(JSON.stringify({ detail: "not found" }), { status: 404 });
     }) as unknown as typeof fetch;
   }
-  const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+  const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
 
   it("courses lists only the ready courses, as id and title, with the limit and total", async () => {
     const chrome = fakeChrome();
@@ -520,14 +521,23 @@ describe("background wiring", () => {
   });
 });
 
-/** Fake core for sign-in: the health probe and the enrol call; each answer can be replaced. */
+/** chrome.identity fake for the browser sign-in: the redirect carries the code and the state of the request. */
+function signInIdentity(): NonNullable<ChromeLike["identity"]> {
+  return {
+    getRedirectURL: () => "https://ext.test/cb",
+    launchWebAuthFlow: async ({ url }) => `https://ext.test/cb?code=C1&state=${new URL(url).searchParams.get("state")}`,
+  };
+}
+
+/** Fake Pocket ID and core for sign-in: the health probe and the token endpoint; each answer can be replaced. */
 function signInFetch(
   health: () => Response = () => new Response(JSON.stringify({ status: "ok", checks: {} }), { status: 200 }),
-  enrol: () => Response = () => new Response(JSON.stringify({ token: "tok-new" }), { status: 200 }),
+  token: () => Response = () =>
+    new Response(JSON.stringify({ access_token: "acc-new", refresh_token: "ref-new", expires_in: 3600 }), { status: 200 }),
 ) {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    return url.endsWith("/v1/health/deep") ? health() : enrol();
+    return url.endsWith("/v1/health/deep") ? health() : token();
   }) as unknown as typeof fetch;
 }
 
@@ -535,7 +545,7 @@ describe("background tracks, exam results and ignored list wiring", () => {
   /** Fake core that answers every call with one status and body; the request is kept for inspection. */
   const coreReply = (status: number, body: unknown) =>
     vi.fn(async () => new Response(status === 204 ? null : JSON.stringify(body), { status }));
-  const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+  const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
   const track = { id: 3, name: "Rust", deadline: "2026-12-01", priority: 1, status: "active", items: [], created_at: "", updated_at: "" };
   const sentTo = (fetchImpl: unknown, index = 0) => vi.mocked(fetchImpl as ReturnType<typeof vi.fn>).mock.calls[index] as [RequestInfo | URL, RequestInit | undefined];
 
@@ -683,7 +693,7 @@ describe("background feed tabs wiring: aliases, summary and jokes", () => {
   /** Fake core that answers every call with one status and body; the request is kept for inspection. */
   const coreReply = (status: number, body: unknown) =>
     vi.fn(async () => new Response(status === 204 ? null : JSON.stringify(body), { status }));
-  const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } });
+  const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
   const sentTo = (fetchImpl: unknown, index = 0) => vi.mocked(fetchImpl as ReturnType<typeof vi.fn>).mock.calls[index] as [RequestInfo | URL, RequestInit | undefined];
 
   it("markConceptViewed stamps the concept and replies ok on 204", async () => {
@@ -811,20 +821,21 @@ describe("sign-in, server change and disconnect", () => {
     vi.restoreAllMocks();
   });
 
-  it("probes the typed server, enrols the code and saves the normalised origin", async () => {
+  it("probes the typed server, signs in through the browser and saves the normalised origin", async () => {
     const area = memoryArea();
     const fetchImpl = signInFetch();
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
-    const input = { baseUrl: "http://kata.lan:9000/base/", code: "ABC123", deviceLabel: "laptop" };
+    const input = { baseUrl: "http://kata.lan:9000/base/" };
     expect(await chrome.send({ type: "panel:signIn", input })).toEqual({ ok: true });
     expect(await area.get("kata.session")).toEqual({
-      "kata.session": { baseUrl: "http://kata.lan:9000/base", token: "tok-new" },
+      "kata.session": { baseUrl: "http://kata.lan:9000/base" },
+    });
+    expect(await area.get("kata.oidc")).toEqual({
+      "kata.oidc": { accessToken: "acc-new", refreshToken: "ref-new", expiresAt: expect.any(Number) },
     });
     const urls = vi.mocked(fetchImpl).mock.calls.map(([url]) => String(url));
-    expect(urls).toEqual(["http://kata.lan:9000/base/v1/health/deep", "http://kata.lan:9000/base/auth/enrol"]);
-    const enrolBody = vi.mocked(fetchImpl).mock.calls[1]?.[1]?.body;
-    expect(JSON.parse(String(enrolBody))).toEqual({ code: "ABC123", label: "laptop" });
+    expect(urls).toEqual(["http://kata.lan:9000/base/v1/health/deep", "https://pocket-id.invalid/api/oidc/token"]);
     expect(chrome.calls).toEqual(["unregister:kata-bridge", "register:kata-bridge:http://*/c/*"]);
   });
 
@@ -833,7 +844,7 @@ describe("sign-in, server change and disconnect", () => {
     const fetchImpl = signInFetch();
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
-    const reply = await chrome.send({ type: "panel:signIn", input: { baseUrl: "ftp://kata.lan", code: "x", deviceLabel: "d" } });
+    const reply = await chrome.send({ type: "panel:signIn", input: { baseUrl: "ftp://kata.lan" } });
     expect(reply).toEqual({ ok: false, error: "server URL must use http or https" });
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(await area.get("kata.session")).toEqual({});
@@ -846,7 +857,7 @@ describe("sign-in, server change and disconnect", () => {
     });
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
-    const input = { baseUrl: "http://kata.lan:9000", code: "ABC123", deviceLabel: "laptop" };
+    const input = { baseUrl: "http://kata.lan:9000" };
     expect(await chrome.send({ type: "panel:signIn", input })).toEqual({ ok: false, error: "core is unreachable" });
     expect(vi.mocked(fetchImpl)).toHaveBeenCalledTimes(1);
     expect(await area.get("kata.session")).toEqual({});
@@ -857,7 +868,7 @@ describe("sign-in, server change and disconnect", () => {
     const fetchImpl = signInFetch(() => new Response("<html>not kata</html>", { status: 200 }));
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
-    const input = { baseUrl: "http://example.org", code: "ABC123", deviceLabel: "laptop" };
+    const input = { baseUrl: "http://example.org" };
     expect(await chrome.send({ type: "panel:signIn", input })).toEqual({
       ok: false,
       error: "address does not answer as a kata core",
@@ -866,17 +877,18 @@ describe("sign-in, server change and disconnect", () => {
     expect(await area.get("kata.session")).toEqual({});
   });
 
-  it("reports a bad code (HTTP 401) and saves nothing", async () => {
+  it("reports a refused token exchange and saves nothing", async () => {
     const area = memoryArea();
-    const fetchImpl = signInFetch(undefined, () => new Response(JSON.stringify({ detail: "bad code" }), { status: 401 }));
+    const fetchImpl = signInFetch(undefined, () => new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 }));
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
-    const input = { baseUrl: "http://kata.lan:9000", code: "WRONG", deviceLabel: "laptop" };
+    const input = { baseUrl: "http://kata.lan:9000" };
     expect(await chrome.send({ type: "panel:signIn", input })).toEqual({
       ok: false,
-      error: "core rejected the credentials",
+      error: "token endpoint answered 400",
     });
     expect(await area.get("kata.session")).toEqual({});
+    expect(await area.get("kata.oidc")).toEqual({});
     expect(chrome.calls).toEqual([]);
   });
 
@@ -884,10 +896,10 @@ describe("sign-in, server change and disconnect", () => {
     const area = memoryArea();
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, signInFetch()));
-    await chrome.send({ type: "panel:signIn", input: { baseUrl: "http://127.0.0.1:8080", code: "A", deviceLabel: "d" } });
-    await chrome.send({ type: "panel:signIn", input: { baseUrl: "https://kata.example:9443", code: "B", deviceLabel: "d" } });
+    await chrome.send({ type: "panel:signIn", input: { baseUrl: "http://127.0.0.1:8080" } });
+    await chrome.send({ type: "panel:signIn", input: { baseUrl: "https://kata.example:9443" } });
     expect(await area.get("kata.session")).toEqual({
-      "kata.session": { baseUrl: "https://kata.example:9443", token: "tok-new" },
+      "kata.session": { baseUrl: "https://kata.example:9443" },
     });
     expect(chrome.calls).toEqual([
       "unregister:kata-bridge",
@@ -918,7 +930,7 @@ describe("sign-in, server change and disconnect", () => {
 
   it("disconnect clears the session and the bridge but keeps the offline queue", async () => {
     const area = memoryArea({
-      "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" },
+      "kata.session": { baseUrl: "http://127.0.0.1:8080" },
       "kata.pending": [3],
     });
     const chrome = fakeChrome();
@@ -965,7 +977,7 @@ const pageBlocks = async (_tabId: number, message: ContentMessage) =>
   message.type === "scan" ? { blocks: [{ id: "b1", text: LONG }] } : undefined;
 
 describe("background concept scan and rescan", () => {
-  const SESSION = { "kata.session": { baseUrl: "http://127.0.0.1:8080", token: "t" } };
+  const SESSION = { "kata.session": { baseUrl: "http://127.0.0.1:8080" } };
   const PAGE = [{ id: 7, url: "https://ex.test/page?x=1#top" }];
 
   beforeEach(() => {

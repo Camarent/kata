@@ -182,6 +182,21 @@ describe("OidcSession.getAccessToken", () => {
     expect((await h.tokens.loadOidcTokens())?.refreshToken).toBe("refresh-3");
   });
 
+  it("refreshNow refreshes even while the access token is fresh", async () => {
+    const h = harness();
+    await h.session.signIn();
+    h.answer.next = () => tokenReply("access-4", 3600, "refresh-4");
+    expect(await h.session.refreshNow()).toBe("access-4");
+    expect(h.posts.filter((p) => p.get("grant_type") === "refresh_token")).toHaveLength(1);
+    expect((await h.tokens.loadOidcTokens())?.refreshToken).toBe("refresh-4");
+  });
+
+  it("refreshNow resolves null and posts nothing when signed out", async () => {
+    const h = harness();
+    expect(await h.session.refreshNow()).toBeNull();
+    expect(h.posts).toHaveLength(0);
+  });
+
   it("signs out when the refresh fails", async () => {
     const h = harness();
     await h.session.signIn();

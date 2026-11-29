@@ -13,22 +13,14 @@
         "source": "user input; stored in extension storage.local"
       },
       {
-        "field": "code",
-        "source": "user input; one-time code, origin unknown (open question 1, D31)"
-      },
-      {
-        "field": "device_label",
-        "source": "user input"
-      },
-      {
-        "field": "enrol_result",
-        "source": "POST /auth/enrol"
+        "field": "oidc_tokens",
+        "source": "browser sign-in through chrome.identity (Pocket ID, PKCE); stored, never sent to the core as a code"
       }
     ],
     "controls": [
       {
         "label": "Sign in",
-        "action": "enrol device with Server URL, Code, Device label",
+        "action": "probe Server URL, then sign in through the browser (Pocket ID)",
         "target": "scan-results"
       },
       {

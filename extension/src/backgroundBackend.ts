@@ -1,6 +1,7 @@
 import { originOf, syncBridge } from "./bridgeRegister";
 import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS } from "./config";
 import { CoreAuthError, CoreClient, type ConceptMark, type TopicOverview } from "./coreClient";
+import { OidcSession, type IdentityArea } from "./oidcAuth";
 import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSignalIn, ExamModeSignalOutcome } from "./coreClientExamMode";
 import { createExamModeBackend } from "./backgroundBackendExamMode";
 import { ExamModeFlag, type ExamSessionReply } from "./examMode";
@@ -15,19 +16,25 @@ import { runScan, type ScanResult } from "./scanSession";
 import type { ChromeLike, CourseList, ModelhostRequest, ModelhostResult, ReviewRow, ScanResponse } from "./messages";
 import { validateServerUrl } from "./serverUrl";
 import { TokenStore, type StorageArea } from "./tokenStore";
-import type { SignInInput, Session } from "./types";
+import type { Session } from "./types";
 
 /**
- * Sign-in values from the panel: the enrolment code, the device label and the typed server URL.
- * The URL is optional in the type until the side panel sends it; an absent URL is refused as empty.
+ * Sign-in values from the panel: the typed server URL. The URL is optional in the type until the
+ * side panel sends it; an absent URL is refused as empty.
  */
-export interface ServerSignIn extends SignInInput {
+export interface ServerSignIn {
   baseUrl?: string;
 }
 
+/** Identity stand-in for a browser without chrome.identity: every sign-in fails with a clear message. */
+const NO_IDENTITY: IdentityArea = {
+  getRedirectURL: () => "",
+  launchWebAuthFlow: () => Promise.reject(new Error("chrome.identity is not available")),
+};
+
 /** Business logic behind the side panel; each call talks to the core. */
 export interface Backend {
-  /** Checks the server, redeems the code and saves the session; the bridge follows the new origin. */
+  /** Checks the server, signs in through the browser and saves the session; the bridge follows the new origin. */
   signIn(input: ServerSignIn): Promise<void>;
   /** Clears the session and the bridge; the offline mark queue is kept. */
   disconnect(): Promise<void>;
@@ -139,9 +146,17 @@ function highlightsOf(result: ConceptScanResult): HighlightResult[] {
 /** Builds the backend over the chrome tabs API and the extension storage area. */
 export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: typeof fetch): Backend {
   const tokens = new TokenStore(area);
-  const clientAt = (baseUrl: string, token?: string): CoreClient =>
-    new CoreClient({ baseUrl, token, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl });
-  const clientFor = (session: Session): CoreClient => clientAt(session.baseUrl, session.token);
+  const oidc = new OidcSession({
+    identity: api.identity ?? NO_IDENTITY,
+    fetch: (input, init) => (fetchImpl ? fetchImpl(input, init) : fetch(input, init)),
+    tokens,
+    crypto: globalThis.crypto,
+    now: () => Date.now(),
+  });
+  const auth = { accessToken: () => oidc.getAccessToken(), refresh: () => oidc.refreshNow() };
+  const clientAt = (baseUrl: string): CoreClient =>
+    new CoreClient({ baseUrl, auth, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl });
+  const clientFor = (session: Session): CoreClient => clientAt(session.baseUrl);
   const requireSession = async (): Promise<Session> => {
     const session = await tokens.loadSession();
     if (!session) throw new CoreAuthError("not signed in");
@@ -167,17 +182,17 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
       const server = validateServerUrl(input.baseUrl ?? "");
       if (!server.ok) throw new Error(server.reason);
       // Probe first: an unreachable address or a non-kata server fails with its own error text.
-      const client = clientAt(server.baseUrl);
-      await client.probe();
-      // The code is redeemed here and never stored; only the resulting token is saved.
-      const token = await client.enrol(input.code, input.deviceLabel);
-      await tokens.saveSession({ baseUrl: server.baseUrl, token });
+      await clientAt(server.baseUrl).probe();
+      // Browser sign-in: the OIDC tokens stay in the token store; the core only gets the bearer.
+      await oidc.signIn();
+      await tokens.saveSession({ baseUrl: server.baseUrl });
       await syncBridge(api.scripting, tokens);
     },
 
     async disconnect() {
       scanner.stopRescan();
       await tokens.clearSession();
+      await tokens.clearOidcTokens();
       await syncBridge(api.scripting, tokens);
     },
 

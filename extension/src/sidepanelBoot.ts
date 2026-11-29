@@ -53,8 +53,11 @@ const DENIED_TEXT = "Permission for this server was not granted. Nothing was sav
  */
 export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promise<void> {
   const tokens = new TokenStore(api.storage.local);
+  const stored = await tokens.loadSession();
+  // No OIDC tokens stored: signed out, so the first-run sign-in form is shown.
+  const signedIn = stored !== null && (await tokens.loadOidcTokens()) !== null;
   const state: PanelState = {
-    session: await tokens.loadSession(),
+    session: signedIn ? stored : null,
     rows: [],
     status: { kind: "idle" },
     review: null,
@@ -149,7 +152,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
       const previous = originPattern(state.session);
       const reply = await api.runtime.sendMessage({
         type: "panel:signIn",
-        input: { baseUrl: server.baseUrl, code: input.code, deviceLabel: input.deviceLabel },
+        input: { baseUrl: server.baseUrl },
       });
       if (!reply.ok) {
         // Release the new origin unless it is the current session's origin.

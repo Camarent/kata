@@ -61,7 +61,7 @@ function memoryArea(): StorageArea {
 /** A token store holding the session, or no session when `baseUrl` is undefined. */
 async function storeWith(baseUrl: string | undefined): Promise<TokenStore> {
   const tokens = new TokenStore(memoryArea());
-  if (baseUrl !== undefined) await tokens.saveSession({ baseUrl, token: "T" });
+  if (baseUrl !== undefined) await tokens.saveSession({ baseUrl });
   return tokens;
 }
 

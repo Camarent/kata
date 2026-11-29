@@ -8,7 +8,7 @@ Decision D-J (`docs/decisions.md`, "Exam mode: D-J strings owner step"): phase 1
 screens and strings here. The owner approves them; a later task adds the approved strings to the
 screen inventory and the string table. The mode is always "Exam mode", never bare "exam". No
 provider brand names. Strings of the M25 course exam live in `extension/tests/fixtures/screen-inventory.json`
-and are not repeated here.
+and are not repeated here. The sign-in rows of that inventory now read the OIDC tokens and the server URL, not the enrolment code.
 
 | screen id | string key | proposed text | where it shows | note |
 | --- | --- | --- | --- | --- |

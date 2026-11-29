@@ -157,7 +157,9 @@ async function wiredBackend() {
   const { api, runtime } = fakeApi();
   const core = fakeCore();
   const area = memoryArea();
-  await new TokenStore(area).saveSession({ baseUrl: TEST_ORIGIN, token: TOKEN });
+  const tokens = new TokenStore(area);
+  await tokens.saveSession({ baseUrl: TEST_ORIGIN });
+  await tokens.saveOidcTokens({ accessToken: TOKEN, refreshToken: "refresh", expiresAt: Date.now() + 3600_000 });
   wireBackground(api, createBackend(api, area, core.fetchImpl));
   return { runtime, core };
 }
@@ -183,7 +185,7 @@ describe("injected stub", () => {
     /** Token store holding the session with `baseUrl`, or no session when undefined. */
     async function sessionStore(baseUrl: string | undefined): Promise<TokenStore> {
       const tokens = new TokenStore(memoryArea());
-      if (baseUrl !== undefined) await tokens.saveSession({ baseUrl, token: TOKEN });
+      if (baseUrl !== undefined) await tokens.saveSession({ baseUrl });
       return tokens;
     }
 

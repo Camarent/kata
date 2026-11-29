@@ -20,11 +20,10 @@ export interface StorageArea {
   remove(key: string): Promise<void>;
 }
 
-/** True when value has the Session shape (both fields are strings). */
+/** True when value has the Session shape (the base URL is a string). */
 function isSession(value: unknown): value is Session {
   if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return typeof v.baseUrl === "string" && typeof v.token === "string";
+  return typeof (value as Record<string, unknown>).baseUrl === "string";
 }
 
 /** True when value has the OidcTokens shape (strings for both tokens, finite expiry). */
@@ -39,14 +38,14 @@ function isOidcTokens(value: unknown): value is OidcTokens {
   );
 }
 
-/** Keeps the local kata session (base URL and token) in extension storage. */
+/** Keeps the local kata session (base URL) and the OIDC tokens in extension storage. */
 export class TokenStore {
   constructor(private readonly area: StorageArea) {}
 
-  /** Writes the session, replacing any earlier one. Never logs the token. */
+  /** Writes the session, replacing any earlier one. */
   async saveSession(session: Session): Promise<void> {
     await this.area.set({
-      [SESSION_KEY]: { baseUrl: session.baseUrl, token: session.token },
+      [SESSION_KEY]: { baseUrl: session.baseUrl },
     });
   }
 
@@ -54,7 +53,7 @@ export class TokenStore {
   async loadSession(): Promise<Session | null> {
     const items = await this.area.get(SESSION_KEY);
     const value = items[SESSION_KEY];
-    return isSession(value) ? { baseUrl: value.baseUrl, token: value.token } : null;
+    return isSession(value) ? { baseUrl: value.baseUrl } : null;
   }
 
   /** Removes the stored session. */
