@@ -348,7 +348,7 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
     });
 
-    it("turning the switch off sends panel:examMode:end and shows the re-read state", async () => {
+    it("turning the switch off sends panel:examMode:end and opens the exam result screen", async () => {
       const { api, sendMessage } = examChrome(true);
       await bootPanel(mountPoint(), api);
       openTab("settings");
@@ -356,7 +356,7 @@ describe("bootPanel", () => {
       switchButton()!.click();
       await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:end" }));
       expect(sendMessage.mock.calls.some(([message]) => message.type === "panel:examMode:start")).toBe(false);
-      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
+      await vi.waitFor(() => expect(root.querySelector(".em-result")).not.toBeNull());
     });
 
     it("a kata.examMode change re-reads the state and redraws the switch", async () => {

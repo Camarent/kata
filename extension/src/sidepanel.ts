@@ -4,7 +4,7 @@ import type { MarkOutcome } from "./offlineQueue";
 import type { ModelhostEngine } from "./coreClient";
 import type { Session } from "./types";
 import { button, el } from "./ui/dom";
-import { SCAN_RESULTS_TEXT } from "./ui/strings";
+import { EXAM_MODE_TEXT, SCAN_RESULTS_TEXT } from "./ui/strings";
 import type { ExamResult } from "./coreClientTypes";
 import { renderConnection, type ConnectionDetailProps } from "./ui/panel/connection";
 import type { IgnoredRowView } from "./ui/panel/ignoredList";
@@ -14,6 +14,9 @@ import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TrackSortKey, TracksTabProps } from "./ui/panel/tracksTab";
 import { routeScreen } from "./ui/panel/router";
 import { renderExamModeSwitch } from "./ui/panel/examModeSwitch";
+import type { ExamModeResultProps } from "./ui/panel/examModeResult";
+import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
+import { drawScreen } from "./ui/panel/screens";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
 import { ERROR_TEXT, SCANNING_TEXT, partialText } from "./ui/panel/statusText";
 
@@ -84,7 +87,12 @@ export interface PanelState {
   /** Settings page drawn in place of the settings home; null or unset shows the home. */
   settingsPage?: SettingsPage | null;
   /** Exam screen the Settings tab opened: the entry form (failed after a refused save) or a stored result. */
-  examScreen?: { kind: "entry"; failed: boolean } | { kind: "result"; result: ExamResult; confirmFailed?: boolean } | null;
+  examScreen?:
+    | { kind: "entry"; failed: boolean }
+    | { kind: "result"; result: ExamResult; confirmFailed?: boolean }
+    | { kind: "em-result"; result: ExamModeResultProps }
+    | { kind: "em-proposals"; rows: ExamModeProposalRow[] }
+    | null;
   /** Ignored concepts for the ignored list page. */
   ignored?: IgnoredRowView[];
   /** Exam mode is on; the settings tab draws its switch in this state. */
@@ -343,6 +351,14 @@ function renderSettingsView(state: PanelState, handlers: PanelHandlers): HTMLEle
     if (result.score !== null) tab.append(el("p", `${EXAM_SCORE_LABEL} ${Math.round(result.score * 100)}%`, "exam-score"));
     return tab;
   }
+  if (state.examScreen?.kind === "em-result" && handlers.examModeResult !== undefined) {
+    tab.append(drawScreen("em-result", state.examScreen.result, handlers.examModeResult));
+    return tab;
+  }
+  if (state.examScreen?.kind === "em-proposals" && handlers.examModeProposals !== undefined) {
+    tab.append(drawScreen("em-proposals", state.examScreen.rows, handlers.examModeProposals));
+    return tab;
+  }
   const open = (page: SettingsPage) => {
     void handlers.onOpenSettingsPage?.(page);
   };
@@ -350,6 +366,11 @@ function renderSettingsView(state: PanelState, handlers: PanelHandlers): HTMLEle
   const onExamModeToggle = handlers.onExamModeToggle;
   if (onExamModeToggle !== undefined) {
     tab.append(renderExamModeSwitch({ on: state.examMode === true }, { onToggle: onExamModeToggle }));
+  }
+  // Exam mode errors (core unreachable, idle end) show here: the settings tab is where the switch lives.
+  const status = state.status;
+  if (status.kind === "notice" && (status.text === EXAM_MODE_TEXT.errorCore || status.text === EXAM_MODE_TEXT.errorIdle)) {
+    tab.append(el("p", statusText(status), "status"));
   }
   tab.append(renderLocalModel(handlers));
   const onOpenExamEntry = handlers.onOpenExamEntry;
