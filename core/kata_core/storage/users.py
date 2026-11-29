@@ -20,6 +20,52 @@ def create_user(conn: psycopg.Connection[Any], name: str) -> int:
     return int(row[0])
 
 
+# Name given to a user whose display name is missing or already taken: "user-<sub>".
+SUB_NAME_PREFIX = "user-"
+
+
+def get_or_create_by_sub(
+    conn: psycopg.Connection[Any],
+    sub: str,
+    display_name: str | None,
+) -> int:
+    """Return the user id for OIDC subject `sub`, creating the user on first sight.
+
+    A new user takes `display_name` as its name. When that is missing or already used by
+    another user, the name becomes "user-<sub>". A second call with the same `sub` returns
+    the same id and changes nothing.
+    """
+    existing = _user_id_by_sub(conn, sub)
+    if existing is not None:
+        return existing
+    fallback = f"{SUB_NAME_PREFIX}{sub}"
+    names = [display_name, fallback] if display_name else [fallback]
+    for name in names:
+        row = conn.execute(
+            "INSERT INTO users (name, oidc_sub) VALUES (%s, %s) "
+            "ON CONFLICT DO NOTHING RETURNING id",
+            (name, sub),
+        ).fetchone()
+        if row is not None:
+            return int(row[0])
+        # Nothing inserted: either the subject was created meanwhile or the name is taken.
+        existing = _user_id_by_sub(conn, sub)
+        if existing is not None:
+            return existing
+    raise RuntimeError(f"get_or_create_by_sub: no free user name for subject {sub!r}")
+
+
+def get_sub(conn: psycopg.Connection[Any], user_id: int) -> str | None:
+    """Return the OIDC subject of `user_id`, or None when the user is absent or has none."""
+    row = conn.execute("SELECT oidc_sub FROM users WHERE id = %s", (user_id,)).fetchone()
+    return None if row is None or row[0] is None else str(row[0])
+
+
+def _user_id_by_sub(conn: psycopg.Connection[Any], sub: str) -> int | None:
+    row = conn.execute("SELECT id FROM users WHERE oidc_sub = %s", (sub,)).fetchone()
+    return None if row is None else int(row[0])
+
+
 def get_user(conn: psycopg.Connection[Any], user_id: int) -> tuple[int, str] | None:
     """Return (id, name) for `user_id`, or None when absent."""
     row = conn.execute("SELECT id, name FROM users WHERE id = %s", (user_id,)).fetchone()
