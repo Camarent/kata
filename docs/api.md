@@ -6,7 +6,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 
 - Base address: the core listens on `core.host` and `core.port` (defaults `127.0.0.1` and `8080`).
 - Bodies are JSON unless noted. Responses are JSON unless the status is 204 (no body).
-- The schema of every route, the exam-mode `/exam-mode` routes included, is committed in `docs/openapi.json`; the route list below is the human-readable view of it.
+- The schema of every route, the exam-mode `/exam-mode` routes included, is committed in `docs/openapi.json`; the route list below is the human-readable view of it. Exam-mode request bodies have size caps: `site_host` at most 253 chars, `choices` at most 10 items of 300 chars each, `picked_topic_ids` at most 100 items; an oversized body is 422 before any row is written.
 - Every route except `POST /auth/enrol`, `GET /v1/health/deep` and `GET /c/{token}/{path}` needs `Authorization: Bearer <token>`. A missing or malformed header returns 401 `missing bearer token`. An unknown or revoked token returns 401 `invalid or revoked token`.
 - The user id always comes from the token, never from the body or the path.
 - A route marked with a feature (`trainer`, `syllabus`, `planning`) answers 404 `{"detail": "feature disabled: <name>"}` when that feature is off in the config (`[<name>] enabled`).

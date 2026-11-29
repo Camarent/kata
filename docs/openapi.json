@@ -2201,6 +2201,7 @@
             "items": {
               "type": "integer"
             },
+            "maxItems": 100,
             "title": "Picked Topic Ids",
             "type": "array"
           },
@@ -2398,8 +2399,10 @@
         "properties": {
           "choices": {
             "items": {
+              "maxLength": 300,
               "type": "string"
             },
+            "maxItems": 10,
             "title": "Choices",
             "type": "array"
           },
@@ -2436,6 +2439,7 @@
         "properties": {
           "site_host": {
             "default": "",
+            "maxLength": 253,
             "title": "Site Host",
             "type": "string"
           }

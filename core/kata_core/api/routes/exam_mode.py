@@ -15,7 +15,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import AuthContext
@@ -38,6 +38,12 @@ EXAM_ANALYSE_CLASS = "exam_analyse"
 STATUS_PENDING = "pending"
 STATUS_SKIPPED = "skipped"
 STATUS_FAILED = "failed"
+
+# Request size bounds: a request over one of these is 422 before any row is written.
+MAX_SITE_HOST_CHARS = 253  # the longest DNS name
+MAX_CHOICES = 10
+MAX_CHOICE_CHARS = 300
+MAX_PICKED_TOPICS = 100
 
 Caller = Annotated[AuthContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
@@ -76,20 +82,22 @@ def mark_dropped(conn: Conn, items: list[LaneItem]) -> None:
 
 
 class StartIn(BaseModel):
-    site_host: str = ""
+    site_host: str = Field(default="", max_length=MAX_SITE_HOST_CHARS)
 
 
 class ResultIn(BaseModel):
     result_date: date
     passed: bool
     score: str = Field(max_length=DEFAULT_SCORE_CAP)
-    picked_topic_ids: list[int]
+    picked_topic_ids: list[int] = Field(max_length=MAX_PICKED_TOPICS)
 
 
 class SignalIn(BaseModel):
     position: int = Field(ge=0)
     question: str
-    choices: list[str]
+    choices: list[Annotated[str, StringConstraints(max_length=MAX_CHOICE_CHARS)]] = Field(
+        max_length=MAX_CHOICES
+    )
     picked: int | None = None
 
 

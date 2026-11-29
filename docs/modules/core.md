@@ -406,12 +406,12 @@ Area > topic > concept identity, the aliases, the definition line, the ignored l
 
 - Routes under `/exam-mode` (`core/kata_core/api/routes/exam_mode.py`, router at `:35`): `POST /exam-mode/sessions` (`:118`, start or return the open session), `GET /exam-mode/sessions/{session_id}` (`:127`), `POST /exam-mode/sessions/{session_id}/end` (`:137`, idempotent), `POST /exam-mode/sessions/{session_id}/result` (`:147`), `POST /exam-mode/sessions/{session_id}/signals` (`:169`, 202 queued, 200 for a repeated position, 409 on an ended session, 422 over `max_question_chars`; the text goes to the analysis lane and is never logged).
 - `core/kata_core/exam_mode/sessions.py` holds the lazy idle end: every start, get and signal call sets `ended_at` to `last_activity_at` plus `idle_timeout_seconds` when `now - last_activity_at` reaches the timeout. `now` is a parameter; the route calls `datetime.now(UTC)` once.
-- The analysis lane is the `get_exam_lane` dependency (`core/kata_core/api/routes/exam_mode.py:48`), so tests override it. A signal the cloud cannot run (`needs_cloud`, task class `exam_analyse`) is stored `skipped` with no lane item.
+- The analysis lane is the `get_exam_lane` dependency (`core/kata_core/api/routes/exam_mode.py`), so tests override it. A signal the cloud cannot run (`needs_cloud`, task class `exam_analyse`) is stored `skipped` with no lane item.
 - Worker lane routes under `/exam-mode/analysis` (`core/kata_core/api/routes/exam_mode_analysis.py`, router prefix `/exam-mode/analysis`, same `current_user` auth as `/jobs`): `GET /next` (204 when the lane is empty), `POST /{ticket}/output` (parse and match the model reply, mark the signal `analysed`, complete the ticket, 204), `POST /{ticket}/fail` (one retry, then the signal row is `failed`, 204). Signals of an ended session are still updated. The worker reads these routes through `CoreClient` methods `next_exam_analysis`, `report_exam_analysis`, `fail_exam_analysis` (`worker/kata_worker/core_client.py`); a `Job` lease from `/jobs/next` is a separate route and does not carry exam-mode tickets.
 - Proposal routes under `/exam-mode` (`core/kata_core/api/routes/exam_mode_proposals.py`, router at `:31`): `GET /exam-mode/sessions/{session_id}/proposals` (`:80`, 409 while the session is open), `POST /exam-mode/sessions/{session_id}/proposals/confirm` (`:102`) and `POST /exam-mode/sessions/{session_id}/proposals/dismiss` (`:119`). Each is a thin wrapper over `core/kata_core/exam_mode/proposals.py`: `ProposalError` gives 422, `SessionOpenError` gives 409, another user's session gives 404.
 - Their paths and models (`ProposalOut`, `DecisionOut`, `DismissIn`, `ConfirmIn`) are exported to `docs/openapi.json` (`core/kata_core/api/openapi_export.py` `main`), and `tests/core/test_openapi_export.py` fails when the committed file drifts.
 - Extension client: `extension/src/coreClientExamMode.ts` (free functions over `CoreClient`, one per route above; `postSignal` returns a status outcome (202, 200, 409, 503 and other non-2xx) from `CoreClient.requestStatus` in `extension/src/coreClient.ts`, never a throw on 503; the other calls throw as `request` does).
-- Tests: `tests/core/test_api_exam_mode.py`, `tests/core/test_api_exam_mode_analysis.py`, `tests/core/test_api_exam_mode_proposals.py`.
+- Tests: `tests/core/test_api_exam_mode.py` (incl. the request-size 422 cases), `tests/core/test_api_exam_mode_analysis.py`, `tests/core/test_api_exam_mode_proposals.py`.
 
 ## Exam mode (recorder core)
 
@@ -431,7 +431,7 @@ Modules (`core/kata_core/`):
 - `exam_mode/proposals.py` - groups the weak analysed signals of a closed session into proposals (keys `concept:<id>` or `name:<topic_id or 0>:<lower name>`) and confirms or dismisses them.
 - `exam_mode/sessions.py` - session lifecycle and the lazy idle end (`settle_idle`); no timer ends a session.
 - `storage/exam_mode.py` - table access; functions take the connection and never commit.
-- Routes: `api/routes/exam_mode.py` (sessions, result, signals), `api/routes/exam_mode_analysis.py` (`/exam-mode/analysis`: next, output, fail), `api/routes/exam_mode_proposals.py` (proposals, confirm, dismiss).
+- Routes: `api/routes/exam_mode.py` (sessions, result, signals; request-size caps are the `MAX_*` constants there, over-cap bodies are 422), `api/routes/exam_mode_analysis.py` (`/exam-mode/analysis`: next, output, fail), `api/routes/exam_mode_proposals.py` (proposals, confirm, dismiss).
 
 Settings (`[exam_mode]` in `config/kata.example.toml`): `idle_timeout_seconds` (10800), `analysis_lease_seconds` (120), `lane_max_items` (200), `max_question_chars` (4000), `max_name_chars` (80). Each has an env override `KATA_EXAM_MODE_<KEY>`; see [configuration](../configuration.md).
 

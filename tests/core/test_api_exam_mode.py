@@ -246,6 +246,64 @@ def test_result_score_over_cap_is_422(
     assert resp.status_code == 422
 
 
+def test_start_site_host_over_cap_is_422(
+    local_client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, datetime]
+) -> None:
+    headers = _headers(local_client, db, cfg, "ana")
+    long_host = {"site_host": "h" * (exam_routes.MAX_SITE_HOST_CHARS + 1)}
+    resp = local_client.post("/exam-mode/sessions", json=long_host, headers=headers)
+    assert resp.status_code == 422
+
+
+def test_result_picked_topic_ids_over_cap_is_422(
+    local_client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, datetime]
+) -> None:
+    headers = _headers(local_client, db, cfg, "ana")
+    sid = _start(local_client, headers)["id"]
+    picked = list(range(exam_routes.MAX_PICKED_TOPICS + 1))
+    over = {"result_date": "2026-11-01", "passed": True, "score": "1/2", "picked_topic_ids": picked}
+    resp = local_client.post(f"/exam-mode/sessions/{sid}/result", json=over, headers=headers)
+    assert resp.status_code == 422
+
+
+def test_signal_choices_over_cap_is_422(
+    local_client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, datetime]
+) -> None:
+    headers = _headers(local_client, db, cfg, "ana")
+    sid = _start(local_client, headers)["id"]
+    choices = ["a"] * (exam_routes.MAX_CHOICES + 1)
+    signal = {"position": 1, "question": QUESTION, "choices": choices, "picked": 1}
+    resp = local_client.post(f"/exam-mode/sessions/{sid}/signals", json=signal, headers=headers)
+    assert resp.status_code == 422
+
+
+def test_signal_choice_over_cap_is_422(
+    local_client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, datetime]
+) -> None:
+    headers = _headers(local_client, db, cfg, "ana")
+    sid = _start(local_client, headers)["id"]
+    choices = ["c" * (exam_routes.MAX_CHOICE_CHARS + 1), "b"]
+    signal = {"position": 1, "question": QUESTION, "choices": choices, "picked": 1}
+    resp = local_client.post(f"/exam-mode/sessions/{sid}/signals", json=signal, headers=headers)
+    assert resp.status_code == 422
+
+
+def test_size_bounds_at_the_cap_still_pass(
+    local_client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, datetime]
+) -> None:
+    headers = _headers(local_client, db, cfg, "ana")
+    host = {"site_host": "h" * exam_routes.MAX_SITE_HOST_CHARS}
+    resp = local_client.post("/exam-mode/sessions", json=host, headers=headers)
+    assert resp.status_code == 200
+    sid = resp.json()["id"]
+    picked = list(range(exam_routes.MAX_PICKED_TOPICS))
+    result = {"result_date": "2026-11-01", "passed": True, "score": "1/2", "picked_topic_ids": picked}
+    assert local_client.post(f"/exam-mode/sessions/{sid}/result", json=result, headers=headers).status_code == 200
+    choices = ["c" * exam_routes.MAX_CHOICE_CHARS] * exam_routes.MAX_CHOICES
+    signal = {"position": 1, "question": QUESTION, "choices": choices, "picked": 1}
+    assert local_client.post(f"/exam-mode/sessions/{sid}/signals", json=signal, headers=headers).status_code in (200, 202)
+
+
 def test_signal_is_queued_with_text_only_in_the_lane(
     local_client: TestClient,
     db: ScratchDatabase,
