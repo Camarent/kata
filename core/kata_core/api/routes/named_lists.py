@@ -166,7 +166,7 @@ def course_from_list_route(
     course, job_id = queue_course(
         conn, ctx.user_id, body.title, concept_list.concept_ids, body.learning_rung, cfg
     )
-    return CourseAcceptedOut(**_course_out(course).model_dump(), job_id=job_id)
+    return CourseAcceptedOut(**_course_out(course, cfg).model_dump(), job_id=job_id)
 
 
 @router.delete("/{list_id}/concepts/{concept_id}", status_code=204)

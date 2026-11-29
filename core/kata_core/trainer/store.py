@@ -43,11 +43,13 @@ class Course:
     updated_at: datetime
     version: int
     learning_rung: int
+    learn_course_id: str | None  # the learn-platform course id; set at creation
+    publish_state: str  # draft, queued, building, ready or failed (the learn-platform build)
 
 
 _COLUMNS = (
     "id, user_id, title, status, concept_ids, error, created_at, updated_at, "
-    "version, learning_rung"
+    "version, learning_rung, learn_course_id, publish_state"
 )
 
 
@@ -63,6 +65,8 @@ def _course(row: tuple[Any, ...]) -> Course:
         updated_at=row[7],
         version=int(row[8]),
         learning_rung=int(row[9]),
+        learn_course_id=row[10],
+        publish_state=str(row[11]),
     )
 
 
@@ -104,10 +108,12 @@ def create_course(
     title: str,
     concept_ids: list[int],
     learning_rung: int = DEFAULT_LEARNING_RUNG,
+    learn_prefix: str = "",
 ) -> Course:
     """Insert a `queued` course for `user_id` and return it.
 
-    Raises EmptyCourseTitle for an empty or whitespace-only title, and
+    The learn-platform course id is `learn_prefix` + the new course id, set in the same
+    transaction. Raises EmptyCourseTitle for an empty or whitespace-only title, and
     DuplicateCourseTitle when the user already has the same normalised title.
     """
     if not title.strip():
@@ -115,17 +121,24 @@ def create_course(
     try:
         # A savepoint (or transaction) keeps the connection usable after a violation.
         with conn.transaction():
-            row = conn.execute(
+            inserted = conn.execute(
                 "INSERT INTO course (user_id, title, status, concept_ids, learning_rung) "
-                f"VALUES (%s, %s, 'queued', %s::bigint[], %s) RETURNING {_COLUMNS}",
+                "VALUES (%s, %s, 'queued', %s::bigint[], %s) RETURNING id",
                 (user_id, title, concept_ids, learning_rung),
+            ).fetchone()
+            if inserted is None:
+                raise RuntimeError("create_course: INSERT ... RETURNING returned no row")
+            row = conn.execute(
+                "UPDATE course SET learn_course_id = %s || id::text WHERE id = %s "
+                f"RETURNING {_COLUMNS}",
+                (learn_prefix, int(inserted[0])),
             ).fetchone()
     except UniqueViolation as exc:
         if exc.diag.constraint_name != COURSE_TITLE_INDEX:
             raise
         raise DuplicateCourseTitle(f"user {user_id} already has course title {title!r}") from exc
     if row is None:
-        raise RuntimeError("create_course: INSERT ... RETURNING returned no row")
+        raise RuntimeError("create_course: UPDATE ... RETURNING returned no row")
     return _course(row)
 
 

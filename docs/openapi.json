@@ -641,6 +641,21 @@
             "title": "Job Id",
             "type": "integer"
           },
+          "open_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Url"
+          },
+          "publish_state": {
+            "title": "Publish State",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -667,6 +682,8 @@
           "created_at",
           "updated_at",
           "version",
+          "publish_state",
+          "open_url",
           "job_id"
         ],
         "title": "CourseAcceptedOut",
@@ -764,6 +781,21 @@
             "title": "Id",
             "type": "integer"
           },
+          "open_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Url"
+          },
+          "publish_state": {
+            "title": "Publish State",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -789,7 +821,9 @@
           "error",
           "created_at",
           "updated_at",
-          "version"
+          "version",
+          "publish_state",
+          "open_url"
         ],
         "title": "CourseOut",
         "type": "object"
@@ -6609,7 +6643,7 @@
     },
     "/v1/courses/{course_id}": {
       "delete": {
-        "description": "Delete one course of the caller. 404 when it is missing or belongs to another user.",
+        "description": "Delete one course of the caller. 404 when it is missing or belongs to another user.\n\nThe local delete decides the status. With the learn integration on, the course is also\ndeleted upstream under the learn id stored at creation (a later `course_prefix` change does not\nre-address it); an upstream failure is logged and does not fail the request.",
         "operationId": "delete_course_route_v1_courses__course_id__delete",
         "parameters": [
           {

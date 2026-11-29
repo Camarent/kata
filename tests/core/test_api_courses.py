@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
+from kata_core.api.routes import courses
 from kata_core.config import Config
+from kata_core.learn import client as learn_client
 from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
@@ -33,7 +37,9 @@ def _concept(client: TestClient, headers: dict[str, str], topic_id: int, label: 
     return concept_id
 
 
-def _create(client: TestClient, headers: dict[str, str], body: dict[str, object]) -> dict[str, object]:
+def _create(
+    client: TestClient, headers: dict[str, str], body: dict[str, object]
+) -> dict[str, object]:
     resp = client.post("/v1/courses", json=body, headers=headers)
     assert resp.status_code == 202, resp.text
     result: dict[str, object] = resp.json()
@@ -87,7 +93,9 @@ def test_known_concepts_are_not_gaps(client: TestClient, db: ScratchDatabase, cf
     assert body["concept_ids"] == [gap]
 
 
-def test_named_concepts_are_used_as_given(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_named_concepts_are_used_as_given(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     topic = _shared_topic(client, headers, "Python")
     _concept(client, headers, topic, "lists")
@@ -98,7 +106,9 @@ def test_named_concepts_are_used_as_given(client: TestClient, db: ScratchDatabas
     assert body["concept_ids"] == [named]
 
 
-def test_no_gaps_is_422_and_stores_nothing(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_no_gaps_is_422_and_stores_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
 
     resp = client.post("/v1/courses", json={}, headers=headers)
@@ -109,14 +119,20 @@ def test_no_gaps_is_422_and_stores_nothing(client: TestClient, db: ScratchDataba
     assert count is not None and count[0] == 0
 
 
-def test_unknown_or_foreign_concept_id_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_unknown_or_foreign_concept_id_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     ana = _token_for(client, db, cfg, "ana")
     ben = _token_for(client, db, cfg, "ben")
     topic = _shared_topic(client, ana, "Python")
     private = _concept(client, ben, topic, "private to ben")
 
-    assert client.post("/v1/courses", json={"concept_ids": [999999]}, headers=ana).status_code == 422
-    assert client.post("/v1/courses", json={"concept_ids": [private]}, headers=ana).status_code == 422
+    assert (
+        client.post("/v1/courses", json={"concept_ids": [999999]}, headers=ana).status_code == 422
+    )
+    assert (
+        client.post("/v1/courses", json={"concept_ids": [private]}, headers=ana).status_code == 422
+    )
     with db.connect() as conn:
         count = conn.execute("SELECT count(*) FROM course").fetchone()
     assert count is not None and count[0] == 0
@@ -126,8 +142,16 @@ def test_list_pages_newest_first(client: TestClient, db: ScratchDatabase, cfg: C
     headers = _token_for(client, db, cfg, "ana")
     topic = _shared_topic(client, headers, "Python")
     _concept(client, headers, topic, "lists")
-    older = _create(client, headers, {"title": "older", "concept_ids": [_concept(client, headers, topic, "dicts")]})
-    newer = _create(client, headers, {"title": "newer", "concept_ids": [_concept(client, headers, topic, "sets")]})
+    older = _create(
+        client,
+        headers,
+        {"title": "older", "concept_ids": [_concept(client, headers, topic, "dicts")]},
+    )
+    newer = _create(
+        client,
+        headers,
+        {"title": "newer", "concept_ids": [_concept(client, headers, topic, "sets")]},
+    )
 
     first = client.get("/v1/courses?limit=1", headers=headers).json()
     assert [item["id"] for item in first["items"]] == [newer["id"]]
@@ -169,7 +193,9 @@ def test_course_limit_is_409_and_queues_nothing(
     _create(client, headers, {"title": "First", "concept_ids": [concept]})
     jobs_before = _job_count(db)
 
-    resp = client.post("/v1/courses", json={"title": "Second", "concept_ids": [concept]}, headers=headers)
+    resp = client.post(
+        "/v1/courses", json={"title": "Second", "concept_ids": [concept]}, headers=headers
+    )
 
     assert resp.status_code == 409
     assert resp.json()["detail"]["code"] == "course_limit"
@@ -202,20 +228,26 @@ def test_taken_title_is_409_name_taken_and_queues_nothing(
     _create(client, headers, {"title": "Basics", "concept_ids": [concept]})
     jobs_before = _job_count(db)
 
-    resp = client.post("/v1/courses", json={"title": "  BASICS ", "concept_ids": [concept]}, headers=headers)
+    resp = client.post(
+        "/v1/courses", json={"title": "  BASICS ", "concept_ids": [concept]}, headers=headers
+    )
 
     assert resp.status_code == 409
     assert resp.json()["detail"]["code"] == "course_name_taken"
     assert _job_count(db) == jobs_before
 
 
-def test_empty_title_is_422_and_queues_nothing(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_empty_title_is_422_and_queues_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     topic = _shared_topic(client, headers, "Python")
     concept = _concept(client, headers, topic, "lists")
     jobs_before = _job_count(db)
 
-    resp = client.post("/v1/courses", json={"title": "   ", "concept_ids": [concept]}, headers=headers)
+    resp = client.post(
+        "/v1/courses", json={"title": "   ", "concept_ids": [concept]}, headers=headers
+    )
 
     assert resp.status_code == 422
     assert resp.json()["detail"]["code"] == "course_title_empty"
@@ -238,25 +270,35 @@ def test_list_shows_limit_and_total_of_any_status(
     assert page["items"][0]["status"] == "queued"
 
 
-def test_list_before_id_out_of_range_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_list_before_id_out_of_range_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     assert client.get("/v1/courses?before_id=0", headers=headers).status_code == 422
-    assert client.get("/v1/courses?before_id=99999999999999999999", headers=headers).status_code == 422
+    assert (
+        client.get("/v1/courses?before_id=99999999999999999999", headers=headers).status_code == 422
+    )
 
 
-def test_list_limit_out_of_range_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_list_limit_out_of_range_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     assert client.get("/v1/courses?limit=0", headers=headers).status_code == 422
     assert client.get("/v1/courses?limit=101", headers=headers).status_code == 422
 
 
-def test_get_own_course_and_hide_others(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_get_own_course_and_hide_others(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     ana = _token_for(client, db, cfg, "ana")
     ben = _token_for(client, db, cfg, "ben")
     topic = _shared_topic(client, ana, "Python")
-    course = _create(client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]})
+    course = _create(
+        client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
+    )
 
-    own =client.get(f"/v1/courses/{course['id']}", headers=ana)
+    own = client.get(f"/v1/courses/{course['id']}", headers=ana)
     assert own.status_code == 200
     assert own.json()["id"] == course["id"]
     assert own.json()["status"] == "queued"
@@ -265,15 +307,21 @@ def test_get_own_course_and_hide_others(client: TestClient, db: ScratchDatabase,
     assert client.get("/v1/courses/999999", headers=ana).status_code == 404
 
 
-def test_delete_own_course_and_refuse_others(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_delete_own_course_and_refuse_others(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     ana = _token_for(client, db, cfg, "ana")
     ben = _token_for(client, db, cfg, "ben")
     topic = _shared_topic(client, ana, "Python")
-    course = _create(client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]})
+    course = _create(
+        client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
+    )
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ben).status_code == 404
     with db.connect() as conn:
-        still = conn.execute("SELECT count(*) FROM course WHERE id = %s", (course["id"],)).fetchone()
+        still = conn.execute(
+            "SELECT count(*) FROM course WHERE id = %s", (course["id"],)
+        ).fetchone()
     assert still is not None and still[0] == 1
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
@@ -283,7 +331,9 @@ def test_delete_own_course_and_refuse_others(client: TestClient, db: ScratchData
 
 def test_feature_off_is_404(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
     headers = _token_for(client, db, cfg, "ana")
-    client.app.state.cfg = Config(sections={**cfg.sections, "trainer": {**cfg.sections["trainer"], "enabled": False}})
+    client.app.state.cfg = Config(
+        sections={**cfg.sections, "trainer": {**cfg.sections["trainer"], "enabled": False}}
+    )
 
     for resp in (
         client.post("/v1/courses", json={}, headers=headers),
@@ -320,12 +370,16 @@ def test_learning_concept_starts_at_requested_rung(
     _mark(client, headers, known, "known")
 
     body = _create(
-        client, headers, {"title": "rungs", "concept_ids": [learning, new, known], "learning_rung": 1}
+        client,
+        headers,
+        {"title": "rungs", "concept_ids": [learning, new, known], "learning_rung": 1},
     )
 
     assert body["concept_ids"] == [learning, new, known]
     with db.connect() as conn:
-        rung = conn.execute("SELECT learning_rung FROM course WHERE id = %s", (body["id"],)).fetchone()
+        rung = conn.execute(
+            "SELECT learning_rung FROM course WHERE id = %s", (body["id"],)
+        ).fetchone()
     assert rung is not None and rung[0] == 1
     assert _rung_job(db, body["job_id"])["concepts"] == [
         {"id": learning, "label": "lists", "start_rung": 1},
@@ -346,7 +400,9 @@ def test_omitted_learning_rung_takes_config_default(
 
     default = int(cfg.get("trainer", "learning_start_rung"))
     with db.connect() as conn:
-        rung = conn.execute("SELECT learning_rung FROM course WHERE id = %s", (body["id"],)).fetchone()
+        rung = conn.execute(
+            "SELECT learning_rung FROM course WHERE id = %s", (body["id"],)
+        ).fetchone()
     assert rung is not None and rung[0] == default
     assert _rung_job(db, body["job_id"])["concepts"] == [
         {"id": learning, "label": "lists", "start_rung": default}
@@ -387,6 +443,218 @@ def test_course_out_carries_version_one_then_two_after_regenerate(
     assert resp.status_code == 202, resp.text
 
     assert client.get(f"/v1/courses/{course_id}", headers=headers).json()["version"] == 2
+
+
+class _FakeLearn:
+    """Answers the learn platform's calls with `status`, or raises `exc`; records each (method, url)."""
+
+    def __init__(self, status: int = 200, exc: Exception | None = None) -> None:
+        self.status = status
+        self.exc = exc
+        self.seen: list[tuple[str, str]] = []
+
+    def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        self.seen.append((method, url))
+        if self.exc is not None:
+            raise self.exc
+        return httpx.Response(self.status, json={})
+
+
+class _FakeToken:
+    def __init__(self, cfg: Config, client_id: str, scope: str, resource: str) -> None:
+        self.scope = scope
+
+    def get(self) -> str:
+        return "tok"
+
+
+def _learn_on(
+    client: TestClient, cfg: Config, monkeypatch: pytest.MonkeyPatch, fake: _FakeLearn
+) -> None:
+    """Turn the learn integration on against `fake`; the cfg change lives on this test's app only."""
+    learn = {**cfg.sections["learn_api"], "base_url": "http://learn.test"}
+    client.app.state.cfg = Config(sections={**cfg.sections, "learn_api": learn})
+    monkeypatch.setattr(learn_client.httpx, "request", fake.request)
+    monkeypatch.setattr(courses, "TokenSource", _FakeToken)
+
+
+def _learn_id(db: ScratchDatabase, course_id: object) -> str:
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT learn_course_id FROM course WHERE id = %s", (course_id,)
+        ).fetchone()
+    assert row is not None and row[0] is not None
+    learn_id: str = row[0]
+    return learn_id
+
+
+def _set_publish_state(db: ScratchDatabase, course_id: object, state: str) -> None:
+    with db.connect() as conn:
+        conn.execute("UPDATE course SET publish_state = %s WHERE id = %s", (state, course_id))
+
+
+def test_open_url_only_when_publish_is_ready(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, ana, "Python")
+    course = _create(
+        client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
+    )
+    template = str(cfg.get("learn_api", "open_url_template"))
+
+    fresh = client.get(f"/v1/courses/{course['id']}", headers=ana).json()
+    assert fresh["publish_state"] == "draft"
+    assert fresh["open_url"] is None
+
+    for state in ("queued", "building", "failed"):
+        _set_publish_state(db, course["id"], state)
+        assert client.get(f"/v1/courses/{course['id']}", headers=ana).json()["open_url"] is None
+
+    _set_publish_state(db, course["id"], "ready")
+    learn_id = _learn_id(db, course["id"])
+    ready = client.get(f"/v1/courses/{course['id']}", headers=ana).json()
+    assert ready["open_url"] == template.format(learn_course_id=learn_id)
+    listed = client.get("/v1/courses", headers=ana).json()["items"]
+    assert [item["open_url"] for item in listed] == [ready["open_url"]]
+
+
+def test_delete_calls_learn_and_removes_course(
+    client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, ana, "Python")
+    course = _create(
+        client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
+    )
+    learn_id = _learn_id(db, course["id"])
+    fake = _FakeLearn(status=200)
+    _learn_on(client, cfg, monkeypatch, fake)
+
+    assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    assert fake.seen == [("DELETE", f"http://learn.test/api/courses/{learn_id}")]
+    assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
+
+
+def test_delete_survives_upstream_500(
+    client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, ana, "Python")
+    course = _create(
+        client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
+    )
+    fake = _FakeLearn(status=500)
+    _learn_on(client, cfg, monkeypatch, fake)
+
+    assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    assert [method for method, _ in fake.seen] == ["DELETE"]
+    assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
+
+
+def test_delete_survives_network_failure(
+    client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, ana, "Python")
+    course = _create(
+        client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
+    )
+    fake = _FakeLearn(exc=httpx.ConnectError("refused"))
+    _learn_on(client, cfg, monkeypatch, fake)
+
+    assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    assert [method for method, _ in fake.seen] == ["DELETE"]
+    assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
+
+
+def test_delete_survives_malformed_learn_base_url(
+    client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, ana, "Python")
+    course = _create(
+        client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
+    )
+    learn = {**cfg.sections["learn_api"], "base_url": "http://[bad"}
+    client.app.state.cfg = Config(sections={**cfg.sections, "learn_api": learn})
+    monkeypatch.setattr(courses, "TokenSource", _FakeToken)
+
+    assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
+
+
+def test_learn_id_and_delete_url_use_course_prefix(
+    client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prefixed = Config(
+        sections={
+            **cfg.sections,
+            "learn_api": {**cfg.sections["learn_api"], "course_prefix": "kata-"},
+        }
+    )
+    client.app.state.cfg = prefixed
+    ana = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, ana, "Python")
+    course = _create(
+        client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
+    )
+    assert _learn_id(db, course["id"]) == f"kata-{course['id']}"
+    fake = _FakeLearn(status=200)
+    _learn_on(client, prefixed, monkeypatch, fake)
+
+    assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    assert fake.seen == [("DELETE", f"http://learn.test/api/courses/kata-{course['id']}")]
+
+
+def test_delete_uses_stored_learn_id_after_course_prefix_change(
+    client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created_under = Config(
+        sections={
+            **cfg.sections,
+            "learn_api": {**cfg.sections["learn_api"], "course_prefix": "old-"},
+        }
+    )
+    client.app.state.cfg = created_under
+    ana = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, ana, "Python")
+    course = _create(
+        client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
+    )
+    assert _learn_id(db, course["id"]) == f"old-{course['id']}"
+    fake = _FakeLearn(status=200)
+    # the operator changes the prefix after the course was created
+    _learn_on(
+        client,
+        Config(
+            sections={
+                **cfg.sections,
+                "learn_api": {**cfg.sections["learn_api"], "course_prefix": "new-"},
+            }
+        ),
+        monkeypatch,
+        fake,
+    )
+
+    assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    assert fake.seen == [("DELETE", f"http://learn.test/api/courses/old-{course['id']}")]
+
+
+def test_delete_without_learn_base_url_makes_no_upstream_call(
+    client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, ana, "Python")
+    course = _create(
+        client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
+    )
+    fake = _FakeLearn()
+    monkeypatch.setattr(learn_client.httpx, "request", fake.request)
+
+    assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    assert fake.seen == []
+    assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
 
 
 def test_routes_need_a_token(client: TestClient) -> None:

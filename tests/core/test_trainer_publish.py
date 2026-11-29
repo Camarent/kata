@@ -267,7 +267,9 @@ def test_hook_queues_publish_when_enabled(
     ).fetchall()
     assert [json.loads(row[0]) for row in rows] == [{"course_id": course_id}]
     course = get_course(conn, user_id, course_id)
-    assert course is not None and course.status == "building"
+    # C4: the course is usable once its output is stored; the build is tracked by publish_state.
+    assert course is not None and course.status == "ready"
+    assert _state(conn, course_id) == ("draft", None)
 
 
 def test_missing_course_raises(

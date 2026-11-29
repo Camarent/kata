@@ -49,7 +49,9 @@ def generate_output_hook(
         DRAFT_PATH.format(index=i): json.dumps(d, sort_keys=True) for i, d in enumerate(drafts)
     }
     add_files(conn, job.user_id, course_id, files)
-    set_status(conn, job.user_id, course_id, "building")
+    # The course is usable once its output is stored; the learn-platform build is tracked by
+    # `publish_state` and does not gate the course status.
+    set_status(conn, job.user_id, course_id, "ready")
     if not publish.enabled(load_config()):
         return
     enqueue(

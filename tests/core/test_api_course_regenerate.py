@@ -201,6 +201,28 @@ def test_regenerate_busy_course_is_409_and_writes_nothing(
     assert _job_count(db) == jobs_before
 
 
+@pytest.mark.parametrize("publish_state", ["queued", "building"])
+def test_regenerate_mid_publish_is_409_and_writes_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config, publish_state: str
+) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    concept = _concept(client, headers, "lists")
+    body = _create(client, headers, {"title": "basics", "concept_ids": [concept]})
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE course SET publish_state = %s WHERE id = %s", (publish_state, body["id"])
+        )
+    before = _course_row(db, int(body["id"]))
+    jobs_before = _job_count(db)
+
+    resp = client.post(f"/v1/courses/{body['id']}/regenerate", headers=headers)
+
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["code"] == "course_busy"
+    assert _course_row(db, int(body["id"])) == before
+    assert _job_count(db) == jobs_before
+
+
 def test_regenerate_foreign_or_missing_is_404(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:

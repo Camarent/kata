@@ -102,8 +102,11 @@ class LearnClient:
         return reply
 
     def delete_course(self, course: str) -> None:
-        """DELETE the course on the platform."""
-        learn_id = self._learn_id(course)
+        """DELETE the course on the platform, under the id this client builds from `course`."""
+        self.delete_learn_course(self._learn_id(course))
+
+    def delete_learn_course(self, learn_id: str) -> None:
+        """DELETE the course with this exact learn-platform id (no prefix added)."""
         path = self._cfg_str("course_path").format(learn_course_id=quote(learn_id, safe=""))
         self._call("DELETE", path, scope_key="publish_scope", publish=True)
 
