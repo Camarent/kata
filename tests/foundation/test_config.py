@@ -69,6 +69,9 @@ def test_example_has_required_sections() -> None:
         "reader",
         "jokes",
         "exam_mode",
+        "oidc",
+        "learn_api",
+        "term",
     }
     assert set(data["cost"]) == {
         "cap_micro_usd",
@@ -124,6 +127,11 @@ def test_example_has_required_sections() -> None:
         "core_url",
         "core_hosts",
         "token_env",
+        "client_id",
+        "scope",
+        "resource",
+        "client_secret_env",
+        "client_secret_file",
     }
     assert set(data["jobs"]) == {"lease_seconds", "runner_poll_seconds", "max_output_bytes"}
     assert set(data["scan"]) == {
