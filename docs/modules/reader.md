@@ -52,7 +52,7 @@ All in the `[reader]` table of `config/kata.example.toml` and `deploy/kata.host.
 The `check_compose` rule `reader-hardened` in `scripts/deploy/validate_stack.py` (`:160` `_reader_problems`) checks this: `network_mode` is none, `read_only` is true, `cap_drop` has ALL, `security_opt` has `no-new-privileges:true`, none of the no-access keys is set, no environment name looks secret-like, and the config and `reader-in` mounts are read-only. It runs on the normalised model of `docker compose config --format json`; `tests/scripts/test_validate_stack.py` feeds it a parsed model dict (`_reader`, `_set_reader`), never a regex over the YAML. Each violation is one `reader-hardened: <key> ...` line.
 
 ## Dependencies
-- `pypdfium2` (text and page render; bundles PDFium, Apache-2.0 or BSD-3) and `Pillow` (image decode and re-encode; decompression-bomb guard). Both are in the optional group `reader` (`pyproject.toml:11`), installed in the image's deps stage and in the dev group. No `pypdf`. The runtime dependency `PyJWT[crypto]` in the same `pyproject.toml` is for OIDC token checks, not the reader.
+- `pypdfium2` (text and page render; bundles PDFium, Apache-2.0 or BSD-3) and `Pillow` (image decode and re-encode; decompression-bomb guard). Both are in the optional group `reader` (`pyproject.toml:11`), installed in the image's deps stage and in the dev group. No `pypdf`. The runtime dependency `PyJWT[crypto]==2.13.0` in the same `pyproject.toml` is for OIDC token checks, not the reader.
 - The sandbox imports nothing from `core` or `worker`.
 
 ## Import boundary
