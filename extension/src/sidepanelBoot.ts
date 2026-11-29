@@ -1,5 +1,5 @@
 import type { CourseList, ModelhostRequest, ModelhostResult, PanelMessage, PanelReply, ReviewRow, ReviewState } from "./messages";
-import { renderPanel, type PanelHandlers, type PanelRow, type PanelTab, type PanelState, type ServerFormInput } from "./sidepanel";
+import { renderPanel, type PanelHandlers, type PanelRow, type PanelTab, type PanelState } from "./sidepanel";
 import { TokenStore, type StorageArea } from "./tokenStore";
 import { EXAM_MODE_KEY, type StorageChangeSource } from "./examMode";
 import { CoreHttpError } from "./coreClient";
@@ -16,13 +16,12 @@ import type {
 } from "./coreClientTypes";
 import type { MarkOutcome } from "./offlineQueue";
 import { examModeWiring } from "./sidepanelExamMode";
-import { validateServerUrl } from "./serverUrl";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
 import { PANEL_CSS } from "./ui/panelCss";
-import type { Session } from "./types";
+import { originPattern, signInHandlers } from "./sidepanelSignIn";
 import { loadTrackList, sortTrackRows, trackCreateHandlers, trackScreenNav } from "./sidepanelTracks";
 import { closeCourse } from "./sidepanelCourse";
 
@@ -43,9 +42,6 @@ export interface PanelChromeLike {
     onRemoved: { addListener(listener: (removed: { origins?: string[] }) => void): void };
   };
 }
-
-/** Shown when the user refuses the origin permission; nothing is stored or sent. */
-const DENIED_TEXT = "Permission for this server was not granted. Nothing was saved.";
 
 /**
  * Mounts the side panel into root: loads the stored session, draws it, and sends
@@ -137,50 +133,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
 
   const handlers: PanelHandlers = {
     ...examMode.handlers,
-    async onSignIn(input: ServerFormInput) {
-      const server = validateServerUrl(input.baseUrl);
-      if (!server.ok) {
-        notice(server.reason);
-        return;
-      }
-      // First awaited call: the permission request stays inside the user's Connect click.
-      const granted = await api.permissions.request({ origins: [server.pattern] });
-      if (!granted) {
-        notice(DENIED_TEXT);
-        return;
-      }
-      const previous = originPattern(state.session);
-      const reply = await api.runtime.sendMessage({
-        type: "panel:signIn",
-        input: { baseUrl: server.baseUrl },
-      });
-      if (!reply.ok) {
-        // Release the new origin unless it is the current session's origin.
-        if (server.pattern !== previous) await api.permissions.remove({ origins: [server.pattern] });
-        notice(reply.error);
-        return;
-      }
-      state.session = await tokens.loadSession();
-      state.changing = false;
-      state.status = { kind: "idle" };
-      // Change server: the old origin goes once the new session is saved.
-      if (previous !== null && previous !== server.pattern) await api.permissions.remove({ origins: [previous] });
-      await loadCourses();
-      draw();
-    },
-
-    async onDisconnect() {
-      const pattern = originPattern(state.session);
-      if (pattern !== null) await api.permissions.remove({ origins: [pattern] });
-      const reply = await api.runtime.sendMessage({ type: "panel:disconnect" });
-      if (!reply.ok) {
-        notice(reply.error);
-        return;
-      }
-      clearSession();
-      draw();
-    },
-
+    ...signInHandlers({ api, state, tokens, notice, draw, clearSession, loadCourses }),
     onChangeServer() {
       state.changing = true;
       state.status = { kind: "idle" };
@@ -437,13 +390,6 @@ function scanErrorReason(reply: { status?: number; code?: string }): "timeout" |
   if (reply.code === "timeout") return "timeout";
   if (reply.status !== undefined && AUTH_STATUSES.includes(reply.status)) return "auth";
   return "failed";
-}
-
-/** Host pattern of a stored session's server, or null when there is no usable session. */
-function originPattern(session: Session | null): string | null {
-  if (session === null) return null;
-  const parsed = validateServerUrl(session.baseUrl);
-  return parsed.ok ? parsed.pattern : null;
 }
 
 /** Injects the panel stylesheet (panelCss.ts, the same tokens the card stylesheet uses) into `doc`. */
