@@ -10,7 +10,6 @@ empty the route answers 404 `feature disabled: learn_api`.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -19,14 +18,13 @@ from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.learn.client import (
-    SECTION,
     LearnClient,
     LearnError,
     NetworkError,
     NotFound,
     UpstreamError,
+    learn_client,
 )
-from kata_core.learn.credentials import TokenSource
 from kata_core.learn.status_map import map_group
 from kata_core.storage.users import get_sub
 
@@ -40,19 +38,10 @@ COUNT_KEYS = ("total", "unseen", "learning", "mature")
 
 def _client(cfg: Config) -> LearnClient:
     """The learn client for this app's config; 404 while the learn integration is off."""
-    client = LearnClient(cfg, _token_source(cfg))
+    client = learn_client(cfg)
     if client.disabled():
         raise HTTPException(status_code=404, detail="feature disabled: learn_api")
     return client
-
-
-def _token_source(cfg: Config) -> Callable[[str, str], TokenSource]:
-    resource = str(cfg.get(SECTION, "resource"))
-
-    def token_source(client_id: str, scope: str) -> TokenSource:
-        return TokenSource(cfg, client_id, scope, resource)
-
-    return token_source
 
 
 def _groups(payload: Any) -> dict[str, str]:

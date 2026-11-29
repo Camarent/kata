@@ -20,8 +20,7 @@ from kata_core.auth.service import UserContext
 from kata_core.config import MAX_COURSES_UNLIMITED, Config
 from kata_core.jobs.queue import enqueue
 from kata_core.knowledge.mastery import base_score
-from kata_core.learn.client import SECTION, LearnClient, LearnError
-from kata_core.learn.credentials import TokenSource
+from kata_core.learn.client import SECTION, LearnError, learn_client
 from kata_core.trainer import publish
 from kata_core.trainer.gaps import GapRuleError, select_gaps
 from kata_core.trainer.job_kinds import COURSE_GENERATE_KIND
@@ -102,15 +101,6 @@ class CoursePageOut(BaseModel):
     next_before_id: int | None
     limit: int  # the per-user course limit setting; 0 means unlimited
     total: int  # all the caller's courses, any status
-
-
-def _learn_client(cfg: Config) -> LearnClient:
-    resource = str(cfg.get(SECTION, "resource"))
-
-    def token_source(client_id: str, scope: str) -> TokenSource:
-        return TokenSource(cfg, client_id, scope, resource)
-
-    return LearnClient(cfg, token_source)
 
 
 def _open_url(course: Course, cfg: Config) -> str | None:
@@ -469,7 +459,7 @@ def delete_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> Re
 def _delete_upstream(cfg: Config, learn_id: str) -> None:
     """Delete the course by its stored learn id; log a failure (the error text has no token)."""
     try:
-        _learn_client(cfg).delete_learn_course(learn_id)
+        learn_client(cfg).delete_learn_course(learn_id)
     # a malformed base_url raises InvalidURL
     except (LearnError, httpx.HTTPError, httpx.InvalidURL) as exc:
         log.warning("learn delete of course %s failed: %s", learn_id, exc)

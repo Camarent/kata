@@ -9,7 +9,6 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from kata_core.api.routes import courses
 from kata_core.config import Config
 from kata_core.learn import client as learn_client
 from support.oidc import bearer_for
@@ -475,7 +474,7 @@ def _learn_on(
     learn = {**cfg.sections["learn_api"], "base_url": "http://learn.test"}
     client.app.state.cfg = Config(sections={**cfg.sections, "learn_api": learn})
     monkeypatch.setattr(learn_client.httpx, "request", fake.request)
-    monkeypatch.setattr(courses, "TokenSource", _FakeToken)
+    monkeypatch.setattr(learn_client, "TokenSource", _FakeToken)
 
 
 def _learn_id(db: ScratchDatabase, course_id: object) -> str:
@@ -578,7 +577,7 @@ def test_delete_survives_malformed_learn_base_url(
     )
     learn = {**cfg.sections["learn_api"], "base_url": "http://[bad"}
     client.app.state.cfg = Config(sections={**cfg.sections, "learn_api": learn})
-    monkeypatch.setattr(courses, "TokenSource", _FakeToken)
+    monkeypatch.setattr(learn_client, "TokenSource", _FakeToken)
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
     assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404

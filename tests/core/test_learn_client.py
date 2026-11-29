@@ -13,7 +13,15 @@ from urllib.parse import parse_qsl
 
 import pytest
 from kata_core.config import Config
-from kata_core.learn.client import LearnClient, Misconfigured, NetworkError, NotFound, UpstreamError
+from kata_core.learn.client import (
+    LearnClient,
+    Misconfigured,
+    NetworkError,
+    NotFound,
+    UpstreamError,
+    learn_client,
+    token_sources,
+)
 from kata_core.learn.credentials import TokenSource
 
 SECRET_ENV = "KATA_TEST_LEARN_SECRET"
@@ -290,3 +298,18 @@ def test_publish_calls_fall_back_to_client_id(
     client = _client(_config(base), monkeypatch)
     client.put_source("algebra", "owner-1", {})
     assert [form["client_id"] for form in _token_forms(state)] == ["kata-client"]
+
+
+def test_learn_client_reuses_one_token_source_per_scope(
+    stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state, base = stub_platform
+    state.replies[("GET", "/api/topic-stats")] = (200, {"known": 3})
+    monkeypatch.setenv(SECRET_ENV, SECRET)
+    cfg = _config(base)
+    first = token_sources(cfg)("kata-client", "topic-stats:read")
+    assert token_sources(cfg)("kata-client", "topic-stats:read") is first
+    client = learn_client(cfg)
+    client.topic_stats("algebra", "alice")
+    client.topic_stats("algebra", "alice")
+    assert len(_token_forms(state)) == 1

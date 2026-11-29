@@ -18,8 +18,7 @@ import psycopg
 
 from kata_core.config import Config, load_config
 from kata_core.jobs.queue import Job, enqueue
-from kata_core.learn.client import SECTION, LearnClient, LearnError
-from kata_core.learn.credentials import TokenSource
+from kata_core.learn.client import SECTION, LearnClient, LearnError, learn_client
 from kata_core.storage.users import get_sub
 from kata_core.trainer.store import get_course, read_files
 
@@ -37,7 +36,7 @@ def enabled(cfg: Config) -> bool:
 def handle(conn: psycopg.Connection[Any], job: Job) -> None:
     """Handler for `course.publish`: the first run PUTs the source, later runs poll the build."""
     cfg = load_config()
-    client = _client(cfg)
+    client = learn_client(cfg)
     course_id, poll = _payload(job)
     if poll is None:
         _start(conn, job, cfg, client, course_id)
@@ -53,15 +52,6 @@ def _payload(job: Job) -> tuple[int, int | None]:
     if type(course_id) is not int or (poll is not None and (type(poll) is not int or poll < 1)):
         raise ValueError(f"job {job.id}: payload needs an integer course_id and an optional poll")
     return course_id, poll
-
-
-def _client(cfg: Config) -> LearnClient:
-    resource = str(cfg.get(SECTION, "resource"))
-
-    def token_source(client_id: str, scope: str) -> TokenSource:
-        return TokenSource(cfg, client_id, scope, resource)
-
-    return LearnClient(cfg, token_source)
 
 
 def _start(

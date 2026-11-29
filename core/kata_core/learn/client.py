@@ -11,6 +11,7 @@ The learn course id sent to the platform is `course_prefix` + the kata course na
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote
@@ -23,6 +24,8 @@ from kata_core.learn.credentials import TokenError, TokenSource, TokenUnavailabl
 log = logging.getLogger(__name__)
 
 SECTION = "learn_api"
+_TOKEN_SOURCES_ATTR = "_learn_token_sources"
+_attach_lock = threading.Lock()
 
 
 class LearnError(Exception):
@@ -50,6 +53,39 @@ class NetworkError(LearnError):
 
 
 TokenSourceFactory = Callable[[str, str], TokenSource]
+
+
+class TokenSources:
+    """One TokenSource per (client id, scope) for one Config object, so tokens are cached and reused.
+
+    Thread-safe: concurrent calls for the same key get the same TokenSource and build it once.
+    """
+
+    def __init__(self, cfg: Config) -> None:
+        self._cfg = cfg
+        self._resource = str(cfg.get(SECTION, "resource"))
+        self._lock = threading.Lock()
+        self._made: dict[tuple[str, str], TokenSource] = {}
+
+    def __call__(self, client_id: str, scope: str) -> TokenSource:
+        with self._lock:
+            key = (client_id, scope)
+            source = self._made.get(key)
+            if source is None:
+                source = TokenSource(self._cfg, client_id, scope, self._resource)
+                self._made[key] = source
+            return source
+
+
+def token_sources(cfg: Config) -> TokenSources:
+    """The TokenSource cache of this Config object; created on first use and kept on the object."""
+    with _attach_lock:
+        cache = getattr(cfg, _TOKEN_SOURCES_ATTR, None)
+        if cache is None:
+            cache = TokenSources(cfg)
+            # Config is a frozen dataclass: set the cache past its __setattr__ guard.
+            object.__setattr__(cfg, _TOKEN_SOURCES_ATTR, cache)
+        return cache
 
 
 class LearnClient:
@@ -170,3 +206,8 @@ class LearnClient:
         if status == 404:
             raise NotFound("learn platform has no such resource (HTTP 404)")
         raise UpstreamError(status)
+
+
+def learn_client(cfg: Config) -> LearnClient:
+    """A LearnClient whose tokens come from the cached TokenSources of this Config object."""
+    return LearnClient(cfg, token_sources(cfg))

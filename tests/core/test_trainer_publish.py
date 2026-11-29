@@ -88,7 +88,7 @@ def conn(db: ScratchDatabase) -> Iterator[psycopg.Connection[Any]]:
 def learn(monkeypatch: pytest.MonkeyPatch) -> FakeLearn:
     fake = FakeLearn()
     monkeypatch.setattr(learn_client.httpx, "request", fake.request)
-    monkeypatch.setattr(publish, "TokenSource", FakeTokenSource)
+    monkeypatch.setattr(learn_client, "TokenSource", FakeTokenSource)
     return fake
 
 
@@ -225,7 +225,7 @@ def test_put_failure_marks_course_failed(
         return httpx.Response(401, json={"error": "no"})
 
     monkeypatch.setattr(learn_client.httpx, "request", refuse)
-    monkeypatch.setattr(publish, "TokenSource", FakeTokenSource)
+    monkeypatch.setattr(learn_client, "TokenSource", FakeTokenSource)
     _use_config(monkeypatch, _config("http://learn.test"))
     user_id, course_id = _owner_course(conn)
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
