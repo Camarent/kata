@@ -35,11 +35,22 @@ import {
   CoreUnreachableError,
   NotKataServerError,
 } from "./coreClientErrors";
-import { deleteCourse } from "./coreClientCourses";
+import {
+  createCourse,
+  deleteCourse,
+  getProgress,
+  listCourses,
+  listCoursesMeta,
+  putProgress,
+  regenerateCourse,
+  type CourseProgress,
+  type ProgressSaved,
+} from "./coreClientCourses";
 import { getClassification, topicOverview } from "./coreClientConcepts";
 import { reviewQuery } from "./coreClientReview";
 export * from "./coreClientErrors";
 export { courseErrorText } from "./coreClientCourses";
+export type { CourseProgress, ProgressSaved } from "./coreClientCourses";
 export type {
   MarkRow,
   ConceptMark,
@@ -114,12 +125,6 @@ export interface ModelhostOutput {
 /** Engine named by a `modelhost.use` job. */
 export type ModelhostEngine = "ollama" | "strata" | "none";
 
-/** Answer of `GET /v1/courses/{id}/progress`. `revision` is 0 and `doc` null when never saved. */
-export interface CourseProgress {
-  revision: number;
-  doc: ProgressDoc | null;
-}
-
 /** Answer of `GET /v1/health/deep`: `status` is "fail" (HTTP 503) when a check failed. */
 export interface HealthReport {
   status: "ok" | "fail";
@@ -133,12 +138,6 @@ function isHealthReport(value: unknown): value is HealthReport {
   if (status !== "ok" && status !== "fail") return false;
   if (typeof checks !== "object" || checks === null) return false;
   return Object.values(checks).every((passed) => typeof passed === "boolean");
-}
-
-/** Answer of `PUT /v1/courses/{id}/progress`. */
-export interface ProgressSaved {
-  revision: number;
-  evidence_written: number;
 }
 
 /** Options of one request: a pre-serialised body (sent as is) and an `If-Match` revision. */
@@ -336,25 +335,23 @@ export class CoreClient {
   }
 
   /** The caller's ready courses, newest first (first page of `GET /v1/courses`). */
-  async listCourses(): Promise<CourseSummary[]> {
-    const res = await this.request<{ items: CourseSummary[] }>("GET", "/v1/courses");
-    return res.items.filter((course) => course.status === "ready");
+  listCourses(): Promise<CourseSummary[]> {
+    return listCourses(this);
   }
 
   /** As listCourses, plus the course limit and total count (for "n of limit"). */
-  async listCoursesMeta(): Promise<CourseListMeta> {
-    const res = await this.request<CourseListMeta>("GET", "/v1/courses");
-    return { items: res.items.filter((course) => course.status === "ready"), limit: res.limit, total: res.total };
+  listCoursesMeta(): Promise<CourseListMeta> {
+    return listCoursesMeta(this);
   }
 
   /** Queue a new course (`POST /v1/courses`). Throws CoreHttpError with `code` on 409/422. */
   createCourse(title: string): Promise<CourseAccepted> {
-    return this.request<CourseAccepted>("POST", "/v1/courses", { title });
+    return createCourse(this, title);
   }
 
   /** Queue a rebuild of a course (`POST /v1/courses/{id}/regenerate`). Throws CoreHttpError with `code` on 409/404. */
   regenerateCourse(courseId: number): Promise<CourseAccepted> {
-    return this.request<CourseAccepted>("POST", `/v1/courses/${courseId}/regenerate`);
+    return regenerateCourse(this, courseId);
   }
 
   /** Delete a course. Resolves true when deleted, false when it was already gone (404). */
@@ -364,7 +361,7 @@ export class CoreClient {
 
   /** The stored progress document of a course and its revision. */
   getProgress(courseId: number): Promise<CourseProgress> {
-    return this.request<CourseProgress>("GET", `/v1/courses/${courseId}/progress`);
+    return getProgress(this, courseId);
   }
 
   /**
@@ -372,10 +369,7 @@ export class CoreClient {
    * Throws CoreConflictError (412) when the revision moved.
    */
   putProgress(courseId: number, docJson: string, revision: number): Promise<ProgressSaved> {
-    return this.request<ProgressSaved>("PUT", `/v1/courses/${courseId}/progress`, undefined, {
-      rawBody: docJson,
-      ifMatch: revision,
-    });
+    return putProgress(this, courseId, docJson, revision);
   }
 
   /** Visible concepts the caller does not ignore, sorted (`GET /concepts/sorted`). */
