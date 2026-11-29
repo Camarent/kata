@@ -71,7 +71,8 @@ Client for Milestones 0 and 2: a Manifest V3 browser extension that scans the op
   - Tests: vitest per component state under `extension/tests/`; browser tests in `tests/browser/`.
   - Mount status (M25 partial): the panel tabs and screens go through `ui/panel/screens.ts`
     (`SCREENS`), routed by `router.ts` and drawn by `sidepanel.ts`, including the course, tracks,
-    exam entry, exam result and exam proposal, and settings screens. The exam result screen
+    exam entry, exam result and exam proposal, and settings screens. The exam-mode result screen
+    (`em-result`, `panel/examModeResult.ts`, `renderExamModeResult`) is registered in `SCREENS` too: topics with the picked ones marked, Suggestions (weak points, never facts), score, date, and Passed or Not passed. The exam result screen
     (`panel/examResult.ts`, `renderExamResult`) is registered in `SCREENS`; the settings tab draws it
     after an import (`sidepanel.ts`, handlers in `sidepanelBoot.ts`, types in `types.ts`). The card (`cardHost.ts`) mounts `cardMain`,
     `cardScan`, `cardSummary`, `card/focus.ts` and `card/jokeCloud.ts`, and the page overlay
