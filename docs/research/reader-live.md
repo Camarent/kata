@@ -25,4 +25,4 @@ write: blocked
 
 Status: done
 
-Note: the `jobs.py` line numbers above are from the probe run; the OIDC auth swap later changed every route's auth dependency, so they have moved. Note (machine token, task 9): `next_job` in `core/kata_core/api/routes/jobs.py` now takes a machine token across users (`jobs.pull`); the `kind` finding above is unchanged by it. Task 10 removed the `[auth]` TTL keys from `config/kata.example.toml` and `deploy/kata.host.toml`; no `[reader]` key changed.
+Note: the `jobs.py` line numbers above are from the probe run; the OIDC auth swap later changed every route's auth dependency, so they have moved. Note (machine token, task 9): `next_job` in `core/kata_core/api/routes/jobs.py` now takes a machine token across users (`jobs.pull`); the `kind` finding above is unchanged by it. Task 10 removed the `[auth]` TTL keys from `config/kata.example.toml` and `deploy/kata.host.toml`; no `[reader]` key changed. Task 18 also removed the `[trainer]` open-link keys from both files; no `[reader]` key changed then either.

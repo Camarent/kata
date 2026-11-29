@@ -190,8 +190,6 @@ def test_load_reads_trainer_defaults(tmp_path: Path) -> None:
     cfg = load_config(_copy_example(tmp_path), env={})
     assert cfg.get("trainer", "command") == ["/opt/trainer/dojo"]
     assert cfg.get("trainer", "max_progress_bytes") == 4194304
-    assert cfg.get("trainer", "open_link_ttl_seconds") == 43200
-    assert cfg.get("trainer", "open_link_key_file") == ""
     assert cfg.get("model", "reasoning_effort") == ""
 
 

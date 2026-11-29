@@ -78,4 +78,4 @@ Core and worker never import `kata_reader`; the reader runs as its own process, 
 - Used by: the worker's `reader.extract` handler (through the spool directories only, [worker](worker.md)); the live probe `scripts/dev/reader_probe.py` (through the same spool, via `docker compose exec`; [scripts](scripts.md)); the compose stack ([deploy](deploy.md)); the core upload route `POST /reader/documents` ([api](../api.md)).
 - Tests: `tests/reader/`, `tests/worker/test_reader_spool.py`, `tests/worker/test_handler_reader_extract.py`, `tests/scripts/test_validate_stack.py` (the `reader-hardened` rule).
 
-The `deploy/compose.yaml` and `deploy/kata.host.toml` change that moved the worker to an OIDC client secret (`KATA_WORKER_CLIENT_SECRET`) does not touch the `reader` service.
+The `deploy/compose.yaml` and `deploy/kata.host.toml` change that moved the worker to an OIDC client secret (`KATA_WORKER_CLIENT_SECRET`) does not touch the `reader` service. Removing the `[trainer]` open-link keys from `config/kata.example.toml` and `deploy/kata.host.toml` does not touch the `[reader]` table either.

@@ -141,3 +141,4 @@ highlights on exam pages, from page open until the person has finished answering
       monitoring exists yet.
 - [ ] Run shellcheck and hadolint in CI: the gate image does not have them yet, so the Dockerfile
       and the shell scripts are checked by hand and by the rules tests only.
+- [ ] Drop the unused `open_link_key` secret from `deploy/compose.yaml` and `deploy/secrets.example/README.md`: the `[trainer]` open-link keys are already removed from `config/kata.example.toml` and `deploy/kata.host.toml`.

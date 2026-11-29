@@ -23,7 +23,6 @@ from kata_core.storage.provision import (
 from kata_core.storage.taxonomy import ensure_category
 from kata_core.trainer.store import (
     Course,
-    add_artifacts,
     add_files,
     add_item_map,
     create_course,
@@ -138,10 +137,8 @@ def test_add_children_for_own_course(conn: psycopg.Connection[Any]) -> None:
     concept = _concept(conn, "ratios")
     made = create_course(conn, alice, "c", [concept])
     assert add_files(conn, alice, made.id, {"items/a.md": "# a"}) is True
-    assert add_artifacts(conn, alice, made.id, {"course.zip": ("application/zip", b"PK")}) is True
     assert add_item_map(conn, alice, made.id, {"item-1": concept}) is True
     assert _count(conn, "course_file", made.id) == 1
-    assert _count(conn, "course_artifact", made.id) == 1
     assert _count(conn, "course_item_map", made.id) == 1
 
 
@@ -151,10 +148,8 @@ def test_add_children_refused_for_foreign_course(conn: psycopg.Connection[Any]) 
     concept = _concept(conn, "ratios")
     made = create_course(conn, alice, "c", [concept])
     assert add_files(conn, bob, made.id, {"x.md": "x"}) is False
-    assert add_artifacts(conn, bob, made.id, {"x.zip": ("application/zip", b"x")}) is False
     assert add_item_map(conn, bob, made.id, {"item-1": concept}) is False
     assert _count(conn, "course_file", made.id) == 0
-    assert _count(conn, "course_artifact", made.id) == 0
     assert _count(conn, "course_item_map", made.id) == 0
 
 
@@ -163,12 +158,10 @@ def test_delete_own_course_cascades_children(conn: psycopg.Connection[Any]) -> N
     concept = _concept(conn, "ratios")
     made = create_course(conn, alice, "c", [concept])
     add_files(conn, alice, made.id, {"a.md": "a"})
-    add_artifacts(conn, alice, made.id, {"c.zip": ("application/zip", b"PK")})
     add_item_map(conn, alice, made.id, {"item-1": concept})
     assert delete_course(conn, alice, made.id) is True
     assert get_course(conn, alice, made.id) is None
     assert _count(conn, "course_file", made.id) == 0
-    assert _count(conn, "course_artifact", made.id) == 0
     assert _count(conn, "course_item_map", made.id) == 0
 
 
@@ -269,7 +262,6 @@ def test_replace_course_bumps_version_and_clears_children(conn: psycopg.Connecti
     other = _concept(conn, "ratios")
     made = create_course(conn, alice, "c", [concept])
     add_files(conn, alice, made.id, {"a.md": "a"})
-    add_artifacts(conn, alice, made.id, {"x.bin": ("application/octet-stream", b"x")})
     add_item_map(conn, alice, made.id, {"item-1": concept})
     set_status(conn, alice, made.id, "failed", error="boom")
 
@@ -283,7 +275,6 @@ def test_replace_course_bumps_version_and_clears_children(conn: psycopg.Connecti
     assert again.learning_rung == 1
     assert again.title == "c"
     assert _count(conn, "course_file", made.id) == 0
-    assert _count(conn, "course_artifact", made.id) == 0
     assert _count(conn, "course_item_map", made.id) == 0
     assert get_course(conn, alice, made.id) == again
 

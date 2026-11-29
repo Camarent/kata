@@ -193,3 +193,5 @@ The VM stack (Dockerfile, compose, backup, restore, provisioning) has its own ru
 - End-to-end tests need `node` and `npm ci` in `extension/`; without them they fail with a
   message that says so.
 - Planning tests (`tests/core/test_allocate.py`, `test_triage.py`, `test_plan_service.py`, `test_api_plan.py`, `test_api_tracks.py`, `test_api_syllabi.py`, `tests/worker/test_handler_syllabus.py`) run in the normal pytest step. `test_allocate.py` runs 200 fixed seeds (`range(200)`); `pytest tests/core/test_allocate.py -k test_allocation_fits_budget` runs all of them.
+
+The `[trainer]` open-link keys are no longer in `config/kata.example.toml` (removed with the signed open link).

@@ -175,7 +175,7 @@ One Python package. A module depends only on modules named in its "depends on" c
 | `scan` | lesson scan and lesson check orchestration, per-user resolution, card building | `scan` | `tasks`, `content`, `knowledge` |
 | `ask` | on-demand explanation and questions | `ask`, `note` | `tasks`, `retrieval`, `knowledge` |
 | `policy` | intervention rules, thresholds, rate limits | `policy_state` | `events`, `knowledge`, `tasks`, `journal`, `delivery` |
-| `trainer` | course sources, trainer CLI wrapper, built pages, progress documents, item map | `course`, `course_file`, `course_artifact`, `course_item_map`, `trainer_progress` | `jobs`, `tasks`, `knowledge` |
+| `trainer` | course sources, trainer CLI wrapper, built pages, progress documents, item map | `course`, `course_file`, `course_artifact` (kept, unused), `course_item_map`, `trainer_progress` | `jobs`, `tasks`, `knowledge` |
 | `mcp` | MCP server, a thin view over `knowledge`, `retrieval`, `taxonomy` | none | those modules, `egress` |
 | `admin` | user management, caps, shared taxonomy curation, content-free counts | `user_limit` | `auth`, `taxonomy`, `egress` |
 | `api` | HTTP routers, scope check, error mapping, streaming | none | all |
@@ -444,7 +444,7 @@ The vendor-CLI adapter stays optional and off by default.
 
 | Kind | Rule | Tables |
 |---|---|---|
-| Private | `user_id` not null; uniform row rule; reachable only through a user scope | `user_setting`, `provider_chain`, `repo_setting`, `site_mask`, `user_node`, `user_alias`, `knowledge_state`, `evidence`, `event`, `event_summary`, `source`, `source_file`, `document`, `document_chunk`, `scan`, `ask`, `note`, `journal_entry`, `message`, `policy_state`, `job`, `course`, `course_file`, `course_artifact`, `course_item_map`, `trainer_progress`, `spend_period`, `spend_entry` |
+| Private | `user_id` not null; uniform row rule; reachable only through a user scope | `user_setting`, `provider_chain`, `repo_setting`, `site_mask`, `user_node`, `user_alias`, `knowledge_state`, `evidence`, `event`, `event_summary`, `source`, `source_file`, `document`, `document_chunk`, `scan`, `ask`, `note`, `journal_entry`, `message`, `policy_state`, `job`, `course`, `course_file`, `course_artifact` (kept, unused), `course_item_map`, `trainer_progress`, `spend_period`, `spend_entry` |
 | Shared content | no user id; no personal data; no row rule | `tax_node`, `tax_alias`, `chunk`, `chunk_annotation`, `chunk_scan`, `embedding_model`, `emb_<model>` |
 | System, per user | carry a `user_id` and the same row rule, so a user scope can read its own rows (`GET /v1/auth/devices`); before a user is known they are reached only through definer functions | `device`, `device_token`, `enrolment_code`, `pending_action`, `worker`, `user_limit` |
 | System, global | no user content; system scope only | `app_user`, `schema_meta` |
@@ -681,7 +681,7 @@ Failure branches: gitleaks missing or over the time limit: warn in one line and 
 
 #### 8.8 Trainer progress return
 
-1. The user opens a course from an app page; the handoff of 6.5 sets the course cookie on the trainer origin; the page loads built files from `course_artifact`.
+1. The user opens a course from an app page; the handoff of 6.5 sets the course cookie on the trainer origin; the page loads built files from the trainer origin (the `course_artifact` table is kept but unused; see docs/modules/core.md).
 2. The adapter loads the progress document; the trainer works on its browser copy (key namespaced by user id).
 3. On save the adapter sends `PUT /c/{id}/progress` with `If-Match`.
 4. The core stores the new revision, compares items with the previous one (6.5 "Evidence"), maps item ids to nodes through `course_item_map`, writes `trainer` evidence and recomputes states.

@@ -19,9 +19,6 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/kata_core/api/routes/courses.py:49` router `/v1/courses` (gated by `require_feature("trainer")`): `:329` `POST /v1/courses` (202; picks gaps or explicit concepts, enqueues `course.generate`; 409 at `[trainer] max_courses_per_user` or on a taken title, 422 on an empty title, 409 `needs_cloud` before anything is written when `generate_course` is `cloud-only` and no cloud token is set; `refuse_needs_cloud` at `core/kata_core/api/routes/courses.py:177`, `core/kata_core/api/deps.py:61`), `:375` `GET /v1/courses` (paged, `before_id`; reports `limit` and `total`), `:398` `GET /v1/courses/{course_id}`, `:407` `DELETE /v1/courses/{course_id}`. `CourseOut` (`core/kata_core/api/routes/courses.py:61`) carries `version` (int, 1 when created, +1 per regenerate), the same field as `CourseOut` in `docs/openapi.json`.
 - `core/kata_core/api/routes/course_progress.py:35` router `/v1/courses` (gated by `require_feature("trainer")`): `:154` `GET /v1/courses/{course_id}/progress` (returns `ETag`), `:163` `PUT /v1/courses/{course_id}/progress` (needs `If-Match` revision), `:185` `PATCH /v1/courses/{course_id}/progress` (delta).
 - `core/kata_core/api/routes/lesson_check.py:54` `POST /lesson-check` (`lesson_check_route` `:55`); request `LessonCheckIn` `:26`, response `LessonCheckOut` `:44`.
-- `core/kata_core/api/routes/course_open.py:38` `POST /v1/courses/{course_id}/open` (`open_course_route`; router `/v1/courses`, gated by `require_feature("trainer")`): returns `{"url"}`, a signed link to `index.html` of a READY course.
-- `core/kata_core/api/routes/course_serve.py:55` `GET /c/{token}/{path}` (`serve_course_file`; no bearer token, the signed token is the credential; not in the OpenAPI schema).
-- `core/kata_core/trainer/open_link.py` - open-link tokens: `:33` `sign`, `:39` `verify` (constant-time MAC, expiry), `:64` `load_signing_key` (`[trainer] open_link_key_file`, at least 32 bytes).
 - `core/kata_core/lesson_check/checker.py:30` `ConceptCheck`, `:40` `check_lesson(conn, retriever, cfg, user_id, concept_ids)`, `:60` `_check_one` (the rule order below).
 - `core/kata_core/api/routes/marks.py:33` `GET /marks`, `:42` `PUT /marks/{topic_id}`, `:55` `DELETE /marks/{topic_id}`.
 - `core/kata_core/api/routes/topics.py:52` `GET /topics`, `:61` `POST /topics`, `:70` `POST /topics/{id}/aliases`.
@@ -85,7 +82,7 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/migrations/0006_events.sql` - `event` and `message` tables.
 - `core/migrations/0007_token_scope.sql` - `devices.scope` (`api` default, or `mcp`); pre-existing tokens stay `api`.
 - `core/migrations/0008_job_kind.sql` - `jobs.kind` (default `tag`), `jobs.output` (jsonb) and `jobs_kind_status` index.
-- `core/migrations/0009_trainer.sql` - `course` (status `queued`, `generating`, `building`, `ready`, `failed`), `course_file`, `course_artifact`, `course_item_map`.
+- `core/migrations/0009_trainer.sql` - `course` (status `queued`, `generating`, `building`, `ready`, `failed`), `course_file`, `course_artifact` (unused), `course_item_map`.
 - `core/migrations/0010_mastery.sql` - `concept_marks.source` (`user` or `trainer`), `trainer_evidence`, `concept_mastery`; also creates `trainer_progress`, which no code reads or writes.
 - `core/migrations/0011_progress_doc.sql` - `trainer_progress_doc` (`course_id` primary key, `user_id`, `revision`, `doc`).
 - `core/kata_core/trainer/` and `core/kata_core/knowledge/` - course generation, progress saves, mastery rules (see "Trainer (M5)").
@@ -184,10 +181,7 @@ Invariants and gotchas (trainer):
 
 ### Course artifact
 
-- `course.build` writes one course folder `D/<course_id>/` (`D` is the build out dir; `_only_course_dir` `core/kata_core/trainer/dojo_cli.py:192`). Artifact keys are relative to that folder (`index.html`, `data/content.json`), so the root page is served. Core keeps the files as artifact rows (`add_artifacts`, `core/kata_core/trainer/build.py`), capped by `[trainer] max_artifact_bytes` (16 MiB).
-- Open link: `POST /v1/courses/{id}/open` (`core/kata_core/api/routes/course_open.py:38`) answers 404 `course not found` for a missing or foreign course, 409 when the course is not `ready`, else `{"url": "<base>/c/<token>/index.html"}`. The base is `[core] public_url` when set, else the request base URL. The token is signed until `[trainer] open_link_ttl_seconds` from now (`trainer/open_link.py`).
-- Serving: `GET /c/{token}/{path}` (`core/kata_core/api/routes/course_serve.py:55`) serves one artifact of a READY course. An empty path serves `index.html`. Every failure (bad or expired token, bad path, foreign or non-ready course, missing artifact) answers the same 404 `not found` with the same headers. Success headers: `Cache-Control: private, max-age=0, must-revalidate`, `Content-Security-Policy` (`default-src 'none'`, scripts and styles from `'self'` plus `'unsafe-inline'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
-- The files are static with relative URLs and need HTTP (no `file://`). The proxy forwards `/c/*` to core unchanged (`deploy/Caddyfile`).
+- Core no longer stores or serves built course files: the signed open link, `GET /c/{token}/{path}` and the artifact functions of `core/kata_core/trainer/store.py` are gone. The table `course_artifact` stays in the schema (`core/migrations/0009_trainer.sql`) but no code reads or writes it.
 
 ## Planning (M5)
 Syllabi, triage, study tracks, the weekly budget and decision points. Packages: `core/kata_core/planning/`, `core/kata_core/importer/syllabus.py`; migrations `0012_syllabus.sql` and `0013_tracks.sql` (`0011` is the trainer progress document).

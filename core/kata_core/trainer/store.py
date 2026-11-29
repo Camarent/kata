@@ -197,7 +197,7 @@ def replace_course(
 ) -> Course | None:
     """Regenerate a course of `user_id` in place: clear its built children and requeue it.
 
-    In one transaction: deletes its source files, artifacts and item map, sets the new
+    In one transaction: deletes its source files and item map, sets the new
     concept ids and learning rung, bumps `version`, and sets status `queued` with no
     error. Returns the updated course, or None (nothing written) when it is missing or
     foreign.
@@ -205,7 +205,7 @@ def replace_course(
     with conn.transaction():
         if not _owned(conn, user_id, course_id):
             return None
-        for table in ("course_file", "course_artifact", "course_item_map"):
+        for table in ("course_file", "course_item_map"):
             # table names come from this tuple only
             conn.execute(f"DELETE FROM {table} WHERE course_id = %s", (course_id,))
         row = conn.execute(
@@ -255,51 +255,6 @@ def read_files(
         (course_id,),
     ).fetchall()
     return {str(path): str(content) for path, content in rows}
-
-
-def read_artifact(
-    conn: psycopg.Connection[Any],
-    user_id: int,
-    course_id: int,
-    path: str,
-) -> tuple[str, bytes] | None:
-    """Return `(media_type, bytes)` of the built artifact `path` of a course of `user_id`.
-
-    None when the course is missing or foreign, or when it has no artifact named `path`.
-    """
-    if not _owned(conn, user_id, course_id):
-        return None
-    row = conn.execute(
-        "SELECT media_type, content FROM course_artifact WHERE course_id = %s AND path = %s",
-        (course_id, path),
-    ).fetchone()
-    if row is None:
-        return None
-    return str(row[0]), bytes(row[1])
-
-
-def add_artifacts(
-    conn: psycopg.Connection[Any],
-    user_id: int,
-    course_id: int,
-    artifacts: Mapping[str, tuple[str, bytes]],
-) -> bool:
-    """Store built `artifacts` (path -> (media_type, bytes)) of a course of `user_id`.
-
-    False, with nothing written, when the course is missing or foreign.
-    """
-    if not _owned(conn, user_id, course_id):
-        return False
-    with conn.cursor() as cur:
-        cur.executemany(
-            "INSERT INTO course_artifact (course_id, path, media_type, content) "
-            "VALUES (%s, %s, %s, %s)",
-            [
-                (course_id, path, media_type, content)
-                for path, (media_type, content) in artifacts.items()
-            ],
-        )
-    return True
 
 
 def add_item_map(
