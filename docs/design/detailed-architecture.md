@@ -405,7 +405,7 @@ No cost check applies: the assistant's provider bills its own user.
 
 #### 6.5 Trainer adapter contract
 
-> Superseded for the trainer CLI: the dojo CLI adapter (`DojoTrainerCli`, `core/kata_core/trainer/dojo_cli.py`) is removed; the course now goes to the learn platform through the `course.publish` job (`core/kata_core/trainer/publish.py`). See docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract". The JSON interface below is the planned design, kept as history.
+> Superseded for the trainer CLI: the dojo CLI adapter (`DojoTrainerCli`, `core/kata_core/trainer/dojo_cli.py`) is removed; the course now goes to the learn platform through the `course.publish` job (`core/kata_core/trainer/publish.py`), whose handler reads its Config once per process (`_process_config`). See docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract". The JSON interface below is the planned design, kept as history.
 
 | Operation | Contract |
 |---|---|

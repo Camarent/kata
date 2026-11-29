@@ -10,6 +10,7 @@ nothing is queued (see `enabled`).
 
 from __future__ import annotations
 
+import functools
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -33,9 +34,15 @@ def enabled(cfg: Config) -> bool:
     return bool(cfg.get(SECTION, "base_url"))
 
 
+@functools.cache
+def _process_config() -> Config:
+    """The Config of this process, read once: its token sources are cached per Config object."""
+    return load_config()
+
+
 def handle(conn: psycopg.Connection[Any], job: Job) -> None:
     """Handler for `course.publish`: the first run PUTs the source, later runs poll the build."""
-    cfg = load_config()
+    cfg = _process_config()
     client = learn_client(cfg)
     course_id, poll = _payload(job)
     if poll is None:

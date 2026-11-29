@@ -78,6 +78,13 @@ class FakeTokenSource:
         return "tok"
 
 
+@pytest.fixture(autouse=True)
+def _clear_process_config() -> Iterator[None]:
+    publish._process_config.cache_clear()
+    yield
+    publish._process_config.cache_clear()
+
+
 @pytest.fixture
 def conn(db: ScratchDatabase) -> Iterator[psycopg.Connection[Any]]:
     with db.connect() as connection:
@@ -150,6 +157,34 @@ def test_start_puts_source_with_owner_and_queues_first_poll(
     assert body == {"owner_sub": OWNER, "source": {"drafts/0000.json": '{"prompt": "p"}'}}
     assert _state(conn, course_id) == ("queued", None)
     assert _queued_polls(conn, user_id) == [{"course_id": course_id, "poll": 1}]
+
+
+def test_two_jobs_in_one_process_load_config_once_and_share_one_token_source(
+    conn: psycopg.Connection[Any],
+    learn: FakeLearn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    loads: list[Config] = []
+    token_scopes: list[str] = []
+
+    def load() -> Config:
+        # A fresh Config per call: without the cache the second job would build a second token source.
+        cfg = _config("http://learn.test")
+        loads.append(cfg)
+        return cfg
+
+    class CountingTokenSource(FakeTokenSource):
+        def __init__(self, cfg: Config, client_id: str, scope: str, resource: str) -> None:
+            super().__init__(cfg, client_id, scope, resource)
+            token_scopes.append(scope)
+
+    monkeypatch.setattr(publish, "load_config", load)
+    monkeypatch.setattr(learn_client, "TokenSource", CountingTokenSource)
+    user_id, course_id = _owner_course(conn)
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    assert len(loads) == 1
+    assert len(token_scopes) == 1
 
 
 def test_poll_is_queued_with_delay_and_not_claimed_before_it(
