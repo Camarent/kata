@@ -11,6 +11,7 @@ case, and nothing here reaches beyond 127.0.0.1.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from browser.panel_page import open_panel, panel_url
@@ -41,12 +42,15 @@ return true;
 
 
 def _session(ended: bool) -> dict[str, Any]:
+    # Timestamps follow the clock: the extension ends a session idle past idle_timeout_seconds, so
+    # a fixed date would read as expired once the day moves on.
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {
         "id": SESSION_ID,
         "site_host": "127.0.0.1",
-        "started_at": "2026-11-29T10:00:00Z",
-        "last_activity_at": "2026-11-29T10:05:00Z",
-        "ended_at": "2026-11-29T10:30:00Z" if ended else None,
+        "started_at": now,
+        "last_activity_at": now,
+        "ended_at": now if ended else None,
         "end_reason": "user" if ended else None,
         "result_date": None,
         "passed": None,
