@@ -191,6 +191,7 @@ function attachQuizPin(
   block: HTMLElement,
   result: HighlightResult,
   pageState: () => PageState,
+  quizPinAllowed: () => boolean,
 ): () => void {
   const view = block.ownerDocument.defaultView;
   const newConceptCount = (result.concepts ?? []).filter((item) => item.state === "new").length;
@@ -206,7 +207,8 @@ function attachQuizPin(
     const inView = view !== null && bottom >= 0 && bottom <= view.innerHeight;
     if (!inView) return;
     const { focusOn, offline } = pageState();
-    const card = renderQuizPin(doc, { newConceptCount, focus: focusOn, offline }, {
+    const blocked = !quizPinAllowed();
+    const card = renderQuizPin(doc, { newConceptCount, focus: focusOn, offline, blocked }, {
       onStart: () => {
         sendPanel(runtime, { type: "panel:miniQuiz" }).catch(() => undefined);
       },
@@ -333,8 +335,13 @@ function idlePageState(): PageState {
 /**
  * Creates the overlay host of one page; `runtime` carries the menu actions to the background and
  * `pageState` gives the focus mode and core state the section quiz pin needs (from the cards).
+ * `quizPinAllowed` is false while exam mode is on: the section quiz pin is then not drawn.
  */
-export function createOverlayHost(runtime: RuntimeLike, pageState: () => PageState = idlePageState): OverlayHost {
+export function createOverlayHost(
+  runtime: RuntimeLike,
+  pageState: () => PageState = idlePageState,
+  quizPinAllowed: () => boolean = () => true,
+): OverlayHost {
   let detaches: (() => void)[] = [];
   const clear = (): void => {
     for (const detach of detaches) detach();
@@ -356,7 +363,7 @@ export function createOverlayHost(runtime: RuntimeLike, pageState: () => PageSta
         const block = blocks.get(result.blockId);
         if (block !== undefined) {
           detaches.push(attachBlockMenu(doc, runtime, block, result));
-          detaches.push(attachQuizPin(doc, runtime, block, result, pageState));
+          detaches.push(attachQuizPin(doc, runtime, block, result, pageState, quizPinAllowed));
         }
       }
       for (const span of Array.from(doc.querySelectorAll<HTMLElement>(`.${CLASS_HL}`))) {

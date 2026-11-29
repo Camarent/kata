@@ -7,8 +7,26 @@ import { attachImageMenus, createOverlayHost, type OverlayHost } from "./overlay
 import { mountPin, type Pin } from "./ui/card/pin";
 import { PinPositionStore } from "./ui/card/pinPosition";
 import type { ContentMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
+import { ExamModeFlag } from "./examMode";
+import { contentGate, failClosedFlag } from "./examModeGate";
 
 export type { ContentMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
+
+/** Page features the exam-mode gate may switch off. `contentGate` from examModeGate.ts satisfies it. */
+export interface ContentGate {
+  highlightAllowed(): boolean;
+  overlayAllowed(): boolean;
+  jokeAllowed(): boolean;
+  quizPinAllowed(): boolean;
+}
+
+/** Every page feature allowed: the gate used when no exam-mode flag is wired. */
+const OPEN_GATE: ContentGate = {
+  highlightAllowed: () => true,
+  overlayAllowed: () => true,
+  jokeAllowed: () => true,
+  quizPinAllowed: () => true,
+};
 
 /**
  * Starts a mutation observer on the page body; `onChange` runs on each batch of changes. Changes
@@ -28,13 +46,16 @@ export function handleContentMessage(
   message: ContentMessage,
   doc: Document,
   overlay?: OverlayHost,
+  gate: ContentGate = OPEN_GATE,
 ): ScanResponse | undefined {
   switch (message.type) {
     case "scan":
       return { blocks: scanBlocks(doc).map((block) => ({ id: block.id, text: block.text })) };
     case "highlight":
+      // Exam mode on: no highlight marks and no overlay on the page.
+      if (!gate.highlightAllowed()) return undefined;
       applyHighlights(doc, message.results);
-      overlay?.attach(doc, message.results);
+      if (gate.overlayAllowed()) overlay?.attach(doc, message.results);
       return undefined;
     case "clear":
       overlay?.clear();
@@ -55,9 +76,14 @@ function isContentMessage(message: unknown): message is ContentMessage {
 }
 
 /** Registers the page listener on the runtime; called once by the content script. */
-export function registerContentScript(runtime: RuntimeLike, doc: Document, pageState?: () => PageState): void {
+export function registerContentScript(
+  runtime: RuntimeLike,
+  doc: Document,
+  pageState?: () => PageState,
+  gate: ContentGate = OPEN_GATE,
+): void {
   let stopWatching: (() => void) | undefined;
-  const overlay = createOverlayHost(runtime, pageState);
+  const overlay = createOverlayHost(runtime, pageState, () => gate.quizPinAllowed());
   attachImageMenus(doc, runtime);
   runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!isContentMessage(message)) return false;
@@ -72,7 +98,7 @@ export function registerContentScript(runtime: RuntimeLike, doc: Document, pageS
       sendResponse(undefined);
       return false;
     }
-    sendResponse(handleContentMessage(message, doc, overlay));
+    sendResponse(handleContentMessage(message, doc, overlay, gate));
     return false;
   });
 }
@@ -92,7 +118,12 @@ interface FloatingUi {
  * the overlay host (registerContentScript), and so are the block menu and the image menu. The list
  * picker opens from the block menu's "Add all to list" button.
  */
-export async function mountFloatingUi(doc: Document, storage: StorageArea, runtime: CardRuntime): Promise<FloatingUi> {
+export async function mountFloatingUi(
+  doc: Document,
+  storage: StorageArea,
+  runtime: CardRuntime,
+  gate: ContentGate = OPEN_GATE,
+): Promise<FloatingUi> {
   const style = doc.createElement("style");
   style.textContent = CARD_CSS;
   doc.head.append(style);
@@ -112,6 +143,7 @@ export async function mountFloatingUi(doc: Document, storage: StorageArea, runti
       stopWatching?.();
       stopWatching = watchPage(doc, () => cards.pageChanged(), host);
     },
+    jokeAllowed: () => gate.jokeAllowed(),
   });
   // The pin's Undo reverts the last undoable card action (turning focus on).
   let pin: Pin;
@@ -154,9 +186,13 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
   // The overlay reads focus mode and the core state from the floating cards once they are mounted.
   let floating: FloatingUi | undefined;
   const idle: PageState = { focusOn: false, offline: false };
-  registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle);
+  // The flag fails closed: until storage is read once (and if the read fails) exam mode counts as on.
+  const flag = failClosedFlag(new ExamModeFlag(chrome.storage.local, chrome.storage.onChanged));
+  const gate = contentGate(flag);
+  flag.load().catch(() => undefined);
+  registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate);
   // A failed mount is already cleaned up; the page works without the floating UI.
-  mountFloatingUi(document, chrome.storage.local, chrome.runtime)
+  mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate)
     .then((ui) => {
       floating = ui;
     })
