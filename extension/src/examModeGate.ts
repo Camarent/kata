@@ -1,0 +1,96 @@
+import type { Backend } from "./backgroundBackend";
+import type { ConceptScanError } from "./conceptScan";
+import type { ScanResult } from "./scanSession";
+import type { TopicOverview, Joke, JokeSource, MiniQuestion, SummaryReply } from "./coreClientTypes";
+import type { ModelhostResult } from "./messages";
+
+/** The one question the gate asks: is an exam session on? `ExamModeFlag` satisfies it. */
+export interface ExamFlagLike {
+  isOn(): boolean;
+}
+
+/**
+ * Fails closed: reports exam mode on until `load()` has read storage once, and for good when it fails.
+ * The service worker registers its listeners at once, so messages can arrive before the load ends.
+ */
+export function failClosedFlag(flag: ExamFlagLike & { load(): Promise<void> }): ExamFlagLike & { load(): Promise<void> } {
+  let ready = false;
+  return {
+    isOn: () => !ready || flag.isOn(),
+    async load() {
+      await flag.load();
+      ready = true;
+    },
+  };
+}
+
+/** Error text the panel shows when a concept scan is refused during an exam. */
+const SCAN_REFUSED = "exam mode is on";
+
+/**
+ * Wraps the backend so every method that starts a scan, hint, quiz, summary or model job
+ * answers its empty or no-op value while exam mode is on. The core is not called then.
+ * Session, exam-mode and mark methods are never gated; they pass through unchanged.
+ */
+export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
+  return {
+    ...backend,
+    async scan(): Promise<ScanResult[]> {
+      return flag.isOn() ? [] : backend.scan();
+    },
+    async scanConcepts() {
+      if (flag.isOn()) return { error: SCAN_REFUSED } satisfies ConceptScanError;
+      return backend.scanConcepts();
+    },
+    pageMutated(tabId: number): void {
+      if (!flag.isOn()) backend.pageMutated(tabId);
+    },
+    tabNavigated(tabId: number): void {
+      if (!flag.isOn()) backend.tabNavigated(tabId);
+    },
+    async topicOverview(topicId: number): Promise<TopicOverview> {
+      if (flag.isOn()) return { topicId, area: "", topic: "", counts: { new: 0, learning: 0, known: 0 }, concepts: [] };
+      return backend.topicOverview(topicId);
+    },
+    async miniQuiz(): Promise<MiniQuestion[]> {
+      return flag.isOn() ? [] : backend.miniQuiz();
+    },
+    async addQuizSource(url: string): Promise<number> {
+      return flag.isOn() ? 0 : backend.addQuizSource(url);
+    },
+    async requestSummary(url: string, text: string): Promise<SummaryReply> {
+      return flag.isOn() ? { status: "done", summary: "" } : backend.requestSummary(url, text);
+    },
+    async cachedSummary(url: string, textSha256: string): Promise<string | null> {
+      return flag.isOn() ? null : backend.cachedSummary(url, textSha256);
+    },
+    async nextJoke(): Promise<Joke | null> {
+      return flag.isOn() ? null : backend.nextJoke();
+    },
+    async listJokeSources(): Promise<JokeSource[]> {
+      return flag.isOn() ? [] : backend.listJokeSources();
+    },
+    async modelhost(request): Promise<ModelhostResult> {
+      return flag.isOn() ? "pending" : backend.modelhost(request);
+    },
+    async createCourse(title: string): Promise<void> {
+      if (!flag.isOn()) await backend.createCourse(title);
+    },
+    async regenerateCourse(courseId: number): Promise<void> {
+      if (!flag.isOn()) await backend.regenerateCourse(courseId);
+    },
+  };
+}
+
+/**
+ * The content-side gate: which page features may run. All are allowed only while exam mode is off.
+ * The content-side gate task reads these; no content file uses them in this change.
+ */
+export function contentGate(flag: ExamFlagLike) {
+  return {
+    highlightAllowed: (): boolean => !flag.isOn(),
+    overlayAllowed: (): boolean => !flag.isOn(),
+    jokeAllowed: (): boolean => !flag.isOn(),
+    quizPinAllowed: (): boolean => !flag.isOn(),
+  };
+}

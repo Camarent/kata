@@ -159,9 +159,15 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
     return session;
   };
 
-  const scanner = createConceptScanner({ api, tokens, clientFor, pollMs: POLL_MS, maxWaitMs: MAX_WAIT_MS });
-
   const examFlag = new ExamModeFlag(area, api.storage?.onChanged ?? { addListener() {} });
+  const scanner = createConceptScanner({
+    api,
+    tokens,
+    clientFor,
+    pollMs: POLL_MS,
+    maxWaitMs: MAX_WAIT_MS,
+    blocked: () => examFlag.isOn(),
+  });
   // The session this backend started or ended last: result and proposal calls still need its id after end.
   let lastExamSessionId: number | null = null;
   const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());
@@ -398,6 +404,8 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
       const session = await examApi.startSession(await examClient(), siteHost);
       lastExamSessionId = session.id;
       await examFlag.set(examReplyOf(session));
+      // A rescan armed before the exam must not fire into the core during it.
+      scanner.stopRescan();
     },
 
     async examModeEnd() {

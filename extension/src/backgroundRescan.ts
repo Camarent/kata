@@ -36,6 +36,8 @@ export interface ConceptScannerDeps {
   clientFor(session: Session): CoreClient;
   pollMs: number;
   maxWaitMs: number;
+  /** True while scans must not start (exam mode on): a pending rescan then does nothing. */
+  blocked?: () => boolean;
 }
 
 /** The concept scan of a page and the rescan that follows it. */
@@ -56,7 +58,7 @@ export interface ConceptScanner {
 
 /** Builds the concept scanner over the chrome tabs API, the token store and the core client factory. */
 export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
-  const { api, tokens, clientFor, pollMs, maxWaitMs } = deps;
+  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked } = deps;
 
   /** The rescan in progress: its tab, page key, last merged result and stop function. */
   let watched: { tabId: number; pageKey: string; last: ConceptScanResult; rescanner: Rescanner } | undefined;
@@ -76,6 +78,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
 
   /** One rescan: scans the watched page again and keeps the states known before. */
   const rescanOnce = async (tabId: number): Promise<void> => {
+    if (blocked?.()) return;
     const session = await tokens.loadSession();
     const current = watched;
     if (!session || !current || current.tabId !== tabId) return;

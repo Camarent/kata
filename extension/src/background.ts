@@ -2,6 +2,8 @@ import type { BridgeMessage } from "./bridge";
 import { openPanel } from "./browser";
 import { type Backend, createBackend } from "./backgroundBackend";
 import { wireBridgeRegistration } from "./bridgeRegister";
+import { ExamModeFlag } from "./examMode";
+import { failClosedFlag, gateBackend } from "./examModeGate";
 import { TokenStore } from "./tokenStore";
 import { handlePanelMessage, isPanelMessage } from "./backgroundPanel";
 import type { ProgressDoc } from "./coreClient";
@@ -79,6 +81,10 @@ export function wireBackground(api: ChromeLike, backend: Backend): void {
 
 // Service worker entry: runs only where the extension runtime exists (not under tests).
 if (typeof chrome !== "undefined" && chrome.action) {
-  wireBackground(chrome, createBackend(chrome, chrome.storage.local));
+  // The flag is read once here; the gate checks its cache on every call, so it stays in step with storage.
+  // Listeners must register at once (a woken worker loses events otherwise), so the gate stays closed until the load ends.
+  const examFlag = failClosedFlag(new ExamModeFlag(chrome.storage.local, chrome.storage.onChanged));
+  examFlag.load().catch((err: unknown) => console.error(err));
+  wireBackground(chrome, gateBackend(createBackend(chrome, chrome.storage.local), examFlag));
   wireBridgeRegistration(chrome.runtime, chrome.scripting, chrome.permissions, new TokenStore(chrome.storage.local));
 }
