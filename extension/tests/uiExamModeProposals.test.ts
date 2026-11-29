@@ -1,0 +1,84 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { renderExamModeProposals, type ExamModeProposalRow } from "../src/ui/panel/examModeProposals";
+import { SCREENS } from "../src/ui/panel/screens";
+import { EXAM_MODE_TEXT, TEXT_EM_PROPOSALS } from "../src/ui/strings";
+
+/** The approved screen inventory: em-proposals must carry exactly these texts. */
+const INVENTORY: { id: string; text: string[] }[] = JSON.parse(
+  readFileSync(join(process.cwd(), "tests/fixtures/screen-inventory.json"), "utf-8"),
+);
+
+const PROPOSALS = INVENTORY.find((s) => s.id === "em-proposals");
+
+const ROWS: ExamModeProposalRow[] = [
+  { key: "concept:1", name: "TCP handshake", decision: null },
+  { key: "concept:2", name: "DNS caching", decision: null },
+  { key: "concept:3", name: "Subnetting", decision: "confirmed" },
+  { key: "concept:4", name: "ARP", decision: "dismissed" },
+];
+
+function handlers() {
+  return { onConfirm: vi.fn(), onDismiss: vi.fn() };
+}
+
+function rowFor(root: HTMLElement, name: string): HTMLElement {
+  const row = [...root.querySelectorAll<HTMLElement>(".em-proposal")].find(
+    (r) => r.querySelector(".em-prop-name")?.textContent === name,
+  );
+  if (!row) throw new Error(`no row ${name}`);
+  return row;
+}
+
+describe("exam mode proposals screen", () => {
+  it("is registered under em-proposals and its inventory texts are the proposal strings", () => {
+    expect(PROPOSALS?.text).toEqual([...TEXT_EM_PROPOSALS]);
+    expect(EXAM_MODE_TEXT.propConfirm).toBe(PROPOSALS?.text[0]);
+    expect(EXAM_MODE_TEXT.propDismiss).toBe(PROPOSALS?.text[1]);
+    expect(EXAM_MODE_TEXT.propNeedsPractice).toBe(PROPOSALS?.text[2]);
+    expect(typeof SCREENS["em-proposals"]).toBe("function");
+  });
+
+  it("shows each name with the Needs practice label and the Confirm and Dismiss buttons", () => {
+    const box = renderExamModeProposals(ROWS, handlers());
+    const row = rowFor(box, "TCP handshake");
+    expect(row.querySelector(".em-prop-needs-practice")?.textContent).toBe(PROPOSALS?.text[2]);
+    expect(row.querySelector(".em-prop-confirm")?.textContent).toBe(PROPOSALS?.text[0]);
+    expect(row.querySelector(".em-prop-dismiss")?.textContent).toBe(PROPOSALS?.text[1]);
+  });
+
+  it("confirm calls onConfirm once with the row key and nothing else", () => {
+    const h = handlers();
+    const box = renderExamModeProposals(ROWS, h);
+    rowFor(box, "DNS caching").querySelector<HTMLButtonElement>(".em-prop-confirm")?.click();
+    expect(h.onConfirm).toHaveBeenCalledTimes(1);
+    expect(h.onConfirm).toHaveBeenCalledWith("concept:2");
+    expect(h.onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("dismiss calls onDismiss once with the row key and nothing else", () => {
+    const h = handlers();
+    const box = renderExamModeProposals(ROWS, h);
+    rowFor(box, "DNS caching").querySelector<HTMLButtonElement>(".em-prop-dismiss")?.click();
+    expect(h.onDismiss).toHaveBeenCalledTimes(1);
+    expect(h.onDismiss).toHaveBeenCalledWith("concept:2");
+    expect(h.onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("decided rows show the decision and have no buttons", () => {
+    const box = renderExamModeProposals(ROWS, handlers());
+    for (const name of ["Subnetting", "ARP"]) {
+      const row = rowFor(box, name);
+      expect(row.querySelector("button")).toBeNull();
+      expect(row.querySelector(".em-prop-decision")).not.toBeNull();
+    }
+    expect(rowFor(box, "Subnetting").querySelector(".em-prop-decision")?.textContent).toBe(PROPOSALS?.text[0]);
+    expect(rowFor(box, "ARP").querySelector(".em-prop-decision")?.textContent).toBe(PROPOSALS?.text[1]);
+  });
+
+  it("open rows keep their buttons next to a decided row", () => {
+    const box = renderExamModeProposals(ROWS, handlers());
+    expect(box.querySelectorAll("button")).toHaveLength(4);
+  });
+});
