@@ -67,4 +67,4 @@ E2e test: `python3 -m pytest tests/e2e` (`docs/e2e.md`). Browser tests: `scripts
 How a tag becomes a GitHub release and how the VM takes it: `docs/release.md`.
 
 ## Known gaps
-- `pyproject.toml:6` comment says "stdlib only" but dependencies (`pyproject.toml:7`) are fastapi, psycopg, httpx, uvicorn.
+- `pyproject.toml:6` comment says "stdlib only" but dependencies (`pyproject.toml:7`) are fastapi, psycopg, httpx, uvicorn, PyJWT[crypto] (OIDC token signature checks).

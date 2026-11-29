@@ -23,7 +23,7 @@ enrolment_ttl_seconds = 86400
 issuer = ""
 audience = ""
 jwks_cache_seconds = 3600
-# Minimum wait before refetching JWKS for an unknown key id.
+# Minimum wait before refetching JWKS for an unknown key id, and after a failed JWKS fetch.
 jwks_unknown_kid_refresh_seconds = 300
 # Required `typ` header of access tokens (RFC 9068).
 token_typ = "at+jwt"

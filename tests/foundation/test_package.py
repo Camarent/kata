@@ -23,6 +23,7 @@ def test_project_metadata() -> None:
         "psycopg[binary]==3.3.9",
         "httpx==0.28.1",
         "uvicorn==0.54.0",
+        "PyJWT[crypto]==2.10.1",
     ]
 
 

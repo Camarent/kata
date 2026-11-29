@@ -69,5 +69,5 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - The GPU-PC worker is not part of this stack. It runs as the user that owns the model-host folder and its `data/`, in the docker group, never as root, with that user's own device token (`docs/decisions.md:580`). Its settings are the `[modelhost]` keys (`config/kata.example.toml:208`).
 
 ## Depends on / used by
-- Depends on: `core/` (image contents, `kata_core` entry points), `config/kata.example.toml` (template keys must match, checked by `scripts/deploy/validate_stack.py`; `[exam_mode]` included), Docker compose, the network client on the host.
+- Depends on: `core/` (image contents, `kata_core` entry points), `config/kata.example.toml` (template keys must match, checked by `scripts/deploy/validate_stack.py`; `[exam_mode]` included), the `PyJWT[crypto]` dependency of `pyproject.toml` (OIDC token checks; installed in the image), Docker compose, the network client on the host.
 - Used by: `docs/deployment.md` (operator steps); `tests/scripts/test_backup.py`, `test_restore.py`, `test_relocate.py`, `test_provision_vm.py`, `test_validate_stack.py`, `test_check_image_rules.py`, `test_caddyfile_rules.py`, `test_ship.py`, `test_cert_units.py`, `test_compose_pins.py`.
