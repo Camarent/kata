@@ -29,3 +29,5 @@ and are not repeated here.
 | em-proposals | `em-prop-needs-practice` | Needs practice | proposals screen, weak point label | decision 36 wording for the learning state |
 | em-error | `em-error-core` | Kata core is not reachable. Exam mode is off. | error panel | shown when core cannot be reached |
 | em-error | `em-error-idle` | Exam mode ended: the session was idle. | error panel, after idle timeout | shown when idle timeout ends the session |
+
+The approved strings live in `extension/src/ui/strings.ts` (`EXAM_MODE_TEXT`, with the `TEXT_EM_*` lists) and in `extension/tests/fixtures/screen-inventory.json`.

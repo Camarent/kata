@@ -87,6 +87,18 @@ Client for Milestones 0 and 2: a Manifest V3 browser extension that scans the op
     "Could not confirm the result." and Done can be pressed again.
     Wiring the rest is open work before M26.
 
+## Exam mode (recorder)
+
+Separate from the M25 course exam above. Exam mode records the owner's answers in an exam while the flag is on; the raw question text is never stored.
+
+- `extension/src/examMode.ts` `ExamModeFlag` - the on/off flag, stored under `kata.examMode` (`EXAM_MODE_KEY`).
+- `extension/src/examModeGate.ts` `gateBackend` - wrapped once in `extension/src/background.ts` (the `chrome.action` block), with the flag from `failClosedFlag`; `contentGate` is the content-side view.
+- `extension/src/examModeReader.ts` `readExamQuestion` - reads the question, its choices and the picked choice from the page, or `unreadable`; `extension/src/content.ts` calls it.
+- `extension/src/examModeQueue.ts` `createExamModeQueue` - in memory only: readings are sent one at a time, in order; a network error or a 5xx other than 503 gets one retry after one second; 503 is dropped at once; 409 ends the session. No storage, no console output.
+- `extension/src/coreClientExamMode.ts` - the core calls (see Public surface above).
+- Screens: `extension/src/ui/panel/examModeResult.ts` (`em-result`, `renderExamModeResult`) and `extension/src/ui/panel/examModeProposals.ts` (`em-proposals`, `renderExamModeProposals`), both registered in `extension/src/ui/panel/screens.ts`; the mode switch is `extension/src/ui/panel/examModeSwitch.ts`.
+- Pin dot: `extension/src/ui/card/pin.ts` draws a small red dot (`pin-exam-dot`) on the floating pin while exam mode is on.
+
 ## Key files
 - `extension/manifest.base.json` - shared manifest fields and permissions; change only with the feature that needs them.
 - `extension/build/manifest.mjs` - per-browser keys (Chrome side panel, Firefox sidebar and gecko id). See `docs/decisions.md`.
