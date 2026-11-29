@@ -518,6 +518,23 @@ def test_open_url_only_when_publish_is_ready(
     assert [item["open_url"] for item in listed] == [ready["open_url"]]
 
 
+def test_ready_course_open_url_is_template_output(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    """The open_url the core sends is exactly the learn template filled with the course's learn id."""
+    ana = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, ana, "Python")
+    course = _create(
+        client, ana, {"title": "dicts", "concept_ids": [_concept(client, ana, topic, "dicts")]}
+    )
+    _set_publish_state(db, course["id"], "ready")
+    template = str(cfg.get("learn_api", "open_url_template"))
+
+    body = client.get(f"/v1/courses/{course['id']}", headers=ana).json()
+
+    assert body["open_url"] == template.format(learn_course_id=_learn_id(db, course["id"]))
+
+
 def test_delete_calls_learn_and_removes_course(
     client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -77,7 +77,7 @@ Project items after Milestone 0.
 - [ ] Event retention and journal text: `design/architecture.md` promises 90-day removal of
       stored terminal history; no runner deletes events yet, and the journal text does not say so.
 - [ ] Trainer: real learn publish test. Run `course.publish` against the real learn platform on
-      the owner PC; the default tests use a fake learn server only (`tests/core/test_trainer_publish.py`, including the one-Config-per-process test `test_two_jobs_in_one_process_load_config_once_and_share_one_token_source`; the course delete and `open_url` cases are in `tests/core/test_api_courses.py`). Both files fake `TokenSource` at `learn_client` in `core/kata_core/learn/client.py`, the one factory the publish job and the course routes share.
+      the owner PC; the default tests use a fake learn server only (`tests/core/test_trainer_publish.py`, including the one-Config-per-process test `test_two_jobs_in_one_process_load_config_once_and_share_one_token_source`; the course delete and `open_url` cases are in `tests/core/test_api_courses.py`, where a ready course's `open_url` must equal the learn template output for its `learn_course_id`). Both files fake `TokenSource` at `learn_client` in `core/kata_core/learn/client.py`, the one factory the publish job and the course routes share.
       The dojo CLI fake (`tests/fakes/fake_dojo.py`) and its opt-in smoke were removed with `course.build`.
 - [ ] Trainer: real model test. Run one lesson through a real local or cloud model on the owner
       PC; no test calls a live model yet.

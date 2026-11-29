@@ -1,4 +1,4 @@
-import { originOf, syncBridge } from "./bridgeRegister";
+import { syncBridge } from "./bridgeRegister";
 import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS } from "./config";
 import { CoreAuthError, CoreClient, type ConceptMark, type TopicOverview } from "./coreClient";
 import { OidcSession, type IdentityArea } from "./oidcAuth";
@@ -318,7 +318,7 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
       const course = (await clientFor(session).listCourses()).find((listed) => listed.id === courseId);
       if (course === undefined) throw new Error("course is not ready");
       if (!course.open_url) throw new Error(COURSES_TAB_TEXT.notPublished);
-      if (!isCoreUrl(course.open_url, session.baseUrl)) throw new Error("course link is outside the core");
+      if (!isWebUrl(course.open_url)) throw new Error("course link is outside the core");
       await api.tabs.create({ url: course.open_url });
     },
 
@@ -454,10 +454,11 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
   };
 }
 
-/** True when `url` has the origin of the saved session's core; the course link opens only there. */
-function isCoreUrl(url: string, baseUrl: string): boolean {
+/** True when `url` parses and uses http or https. The core sends the course link, so its origin is not checked. */
+function isWebUrl(url: string): boolean {
   try {
-    return new URL(url).origin === originOf(baseUrl);
+    const { protocol } = new URL(url);
+    return protocol === "https:" || protocol === "http:";
   } catch {
     return false;
   }

@@ -512,8 +512,16 @@ describe("background wiring", () => {
     expect(chrome.api.tabs.create).not.toHaveBeenCalled();
   });
 
-  it.each(["https://evil.example/x", "file:///etc/passwd"])(
-    "openCourse refuses an open_url outside the saved core (%s) and opens no tab",
+  it("openCourse opens a learn-origin open_url the core sent, not only the saved core origin", async () => {
+    const chrome = fakeChrome();
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), courseFetch("https://learn.example/courses/7")));
+    const reply = (await chrome.send({ type: "panel:openCourse", courseId: 4 })) as PanelReply;
+    expect(reply).toEqual({ ok: true });
+    expect(chrome.api.tabs.create).toHaveBeenCalledWith({ url: "https://learn.example/courses/7" });
+  });
+
+  it.each(["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "not a url"])(
+    "openCourse refuses a non-web open_url (%s) and opens no tab",
     async (openUrl) => {
       const chrome = fakeChrome();
       wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), courseFetch(openUrl)));
@@ -522,19 +530,6 @@ describe("background wiring", () => {
       expect(chrome.api.tabs.create).not.toHaveBeenCalled();
     },
   );
-
-  it("openCourse accepts only the origin of the saved session, not the default core", async () => {
-    const savedArea = () => memoryArea({ "kata.session": { baseUrl: "https://kata.example:9443", token: "t" } });
-    const otherOrigin = fakeChrome();
-    wireBackground(otherOrigin.api, createBackend(otherOrigin.api, savedArea(), courseFetch("http://127.0.0.1:8080/c/4/")));
-    const refused = (await otherOrigin.send({ type: "panel:openCourse", courseId: 4 })) as PanelReply;
-    expect(refused).toEqual({ ok: false, error: "course link is outside the core" });
-    expect(otherOrigin.api.tabs.create).not.toHaveBeenCalled();
-    const sameOrigin = fakeChrome();
-    wireBackground(sameOrigin.api, createBackend(sameOrigin.api, savedArea(), courseFetch("https://kata.example:9443/c/4/")));
-    expect(await sameOrigin.send({ type: "panel:openCourse", courseId: 4 })).toEqual({ ok: true });
-    expect(sameOrigin.api.tabs.create).toHaveBeenCalledWith({ url: "https://kata.example:9443/c/4/" });
-  });
 
   it("openCourse on an id that is not in the course list opens no tab", async () => {
     const chrome = fakeChrome();
