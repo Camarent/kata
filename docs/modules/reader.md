@@ -42,7 +42,7 @@ A request is handled once: a marker that already has an `out/<id>/` or `out/<id>
 
 ## Config keys
 All in the `[reader]` table of `config/kata.example.toml` and `deploy/kata.host.toml`; the keys and env names are in [configuration](../configuration.md). The M26 `vision` flags sit in the provider tables, not here. The `[exam_mode]` section and the `exam_analyse` routing are not reader keys; neither are the `[oidc]`, `[learn_api]` and `[term]` sections.
-- Upload and extract caps: `enabled` (off by default; `409 reader_disabled` while off), `max_file_bytes`, `max_pages`, `min_page_chars`, `max_image_side_px`, `max_image_bytes`, `max_images_per_document`, `max_text_chars_per_page`.
+- Upload and extract caps: `[reader] enabled` (off by default; `409 reader_disabled` while off), `max_file_bytes`, `max_pages`, `min_page_chars`, `max_image_side_px`, `max_image_bytes`, `max_images_per_document`, `max_text_chars_per_page`.
 - Sandbox: `child_memory_mb`, `child_cpu_seconds`, `wall_seconds`.
 - Spool: `poll_seconds` (reader poll), `wait_seconds` (worker wait for one result), `spool_dir` (`/spool` in the container; the reader uses `in/` and `out/` under it).
 
@@ -70,7 +70,7 @@ Core and worker never import `kata_reader`; the reader runs as its own process, 
 - PDF JavaScript is never run: pypdfium2 does not execute it (`reader/kata_reader/extract.py:1-14`).
 - Text per page is cut to `max_text_chars_per_page` and control characters except newline are dropped (`reader/kata_reader/extract.py:225` `_clean_text`).
 - Each page image is checked for PNG magic, byte cap and IHDR size by the worker before it is read (`worker/kata_worker/reader_spool.py:164`).
-- The `reader` service has `enabled` off by default in config; the upload route refuses with `409 reader_disabled` until the owner turns it on.
+- The `reader` service has `[reader] enabled` off by default in config; the upload route refuses with `409 reader_disabled` until the owner turns it on.
 - The worker refuses a document with page images when no vision route is usable: each provider in the `vision` chain has `vision` false (text-only). The job fails with no output posted; the worker logs a warning `no vision-capable model configured: <models skipped>`, and no image is sent to any model. The vision flag is per model, from `[model_vision]` or the provider's `vision` key, default false (`worker/kata_worker/handlers/reader_extract.py`, `worker/kata_worker/providers/base.py`).
 
 ## Depends on / used by

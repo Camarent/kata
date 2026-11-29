@@ -180,7 +180,7 @@ One Python package. A module depends only on modules named in its "depends on" c
 | `admin` | user management, caps, shared taxonomy curation, content-free counts | `user_limit` | `auth`, `taxonomy`, `egress` |
 | `api` | HTTP routers, scope check, error mapping, streaming | none | all |
 
-Job handlers live in the module that owns the work (`content` registers `ingest.document`, `trainer` registers `course.build`); the runner in `jobs` calls registered handlers and never imports those modules.
+Job handlers live in the module that owns the work (`content` registers `ingest.document`, `trainer` registers `course.publish`); the runner in `jobs` calls registered handlers and never imports those modules.
 
 #### 5.2 Processes
 
@@ -405,7 +405,7 @@ No cost check applies: the assistant's provider bills its own user.
 
 #### 6.5 Trainer adapter contract
 
-> Superseded for the trainer CLI: the adapter is now the dojo CLI (`DojoTrainerCli`, `core/kata_core/trainer/dojo_cli.py`); see docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract". The JSON interface below is the planned design, kept as history.
+> Superseded for the trainer CLI: the dojo CLI adapter (`DojoTrainerCli`, `core/kata_core/trainer/dojo_cli.py`) is removed; the course now goes to the learn platform through the `course.publish` job (`core/kata_core/trainer/publish.py`). See docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract". The JSON interface below is the planned design, kept as history.
 
 | Operation | Contract |
 |---|---|
@@ -421,7 +421,7 @@ No cost check applies: the assistant's provider bills its own user.
 | Page safety | generated item text is untrusted: the build accepts only the item schema's text fields, and both origins send a strict content security policy (own scripts only, no inline script, no foreign connections). Verify that the trainer's renderer escapes item text |
 | CLI import | `kata progress import <file>` posts an exported progress file to `POST /v1/courses/{id}/progress/import`; the core merges by running the pinned `trainer` binary, not by its own merge code |
 
-(Superseded: the trainer CLI is now the dojo CLI; see docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract".) Changes needed in the trainer tool: machine-readable output for `build` and `next-id`; a current-format `import-progress` with machine-readable output and no hand-made id map; a merge command for two progress documents (proposed; until it exists, import replaces only when the stored document is empty); a round-trip test with an external storage adapter.
+(Superseded: the dojo CLI adapter is removed; the trainer publishes to the learn platform, see `core/kata_core/trainer/publish.py`, and docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract".) Changes needed in the trainer tool: machine-readable output for `build` and `next-id`; a current-format `import-progress` with machine-readable output and no hand-made id map; a merge command for two progress documents (proposed; until it exists, import replaces only when the stored document is empty); a round-trip test with an external storage adapter.
 
 #### 6.6 Provider adapter contract
 
@@ -694,8 +694,8 @@ Failure branches: `412`: merge in the page, retry. Core unreachable: local copy 
 1. The user picks categories and topics from `GET /v1/knowledge/gaps` and sends `POST /v1/courses` (a job).
 2. Step `select`: gap concepts and supporting chunks from the user's own links.
 3. Step `generate`: class `generate_course` requests in batches per concept; the item format comes from the pinned `trainer schema --brief`. Lesson text is passed as quoted reference material. Each batch is saved in the job's checkpoint.
-4. Step `add`: only the text fields of the item schema are accepted from the model. Course files are written from `course_file` into a temporary directory; `trainer next-id`, `trainer add`, `trainer validate --json --strict` (superseded: now the dojo CLI, see docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract"). Diagnostics go back to the model; at most a configured number of rounds.
-5. Step `build`: add the storage adapter plugin and item tags, `trainer lock`, `trainer build`; store the output in `course_artifact` and the map in `course_item_map`; remove the temporary directory.
+4. Step `add`: only the text fields of the item schema are accepted from the model. Course files are written from `course_file` into a temporary directory; `trainer next-id`, `trainer add`, `trainer validate --json --strict` (superseded: the dojo CLI is removed, see docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract"). Diagnostics go back to the model; at most a configured number of rounds.
+5. Step `build` (superseded): the `course.build` steps (storage adapter plugin, `trainer lock`, `trainer build`) are gone. The `course.publish` job PUTs the generated files to the learn platform and polls its build; the platform's state is mirrored to `publish_state`.
 6. A message announces the course; the page is served on the trainer origin.
 
 Failure branches: no provider: job state `waiting_provider` until a deadline. Cap reached: job paused, user told. Validation not clean after the last round: failing items dropped; build if a minimum number remain, else fail with the diagnostics summary. Core restart: resume from the checkpoint. Generated items are private course data and are never shared.
@@ -728,7 +728,7 @@ Failure branches: parse failure: source marked failed with a code, file kept for
 5. Cancel: sets a flag; the handler checks it between steps and cancels a running model request through the scheduler.
 6. Resume: at core start every job in state `running` goes back to `queued` with an attempt count; the handler skips steps found in the checkpoint. A job that fails a configured number of times is `failed`. `POST .../resume` restarts a paused or failed job from its checkpoint.
 
-Job kinds: `ingest.document`, `embed.chunks`, `tag.chunks`, `scan.prefetch`, `course.build`, `deck.analysis`, `project.analysis`, `index.rebuild`, `user.export`, `user.delete`. Periodic tasks (retention sweep, chunk collection) are timers in `kata-core`, not jobs. No leases, no per-step tables, no progress stream and no fairness between users in version 1; they return if a second runner or more users appear.
+Job kinds: `ingest.document`, `embed.chunks`, `tag.chunks`, `scan.prefetch`, `course.publish`, `deck.analysis`, `project.analysis`, `index.rebuild`, `user.export`, `user.delete`. Periodic tasks (retention sweep, chunk collection) are timers in `kata-core`, not jobs. No leases, no per-step tables, no progress stream and no fairness between users in version 1; they return if a second runner or more users appear.
 
 ### 9. Model orchestration
 

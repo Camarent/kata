@@ -42,12 +42,16 @@ def enqueue(
     user_id: int,
     payload: str,
     kind: str = DEFAULT_KIND,
+    run_after: datetime | None = None,
 ) -> int:
-    """Queue a job of `kind` for `user_id`. Returns the new job id."""
+    """Queue a job of `kind` for `user_id`. Returns the new job id.
+
+    With `run_after` set, the job is not claimed before that time; None runs it as soon as queued.
+    """
     row = conn.execute(
-        "INSERT INTO jobs (user_id, payload, status, kind) "
-        "VALUES (%s, %s, 'queued', %s) RETURNING id",
-        (user_id, payload, kind),
+        "INSERT INTO jobs (user_id, payload, status, kind, run_after) "
+        "VALUES (%s, %s, 'queued', %s, %s) RETURNING id",
+        (user_id, payload, kind, run_after),
     ).fetchone()
     if row is None:
         raise RuntimeError("enqueue: INSERT ... RETURNING id returned no row")
@@ -64,15 +68,17 @@ def claim_next(
 ) -> Job | None:
     """Lease the oldest job of `user_id` with a kind in `kinds`: queued, or lease expired.
 
+    A queued job with run_after later than `now` is not yet claimable.
     The claimed job is set to leased with lease_expires_at = now + lease_seconds and
     attempts + 1. Returns None when no job is claimable.
     """
     picked = conn.execute(
         "SELECT id FROM jobs "
-        "WHERE user_id = %s AND kind = ANY(%s) AND (status = 'queued' "
+        "WHERE user_id = %s AND kind = ANY(%s) AND ((status = 'queued' "
+        "AND (run_after IS NULL OR run_after <= %s)) "
         "OR (status = 'leased' AND lease_expires_at <= %s)) "
         "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
-        (user_id, list(kinds), now),
+        (user_id, list(kinds), now, now),
     ).fetchone()
     if picked is None:
         return None

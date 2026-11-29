@@ -11,7 +11,7 @@ Declares the repo's quality gates. Each gate is a plain command and mirrors the 
 - `tools/gates.json` - top-level key `gates` (`tools/gates.json:2`); list of `{name, cmd}`:
   - `ruff` - `.venv/bin/ruff check .` (`tools/gates.json:3`)
   - `mypy` - `.venv/bin/mypy core` (`tools/gates.json:4`)
-  - `smoke` - `.venv/bin/python -m pytest tests -m smoke` (`tools/gates.json:5`)
+  - `smoke` - `.venv/bin/python -m pytest tests -m smoke` (`tools/gates.json:5`); runs the marker tests only, the dojo smoke script is removed
   - `pytest` - `.venv/bin/python -m pytest tests --cov=core --cov=worker --cov-report=term -m 'not flaky'` (`tools/gates.json:6`)
   - `extension-build` - `npm --prefix extension run build` (`tools/gates.json:7`)
   - `extension-test` - `npm --prefix extension run test:cov` (`tools/gates.json:8`)
