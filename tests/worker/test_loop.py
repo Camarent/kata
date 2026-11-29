@@ -13,7 +13,9 @@ import pytest
 from fakes.fake_core import FakeCore
 from fakes.fake_model import FakeModel
 from fakes.fake_provider import FakeProvider
+from fakes.fake_token import StaticToken
 from kata_core.config import Config, load_config
+from kata_worker import core_client
 from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem
 from kata_worker.handlers import course as course_handler
 from kata_worker.handlers import (
@@ -39,15 +41,16 @@ from kata_worker.providers.local import LocalProvider
 from kata_worker.providers.policy import Policy
 from kata_worker.providers.router import Router
 
-TOKEN_ENV = "KATA_WORKER_TOKEN"
 EXAMPLE_CONFIG = Path(__file__).resolve().parents[2] / "config" / "kata.example.toml"
 POLL_ENV = "KATA_WORKER_POLL_INTERVAL_SECONDS"
 
 
-
 @pytest.fixture
-def token_env(monkeypatch: pytest.MonkeyPatch, fake_core: FakeCore) -> str:
-    monkeypatch.setenv(TOKEN_ENV, fake_core.token)
+def core_token(monkeypatch: pytest.MonkeyPatch, fake_core: FakeCore) -> str:
+    """The worker's default token source hands out the fake core's token (no OAuth server here)."""
+    monkeypatch.setattr(
+        core_client, "worker_token_source", lambda _cfg: StaticToken(fake_core.token)
+    )
     return fake_core.token
 
 
@@ -68,7 +71,10 @@ def _tag_reply(category: str, topic: str) -> str:
 def _local_router(cfg: Config) -> Router:
     """A router whose only provider is the local one, which calls the fake model over HTTP."""
     return Router(
-        {TAG_CLASS: ("local",)}, {"local": LocalProvider(cfg)}, Policy.from_config(cfg, {}), [].append
+        {TAG_CLASS: ("local",)},
+        {"local": LocalProvider(cfg)},
+        Policy.from_config(cfg, {}),
+        [].append,
     )
 
 
@@ -84,12 +90,12 @@ def _cloud_tag_policy(cfg: Config) -> Policy:
 
 
 def test_run_once_tags_job_and_reports_scripted_topic(
-    fake_core: FakeCore, fake_model: FakeModel, token_env: str
+    fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
     cfg = _config(fake_core.url, fake_model.url)
     fake_core.enqueue({"id": 7, "payload": "pasta recipe text"})
     fake_model.add_reply(_tag_reply("food", "pasta"))
-    client = CoreClient(cfg, token=token_env)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
     router = _local_router(cfg)
 
     assert run_once(client, router) is True
@@ -102,14 +108,14 @@ def test_run_once_tags_job_and_reports_scripted_topic(
 
 
 def test_model_error_fails_job_and_loop_continues(
-    fake_core: FakeCore, fake_model: FakeModel, token_env: str
+    fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
     cfg = _config(fake_core.url, fake_model.url)
     fake_core.enqueue({"id": 1, "payload": "broken"})
     fake_core.enqueue({"id": 2, "payload": "fine"})
     fake_model.add_reply(500)
     fake_model.add_reply(_tag_reply("news", "election"))
-    client = CoreClient(cfg, token=token_env)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
     router = _local_router(cfg)
 
     assert run_once(client, router) is True
@@ -123,10 +129,10 @@ def test_model_error_fails_job_and_loop_continues(
 
 
 def test_run_once_returns_false_when_idle_and_does_not_report(
-    fake_core: FakeCore, fake_model: FakeModel, token_env: str
+    fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
     cfg = _config(fake_core.url, fake_model.url)
-    client = CoreClient(cfg, token=token_env)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
     router = _local_router(cfg)
 
     assert run_once(client, router) is False
@@ -140,9 +146,11 @@ def test_run_once_returns_false_when_idle_and_does_not_report(
 
 
 def test_failing_first_provider_falls_to_second_and_reports_its_tag(
-    fake_core: FakeCore, token_env: str
+    fake_core: FakeCore, core_token: str
 ) -> None:
-    cfg = _config(fake_core.url, "http://127.0.0.1:9")  # unused: both providers are in-process fakes
+    cfg = _config(
+        fake_core.url, "http://127.0.0.1:9"
+    )  # unused: both providers are in-process fakes
     cloud = FakeProvider(name="anthropic", is_cloud=True, script=[ProviderError("cloud down")])
     local = FakeProvider(name="local", script=[_tag_reply("food", "pasta")])
     router = Router(
@@ -152,7 +160,7 @@ def test_failing_first_provider_falls_to_second_and_reports_its_tag(
         [].append,
     )
     fake_core.enqueue({"id": 3, "payload": "pasta recipe text"})
-    client = CoreClient(cfg, token=token_env)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
 
     assert run_once(client, router) is True
 
@@ -161,12 +169,14 @@ def test_failing_first_provider_falls_to_second_and_reports_its_tag(
     assert posts == [("/jobs/3/result", {"category": "food", "topic": "pasta"})]
 
 
-def test_route_exhausted_fails_job(fake_core: FakeCore, token_env: str) -> None:
+def test_route_exhausted_fails_job(fake_core: FakeCore, core_token: str) -> None:
     cfg = _config(fake_core.url, "http://127.0.0.1:9")  # unused: the only provider is a fake
     local = FakeProvider(name="local", script=[ProviderError("local down")])
-    router = Router({TAG_CLASS: ("local",)}, {"local": local}, Policy.from_config(cfg, {}), [].append)
+    router = Router(
+        {TAG_CLASS: ("local",)}, {"local": local}, Policy.from_config(cfg, {}), [].append
+    )
     fake_core.enqueue({"id": 4, "payload": "text"})
-    client = CoreClient(cfg, token=token_env)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
 
     assert run_once(client, router) is True
 
@@ -175,13 +185,13 @@ def test_route_exhausted_fails_job(fake_core: FakeCore, token_env: str) -> None:
 
 
 def test_run_once_claims_only_handled_kinds_and_leaves_other_jobs_queued(
-    fake_core: FakeCore, fake_model: FakeModel, token_env: str
+    fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
     cfg = _config(fake_core.url, fake_model.url)
     fake_core.enqueue({"id": 5, "kind": "course.build", "payload": "not ours"})
     fake_core.enqueue({"id": 6, "payload": "pasta recipe text"})
     fake_model.add_reply(_tag_reply("food", "pasta"))
-    client = CoreClient(cfg, token=token_env)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
 
     assert run_once(client, _local_router(cfg)) is True
 
@@ -197,11 +207,11 @@ def test_run_once_claims_only_handled_kinds_and_leaves_other_jobs_queued(
 
 
 def test_job_of_kind_without_handler_is_failed_not_run(
-    fake_core: FakeCore, fake_model: FakeModel, token_env: str
+    fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
     cfg = _config(fake_core.url, fake_model.url)
     fake_core.enqueue({"id": 8, "payload": "text"})
-    client = CoreClient(cfg, token=token_env)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
 
     assert run_once(client, _local_router(cfg), handlers={}) is True
 
@@ -228,7 +238,7 @@ def test_handler_registry_discovers_tag_course_and_syllabus_handlers() -> None:
     assert tag_handler.KIND == "tag"
 
 
-@pytest.mark.usefixtures("token_env")
+@pytest.mark.usefixtures("core_token")
 def test_run_forever_stops_within_two_seconds_of_event(
     fake_core: FakeCore, fake_model: FakeModel
 ) -> None:
@@ -248,7 +258,7 @@ def test_run_forever_stops_within_two_seconds_of_event(
         worker.join(timeout=2)
 
 
-@pytest.mark.usefixtures("token_env")
+@pytest.mark.usefixtures("core_token")
 def test_run_forever_waits_on_event_not_sleep(fake_core: FakeCore, fake_model: FakeModel) -> None:
     # Spec fixes poll at 1s; use 10s so a time.sleep() implementation cannot exit within 2s.
     cfg = _config(fake_core.url, fake_model.url, poll_seconds=10)
@@ -268,7 +278,7 @@ def test_run_forever_waits_on_event_not_sleep(fake_core: FakeCore, fake_model: F
         worker.join(timeout=2)
 
 
-@pytest.mark.usefixtures("token_env")
+@pytest.mark.usefixtures("core_token")
 def test_run_forever_survives_unreachable_core(fake_model: FakeModel) -> None:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -289,7 +299,7 @@ def test_run_forever_survives_unreachable_core(fake_model: FakeModel) -> None:
 def test_run_once_handles_lane_item_before_any_job(
     fake_core: FakeCore,
     fake_model: FakeModel,
-    token_env: str,
+    core_token: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cfg = _config(fake_core.url, fake_model.url)
@@ -313,7 +323,7 @@ def test_run_once_handles_lane_item_before_any_job(
         Policy.from_config(cfg, {}),
         [].append,
     )
-    client = CoreClient(cfg, token=token_env)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
 
     assert run_once(client, lane_router) is True
 
@@ -324,7 +334,7 @@ def test_run_once_handles_lane_item_before_any_job(
 def test_broken_lane_poll_does_not_starve_the_job_path(
     fake_core: FakeCore,
     fake_model: FakeModel,
-    token_env: str,
+    core_token: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cfg = _config(fake_core.url, fake_model.url)
@@ -335,7 +345,7 @@ def test_broken_lane_poll_does_not_starve_the_job_path(
 
     monkeypatch.setattr(CoreClient, "next_exam_analysis", lane_500)
     fake_model.add_reply(_tag_reply("food", "pasta"))
-    client = CoreClient(cfg, token=token_env)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
 
     assert run_once(client, _local_router(cfg)) is True
 
@@ -346,14 +356,14 @@ def test_broken_lane_poll_does_not_starve_the_job_path(
 def test_run_once_takes_job_when_lane_is_empty(
     fake_core: FakeCore,
     fake_model: FakeModel,
-    token_env: str,
+    core_token: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cfg = _config(fake_core.url, fake_model.url)
     fake_core.enqueue({"id": 7, "payload": "pasta recipe text"})
     monkeypatch.setattr(CoreClient, "next_exam_analysis", lambda self: None)
     fake_model.add_reply(_tag_reply("food", "pasta"))
-    client = CoreClient(cfg, token=token_env)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
 
     assert run_once(client, _local_router(cfg)) is True
 

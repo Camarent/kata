@@ -1,19 +1,21 @@
 """Worker client for the core job API: pull a job, report its topic or fail it.
 
 Loopback by default: the worker talks to the core on this machine, or to a host listed in
-`[worker] core_hosts` (the in-network core in the container deployment). The bearer token comes from the
-environment variable named by `[worker] token_env`.
+`[worker] core_hosts` (the in-network core in the container deployment). The bearer token is an
+OAuth client-credentials access token of the `[worker]` client (client_id, scope, resource and
+client_secret_env / client_secret_file), fetched and cached by `kata_core.learn.credentials`.
 """
 
 from __future__ import annotations
 
 import http.client
 import json
-import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from urllib.parse import SplitResult, urlencode, urlsplit
+
+from kata_core.learn.credentials import TokenError, TokenSource, load_client_secret
 
 if TYPE_CHECKING:
     from kata_core.config import Config
@@ -23,6 +25,9 @@ ALLOWED_SCHEMES = frozenset({"http", "https"})
 OK = 200
 NO_CONTENT = 204
 NOT_FOUND = 404
+UNAUTHORIZED = 401
+# The `[worker]` section holds this client's id, scope, resource and secret keys.
+WORKER_SECTION = "worker"
 EXAM_ANALYSIS_PATH = "/exam-mode/analysis"
 # The kind the core claims when a pull names no kind (D2): old workers keep getting `tag` jobs.
 DEFAULT_KIND = "tag"
@@ -65,23 +70,30 @@ def _loopback_base(core_url: str, core_hosts: Sequence[str]) -> SplitResult:
     return parts
 
 
-def resolve_token(cfg: Config, env: Mapping[str, str] = os.environ) -> str:
-    """Read the worker token from the env var named by `[worker] token_env`."""
-    var = str(cfg.get("worker", "token_env"))
-    token = env.get(var, "")
-    if not token:
-        raise ValueError(f"worker token missing: set environment variable {var}")
-    return token
+def worker_token_source(cfg: Config) -> TokenSource:
+    """The client-credentials token source of the `[worker]` client; the secret is read from its env var or file.
+
+    Raises TokenError when no secret is configured, so a worker without credentials fails at startup.
+    """
+    section = WORKER_SECTION
+    load_client_secret(cfg, section)
+    return TokenSource(
+        cfg,
+        str(cfg.get(section, "client_id")),
+        str(cfg.get(section, "scope")),
+        str(cfg.get(section, "resource")),
+        section=section,
+    )
 
 
 class CoreClient:
-    """Calls the core job routes with one bearer token over a loopback connection per request."""
+    """Calls the core job routes over a loopback connection per request, with a bearer access token."""
 
-    def __init__(self, cfg: Config, token: str | None = None) -> None:
+    def __init__(self, cfg: Config, token_source: TokenSource | None = None) -> None:
         core_hosts = [str(host) for host in cfg.get("worker", "core_hosts")]
         self._parts = _loopback_base(str(cfg.get("worker", "core_url")), core_hosts)
         self._timeout = float(cfg.get("worker", "request_timeout_seconds"))
-        self._token = token if token is not None else resolve_token(cfg)
+        self._tokens = token_source if token_source is not None else worker_token_source(cfg)
         self._cfg = cfg
 
     def _connect(self) -> http.client.HTTPConnection:
@@ -90,32 +102,52 @@ class CoreClient:
             return http.client.HTTPSConnection(host, self._parts.port, timeout=self._timeout)
         return http.client.HTTPConnection(host, self._parts.port, timeout=self._timeout)
 
-    def _call(self, method: str, path: str, body: Any = None) -> tuple[int, bytes]:
-        headers = {"Authorization": f"Bearer {self._token}"}
-        data = None
-        if body is not None:
-            data = json.dumps(body).encode()
-            headers["Content-Type"] = "application/json"
+    def _send(
+        self,
+        method: str,
+        path: str,
+        data: bytes | None,
+        extra: dict[str, str],
+        read_limit: int | None,
+    ) -> tuple[int, str, bytes]:
+        """One request with a fresh access token; the body is read in full, or at most read_limit + 1 bytes."""
+        try:
+            token = self._tokens.get()
+        except TokenError as exc:
+            raise CoreError(f"worker token unavailable: {exc}") from exc
+        headers = {"Authorization": f"Bearer {token}", **extra}
         base = self._parts.path.rstrip("/")
         conn = self._connect()
         try:
             conn.request(method, base + path, body=data, headers=headers)
             resp = conn.getresponse()
-            return resp.status, resp.read()
+            raw = resp.read() if read_limit is None else resp.read(read_limit + 1)
+            return resp.status, resp.getheader("Content-Type", ""), raw
         finally:
             conn.close()
 
+    def _exchange(
+        self, method: str, path: str, body: Any = None, read_limit: int | None = None
+    ) -> tuple[int, str, bytes]:
+        data = None
+        extra: dict[str, str] = {}
+        if body is not None:
+            data = json.dumps(body).encode()
+            extra["Content-Type"] = "application/json"
+        status, content_type, raw = self._send(method, path, data, extra, read_limit)
+        if status == UNAUTHORIZED:
+            # The cached token was rejected (rotated or revoked): drop it and retry once with a new one.
+            self._tokens.forget()
+            status, content_type, raw = self._send(method, path, data, extra, read_limit)
+        return status, content_type, raw
+
+    def _call(self, method: str, path: str, body: Any = None) -> tuple[int, bytes]:
+        status, _, raw = self._exchange(method, path, body)
+        return status, raw
+
     def _fetch(self, path: str, limit: int) -> tuple[int, str, bytes]:
         """GET one raw body: its status, its Content-Type and at most limit + 1 bytes of it."""
-        headers = {"Authorization": f"Bearer {self._token}"}
-        base = self._parts.path.rstrip("/")
-        conn = self._connect()
-        try:
-            conn.request("GET", base + path, headers=headers)
-            resp = conn.getresponse()
-            return resp.status, resp.getheader("Content-Type", ""), resp.read(limit + 1)
-        finally:
-            conn.close()
+        return self._exchange("GET", path, read_limit=limit)
 
     def document_file(self, document_id: int) -> tuple[str, bytes]:
         """The stored media type and raw bytes of one reader document.

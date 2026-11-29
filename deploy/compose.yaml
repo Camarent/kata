@@ -68,7 +68,7 @@ services:
     command:
       - sh
       - -c
-      - export KATA_DATABASE_PASSWORD="$$(cat /run/secrets/postgres_password)" KATA_WORKER_TOKEN="$$(cat /run/secrets/worker_token)" && exec python -m kata_core
+      - export KATA_DATABASE_PASSWORD="$$(cat /run/secrets/postgres_password)" && exec python -m kata_core
     # open_link_key is read by core from trainer.open_link_key_file (a file path, not an env var).
     secrets:
       - postgres_password
@@ -103,7 +103,7 @@ services:
     command:
       - sh
       - -c
-      - export KATA_WORKER_TOKEN="$$(cat /run/secrets/worker_token)" && exec python -m kata_worker
+      - export KATA_WORKER_CLIENT_SECRET="$$(cat /run/secrets/worker_token)" && exec python -m kata_worker
     secrets:
       - worker_token
     # The image HEALTHCHECK probes the core HTTP port; the worker serves none, so it would stay "unhealthy".

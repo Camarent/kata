@@ -6,18 +6,16 @@ import json
 
 import pytest
 from fakes.fake_core import FakeCore
+from fakes.fake_token import StaticToken
 from kata_core.config import Config
-from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem, Job, resolve_token
+from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem, Job
 from kata_worker.providers.cost import Ledger
-
-TOKEN_ENV = "KATA_WORKER_TOKEN"
 
 
 def _cfg(core_url: str, core_hosts: list[str] | None = None) -> Config:
     worker = {
         "core_url": core_url,
         "core_hosts": core_hosts or [],
-        "token_env": TOKEN_ENV,
         "request_timeout_seconds": 5,
         "poll_interval_seconds": 1,
     }
@@ -26,7 +24,7 @@ def _cfg(core_url: str, core_hosts: list[str] | None = None) -> Config:
 
 def test_next_job_returns_queued_job_with_bearer_header(fake_core: FakeCore) -> None:
     fake_core.enqueue({"id": 7, "payload": "hello"})
-    client = CoreClient(_cfg(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
     job = client.next_job()
 
@@ -37,14 +35,14 @@ def test_next_job_returns_queued_job_with_bearer_header(fake_core: FakeCore) -> 
 
 
 def test_next_job_returns_none_on_204(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
     assert client.next_job() is None
 
 
 def test_next_job_sends_one_kind_param_per_kind_and_returns_its_kind(fake_core: FakeCore) -> None:
     fake_core.enqueue({"id": 9, "kind": "course.generate", "payload": "outline"})
-    client = CoreClient(_cfg(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
     job = client.next_job(("tag", "course.generate"))
 
@@ -54,13 +52,13 @@ def test_next_job_sends_one_kind_param_per_kind_and_returns_its_kind(fake_core: 
 
 def test_next_job_kind_defaults_to_tag_when_core_omits_it(fake_core: FakeCore) -> None:
     fake_core.enqueue({"id": 9, "payload": "text"})
-    client = CoreClient(_cfg(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
     assert client.next_job() == Job(id=9, payload="text", kind="tag")
 
 
 def test_output_posts_object_under_output_key_with_bearer_header(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
     client.output(7, {"syllabus": ["intro"]})
 
@@ -71,14 +69,14 @@ def test_output_posts_object_under_output_key_with_bearer_header(fake_core: Fake
 
 
 def test_output_with_wrong_token_raises(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token="wrong")
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken("wrong"))
 
     with pytest.raises(CoreError, match="output -> 401"):
         client.output(7, {"x": 1})
 
 
 def test_report_posts_category_and_topic_with_bearer_header(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
     client.report(7, "food", "pasta")
 
@@ -89,7 +87,7 @@ def test_report_posts_category_and_topic_with_bearer_header(fake_core: FakeCore)
 
 
 def test_fail_posts_to_fail_route_with_bearer_header(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
     client.fail(7)
 
@@ -99,7 +97,7 @@ def test_fail_posts_to_fail_route_with_bearer_header(fake_core: FakeCore) -> Non
 
 
 def test_wrong_token_raises_core_error(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token="not-the-token")
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken("not-the-token"))
 
     with pytest.raises(CoreError, match="401"):
         client.next_job()
@@ -118,7 +116,7 @@ def test_wrong_token_raises_core_error(fake_core: FakeCore) -> None:
 )
 def test_non_loopback_url_is_rejected(core_url: str) -> None:
     with pytest.raises(ValueError, match="core_url"):
-        CoreClient(_cfg(core_url), token="t")
+        CoreClient(_cfg(core_url), token_source=StaticToken("t"))
 
 
 @pytest.mark.parametrize(
@@ -130,18 +128,18 @@ def test_non_loopback_url_is_rejected(core_url: str) -> None:
     ],
 )
 def test_loopback_url_is_accepted(core_url: str, host: str) -> None:
-    client = CoreClient(_cfg(core_url), token="t")
+    client = CoreClient(_cfg(core_url), token_source=StaticToken("t"))
     assert client._parts.hostname == host
 
 
 def test_in_network_core_host_is_accepted_when_listed() -> None:
-    client = CoreClient(_cfg("http://core:8080", ["core"]), token="t")
+    client = CoreClient(_cfg("http://core:8080", ["core"]), token_source=StaticToken("t"))
     assert client._parts.hostname == "core"
 
 
 def test_in_network_core_host_is_rejected_when_not_listed() -> None:
     with pytest.raises(ValueError, match="core_url"):
-        CoreClient(_cfg("http://core:8080"), token="t")
+        CoreClient(_cfg("http://core:8080"), token_source=StaticToken("t"))
 
 
 @pytest.mark.parametrize(
@@ -150,24 +148,11 @@ def test_in_network_core_host_is_rejected_when_not_listed() -> None:
 )
 def test_listed_core_host_must_match_whole_name(core_url: str) -> None:
     with pytest.raises(ValueError, match="core_url"):
-        CoreClient(_cfg(core_url, ["core"]), token="t")
-
-
-def test_token_read_from_named_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(TOKEN_ENV, "from-env")
-
-    assert resolve_token(_cfg("http://127.0.0.1:8080")) == "from-env"
-
-
-def test_missing_token_env_is_a_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(TOKEN_ENV, raising=False)
-
-    with pytest.raises(ValueError, match=TOKEN_ENV):
-        CoreClient(_cfg("http://127.0.0.1:8080"))
+        CoreClient(_cfg(core_url, ["core"]), token_source=StaticToken("t"))
 
 
 def test_record_then_read_usage_today(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
     client.record_usage(1_500)
     client.record_usage(250)
@@ -182,7 +167,7 @@ def test_record_then_read_usage_today(fake_core: FakeCore) -> None:
 
 
 def test_record_usage_bad_status_raises(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token="not-the-token")
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken("not-the-token"))
 
     with pytest.raises(CoreError, match="401"):
         client.record_usage(1)
@@ -191,14 +176,14 @@ def test_record_usage_bad_status_raises(fake_core: FakeCore) -> None:
 
 def test_record_usage_accepts_only_204(fake_core: FakeCore) -> None:
     fake_core.usage_post_status = 200
-    client = CoreClient(_cfg(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
     with pytest.raises(CoreError, match="200"):
         client.record_usage(1)
 
 
 def test_usage_today_bad_status_raises(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token="not-the-token")
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken("not-the-token"))
 
     with pytest.raises(CoreError, match="401"):
         client.usage_today()
@@ -209,14 +194,14 @@ def test_usage_today_bad_status_raises(fake_core: FakeCore) -> None:
 )
 def test_usage_today_unreadable_body_raises(fake_core: FakeCore, raw: bytes) -> None:
     fake_core.usage_body = raw
-    client = CoreClient(_cfg(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
     with pytest.raises(CoreError, match="unreadable usage body"):
         client.usage_today()
 
 
 def test_core_client_satisfies_ledger_protocol(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
     ledger: Ledger = client  # mypy checks the structural match with the Protocol
     assert isinstance(ledger, Ledger)
@@ -229,20 +214,23 @@ def _cfg_with_reader(core_url: str, max_file_bytes: int = 1024) -> Config:
 
 def test_document_file_returns_media_type_and_bytes(fake_core: FakeCore) -> None:
     fake_core.documents[7] = ("application/pdf; charset=binary", b"%PDF-1.4 body")
-    client = CoreClient(_cfg_with_reader(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg_with_reader(fake_core.url), token_source=StaticToken(fake_core.token))
     assert client.document_file(7) == ("application/pdf", b"%PDF-1.4 body")
     assert fake_core.requests[-1].path == "/reader/documents/7/file"
 
 
 def test_document_file_unknown_id_is_core_error(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg_with_reader(fake_core.url), token=fake_core.token)
+    client = CoreClient(_cfg_with_reader(fake_core.url), token_source=StaticToken(fake_core.token))
     with pytest.raises(CoreError):
         client.document_file(99)
 
 
 def test_document_file_over_max_file_bytes_is_core_error(fake_core: FakeCore) -> None:
     fake_core.documents[8] = ("image/png", b"x" * 11)
-    client = CoreClient(_cfg_with_reader(fake_core.url, max_file_bytes=10), token=fake_core.token)
+    client = CoreClient(
+        _cfg_with_reader(fake_core.url, max_file_bytes=10),
+        token_source=StaticToken(fake_core.token),
+    )
     with pytest.raises(CoreError):
         client.document_file(8)
 
@@ -250,16 +238,20 @@ def test_document_file_over_max_file_bytes_is_core_error(fake_core: FakeCore) ->
 LANE_QUESTION = "SENTINEL-LANE-Q-41"
 
 
-def _lane_client(monkeypatch: pytest.MonkeyPatch, status: int, raw: bytes = b"") -> tuple[CoreClient, list[tuple[str, str, object]]]:
+def _lane_client(
+    monkeypatch: pytest.MonkeyPatch, status: int, raw: bytes = b""
+) -> tuple[CoreClient, list[tuple[str, str, object]]]:
     """A client whose _call answers `status` and `raw`; the calls it receives are returned as a list."""
     calls: list[tuple[str, str, object]] = []
 
-    def fake_call(self: CoreClient, method: str, path: str, body: object = None) -> tuple[int, bytes]:
+    def fake_call(
+        self: CoreClient, method: str, path: str, body: object = None
+    ) -> tuple[int, bytes]:
         calls.append((method, path, body))
         return status, raw
 
     monkeypatch.setattr(CoreClient, "_call", fake_call)
-    return CoreClient(_cfg("http://127.0.0.1:1"), token="t"), calls
+    return CoreClient(_cfg("http://127.0.0.1:1"), token_source=StaticToken("t")), calls
 
 
 LANE_BODY = json.dumps(
@@ -278,7 +270,12 @@ def test_next_exam_analysis_returns_leased_item(monkeypatch: pytest.MonkeyPatch)
     client, calls = _lane_client(monkeypatch, 200, LANE_BODY)
     item = client.next_exam_analysis()
     assert item == ExamAnalysisItem(
-        ticket=5, session_id=2, position=3, question=LANE_QUESTION, choices=("UDP", "TCP"), picked=None
+        ticket=5,
+        session_id=2,
+        position=3,
+        question=LANE_QUESTION,
+        choices=("UDP", "TCP"),
+        picked=None,
     )
     assert calls == [("GET", "/exam-mode/analysis/next", None)]
 

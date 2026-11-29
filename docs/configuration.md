@@ -48,8 +48,8 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `worker.request_timeout_seconds` | 30 | `KATA_WORKER_REQUEST_TIMEOUT_SECONDS` |
 | `worker.core_url` | "http://127.0.0.1:8080" | `KATA_WORKER_CORE_URL` |
 | `worker.core_hosts` | [] | `KATA_WORKER_CORE_HOSTS` |
-| `worker.token_env` | "KATA_WORKER_TOKEN" | `KATA_WORKER_TOKEN_ENV` |
 | `worker.client_id` | "" | `KATA_WORKER_CLIENT_ID` |
+| `worker.token_env` | "KATA_WORKER_TOKEN" | `KATA_WORKER_TOKEN_ENV` |
 | `worker.scope` | "" | `KATA_WORKER_SCOPE` |
 | `worker.resource` | "" | `KATA_WORKER_RESOURCE` |
 | `worker.client_secret_env` | "KATA_WORKER_CLIENT_SECRET" | `KATA_WORKER_CLIENT_SECRET_ENV` |
@@ -212,6 +212,8 @@ The file path is read from `KATA_CONFIG` when not passed in.
 
 Defaults are the values in `config/kata.example.toml`. The example values are placeholders.
 
+`worker.token_env` is no longer read: the worker authenticates with `worker.client_id` and its client secret. The row stays only so the table matches `config/kata.example.toml`.
+
 ## Models: generic names, provider sections and vision (M26)
 
 `[models]` maps the generic names `cloud` and `local` to a provider name (`cloud = "anthropic"`,
@@ -251,7 +253,7 @@ names do not apply there.
 - Course names are unique per user. The side panel lists, creates and deletes courses.
 - Each task class tries its `[routing]` chain in order. The default chain is `local,anthropic`: local models first, then the cloud.
 - The cloud is on when its token is set (`provider_anthropic.api_key_env`, default `KATA_ANTHROPIC_API_KEY`). Without a token, a job that needs the cloud is refused with HTTP 409 `needs_cloud` before it is queued.
-- One worker program runs on the GPU machine next to Ollama. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and the token in the env var named by `worker.token_env`.
+- One worker program runs on the GPU machine next to Ollama. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and an OAuth bearer token fetched with `worker.client_id` and the secret from the env var `worker.client_secret_env` or the file `worker.client_secret_file` (token source: `kata_core.learn.credentials`). `worker.token_env` is no longer read by the worker.
 - The worker runs as the owning user, never as root. It accepts only a fixed allow-list of subcommands.
 - The control jobs `modelhost.up`, `modelhost.use`, `modelhost.measure` and `modelhost.status` go through the same job queue as the other jobs.
 - `cost.cap_micro_usd` caps each user's daily spend in micro-USD, and `cost.warn_micro_usd` sets the level at which a warning is raised.

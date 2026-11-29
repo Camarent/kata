@@ -87,6 +87,11 @@ class TokenSource:
         self._expires_at = now + expires_in - self._leeway
         return token
 
+    def forget(self) -> None:
+        """Drop the cached token so the next `get` fetches a new one (after the server rejected it)."""
+        self._token = None
+        self._expires_at = 0.0
+
     def _token_endpoint(self) -> str:
         if self._endpoint is None:
             endpoint: str = self._cfg.get("learn_api", "token_endpoint") or self._discover()

@@ -63,7 +63,8 @@ core_url = "http://core:8080"
 # Compose service name of the core: the in-network host the worker may reach.
 core_hosts = ["core"]
 token_env = "KATA_WORKER_TOKEN"
-client_id = ""
+# OAuth client of the worker; its secret is the worker_token secret, exported as KATA_WORKER_CLIENT_SECRET.
+client_id = "kata-worker"
 scope = ""
 resource = ""
 client_secret_env = "KATA_WORKER_CLIENT_SECRET"

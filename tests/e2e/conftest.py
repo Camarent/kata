@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import psycopg
 import pytest
 import uvicorn
@@ -37,6 +38,9 @@ SERVER_START_TIMEOUT_SECONDS = 10.0
 THREAD_JOIN_TIMEOUT_SECONDS = 10.0
 WORKER_USER = "worker"
 WORKER_DEVICE_LABEL = "worker-device"
+WORKER_SECRET_ENV = "KATA_WORKER_CLIENT_SECRET"
+WORKER_SECRET = "e2e-worker-client-secret"
+WORKER_TOKEN_ENDPOINT = "https://idp.example.test/token"
 
 for _path in (str(WORKER_DIR), str(TESTS_DIR)):
     if _path not in sys.path:
@@ -44,6 +48,7 @@ for _path in (str(WORKER_DIR), str(TESTS_DIR)):
 
 from fakes import fake_model as fake_model_module
 from fakes.fake_model import FakeModel
+from kata_core.learn import credentials
 from kata_worker.loop import run_forever
 from support.oidc import FakeOidcValidator, bearer_and_user
 
@@ -110,20 +115,40 @@ def fake_model() -> Iterator[FakeModel]:
         fake_model_module.stop(model)
 
 
+def _token_endpoint(token: str) -> Callable[..., httpx.Response]:
+    """Stands in for the OAuth token endpoint: the worker's client-credentials request gets `token`.
+
+    Any other URL goes to the real httpx.post.
+    """
+    real_post = httpx.post
+
+    def _post(url: str, **kwargs: Any) -> httpx.Response:
+        if url != WORKER_TOKEN_ENDPOINT:
+            return real_post(url, **kwargs)
+        assert kwargs["data"]["client_secret"] == WORKER_SECRET
+        return httpx.Response(200, json={"access_token": token, "expires_in": 300})
+
+    return _post
+
+
 @pytest.fixture
 def running_worker(
     live_core: str,
-    cfg: Config,
     enrolled: Callable[[str, str], str],
     fake_model: FakeModel,
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[threading.Thread]:
     """The worker pull loop in a thread, using its own device of WORKER_USER. Yields the thread."""
     token = enrolled(WORKER_USER, WORKER_DEVICE_LABEL)
-    monkeypatch.setenv(str(cfg.get("worker", "token_env")), token)
+    # The worker authenticates with its client-credentials token source, built for real from the
+    # [worker] keys. No OIDC server runs in e2e: the token endpoint answers with the worker user's fake
+    # OIDC bearer, the only token the live core accepts here.
+    monkeypatch.setenv(WORKER_SECRET_ENV, WORKER_SECRET)
+    monkeypatch.setattr(credentials.httpx, "post", _token_endpoint(token))
     worker_cfg = load_config(
         env={
             **os.environ,
+            "KATA_LEARN_API_TOKEN_ENDPOINT": WORKER_TOKEN_ENDPOINT,
             "KATA_WORKER_CORE_URL": live_core,
             "KATA_MODEL_BASE_URL": fake_model.url,
             "KATA_WORKER_POLL_INTERVAL_SECONDS": "1",
