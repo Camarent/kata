@@ -1,0 +1,169 @@
+"""HTTP client for the learn platform: topic stats, course source publish, build status, delete.
+
+Every URL, path, scope, client id and timeout comes from the `[learn_api]` section of the config.
+Topic stats use the `topic_stats_scope` token; publish calls use the `publish_scope` token and
+`publish_client_id` (or `client_id` when that is empty). Tokens come from a `TokenSource` that the
+caller builds per (client id, scope); this module never reads or logs a token or a secret.
+
+The learn course id sent to the platform is `course_prefix` + the kata course name.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+from kata_core.config import Config
+from kata_core.learn.credentials import TokenError, TokenSource, TokenUnavailable
+
+log = logging.getLogger(__name__)
+
+SECTION = "learn_api"
+
+
+class LearnError(Exception):
+    """Base of every learn platform failure. Messages never carry a token or a secret."""
+
+
+class Misconfigured(LearnError):
+    """The integration is off, or the platform rejected our credentials (HTTP 401)."""
+
+
+class NotFound(LearnError):
+    """The platform has no such resource (HTTP 404)."""
+
+
+class UpstreamError(LearnError):
+    """The platform answered with an error status."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"learn platform returned HTTP {status}")
+        self.status = status
+
+
+class NetworkError(LearnError):
+    """The platform could not be reached or did not answer in time."""
+
+
+TokenSourceFactory = Callable[[str, str], TokenSource]
+
+
+class LearnClient:
+    """Calls the learn platform. `token_source(client_id, scope)` returns the TokenSource to use."""
+
+    def __init__(self, cfg: Config, token_source: TokenSourceFactory) -> None:
+        self._cfg = cfg
+        self._token_source = token_source
+        self._base_url = str(cfg.get(SECTION, "base_url")).rstrip("/")
+        self._timeout = float(cfg.get(SECTION, "http_timeout_seconds"))
+        self._prefix = str(cfg.get(SECTION, "course_prefix"))
+
+    def disabled(self) -> bool:
+        """True when `learn_api.base_url` is empty: the learn integration is off."""
+        return not self._base_url
+
+    def topic_stats(self, course: str, sub: str) -> Any:
+        """GET the topic stats of one learner in one course."""
+        learn_id = self._learn_id(course)
+        return self._call(
+            "GET",
+            self._cfg_str("topic_stats_path"),
+            scope_key="topic_stats_scope",
+            params={"course": learn_id, "sub": sub},
+        )
+
+    def put_source(self, course: str, owner_sub: str, body: dict[str, Any]) -> str:
+        """PUT the course source; return the build id the platform starts."""
+        learn_id = self._learn_id(course)
+        path = f"{self._cfg_str('source_path')}/{quote(learn_id, safe='')}"
+        reply = self._call(
+            "PUT",
+            path,
+            scope_key="publish_scope",
+            publish=True,
+            json={"owner_sub": owner_sub, "source": body},
+        )
+        build_id = reply.get("build_id") if isinstance(reply, dict) else None
+        if not isinstance(build_id, str) or not build_id:
+            raise UpstreamError(200)
+        return build_id
+
+    def get_build(self, course: str) -> dict[str, Any]:
+        """GET the build status of one course: a dict with state, error and updated_at."""
+        learn_id = self._learn_id(course)
+        path = f"{self._cfg_str('build_path')}/{quote(learn_id, safe='')}"
+        reply = self._call("GET", path, scope_key="publish_scope", publish=True)
+        if not isinstance(reply, dict):
+            raise UpstreamError(200)
+        return reply
+
+    def delete_course(self, course: str) -> None:
+        """DELETE the course on the platform."""
+        learn_id = self._learn_id(course)
+        path = self._cfg_str("course_path").format(learn_course_id=quote(learn_id, safe=""))
+        self._call("DELETE", path, scope_key="publish_scope", publish=True)
+
+    def _learn_id(self, course: str) -> str:
+        return self._prefix + course
+
+    def _cfg_str(self, key: str) -> str:
+        return str(self._cfg.get(SECTION, key))
+
+    def _call(
+        self,
+        method: str,
+        path: str,
+        *,
+        scope_key: str,
+        publish: bool = False,
+        params: dict[str, str] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> Any:
+        if self.disabled():
+            raise Misconfigured("learn integration is off: learn_api.base_url is empty")
+        scope = str(self._cfg.get(SECTION, scope_key))
+        client_id = self._client_id(publish)
+        try:
+            token = self._token_source(client_id, scope).get()
+        except TokenUnavailable as exc:
+            log.warning("learn %s %s: token endpoint unavailable", method, path)
+            raise NetworkError(f"learn token endpoint unavailable: {exc}") from exc
+        except TokenError as exc:
+            raise Misconfigured(str(exc)) from exc
+        headers = {"Authorization": f"Bearer {token}"}
+        url = self._base_url + path
+        try:
+            response = httpx.request(
+                method, url, headers=headers, params=params, json=json, timeout=self._timeout
+            )
+        except httpx.HTTPError as exc:
+            log.warning("learn %s %s: network error %s", method, path, type(exc).__name__)
+            raise NetworkError(f"learn platform unreachable: {type(exc).__name__}") from exc
+        return self._reply(method, path, response)
+
+    def _client_id(self, publish: bool) -> str:
+        if publish:
+            publish_id = str(self._cfg.get(SECTION, "publish_client_id"))
+            if publish_id:
+                return publish_id
+        return str(self._cfg.get(SECTION, "client_id"))
+
+    def _reply(self, method: str, path: str, response: httpx.Response) -> Any:
+        status = response.status_code
+        if status < 400:
+            if not response.content:
+                return None
+            try:
+                return response.json()
+            except ValueError as exc:
+                raise UpstreamError(status) from exc
+        log.warning("learn %s %s: HTTP %s", method, path, status)
+        if status == 401:
+            raise Misconfigured("learn platform rejected the client credentials (HTTP 401)")
+        if status == 404:
+            raise NotFound("learn platform has no such resource (HTTP 404)")
+        raise UpstreamError(status)

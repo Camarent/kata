@@ -24,6 +24,10 @@ class TokenError(Exception):
     """Token or client secret unavailable. Messages name keys and status codes, never values."""
 
 
+class TokenUnavailable(TokenError):
+    """The token endpoint could not be reached, timed out, or answered with a server error."""
+
+
 def load_client_secret(cfg: Config, section: str = DEFAULT_SECRET_SECTION) -> str:
     """Return the client secret from the env var named by `client_secret_env`, else the file
     named by `client_secret_file` in `section`."""
@@ -103,7 +107,9 @@ class TokenSource:
         try:
             response = httpx.get(url, timeout=self._timeout)
         except httpx.HTTPError as exc:
-            raise TokenError(f"{what} request failed: {type(exc).__name__}") from exc
+            raise TokenUnavailable(f"{what} request failed: {type(exc).__name__}") from exc
+        if response.status_code >= 500:
+            raise TokenUnavailable(f"{what} failed: HTTP {response.status_code}")
         if response.status_code != 200:
             raise TokenError(f"{what} failed: HTTP {response.status_code}")
         try:
@@ -124,7 +130,9 @@ class TokenSource:
         try:
             response = httpx.post(self._token_endpoint(), data=form, timeout=self._timeout)
         except httpx.HTTPError as exc:
-            raise TokenError(f"token request failed: {type(exc).__name__}") from exc
+            raise TokenUnavailable(f"token request failed: {type(exc).__name__}") from exc
+        if response.status_code >= 500:
+            raise TokenUnavailable(f"token request failed: HTTP {response.status_code}")
         if response.status_code != 200:
             raise TokenError(f"token request failed: HTTP {response.status_code}")
         try:
