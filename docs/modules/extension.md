@@ -96,6 +96,7 @@ Separate from the M25 course exam above. Exam mode records the owner's answers i
 - `extension/src/examModeReader.ts` `readExamQuestion` - reads the question, its choices and the picked choice from the page, or `unreadable`; `extension/src/content.ts` calls it.
 - `extension/src/examModeQueue.ts` `createExamModeQueue` - in memory only: readings are sent one at a time, in order; a network error or a 5xx other than 503 gets one retry after one second; 503 is dropped at once; 409 ends the session. No storage, no console output.
 - `extension/src/coreClientExamMode.ts` - the core calls (see Public surface above).
+- Panel wiring: `extension/src/sidepanelExamMode.ts` `examModeWiring` holds `loadExamMode`, `showExamModeProposals` and `decideProposal`, plus the `onExamModeToggle`, `examModeResult` and `examModeProposals` handlers; `sidepanelBoot.ts` `bootPanel` builds it, and runs `loadExamMode` at boot and on the exam-mode storage change.
 - Screens: `extension/src/ui/panel/examModeResult.ts` (`em-result`, `renderExamModeResult`) and `extension/src/ui/panel/examModeProposals.ts` (`em-proposals`, `renderExamModeProposals`), both registered in `extension/src/ui/panel/screens.ts`; the mode switch is `extension/src/ui/panel/examModeSwitch.ts`.
 - Pin dot: `extension/src/ui/card/pin.ts` draws a small red dot (`pin-exam-dot`) on the floating pin while exam mode is on.
 

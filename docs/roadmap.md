@@ -47,7 +47,7 @@ Exam mode recorder: a silent recorder of the owner's exam answers. The raw quest
 stored: the recorder reads question, choices and the owner's pick, analyses them in the background and
 keeps only derived data (concepts, topics, weak points). Open: where the exam domain list comes from;
 how weak points map to concepts (an existing concept gets "Needs practice", an unknown one is only
-proposed after the mode ends). Code state: the backend session, result and proposal calls and the `panel:examMode:*` messages (`extension/src/backgroundPanel.ts`) exist and the side panel calls them (mode switch, result and proposal screens); the exam run screen does not.
+proposed after the mode ends). Code state: the backend session, result and proposal calls and the `panel:examMode:*` messages (`extension/src/backgroundPanel.ts`) exist and the side panel calls them (mode switch, result and proposal screens, wired in `extension/src/sidepanelExamMode.ts`); the exam run screen does not.
 
 Latency split: log model and worker wait time apart from server time per request, with a summary, so a
 slow model can be told from a server hot spot.
