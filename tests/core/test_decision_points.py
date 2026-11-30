@@ -230,7 +230,9 @@ def test_decide_continue_keeps_tracks_and_journals(conn: psycopg.Connection[Any]
     point = open_point(conn, user, track.id, 0, DUE)
     decide(conn, user, point.id, "continue", at=AT)
     assert _status(conn, user, track.id) == "active"
-    assert _decisions(conn, user) == [{"point_id": point.id, "choice": "continue", "target_track_id": None}]
+    assert _decisions(conn, user) == [
+        {"point_id": point.id, "choice": "continue", "target_track_id": None}
+    ]
 
 
 def test_decide_switch_pauses_track_and_activates_target(conn: psycopg.Connection[Any]) -> None:
@@ -274,7 +276,9 @@ def test_decide_twice_raises_and_journals_once(conn: psycopg.Connection[Any]) ->
     assert len(_decisions(conn, user)) == 1
 
 
-def test_decide_switch_foreign_target_raises_and_changes_nothing(conn: psycopg.Connection[Any]) -> None:
+def test_decide_switch_foreign_target_raises_and_changes_nothing(
+    conn: psycopg.Connection[Any],
+) -> None:
     user = _user(conn, "owner")
     other = _user(conn, "other")
     current = create_track(conn, user, "current", DEADLINE, 0, ITEMS)

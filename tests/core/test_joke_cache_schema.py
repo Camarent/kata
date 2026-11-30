@@ -36,7 +36,9 @@ def _rejected(conn: psycopg.Connection[Any], sql: str, params: tuple[Any, ...]) 
 
 
 def _served_ids(conn: psycopg.Connection[Any]) -> list[int]:
-    rows = conn.execute("SELECT id FROM joke_cache WHERE served_at IS NOT NULL ORDER BY id").fetchall()
+    rows = conn.execute(
+        "SELECT id FROM joke_cache WHERE served_at IS NOT NULL ORDER BY id"
+    ).fetchall()
     return [int(row[0]) for row in rows]
 
 
@@ -89,7 +91,9 @@ def test_take_next_joke_sets_served_at(conn: psycopg.Connection[Any]) -> None:
     assert row[0] is not None
 
 
-def test_prune_keeps_newest_served_and_never_deletes_unserved(conn: psycopg.Connection[Any]) -> None:
+def test_prune_keeps_newest_served_and_never_deletes_unserved(
+    conn: psycopg.Connection[Any],
+) -> None:
     for text in ("s1", "s2", "s3"):
         jokes.put_joke(conn, "src-a", text)
         jokes.take_next_joke(conn)

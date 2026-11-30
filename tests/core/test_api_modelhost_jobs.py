@@ -73,7 +73,10 @@ def test_status_carries_output_after_output(
 
     assert client.get("/jobs/next", params={"kind": USE}, headers=headers).status_code == 200
     output = {"ok": True, "text": "engine switched", "capabilities": {"gpu": False}}
-    assert client.post(f"/jobs/{job_id}/output", json={"output": output}, headers=headers).status_code == 204
+    assert (
+        client.post(f"/jobs/{job_id}/output", json={"output": output}, headers=headers).status_code
+        == 204
+    )
 
     status = client.get(f"/jobs/{job_id}", headers=headers)
     assert status.status_code == 200
@@ -89,7 +92,12 @@ def test_other_user_never_claims_or_reads_modelhost_job(
 
     assert client.get("/jobs/next", params={"kind": USE}, headers=bob).status_code == 204
     assert client.get(f"/jobs/{job_id}", headers=bob).status_code == 404
-    assert client.post(f"/jobs/{job_id}/output", json={"output": {"ok": True, "text": "x"}}, headers=bob).status_code == 404
+    assert (
+        client.post(
+            f"/jobs/{job_id}/output", json={"output": {"ok": True, "text": "x"}}, headers=bob
+        ).status_code
+        == 404
+    )
 
     claimed = client.get("/jobs/next", params={"kind": USE}, headers=ana)
     assert claimed.status_code == 200

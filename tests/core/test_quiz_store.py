@@ -69,7 +69,9 @@ def test_list_questions_round_trips_cached_rows(conn: psycopg.Connection[Any]) -
     assert rows[0]["answer_index"] == 0
 
 
-def test_list_questions_never_returns_more_than_mini_quiz_max(conn: psycopg.Connection[Any]) -> None:
+def test_list_questions_never_returns_more_than_mini_quiz_max(
+    conn: psycopg.Connection[Any],
+) -> None:
     source_id = put_source(conn, URL, 1, LICENCE, None, "a" * 64)
     put_questions(conn, source_id, [_question(i) for i in range(MINI_QUIZ_MAX + 3)])
     assert len(list_questions(conn, 50)) == MINI_QUIZ_MAX

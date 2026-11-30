@@ -47,7 +47,11 @@ def _shared_topic(conn: psycopg.Connection[Any]) -> int:
 
 def test_parse_accepts_the_shape(example_cfg: Config) -> None:
     parsed = parse_analysis(
-        {"topic": " Exam Topic ", "concepts": [" Ownership ", "Borrowing"], "outcome": "likely_wrong"},
+        {
+            "topic": " Exam Topic ",
+            "concepts": [" Ownership ", "Borrowing"],
+            "outcome": "likely_wrong",
+        },
         example_cfg,
     )
     assert parsed == {
@@ -118,7 +122,9 @@ def test_match_known_topic_and_concept(conn: psycopg.Connection[Any], example_cf
     assert result.outcome == "likely_right"
 
 
-def test_unknown_concept_becomes_proposed_name(conn: psycopg.Connection[Any], example_cfg: Config) -> None:
+def test_unknown_concept_becomes_proposed_name(
+    conn: psycopg.Connection[Any], example_cfg: Config
+) -> None:
     user = _user(conn, "matcher-unknown-concept")
     topic_id = _shared_topic(conn)
     parsed = parse_analysis(
@@ -130,7 +136,9 @@ def test_unknown_concept_becomes_proposed_name(conn: psycopg.Connection[Any], ex
     assert result.proposed_names == ["Lifetimes"]
 
 
-def test_unknown_topic_gives_proposed_topic(conn: psycopg.Connection[Any], example_cfg: Config) -> None:
+def test_unknown_topic_gives_proposed_topic(
+    conn: psycopg.Connection[Any], example_cfg: Config
+) -> None:
     user = _user(conn, "matcher-unknown-topic")
     parsed = parse_analysis(
         {"topic": "Brand New Topic", "concepts": ["Alpha"], "outcome": "likely_wrong"}, example_cfg

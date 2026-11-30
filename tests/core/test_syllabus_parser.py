@@ -142,9 +142,16 @@ def test_long_trailing_spaces_parse_fast(prefix: str) -> None:
 
 @pytest.mark.parametrize(
     ("title_of", "line"),
-    [(_heading_title, "#"), (_numbered_title, "1."), (_numbered_title, "9)"), (_numbered_title, "Module 9:")],
+    [
+        (_heading_title, "#"),
+        (_numbered_title, "1."),
+        (_numbered_title, "9)"),
+        (_numbered_title, "Module 9:"),
+    ],
 )
-def test_line_matchers_do_not_slow_down_on_space_run(title_of: Callable[[str], str | None], line: str) -> None:
+def test_line_matchers_do_not_slow_down_on_space_run(
+    title_of: Callable[[str], str | None], line: str
+) -> None:
     # Mutant check: a regex with `(.+)$` took quadratic time on this input (about 1 s at 20000 spaces).
     # The space run sits inside the line (the matchers get stripped lines), so it reaches the matcher.
     started = time.perf_counter()

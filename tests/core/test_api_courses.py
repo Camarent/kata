@@ -473,7 +473,7 @@ def _learn_on(
     client: TestClient, cfg: Config, monkeypatch: pytest.MonkeyPatch, fake: _FakeLearn
 ) -> None:
     """Turn the learn integration on against `fake`; the cfg change lives on this test's app only."""
-    learn = {**cfg.sections["learn_api"], "base_url": "http://learn.test"}
+    learn = {**cfg.sections["learn_api"], "base_url": "https://learn.test"}
     client.app.state.cfg = Config(sections={**cfg.sections, "learn_api": learn})
     monkeypatch.setattr(learn_client.httpx, "request", fake.request)
     monkeypatch.setattr(learn_client, "TokenSource", _FakeToken)
@@ -551,7 +551,7 @@ def test_delete_calls_learn_and_removes_course(
     _learn_on(client, cfg, monkeypatch, fake)
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
-    assert fake.seen == [("DELETE", f"http://learn.test/api/v1/courses/{learn_id}")]
+    assert fake.seen == [("DELETE", f"https://learn.test/api/v1/courses/{learn_id}")]
     assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
 
 
@@ -623,7 +623,7 @@ def test_learn_id_and_delete_url_use_course_prefix(
     _learn_on(client, prefixed, monkeypatch, fake)
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
-    assert fake.seen == [("DELETE", f"http://learn.test/api/v1/courses/kata-{course['id']}")]
+    assert fake.seen == [("DELETE", f"https://learn.test/api/v1/courses/kata-{course['id']}")]
 
 
 def test_delete_uses_stored_learn_id_after_course_prefix_change(
@@ -657,7 +657,7 @@ def test_delete_uses_stored_learn_id_after_course_prefix_change(
     )
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
-    assert fake.seen == [("DELETE", f"http://learn.test/api/v1/courses/old-{course['id']}")]
+    assert fake.seen == [("DELETE", f"https://learn.test/api/v1/courses/old-{course['id']}")]
 
 
 def test_delete_without_learn_base_url_makes_no_upstream_call(

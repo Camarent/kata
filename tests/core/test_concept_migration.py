@@ -123,9 +123,7 @@ def test_migration_copies_marks_and_aliases_and_rerun_changes_nothing(
             _apply_0016(conn)
 
             # C1: one concept per topic with a known mark, owned like the topic.
-            owners = dict(
-                conn.execute("SELECT label, owner_user_id FROM concepts").fetchall()
-            )
+            owners = dict(conn.execute("SELECT label, owner_user_id FROM concepts").fetchall())
             assert owners == {"Python": None, "Secret": bob, "Mine": alice}
             # Marks: alice and bob on shared Python; bob only on his own Secret; alice on Mine.
             marks = conn.execute(
@@ -201,7 +199,9 @@ def test_migration_skips_alias_clash_on_rerun_and_keeps_existing_concept(
 
             _apply_0016(conn)
             # Existing mark stays 'learning': the migration only adds absent marks.
-            row = conn.execute("SELECT state FROM concept_marks WHERE user_id = %s", (alice,)).fetchone()
+            row = conn.execute(
+                "SELECT state FROM concept_marks WHERE user_id = %s", (alice,)
+            ).fetchone()
             assert row is not None
             assert row[0] == "learning"
             assert _count(conn, "concepts") == 1

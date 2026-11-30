@@ -15,7 +15,7 @@ from kata_core.storage.users import get_sub
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
-BASE = "http://learn.test"
+BASE = "https://learn.test"
 PATH = "/v1/learn/courses/algebra/topic-stats"
 
 

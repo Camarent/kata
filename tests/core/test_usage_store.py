@@ -68,8 +68,6 @@ def test_deleting_user_cascades_usage(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     add_usage(conn, alice, DAY, 1_000)
     conn.execute("DELETE FROM users WHERE id = %s", (alice,))
-    row = conn.execute(
-        "SELECT count(*) FROM usage_daily WHERE user_id = %s", (alice,)
-    ).fetchone()
+    row = conn.execute("SELECT count(*) FROM usage_daily WHERE user_id = %s", (alice,)).fetchone()
     assert row is not None
     assert int(row[0]) == 0

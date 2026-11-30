@@ -32,7 +32,9 @@ def _track(client: TestClient, headers: dict[str, str]) -> int:
 def _concept(client: TestClient, headers: dict[str, str], label: str) -> int:
     topic = client.post("/topics", json={"category": "lang", "label": "Lang"}, headers=headers)
     assert topic.status_code == 200
-    resp = client.post("/concepts", json={"topic_id": topic.json()["id"], "label": label}, headers=headers)
+    resp = client.post(
+        "/concepts", json={"topic_id": topic.json()["id"], "label": label}, headers=headers
+    )
     assert resp.status_code == 200
     concept_id: int = resp.json()["id"]
     return concept_id
@@ -43,7 +45,9 @@ def _mark(client: TestClient, headers: dict[str, str], concept_id: int, state: s
     assert resp.status_code == 200, resp.text
 
 
-def _goal(client: TestClient, headers: dict[str, str], track_id: int, deadline: str | None = None) -> dict[str, Any]:
+def _goal(
+    client: TestClient, headers: dict[str, str], track_id: int, deadline: str | None = None
+) -> dict[str, Any]:
     resp = client.post(
         f"/v1/tracks/{track_id}/goals", json={"name": "AWS", "deadline": deadline}, headers=headers
     )
@@ -89,7 +93,9 @@ def test_goal_progress_drops_when_a_source_adds_unknown_concepts(
     assert (view["known"], view["total"], view["progress"]) == (1, 2, 0.5)
 
 
-def test_learning_is_not_known_for_progress(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_learning_is_not_known_for_progress(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     track_id = _track(client, headers)
     concept = _concept(client, headers, "vpc")
@@ -119,7 +125,9 @@ def _source_body(body: str, concept_ids: list[int]) -> dict[str, Any]:
     return {"kind": "text", "label": "notes", "body": body, "concept_ids": concept_ids}
 
 
-def test_source_body_over_limit_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_source_body_over_limit_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     track_id = _track(client, headers)
     goal = _goal(client, headers, track_id)
@@ -132,13 +140,17 @@ def test_source_body_over_limit_is_422(client: TestClient, db: ScratchDatabase, 
     assert at_limit.status_code == 201
 
 
-def test_source_concept_ids_over_limit_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_source_concept_ids_over_limit_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     track_id = _track(client, headers)
     goal = _goal(client, headers, track_id)
     url = f"/v1/tracks/{track_id}/goals/{goal['id']}/sources"
 
-    too_many = client.post(url, json=_source_body("ec2", [1] * (MAX_SOURCE_CONCEPTS + 1)), headers=headers)
+    too_many = client.post(
+        url, json=_source_body("ec2", [1] * (MAX_SOURCE_CONCEPTS + 1)), headers=headers
+    )
 
     assert too_many.status_code == 422
     assert _goal_view(client, headers, track_id)["total"] == 0
@@ -150,7 +162,9 @@ def test_source_kind_is_checked(client: TestClient, db: ScratchDatabase, cfg: Co
     goal = _goal(client, headers, track_id)
     body = {"kind": "video", "label": "x", "body": "y", "concept_ids": []}
 
-    resp = client.post(f"/v1/tracks/{track_id}/goals/{goal['id']}/sources", json=body, headers=headers)
+    resp = client.post(
+        f"/v1/tracks/{track_id}/goals/{goal['id']}/sources", json=body, headers=headers
+    )
 
     assert resp.status_code == 422
 
@@ -163,13 +177,17 @@ def test_detach_concept_lowers_total(client: TestClient, db: ScratchDatabase, cf
     goal = _goal(client, headers, track_id)
     assert _add_source(client, headers, track_id, goal["id"], [keep, drop]).status_code == 201
 
-    resp = client.delete(f"/v1/tracks/{track_id}/goals/{goal['id']}/concepts/{drop}", headers=headers)
+    resp = client.delete(
+        f"/v1/tracks/{track_id}/goals/{goal['id']}/concepts/{drop}", headers=headers
+    )
 
     assert resp.status_code == 204
     assert _goal_view(client, headers, track_id)["total"] == 1
 
 
-def test_velocity_and_pace_from_known_mark_days(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_velocity_and_pace_from_known_mark_days(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     track_id = _track(client, headers)
     old = _concept(client, headers, "vpc")
@@ -178,10 +196,15 @@ def test_velocity_and_pace_from_known_mark_days(client: TestClient, db: ScratchD
     _mark(client, headers, old, "known")
     _mark(client, headers, today_known, "known")
     goal = _goal(client, headers, track_id, deadline=(date.today() + timedelta(days=1)).isoformat())
-    assert _add_source(client, headers, track_id, goal["id"], [old, today_known, open_one]).status_code == 201
+    assert (
+        _add_source(client, headers, track_id, goal["id"], [old, today_known, open_one]).status_code
+        == 201
+    )
     four_days_ago = datetime.now(UTC) - timedelta(days=4)
     with db.connect() as conn:
-        conn.execute("UPDATE concept_marks SET updated_at = %s WHERE concept_id = %s", (four_days_ago, old))
+        conn.execute(
+            "UPDATE concept_marks SET updated_at = %s WHERE concept_id = %s", (four_days_ago, old)
+        )
         conn.commit()
 
     view = _goal_view(client, headers, track_id)
@@ -194,7 +217,9 @@ def test_velocity_and_pace_from_known_mark_days(client: TestClient, db: ScratchD
     assert view["id"] == goal["id"]
 
 
-def test_goal_to_list_takes_non_known_concepts(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_goal_to_list_takes_non_known_concepts(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     track_id = _track(client, headers)
     done = _concept(client, headers, "vpc")
@@ -203,17 +228,25 @@ def test_goal_to_list_takes_non_known_concepts(client: TestClient, db: ScratchDa
     goal = _goal(client, headers, track_id)
     assert _add_source(client, headers, track_id, goal["id"], [done, left]).status_code == 201
 
-    resp = client.post(f"/v1/tracks/{track_id}/goals/{goal['id']}/list", json={"name": "To learn"}, headers=headers)
+    resp = client.post(
+        f"/v1/tracks/{track_id}/goals/{goal['id']}/list", json={"name": "To learn"}, headers=headers
+    )
 
     assert resp.status_code == 201, resp.text
     assert resp.json()["item_count"] == 1
     lists = client.get("/v1/lists", headers=headers).json()
     assert [(row["name"], row["item_count"]) for row in lists] == [("To learn", 1)]
-    again = client.post(f"/v1/tracks/{track_id}/goals/{goal['id']}/list", json={"name": "to  learn"}, headers=headers)
+    again = client.post(
+        f"/v1/tracks/{track_id}/goals/{goal['id']}/list",
+        json={"name": "to  learn"},
+        headers=headers,
+    )
     assert again.status_code == 409
 
 
-def test_foreign_user_gets_404_everywhere(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_foreign_user_gets_404_everywhere(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     ana = _token_for(client, db, cfg, "ana")
     bob = _token_for(client, db, cfg, "bob")
     track_id = _track(client, ana)
@@ -226,7 +259,9 @@ def test_foreign_user_gets_404_everywhere(client: TestClient, db: ScratchDatabas
     assert _add_source(client, bob, track_id, goal["id"], []).status_code == 404
     assert client.delete(f"{base}/{goal['id']}", headers=bob).status_code == 404
     assert client.delete(f"{base}/{goal['id']}/concepts/{concept}", headers=bob).status_code == 404
-    assert client.post(f"{base}/{goal['id']}/list", json={"name": "x"}, headers=bob).status_code == 404
+    assert (
+        client.post(f"{base}/{goal['id']}/list", json={"name": "x"}, headers=bob).status_code == 404
+    )
     assert _goal_view(client, ana, track_id)["total"] == 0
 
 

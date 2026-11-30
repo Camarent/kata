@@ -80,8 +80,16 @@ def test_pace_rounds_partial_days_up() -> None:
 
 def test_pace_exact_integer_finish_is_not_pushed_a_day_by_float_error() -> None:
     # 1 concept gained over 49 days; 1 left: finish exactly on day 49, deadline the same day
-    velocity_per_day = velocity([(date(2026, 3, 10), 0), (date(2026, 4, 28), 1)], date(2026, 4, 28), 49)
-    result = pace(known=9, total=10, velocity_per_day=velocity_per_day, today=TODAY, deadline=date(2026, 4, 28))
+    velocity_per_day = velocity(
+        [(date(2026, 3, 10), 0), (date(2026, 4, 28), 1)], date(2026, 4, 28), 49
+    )
+    result = pace(
+        known=9,
+        total=10,
+        velocity_per_day=velocity_per_day,
+        today=TODAY,
+        deadline=date(2026, 4, 28),
+    )
     assert result.projected_finish == date(2026, 4, 28)
     assert result.status == "ok"
 

@@ -142,7 +142,9 @@ def test_foreign_course_not_found(conn: psycopg.Connection[Any]) -> None:
 
 def test_save_without_evidence_stores_doc(conn: psycopg.Connection[Any]) -> None:
     user, course, concept = _setup(conn)
-    result = save_progress(conn, user, course, 0, _doc(i1=(4, 1)), write_evidence=False, at=AT, **RULES)
+    result = save_progress(
+        conn, user, course, 0, _doc(i1=(4, 1)), write_evidence=False, at=AT, **RULES
+    )
     assert (result.revision, result.evidence_written, result.skipped_items) == (1, 0, 0)
     assert get_progress(conn, user, course) == (1, _doc(i1=(4, 1)))
     assert _evidence(conn, course) == 0
@@ -158,7 +160,10 @@ def _delta_save(
 def test_delta_merges_and_writes_only_its_items(conn: psycopg.Connection[Any]) -> None:
     user, course, concept = _setup(conn)
     big = _doc(**{f"k{n}": (1, 0) for n in range(2000)})
-    assert save_progress(conn, user, course, 0, big, write_evidence=False, at=AT, **RULES).revision == 1
+    assert (
+        save_progress(conn, user, course, 0, big, write_evidence=False, at=AT, **RULES).revision
+        == 1
+    )
     assert _evidence(conn, course) == 0
     add_item_map(conn, user, course, {f"k{n}": concept for n in range(2000)})
     touched = _doc(k0=(2, 0), k1=(1, 3), k2=(0, 0))
@@ -185,7 +190,12 @@ def test_delta_keeps_records_and_keys_verbatim(conn: psycopg.Connection[Any]) ->
         "examDraft": {"answers": [1, None, 2]},
         "migrated": True,
     }
-    assert save_progress(conn, user, course, 0, stored_doc, write_evidence=False, at=AT, **RULES).revision == 1
+    assert (
+        save_progress(
+            conn, user, course, 0, stored_doc, write_evidence=False, at=AT, **RULES
+        ).revision
+        == 1
+    )
     assert get_progress(conn, user, course) == (1, stored_doc)
     _delta_save(conn, user, course, 1, {"items": {"i2": {"ok": 0, "bad": 0, "s": 1}}})
     _, doc = get_progress(conn, user, course)
@@ -198,7 +208,16 @@ def test_delta_keeps_records_and_keys_verbatim(conn: psycopg.Connection[Any]) ->
 
 def test_delta_top_level_key_replaces_and_absent_key_is_kept(conn: psycopg.Connection[Any]) -> None:
     user, course, _ = _setup(conn)
-    save_progress(conn, user, course, 0, {"items": {}, "settings": {"pace": 1}}, write_evidence=False, at=AT, **RULES)
+    save_progress(
+        conn,
+        user,
+        course,
+        0,
+        {"items": {}, "settings": {"pace": 1}},
+        write_evidence=False,
+        at=AT,
+        **RULES,
+    )
     _delta_save(conn, user, course, 1, {"settings": {"pace": 2}})
     _, doc = get_progress(conn, user, course)
     assert doc == {"items": {}, "settings": {"pace": 2}}

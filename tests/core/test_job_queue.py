@@ -46,7 +46,9 @@ def test_claim_then_reclaim_after_expiry(db: ScratchDatabase) -> None:
         assert first.lease_expires_at == T0 + timedelta(seconds=LEASE_SECONDS)
 
         # Lease still live: the job is not handed out a second time.
-        assert claim_next(conn, user, T0 + timedelta(seconds=LEASE_SECONDS - 1), LEASE_SECONDS) is None
+        assert (
+            claim_next(conn, user, T0 + timedelta(seconds=LEASE_SECONDS - 1), LEASE_SECONDS) is None
+        )
 
         # Lease expired: the same job is claimed again with one more attempt.
         again = claim_next(conn, user, T0 + timedelta(seconds=LEASE_SECONDS + 1), LEASE_SECONDS)

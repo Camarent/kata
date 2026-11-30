@@ -52,7 +52,11 @@ def _topic(conn: psycopg.Connection[Any], label: str, owner_user_id: int | None 
 def _cfg(min_score: float = 0.02, known_hits: int = 3, search_limit: int = 5) -> Config:
     return Config(
         sections={
-            "lesson_check": {"min_score": min_score, "known_hits": known_hits, "search_limit": search_limit}
+            "lesson_check": {
+                "min_score": min_score,
+                "known_hits": known_hits,
+                "search_limit": search_limit,
+            }
         }
     )
 

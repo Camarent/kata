@@ -31,14 +31,18 @@ def _concept(client: TestClient, headers: dict[str, str], topic_id: int, label: 
     return concept_id
 
 
-def test_three_states_with_evidence_and_dates(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_three_states_with_evidence_and_dates(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _shared_topic(client, a, "python")
     concept_id = _concept(client, a, topic_id, "free variables")
     previous_updated: datetime | None = None
     for state in ("known", "learning", "new"):
         put = client.put(
-            f"/concepts/{concept_id}/mark", json={"state": state, "evidence": f"ev {state}"}, headers=a
+            f"/concepts/{concept_id}/mark",
+            json={"state": state, "evidence": f"ev {state}"},
+            headers=a,
         )
         assert put.status_code == 200
         body = put.json()
@@ -53,8 +57,12 @@ def test_three_states_with_evidence_and_dates(client: TestClient, db: ScratchDat
             assert updated > previous_updated  # a re-PUT moves updated_at
         previous_updated = updated
     mine = client.get("/concepts/marks", headers=a).json()
-    assert [(m["concept_id"], m["state"], m["evidence"]) for m in mine] == [(concept_id, "new", "ev new")]
-    assert datetime.fromisoformat(mine[0]["updated_at"]) >= datetime.fromisoformat(mine[0]["created_at"])
+    assert [(m["concept_id"], m["state"], m["evidence"]) for m in mine] == [
+        (concept_id, "new", "ev new")
+    ]
+    assert datetime.fromisoformat(mine[0]["updated_at"]) >= datetime.fromisoformat(
+        mine[0]["created_at"]
+    )
 
 
 def test_bad_state_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
@@ -71,14 +79,22 @@ def test_user_b_sees_none_of_a_marks(client: TestClient, db: ScratchDatabase, cf
     b = _token_for(client, db, cfg, "ben")
     topic_id = _shared_topic(client, a, "go")
     concept_id = _concept(client, a, topic_id, "goroutines")
-    assert client.put(f"/concepts/{concept_id}/mark", json={"state": "known"}, headers=a).status_code == 200
+    assert (
+        client.put(f"/concepts/{concept_id}/mark", json={"state": "known"}, headers=a).status_code
+        == 200
+    )
     assert client.get("/concepts/marks", headers=b).json() == []
-    assert client.put(f"/concepts/{concept_id}/mark", json={"state": "new"}, headers=b).status_code == 404
+    assert (
+        client.put(f"/concepts/{concept_id}/mark", json={"state": "new"}, headers=b).status_code
+        == 404
+    )
     assert client.delete(f"/concepts/{concept_id}/mark", headers=b).status_code == 404
     assert len(client.get("/concepts/marks", headers=a).json()) == 1
 
 
-def test_private_topic_concept_hidden_from_other_user(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_private_topic_concept_hidden_from_other_user(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     b = _token_for(client, db, cfg, "ben")
     private = client.post(
@@ -96,18 +112,28 @@ def test_delete_own_concept_mark(client: TestClient, db: ScratchDatabase, cfg: C
     a = _token_for(client, db, cfg, "ana")
     topic_id = _shared_topic(client, a, "java")
     concept_id = _concept(client, a, topic_id, "generics")
-    assert client.put(f"/concepts/{concept_id}/mark", json={"state": "learning"}, headers=a).status_code == 200
+    assert (
+        client.put(
+            f"/concepts/{concept_id}/mark", json={"state": "learning"}, headers=a
+        ).status_code
+        == 200
+    )
     assert client.delete(f"/concepts/{concept_id}/mark", headers=a).status_code == 204
     assert client.get("/concepts/marks", headers=a).json() == []
     assert client.delete(f"/concepts/{concept_id}/mark", headers=a).status_code == 404
 
 
-def test_topic_marks_still_work_next_to_concept_marks(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_topic_marks_still_work_next_to_concept_marks(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _shared_topic(client, a, "rust")
     concept_id = _concept(client, a, topic_id, "lifetimes")
     assert client.put(f"/marks/{topic_id}", json={"status": "known"}, headers=a).status_code == 200
-    assert client.put(f"/concepts/{concept_id}/mark", json={"state": "new"}, headers=a).status_code == 200
+    assert (
+        client.put(f"/concepts/{concept_id}/mark", json={"state": "new"}, headers=a).status_code
+        == 200
+    )
     topic_marks = client.get("/marks", headers=a).json()
     assert [(m["topic_id"], m["status"]) for m in topic_marks] == [(topic_id, "known")]
     concept_marks = client.get("/concepts/marks", headers=a).json()

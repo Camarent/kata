@@ -76,7 +76,9 @@ def test_bad_sort_or_order_is_422(client: TestClient, db: ScratchDatabase, cfg: 
     assert client.get("/concepts/sorted?order=sideways", headers=a).status_code == 422
 
 
-def _track_covering(conn: psycopg.Connection[Any], user_id: int, concept_id: int, priority: int) -> None:
+def _track_covering(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int, priority: int
+) -> None:
     """An active track of `user_id` at `priority` whose one item is a module covering `concept_id`."""
     row = conn.execute(
         "INSERT INTO syllabus (user_id, title) VALUES (%s, 'course') RETURNING id", (user_id,)
@@ -97,7 +99,9 @@ def _track_covering(conn: psycopg.Connection[Any], user_id: int, concept_id: int
     create_track(conn, user_id, "track", date(2027, 1, 1), priority, [item])
 
 
-def test_sort_by_relevance_both_orders(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_sort_by_relevance_both_orders(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     user_id = _user_id(db, "ana")
     topic_id = _shared_topic(client, a, "python")

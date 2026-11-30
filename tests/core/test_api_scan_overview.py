@@ -42,16 +42,26 @@ def _overview(client: TestClient, headers: dict[str, str], topic_id: int) -> dic
     return body
 
 
-def test_counts_per_state_and_unmarked_is_new(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_counts_per_state_and_unmarked_is_new(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _topic(client, a, "python")
     known = _concept(client, a, topic_id, "closures")
     learning = _concept(client, a, topic_id, "decorators")
     marked_new = _concept(client, a, topic_id, "generators")
     _concept(client, a, topic_id, "annotations")  # unmarked
-    assert client.put(f"/concepts/{known}/mark", json={"state": "known"}, headers=a).status_code == 200
-    assert client.put(f"/concepts/{learning}/mark", json={"state": "learning"}, headers=a).status_code == 200
-    assert client.put(f"/concepts/{marked_new}/mark", json={"state": "new"}, headers=a).status_code == 200
+    assert (
+        client.put(f"/concepts/{known}/mark", json={"state": "known"}, headers=a).status_code == 200
+    )
+    assert (
+        client.put(f"/concepts/{learning}/mark", json={"state": "learning"}, headers=a).status_code
+        == 200
+    )
+    assert (
+        client.put(f"/concepts/{marked_new}/mark", json={"state": "new"}, headers=a).status_code
+        == 200
+    )
 
     body = _overview(client, a, topic_id)
     assert body["topicId"] == topic_id
@@ -66,7 +76,9 @@ def test_counts_per_state_and_unmarked_is_new(client: TestClient, db: ScratchDat
     ]
 
 
-def test_only_this_topics_concepts_are_listed(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_only_this_topics_concepts_are_listed(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     py = _topic(client, a, "python")
     go = _topic(client, a, "go")
@@ -77,12 +89,17 @@ def test_only_this_topics_concepts_are_listed(client: TestClient, db: ScratchDat
     assert body["counts"] == {"new": 1, "learning": 0, "known": 0}
 
 
-def test_ignored_concept_is_hidden_and_not_counted(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_ignored_concept_is_hidden_and_not_counted(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _topic(client, a, "python")
     kept = _concept(client, a, topic_id, "closures")
     ignored = _concept(client, a, topic_id, "metaclasses")
-    assert client.put(f"/concepts/{ignored}/mark", json={"state": "known"}, headers=a).status_code == 200
+    assert (
+        client.put(f"/concepts/{ignored}/mark", json={"state": "known"}, headers=a).status_code
+        == 200
+    )
     assert client.put(f"/concepts/{ignored}/ignore", headers=a).status_code == 204
 
     body = _overview(client, a, topic_id)
@@ -90,11 +107,15 @@ def test_ignored_concept_is_hidden_and_not_counted(client: TestClient, db: Scrat
     assert body["counts"] == {"new": 1, "learning": 0, "known": 0}
 
 
-def test_other_users_concept_is_hidden(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_other_users_concept_is_hidden(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     b = _token_for(client, db, cfg, "ben")
     topic_id = _topic(client, a, "go")
-    _concept(client, a, topic_id, "goroutines")  # private to ana: the concept belongs to its creator
+    _concept(
+        client, a, topic_id, "goroutines"
+    )  # private to ana: the concept belongs to its creator
     body = _overview(client, b, topic_id)
     assert body["concepts"] == []
     assert body["counts"] == {"new": 0, "learning": 0, "known": 0}

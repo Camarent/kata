@@ -24,7 +24,9 @@ def _user(conn: psycopg.Connection[Any], name: str) -> int:
 
 
 def _concept(conn: psycopg.Connection[Any], label: str) -> int:
-    topic_id = ensure_topic(conn, ensure_category(conn, "quiz-schema-tests"), label, owner_user_id=None)
+    topic_id = ensure_topic(
+        conn, ensure_category(conn, "quiz-schema-tests"), label, owner_user_id=None
+    )
     row = conn.execute(
         "INSERT INTO concepts (topic_id, label) VALUES (%s, %s) RETURNING id",
         (topic_id, label),

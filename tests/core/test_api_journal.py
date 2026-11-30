@@ -31,7 +31,9 @@ def test_no_token_is_401(client: TestClient) -> None:
     assert client.get("/v1/journal").status_code == 401
 
 
-def test_empty_journal_returns_no_items(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_empty_journal_returns_no_items(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     _, a = _token_for(client, db, cfg, "ana")
     resp = client.get("/v1/journal", headers=a)
     assert resp.status_code == 200
@@ -73,7 +75,9 @@ def test_item_shape_and_newest_first(client: TestClient, db: ScratchDatabase, cf
     assert items[0]["created_at"] == (T0 + timedelta(minutes=1)).isoformat()
 
 
-def test_user_isolation_across_two_tokens(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_user_isolation_across_two_tokens(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     ana_id, a = _token_for(client, db, cfg, "ana")
     _, b = _token_for(client, db, cfg, "ben")
     _fill(db, ana_id, 3)

@@ -127,5 +127,7 @@ def test_deleting_session_cascades_to_signals_and_decisions(conn: psycopg.Connec
     )
     conn.execute("DELETE FROM exam_mode_session WHERE id = %s", (session,))
     for table in ("exam_mode_signal", "exam_mode_proposal_decision"):
-        row = conn.execute(f"SELECT count(*) FROM {table} WHERE session_id = %s", (session,)).fetchone()
+        row = conn.execute(
+            f"SELECT count(*) FROM {table} WHERE session_id = %s", (session,)
+        ).fetchone()
         assert row == (0,)

@@ -166,6 +166,15 @@ def test_disabled_when_base_url_empty(monkeypatch: pytest.MonkeyPatch) -> None:
         client.topic_stats("algebra", "alice")
 
 
+@pytest.mark.parametrize(
+    "base_url", ["http://learn.example", "ftp://learn.example", "https://user:pw@learn.example"]
+)
+def test_unsafe_base_url_is_not_called(base_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _client(_config(base_url, token_endpoint="https://idp.example/token"), monkeypatch)
+    with pytest.raises(Misconfigured, match="learn_api.base_url"):
+        client.topic_stats("algebra", "alice")
+
+
 def test_topic_stats_sends_bearer_and_scope_token(
     stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

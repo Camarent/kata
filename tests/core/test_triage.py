@@ -162,7 +162,9 @@ def _concept(conn: psycopg.Connection[Any], label: str, score: float | None, *, 
     return concept_id
 
 
-def test_syllabus_modules_get_skip_skim_practice_learn(conn: psycopg.Connection[Any], cfg: Config) -> None:
+def test_syllabus_modules_get_skip_skim_practice_learn(
+    conn: psycopg.Connection[Any], cfg: Config
+) -> None:
     alice = _user(conn, "alice")
     _concept(conn, "Alpha", 1.0, owner=alice)
     _concept(conn, "Bravo", 1.0, owner=alice)
@@ -209,7 +211,9 @@ def test_import_rejects_text_over_max_bytes(conn: psycopg.Connection[Any], cfg: 
         import_syllabus(conn, alice, "Big", too_big, cfg)
 
 
-def test_triage_view_of_foreign_syllabus_is_not_found(conn: psycopg.Connection[Any], cfg: Config) -> None:
+def test_triage_view_of_foreign_syllabus_is_not_found(
+    conn: psycopg.Connection[Any], cfg: Config
+) -> None:
     alice = _user(conn, "alice")
     bob = _user(conn, "bob")
     syllabus_id = import_syllabus(conn, alice, "Course", SYLLABUS_TEXT, cfg)

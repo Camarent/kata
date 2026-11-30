@@ -186,9 +186,7 @@ def test_mark_signal_writes_the_analysis(conn: psycopg.Connection[Any]) -> None:
 
 def test_mark_signal_on_missing_position_is_false(conn: psycopg.Connection[Any]) -> None:
     session = _open(conn, _user(conn, "owner"))
-    found = exam_mode.mark_signal(
-        conn, session, 9, "failed", None, None, [], [], "unknown", None
-    )
+    found = exam_mode.mark_signal(conn, session, 9, "failed", None, None, [], [], "unknown", None)
     assert found is False
 
 

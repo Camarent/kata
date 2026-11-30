@@ -37,7 +37,9 @@ def _job(kind: str) -> Job:
     )
 
 
-@pytest.mark.parametrize("payload", ['{"engine": "ollama"}', '{"engine": "strata"}', '{"engine": "none"}'])
+@pytest.mark.parametrize(
+    "payload", ['{"engine": "ollama"}', '{"engine": "strata"}', '{"engine": "none"}']
+)
 def test_use_accepts_known_engine(payload: str) -> None:
     assert validate_payload(USE_KIND, payload) == json.loads(payload)
 

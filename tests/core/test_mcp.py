@@ -56,7 +56,12 @@ def _concept(conn: psycopg.Connection[Any], label: str) -> int:
 def _call(
     conn: psycopg.Connection[Any], cfg: Config, user_id: int, name: str, args: dict[str, Any]
 ) -> dict[str, Any]:
-    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
+    message = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": args},
+    }
     reply = handle(conn, cfg, user_id, message, at=NOW)
     assert reply is not None
     assert "result" in reply, reply
@@ -69,7 +74,9 @@ def _error_code(conn: psycopg.Connection[Any], cfg: Config, user_id: int, messag
     return int(reply["error"]["code"])
 
 
-def test_initialize_reports_protocol_and_tools_capability(conn: psycopg.Connection[Any], cfg: Config) -> None:
+def test_initialize_reports_protocol_and_tools_capability(
+    conn: psycopg.Connection[Any], cfg: Config
+) -> None:
     user = _user(conn, "ana")
     reply = handle(conn, cfg, user, {"jsonrpc": "2.0", "id": "a", "method": "initialize"}, at=NOW)
     assert reply is not None
@@ -81,7 +88,10 @@ def test_initialize_reports_protocol_and_tools_capability(conn: psycopg.Connecti
 
 def test_initialized_notification_gets_no_reply(conn: psycopg.Connection[Any], cfg: Config) -> None:
     user = _user(conn, "ana")
-    assert handle(conn, cfg, user, {"jsonrpc": "2.0", "method": "notifications/initialized"}, at=NOW) is None
+    assert (
+        handle(conn, cfg, user, {"jsonrpc": "2.0", "method": "notifications/initialized"}, at=NOW)
+        is None
+    )
 
 
 def test_tools_list_names_both_tools(conn: psycopg.Connection[Any], cfg: Config) -> None:
@@ -138,11 +148,19 @@ def test_other_users_private_entry_is_never_returned(
 
 def test_search_limit_must_be_integer_not_bool(conn: psycopg.Connection[Any], cfg: Config) -> None:
     user = _user(conn, "ana")
-    assert _error_code(conn, cfg, user, _call_msg("kata_search", {"query": "x", "limit": True})) == -32602
-    assert _error_code(conn, cfg, user, _call_msg("kata_search", {"query": "x", "limit": "3"})) == -32602
+    assert (
+        _error_code(conn, cfg, user, _call_msg("kata_search", {"query": "x", "limit": True}))
+        == -32602
+    )
+    assert (
+        _error_code(conn, cfg, user, _call_msg("kata_search", {"query": "x", "limit": "3"}))
+        == -32602
+    )
 
 
-def test_concept_state_returns_mark_state_and_evidence(conn: psycopg.Connection[Any], cfg: Config) -> None:
+def test_concept_state_returns_mark_state_and_evidence(
+    conn: psycopg.Connection[Any], cfg: Config
+) -> None:
     ana = _user(conn, "ana")
     set_concept_mark(conn, ana, _concept(conn, "recursion"), "known", "solved twice")
     result = _call(conn, cfg, ana, "kata_concept_state", {"concept": "recursion"})
@@ -152,42 +170,64 @@ def test_concept_state_returns_mark_state_and_evidence(conn: psycopg.Connection[
     assert "> evidence: solved twice" in text
 
 
-def test_concept_state_without_mark_or_for_other_user_is_no_mark(conn: psycopg.Connection[Any], cfg: Config) -> None:
+def test_concept_state_without_mark_or_for_other_user_is_no_mark(
+    conn: psycopg.Connection[Any], cfg: Config
+) -> None:
     ana = _user(conn, "ana")
     bob = _user(conn, "bob")
     set_concept_mark(conn, ana, _concept(conn, "recursion"), "known", "solved twice")
-    assert _call(conn, cfg, bob, "kata_concept_state", {"concept": "recursion"})["content"][0]["text"].endswith(
-        "no mark"
-    )
-    assert _call(conn, cfg, ana, "kata_concept_state", {"concept": "sorting"})["content"][0]["text"].endswith(
-        "no mark"
-    )
+    assert _call(conn, cfg, bob, "kata_concept_state", {"concept": "recursion"})["content"][0][
+        "text"
+    ].endswith("no mark")
+    assert _call(conn, cfg, ana, "kata_concept_state", {"concept": "sorting"})["content"][0][
+        "text"
+    ].endswith("no mark")
 
 
 def test_concept_state_rejects_unsafe_name(conn: psycopg.Connection[Any], cfg: Config) -> None:
     ana = _user(conn, "ana")
-    assert _error_code(conn, cfg, ana, _call_msg("kata_concept_state", {"concept": "a;DROP"})) == -32602
+    assert (
+        _error_code(conn, cfg, ana, _call_msg("kata_concept_state", {"concept": "a;DROP"}))
+        == -32602
+    )
 
 
 def test_unknown_tool_and_unknown_method(conn: psycopg.Connection[Any], cfg: Config) -> None:
     ana = _user(conn, "ana")
     assert _error_code(conn, cfg, ana, _call_msg("kata_delete", {})) == -32602
-    assert _error_code(conn, cfg, ana, {"jsonrpc": "2.0", "id": 3, "method": "resources/list"}) == -32601
+    assert (
+        _error_code(conn, cfg, ana, {"jsonrpc": "2.0", "id": 3, "method": "resources/list"})
+        == -32601
+    )
 
 
 def test_malformed_requests(conn: psycopg.Connection[Any], cfg: Config) -> None:
     ana = _user(conn, "ana")
     assert _error_code(conn, cfg, ana, {"id": 4, "method": "tools/list"}) == -32600
-    assert _error_code(conn, cfg, ana, {"jsonrpc": "2.0", "id": 5, "method": "tools/list", "params": [1]}) == -32600
-    assert _error_code(conn, cfg, ana, [{"jsonrpc": "2.0", "id": 6, "method": "tools/list"}]) == -32600
+    assert (
+        _error_code(
+            conn, cfg, ana, {"jsonrpc": "2.0", "id": 5, "method": "tools/list", "params": [1]}
+        )
+        == -32600
+    )
+    assert (
+        _error_code(conn, cfg, ana, [{"jsonrpc": "2.0", "id": 6, "method": "tools/list"}]) == -32600
+    )
     assert _error_code(conn, cfg, ana, "tools/list") == -32600
 
 
 def _call_msg(name: str, args: dict[str, Any]) -> dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": name, "arguments": args}}
+    return {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": args},
+    }
 
 
-def test_invalid_params_reply_carries_only_the_fixed_message(conn: psycopg.Connection[Any], cfg: Config) -> None:
+def test_invalid_params_reply_carries_only_the_fixed_message(
+    conn: psycopg.Connection[Any], cfg: Config
+) -> None:
     ana = _user(conn, "ana")
     reply = handle(conn, cfg, ana, _call_msg("kata_search", {"query": 5}), at=NOW)
     assert reply is not None
@@ -212,7 +252,9 @@ def test_tool_invalid_params_detail_never_reaches_the_reply(
     ana = _user(conn, "ana")
 
     def leaky(*_args: Any, **_kwargs: Any) -> None:
-        raise InvalidParams("query rejected") from ValueError("internal: relation secret_index does not exist")
+        raise InvalidParams("query rejected") from ValueError(
+            "internal: relation secret_index does not exist"
+        )
 
     monkeypatch.setattr("kata_core.mcp.rpc.kata_search", leaky)
     reply = handle(conn, cfg, ana, _call_msg("kata_search", {"query": "x"}), at=NOW)

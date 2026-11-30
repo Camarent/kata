@@ -102,7 +102,9 @@ def test_add_source_rejects_unknown_kind_and_foreign_goal(conn: psycopg.Connecti
     assert _count(conn, "SELECT count(*) FROM track_goal_source WHERE goal_id = %s", goal.id) == 0
 
 
-def test_attach_concepts_is_idempotent_and_keeps_first_source(conn: psycopg.Connection[Any]) -> None:
+def test_attach_concepts_is_idempotent_and_keeps_first_source(
+    conn: psycopg.Connection[Any],
+) -> None:
     alice = _user(conn, "alice")
     goal = create_goal(conn, alice, _track(conn, alice, "Piano"), "Scales", None)
     assert goal is not None

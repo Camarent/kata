@@ -72,7 +72,9 @@ def test_tree_counts_visible_non_ignored_concepts_and_unmarked_as_new(
     assert tree[0]["counts"] == {"new": 1, "learning": 1, "known": 1}
 
 
-def test_private_and_ignored_concepts_never_listed(conn: psycopg.Connection[Any], world: dict[str, int]) -> None:
+def test_private_and_ignored_concepts_never_listed(
+    conn: psycopg.Connection[Any], world: dict[str, int]
+) -> None:
     alice_labels = _labels(review_concepts(conn, world["alice"]))
     assert "Secret riff" not in alice_labels
     assert "Old thing" not in alice_labels
@@ -81,7 +83,9 @@ def test_private_and_ignored_concepts_never_listed(conn: psycopg.Connection[Any]
     assert "Old thing" in bob_labels
 
 
-def test_tree_counts_equal_filtered_concept_counts(conn: psycopg.Connection[Any], world: dict[str, int]) -> None:
+def test_tree_counts_equal_filtered_concept_counts(
+    conn: psycopg.Connection[Any], world: dict[str, int]
+) -> None:
     filters: list[dict[str, Any]] = [
         {},
         {"q": "scale"},
@@ -100,20 +104,32 @@ def test_tree_counts_equal_filtered_concept_counts(conn: psycopg.Connection[Any]
             assert counts[state] == expected, (kwargs, state)
 
 
-def test_name_search_is_case_insensitive_substring(conn: psycopg.Connection[Any], world: dict[str, int]) -> None:
-    assert _labels(review_concepts(conn, world["alice"], q="SCALE")) == ["Major scale", "minor scale"]
+def test_name_search_is_case_insensitive_substring(
+    conn: psycopg.Connection[Any], world: dict[str, int]
+) -> None:
+    assert _labels(review_concepts(conn, world["alice"], q="SCALE")) == [
+        "Major scale",
+        "minor scale",
+    ]
     assert _labels(review_concepts(conn, world["alice"], q="tri")) == ["Triad"]
     assert _labels(review_concepts(conn, world["alice"], q="zzz")) == []
 
 
-def test_state_filter_keeps_listed_states(conn: psycopg.Connection[Any], world: dict[str, int]) -> None:
+def test_state_filter_keeps_listed_states(
+    conn: psycopg.Connection[Any], world: dict[str, int]
+) -> None:
     assert _labels(review_concepts(conn, world["alice"], states=["new"])) == ["Triad"]
     assert _labels(review_concepts(conn, world["alice"], states=["known"])) == ["Major scale"]
 
 
-def test_concept_ids_restrict_and_empty_means_none(conn: psycopg.Connection[Any], world: dict[str, int]) -> None:
+def test_concept_ids_restrict_and_empty_means_none(
+    conn: psycopg.Connection[Any], world: dict[str, int]
+) -> None:
     page = [world["triad"], world["major"]]
-    assert sorted(_labels(review_concepts(conn, world["alice"], concept_ids=page))) == ["Major scale", "Triad"]
+    assert sorted(_labels(review_concepts(conn, world["alice"], concept_ids=page))) == [
+        "Major scale",
+        "Triad",
+    ]
     assert review_concepts(conn, world["alice"], concept_ids=[]) == []
 
 

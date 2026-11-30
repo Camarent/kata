@@ -217,6 +217,7 @@ def test_discovery_without_issuer_raises(idp: FakeIdp, secret_env: None) -> None
         "file:///etc/passwd",
         "https://user:pw@idp.example/token",
         "https:///token",
+        "http://[bad",
         "/token",
         "",
     ],
@@ -248,6 +249,13 @@ def test_discovered_endpoint_on_another_host_is_not_requested(
     with pytest.raises(TokenError, match="another host"):
         source.get()
     assert idp.token_forms == []
+
+
+def test_insecure_issuer_is_not_fetched(secret_env: None) -> None:
+    # No server runs: an http issuer on a non-loopback host must fail before any request.
+    source = TokenSource(make_cfg(issuer="http://idp.example"), "c", "", "", clock=Clock())
+    with pytest.raises(TokenError, match="oidc.issuer must use https"):
+        source.get()
 
 
 def test_missing_secret_names_key_not_value(idp: FakeIdp, monkeypatch: pytest.MonkeyPatch) -> None:

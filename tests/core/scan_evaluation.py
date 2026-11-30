@@ -40,7 +40,9 @@ class Fixture:
 def load_fixture(path: Path) -> Fixture:
     """Read the fixture JSON at `path`. A missing or mistyped field raises TypeError naming it."""
     data = json.loads(path.read_text(encoding="utf-8"))
-    taxonomy = [_pair(entry, f"taxonomy[{index}]") for index, entry in enumerate(_list(data, "taxonomy"))]
+    taxonomy = [
+        _pair(entry, f"taxonomy[{index}]") for index, entry in enumerate(_list(data, "taxonomy"))
+    ]
     cases = [_case(entry, index) for index, entry in enumerate(_list(data, "cases"))]
     return Fixture(taxonomy=taxonomy, cases=cases)
 
@@ -78,7 +80,11 @@ def _list(data: Any, key: str) -> list[Any]:
 
 
 def _pair(entry: Any, where: str) -> tuple[str, str]:
-    if not isinstance(entry, dict) or not isinstance(entry.get("area"), str) or not isinstance(entry.get("topic"), str):
+    if (
+        not isinstance(entry, dict)
+        or not isinstance(entry.get("area"), str)
+        or not isinstance(entry.get("topic"), str)
+    ):
         raise TypeError(f"{where} needs text area and topic")
     return entry["area"], entry["topic"]
 
