@@ -117,12 +117,12 @@ class LearnClient:
 
     def topic_stats(self, course: str, sub: str) -> Any:
         """GET the topic stats of one learner in one course."""
-        path = self._course_path("topic_stats_path", self._learn_id(course))
+        path = self._course_path("topic_stats_path", self.learn_id(course))
         return self._call("GET", path, scope_key="topic_stats_scope", params={"user": sub})
 
     def put_source(self, course: str, owner_sub: str, body: dict[str, Any]) -> str:
         """PUT the course bundle (`{"files": {...}}`) with its owner; return the build id the platform starts."""
-        path = self._course_path("source_path", self._learn_id(course))
+        path = self._course_path("source_path", self.learn_id(course))
         reply = self._call(
             "PUT",
             path,
@@ -138,7 +138,7 @@ class LearnClient:
 
     def get_build(self, course: str) -> dict[str, Any]:
         """GET the build status of one course: a dict with state, error and updated_at."""
-        path = self._course_path("build_path", self._learn_id(course))
+        path = self._course_path("build_path", self.learn_id(course))
         reply = self._call("GET", path, scope_key="publish_scope", publish=True)
         if not isinstance(reply, dict):
             raise UpstreamError(200)
@@ -146,14 +146,15 @@ class LearnClient:
 
     def delete_course(self, course: str) -> None:
         """DELETE the course on the platform, under the id this client builds from `course`."""
-        self.delete_learn_course(self._learn_id(course))
+        self.delete_learn_course(self.learn_id(course))
 
     def delete_learn_course(self, learn_id: str) -> None:
         """DELETE the course with this exact learn-platform id (no prefix added)."""
         path = self._course_path("course_path", learn_id)
         self._call("DELETE", path, scope_key="publish_scope", publish=True)
 
-    def _learn_id(self, course: str) -> str:
+    def learn_id(self, course: str) -> str:
+        """The learn-platform id of kata course `course`: `course_prefix` + the kata id."""
         return self._prefix + course
 
     def _course_path(self, key: str, learn_id: str) -> str:
