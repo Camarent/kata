@@ -41,7 +41,7 @@ base_url = ""
 # Placeholder: set the learn token endpoint in the owner's host config (empty = from issuer discovery).
 token_endpoint = ""
 client_id = ""
-# Not mounted yet: deploy/compose.yaml has no learn_api_client_secret secret, so this path is empty until one is added.
+# Mounted into core from deploy/secrets/learn_api_client_secret (deploy/compose.yaml top-level secrets).
 client_secret_env = ""
 client_secret_file = "/run/secrets/learn_api_client_secret"
 resource = ""

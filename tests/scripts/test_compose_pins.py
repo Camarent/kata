@@ -96,6 +96,15 @@ def test_bare_tag_mutation_is_reported():
     assert _unpinned_images(mutated) == ["postgres:17"]
 
 
+def test_core_mounts_learn_api_client_secret_from_a_file():
+    """core reads the learn client secret from /run/secrets; the secret must be a file, mounted into core."""
+    text = COMPOSE.read_text()
+    core_block = text.split("\n  core:\n", 1)[1].split("\n  worker:\n", 1)[0]
+    assert "      - learn_api_client_secret\n" in core_block, "core does not mount learn_api_client_secret"
+    top_secrets = text.split("\nsecrets:\n", 1)[1].split("\nnetworks:\n", 1)[0]
+    assert "  learn_api_client_secret:\n    file: ./secrets/learn_api_client_secret\n" in top_secrets
+
+
 def test_worker_disables_the_image_healthcheck():
     """The image HEALTHCHECK probes the core HTTP port; the worker serves none, so it must opt out."""
     text = COMPOSE.read_text()

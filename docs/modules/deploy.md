@@ -19,19 +19,19 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - `deploy/Dockerfile:11` `FROM ${PY_BASE_IMAGE}@${PY_BASE_DIGEST}` (base stage); `:47` runtime stage; `:70` `USER kata`; `:75` `CMD ["python", "-m", "kata_core"]`.
 - `deploy/Dockerfile:19` `RUN test -n` guard: build stops when `GITLEAKS_*` or `TRAINER_*` is empty.
 - `deploy/compose.build.yaml:5` build override (`services` with `build:` for `migrate`, `core`, `worker`; the tag is `KATA_IMAGE_TAG`); run on dev only.
-- `deploy/compose.yaml:18` service `postgres`; `:40` service `migrate` (command runs `python -m kata_core.migrate`); `:61` service `core`; `:99` service `worker` (command runs `python -m kata_worker`); `:153` service `caddy`.
-- `deploy/compose.yaml:41`, `:62`, `:100` `image: kata:${KATA_IMAGE_TAG:?...}`: compose pulls the shipped tag, never builds.
-- `deploy/compose.yaml:82` `core` waits on `migrate` with `condition: service_completed_successfully` (`:84`).
-- `deploy/compose.yaml:162` only published port: `${KATA_BIND_ADDR:-127.0.0.1}:${KATA_PUBLIC_PORT:-9443}:443` (caddy; host port 9443 by default, container port 443). `deploy/env/small.env:13` and `large.env:12` set `KATA_PUBLIC_PORT=9443`.
-- `deploy/compose.yaml:183` network `data` is `internal: true` (postgres, core and worker); `egress` is the worker's outbound network.
-- `deploy/compose.yaml:31`, `:58`, `:85`, `:122`, `:150`, `:170` `mem_limit` from `KATA_MEM_*`; compose fails without them.
-- `deploy/compose.yaml:126` service `reader` (document sandbox, command `python -m kata_reader`): `network_mode: none`, `read_only`, no secrets; `:190`, `:191` volumes `reader-in` (worker read-write, reader read-only) and `reader-out`; `:150` `mem_limit: ${KATA_MEM_READER:-512m}`, `:151` `cpus: ${KATA_CPU_READER:-1.0}`: the defaults apply when the env file sets neither (the `deploy/env/*.env` files do not set them). Hardening list and the `reader-hardened` rule: [reader](reader.md).
-- `deploy/compose.yaml:167` mounts `${KATA_CERT_DIR:-/var/lib/kata/certs}` read-only at the Caddy cert directory.
+- `deploy/compose.yaml:18` service `postgres`; `:40` service `migrate` (command runs `python -m kata_core.migrate`); `:61` service `core`; `:100` service `worker` (command runs `python -m kata_worker`); `:154` service `caddy`.
+- `deploy/compose.yaml:41`, `:62`, `:101` `image: kata:${KATA_IMAGE_TAG:?...}`: compose pulls the shipped tag, never builds.
+- `deploy/compose.yaml:83` `core` waits on `migrate` with `condition: service_completed_successfully` (`:85`).
+- `deploy/compose.yaml:163` only published port: `${KATA_BIND_ADDR:-127.0.0.1}:${KATA_PUBLIC_PORT:-9443}:443` (caddy; host port 9443 by default, container port 443). `deploy/env/small.env:13` and `large.env:12` set `KATA_PUBLIC_PORT=9443`.
+- `deploy/compose.yaml:185` network `data` is `internal: true` (postgres, core and worker); `egress` is the worker's outbound network.
+- `deploy/compose.yaml:31`, `:58`, `:86`, `:123`, `:151`, `:171` `mem_limit` from `KATA_MEM_*`; compose fails without them.
+- `deploy/compose.yaml:127` service `reader` (document sandbox, command `python -m kata_reader`): `network_mode: none`, `read_only`, no secrets; `:193`, `:194` volumes `reader-in` (worker read-write, reader read-only) and `reader-out`; `:151` `mem_limit: ${KATA_MEM_READER:-512m}`, `:152` `cpus: ${KATA_CPU_READER:-1.0}`: the defaults apply when the env file sets neither (the `deploy/env/*.env` files do not set them). Hardening list and the `reader-hardened` rule: [reader](reader.md).
+- `deploy/compose.yaml:168` mounts `${KATA_CERT_DIR:-/var/lib/kata/certs}` read-only at the Caddy cert directory.
 - `deploy/Caddyfile:24` site on the node name variable; `:25` `tls` with host-written cert files under the Caddy cert directory.
 - `deploy/ship.sh:34` `ship_files` (the only files copied to the VM; never `secrets/` or the Dockerfile); `:41` `--rollback <tag>`; `:40` `--dry-run`; `:94` `build_image`; `:107` `docker save | ssh docker load`; `:115` `write_tag` (`KATA_IMAGE_TAG` into the VM env file); `:123` `deep_health`.
 - `deploy/systemd/kata-cert.timer:6` `OnUnitActiveSec=30d`; `deploy/systemd/kata-cert.service:10` `EnvironmentFile=/etc/kata/cert.env`; `:13` the network client's cert command into `KATA_CERT_DIR`; `:14` caddy reload.
 - `deploy/versions.env:10` `PY_BASE_IMAGE`; `:11` `PY_BASE_DIGEST`; `:21` `GITLEAKS_VERSION`; `:25` `TRAINER_URL`; `:30` `EMBED_MODEL_ID`. Empty values are filled by hand. The trainer is pinned to the dojo-kit v0.5.1 tarball; repin it after each dojo-kit release. No job runs the trainer since `course.publish` replaced `course.build`.
-- `deploy/compose.yaml:19` and `:154` pin the postgres and caddy images by tag and manifest digest (`POSTGRES_DIGEST`, `CADDY_DIGEST` in `deploy/versions.env`); compose stops while a digest is empty.
+- `deploy/compose.yaml:19` and `:155` pin the postgres and caddy images by tag and manifest digest (`POSTGRES_DIGEST`, `CADDY_DIGEST` in `deploy/versions.env`); compose stops while a digest is empty.
 - `deploy/env/small.env:4` (`KATA_MEM_CORE=768m`, default for the 3 GB VM); `deploy/env/large.env:3`.
 - `deploy/kata.host.toml:12` `[core]`: host config template, same keys as `config/kata.example.toml`. Includes the M26 `[models]`, `[provider_openai]` and `vision` keys, and the `[exam_mode]` section, and the `[oidc]`, `[learn_api]` and `[term]` sections with the worker OAuth client keys. The `[auth]` token keys and the worker `token_env` key are gone.
 - `deploy/backup.sh:25` needs `KATA_BACKUP_DIR`; `:68` `pg_dump -Fc`; `:73` `openssl enc -aes-256-cbc -pbkdf2`; `:80` writes the `.dump.enc.hmac` sidecar.

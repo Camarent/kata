@@ -5,7 +5,7 @@ summary: Sandboxed document reader (Python) - turns an uploaded PDF or image int
 # reader
 
 ## Purpose
-`kata_reader` is the sandbox for untrusted document bytes. It runs as its own process in the `reader` compose service (`deploy/compose.yaml:126`, command `python -m kata_reader`). It takes a document from the spool, checks it, parses it, and writes back page text plus page PNG images. It never calls a model, never reads a secret, and never talks to the core.
+`kata_reader` is the sandbox for untrusted document bytes. It runs as its own process in the `reader` compose service (`deploy/compose.yaml:127`, command `python -m kata_reader`). It takes a document from the spool, checks it, parses it, and writes back page text plus page PNG images. It never calls a model, never reads a secret, and never talks to the core.
 
 D47 (`docs/decisions.md`, section D47) puts document reading in a sandboxed container with no network, no keys, file in and text out. The M23 reading of D47: the file goes in, and text and clean page PNGs come out of the container. Only text leaves the reader job. The parsing of untrusted bytes (PDFium, image decoders, native code) stays in the sandbox. The model reads the page images that the sandbox re-encoded, through the worker's router (task class `vision`), so the model never sees the raw file. The reasoning is in `docs/decisions.md`, section "Document reading runs in a sandbox, text only to core (D47, D16)". A model inside the sandbox was rejected: the dev host has no GPU and the local model runs on another node.
 
@@ -27,7 +27,7 @@ D47 (`docs/decisions.md`, section D47) puts document reading in a sandboxed cont
 - `worker/kata_worker/reader_spool.py` - spool protocol v1, worker side (the worker never imports `kata_reader`).
 - `worker/kata_worker/handlers/reader_extract.py` - the `reader.extract` job ([worker](worker.md), M23 section).
 - `core/kata_core/reader/` and `core/kata_core/api/routes/reader.py` - upload, job queue and output hook in core ([core](core.md)). The OIDC auth swap changed `reader.py`'s auth dependency only.
-- `deploy/compose.yaml:126` - the `reader` service; `:190`, `:191` the `reader-in` and `reader-out` volumes.
+- `deploy/compose.yaml:127` - the `reader` service; `:193`, `:194` the `reader-in` and `reader-out` volumes.
 
 ## Spool protocol v1
 Two named volumes: `reader-in` (worker read-write, reader read-only) and `reader-out` (reader read-write, worker read-write). The request id is uuid4 hex, made by the worker per attempt.
@@ -47,7 +47,7 @@ All in the `[reader]` table of `config/kata.example.toml` and `deploy/kata.host.
 - Spool: `poll_seconds` (reader poll), `wait_seconds` (worker wait for one result), `spool_dir` (`/spool` in the container; the reader uses `in/` and `out/` under it).
 
 ## Hardening of the compose service
-`deploy/compose.yaml:126` `reader`: `network_mode: none`; `read_only: true`; `cap_drop: [ALL]`; `security_opt: [no-new-privileges:true]`; `tmpfs: /tmp` with `size=64m,noexec,nosuid`; `healthcheck: disable` (the reader serves no HTTP); no `secrets:`, no `networks:`, no environment entry holding a key or token; the config is mounted read-only (`./kata.host.toml:/config/kata.toml:ro`); `reader-in` is mounted read-only; `pids_limit: 128`; `mem_limit: ${KATA_MEM_READER:-512m}` and `cpus: ${KATA_CPU_READER:-1.0}` (defaults when the env file has no value).
+`deploy/compose.yaml:127` `reader`: `network_mode: none`; `read_only: true`; `cap_drop: [ALL]`; `security_opt: [no-new-privileges:true]`; `tmpfs: /tmp` with `size=64m,noexec,nosuid`; `healthcheck: disable` (the reader serves no HTTP); no `secrets:`, no `networks:`, no environment entry holding a key or token; the config is mounted read-only (`./kata.host.toml:/config/kata.toml:ro`); `reader-in` is mounted read-only; `pids_limit: 128`; `mem_limit: ${KATA_MEM_READER:-512m}` and `cpus: ${KATA_CPU_READER:-1.0}` (defaults when the env file has no value).
 
 The `check_compose` rule `reader-hardened` in `scripts/deploy/validate_stack.py` (`:160` `_reader_problems`) checks this: `network_mode` is none, `read_only` is true, `cap_drop` has ALL, `security_opt` has `no-new-privileges:true`, none of the no-access keys is set, no environment name looks secret-like, and the config and `reader-in` mounts are read-only. It runs on the normalised model of `docker compose config --format json`; `tests/scripts/test_validate_stack.py` feeds it a parsed model dict (`_reader`, `_set_reader`), never a regex over the YAML. Each violation is one `reader-hardened: <key> ...` line.
 
