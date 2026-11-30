@@ -175,12 +175,12 @@ One Python package. A module depends only on modules named in its "depends on" c
 | `scan` | lesson scan and lesson check orchestration, per-user resolution, card building | `scan` | `tasks`, `content`, `knowledge` |
 | `ask` | on-demand explanation and questions | `ask`, `note` | `tasks`, `retrieval`, `knowledge` |
 | `policy` | intervention rules, thresholds, rate limits | `policy_state` | `events`, `knowledge`, `tasks`, `journal`, `delivery` |
-| `trainer` | course sources, trainer CLI wrapper, built pages, progress documents, item map | `course`, `course_file`, `course_artifact`, `course_item_map`, `trainer_progress` | `jobs`, `tasks`, `knowledge` |
+| `trainer` | course sources, trainer CLI wrapper, built pages, progress documents, item map | `course`, `course_file`, `course_artifact` (kept, unused), `course_item_map`, `trainer_progress` | `jobs`, `tasks`, `knowledge` |
 | `mcp` | MCP server, a thin view over `knowledge`, `retrieval`, `taxonomy` | none | those modules, `egress` |
 | `admin` | user management, caps, shared taxonomy curation, content-free counts | `user_limit` | `auth`, `taxonomy`, `egress` |
 | `api` | HTTP routers, scope check, error mapping, streaming | none | all |
 
-Job handlers live in the module that owns the work (`content` registers `ingest.document`, `trainer` registers `course.build`); the runner in `jobs` calls registered handlers and never imports those modules.
+Job handlers live in the module that owns the work (`content` registers `ingest.document`, `trainer` registers `course.publish`); the runner in `jobs` calls registered handlers and never imports those modules.
 
 #### 5.2 Processes
 
@@ -203,7 +203,7 @@ A separate job process (`kata-jobs`) is not built at first. It is split out when
 |---|---|---|---|---|
 | Browser extension | TypeScript, WebExtension MV3, Firefox first | content script (text extraction with Readability, segmenter, block marks, "silent here" switch, navigation detection); side panel (card, summary, questions, "I know this", character; opens scan and ask streams itself); background part (short API calls, cache, outbox) | page cards and marks by page key, last knowledge snapshot, outbox, token | core API |
 | Editor extension | TypeScript, VS Code API | diagnostics for quiet marks, local stop patterns, panel with the character, git hook installer, MCP configuration helper | cache of file-hunk results, outbox, token in the editor's secret storage | core API |
-| Device tool `kata` | decided by the terminal spike (R3); proposed: Python standard library only, because it has a pseudo-terminal module and the runtime named before (Node) needs a native add-on for one (Verify) | `enrol`, `term`, `flush`, `precommit`, `postcommit`, `hooks install`, `progress import` | spool directory, token file | core API |
+| Device tool `kata` | decided by the terminal spike (R3); proposed: Python standard library only, because it has a pseudo-terminal module and the runtime named before (Node) needs a native add-on for one (Verify) | `enrol` (kept until task 10 removes the enrolment path), `term`, `flush`, `precommit`, `postcommit`, `hooks install`, `progress import` | spool directory, token file | core API |
 | Terminal session `kata term` | part of the device tool; one process per session, started by the user | section 5.4 | none beyond the spool | core API |
 | Git hooks | shell scripts | pre-commit: local gitleaks, then optional concept hints; post-commit: bypass detection | marker file in the repository's git directory | gitleaks binary, device tool |
 | Phone page | TypeScript, installable web page served by the core | questions, review of cards, "add a link", journal view | service-worker cache, outbox in browser storage, session cookie | core API (same origin) |
@@ -343,7 +343,7 @@ In M0 the same pull code runs over loopback: a minimal `kata-worker` on the work
 
 Worker to core only (bearer token, scope `worker`, section 11.2). The session id from `register` travels in every later call; there is no session key and no worker address.
 
-Proposed, historical: this worker protocol was not built. The real worker API is `POST /v1/jobs` (`core/kata_core/api/routes/jobs.py:86`).
+Proposed, historical: this worker protocol was not built. The real worker API is `POST /v1/jobs` (`core/kata_core/api/routes/jobs.py`); the OIDC auth swap changed that route's auth dependency only. The worker routes in `core/kata_core/api/routes/jobs.py` (`jobs.pull`, `jobs.result`, `jobs.output`, `jobs.fail`) also accept a machine token that works across users; a user token stays scoped to its own jobs.
 
 | Call | Content | Answer |
 |---|---|---|
@@ -405,7 +405,7 @@ No cost check applies: the assistant's provider bills its own user.
 
 #### 6.5 Trainer adapter contract
 
-> Superseded for the trainer CLI: the adapter is now the dojo CLI (`DojoTrainerCli`, `core/kata_core/trainer/dojo_cli.py`); see docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract". The JSON interface below is the planned design, kept as history.
+> Superseded for the trainer CLI: the dojo CLI adapter (`DojoTrainerCli`, `core/kata_core/trainer/dojo_cli.py`) is removed; the course now goes to the learn platform through the `course.publish` job (`core/kata_core/trainer/publish.py`), whose handler reads its Config once per process (`_process_config`). See docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract". The JSON interface below is the planned design, kept as history.
 
 | Operation | Contract |
 |---|---|
@@ -421,7 +421,7 @@ No cost check applies: the assistant's provider bills its own user.
 | Page safety | generated item text is untrusted: the build accepts only the item schema's text fields, and both origins send a strict content security policy (own scripts only, no inline script, no foreign connections). Verify that the trainer's renderer escapes item text |
 | CLI import | `kata progress import <file>` posts an exported progress file to `POST /v1/courses/{id}/progress/import`; the core merges by running the pinned `trainer` binary, not by its own merge code |
 
-(Superseded: the trainer CLI is now the dojo CLI; see docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract".) Changes needed in the trainer tool: machine-readable output for `build` and `next-id`; a current-format `import-progress` with machine-readable output and no hand-made id map; a merge command for two progress documents (proposed; until it exists, import replaces only when the stored document is empty); a round-trip test with an external storage adapter.
+(Superseded: the dojo CLI adapter is removed; the trainer publishes to the learn platform, see `core/kata_core/trainer/publish.py` (its client comes from `learn_client(cfg)` in `core/kata_core/learn/client.py`, shared with the course routes), and docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract".) Changes needed in the trainer tool: machine-readable output for `build` and `next-id`; a current-format `import-progress` with machine-readable output and no hand-made id map; a merge command for two progress documents (proposed; until it exists, import replaces only when the stored document is empty); a round-trip test with an external storage adapter.
 
 #### 6.6 Provider adapter contract
 
@@ -444,7 +444,7 @@ The vendor-CLI adapter stays optional and off by default.
 
 | Kind | Rule | Tables |
 |---|---|---|
-| Private | `user_id` not null; uniform row rule; reachable only through a user scope | `user_setting`, `provider_chain`, `repo_setting`, `site_mask`, `user_node`, `user_alias`, `knowledge_state`, `evidence`, `event`, `event_summary`, `source`, `source_file`, `document`, `document_chunk`, `scan`, `ask`, `note`, `journal_entry`, `message`, `policy_state`, `job`, `course`, `course_file`, `course_artifact`, `course_item_map`, `trainer_progress`, `spend_period`, `spend_entry` |
+| Private | `user_id` not null; uniform row rule; reachable only through a user scope | `user_setting`, `provider_chain`, `repo_setting`, `site_mask`, `user_node`, `user_alias`, `knowledge_state`, `evidence`, `event`, `event_summary`, `source`, `source_file`, `document`, `document_chunk`, `scan`, `ask`, `note`, `journal_entry`, `message`, `policy_state`, `job`, `course`, `course_file`, `course_artifact` (kept, unused), `course_item_map`, `trainer_progress`, `spend_period`, `spend_entry` |
 | Shared content | no user id; no personal data; no row rule | `tax_node`, `tax_alias`, `chunk`, `chunk_annotation`, `chunk_scan`, `embedding_model`, `emb_<model>` |
 | System, per user | carry a `user_id` and the same row rule, so a user scope can read its own rows (`GET /v1/auth/devices`); before a user is known they are reached only through definer functions | `device`, `device_token`, `enrolment_code`, `pending_action`, `worker`, `user_limit` |
 | System, global | no user content; system scope only | `app_user`, `schema_meta` |
@@ -681,7 +681,7 @@ Failure branches: gitleaks missing or over the time limit: warn in one line and 
 
 #### 8.8 Trainer progress return
 
-1. The user opens a course from an app page; the handoff of 6.5 sets the course cookie on the trainer origin; the page loads built files from `course_artifact`.
+1. The user opens a course from an app page; the handoff of 6.5 sets the course cookie on the trainer origin; the page loads built files from the trainer origin (the `course_artifact` table is kept but unused; see docs/modules/core.md).
 2. The adapter loads the progress document; the trainer works on its browser copy (key namespaced by user id).
 3. On save the adapter sends `PUT /c/{id}/progress` with `If-Match`.
 4. The core stores the new revision, compares items with the previous one (6.5 "Evidence"), maps item ids to nodes through `course_item_map`, writes `trainer` evidence and recomputes states.
@@ -694,8 +694,8 @@ Failure branches: `412`: merge in the page, retry. Core unreachable: local copy 
 1. The user picks categories and topics from `GET /v1/knowledge/gaps` and sends `POST /v1/courses` (a job).
 2. Step `select`: gap concepts and supporting chunks from the user's own links.
 3. Step `generate`: class `generate_course` requests in batches per concept; the item format comes from the pinned `trainer schema --brief`. Lesson text is passed as quoted reference material. Each batch is saved in the job's checkpoint.
-4. Step `add`: only the text fields of the item schema are accepted from the model. Course files are written from `course_file` into a temporary directory; `trainer next-id`, `trainer add`, `trainer validate --json --strict` (superseded: now the dojo CLI, see docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract"). Diagnostics go back to the model; at most a configured number of rounds.
-5. Step `build`: add the storage adapter plugin and item tags, `trainer lock`, `trainer build`; store the output in `course_artifact` and the map in `course_item_map`; remove the temporary directory.
+4. Step `add`: only the text fields of the item schema are accepted from the model. Course files are written from `course_file` into a temporary directory; `trainer next-id`, `trainer add`, `trainer validate --json --strict` (superseded: the dojo CLI is removed, see docs/decisions.md "Dojo CLI adapter replaces the D7 JSON contract"). Diagnostics go back to the model; at most a configured number of rounds.
+5. Step `build` (superseded): the `course.build` steps (storage adapter plugin, `trainer lock`, `trainer build`) are gone. The `course.publish` job PUTs the generated files to the learn platform and polls its build; the platform's state is mirrored to `publish_state`.
 6. A message announces the course; the page is served on the trainer origin.
 
 Failure branches: no provider: job state `waiting_provider` until a deadline. Cap reached: job paused, user told. Validation not clean after the last round: failing items dropped; build if a minimum number remain, else fail with the diagnostics summary. Core restart: resume from the checkpoint. Generated items are private course data and are never shared.
@@ -728,7 +728,7 @@ Failure branches: parse failure: source marked failed with a code, file kept for
 5. Cancel: sets a flag; the handler checks it between steps and cancels a running model request through the scheduler.
 6. Resume: at core start every job in state `running` goes back to `queued` with an attempt count; the handler skips steps found in the checkpoint. A job that fails a configured number of times is `failed`. `POST .../resume` restarts a paused or failed job from its checkpoint.
 
-Job kinds: `ingest.document`, `embed.chunks`, `tag.chunks`, `scan.prefetch`, `course.build`, `deck.analysis`, `project.analysis`, `index.rebuild`, `user.export`, `user.delete`. Periodic tasks (retention sweep, chunk collection) are timers in `kata-core`, not jobs. No leases, no per-step tables, no progress stream and no fairness between users in version 1; they return if a second runner or more users appear.
+Job kinds: `ingest.document`, `embed.chunks`, `tag.chunks`, `scan.prefetch`, `course.publish`, `deck.analysis`, `project.analysis`, `index.rebuild`, `user.export`, `user.delete`. Periodic tasks (retention sweep, chunk collection) are timers in `kata-core`, not jobs. No leases, no per-step tables, no progress stream and no fairness between users in version 1; they return if a second runner or more users appear.
 
 ### 9. Model orchestration
 
@@ -868,6 +868,8 @@ Warning threshold: one message per period when crossed. At the cap: degraded beh
 | T12 | A restore brings back revoked tokens or deleted data | tombstone file replayed after every restore (12.2) |
 
 #### 11.2 Authentication flow
+
+Historical: the flow below (enrolment codes, `POST /v1/auth/enrol`, device tokens) is not built. The implemented core removed enrolment codes and device tokens and signs in with OIDC (Pocket ID); see `docs/ARCHITECTURE.md`.
 
 1. First start: a command on the core host creates the first admin and prints an enrolment code.
 2. The admin creates a user and an enrolment code through the admin API or command. The code is single-use, lives 15 minutes, and is stored hashed.

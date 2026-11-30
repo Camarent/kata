@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.storage.taxonomy import (
     add_alias,
     ensure_category,
@@ -22,7 +22,7 @@ from kata_core.storage.taxonomy import (
 
 router = APIRouter(prefix="/topics")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 
 
 class TopicIn(BaseModel):

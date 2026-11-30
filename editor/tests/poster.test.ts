@@ -3,12 +3,21 @@ import { readConfig } from "../src/config";
 import type { FetchFn } from "../src/poster";
 import { postEvent } from "../src/poster";
 import type { KataConfig } from "../src/config";
+import type { TokenSource } from "../src/oidc";
 
+const oidc = {
+  tokenUrl: "http://idp.test/token",
+  clientId: "editor",
+  scope: "kata:editor",
+  secretEnv: "KATA_SECRET",
+  secretFile: "",
+};
 const cfg: KataConfig = {
   serverUrl: "http://kata.test",
-  token: "tok-123",
   stopPatterns: ["secret"],
+  oidc,
 };
+const tokens: TokenSource = { get: () => Promise.resolve("tok-123"), invalidate: () => {} };
 const now = new Date("2026-11-21T10:00:00.000Z");
 const DOCUMENT = "const greeting = 'hello there';";
 
@@ -29,7 +38,7 @@ describe("postEvent", () => {
   it("posts one editor event with the expected body and bearer token", async () => {
     const { fetchFn, calls } = recordingFetch(jsonResponse(200, { results: [], messages: [] }));
 
-    const result = await postEvent(cfg, "save", "typescript", now, fetchFn, DOCUMENT);
+    const result = await postEvent(cfg, "save", "typescript", now, fetchFn, DOCUMENT, tokens);
 
     expect(result).toEqual({ status: "posted", messages: [] });
     expect(calls).toHaveLength(1);
@@ -49,7 +58,7 @@ describe("postEvent", () => {
   it("never puts document text in the request", async () => {
     const { fetchFn, calls } = recordingFetch(jsonResponse(200, { messages: [] }));
 
-    await postEvent(cfg, "save", "typescript", now, fetchFn, DOCUMENT);
+    await postEvent(cfg, "save", "typescript", now, fetchFn, DOCUMENT, tokens);
 
     expect(calls[0].init.body as string).not.toContain("hello there");
     expect(calls[0].init.body as string).not.toContain("greeting");
@@ -58,7 +67,7 @@ describe("postEvent", () => {
   it("does not call fetch when a stop pattern matches the document", async () => {
     const { fetchFn, calls } = recordingFetch(jsonResponse(200, { messages: [] }));
 
-    const result = await postEvent(cfg, "save", "typescript", now, fetchFn, "the secret value");
+    const result = await postEvent(cfg, "save", "typescript", now, fetchFn, "the secret value", tokens);
 
     expect(result).toEqual({ status: "skipped" });
     expect(calls).toHaveLength(0);
@@ -73,7 +82,7 @@ describe("postEvent", () => {
     };
     const { fetchFn } = recordingFetch(jsonResponse(200, { results: [], messages: [message] }));
 
-    const result = await postEvent(cfg, "save", "typescript", now, fetchFn, DOCUMENT);
+    const result = await postEvent(cfg, "save", "typescript", now, fetchFn, DOCUMENT, tokens);
 
     expect(result).toEqual({ status: "posted", messages: [message] });
   });
@@ -81,36 +90,63 @@ describe("postEvent", () => {
   it("returns an error result when the network fails, without throwing", async () => {
     const fetchFn: FetchFn = () => Promise.reject(new TypeError("fetch failed"));
 
-    const result = await postEvent(cfg, "save", "typescript", now, fetchFn, DOCUMENT);
+    const result = await postEvent(cfg, "save", "typescript", now, fetchFn, DOCUMENT, tokens);
 
     expect(result).toEqual({ status: "error", reason: "fetch failed" });
+  });
+
+  it("returns an error result when no token can be had, without calling fetch", async () => {
+    const { fetchFn, calls } = recordingFetch(jsonResponse(200, { messages: [] }));
+    const failing: TokenSource = {
+      get: () => Promise.reject(new Error("no client secret configured")),
+      invalidate: () => {},
+    };
+
+    const result = await postEvent(cfg, "save", "typescript", now, fetchFn, DOCUMENT, failing);
+
+    expect(result).toEqual({ status: "error", reason: "no client secret configured" });
+    expect(calls).toHaveLength(0);
   });
 
   it("returns an error result for a non-200 answer, without throwing", async () => {
     const { fetchFn } = recordingFetch(jsonResponse(422, { detail: "too long" }));
 
-    const result = await postEvent(cfg, "save", "typescript", now, fetchFn, DOCUMENT);
+    const result = await postEvent(cfg, "save", "typescript", now, fetchFn, DOCUMENT, tokens);
 
     expect(result).toEqual({ status: "error", reason: "HTTP 422" });
   });
 });
 
 describe("readConfig", () => {
-  it("reads kata.serverUrl, kata.token and kata.stopPatterns from the getter", () => {
+  it("reads kata.serverUrl, the oidc settings and kata.stopPatterns from the getter", () => {
     const values: Record<string, unknown> = {
       "kata.serverUrl": "http://kata.test",
-      "kata.token": "tok-123",
+      "kata.oidcTokenUrl": "http://idp.test/token",
+      "kata.oidcClientId": "editor",
+      "kata.oidcScope": "kata:editor",
+      "kata.oidcSecretEnv": "KATA_SECRET",
+      "kata.oidcSecretFile": "",
       "kata.stopPatterns": ["secret", 5],
     };
 
     expect(readConfig((key) => values[key])).toEqual({
       serverUrl: "http://kata.test",
-      token: "tok-123",
       stopPatterns: ["secret"],
+      oidc: {
+        tokenUrl: "http://idp.test/token",
+        clientId: "editor",
+        scope: "kata:editor",
+        secretEnv: "KATA_SECRET",
+        secretFile: "",
+      },
     });
   });
 
   it("reads missing or mistyped values as empty", () => {
-    expect(readConfig(() => undefined)).toEqual({ serverUrl: "", token: "", stopPatterns: [] });
+    expect(readConfig(() => undefined)).toEqual({
+      serverUrl: "",
+      stopPatterns: [],
+      oidc: { tokenUrl: "", clientId: "", scope: "", secretEnv: "", secretFile: "" },
+    });
   });
 });

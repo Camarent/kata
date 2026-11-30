@@ -1,4 +1,4 @@
-"""Build terminal events and post them to the kata server (stdlib only, no real network here).
+"""Build terminal events and post them to the kata server.
 
 `post_batch` returns the piggyback messages of the response. A successful response settles every
 event in the batch: `accepted`, `duplicate` and `rejected` all mean the server has the event's
@@ -15,6 +15,10 @@ from datetime import datetime
 from typing import Any
 from urllib.error import URLError
 
+from kata_core.config import Config
+from kata_core.learn.credentials import TokenSource
+
+TERM_SECTION = "term"
 EVENTS_PATH = "/v1/events"
 MAX_BATCH = 100
 MAX_EVENT_ID_LENGTH = 64
@@ -45,16 +49,30 @@ def build_event(event_type: str, payload: dict[str, Any], occurred_at: datetime,
     }
 
 
+def token_source(cfg: Config) -> TokenSource:
+    """The client-credentials token source of the `[term]` section: id, scope, resource and secret."""
+    return TokenSource(
+        cfg,
+        str(cfg.get(TERM_SECTION, "client_id")),
+        str(cfg.get(TERM_SECTION, "scope")),
+        str(cfg.get(TERM_SECTION, "resource")),
+        section=TERM_SECTION,
+    )
+
+
 def post_batch(
     base_url: str,
     token: str,
     events: list[dict[str, Any]],
     opener: Opener = urllib.request.urlopen,
+    *,
+    user_sub: str,
 ) -> list[dict[str, Any]]:
-    """POST one batch (at most `MAX_BATCH` events) and return the response's `messages` list."""
+    """POST one batch (at most `MAX_BATCH` events) for the user `user_sub` and return the response's
+    `messages` list. The machine token names the user in the body."""
     if len(events) > MAX_BATCH:
         raise ValueError(f"at most {MAX_BATCH} events per call, got {len(events)}")
-    body = json.dumps({"events": events}).encode("utf-8")
+    body = json.dumps({"events": events, "user_sub": user_sub}).encode("utf-8")
     request = urllib.request.Request(
         base_url.rstrip("/") + EVENTS_PATH,
         data=body,

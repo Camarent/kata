@@ -1,6 +1,7 @@
-import { originOf, syncBridge } from "./bridgeRegister";
+import { syncBridge } from "./bridgeRegister";
 import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS } from "./config";
 import { CoreAuthError, CoreClient, type ConceptMark, type TopicOverview } from "./coreClient";
+import { OidcSession, type IdentityArea } from "./oidcAuth";
 import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSignalIn, ExamModeSignalOutcome } from "./coreClientExamMode";
 import { createExamModeBackend } from "./backgroundBackendExamMode";
 import { ExamModeFlag, type ExamSessionReply } from "./examMode";
@@ -14,20 +15,27 @@ import { createProgressBridge, type ProgressBridge } from "./progressBridge";
 import { runScan, type ScanResult } from "./scanSession";
 import type { ChromeLike, CourseList, ModelhostRequest, ModelhostResult, ReviewRow, ScanResponse } from "./messages";
 import { validateServerUrl } from "./serverUrl";
+import { COURSES_TAB_TEXT } from "./ui/strings";
 import { TokenStore, type StorageArea } from "./tokenStore";
-import type { SignInInput, Session } from "./types";
+import type { Session } from "./types";
 
 /**
- * Sign-in values from the panel: the enrolment code, the device label and the typed server URL.
- * The URL is optional in the type until the side panel sends it; an absent URL is refused as empty.
+ * Sign-in values from the panel: the typed server URL. The URL is optional in the type until the
+ * side panel sends it; an absent URL is refused as empty.
  */
-export interface ServerSignIn extends SignInInput {
+export interface ServerSignIn {
   baseUrl?: string;
 }
 
+/** Identity stand-in for a browser without chrome.identity: every sign-in fails with a clear message. */
+const NO_IDENTITY: IdentityArea = {
+  getRedirectURL: () => "",
+  launchWebAuthFlow: () => Promise.reject(new Error("chrome.identity is not available")),
+};
+
 /** Business logic behind the side panel; each call talks to the core. */
 export interface Backend {
-  /** Checks the server, redeems the code and saves the session; the bridge follows the new origin. */
+  /** Checks the server, signs in through the browser and saves the session; the bridge follows the new origin. */
   signIn(input: ServerSignIn): Promise<void>;
   /** Clears the session and the bridge; the offline mark queue is kept. */
   disconnect(): Promise<void>;
@@ -120,9 +128,9 @@ export interface Backend {
 
 /** Queues the modelhost job for each action that takes no payload. */
 const MODELHOST_QUEUE: Record<"start" | "measure" | "status", (client: CoreClient) => Promise<number>> = {
-  start: (client) => client.modelhostUp(),
-  measure: (client) => client.modelhostMeasure(),
-  status: (client) => client.modelhostStatus(),
+  start: (client) => client.modelhost.modelhostUp(),
+  measure: (client) => client.modelhost.modelhostMeasure(),
+  status: (client) => client.modelhost.modelhostStatus(),
 };
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -139,9 +147,17 @@ function highlightsOf(result: ConceptScanResult): HighlightResult[] {
 /** Builds the backend over the chrome tabs API and the extension storage area. */
 export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: typeof fetch): Backend {
   const tokens = new TokenStore(area);
-  const clientAt = (baseUrl: string, token?: string): CoreClient =>
-    new CoreClient({ baseUrl, token, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl });
-  const clientFor = (session: Session): CoreClient => clientAt(session.baseUrl, session.token);
+  const oidc = new OidcSession({
+    identity: api.identity ?? NO_IDENTITY,
+    fetch: (input, init) => (fetchImpl ? fetchImpl(input, init) : fetch(input, init)),
+    tokens,
+    crypto: globalThis.crypto,
+    now: () => Date.now(),
+  });
+  const auth = { accessToken: () => oidc.getAccessToken(), refresh: () => oidc.refreshNow() };
+  const clientAt = (baseUrl: string): CoreClient =>
+    new CoreClient({ baseUrl, auth, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl });
+  const clientFor = (session: Session): CoreClient => clientAt(session.baseUrl);
   const requireSession = async (): Promise<Session> => {
     const session = await tokens.loadSession();
     if (!session) throw new CoreAuthError("not signed in");
@@ -161,23 +177,23 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
 
   return {
     ...createExamModeBackend({ examClient, examFlag, stopRescan: () => scanner.stopRescan() }),
-    progress: createProgressBridge(clientFor, tokens),
+    progress: createProgressBridge((session) => clientFor(session).courses, tokens),
 
     async signIn(input) {
       const server = validateServerUrl(input.baseUrl ?? "");
       if (!server.ok) throw new Error(server.reason);
       // Probe first: an unreachable address or a non-kata server fails with its own error text.
-      const client = clientAt(server.baseUrl);
-      await client.probe();
-      // The code is redeemed here and never stored; only the resulting token is saved.
-      const token = await client.enrol(input.code, input.deviceLabel);
-      await tokens.saveSession({ baseUrl: server.baseUrl, token });
+      await clientAt(server.baseUrl).probe();
+      // Browser sign-in: the OIDC tokens stay in the token store; the core only gets the bearer.
+      await oidc.signIn();
+      await tokens.saveSession({ baseUrl: server.baseUrl });
       await syncBridge(api.scripting, tokens);
     },
 
     async disconnect() {
       scanner.stopRescan();
       await tokens.clearSession();
+      await tokens.clearOidcTokens();
       await syncBridge(api.scripting, tokens);
     },
 
@@ -289,7 +305,7 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
 
     async courses() {
       const session = await requireSession();
-      const list = await clientFor(session).listCoursesMeta();
+      const list = await clientFor(session).courses.listCoursesMeta();
       return {
         items: list.items.map((course) => ({ id: course.id, title: course.title, version: course.version })),
         limit: list.limit,
@@ -299,29 +315,27 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
 
     async openCourse(courseId) {
       const session = await requireSession();
-      const client = clientFor(session);
-      if (!(await client.listCourses()).some((course) => course.id === courseId)) {
-        throw new Error("course is not ready");
-      }
-      const url = await client.openCourse(courseId);
-      if (!isCoreUrl(url, session.baseUrl)) throw new Error("course link is outside the core");
-      await api.tabs.create({ url });
+      const course = (await clientFor(session).courses.listCourses()).find((listed) => listed.id === courseId);
+      if (course === undefined) throw new Error("course is not ready");
+      if (!course.open_url) throw new Error(COURSES_TAB_TEXT.notPublished);
+      if (!isWebUrl(course.open_url)) throw new Error("course link is outside the core");
+      await api.tabs.create({ url: course.open_url });
     },
 
     async deleteCourse(courseId) {
       const session = await requireSession();
       // deleteCourse resolves false on 404: the course is already gone, which is the state asked for.
-      await clientFor(session).deleteCourse(courseId);
+      await clientFor(session).courses.deleteCourse(courseId);
     },
 
     async createCourse(title) {
       const session = await requireSession();
-      await clientFor(session).createCourse(title);
+      await clientFor(session).courses.createCourse(title);
     },
 
     async regenerateCourse(courseId) {
       const session = await requireSession();
-      await clientFor(session).regenerateCourse(courseId);
+      await clientFor(session).courses.regenerateCourse(courseId);
     },
 
     async tracks(opts) {
@@ -369,58 +383,58 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
     },
 
     async ignored() {
-      return clientFor(await requireSession()).listIgnored();
+      return clientFor(await requireSession()).library.listIgnored();
     },
 
     async ignoreConcept(conceptId) {
-      await clientFor(await requireSession()).ignoreConcept(conceptId);
+      await clientFor(await requireSession()).library.ignoreConcept(conceptId);
     },
 
     async deleteConcept(conceptId) {
-      await clientFor(await requireSession()).deleteConcept(conceptId);
+      await clientFor(await requireSession()).library.deleteConcept(conceptId);
     },
 
     async unignoreConcept(conceptId) {
-      await clientFor(await requireSession()).unignoreConcept(conceptId);
+      await clientFor(await requireSession()).library.unignoreConcept(conceptId);
     },
 
     async markConceptViewed(conceptId) {
-      await clientFor(await requireSession()).markConceptViewed(conceptId);
+      await clientFor(await requireSession()).library.markConceptViewed(conceptId);
     },
 
     async listConceptAliases(conceptId) {
-      return clientFor(await requireSession()).listConceptAliases(conceptId);
+      return clientFor(await requireSession()).library.listConceptAliases(conceptId);
     },
 
     async addConceptAlias(conceptId, alias) {
-      return clientFor(await requireSession()).addConceptAlias(conceptId, alias);
+      return clientFor(await requireSession()).library.addConceptAlias(conceptId, alias);
     },
 
     async listNamedLists() {
-      return clientFor(await requireSession()).listNamedLists();
+      return clientFor(await requireSession()).library.listNamedLists();
     },
 
     async addToList(listName, conceptIds) {
       const client = clientFor(await requireSession());
-      const list = (await client.listNamedLists()).find((named) => named.name === listName);
+      const list = (await client.library.listNamedLists()).find((named) => named.name === listName);
       if (list === undefined) throw new Error(`no list named ${listName}`);
-      return client.addConceptsToList(list.id, conceptIds);
+      return client.library.addConceptsToList(list.id, conceptIds);
     },
 
     async requestSummary(url, text) {
-      return clientFor(await requireSession()).requestSummary(url, text);
+      return clientFor(await requireSession()).library.requestSummary(url, text);
     },
 
     async cachedSummary(url, textSha256) {
-      return clientFor(await requireSession()).cachedSummary(url, textSha256);
+      return clientFor(await requireSession()).library.cachedSummary(url, textSha256);
     },
 
     async nextJoke() {
-      return clientFor(await requireSession()).nextJoke();
+      return clientFor(await requireSession()).library.nextJoke();
     },
 
     async listJokeSources() {
-      return clientFor(await requireSession()).listJokeSources();
+      return clientFor(await requireSession()).library.listJokeSources();
     },
 
     async modelhost(request) {
@@ -428,11 +442,11 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
       const client = clientFor(session);
       const id =
         request.action === "use"
-          ? await client.modelhostUse(request.engine)
+          ? await client.modelhost.modelhostUse(request.engine)
           : await MODELHOST_QUEUE[request.action](client);
       const deadline = Date.now() + MAX_WAIT_MS;
       for (;;) {
-        const result = await client.modelhostResult(id);
+        const result = await client.modelhost.modelhostResult(id);
         if (result !== "pending" || Date.now() >= deadline) return result;
         await sleep(POLL_MS);
       }
@@ -440,10 +454,11 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
   };
 }
 
-/** True when `url` parses and has the origin (scheme, host, port) of the session's base URL; else refused. */
-function isCoreUrl(url: string, baseUrl: string): boolean {
+/** True when `url` parses and uses http or https. The core sends the course link, so its origin is not checked. */
+function isWebUrl(url: string): boolean {
   try {
-    return new URL(url).origin === originOf(baseUrl);
+    const { protocol } = new URL(url);
+    return protocol === "https:" || protocol === "http:";
   } catch {
     return false;
   }

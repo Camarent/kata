@@ -62,15 +62,20 @@ function fakePermissions(granted = true) {
 }
 
 /** Fake chrome for the side panel page: storage with the given session, a stubbed message reply and fake permissions. */
+/** OIDC token set of a signed-in panel; the expiry is far enough away that no refresh starts. */
+const OIDC_TOKENS = { accessToken: "acc", refreshToken: "ref", expiresAt: Date.now() + 3600_000 };
+
 function fakeChrome(
   reply: PanelReply = { ok: true },
   session: unknown = null,
   permissions = fakePermissions(),
 ) {
   const sendMessage = vi.fn(async (_message: PanelMessage) => reply);
+  // A stored session counts as signed in only with its OIDC tokens (see bootPanel).
+  const items = session ? { "kata.session": session, "kata.oidc": OIDC_TOKENS } : {};
   const api: PanelChromeLike = {
     runtime: { sendMessage },
-    storage: { local: memoryArea(session ? { "kata.session": session } : {}) },
+    storage: { local: memoryArea(items) },
     permissions,
   };
   return { api, sendMessage, permissions };
@@ -154,6 +159,13 @@ describe("bootPanel", () => {
     expect(root.querySelector("form.signin")).not.toBeNull();
   });
 
+  it("shows the sign-in form when a session is stored but no OIDC token is", async () => {
+    const { api: full } = fakeChrome({ ok: true });
+    const api: PanelChromeLike = { ...full, storage: { local: memoryArea({ "kata.session": { baseUrl: "http://localhost:8000" } }) } };
+    await bootPanel(mountPoint(), api);
+    expect(root.querySelector("form.signin")).not.toBeNull();
+  });
+
   it("shows the status and empty state when a session is stored", async () => {
     const { api } = fakeChrome({ ok: true }, { baseUrl: "http://localhost:8000", token: "t" });
     await bootPanel(mountPoint(), api);
@@ -161,14 +173,14 @@ describe("bootPanel", () => {
     expect(root.querySelector(".empty")?.textContent).toBe(TEXT_SCAN_RESULTS[27]);
   });
 
-  it("requests the server origin, then sends the typed sign-in values to the background", async () => {
+  it("requests the server origin, then sends only the server URL to the background", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: true });
     await bootPanel(mountPoint(), api);
     submitSignIn(root, "https://kata.example.org/", " 123456 ", "laptop");
     await vi.waitFor(() =>
       expect(sendMessage).toHaveBeenCalledWith({
         type: "panel:signIn",
-        input: { baseUrl: "https://kata.example.org", code: "123456", deviceLabel: "laptop" },
+        input: { baseUrl: "https://kata.example.org" },
       }),
     );
     expect(permissions.request).toHaveBeenCalledWith({ origins: ["https://kata.example.org/*"] });
@@ -233,7 +245,7 @@ describe("bootPanel", () => {
     expect(permissions.request).toHaveBeenCalledWith({ origins: ["https://kata.example.org/*"] });
     expect(sendMessage).toHaveBeenCalledWith({
       type: "panel:signIn",
-      input: { baseUrl: "https://kata.example.org", code: "123456", deviceLabel: "laptop" },
+      input: { baseUrl: "https://kata.example.org" },
     });
     expect(permissions.remove).toHaveBeenCalledWith({ origins: ["http://localhost:8000/*"] });
     expect(permissions.request.mock.invocationCallOrder[0]).toBeLessThan(permissions.remove.mock.invocationCallOrder[0]);
@@ -318,7 +330,7 @@ describe("bootPanel", () => {
       const api: PanelChromeLike = {
         runtime: { sendMessage },
         storage: {
-          local: memoryArea({ "kata.session": signedIn }),
+          local: memoryArea({ "kata.session": signedIn, "kata.oidc": OIDC_TOKENS }),
           onChanged: { addListener: (listener) => void listeners.push(listener) },
         },
         permissions: fakePermissions(),
@@ -542,7 +554,7 @@ describe("bootPanel", () => {
     );
     const api: PanelChromeLike = {
       runtime: { sendMessage },
-      storage: { local: memoryArea({ "kata.session": signedIn }) },
+      storage: { local: memoryArea({ "kata.session": signedIn, "kata.oidc": OIDC_TOKENS }) },
       permissions: fakePermissions(),
     };
     return { api, sendMessage };
@@ -731,7 +743,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     const sendMessage = vi.fn(async (message: PanelMessage) => replies[message.type] ?? { ok: true });
     const api: PanelChromeLike = {
       runtime: { sendMessage },
-      storage: { local: memoryArea({ "kata.session": session }) },
+      storage: { local: memoryArea({ "kata.session": session, "kata.oidc": OIDC_TOKENS }) },
       permissions: fakePermissions(),
     };
     return { api, sendMessage };

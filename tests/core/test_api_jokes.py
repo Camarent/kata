@@ -7,12 +7,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi.testclient import TestClient
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
 from kata_core.jokes.job_kinds import JOKES_FETCH_KIND
 from kata_core.jokes.sources import JOKE_SOURCES
 from kata_core.storage.jokes import put_joke
-from kata_core.storage.users import create_user
+from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -44,13 +43,8 @@ def _set_jokes(client: TestClient, cfg: Config, **overrides: Any) -> None:
 
 
 def _token_for(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    """Create user `name`, enrol one device, return the bearer header for it."""
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": "phone"})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    """Create user `name`, sign in the user, return the bearer header for it."""
+    return bearer_for(db, name)
 
 
 def _fetch_jobs(db: ScratchDatabase) -> list[tuple[int, str]]:

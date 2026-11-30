@@ -17,7 +17,7 @@ export class CoreOfflineError extends Error {
   }
 }
 
-/** The core rejected the token or the enrolment code (HTTP 401). */
+/** The core rejected the token (HTTP 401) even after a refresh: the user has to sign in again. */
 export class CoreAuthError extends Error {
   constructor(message = "core rejected the credentials") {
     super(message);

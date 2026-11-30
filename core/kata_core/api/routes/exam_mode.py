@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from kata_core.api.deps import Conn, current_user, get_cfg
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.exam_mode.lane import AnalysisLane, LaneItem, get_lane
 from kata_core.exam_mode.sessions import close_by_user, read_session, start_session
@@ -45,7 +45,7 @@ MAX_CHOICES = 10
 MAX_CHOICE_CHARS = 300
 MAX_PICKED_TOPICS = 100
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 _TICKETS = itertools.count(1)

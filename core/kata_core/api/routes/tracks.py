@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
 
 from kata_core.api.deps import Conn, current_user, get_cfg, require_feature
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.journal.store import write_entry
 from kata_core.planning.decisions import decide, open_point
@@ -43,7 +43,7 @@ DEFAULT_ITEM_ACTION = "learn"
 
 router = APIRouter(dependencies=[Depends(require_feature("planning"))])
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 TrackStatus = Literal["active", "paused", "dropped"]
 

@@ -1,7 +1,8 @@
 """Event routes: POST /v1/events ingests a batch and piggybacks the caller's pending messages;
 GET /v1/messages delivers them on their own.
 
-The user and device ids always come from `current_user`, never from the body or the query.
+The user comes from the interactive token (`current_user`); a machine token ingests for the user
+named by the body's `user_sub`, and the device id is never set. Never taken from the query.
 One bad event is reported in `results` with its reason; it never fails the batch.
 """
 
@@ -11,20 +12,24 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+import psycopg
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.api.deps import Conn, current_user, machine_or_user
+from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
 from kata_core.delivery.messages import Message, deliver_pending, enqueue_decisions
 from kata_core.events.envelope import Rejection, validate
 from kata_core.events.store import ingest
 from kata_core.policy.engine import EventKind, Policy
+from kata_core.storage.users import user_id_by_sub
 
 router = APIRouter()
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
+# A device batch: an interactive token ingests for its own user; a machine token names the user by `user_sub`.
+IngestCaller = Annotated[AuthContext, Depends(machine_or_user("events.ingest"))]
 
 MAX_EVENTS_PER_BATCH = 100
 TERMINAL_ERROR_TYPE = "terminal.error"
@@ -32,6 +37,8 @@ TERMINAL_ERROR_TYPE = "terminal.error"
 
 class EventsIn(BaseModel):
     events: list[Any] = Field(max_length=MAX_EVENTS_PER_BATCH)
+    # Machine token only: the OIDC subject of the user the batch is for. Refused from interactive tokens.
+    user_sub: str | None = None
 
 
 class EventResultOut(BaseModel):
@@ -96,13 +103,35 @@ def _message_out(message: Message) -> MessageOut:
     )
 
 
+def _batch_user(conn: psycopg.Connection[Any], ctx: AuthContext, user_sub: str | None) -> int:
+    """The user a batch is for: the interactive caller's own user, or for a machine the user
+    whose OIDC subject is `user_sub`. Decided before any write, so a refusal writes nothing.
+
+    422 when `user_sub` is sent by an interactive token or missing from a machine one; 404 when no user has it.
+    """
+    if ctx.user_id is not None:
+        if user_sub is not None:
+            raise HTTPException(
+                status_code=422, detail="user_sub is only accepted from a machine token"
+            )
+        return ctx.user_id
+    if user_sub is None:
+        raise HTTPException(status_code=422, detail="user_sub is required from a machine token")
+    user_id = user_id_by_sub(conn, user_sub)
+    if user_id is None:
+        raise HTTPException(status_code=404, detail="no user for user_sub")
+    return user_id
+
+
 @router.post("/v1/events", response_model=EventsOut, response_model_exclude_unset=True)
-def post_events(request: Request, ctx: Caller, conn: Conn, body: EventsIn) -> EventsOut:
-    """Ingest one batch for the caller. Only accepted events reach the policy; its decisions
-    are queued, then the caller's pending messages are delivered in this response.
+def post_events(request: Request, ctx: IngestCaller, conn: Conn, body: EventsIn) -> EventsOut:
+    """Ingest one batch for the caller's user (a machine token names it by `user_sub`). Only
+    accepted events reach the policy; its decisions are queued, then the user's pending messages
+    are delivered in this response.
 
     `reason` is only sent for rejected events (`exclude_unset`), so accepted results omit it.
     """
+    user_id = _batch_user(conn, ctx, body.user_sub)
     now = _clock(request)()
     policy = _policy(request)
     results: list[EventResultOut] = []
@@ -115,14 +144,12 @@ def post_events(request: Request, ctx: Caller, conn: Conn, body: EventsIn) -> Ev
                 )
             )
             continue
-        outcome = ingest(conn, ctx.user_id, ctx.device_id, checked, now)
+        outcome = ingest(conn, user_id, None, checked, now)
         results.append(EventResultOut(event_id=checked.event_id, status=outcome))
         if outcome == "accepted":
-            decisions = policy.observe(
-                str(ctx.user_id), _event_kind(checked.type), checked.occurred_at
-            )
+            decisions = policy.observe(str(user_id), _event_kind(checked.type), checked.occurred_at)
             enqueue_decisions(conn, decisions, now)
-    messages = deliver_pending(conn, ctx.user_id, now)
+    messages = deliver_pending(conn, user_id, now)
     return EventsOut(results=results, messages=[_message_out(m) for m in messages])
 
 

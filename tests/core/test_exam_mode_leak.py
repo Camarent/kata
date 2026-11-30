@@ -19,15 +19,15 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.api.routes import exam_mode as exam_routes
 from kata_core.api.routes import exam_mode_analysis as analysis_routes
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
 from kata_core.exam_mode.lane import AnalysisLane
 from kata_core.storage.exam_mode import list_signals
 from kata_core.storage.users import create_user
 from psycopg import sql
+from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
 SENTINEL = "ZQ-LEAK-SENTINEL-7f3a"
@@ -64,18 +64,14 @@ def client(db: ScratchDatabase, cfg: Config, lane: AnalysisLane) -> Iterator[Tes
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = FakeOidcValidator
     app.dependency_overrides[exam_routes.get_exam_lane] = lambda: lane
     with TestClient(app) as http:
         yield http
 
 
 def _headers(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, REAL_NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": name})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    return bearer_for(db, name)
 
 
 def _signal(client: TestClient, headers: dict[str, str], session_id: int, position: int) -> Any:
@@ -145,7 +141,9 @@ def test_sentinel_reaches_no_column_no_log_and_no_response(
     headers = _headers(client, db, cfg, "ana")
     bodies: list[str] = []
 
-    started = client.post("/exam-mode/sessions", json={"site_host": "exam.example"}, headers=headers)
+    started = client.post(
+        "/exam-mode/sessions", json={"site_host": "exam.example"}, headers=headers
+    )
     assert started.status_code == 200
     bodies.append(started.text)
     session_id = started.json()["id"]
@@ -176,7 +174,9 @@ def test_sentinel_reaches_no_column_no_log_and_no_response(
             lane_empty = True
             break
         assert next_resp.status_code == 200
-        failed = client.post(f"/exam-mode/analysis/{next_resp.json()['ticket']}/fail", headers=headers)
+        failed = client.post(
+            f"/exam-mode/analysis/{next_resp.json()['ticket']}/fail", headers=headers
+        )
         assert failed.status_code == 204
     assert lane_empty
     assert lane.size() == 0

@@ -8,7 +8,7 @@ Decision D-J (`docs/decisions.md`, "Exam mode: D-J strings owner step"): phase 1
 screens and strings here. The owner approves them; a later task adds the approved strings to the
 screen inventory and the string table. The mode is always "Exam mode", never bare "exam". No
 provider brand names. Strings of the M25 course exam live in `extension/tests/fixtures/screen-inventory.json`
-and are not repeated here.
+and are not repeated here. The sign-in rows of that inventory now read the OIDC tokens and the server URL, not the enrolment code.
 
 | screen id | string key | proposed text | where it shows | note |
 | --- | --- | --- | --- | --- |
@@ -31,3 +31,4 @@ and are not repeated here.
 | em-error | `em-error-idle` | Exam mode ended: the session was idle. | error panel, after idle timeout | shown when idle timeout ends the session |
 
 The approved strings live in `extension/src/ui/strings.ts` (`EXAM_MODE_TEXT`, with the `TEXT_EM_*` lists) and in `extension/tests/fixtures/screen-inventory.json`.
+The courses tab strings (`COURSES_TAB_TEXT`, including the "This course is not published yet." notice) sit in the same two files; they are not exam mode strings and are not listed here.

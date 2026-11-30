@@ -27,8 +27,6 @@ from support.scratch_db import CREATED_DB_NAMES, ScratchDatabase
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_TABLES = {
     "users",
-    "enrolment_codes",
-    "devices",
     "categories",
     "topics",
     "topic_aliases",
@@ -50,7 +48,6 @@ SCHEMA_TABLES = {
     "message",
     "course",
     "course_file",
-    "course_artifact",
     "course_item_map",
     "trainer_progress",
     "trainer_progress_doc",

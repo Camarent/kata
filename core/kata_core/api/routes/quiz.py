@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user, get_cfg, refuse_needs_cloud
 from kata_core.api.routes.jobs import EnqueueResponse
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.jobs.queue import enqueue
 from kata_core.quiz.allowlist import classify
@@ -30,7 +30,7 @@ MAX_CHOICE_INDEX = 100
 
 router = APIRouter(prefix="/quiz")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 

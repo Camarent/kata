@@ -15,10 +15,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from kata_core.api.routes import courses as courses_route
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
-from kata_core.storage.users import create_user
 from kata_core.trainer.store import create_course
+from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -28,14 +27,10 @@ GATE_TIMEOUT_SECONDS = 1.0
 def _user(
     client: TestClient, db: ScratchDatabase, cfg: Config, request: pytest.FixtureRequest, name: str
 ) -> tuple[int, dict[str, str]]:
-    """Create user `name`, enrol one device, return (user id, bearer header). Rows are removed at test end."""
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
+    """Create user `name`, sign in the user, return (user id, bearer header). Rows are removed at test end."""
+    uid, headers = bearer_and_user(db, name)
     request.addfinalizer(lambda: _remove_user(db, uid))
-    resp = client.post("/auth/enrol", json={"code": code, "label": "phone"})
-    assert resp.status_code == 200
-    return uid, {"Authorization": f"Bearer {resp.json()['token']}"}
+    return uid, headers
 
 
 def _remove_user(db: ScratchDatabase, uid: int) -> None:

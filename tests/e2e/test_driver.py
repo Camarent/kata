@@ -23,11 +23,13 @@ HTML = (
 )
 
 
+GOOD_TOKEN = "tok-e2e"
+
+
 @dataclass
 class FakeCore:
-    """State of the fake core: which enrol code is accepted and which marks were set."""
+    """State of the fake core: which bearer is accepted and which marks were set."""
 
-    enrol_status: int = 200
     marks: dict[int, str] = field(default_factory=dict)
     jobs: list[str] = field(default_factory=list)
 
@@ -50,20 +52,22 @@ def _make_handler(core: FakeCore) -> type[http.server.BaseHTTPRequestHandler]:
             return json.loads(self.rfile.read(length) or b"{}")
 
         def do_POST(self) -> None:
-            if self.path == "/auth/enrol":
-                self._body()
-                if core.enrol_status != 200:
-                    self._send(core.enrol_status, {"error": "bad code"})
-                    return
-                self._send(200, {"token": "tok-e2e"})
-            elif self.path == "/jobs":
+            if self.headers.get("Authorization") != f"Bearer {GOOD_TOKEN}":
+                self._send(401, {"error": "bad token"})
+                return
+            if self.path == "/jobs":
                 core.jobs.append(self._body()["payload"])
                 self._send(201, {"id": len(core.jobs)})
             else:
                 self._send(404, {"error": "no route"})
 
         def do_GET(self) -> None:
-            if self.path.startswith("/jobs/"):
+            if self.headers.get("Authorization") != f"Bearer {GOOD_TOKEN}":
+                self._send(401, {"error": "bad token"})
+                return
+            if self.path == "/auth/me":
+                self._send(200, {"user_id": 1, "name": "e2e"})
+            elif self.path.startswith("/jobs/"):
                 self._send(200, {"status": "done", "topic": TOPIC, "known": None})
             elif self.path == "/marks":
                 rows = [
@@ -107,8 +111,8 @@ def core() -> Iterator[tuple[FakeCore, str]]:
         thread.join(timeout=5)
 
 
-def _payload(base_url: str, code: str = "good-code") -> dict:
-    return {"baseUrl": base_url, "code": code, "html": HTML, "pollMs": 5, "maxWaitMs": 5000}
+def _payload(base_url: str, token: str = GOOD_TOKEN) -> dict:
+    return {"baseUrl": base_url, "token": token, "html": HTML, "pollMs": 5, "maxWaitMs": 5000}
 
 
 def test_driver_scans_tags_and_marks_known(
@@ -116,7 +120,6 @@ def test_driver_scans_tags_and_marks_known(
     core: tuple[FakeCore, str],
 ) -> None:
     state, base_url = core
-    state.enrol_status = 200
     proc = run_driver(_payload(base_url))
     assert proc.returncode == 0, proc.stderr
     out = json.loads(proc.stdout.strip().splitlines()[-1])
@@ -137,8 +140,7 @@ def test_driver_exits_1_on_auth_error(
     core: tuple[FakeCore, str],
 ) -> None:
     state, base_url = core
-    state.enrol_status = 401
-    proc = run_driver(_payload(base_url, code="bad-code"))
+    proc = run_driver(_payload(base_url, token="bad-token"))
     assert proc.returncode == 1
     assert "CoreAuthError" in proc.stderr
     assert state.marks == {}

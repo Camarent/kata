@@ -3,27 +3,22 @@
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
 from kata_core.auth.admin import run
 from kata_core.config import Config
+from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
-NOW = datetime.now(UTC)  # the API checks tokens against the real clock
 PATH_PARAM = re.compile(r"\{[^}]+\}")
 
 
 def _enrol(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    """Admin creates user `name` and an enrolment code; the device redeems it. Return bearer headers."""
+    """Admin creates user `name`; the user signs in with OIDC. Return bearer headers."""
     with db.connect() as conn:
-        assert run(conn, ["create-user", name], cfg, NOW).startswith("created user ")
-        out = run(conn, ["enrol", name], cfg, NOW)
-    code = out.rsplit(": ", 1)[1]
-    resp = client.post("/auth/enrol", json={"code": code, "label": f"{name}-phone"})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+        assert run(conn, ["create-user", name]).startswith("created user ")
+    return bearer_for(db, name)
 
 
 def _enqueue_claim_result(
@@ -84,8 +79,8 @@ def test_every_route_needs_a_token(client: TestClient, cfg: Config) -> None:
     for template, operations in paths.items():
         concrete = PATH_PARAM.sub("1", template)
         for method in operations:
-            # Enrol and the deep health probe answer without a token by design.
-            if (method.upper(), template) in {("POST", "/auth/enrol"), ("GET", "/v1/health/deep")}:
+            # The deep health probe answers without a token by design.
+            if (method.upper(), template) in {("GET", "/v1/health/deep")}:
                 continue
             resp = client.request(method.upper(), concrete)
             assert resp.status_code == 401, f"{method.upper()} {template} -> {resp.status_code}"

@@ -12,22 +12,16 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
-from kata_core.storage.users import create_user
+from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
 
 
 def _token_for(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    """Create user `name`, enrol one device, return the bearer header for it."""
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": "phone"})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    """Create user `name`, sign in the user, return the bearer header for it."""
+    return bearer_for(db, name)
 
 
 def _concept(client: TestClient, headers: dict[str, str], label: str) -> int:
@@ -196,6 +190,28 @@ def test_regenerate_busy_course_is_409_and_writes_nothing(
     headers = _token_for(client, db, cfg, "ana")
     concept = _concept(client, headers, "lists")
     body = _create(client, headers, {"title": "basics", "concept_ids": [concept]})
+    before = _course_row(db, int(body["id"]))
+    jobs_before = _job_count(db)
+
+    resp = client.post(f"/v1/courses/{body['id']}/regenerate", headers=headers)
+
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["code"] == "course_busy"
+    assert _course_row(db, int(body["id"])) == before
+    assert _job_count(db) == jobs_before
+
+
+@pytest.mark.parametrize("publish_state", ["queued", "building"])
+def test_regenerate_mid_publish_is_409_and_writes_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config, publish_state: str
+) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    concept = _concept(client, headers, "lists")
+    body = _create(client, headers, {"title": "basics", "concept_ids": [concept]})
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE course SET publish_state = %s WHERE id = %s", (publish_state, body["id"])
+        )
     before = _course_row(db, int(body["id"]))
     jobs_before = _job_count(db)
 

@@ -14,6 +14,8 @@ const course: CourseSummary = {
   concept_ids: [1, 2],
   version: 2,
   error: null,
+  publish_state: "ready",
+  open_url: "https://learn.invalid/courses/7",
   created_at: "2026-11-01T10:00:00Z",
   updated_at: "2026-11-02T10:00:00Z",
 };

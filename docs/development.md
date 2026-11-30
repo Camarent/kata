@@ -14,7 +14,7 @@ Everything below works from a clean clone. Nothing depends on files from another
 scripts/dev/check-all.sh
 ```
 
-It creates `.venv` from `pyproject.toml` (runtime and `dev` dependencies, all pinned), and installs `requirements-browser.txt` into it when that file exists, runs
+It creates `.venv` from `pyproject.toml` (runtime and `dev` dependencies, all pinned; the runtime set includes `PyJWT[crypto]==2.13.0` for OIDC), and installs `requirements-browser.txt` into it when that file exists, runs
 `npm ci` in `extension/` and `editor/`, starts a throwaway Postgres, runs ruff, mypy, the smoke tests
 (`-m smoke`, 2 today in `tests/e2e/test_fixtures.py`; an empty selection is red), pytest with `-m 'not flaky and not browser'`, and the
 extension build and tests, then the editor build and tests (`editor/`). It is safe to run in several checkouts at once: they share one
@@ -44,7 +44,7 @@ and tests only; `--setup` only creates `.venv`, `extension/node_modules` and `ed
 CI is `.github/workflows/ci.yml`. It has three jobs:
 
 - `checks`: installs `pyproject.toml` with uv, then runs ruff (`ruff check .`), mypy (`core` and the
-  smoke scripts), pytest (`pytest tests -m 'not flaky and not browser'`, no coverage), the extension build and
+  remaining model smoke scripts in `scripts/smoke/`), pytest (`pytest tests -m 'not flaky and not browser'`, no coverage), the extension build and
   `npm test`, then the editor steps (`npm --prefix editor ci`, `npm --prefix editor run build`,
   `npm --prefix editor test`; `.github/workflows/ci.yml:58-60`, inside `checks`, not a separate job). It has no separate smoke step; the smoke tests run inside the pytest step, which
   does not deselect them.
@@ -97,15 +97,16 @@ extension's typescript 7). Each check goes through `extension/tools-js/baseline-
 - Baseline files take one entry per line. Lines starting with `#` are comments and are ignored.
 - madge baseline: zero cycles. The 6 cycles found without `skipTypeImports` are all closed by
   type-only imports.
-- knip baseline: 4 unmounted modules. `src/ui/panel/examRun.ts` is kept pending an owner decision.
+- knip baseline: 5 unmounted modules. `src/ui/panel/examRun.ts` is kept pending an owner decision.
   `src/examModeQueue.ts` (exam-mode queue) is listed until the recorder task wires it, then its line is removed.
   `src/examModeReader.ts` is the pure exam question reader, unmounted until the recorder task
   wires it. `src/examMode.ts` left the baseline: the background entry imports it (exam-mode gate).
   `src/coreClientExamMode.ts` is the exam mode core client, kept until the exam-mode UI
-  calls it. The other unmounted modules were mounted and their lines removed. Remove a line when
+  calls it. `src/oidcAuth.ts` (Pocket ID sign-in) is listed until task-16 wires it into the core
+  client. The other unmounted modules were mounted and their lines removed. Remove a line when
   its module is mounted or deleted.
 - `tests/foundation/test_js_audit_baselines.py` checks that `check-all.sh` names both gates, that
-  the knip baseline lists exactly four entries and that each is an existing file, and that the madge
+  the knip baseline lists exactly five entries and that each is an existing file, and that the madge
   baseline is empty with `skipTypeImports` on.
 
 ## Coverage baseline
@@ -171,7 +172,7 @@ scripts/dev/pg.sh stop
 
 The server listens on `127.0.0.1` only, with trust authentication, role and database
 `kata_dev`. The role is allowed to create databases because each test creates and drops a
-scratch one. Configuration comes from `config/kata.example.toml` (M26 added `[models]`, `[provider_openai]` and `vision` keys there) plus `KATA_*` environment
+scratch one. Configuration comes from `config/kata.example.toml` (M26 added `[models]`, `[provider_openai]` and `vision` keys there; the `[oidc]`, `[learn_api]` and `[term]` sections are also there; the `[auth]` token keys are removed) plus `KATA_*` environment
 overrides, which `pg.sh env` prints; no config file is copied or generated. The `[exam_mode]` section (five limits) is in the same two files.
 
 | Variable | Default | Meaning |
@@ -192,3 +193,5 @@ The VM stack (Dockerfile, compose, backup, restore, provisioning) has its own ru
 - End-to-end tests need `node` and `npm ci` in `extension/`; without them they fail with a
   message that says so.
 - Planning tests (`tests/core/test_allocate.py`, `test_triage.py`, `test_plan_service.py`, `test_api_plan.py`, `test_api_tracks.py`, `test_api_syllabi.py`, `tests/worker/test_handler_syllabus.py`) run in the normal pytest step. `test_allocate.py` runs 200 fixed seeds (`range(200)`); `pytest tests/core/test_allocate.py -k test_allocation_fits_budget` runs all of them.
+
+The `[trainer]` open-link keys are no longer in `config/kata.example.toml` (removed with the signed open link).

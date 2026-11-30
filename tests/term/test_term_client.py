@@ -8,11 +8,15 @@ from typing import Any, Self
 from urllib.error import URLError
 
 import pytest
-from kata_term.client import ClientError, build_event, post_batch
+from kata_core.config import Config
+from kata_term.client import ClientError, build_event, post_batch, token_source
 from kata_term.spool import append, read_all, rewrite_without
 
 AT = datetime(2026, 11, 21, 9, 30, tzinfo=UTC)
 BASE = "https://kata.example"
+SUB = "owner-sub-1"
+TERM_SECRET_ENV = "KATA_TEST_TERM_SECRET"
+LEARN_SECRET_ENV = "KATA_TEST_LEARN_SECRET_UNUSED"
 
 
 class FakeResponse:
@@ -90,26 +94,26 @@ def test_build_event_keeps_offset_in_iso_time() -> None:
 
 def test_post_batch_posts_bearer_json_to_events_path() -> None:
     opener = FakeOpener(_reply(["accepted"], [{"id": 7, "kind": "nudge"}]))
-    messages = post_batch(BASE + "/", "tok", [_event("e0")], opener=opener)
+    messages = post_batch(BASE + "/", "tok", [_event("e0")], opener=opener, user_sub=SUB)
     (request,) = opener.requests
     assert request.full_url == BASE + "/v1/events"
     assert request.get_method() == "POST"
     assert request.get_header("Authorization") == "Bearer tok"
-    assert json.loads(request.data) == {"events": [_event("e0")]}
+    assert json.loads(request.data) == {"events": [_event("e0")], "user_sub": SUB}
     assert messages == [{"id": 7, "kind": "nudge"}]
 
 
 def test_post_batch_refuses_more_than_100_events() -> None:
     opener = FakeOpener(_reply([]))
     with pytest.raises(ValueError):
-        post_batch(BASE, "tok", [_event(f"e{i}") for i in range(101)], opener=opener)
+        post_batch(BASE, "tok", [_event(f"e{i}") for i in range(101)], opener=opener, user_sub=SUB)
     assert opener.requests == []
 
 
 def test_post_batch_raises_client_error_on_network_failure() -> None:
     opener = FakeOpener(error=URLError("down"))
     with pytest.raises(ClientError):
-        post_batch(BASE, "tok", [_event("e0")], opener=opener)
+        post_batch(BASE, "tok", [_event("e0")], opener=opener, user_sub=SUB)
 
 
 def test_post_batch_raises_client_error_on_non_json_body() -> None:
@@ -117,28 +121,31 @@ def test_post_batch_raises_client_error_on_non_json_body() -> None:
         return FakeResponse(b"<html>oops</html>")
 
     with pytest.raises(ClientError):
-        post_batch(BASE, "tok", [_event("e0")], opener=opener)
+        post_batch(BASE, "tok", [_event("e0")], opener=opener, user_sub=SUB)
 
 
 @pytest.mark.parametrize("statuses", [["accepted"], ["duplicate"], ["rejected"]])
 def test_settled_statuses_are_accepted_by_post_batch(statuses: list[str]) -> None:
-    assert post_batch(BASE, "tok", [_event("e0")], opener=FakeOpener(_reply(statuses))) == []
+    opener = FakeOpener(_reply(statuses))
+    assert post_batch(BASE, "tok", [_event("e0")], opener=opener, user_sub=SUB) == []
 
 
 def test_unknown_status_raises_client_error() -> None:
     with pytest.raises(ClientError):
-        post_batch(BASE, "tok", [_event("e0")], opener=FakeOpener(_reply(["pending"])))
+        post_batch(BASE, "tok", [_event("e0")], opener=FakeOpener(_reply(["pending"])), user_sub=SUB)
 
 
 def test_results_count_mismatch_raises_client_error() -> None:
     with pytest.raises(ClientError):
-        post_batch(BASE, "tok", [_event("e0"), _event("e1")], opener=FakeOpener(_reply(["accepted"])))
+        post_batch(
+            BASE, "tok", [_event("e0"), _event("e1")], opener=FakeOpener(_reply(["accepted"])), user_sub=SUB
+        )
 
 
 def _send(spool: Path, opener: FakeOpener) -> None:
     """Caller flow: post the spooled batch, then drop it only after the post succeeds."""
     batch = read_all(spool)
-    post_batch(BASE, "tok", batch, opener=opener)
+    post_batch(BASE, "tok", batch, opener=opener, user_sub=SUB)
     rewrite_without(spool, {event["event_id"] for event in batch})
 
 
@@ -157,3 +164,51 @@ def test_successful_post_drops_settled_events(tmp_path: Path) -> None:
         append(spool, _event(event_id))
     _send(spool, FakeOpener(_reply(["accepted", "duplicate", "rejected"])))
     assert read_all(spool) == []
+
+
+class _TokenReply:
+    status_code = 200
+
+    def json(self) -> dict[str, Any]:
+        return {"access_token": "term-tok", "expires_in": 300}
+
+
+def test_token_source_reads_term_section(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The bearer comes from the `[term]` keys and secret; `learn_api` holds other values."""
+    monkeypatch.setenv(TERM_SECRET_ENV, "term-secret-value")
+    monkeypatch.delenv(LEARN_SECRET_ENV, raising=False)
+    forms: list[dict[str, str]] = []
+
+    def fake_post(url: str, data: dict[str, str], timeout: float) -> _TokenReply:
+        forms.append(data)
+        return _TokenReply()
+
+    monkeypatch.setattr("kata_core.learn.credentials.httpx.post", fake_post)
+    cfg = Config(
+        sections={
+            "learn_api": {
+                "token_endpoint": "https://idp.example/token",
+                "token_leeway_seconds": 60,
+                "http_timeout_seconds": 5,
+                "client_secret_env": LEARN_SECRET_ENV,
+                "client_secret_file": "",
+            },
+            "term": {
+                "client_id": "kata-term",
+                "scope": "events:write",
+                "resource": "https://kata.example",
+                "client_secret_env": TERM_SECRET_ENV,
+                "client_secret_file": "",
+            },
+        }
+    )
+    assert token_source(cfg).get() == "term-tok"
+    assert forms == [
+        {
+            "grant_type": "client_credentials",
+            "client_id": "kata-term",
+            "client_secret": "term-secret-value",
+            "scope": "events:write",
+            "resource": "https://kata.example",
+        }
+    ]

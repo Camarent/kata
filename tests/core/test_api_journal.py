@@ -5,10 +5,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
 from kata_core.journal.store import write_entry
-from kata_core.storage.users import create_user
+from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -18,13 +17,8 @@ T0 = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 def _token_for(
     client: TestClient, db: ScratchDatabase, cfg: Config, name: str
 ) -> tuple[int, dict[str, str]]:
-    """Create user `name`, enrol one device, return the user id and the bearer header for it."""
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": "phone"})
-    assert resp.status_code == 200
-    return uid, {"Authorization": f"Bearer {resp.json()['token']}"}
+    """Create user `name`, sign in the user, return the user id and the bearer header for it."""
+    return bearer_and_user(db, name)
 
 
 def _fill(db: ScratchDatabase, uid: int, count: int) -> None:

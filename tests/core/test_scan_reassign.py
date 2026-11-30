@@ -9,13 +9,13 @@ from typing import Any
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
 from kata_core.scan.reassign import reassign_word
 from kata_core.scan.resolve import resolve_item
 from kata_core.storage.concepts import create_concept, set_concept_mark
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.storage.users import create_user
+from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -136,12 +136,8 @@ def test_marks_are_not_touched(conn: psycopg.Connection[Any]) -> None:
 
 
 def _headers(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> tuple[dict[str, str], int]:
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": name})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}, uid
+    uid, headers = bearer_and_user(db, name)
+    return headers, uid
 
 
 def test_route_reassigns_and_maps_errors(

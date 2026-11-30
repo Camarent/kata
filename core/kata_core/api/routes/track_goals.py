@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from pydantic import BaseModel, Field, StringConstraints
 
 from kata_core.api.deps import Conn, current_user, get_cfg, require_feature
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.lists.store import DuplicateConceptList, add_concepts, create_list
 from kata_core.planning.goals_store import (
@@ -48,7 +48,7 @@ router = APIRouter(
     dependencies=[Depends(require_feature("planning"))],
 )
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 Ident = Annotated[int, Path(ge=1, le=MAX_BIGINT)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_LIMIT)]

@@ -9,10 +9,12 @@ from typing import Any
 from urllib.error import URLError
 
 import pytest
+from kata_core.learn.credentials import TokenError, TokenUnavailable
 from kata_term import cli, mask
-from kata_term.cli import ACTIVE_ENV, TOKEN_ENV, URL_ENV, XDG_STATE_ENV, main
+from kata_term.cli import ACTIVE_ENV, URL_ENV, USER_SUB_ENV, XDG_STATE_ENV, main
 
 SECRET = "hunter2x"
+SUB = "owner-sub-1"
 
 
 class FakeOpener:
@@ -63,7 +65,7 @@ def env(tmp_path: Path) -> dict[str, str]:
     masks.write_text(f"{SECRET}\n", encoding="utf-8")
     return {
         URL_ENV: "http://kata.test",
-        TOKEN_ENV: "tok",
+        USER_SUB_ENV: SUB,
         XDG_STATE_ENV: str(tmp_path / "state"),
         mask.MASK_ENV: str(masks),
     }
@@ -79,6 +81,7 @@ def _run(
     script: Any = None,
     opener: FakeOpener | None = None,
     argv: list[str] | None = None,
+    token_source: Any = None,
 ) -> tuple[int, FakeRunner, FakeOpener, bytes]:
     """Run main with fakes; return (exit code, runner, opener, bytes written to stdout)."""
     runner = FakeRunner(script)
@@ -93,6 +96,7 @@ def _run(
             runner=runner,
             stdin_fd=0,
             stdout_fd=out_fd,
+            token_source=token_source if token_source is not None else (lambda: "tok"),
         )
     finally:
         os.close(out_fd)
@@ -193,6 +197,89 @@ def test_failed_post_keeps_events_spooled_and_is_silent(
     assert captured.out == ""
 
 
+def test_token_unavailable_keeps_events_spooled_and_posts_nothing(
+    tmp_path: Path, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    def script(on_command: Any, on_error: Any, stdout_fd: int) -> None:
+        on_command("ls")
+
+    def no_token() -> str:
+        raise TokenUnavailable("token request failed: HTTP 503")
+
+    code, _, opener, _ = _run(tmp_path, env, script=script, token_source=no_token)
+    assert code == 0
+    assert opener.bodies == []
+    assert _spool(tmp_path).read_text(encoding="utf-8").count("\n") == 1
+    assert capsys.readouterr().err == ""
+
+
+def _main_default_token(tmp_path: Path, env: dict[str, str], runner: FakeRunner) -> int:
+    """Run main without an injected token_source, so the config-built default runs."""
+    return main(["--", "sh"], env=env, opener=FakeOpener(), runner=runner, stdin_fd=0, stdout_fd=1)
+
+
+def test_default_token_source_without_config_returns_2_with_error(
+    tmp_path: Path, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = FakeRunner(None)
+    code = _main_default_token(tmp_path, env, runner)
+    assert code == cli.USAGE_EXIT
+    assert runner.calls == []
+    err = capsys.readouterr().err
+    assert err.startswith("kata term: ")
+    assert err.count("\n") == 1
+
+
+def test_default_token_probe_failure_returns_2_before_the_session(
+    tmp_path: Path,
+    env: dict[str, str],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Source:
+        def get(self) -> str:
+            raise TokenError("secret not set")
+
+    monkeypatch.setattr(cli, "load_config", lambda env: object())
+    monkeypatch.setattr(cli.client, "token_source", lambda cfg: Source())
+    runner = FakeRunner(None)
+    code = _main_default_token(tmp_path, env, runner)
+    assert code == cli.USAGE_EXIT
+    assert runner.calls == []
+    assert "secret not set" in capsys.readouterr().err
+
+
+def test_default_token_unavailable_probe_still_runs_the_session(
+    tmp_path: Path,
+    env: dict[str, str],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Source:
+        def get(self) -> str:
+            raise TokenUnavailable("server down")
+
+    monkeypatch.setattr(cli, "load_config", lambda env: object())
+    monkeypatch.setattr(cli.client, "token_source", lambda cfg: Source())
+    runner = FakeRunner(None)
+    code = _main_default_token(tmp_path, env, runner)
+    assert code == 0
+    assert runner.calls != []
+    assert capsys.readouterr().err == ""
+
+
+def test_missing_user_sub_env_returns_2_naming_it(
+    tmp_path: Path, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    del env[USER_SUB_ENV]
+    code, runner, _, _ = _run(tmp_path, env)
+    assert code == cli.USAGE_EXIT
+    assert runner.calls == []
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1
+    assert USER_SUB_ENV in err
+
+
 @pytest.mark.parametrize(
     ("kind", "detail", "expected"),
     [
@@ -229,6 +316,7 @@ def test_real_session_returns_child_exit_code(tmp_path: Path, env: dict[str, str
             opener=FakeOpener(),
             stdin_fd=in_r,
             stdout_fd=out_fd,
+            token_source=lambda: "tok",
         )
     finally:
         os.close(in_r)

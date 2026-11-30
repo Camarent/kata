@@ -487,7 +487,7 @@ Decided 2026-11-23. `PUT /v1/courses/{id}/progress?import=1` stores the document
 
 ## Course artifact serving contract
 
-Decided 2026-11-23. The build writes one course folder `D/<course_id>/`, where `D` is the build out dir and `<course_id>` is that folder's name (`_only_course_dir` in `core/kata_core/trainer/dojo_cli.py:155`). The files are served as static files: relative URLs only, and the page needs HTTP (it does not work from `file://`). Core keeps the files in `course_file`-style artifact rows (`add_artifacts`, `core/kata_core/trainer/build.py`), capped by `[trainer] max_artifact_bytes`. How the files reach the browser is decided in the next stage: signed open links and `GET /c/{token}/{path}`, both through the proxy (see `docs/api.md`, "Open links"). Limit: until that stage, a built course cannot be opened in a browser.
+Decided 2026-11-23. The build writes one course folder `D/<course_id>/`, where `D` is the build out dir and `<course_id>` is that folder's name (`_only_course_dir` in `core/kata_core/trainer/dojo_cli.py`, removed when learn-platform took over the build). The files are served as static files: relative URLs only, and the page needs HTTP (it does not work from `file://`). Core keeps the files in `course_file`-style artifact rows (`add_artifacts`, `core/kata_core/trainer/build.py`), capped by `[trainer] max_artifact_bytes`. How the files reach the browser is decided in the next stage: signed open links and `GET /c/{token}/{path}`, both through the proxy (see `docs/api.md`, "Open links"). Limit: until that stage, a built course cannot be opened in a browser.
 
 Superseded by "Serving CSP and headers are fixed in code" (2026-11-23): `GET /c/{token}/{path}` serves the files now, so a built course can be opened in a browser.
 
@@ -495,11 +495,11 @@ Artifact keys changed (M13 task-6): they are relative to the course folder (`ind
 
 ## Open-link tokens are HMAC-SHA256 signed
 
-Decided 2026-11-23. An open link is `base64url(payload).base64url(mac)`, payload `[user_id, course_id, expires_at]`, mac = HMAC-SHA256 over the payload (`sign` and `verify` in `core/kata_core/trainer/open_link.py`; `verify` compares with `hmac.compare_digest`). The key is read from the file named by `[trainer] open_link_key_file`; it must be at least 32 bytes (`MIN_KEY_BYTES`). `main` exits 1 at startup, logging `open link key: ...`, when `[trainer] enabled` is true and the key file is missing, empty or short (`core/kata_core/__main__.py:27`). The link lifetime is `[trainer] open_link_ttl_seconds` (43200 in the example config). The link base is `[core] public_url` when set, else the URL the request came in on (`core/kata_core/api/routes/course_open.py:33`). Tests inject the key as `app.state.open_link_key`; when it is unset the routes load the key file. Reason: the link carries its own credential, so the course page needs no bearer token. Limit: one key signs and checks every link; rotating it invalidates all open links at once.
+Decided 2026-11-23. An open link is `base64url(payload).base64url(mac)`, payload `[user_id, course_id, expires_at]`, mac = HMAC-SHA256 over the payload (`sign` and `verify` in `core/kata_core/trainer/open_link.py`; `verify` compares with `hmac.compare_digest`). The key is read from the file named by `[trainer] open_link_key_file`; it must be at least 32 bytes (`MIN_KEY_BYTES`). `main` exits 1 at startup, logging `open link key: ...`, when `[trainer] enabled` is true and the key file is missing, empty or short (`core/kata_core/__main__.py:27`). The link lifetime is `[trainer] open_link_ttl_seconds` (43200 in the example config). The link base is `[core] public_url` when set, else the URL the request came in on (`core/kata_core/api/routes/course_open.py`, removed with the signed open link). Tests inject the key as `app.state.open_link_key`; when it is unset the routes load the key file. Reason: the link carries its own credential, so the course page needs no bearer token. Limit: one key signs and checks every link; rotating it invalidates all open links at once.
 
 ## Serving CSP and headers are fixed in code
 
-Decided 2026-11-23. `GET /c/{token}/{path}` (`core/kata_core/api/routes/course_serve.py:55`) sends every file with `SERVED_HEADERS` (line 27): `Cache-Control: private, max-age=0, must-revalidate`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Content-Security-Policy` set to the constant `CONTENT_SECURITY_POLICY` (line 23): `default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'`. An empty path serves `index.html`. Every failure (bad token, wrong course, course not `READY`, missing file) gives the same 404 with the same headers. Reason: the course page needs inline script for the bridge stub, and the rest of the policy stays closed. Limit: `'unsafe-inline'` scripts are allowed, so the CSP does not block injected inline script; the signed token is the access control.
+Decided 2026-11-23. `GET /c/{token}/{path}` (`core/kata_core/api/routes/course_serve.py`, removed with the serve route) sends every file with `SERVED_HEADERS` (line 27): `Cache-Control: private, max-age=0, must-revalidate`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Content-Security-Policy` set to the constant `CONTENT_SECURITY_POLICY` (line 23): `default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'`. An empty path serves `index.html`. Every failure (bad token, wrong course, course not `READY`, missing file) gives the same 404 with the same headers. Reason: the course page needs inline script for the bridge stub, and the rest of the policy stays closed. Limit: `'unsafe-inline'` scripts are allowed, so the CSP does not block injected inline script; the signed token is the access control.
 
 ## Course bridge design
 
@@ -520,9 +520,9 @@ Superseded in part by "Real dojo contract corrections, part 2 (M14)" (2026-11-23
 ## Real dojo contract corrections, part 2 (M14)
 
 Decided 2026-11-23. The adapter, the fake (`tests/fakes/fake_dojo.py`) and the real-dojo smoke follow three more real dojo shapes.
-- Prefix rule: the id prefix is the unit name without `-` (`_id_prefix` `core/kata_core/trainer/dojo_cli.py:134`). The real dojo accepts only letters and digits in it. `next-id` takes the prefix; `next_id` and `add` check the ids against it. Unit `unit-1` gives ids `unit1-<n>`.
-- content.json shape: `data/content.json` is an object, not a list: `v`, `course` (`id`, `title`, `uiLanguage`, `contentLanguage`, `units`), `items` (the item list), `version`, `lock` (`v`, `ids`, `retired`). The smoke (`scripts/smoke/dojo_real.py:117-129`) checks `version` against the manifest, the course id, the items list and the lock ids.
-- manifest shape: `files` entries are objects `{"path", "bytes"}`; a plain string entry is still read (`_manifest_files` `core/kata_core/trainer/dojo_cli.py:225`). The manifest also has `version`, `totalBytes`, `wasmBytes` and `lang`. The build writes `manifest.json` and `THIRD_PARTY_NOTICES.md` but leaves both out of `files`; `_artifact_files` (`:200`) adds them to the artifact list when they exist.
+- Prefix rule: the id prefix is the unit name without `-` (`_id_prefix` `core/kata_core/trainer/dojo_cli.py`, removed). The real dojo accepts only letters and digits in it. `next-id` takes the prefix; `next_id` and `add` check the ids against it. Unit `unit-1` gives ids `unit1-<n>`.
+- content.json shape: `data/content.json` is an object, not a list: `v`, `course` (`id`, `title`, `uiLanguage`, `contentLanguage`, `units`), `items` (the item list), `version`, `lock` (`v`, `ids`, `retired`). The smoke (`scripts/smoke/dojo_real.py`, removed) checks `version` against the manifest, the course id, the items list and the lock ids.
+- manifest shape: `files` entries are objects `{"path", "bytes"}`; a plain string entry is still read (`_manifest_files` `core/kata_core/trainer/dojo_cli.py`, removed). The manifest also has `version`, `totalBytes`, `wasmBytes` and `lang`. The build writes `manifest.json` and `THIRD_PARTY_NOTICES.md` but leaves both out of `files`; `_artifact_files` (`:200`) adds them to the artifact list when they exist.
 
 Reason: the real dojo writes these shapes, and the earlier list and string shapes did not match it. Limit: the fake copies the shapes from one measured build; fields the core does not read (`lang`, `wasmBytes`, `retired`) are not checked.
 
@@ -789,7 +789,7 @@ The review routes are read-only: `GET /v1/review/tree` (areas > topics with new,
 
 The extension offline queue was a list of pending topic ids under `kata.pending`. It is now an ordered queue of marks, topic or concept, under `kata.markQueue` (`extension/src/offlineQueue.ts:6`). The legacy list is read once and converted, then removed (`extension/src/offlineQueue.ts`). A bad entry is skipped, and a mark made during a flush stays queued.
 
-The sign-in code the extension asks for is an enrolment code. The admin CLI `enrol` command prints it once (`core/kata_core/auth/admin.py:67`).
+The sign-in code the extension asks for is an enrolment code. The admin CLI `enrol` command printed it once (`core/kata_core/auth/admin.py`; enrolment is removed, sign-in is Pocket ID OIDC).
 
 Focus mode auto-end default is 3 hours (D50). Design only; built in M25.
 
@@ -876,6 +876,26 @@ Status: implemented. Proposals are shown only after the mode ends. They group an
 ## Exam mode: D-J strings owner step
 
 Status: implemented. New UI strings are not added to the screen inventory in phase 1. Phase 1 writes the proposed screens and strings to `docs/design/exam-mode-screens.md`. The owner approves them; a later task adds the approved strings to the inventory and the string table.
+
+## Learn platform: one sign-in method (Pocket ID OIDC)
+
+Decided 2026-11-29. Pocket ID OIDC is the only auth method for kata: browser sign-in in the extension, and client-credentials tokens for machine callers (worker, term, learn calls). Device tokens, enrolment codes, `POST /auth/enrol` and the admin `enrol` command are removed. Reason: kata and learn-platform share one identity provider, so a user has one login. Limit: the first interactive sign-in of an unknown subject creates its user row.
+
+## Learn platform: learner id is the OIDC sub
+
+Decided 2026-11-29. A kata user is identified by the OIDC `sub` claim, stored in `users.oidc_sub` (`core/migrations/0026_oidc_publish.sql`, unique). Calls to learn-platform send that `sub` as the learner id (`user`); kata never invents a learner id. A user with no `oidc_sub` gets 404 on topic stats. Reason: learn-platform keys progress by the same subject as Pocket ID.
+
+## Learn platform: machine routes list
+
+Decided 2026-11-29. A machine (client-credentials) token has the `sub` prefix `[oidc] machine_sub_prefix` (default `client-`) and may call only the routes in `[oidc] machine_routes` (default `jobs.pull`, `jobs.result`, `jobs.output`, `jobs.fail`, `events.ingest`). Every other route answers 403 to a machine token. An empty `machine_sub_prefix` refuses every bearer. Reason: only these routes are open to machine callers; every other route stays user-only. Limit: a new machine route is a config change plus a code review, not automatic.
+
+## Learn platform: publish seam (course.publish)
+
+Decided 2026-11-29. Kata no longer builds courses. The `course.generate` output hook stores the drafts and queues `course.publish` (`core/kata_core/trainer/publish.py`, `KIND`). That job PUTs the course source to learn-platform, then polls the platform build and mirrors `publish_state` (`queued`, `building`, `ready`, `failed`). The dojo build (`course.build`, the dojo CLI adapter, signed open links and `GET /c/{token}/{path}`) is removed. With `[learn_api] base_url` empty nothing is queued. Reason: learn-platform builds and serves courses; kata keeps only the link to them. Limit: a course shows as published only after the platform reports `ready`.
+
+## Learn platform: open_url is set only when ready
+
+Decided 2026-11-29. A course response carries `open_url` (from `[learn_api] open_url_template`, with `{learn_course_id}` replaced) only when `publish_state` is `ready`; before that it is null. The learn course id is `[learn_api] course_prefix` plus the kata course name. Reason: the link must not point at a course the platform has not built. Limit: the template is a config value; kata does not check that the URL resolves.
 
 ## Exam mode: D-K leak tests
 

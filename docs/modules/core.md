@@ -9,24 +9,21 @@ Single source of truth for the knowledge model, taxonomy and marks. Exposes the 
 
 ## Public surface
 HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
-- `core/kata_core/api/app.py:11` `create_app(cfg)` - FastAPI factory. Launcher: `python -m kata_core` (`core/kata_core/__main__.py:33` runs `uvicorn.run(create_app(cfg))`).
+- `core/kata_core/api/app.py:11` `create_app(cfg)` - FastAPI factory. Launcher: `python -m kata_core` (`core/kata_core/__main__.py:26` runs `uvicorn.run(create_app(cfg))`).
 - `core/kata_core/api/routes/__init__.py:14` `include_routers(app)` - includes every module that defines `router`.
-- `core/kata_core/api/deps.py:25` `get_cfg`, `:30` `get_conn`, `:39` `get_registry`, `:48` `require_feature(name)` (404 `feature disabled: <name>` when `[<name>] enabled` is off), `:72` `get_authenticator`, `:76` `current_user` - request dependencies.
-- `core/kata_core/api/routes/auth.py:35` `POST /enrol`, `:48` `GET /me`, `:56` `DELETE /devices/{device_id}`.
+- `core/kata_core/api/deps.py:25` `get_cfg`, `:30` `get_conn`, `:39` `get_registry`, `:48` `require_feature(name)` (404 `feature disabled: <name>` when `[<name>] enabled` is off), `get_validator`, `current_user` - request dependencies.
+- `core/kata_core/api/routes/auth.py:22` `GET /me` (the only auth route; sign-in is OIDC).
 - `core/kata_core/api/routes/concepts.py:85` `POST /concepts`, `:94` `GET /concepts/marks`, `:112` `PUT /concepts/{id}/mark`, `:135` `DELETE /concepts/{id}/mark`; request models `ConceptIn` `:39`, `ConceptMarkIn` `:71`.
 - `core/kata_core/api/routes/importing.py:22` `POST /import`.
 - `core/kata_core/api/routes/jobs.py:87` `POST /jobs` (409 `needs_cloud` at `:93` for a kind whose class is `cloud-only` with no cloud token, `refuse_needs_cloud` at `:96`), `:105` `GET /jobs/next` (`?kind=` repeatable, default `tag`), `:124` `POST /jobs/{id}/result`, `:139` `POST /jobs/{id}/output` (`report_output`; 413 above `[jobs] max_output_bytes`), `:175` `POST /jobs/{id}/fail`, `:183` `GET /jobs/{id}`.
 - `core/kata_core/api/routes/courses.py:49` router `/v1/courses` (gated by `require_feature("trainer")`): `:329` `POST /v1/courses` (202; picks gaps or explicit concepts, enqueues `course.generate`; 409 at `[trainer] max_courses_per_user` or on a taken title, 422 on an empty title, 409 `needs_cloud` before anything is written when `generate_course` is `cloud-only` and no cloud token is set; `refuse_needs_cloud` at `core/kata_core/api/routes/courses.py:177`, `core/kata_core/api/deps.py:61`), `:375` `GET /v1/courses` (paged, `before_id`; reports `limit` and `total`), `:398` `GET /v1/courses/{course_id}`, `:407` `DELETE /v1/courses/{course_id}`. `CourseOut` (`core/kata_core/api/routes/courses.py:61`) carries `version` (int, 1 when created, +1 per regenerate), the same field as `CourseOut` in `docs/openapi.json`.
 - `core/kata_core/api/routes/course_progress.py:35` router `/v1/courses` (gated by `require_feature("trainer")`): `:154` `GET /v1/courses/{course_id}/progress` (returns `ETag`), `:163` `PUT /v1/courses/{course_id}/progress` (needs `If-Match` revision), `:185` `PATCH /v1/courses/{course_id}/progress` (delta).
 - `core/kata_core/api/routes/lesson_check.py:54` `POST /lesson-check` (`lesson_check_route` `:55`); request `LessonCheckIn` `:26`, response `LessonCheckOut` `:44`.
-- `core/kata_core/api/routes/course_open.py:38` `POST /v1/courses/{course_id}/open` (`open_course_route`; router `/v1/courses`, gated by `require_feature("trainer")`): returns `{"url"}`, a signed link to `index.html` of a READY course.
-- `core/kata_core/api/routes/course_serve.py:55` `GET /c/{token}/{path}` (`serve_course_file`; no bearer token, the signed token is the credential; not in the OpenAPI schema).
-- `core/kata_core/trainer/open_link.py` - open-link tokens: `:33` `sign`, `:39` `verify` (constant-time MAC, expiry), `:64` `load_signing_key` (`[trainer] open_link_key_file`, at least 32 bytes).
 - `core/kata_core/lesson_check/checker.py:30` `ConceptCheck`, `:40` `check_lesson(conn, retriever, cfg, user_id, concept_ids)`, `:60` `_check_one` (the rule order below).
 - `core/kata_core/api/routes/marks.py:33` `GET /marks`, `:42` `PUT /marks/{topic_id}`, `:55` `DELETE /marks/{topic_id}`.
 - `core/kata_core/api/routes/topics.py:52` `GET /topics`, `:61` `POST /topics`, `:70` `POST /topics/{id}/aliases`.
-- `core/kata_core/auth/service.py:41` `hash_secret`, `:49` `new_enrolment`, `:62` `redeem`, `:92` `authenticate`, `:101` `revoke`, `:35` `Authenticator` (Protocol), `:106` `TokenAuthenticator`.
-- `core/kata_core/auth/admin.py:32` `build_parser`, `:55` `run`, `:77` `main`; CLI `python3 -m kata_core.auth.admin` (`:91`).
+- `core/kata_core/auth/service.py` `AuthContext`, `UserContext` (the request's resolved identity).
+- `core/kata_core/auth/admin.py` `build_parser`, `run`, `main`; CLI `python3 -m kata_core.auth.admin create-user NAME`.
 - `core/kata_core/api/routes/usage.py:33` `POST /usage` (`record_usage`, 204), `:40` `GET /usage` (`read_usage`, returns `UsageOut` `:27`); request model `UsageIn` `:23`.
 - `core/kata_core/storage/usage.py:14` `add_usage(conn, user_id, day, micro_usd)` - one atomic upsert, raises `ValueError` (`:17`) when negative; `:26` `get_usage(conn, user_id, day) -> (micro_usd, calls)`.
 - Trainer and mastery: see "Trainer (M5)" below for the routes, job kinds, tables and mastery rules.
@@ -36,8 +33,7 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/kata_core/jobs/runner.py:40` `Registry` (`handlers`, `output_hooks`), `:45` `load_registry()` (imports every `kata_core.<pkg>.job_kinds`; a kind registered twice raises `ValueError`), `:100` `run_once(conn, registry, now, lease_seconds)` (claims one job with a handler; a handler error marks it failed), `:128` `run_output_hook`, `:141` `serve(...)`, `:167` `run_forever(cfg, registry)`.
 - `core/kata_core/jobs/__main__.py:17` `main` - entry for `python -m kata_core.jobs` (core-run job runner; `run_forever`).
 - `core/kata_core/storage/provision.py:34` `connect`, `:52` `create_database`, `:58` `drop_database`, `:91` `migrate`.
-- `core/kata_core/storage/devices.py:13` `add_device`, `:30` `find_by_token_hash`, `:46` `revoke_device`.
-- `core/kata_core/storage/users.py:15` `create_user`, `:41` `create_enrolment`, `:57` `consume_enrolment`.
+- `core/kata_core/storage/users.py:15` `create_user`.
 - `core/kata_core/storage/marks.py:15` `set_mark`, `:46` `is_known`.
 - `core/kata_core/storage/concepts.py:16` `CONCEPT_STATES`, `:17` `MARK_SOURCES` (`user`, `trainer`), `:20` `create_concept`, `:36` `concept_visible`, `:50` `set_concept_mark(..., source=...)`, `:75` `concept_mark_source`, `:86` `list_concept_marks_detail`, `:103` `get_concept_mark_detail`, `:119` `clear_concept_mark`, `:128` `concept_label`.
 - `core/kata_core/storage/taxonomy.py:27` `ensure_topic`, `:48` `add_alias`, `:64` `topic_visible`, `:73` `find_topic`.
@@ -48,8 +44,7 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/kata_core/retrieval/fusion.py:6` `rrf(rankings, k)` - reciprocal rank fusion, an item at rank r scores `1 / (k + r)`.
 - `core/kata_core/retrieval/store.py:16` `add_entry(...)` (stores body, embedding and `embedder.name`), `:35` `keyword_search(conn, user_id, query, limit)` (`websearch_to_tsquery('simple', ...)`, `:44-46`).
 - `core/kata_core/retrieval/retriever.py:22` `Hit`, `:29` `Retriever`, `:43` `from_config(conn, cfg)` (reads `[retrieval] rrf_k` `:47` and `candidate_limit` `:48`), `:51` `search(user_id, query, limit)`, `:72` `_vector_ranking` (cosine in Python over visible entries of the same `embedder.name`).
-- `core/kata_core/api/routes/mcp.py:26` `POST /mcp` (`mcp_post`; scope check via `MCP_SCOPE` `:22`; 204 for a notification); `authenticate` at `:35`.
-- `core/kata_core/auth/service.py:80` `issue_scoped_token(conn, user_id, label, scope)`, `:92` `authenticate(conn, token, scope="api")`; `core/kata_core/storage/devices.py:30` `find_by_token_hash` matches only the given scope; `core/kata_core/auth/admin.py:70` issues `mcp` tokens.
+- `core/kata_core/api/routes/mcp.py:26` `POST /mcp` (`mcp_post`; 204 for a notification).
 - `core/kata_core/mcp/rpc.py:58` `handle(conn, cfg, user_id, message, at)` - answers one decoded message, None for a notification; `:29` `TOOLS` (`tools/list` payload); `:18` `PROTOCOL_VERSION`; error codes `:24-27`.
 - `core/kata_core/mcp/tools.py:46` `kata_search(conn, cfg, user_id, query, limit, at)` (limit clamped 1..10, `:22-23`); `:61` `kata_concept_state(conn, user_id, concept, at)`; `:78` `_finish` (gate, then journal).
 - `core/kata_core/mcp/gate.py:45` `gate(text) -> GateResult(allowed, text, reason)`; `:40` `safe_concept_name`; `:22` `MAX_RESULT_BYTES` 4096.
@@ -72,7 +67,7 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 ## Key files
 - `core/kata_core/egress/scanner.py` - secret scanner rules (shared by worker guard).
 - `core/kata_core/api/` - FastAPI app, dependencies, route modules (`routes/`).
-- `core/kata_core/auth/` - token issue/redeem/revoke, admin CLI.
+- `core/kata_core/auth/` - OIDC bearer check (`oidc.py`, Pocket ID tokens only), admin CLI (`admin.py`, `create-user`). Device tokens and enrolment codes are removed.
 - `core/kata_core/storage/` - repository layer (SQL lives here, not in routes).
 - `core/kata_core/jobs/queue.py` - tagging queue with expiring leases.
 - `core/kata_core/importer/skill_list.py` - skill list parser and import.
@@ -87,7 +82,7 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/migrations/0006_events.sql` - `event` and `message` tables.
 - `core/migrations/0007_token_scope.sql` - `devices.scope` (`api` default, or `mcp`); pre-existing tokens stay `api`.
 - `core/migrations/0008_job_kind.sql` - `jobs.kind` (default `tag`), `jobs.output` (jsonb) and `jobs_kind_status` index.
-- `core/migrations/0009_trainer.sql` - `course` (status `queued`, `generating`, `building`, `ready`, `failed`), `course_file`, `course_artifact`, `course_item_map`.
+- `core/migrations/0009_trainer.sql` - `course` (status `queued`, `generating`, `building`, `ready`, `failed`), `course_file`, `course_artifact` (unused), `course_item_map`.
 - `core/migrations/0010_mastery.sql` - `concept_marks.source` (`user` or `trainer`), `trainer_evidence`, `concept_mastery`; also creates `trainer_progress`, which no code reads or writes.
 - `core/migrations/0011_progress_doc.sql` - `trainer_progress_doc` (`course_id` primary key, `user_id`, `revision`, `doc`).
 - `core/kata_core/trainer/` and `core/kata_core/knowledge/` - course generation, progress saves, mastery rules (see "Trainer (M5)").
@@ -118,8 +113,8 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/kata_core/jobs/needs_cloud.py` - `needs_cloud` and `needs_cloud_for_kind`: true when the task class is cloud-only and no cloud token is set. The cloud token is read from the provider named by `[models] cloud` (`cloud_provider_section`, default `anthropic`; `cloud_token_present`). `exam_analyse` is local only, so `needs_cloud` is false for it.
 
 ## Invariants and gotchas
-- Only sha256 hex digests of codes and tokens are stored (`core/kata_core/auth/service.py:42`); raw values are returned once.
-- `SECRET_BYTES = 32` (`core/kata_core/auth/service.py:26`): token entropy.
+- Sign-in is OIDC only: the bearer is a Pocket ID access token checked by `core/kata_core/auth/oidc.py`. Kata issues no token and stores no code; a machine token gets 403 outside `[oidc] machine_routes`.
+- `users.oidc_sub` (migration `core/migrations/0026_oidc_publish.sql`) holds the `sub` claim, unique per user. The learn topic-stats call sends it as the learner id; kata never invents a learner id.
 - User id always comes from the bearer token, never from body or path.
 - Job leases: `claim_next` sets `lease_expires_at = now + lease_seconds` (`[jobs] lease_seconds = 300`); expired leases are reclaimable. `complete`/`fail` return False for a job not leased by that user.
 - Import is atomic: a bad line returns 422 with line number and changes nothing (`docs/api.md`).
@@ -166,13 +161,13 @@ Course generation, progress saves and the mastery they move. Packages: `core/kat
 Flow:
 1. `POST /v1/courses` (`create_course_route`, `core/kata_core/api/routes/courses.py`) picks concepts: the named ids, else gaps (non-`known` and score below `[knowledge] known_threshold`), ordered learning, new, score, id, capped by `[trainer] max_concepts` (`core/kata_core/trainer/gaps.py:20` `select_gaps`). Course row (`queued`) and a `course.generate` job are written in one transaction. 422 when no gap or unknown id.
 2. The worker's `course.generate` handler (`worker/kata_worker/handlers/course.py:42`) posts `{"items": [{concept_id, prompt, answer}]}` to `POST /jobs/{id}/output`.
-3. Output hook `generate_output_hook` (`core/kata_core/trainer/job_kinds.py:30`) runs `check_drafts` (`:57`): concept ids must be in the job's set, text non-empty, at most 2000 characters, no control characters. Good drafts become `course_file` rows (`drafts/NNNN.json`), status `building`, and a `course.build` job. Bad drafts set status `failed` (`fail_course`, `core/kata_core/trainer/build.py:240`).
-4. `course.build` handler (`core/kata_core/trainer/build.py:71` `handle` -> `run_build` `:83`) runs the trainer CLI (`[trainer] command`; `DojoTrainerCli` `core/kata_core/trainer/dojo_cli.py:36`; subcommands `init` (course folder `<workspace>/<id>`, course id `kata-<id>`), `next-id`, `add`, `validate`, `build`, `lock`; all items go into unit `unit-1` (ids `unit1-<n>`: the id prefix is the unit name without `-`, see decisions.md "Real dojo contract corrections, part 2 (M14)"); `wasm` and `web` assets passed to `build` when configured; text output, see decisions.md "Dojo CLI adapter" and "Real dojo contract corrections (M13)"). Drafts are checked first with a probe course. Warnings never fail a build: only `severity=error` diagnostics count. It keeps the valid items, fails the course below `[trainer] min_items`, caps artifacts at `max_artifact_bytes` (16 MiB), writes `course_artifact` and `course_item_map` (item id to concept id), then status `ready`. Any `TrainerError` or `BuildRejected` sets `failed` with the reason.
+3. Output hook `generate_output_hook` (`core/kata_core/trainer/job_kinds.py:30`) runs `check_drafts` (`:57`): concept ids must be in the job's set, text non-empty, at most 2000 characters, no control characters. Good drafts become `course_file` rows (`drafts/NNNN.json`), and queues a `course.publish` job (`publish.KIND`, `core/kata_core/trainer/publish.py`). Bad drafts set status `failed` (`fail_course`, `core/kata_core/trainer/job_kinds.py`).
+4. `course.publish` handler (`core/kata_core/trainer/publish.py` `handle`) is the publish seam: no local build. The first run PUTs the course source to the learn platform (`[learn_api] source_path`, owner = the user's OIDC `sub`) and queues a poll; each poll reads the platform build (`build_path`, `course_path`) and mirrors `queued`, `building`, `ready` or `failed` to `publish_state`, with the error text on failure. A poll repeats every `[learn_api] poll_delay_seconds` until a final state, and the course becomes `failed` after `poll_max_attempts` polls. With `[learn_api] base_url` empty nothing is queued and the course stays `draft`. Client: `core/kata_core/learn/client.py`.
 5. Progress: `PUT /v1/courses/{id}/progress` (`core/kata_core/api/routes/course_progress.py:163`) takes the full document; `PATCH` takes a delta (items replace by id, `save_delta` `core/kata_core/trainer/progress.py:178`); `PUT ?import=1` stores without evidence. The doc is the dojo-native shape (`items` of `{ok, bad, s}`, numeric `resetAt`, other keys verbatim); `_doc_problem` checks only `items`. The save is a compare-and-swap on `revision` (`core/kata_core/trainer/progress.py:136` `save_progress`): 428 without `If-Match`, 412 with the current document on mismatch (PATCH with no stored doc: revision 0, `doc` null), 413 above `[trainer] max_progress_bytes` (4194304), 409 unless the course is `ready`.
 6. Evidence: each item whose `ok` or `bad` rose writes one `trainer_evidence` row (dedup by the new counters) and calls `apply_evidence_delta` (`core/kata_core/knowledge/store.py:60`). A falling counter writes nothing.
 7. Mastery (`knowledge/mastery.py`, pure): start from the stored score, or `[knowledge] base_*` for the concept's mark state (`base_score` `:21`); delta `trainer_step * (ok - bad)` clamped to `trainer_max_step` (`step_delta` `:33`); clamp to [0, 1]; state by `known_threshold` and `learning_threshold` (`state_for` `:45`).
 8. Marks: the trainer writes the concept mark with source `trainer` when the concept has no mark or a trainer mark. A user mark that disagrees is kept until `[knowledge] assertion_hold` contrary trainer updates, then overwritten (`hold_overrides` `:56`). Every update journals `knowledge.trainer_update` (`TRAINER_UPDATE_KIND`, `core/kata_core/knowledge/store.py:20`).
-9. Job runner: `python -m kata_core.jobs` (`core/kata_core/jobs/__main__.py:17`) runs `run_forever` (`core/kata_core/jobs/runner.py:167`). `load_registry` (`:45`) imports every `kata_core.<pkg>.job_kinds` module; `trainer/job_kinds.py` provides `HANDLERS` (`course.build`) and `OUTPUT_HOOKS` (`course.generate`). `run_once` (`:100`) leases one core-run job, runs it in a savepoint, and marks it done or failed. Poll `[jobs] runner_poll_seconds`.
+9. Job runner: `python -m kata_core.jobs` (`core/kata_core/jobs/__main__.py:17`) runs `run_forever` (`core/kata_core/jobs/runner.py:167`). `load_registry` (`:45`) imports every `kata_core.<pkg>.job_kinds` module; `trainer/job_kinds.py` provides `HANDLERS` (`course.publish`) and `OUTPUT_HOOKS` (`course.generate`). `run_once` (`:100`) leases one core-run job, runs it in a savepoint, and marks it done or failed. Poll `[jobs] runner_poll_seconds`.
 
 Invariants and gotchas (trainer):
 - Course and progress routes are per user: `course.user_id` comes from the token; another user's course is 404.
@@ -181,15 +176,12 @@ Invariants and gotchas (trainer):
 - A concept marked by the user is never changed by evidence until the hold count is reached; `source` is what tells user and trainer marks apart (`core/kata_core/storage/concepts.py:17`, migration `0010`).
 - `[knowledge]` thresholds must satisfy `learning <= known` (`mastery.state_for` raises otherwise).
 - Course limit and titles: the limit is checked under the user row lock (`lock_user`, `core/kata_core/trainer/store.py:78`); a title is unique per user after normalisation, enforced by the index in migration `0014`. A deleted course frees its slot and title. `[trainer] max_courses_per_user` must be an integer >= 0 (`core/kata_core/config.py:111`); 0 means unlimited (`MAX_COURSES_UNLIMITED`, `core/kata_core/config.py:26`; the check is in `queue_course`, `core/kata_core/api/routes/courses.py`).
-- `course.build` loads config inside the handler (`core/kata_core/trainer/build.py:73`), so the runner process needs `KATA_CONFIG`.
+- `course.publish` loads config inside the handler (`load_config` in `core/kata_core/trainer/publish.py`), so the runner process needs `KATA_CONFIG`.
 - The trainer binary is a config-supplied command, not part of this repo: `[trainer] command` is the `dojo` CLI (`core/kata_core/trainer/dojo_cli.py`, text output; `validate --json` exits 0 or 1, the other subcommands must exit 0); the default `/opt/trainer/dojo` is a placeholder path (`config/kata.example.toml:125`). `[model_vision]`, the provider `vision` key and `api_key_env` are read by the worker providers and documented in `config/kata.example.toml` (the `[model_vision]` block, line 152); core only loads them as config sections.
 
 ### Course artifact
 
-- `course.build` writes one course folder `D/<course_id>/` (`D` is the build out dir; `_only_course_dir` `core/kata_core/trainer/dojo_cli.py:192`). Artifact keys are relative to that folder (`index.html`, `data/content.json`), so the root page is served. Core keeps the files as artifact rows (`add_artifacts`, `core/kata_core/trainer/build.py`), capped by `[trainer] max_artifact_bytes` (16 MiB).
-- Open link: `POST /v1/courses/{id}/open` (`core/kata_core/api/routes/course_open.py:38`) answers 404 `course not found` for a missing or foreign course, 409 when the course is not `ready`, else `{"url": "<base>/c/<token>/index.html"}`. The base is `[core] public_url` when set, else the request base URL. The token is signed until `[trainer] open_link_ttl_seconds` from now (`trainer/open_link.py`).
-- Serving: `GET /c/{token}/{path}` (`core/kata_core/api/routes/course_serve.py:55`) serves one artifact of a READY course. An empty path serves `index.html`. Every failure (bad or expired token, bad path, foreign or non-ready course, missing artifact) answers the same 404 `not found` with the same headers. Success headers: `Cache-Control: private, max-age=0, must-revalidate`, `Content-Security-Policy` (`default-src 'none'`, scripts and styles from `'self'` plus `'unsafe-inline'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
-- The files are static with relative URLs and need HTTP (no `file://`). The proxy forwards `/c/*` to core unchanged (`deploy/Caddyfile`).
+- Core no longer stores or serves built course files: the signed open link, `GET /c/{token}/{path}` and the artifact functions of `core/kata_core/trainer/store.py` are gone. The table `course_artifact` stays in the schema (`core/migrations/0009_trainer.sql`) but no code reads or writes it.
 
 ## Planning (M5)
 Syllabi, triage, study tracks, the weekly budget and decision points. Packages: `core/kata_core/planning/`, `core/kata_core/importer/syllabus.py`; migrations `0012_syllabus.sql` and `0013_tracks.sql` (`0011` is the trainer progress document).
@@ -258,12 +250,12 @@ Runs on the owner's machine inside a git checkout. The device package `kata_devi
 `kata term` runs the owner's shell inside a PTY, records each typed command line (masked) and the error kinds seen in the output, and sends them as `terminal.command` and `terminal.error` events to `POST /v1/events`. It runs only when the owner starts it. SSH capture is not proven (`docs/decisions.md`, `docs/open-questions.md`).
 
 ### Public surface
-Env names: `KATA_URL` (core base URL), `KATA_TOKEN` (device token), `KATA_TERM_MASKS` (path of the private mask list; default `~/.config/kata/term-masks`). Also read: `KATA_TERM_ACTIVE` (set in the child shell), `SHELL`, `XDG_STATE_HOME`.
-- `core/kata_term/cli.py:86` `main` - entry point; `core/kata_term/cli.py:40` `default_spool_path` gives `<state>/kata/term-spool.jsonl`.
+Env names: `KATA_URL` (core base URL), `KATA_USER_SUB` (owner subject; the bearer comes from the `[term]` client-credentials keys in the `KATA_CONFIG` file, not from the environment), `KATA_TERM_MASKS` (path of the private mask list; default `~/.config/kata/term-masks`). Also read: `KATA_TERM_ACTIVE` (set in the child shell), `SHELL`, `XDG_STATE_HOME`.
+- `core/kata_term/cli.py:96` `main` - entry point; `core/kata_term/cli.py:43` `default_spool_path` gives `<state>/kata/term-spool.jsonl`.
 - `core/kata_term/session.py:34` `run_session` - PTY relay; line buffer feeds `on_command`, an output scan feeds `on_error` with a kind.
 - `core/kata_term/mask.py:34` `load_masks`, `core/kata_term/mask.py:61` `mask_command`, `core/kata_term/mask.py:69` `default_mask_path`, `core/kata_term/mask.py:20` `BUILTIN_PATTERNS`, `core/kata_term/mask.py:13` `MASK_TOKEN`.
 - `core/kata_term/spool.py:22` `append`, `core/kata_term/spool.py:50` `read_all`, `core/kata_term/spool.py:68` `rewrite_without` - JSONL spool.
-- `core/kata_term/client.py:28` `ClientError`, `core/kata_term/client.py:32` `build_event`, `core/kata_term/client.py:48` `post_batch` - stdlib `urllib` batch post.
+- `core/kata_term/client.py:32` `ClientError`, `core/kata_term/client.py:36` `build_event`, `core/kata_term/client.py:63` `post_batch` - stdlib `urllib` batch post.
 
 ### Key files
 - `core/kata_term/cli.py` - wiring: mask, spool, flush after each command and at exit, print `nudge` and `stop` messages.
@@ -274,7 +266,7 @@ Env names: `KATA_URL` (core base URL), `KATA_TOKEN` (device token), `KATA_TERM_M
 - The error signal is a kind only; no output text is stored or sent.
 - Closed set: `core/kata_term/session.py:30` `ERROR_KINDS` (built from `ERROR_PATTERNS` at line 24) is the full set of kinds `on_error` may receive: `not_found`, `traceback`, `permission`, `error`. Adding a kind means changing `ERROR_PATTERNS` and this list together; `tests/term/test_term_session.py:140` asserts every reported kind is in `ERROR_KINDS`, and `test_every_error_kind_has_a_case` asserts every kind has a test case.
 - Masking runs before the spool write. The mask list and load errors are never logged or printed.
-- Delivery is at-least-once: `core/kata_term/cli.py:65` `_flush` drops an event from the spool only after its batch post returns; the server dedupes by `event_id`, so a retry is safe.
+- Delivery is at-least-once: `core/kata_term/cli.py:68` `_flush` drops an event from the spool only after its batch post returns; the server dedupes by `event_id`, so a retry is safe.
 - A failed post keeps events spooled; the session continues silently.
 
 ### Depends on / used by
@@ -346,6 +338,16 @@ Invariants and gotchas:
 - Regenerate is refused with 409 `course_busy` while the course is queued, generating or building.
 - Reading PDF pages with images is not built (D16). A goal source stores its body as text; no PDF is read.
 - Tests: `tests/core/test_lists_store.py`, `tests/core/test_api_named_lists.py`, `tests/core/test_api_list_course.py`, `tests/core/test_api_concept_lists.py`, `tests/core/test_goals_store.py`, `tests/core/test_api_track_goals.py`, `tests/core/test_velocity.py`, `tests/core/test_rungs.py`, `tests/core/test_api_course_regenerate.py`.
+
+## Learn status mapping (task 21)
+
+The learn platform sends counts only per topic group: `items.total`, `items.unseen`, `items.learning`, `items.mature`. Kata owns the status rule (`core/kata_core/learn/status_map.py`, `map_group`), applied in `_groups` (`core/kata_core/api/routes/learn.py`):
+
+- `new`: total is 0, or every item is unseen.
+- `known`: every item is mature.
+- `learning`: anything else.
+
+The learn platform never sends `new`, `learning` or `known`. Route: `GET /v1/learn/courses/{course}/topic-stats` (`docs/api.md`).
 
 ## Summary and reader (M23)
 

@@ -15,14 +15,13 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.api.routes import exam_mode as exam_routes
 from kata_core.api.routes import exam_mode_analysis as analysis_routes
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
 from kata_core.exam_mode.lane import AnalysisLane
 from kata_core.storage.exam_mode import SignalRow, list_signals
-from kata_core.storage.users import create_user
+from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
@@ -54,23 +53,21 @@ def client(db: ScratchDatabase, cfg: Config, lane: AnalysisLane) -> Iterator[Tes
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = FakeOidcValidator
     app.dependency_overrides[exam_routes.get_exam_lane] = lambda: lane
     with TestClient(app) as http:
         yield http
 
 
 def _headers(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, REAL_NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": name})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    return bearer_for(db, name)
 
 
 def _capture(client: TestClient, headers: dict[str, str], position: int) -> int:
     """Start a session and record one question at `position`. Returns the session id."""
-    started = client.post("/exam-mode/sessions", json={"site_host": "exam.example"}, headers=headers)
+    started = client.post(
+        "/exam-mode/sessions", json={"site_host": "exam.example"}, headers=headers
+    )
     assert started.status_code == 200
     session_id: int = started.json()["id"]
     resp = client.post(
@@ -96,14 +93,20 @@ def _lease(client: TestClient, headers: dict[str, str]) -> dict[str, Any]:
     return body
 
 
-def test_next_on_empty_lane_is_204(client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, datetime]) -> None:
+def test_next_on_empty_lane_is_204(
+    client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, datetime]
+) -> None:
     headers = _headers(client, db, cfg, "ana")
     resp = client.get("/exam-mode/analysis/next", headers=headers)
     assert resp.status_code == 204
 
 
 def test_lease_then_output_writes_the_analysis(
-    client: TestClient, db: ScratchDatabase, cfg: Config, lane: AnalysisLane, clock: dict[str, datetime]
+    client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    lane: AnalysisLane,
+    clock: dict[str, datetime],
 ) -> None:
     headers = _headers(client, db, cfg, "ana")
     session_id = _capture(client, headers, position=3)
@@ -160,7 +163,11 @@ def test_output_for_unknown_ticket_is_404(
 
 
 def test_bad_output_body_marks_failed_and_drops_item(
-    client: TestClient, db: ScratchDatabase, cfg: Config, lane: AnalysisLane, clock: dict[str, datetime]
+    client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    lane: AnalysisLane,
+    clock: dict[str, datetime],
 ) -> None:
     headers = _headers(client, db, cfg, "ana")
     session_id = _capture(client, headers, position=1)
@@ -176,7 +183,11 @@ def test_bad_output_body_marks_failed_and_drops_item(
 
 
 def test_fail_retries_once_then_marks_failed(
-    client: TestClient, db: ScratchDatabase, cfg: Config, lane: AnalysisLane, clock: dict[str, datetime]
+    client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    lane: AnalysisLane,
+    clock: dict[str, datetime],
 ) -> None:
     headers = _headers(client, db, cfg, "ana")
     session_id = _capture(client, headers, position=2)
@@ -206,7 +217,11 @@ def test_expired_lease_is_requeued_on_the_injected_clock(
 
 
 def test_final_expired_lease_drop_marks_the_signal_failed(
-    client: TestClient, db: ScratchDatabase, cfg: Config, lane: AnalysisLane, clock: dict[str, datetime]
+    client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    lane: AnalysisLane,
+    clock: dict[str, datetime],
 ) -> None:
     headers = _headers(client, db, cfg, "ana")
     session_id = _capture(client, headers, position=5)
@@ -224,7 +239,11 @@ def test_final_expired_lease_drop_marks_the_signal_failed(
 
 
 def test_another_users_item_and_ticket_are_out_of_reach(
-    client: TestClient, db: ScratchDatabase, cfg: Config, lane: AnalysisLane, clock: dict[str, datetime]
+    client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    lane: AnalysisLane,
+    clock: dict[str, datetime],
 ) -> None:
     owner = _headers(client, db, cfg, "ana")
     other = _headers(client, db, cfg, "bob")
@@ -233,8 +252,16 @@ def test_another_users_item_and_ticket_are_out_of_reach(
     leased = _lease(client, owner)
 
     body = {"topic": None, "concepts": [], "outcome": "unsure"}
-    assert client.post(f"/exam-mode/analysis/{leased['ticket']}/output", json=body, headers=other).status_code == 404
-    assert client.post(f"/exam-mode/analysis/{leased['ticket']}/fail", headers=other).status_code == 404
+    assert (
+        client.post(
+            f"/exam-mode/analysis/{leased['ticket']}/output", json=body, headers=other
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(f"/exam-mode/analysis/{leased['ticket']}/fail", headers=other).status_code
+        == 404
+    )
     assert _signal(db, session_id).status == "pending"
     assert lane.size() == 1
 

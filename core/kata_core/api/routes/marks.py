@@ -11,12 +11,12 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.storage.marks import clear_mark, list_marks_detail, set_mark
 
 router = APIRouter(prefix="/marks")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 
 
 class MarkIn(BaseModel):

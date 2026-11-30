@@ -22,12 +22,12 @@ def test_live_core_answers_over_http_and_requires_a_token(live_core: str) -> Non
     assert resp.status_code == 401
 
 
-def test_enrolled_devices_of_one_user_get_distinct_tokens(
+def test_enrolled_users_bearer_reaches_auth_me(
     live_core: str, enrolled: Callable[[str, str], str]
 ) -> None:
     phone = enrolled("ana", "phone")
     laptop = enrolled("ana", "laptop")
-    assert phone != laptop
+    assert phone == laptop  # one OIDC subject per user: both bearers are the same identity
     for token in (phone, laptop):
         resp = httpx.get(
             f"{live_core}/auth/me",

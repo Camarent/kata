@@ -7,6 +7,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 from fakes.fake_core import FakeCore
+from fakes.fake_token import StaticToken
 from kata_core.config import Config, load_config
 from kata_core.modelhost.spec import KINDS as MODELHOST_KINDS
 from kata_worker.core_client import CoreClient
@@ -42,7 +43,7 @@ def test_next_job_kinds_exclude_modelhost_unless_control_enabled(
 ) -> None:
     cfg = _config(fake_core.url, control_enabled)
     fake_core.enqueue(dict(MODELHOST_JOB))
-    client = CoreClient(cfg, token=fake_core.token)
+    client = CoreClient(cfg, token_source=StaticToken(fake_core.token))
 
     client.next_job(tuple(sorted(claimable_handlers(cfg))))
 

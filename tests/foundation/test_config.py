@@ -40,7 +40,6 @@ def test_example_has_required_sections() -> None:
     assert set(data) == {
         "core",
         "database",
-        "auth",
         "worker",
         "jobs",
         "scan",
@@ -69,6 +68,9 @@ def test_example_has_required_sections() -> None:
         "reader",
         "jokes",
         "exam_mode",
+        "oidc",
+        "learn_api",
+        "term",
     }
     assert set(data["cost"]) == {
         "cap_micro_usd",
@@ -117,13 +119,17 @@ def test_example_has_required_sections() -> None:
     assert data["local_capability"]["vision"] == "cloud-only"
     assert set(data["core"]) == {"host", "port", "public_url"}
     assert set(data["database"]) == {"host", "port", "name", "user", "password_env"}
-    assert set(data["auth"]) == {"token_ttl_seconds", "enrolment_ttl_seconds"}
     assert set(data["worker"]) == {
         "poll_interval_seconds",
         "request_timeout_seconds",
         "core_url",
         "core_hosts",
         "token_env",
+        "client_id",
+        "scope",
+        "resource",
+        "client_secret_env",
+        "client_secret_file",
     }
     assert set(data["jobs"]) == {"lease_seconds", "runner_poll_seconds", "max_output_bytes"}
     assert set(data["scan"]) == {
@@ -184,8 +190,6 @@ def test_load_reads_trainer_defaults(tmp_path: Path) -> None:
     cfg = load_config(_copy_example(tmp_path), env={})
     assert cfg.get("trainer", "command") == ["/opt/trainer/dojo"]
     assert cfg.get("trainer", "max_progress_bytes") == 4194304
-    assert cfg.get("trainer", "open_link_ttl_seconds") == 43200
-    assert cfg.get("trainer", "open_link_key_file") == ""
     assert cfg.get("model", "reasoning_effort") == ""
 
 

@@ -641,6 +641,21 @@
             "title": "Job Id",
             "type": "integer"
           },
+          "open_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Url"
+          },
+          "publish_state": {
+            "title": "Publish State",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -667,6 +682,8 @@
           "created_at",
           "updated_at",
           "version",
+          "publish_state",
+          "open_url",
           "job_id"
         ],
         "title": "CourseAcceptedOut",
@@ -764,6 +781,21 @@
             "title": "Id",
             "type": "integer"
           },
+          "open_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Url"
+          },
+          "publish_state": {
+            "title": "Publish State",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -789,7 +821,9 @@
           "error",
           "created_at",
           "updated_at",
-          "version"
+          "version",
+          "publish_state",
+          "open_url"
         ],
         "title": "CourseOut",
         "type": "object"
@@ -999,42 +1033,6 @@
         "title": "EnqueueResponse",
         "type": "object"
       },
-      "EnrolRequest": {
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "label"
-        ],
-        "title": "EnrolRequest",
-        "type": "object"
-      },
-      "EnrolResponse": {
-        "properties": {
-          "expires_in": {
-            "title": "Expires In",
-            "type": "integer"
-          },
-          "token": {
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token",
-          "expires_in"
-        ],
-        "title": "EnrolResponse",
-        "type": "object"
-      },
       "EventResultOut": {
         "properties": {
           "event_id": {
@@ -1083,6 +1081,17 @@
             "maxItems": 100,
             "title": "Events",
             "type": "array"
+          },
+          "user_sub": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Sub"
           }
         },
         "required": [
@@ -3135,94 +3144,6 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/auth/devices/{device_id}": {
-      "delete": {
-        "description": "Revoke one of the caller's own devices. 404 for unknown, foreign or already revoked ones.",
-        "operationId": "revoke_own_device_auth_devices__device_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "device_id",
-            "required": true,
-            "schema": {
-              "title": "Device Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Revoke Own Device"
-      }
-    },
-    "/auth/enrol": {
-      "post": {
-        "description": "Redeem an enrolment code once; return the raw device token (shown once).",
-        "operationId": "enrol_auth_enrol_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EnrolRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EnrolResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Enrol"
-      }
-    },
     "/auth/me": {
       "get": {
         "operationId": "me_auth_me_get",
@@ -5604,6 +5525,24 @@
       "post": {
         "description": "Answer one JSON-RPC message. 204 when no reply is due (a notification).",
         "operationId": "mcp_post_mcp_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5612,6 +5551,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Mcp Post"
@@ -6694,7 +6643,7 @@
     },
     "/v1/courses/{course_id}": {
       "delete": {
-        "description": "Delete one course of the caller. 404 when it is missing or belongs to another user.",
+        "description": "Delete one course of the caller. 404 when it is missing or belongs to another user.\n\nThe local delete decides the status. With the learn integration on, the course is also\ndeleted upstream under the learn id stored at creation (a later `course_prefix` change does not\nre-address it); an upstream failure is logged and does not fail the request.",
         "operationId": "delete_course_route_v1_courses__course_id__delete",
         "parameters": [
           {
@@ -6793,66 +6742,6 @@
           }
         },
         "summary": "Get Course Route"
-      }
-    },
-    "/v1/courses/{course_id}/open": {
-      "post": {
-        "description": "A signed open link for one ready course of the caller.",
-        "operationId": "open_course_route_v1_courses__course_id__open_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "course_id",
-            "required": true,
-            "schema": {
-              "title": "Course Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Open Course Route V1 Courses  Course Id  Open Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Open Course Route"
       }
     },
     "/v1/courses/{course_id}/progress": {
@@ -7235,7 +7124,7 @@
     },
     "/v1/events": {
       "post": {
-        "description": "Ingest one batch for the caller. Only accepted events reach the policy; its decisions\nare queued, then the caller's pending messages are delivered in this response.\n\n`reason` is only sent for rejected events (`exclude_unset`), so accepted results omit it.",
+        "description": "Ingest one batch for the caller's user (a machine token names it by `user_sub`). Only\naccepted events reach the policy; its decisions are queued, then the user's pending messages\nare delivered in this response.\n\n`reason` is only sent for rejected events (`exclude_unset`), so accepted results omit it.",
         "operationId": "post_events_v1_events_post",
         "parameters": [
           {
@@ -7379,6 +7268,68 @@
           }
         },
         "summary": "List Journal"
+      }
+    },
+    "/v1/learn/courses/{course}/topic-stats": {
+      "get": {
+        "operationId": "topic_stats_v1_learn_courses__course__topic_stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course",
+            "required": true,
+            "schema": {
+              "title": "Course",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "title": "Response Topic Stats V1 Learn Courses  Course  Topic Stats Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Topic Stats"
       }
     },
     "/v1/lists": {

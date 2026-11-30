@@ -14,9 +14,52 @@ name = "kata_dev"
 user = "kata_dev"
 password_env = "KATA_DATABASE_PASSWORD"
 
-[auth]
-token_ttl_seconds = 3600
-enrolment_ttl_seconds = 86400
+[oidc]
+# OIDC issuer URL. Empty turns the OIDC feature off.
+issuer = ""
+audience = ""
+jwks_cache_seconds = 3600
+# Minimum wait before refetching JWKS for an unknown key id, and after a failed JWKS fetch.
+jwks_unknown_kid_refresh_seconds = 300
+# Required `typ` header of access tokens (RFC 9068).
+token_typ = "at+jwt"
+# Token claims read for the display name and the username.
+name_claim = "name"
+username_claim = "preferred_username"
+# Prefix on the `sub` of a machine (client credentials) token.
+machine_sub_prefix = "client-"
+# Route names a machine token may call.
+machine_routes = ["jobs.pull", "jobs.result", "jobs.output", "jobs.fail", "events.ingest"]
+http_timeout_seconds = 10
+
+[learn_api]
+# Learn platform API base URL. Empty turns the learn integration off.
+base_url = ""
+# OAuth token endpoint. Empty = taken from issuer discovery.
+token_endpoint = ""
+client_id = ""
+# Name of the env var holding the client secret (the value is never in this file).
+client_secret_env = "KATA_LEARN_API_CLIENT_SECRET"
+# File holding the client secret; used when the env var is unset.
+client_secret_file = ""
+resource = ""
+audience = ""
+topic_stats_scope = "topic-stats:read"
+publish_scope = "courses:write"
+# Client id for publish calls. Empty = same client as client_id.
+publish_client_id = ""
+token_leeway_seconds = 60
+http_timeout_seconds = 10
+course_prefix = ""
+# Learn course URL; {learn_course_id} is replaced with the course id.
+open_url_template = "https://learn.invalid/courses/{learn_course_id}"
+poll_delay_seconds = 2
+poll_max_attempts = 30
+topic_stats_path = "/api/topic-stats"
+source_path = "/api/courses/source"
+build_path = "/api/courses/build"
+# Course path; {learn_course_id} is replaced with the course id.
+course_path = "/api/courses/{learn_course_id}"
 
 [worker]
 poll_interval_seconds = 5
@@ -25,6 +68,20 @@ core_url = "http://127.0.0.1:8080"
 token_env = "KATA_WORKER_TOKEN"
 # Extra core hosts the worker may use besides loopback (whole names; empty = loopback only).
 core_hosts = []
+# OAuth client credentials of the worker (machine caller). The secret itself is never in this file.
+client_id = ""
+scope = ""
+resource = ""
+client_secret_env = "KATA_WORKER_CLIENT_SECRET"
+client_secret_file = ""
+
+[term]
+# OAuth client credentials of the term client (machine caller). The secret itself is never in this file.
+client_id = ""
+scope = ""
+resource = ""
+client_secret_env = "KATA_TERM_CLIENT_SECRET"
+client_secret_file = ""
 
 [jobs]
 lease_seconds = 300
@@ -190,10 +247,6 @@ min_items = 5
 max_artifact_bytes = 16777216
 # Cap on a saved trainer progress document, in bytes (413 above it).
 max_progress_bytes = 4194304
-# Lifetime of a signed open link, in seconds.
-open_link_ttl_seconds = 43200
-# File holding the open-link signing key (at least 32 bytes). Required while trainer.enabled = true; startup exits 1 without it.
-open_link_key_file = ""
 
 [knowledge]
 # Score change per trainer evidence step, and the largest change per save.

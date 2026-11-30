@@ -1,4 +1,4 @@
-# API, provisioning and enrolment guide
+# API, provisioning and sign-in guide
 
 This guide covers the core HTTP API, the skill list file format, the database and admin CLIs, and how to run the tests.
 
@@ -7,7 +7,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 - Base address: the core listens on `core.host` and `core.port` (defaults `127.0.0.1` and `8080`).
 - Bodies are JSON unless noted. Responses are JSON unless the status is 204 (no body).
 - The schema of every route, the exam-mode `/exam-mode` routes included, is committed in `docs/openapi.json`; the route list below is the human-readable view of it. Exam-mode request bodies have size caps: `site_host` at most 253 chars, `choices` at most 10 items of 300 chars each, `picked_topic_ids` at most 100 items; an oversized body is 422 before any row is written.
-- Every route except `POST /auth/enrol`, `GET /v1/health/deep` and `GET /c/{token}/{path}` needs `Authorization: Bearer <token>`. A missing or malformed header returns 401 `missing bearer token`. An unknown or revoked token returns 401 `invalid or revoked token`.
+- Every route except `GET /v1/health/deep` needs `Authorization: Bearer <token>`, an OIDC access token from Pocket ID. A missing or malformed header returns 401 `missing bearer token`. An invalid token returns 401 `invalid or revoked token`.
 - The user id always comes from the token, never from the body or the path.
 - A route marked with a feature (`trainer`, `syllabus`, `planning`) answers 404 `{"detail": "feature disabled: <name>"}` when that feature is off in the config (`[<name>] enabled`).
 
@@ -15,9 +15,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 
 | Method | Path | Auth | Body | Success | Errors |
 |---|---|---|---|---|---|
-| POST | `/auth/enrol` | none | `{"code": str, "label": str}` | 200 `{"token": str, "expires_in": int}` | 401 invalid or used enrolment code |
 | GET | `/auth/me` | bearer | none | 200 `{"user_id": int, "name": str}` | 401 user no longer exists |
-| DELETE | `/auth/devices/{device_id}` | bearer | none | 204 | 404 device not found |
 | GET | `/topics` | bearer | none | 200 list of `{"id", "category", "label", "private"}` | |
 | POST | `/topics` | bearer | `{"category": str, "label": str, "private": bool = false}` | 200 `{"id", "category", "label", "private"}` | 422 on empty fields |
 | POST | `/topics/{topic_id}/aliases` | bearer | `{"alias": str}` | 200 `{"id", "topic_id", "alias", "private": true}` | 404 topic not found |
@@ -52,8 +50,6 @@ This guide covers the core HTTP API, the skill list file format, the database an
 | GET | `/v1/courses/{course_id}/progress` | bearer, `trainer` feature | none | 200 `{"revision": int, "doc": {...}}`, with `ETag: "<revision>"` | 404 course not found or not the caller's |
 | PUT | `/v1/courses/{course_id}/progress[?import=1]` | bearer, `trainer` feature; `If-Match: "<revision>"` required | progress document JSON object; `?import=1` stores it and writes no evidence (`evidence_written` 0) | 200 `{"revision", "evidence_written", "skipped_items"}`, with `ETag` | 428 no `If-Match`; 400 `If-Match` not a revision number or body malformed; 413 above `[trainer] max_progress_bytes`; 412 revision mismatch, body `{"revision", "doc"}` holds the current document; 409 course not ready; 404 course not found or not the caller's |
 | PATCH | `/v1/courses/{course_id}/progress` | bearer, `trainer` feature; `If-Match: "<revision>"` required | delta: `{"items": {"<item_id>": {"ok", "bad"}}}`, other keys replace stored keys | 200 `{"revision", "evidence_written", "skipped_items"}`, with `ETag` | same as PUT; 412 also when no document is stored yet, body `{"revision": 0, "doc": null}`: PUT first |
-| POST | `/v1/courses/{course_id}/open` | bearer, `trainer` feature | none | 200 `{"url": str}`: a signed link to `/c/<token>/index.html` (base from `[core] public_url`, else the request URL) | 404 `course not found` (missing or foreign); 409 `course is <status>, not ready` |
-| GET | `/c/{token}/{path}` | none: the signed token in the path is the credential; `trainer` feature | none | 200 the artifact bytes with its media type and the headers in the notes below (empty path serves `index.html`) | 404 `not found` for every failure: bad, expired or forged token, bad path, foreign or non-ready course, missing file |
 | POST | `/v1/syllabi` | bearer, `syllabus` feature | `{"title": str, "text": str}` | 201 syllabus with its modules and triage; 202 `{...syllabus, "job_id": int}` when `[syllabus] model_extract` is on and the parser found no structure (queues `syllabus.extract`) | 413 text over `[syllabus] max_bytes`; 422 blank text or parse error |
 | GET | `/v1/syllabi?limit=50&before_id=N` | bearer, `syllabus` feature | query: `limit` 1..100 (default 50), `before_id` optional | 200 `{"items": [{"id", "title", "status", "created_at", "module_count"}], "next_before_id": int \| null}`, newest first | 422 `limit` outside 1..100; `next_before_id` is null unless the page is full |
 | GET | `/v1/syllabi/{syllabus_id}` | bearer, `syllabus` feature | none | 200 syllabus: `{"id", "title", "status", "created_at", "modules": [{"id", "position", "title", "triage", "action", "effort_minutes"}]}` | 404 syllabus not found or not the caller's |
@@ -86,6 +82,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 | DELETE | `/concepts/{concept_id}/ignore` | bearer | none | 204 | 404 concept not ignored |
 | DELETE | `/concepts/{concept_id}` | bearer | none | 204 (removes the concept with its marks, aliases and ignore rows) | 404 concept not found; 403 shared concept |
 | GET | `/v1/review/tree` | bearer | query: `q` (name substring), `state` (repeatable: `new`, `learning`, `known`), `ids` (comma list of concept ids; empty `ids` names no concept) | 200 list of `{"area", "counts": {"new", "learning", "known"}, "topics": [{"topicId", "topic", "counts"}]}`: the caller's visible concepts under the filters | 422 `ids` not a comma list of integers |
+| GET | `/v1/learn/courses/{course}/topic-stats` | bearer (interactive user; a machine token gets 403) | none | 200 `{"groups": {group: "new" \| "learning" \| "known"}}`, the learn platform counts mapped by `core/kata_core/learn/status_map.py` (`docs/modules/core.md`); the learner id sent upstream is the caller's OIDC `sub` | 404 learn integration off (`[learn_api] base_url` empty), user has no learn identity, or learn course not found; 504 learn platform did not answer; 502 other learn failure or a bad payload shape; learn error codes in `PASS_THROUGH` pass through |
 | GET | `/v1/review/concepts` | bearer | query: `q`, `state` and `ids` as above; `sort` (`name`, `added`, `viewed`, `relevance`; default `name`), `order` (`asc`, `desc`; default `asc`) | 200 list of `{"concept_id", "label", "state", "added_at", "last_viewed_at", "relevance"}` | 422 bad `sort`, `order` or `ids` |
 | GET | `/scan/classification?page_key=` | bearer | query: `page_key` (the page URL without fragment) | 200 `{"topic_id", "area", "topic", "candidates": [{"topic_id", "area", "topic"}]}`; candidates with no visible topic are dropped | 404 no classification for the page, or its topic is not visible |
 | POST | `/scan/choice` | bearer | `{"topic_id": int, "word": str (1..200 chars), "concept_id": int}` | 204 (remembers the concept for the word in the topic) | 404 topic or concept not visible; 422 concept not in the topic |
@@ -128,15 +125,8 @@ Notes:
 - Concept marks are a second layer under topics. `state` is `known`, `learning` or `new`; a concept is visible when its topic is visible and it is shared or owned by the caller. `GET /concepts/marks` lists only the caller's marks. Topic marks (`/marks`) are unchanged.
 - A concept made through `POST /concepts` belongs to its creator. A repeated label under the same topic and owner hits the unique index; the route does not map that error to a 4xx yet.
 - `POST /lesson-check` gives the state of each concept for the caller. `state` is `known`, `learning` or `abstain` from retrieval; a caller's mark gives its own state, which may be `new`. Retrieval never gives `new`: it cannot prove absence. `source` is `mark` when the caller's concept mark decides; then `evidence` is the mark's text. Otherwise `source` is `retrieval` and `evidence` is a list of `{"source_ref", "score"}` hits. An abstain has `source` `none` and `evidence` `[]`. The user id comes from the token, never from the body.
-- `POST /v1/courses` queues the worker job `course.generate`. Its output hook checks the drafts with the trainer and queues `course.build`, which builds the course or sets its `error`. The course `status` follows these two jobs.
+- `POST /v1/courses` queues the worker job `course.generate`. Its output hook stores the drafts and queues `course.publish`, which sends the course source to the learn platform and polls its build. The course `publish_state` (`draft`, `queued`, `building`, `ready` or `failed`) follows that job; `open_url` is set only when it is `ready`. Core builds no course itself.
 - A course title is unique per user after normalisation (lower case, trimmed, runs of whitespace as one space). Existing duplicates were renamed with a ` (k)` suffix by migration `0014`. The count and the insert run under a row lock on the user, so two creates cannot both pass the limit. Errors use `detail: {"code", "message"}`; the 404 stays plain text.
-
-### Open links (`/c/*`)
-
-- `POST /v1/courses/{id}/open` returns a link signed with the open-link key (`[trainer] open_link_key_file`, at least 32 bytes). The link stays valid until `[trainer] open_link_ttl_seconds` from now. The user id comes from the bearer token, never from the path.
-- `GET /c/{token}/{path}` serves one artifact of a READY course. The route takes no bearer token and is left out of the OpenAPI schema. With the `trainer` feature off it answers 404 `feature disabled: trainer`, like other trainer routes. Otherwise every failure answers the same 404 `not found` with the same headers, so a probe learns nothing.
-- Success headers: `Cache-Control: private, max-age=0, must-revalidate`, `Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
-- The files use relative URLs and need HTTP; `file://` does not work.
 
 ## Events and messages
 
@@ -166,7 +156,7 @@ Delivery is at-most-once. Each message is returned once: when it is returned, it
 
 ## MCP
 
-`POST /mcp` answers one JSON-RPC 2.0 message per request body. It takes only tokens of scope `mcp` (issued by `mint-mcp-token`). The user id comes from the token, never from the message. Batches are not supported: a JSON array gets `-32600`.
+`POST /mcp` answers one JSON-RPC 2.0 message per request body. It takes the same OIDC bearer tokens as the other routes. The user id comes from the token, never from the message. Batches are not supported: a JSON array gets `-32600`.
 
 Methods:
 
@@ -244,23 +234,15 @@ Users exist only because an admin created them. There is no self sign-up.
 
 ```
 PYTHONPATH=core python3 -m kata_core.auth.admin create-user NAME
-PYTHONPATH=core python3 -m kata_core.auth.admin enrol USER_NAME
-PYTHONPATH=core python3 -m kata_core.auth.admin revoke DEVICE_ID
-PYTHONPATH=core python3 -m kata_core.auth.admin mint-mcp-token USER_NAME LABEL
 ```
 
 - `create-user NAME` creates a user and prints its id.
-- `enrol USER_NAME` prints an enrolment code once. The code is not stored. The user redeems it with `POST /auth/enrol`.
-- `revoke DEVICE_ID` revokes an active device, so its token stops working.
-- `mint-mcp-token USER_NAME LABEL` issues a device token of scope `mcp` (stored in `devices.scope`) and prints it once (`core/kata_core/auth/admin.py:39`). Use it for an assistant that calls `POST /mcp`; the token does not work on the `api` routes.
 
-## Enrolment flow
+## Sign-in flow
 
 1. An admin runs `create-user` once for the person.
-2. The admin runs `enrol` for that user and passes the printed code to the person.
-3. The person's client calls `POST /auth/enrol` with the code and a device label. The code works once.
-4. The response carries the raw token once. The client stores it and sends it as `Authorization: Bearer <token>`.
-5. `DELETE /auth/devices/{device_id}` or `revoke` ends a device's access.
+2. The person signs in with Pocket ID in the browser. The client sends the OIDC access token as `Authorization: Bearer <token>`.
+3. Access ends when the identity provider stops issuing tokens for that person.
 
 ## Tests
 

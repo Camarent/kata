@@ -35,19 +35,17 @@ def test_lesson_round_trip(
     run_driver: Callable[[dict[str, Any]], subprocess.CompletedProcess[str]],
     live_core: str,
     enrolled: Callable[[str, str], str],
-    issue_code: Callable[[str], str],
     fake_model: FakeModel,
     running_worker: threading.Thread,
 ) -> None:
     laptop = enrolled(USER, LAPTOP_LABEL)
-    code = issue_code(USER)
     for topic in SCRIPTED_TOPICS:
         fake_model.add_reply(json.dumps(topic))
 
     proc = run_driver(
         {
             "baseUrl": live_core,
-            "code": code,
+            "token": laptop,
             "html": LESSON_HTML,
             "pollMs": 5,
             "maxWaitMs": 20000,

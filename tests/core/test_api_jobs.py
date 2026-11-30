@@ -10,25 +10,19 @@ import psycopg
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from kata_core.api.deps import get_conn, get_registry, require_feature
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
 from kata_core.jobs.queue import enqueue
 from kata_core.jobs.runner import Registry
 from kata_core.storage.marks import set_mark
-from kata_core.storage.users import create_user
+from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
 
 
 def _user_token(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    """Create user `name`, enrol one device for them and return the bearer headers."""
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": name})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    """Create user `name`, sign in the user for them and return the bearer headers."""
+    return bearer_for(db, name)
 
 
 def _user_id(client: TestClient, headers: dict[str, str]) -> int:

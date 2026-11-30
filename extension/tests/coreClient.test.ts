@@ -47,18 +47,56 @@ function hangingFetch(): typeof fetch {
     })) as unknown as typeof fetch;
 }
 
-describe("CoreClient routes", () => {
-  it("enrol posts code and label, returns token and keeps it for later calls", async () => {
-    const { fn, calls } = fakeFetch(200, { token: "tok-1", expires_in: 3600 });
-    const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.enrol("CODE", "laptop")).toBe("tok-1");
-    expect(calls[0].method).toBe("POST");
-    expect(calls[0].url).toBe(`${BASE}/auth/enrol`);
-    expect(calls[0].body).toEqual({ code: "CODE", label: "laptop" });
-    expect(calls[0].headers["Authorization"]).toBeUndefined();
+/** Fake bearer source: `access` answers in order (the last one repeats); `refreshed` answers a refresh. */
+function fakeAuth(access: string[], refreshed: string | null = null) {
+  const queue = [...access];
+  return {
+    accessToken: vi.fn(async () => (queue.length > 1 ? (queue.shift() as string) : queue[0])),
+    refresh: vi.fn(async () => refreshed),
+  };
+}
 
+describe("CoreClient routes", () => {
+  it("sends the session access token as bearer on every call", async () => {
+    const { fn, calls } = fakeFetch(200, { id: 7 });
+    const auth = fakeAuth(["acc-1", "acc-2"]);
+    const client = new CoreClient({ baseUrl: BASE, auth, timeoutMs: 1000, fetchImpl: fn });
     await client.enqueue("page text");
-    expect(calls[1].headers["Authorization"]).toBe("Bearer tok-1");
+    await client.enqueue("more");
+    expect(calls[0].headers["Authorization"]).toBe("Bearer acc-1");
+    expect(calls[1].headers["Authorization"]).toBe("Bearer acc-2");
+    expect(auth.refresh).not.toHaveBeenCalled();
+  });
+
+  it("refreshes once and retries once after a 401, then returns the retry's answer", async () => {
+    const seen: (string | undefined)[] = [];
+    const answers = [401, 200];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push((init?.headers as Record<string, string>)["Authorization"]);
+      return new Response(JSON.stringify({ id: 9 }), { status: answers.shift() ?? 200, headers: { "Content-Type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const auth = fakeAuth(["stale"], "fresh");
+    const client = new CoreClient({ baseUrl: BASE, auth, timeoutMs: 1000, fetchImpl });
+    expect(await client.enqueue("x")).toBe(9);
+    expect(auth.refresh).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual(["Bearer stale", "Bearer fresh"]);
+  });
+
+  it("throws CoreAuthError when the retry after the refresh is refused too", async () => {
+    const { fn, calls } = fakeFetch(401, { detail: "nope" });
+    const auth = fakeAuth(["stale"], "fresh");
+    const client = new CoreClient({ baseUrl: BASE, auth, timeoutMs: 1000, fetchImpl: fn });
+    await expect(client.enqueue("x")).rejects.toBeInstanceOf(CoreAuthError);
+    expect(auth.refresh).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("throws CoreAuthError on 401 when the refresh finds no session", async () => {
+    const { fn, calls } = fakeFetch(401, { detail: "nope" });
+    const auth = fakeAuth(["stale"], null);
+    const client = new CoreClient({ baseUrl: BASE, auth, timeoutMs: 1000, fetchImpl: fn });
+    await expect(client.enqueue("x")).rejects.toBeInstanceOf(CoreAuthError);
+    expect(calls).toHaveLength(1);
   });
 
   it("enqueue posts payload to /jobs and returns the id", async () => {
@@ -210,25 +248,17 @@ describe("CoreClient course routes", () => {
     ];
     const { fn, calls } = fakeFetch(200, { items, next_before_id: null });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    const courses = await client.listCourses();
+    const courses = await client.courses.listCourses();
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/v1/courses`);
     expect(calls[0].headers["Authorization"]).toBe("Bearer t");
     expect(courses.map((c) => c.id)).toEqual([2]);
   });
 
-  it("openCourse posts to /v1/courses/{id}/open and returns the url", async () => {
-    const { fn, calls } = fakeFetch(200, { url: "http://127.0.0.1:8080/c/5?sig=x" });
-    const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    expect(await client.openCourse(5)).toBe("http://127.0.0.1:8080/c/5?sig=x");
-    expect(calls[0].method).toBe("POST");
-    expect(calls[0].url).toBe(`${BASE}/v1/courses/5/open`);
-  });
-
   it("getProgress gets the progress document and revision", async () => {
     const { fn, calls } = fakeFetch(200, { revision: 3, doc: { items: { "7": { ok: 1, bad: 0 } } } });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    const progress = await client.getProgress(5);
+    const progress = await client.courses.getProgress(5);
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/v1/courses/5/progress`);
     expect(progress).toEqual({ revision: 3, doc: { items: { "7": { ok: 1, bad: 0 } } } });
@@ -238,7 +268,7 @@ describe("CoreClient course routes", () => {
     const { fn, calls } = fakeFetch(200, { revision: 4, evidence_written: 2 });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
     const doc = '{"items":{"7":{"ok":1,"bad":0}}}';
-    expect(await client.putProgress(5, doc, 3)).toEqual({ revision: 4, evidence_written: 2 });
+    expect(await client.courses.putProgress(5, doc, 3)).toEqual({ revision: 4, evidence_written: 2 });
     expect(calls[0].method).toBe("PUT");
     expect(calls[0].url).toBe(`${BASE}/v1/courses/5/progress`);
     expect(calls[0].headers["If-Match"]).toBe('"3"');
@@ -250,7 +280,7 @@ describe("CoreClient course routes", () => {
     const stored = { items: { "7": { ok: 2, bad: 1 } } };
     const { fn } = fakeFetch(412, { revision: 6, doc: stored });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    const err = await client.putProgress(5, "{}", 3).catch((e: unknown) => e);
+    const err = await client.courses.putProgress(5, "{}", 3).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CoreConflictError);
     expect((err as CoreConflictError).status).toBe(412);
     expect((err as CoreConflictError).revision).toBe(6);
@@ -260,7 +290,7 @@ describe("CoreClient course routes", () => {
   it("putProgress keeps CoreHttpError with status 413 for an oversized doc", async () => {
     const { fn } = fakeFetch(413, { detail: "progress document too large" });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    const err = await client.putProgress(5, "{}", 3).catch((e: unknown) => e);
+    const err = await client.courses.putProgress(5, "{}", 3).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CoreHttpError);
     expect((err as CoreHttpError).status).toBe(413);
   });
@@ -268,8 +298,8 @@ describe("CoreClient course routes", () => {
   it("course calls throw CoreAuthError on 401", async () => {
     const { fn } = fakeFetch(401, { detail: "nope" });
     const client = new CoreClient({ baseUrl: BASE, token: "bad", timeoutMs: 500, fetchImpl: fn });
-    await expect(client.getProgress(5)).rejects.toBeInstanceOf(CoreAuthError);
-    await expect(client.putProgress(5, "{}", 1)).rejects.toBeInstanceOf(CoreAuthError);
+    await expect(client.courses.getProgress(5)).rejects.toBeInstanceOf(CoreAuthError);
+    await expect(client.courses.putProgress(5, "{}", 1)).rejects.toBeInstanceOf(CoreAuthError);
   });
 });
 
@@ -280,7 +310,7 @@ describe("CoreClient course create, delete and limits", () => {
     const items = [ready, { ...ready, id: 1, status: "building" }];
     const { fn, calls } = fakeFetch(200, { items, next_before_id: null, limit: 10, total: 2 });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    expect(await client.listCoursesMeta()).toEqual({ items: [ready], limit: 10, total: 2 });
+    expect(await client.courses.listCoursesMeta()).toEqual({ items: [ready], limit: 10, total: 2 });
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/v1/courses`);
   });
@@ -288,14 +318,14 @@ describe("CoreClient course create, delete and limits", () => {
   it("listCourses keeps its shape when the page also carries limit and total", async () => {
     const { fn } = fakeFetch(200, { items: [ready], next_before_id: null, limit: 10, total: 1 });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    expect(await client.listCourses()).toEqual([ready]);
+    expect(await client.courses.listCourses()).toEqual([ready]);
   });
 
   it("createCourse posts the title to /v1/courses and returns the accepted course", async () => {
     const accepted = { ...ready, status: "building", job_id: 77 };
     const { fn, calls } = fakeFetch(202, accepted);
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    expect(await client.createCourse("Rust basics")).toEqual(accepted);
+    expect(await client.courses.createCourse("Rust basics")).toEqual(accepted);
     expect(calls[0].method).toBe("POST");
     expect(calls[0].url).toBe(`${BASE}/v1/courses`);
     expect(calls[0].body).toEqual({ title: "Rust basics" });
@@ -306,7 +336,7 @@ describe("CoreClient course create, delete and limits", () => {
     const accepted = { ...ready, id: 7, status: "building", job_id: 78 };
     const { fn, calls } = fakeFetch(202, accepted);
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    expect(await client.regenerateCourse(7)).toEqual(accepted);
+    expect(await client.courses.regenerateCourse(7)).toEqual(accepted);
     expect(calls[0].method).toBe("POST");
     expect(calls[0].url).toBe(`${BASE}/v1/courses/7/regenerate`);
     expect(calls[0].headers["Authorization"]).toBe("Bearer t");
@@ -315,7 +345,7 @@ describe("CoreClient course create, delete and limits", () => {
   it("createCourse throws CoreHttpError carrying course_limit from a 409 body", async () => {
     const { fn } = fakeFetch(409, { detail: { code: "course_limit", message: "course limit of 3 reached" } });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    const err = await client.createCourse("X").catch((e: unknown) => e);
+    const err = await client.courses.createCourse("X").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CoreHttpError);
     expect((err as CoreHttpError).status).toBe(409);
     expect((err as CoreHttpError).code).toBe("course_limit");
@@ -324,14 +354,14 @@ describe("CoreClient course create, delete and limits", () => {
   it("createCourse carries course_name_taken from a 409 body", async () => {
     const { fn } = fakeFetch(409, { detail: { code: "course_name_taken", message: "taken" } });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    const err = await client.createCourse("X").catch((e: unknown) => e);
+    const err = await client.courses.createCourse("X").catch((e: unknown) => e);
     expect((err as CoreHttpError).code).toBe("course_name_taken");
   });
 
   it("createCourse carries course_title_empty from a 422 body", async () => {
     const { fn } = fakeFetch(422, { detail: { code: "course_title_empty", message: "course title is empty" } });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    const err = await client.createCourse("  ").catch((e: unknown) => e);
+    const err = await client.courses.createCourse("  ").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CoreHttpError);
     expect((err as CoreHttpError).status).toBe(422);
     expect((err as CoreHttpError).code).toBe("course_title_empty");
@@ -352,7 +382,7 @@ describe("CoreClient course create, delete and limits", () => {
   it("deleteCourse sends DELETE to /v1/courses/{id} and resolves true on 204", async () => {
     const { fn, calls } = fakeFetch(204);
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    expect(await client.deleteCourse(9)).toBe(true);
+    expect(await client.courses.deleteCourse(9)).toBe(true);
     expect(calls[0].method).toBe("DELETE");
     expect(calls[0].url).toBe(`${BASE}/v1/courses/9`);
     expect(calls[0].headers["Authorization"]).toBe("Bearer t");
@@ -361,13 +391,13 @@ describe("CoreClient course create, delete and limits", () => {
   it("deleteCourse resolves false on 404 (already gone)", async () => {
     const { fn } = fakeFetch(404, { detail: { code: "course_not_found", message: "no such course" } });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    expect(await client.deleteCourse(9)).toBe(false);
+    expect(await client.courses.deleteCourse(9)).toBe(false);
   });
 
   it("deleteCourse throws CoreHttpError on other failures", async () => {
     const { fn } = fakeFetch(500, {});
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    const err = await client.deleteCourse(9).catch((e: unknown) => e);
+    const err = await client.courses.deleteCourse(9).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CoreHttpError);
     expect((err as CoreHttpError).status).toBe(500);
   });
@@ -375,7 +405,7 @@ describe("CoreClient course create, delete and limits", () => {
   it("deleteCourse throws CoreAuthError on 401", async () => {
     const { fn } = fakeFetch(401, { detail: "nope" });
     const client = new CoreClient({ baseUrl: BASE, token: "bad", timeoutMs: 500, fetchImpl: fn });
-    await expect(client.deleteCourse(9)).rejects.toBeInstanceOf(CoreAuthError);
+    await expect(client.courses.deleteCourse(9)).rejects.toBeInstanceOf(CoreAuthError);
   });
 
   it("courseErrorText maps the three course codes to short texts", () => {
@@ -467,10 +497,10 @@ describe("CoreClient modelhost jobs", () => {
   it("each modelhost enqueue posts its kind and payload to /jobs and returns the id", async () => {
     const { fn, calls } = fakeFetch(200, { id: 5 });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.modelhostUp()).toBe(5);
-    expect(await client.modelhostUse("ollama")).toBe(5);
-    expect(await client.modelhostMeasure()).toBe(5);
-    expect(await client.modelhostStatus()).toBe(5);
+    expect(await client.modelhost.modelhostUp()).toBe(5);
+    expect(await client.modelhost.modelhostUse("ollama")).toBe(5);
+    expect(await client.modelhost.modelhostMeasure()).toBe(5);
+    expect(await client.modelhost.modelhostStatus()).toBe(5);
     expect(calls.map((c) => c.url)).toEqual([`${BASE}/jobs`, `${BASE}/jobs`, `${BASE}/jobs`, `${BASE}/jobs`]);
     expect(calls.map((c) => c.method)).toEqual(["POST", "POST", "POST", "POST"]);
     expect(calls.map((c) => c.body)).toEqual([
@@ -485,14 +515,14 @@ describe("CoreClient modelhost jobs", () => {
   it("modelhostUse sends the chosen engine in the payload", async () => {
     const { fn, calls } = fakeFetch(200, { id: 6 });
     const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.modelhostUse("none")).toBe(6);
+    expect(await client.modelhost.modelhostUse("none")).toBe(6);
     expect(calls[0].body).toEqual({ payload: '{"engine":"none"}', kind: "modelhost.use" });
   });
 
   it("a 422 from a modelhost enqueue surfaces as CoreHttpError with the status and code", async () => {
     const { fn } = fakeFetch(422, { detail: { code: "bad_payload" } });
     const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
-    const err = await client.modelhostUse("strata").catch((e: unknown) => e);
+    const err = await client.modelhost.modelhostUse("strata").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CoreHttpError);
     expect((err as CoreHttpError).status).toBe(422);
     expect((err as CoreHttpError).code).toBe("bad_payload");
@@ -501,7 +531,7 @@ describe("CoreClient modelhost jobs", () => {
   it("modelhostResult returns pending while the job has no output", async () => {
     const { fn, calls } = fakeFetch(200, { status: "queued", topic: null, known: null, output: null });
     const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.modelhostResult(11)).toBe("pending");
+    expect(await client.modelhost.modelhostResult(11)).toBe("pending");
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/jobs/11`);
   });
@@ -510,13 +540,13 @@ describe("CoreClient modelhost jobs", () => {
     const output = { ok: true, text: "running", capabilities: { gpu: false } };
     const { fn } = fakeFetch(200, { status: "done", topic: null, known: null, output });
     const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.modelhostResult(12)).toEqual(output);
+    expect(await client.modelhost.modelhostResult(12)).toEqual(output);
   });
 
   it("modelhostResult throws when the job failed", async () => {
     const { fn } = fakeFetch(200, { status: "failed", topic: null, known: null, output: null });
     const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
-    await expect(client.modelhostResult(13)).rejects.toThrow("modelhost job 13 failed");
+    await expect(client.modelhost.modelhostResult(13)).rejects.toThrow("modelhost job 13 failed");
   });
 });
 
@@ -727,7 +757,7 @@ describe("CoreClient concept lists, ignored, aliases, summary and jokes", () => 
   it("markConceptViewed posts to /concepts/{id}/viewed and accepts the 204", async () => {
     const { fn, calls } = fakeFetch(204);
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    await expect(client.markConceptViewed(3)).resolves.toBeUndefined();
+    await expect(client.library.markConceptViewed(3)).resolves.toBeUndefined();
     expect(calls[0].method).toBe("POST");
     expect(calls[0].url).toBe(`${BASE}/concepts/3/viewed`);
   });
@@ -735,7 +765,7 @@ describe("CoreClient concept lists, ignored, aliases, summary and jokes", () => 
   it("listIgnored gets /concepts/ignored and returns the rows", async () => {
     const { fn, calls } = fakeFetch(200, rowsOf.ignored);
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.listIgnored()).toEqual(rowsOf.ignored);
+    expect(await client.library.listIgnored()).toEqual(rowsOf.ignored);
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/concepts/ignored`);
   });
@@ -743,7 +773,7 @@ describe("CoreClient concept lists, ignored, aliases, summary and jokes", () => 
   it("listConceptAliases gets /concepts/{id}/aliases and returns the rows", async () => {
     const { fn, calls } = fakeFetch(200, rowsOf.alias);
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.listConceptAliases(3)).toEqual(rowsOf.alias);
+    expect(await client.library.listConceptAliases(3)).toEqual(rowsOf.alias);
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/concepts/3/aliases`);
   });
@@ -751,7 +781,7 @@ describe("CoreClient concept lists, ignored, aliases, summary and jokes", () => 
   it("addConceptAlias posts the alias to /concepts/{id}/aliases and returns the new alias", async () => {
     const { fn, calls } = fakeFetch(200, rowsOf.alias[0]);
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.addConceptAlias(3, "parts")).toEqual(rowsOf.alias[0]);
+    expect(await client.library.addConceptAlias(3, "parts")).toEqual(rowsOf.alias[0]);
     expect(calls[0].method).toBe("POST");
     expect(calls[0].url).toBe(`${BASE}/concepts/3/aliases`);
     expect(calls[0].body).toEqual({ alias: "parts" });
@@ -760,7 +790,7 @@ describe("CoreClient concept lists, ignored, aliases, summary and jokes", () => 
   it("addConceptAlias throws CoreHttpError with 409 when the alias exists", async () => {
     const { fn } = fakeFetch(409, { detail: "alias already exists" });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 500, fetchImpl: fn });
-    const err = await client.addConceptAlias(3, "parts").catch((e: unknown) => e);
+    const err = await client.library.addConceptAlias(3, "parts").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CoreHttpError);
     expect((err as CoreHttpError).status).toBe(409);
   });
@@ -768,7 +798,7 @@ describe("CoreClient concept lists, ignored, aliases, summary and jokes", () => 
   it("requestSummary posts url and text to /summary and returns the cached summary", async () => {
     const { fn, calls } = fakeFetch(200, { status: "done", summary: "short" });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.requestSummary("https://p", "page")).toEqual({ status: "done", summary: "short" });
+    expect(await client.library.requestSummary("https://p", "page")).toEqual({ status: "done", summary: "short" });
     expect(calls[0].method).toBe("POST");
     expect(calls[0].url).toBe(`${BASE}/summary`);
     expect(calls[0].body).toEqual({ url: "https://p", text: "page" });
@@ -777,13 +807,13 @@ describe("CoreClient concept lists, ignored, aliases, summary and jokes", () => 
   it("requestSummary returns the queued job id on 202", async () => {
     const { fn } = fakeFetch(202, { id: 12 });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.requestSummary("https://p", "page")).toEqual({ id: 12 });
+    expect(await client.library.requestSummary("https://p", "page")).toEqual({ id: 12 });
   });
 
   it("cachedSummary gets /summary with url and text_sha256 and returns the summary", async () => {
     const { fn, calls } = fakeFetch(200, { summary: "short" });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.cachedSummary("https://p", "abc")).toBe("short");
+    expect(await client.library.cachedSummary("https://p", "abc")).toBe("short");
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/summary?url=https%3A%2F%2Fp&text_sha256=abc`);
   });
@@ -791,13 +821,13 @@ describe("CoreClient concept lists, ignored, aliases, summary and jokes", () => 
   it("cachedSummary resolves null on 404 (nothing cached)", async () => {
     const { fn } = fakeFetch(404, { detail: "summary not found" });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    await expect(client.cachedSummary("https://p", "abc")).resolves.toBeNull();
+    await expect(client.library.cachedSummary("https://p", "abc")).resolves.toBeNull();
   });
 
   it("nextJoke gets /jokes/next and returns the joke with its attribution", async () => {
     const { fn, calls } = fakeFetch(200, rowsOf.joke);
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.nextJoke()).toEqual(rowsOf.joke);
+    expect(await client.library.nextJoke()).toEqual(rowsOf.joke);
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/jokes/next`);
   });
@@ -805,27 +835,27 @@ describe("CoreClient concept lists, ignored, aliases, summary and jokes", () => 
   it("nextJoke resolves null on 404 (jokes disabled or cache empty)", async () => {
     const { fn } = fakeFetch(404, { detail: "no joke cached" });
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    await expect(client.nextJoke()).resolves.toBeNull();
+    await expect(client.library.nextJoke()).resolves.toBeNull();
   });
 
   it("listJokeSources gets /jokes/sources and returns the sources", async () => {
     const { fn, calls } = fakeFetch(200, rowsOf.sources);
     const client = new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.listJokeSources()).toEqual(rowsOf.sources);
+    expect(await client.library.listJokeSources()).toEqual(rowsOf.sources);
     expect(calls[0].url).toBe(`${BASE}/jokes/sources`);
   });
 
   const calls401: [string, (c: CoreClient) => Promise<unknown>][] = [
     ["sortedConcepts", (c) => c.sortedConcepts()],
     ["blockState", (c) => c.blockState([3])],
-    ["markConceptViewed", (c) => c.markConceptViewed(3)],
-    ["listIgnored", (c) => c.listIgnored()],
-    ["listConceptAliases", (c) => c.listConceptAliases(3)],
-    ["addConceptAlias", (c) => c.addConceptAlias(3, "parts")],
-    ["requestSummary", (c) => c.requestSummary("https://p", "page")],
-    ["cachedSummary", (c) => c.cachedSummary("https://p", "abc")],
-    ["nextJoke", (c) => c.nextJoke()],
-    ["listJokeSources", (c) => c.listJokeSources()],
+    ["markConceptViewed", (c) => c.library.markConceptViewed(3)],
+    ["listIgnored", (c) => c.library.listIgnored()],
+    ["listConceptAliases", (c) => c.library.listConceptAliases(3)],
+    ["addConceptAlias", (c) => c.library.addConceptAlias(3, "parts")],
+    ["requestSummary", (c) => c.library.requestSummary("https://p", "page")],
+    ["cachedSummary", (c) => c.library.cachedSummary("https://p", "abc")],
+    ["nextJoke", (c) => c.library.nextJoke()],
+    ["listJokeSources", (c) => c.library.listJokeSources()],
   ];
 
   it.each(calls401)("%s throws CoreAuthError on 401", async (_name, call) => {

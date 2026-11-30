@@ -1,6 +1,7 @@
 // Posts one editor event to POST /v1/events (docs/api.md:54-74). The event carries the language
 // only, never document text. Text is read here only to test the local stop patterns.
 import type { KataConfig } from "./config";
+import { sendWithToken, type TokenSource } from "./oidc";
 import { matchesStop } from "./stopPatterns";
 
 export type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
@@ -18,8 +19,9 @@ export type PostResult =
   | { status: "skipped" }
   | { status: "error"; reason: string };
 
-// Posts `editor.<name>` unless a stop pattern matches `documentText`. Never throws: a network
-// failure or a non-200 answer returns status "error".
+// Posts `editor.<name>` unless a stop pattern matches `documentText`. The bearer is the editor's
+// client-credentials token (oidc.ts). Never throws: a token, network failure or a non-200 answer
+// returns status "error".
 export async function postEvent(
   cfg: KataConfig,
   name: string,
@@ -27,6 +29,7 @@ export async function postEvent(
   now: Date,
   fetchFn: FetchFn,
   documentText: string,
+  tokens: TokenSource,
 ): Promise<PostResult> {
   if (matchesStop(documentText, cfg.stopPatterns)) {
     return { status: "skipped" };
@@ -39,14 +42,17 @@ export async function postEvent(
   };
   let response: Response;
   try {
-    response = await fetchFn(`${cfg.serverUrl}/v1/events`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${cfg.token}`,
-      },
-      body: JSON.stringify({ events: [event] }),
-    });
+    const body = JSON.stringify({ events: [event] });
+    response = await sendWithToken(tokens, (token) =>
+      fetchFn(`${cfg.serverUrl}/v1/events`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body,
+      }),
+    );
   } catch (err) {
     return { status: "error", reason: err instanceof Error ? err.message : String(err) };
   }

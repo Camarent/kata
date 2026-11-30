@@ -1,47 +1,24 @@
-"""API auth: enrol, current user, device revoke, against a real migrated Postgres."""
+"""API auth: current user (OIDC bearer) against a real migrated Postgres."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from typing import Any
 
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from kata_core.auth.service import authenticate, new_enrolment
+from kata_core.api.app import create_app
+from kata_core.api.deps import get_conn, get_validator, machine_or_user
+from kata_core.auth.oidc import Claims, OidcValidator
 from kata_core.config import Config
-from kata_core.storage.devices import list_devices
-from kata_core.storage.users import create_user
+from support.oidc import FAR_FUTURE, FakeOidcValidator, bearer_and_user
 from support.scratch_db import ScratchDatabase
 
-NOW = datetime.now(UTC)  # the API checks tokens against the real clock
 
-
-def _user_code(db: ScratchDatabase, cfg: Config, name: str) -> tuple[int, str]:
-    """Create user `name` and issue an enrolment code for them. Return (user_id, raw code)."""
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
-    return uid, code
-
-
-def _enrol(client: TestClient, code: str, label: str) -> str:
-    resp = client.post("/auth/enrol", json={"code": code, "label": label})
-    assert resp.status_code == 200
-    token: str = resp.json()["token"]
-    return token
-
-
-def _bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
-def test_enrol_then_me_returns_user(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
-    _uid, code = _user_code(db, cfg, "ana")
-    resp = client.post("/auth/enrol", json={"code": code, "label": "phone"})
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["expires_in"] == cfg.get("auth", "token_ttl_seconds")
-    me = client.get("/auth/me", headers=_bearer(body["token"]))
+def test_me_returns_the_oidc_user(client: TestClient, db: ScratchDatabase) -> None:
+    uid, headers = bearer_and_user(db, "ana")
+    me = client.get("/auth/me", headers=headers)
     assert me.status_code == 200
-    assert me.json() == {"user_id": _uid, "name": "ana"}
+    assert me.json() == {"user_id": uid, "name": "ana"}
 
 
 def test_me_without_header_is_401(client: TestClient) -> None:
@@ -50,39 +27,125 @@ def test_me_without_header_is_401(client: TestClient) -> None:
     assert "detail" in resp.json()
 
 
-def test_reused_code_is_401(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
-    _uid, code = _user_code(db, cfg, "ana")
-    assert client.post("/auth/enrol", json={"code": code, "label": "phone"}).status_code == 200
-    again = client.post("/auth/enrol", json={"code": code, "label": "laptop"})
-    assert again.status_code == 401
-    assert "detail" in again.json()
+def test_enrol_route_is_gone(client: TestClient) -> None:
+    assert client.post("/auth/enrol", json={"code": "x", "label": "phone"}).status_code == 404
 
 
-def test_revoked_token_is_401(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
-    _uid, code = _user_code(db, cfg, "ana")
-    token = _enrol(client, code, "phone")
+class _ClaimsValidator:
+    """Fake validator for `claims:<sub>|<name>` tokens: the name becomes the `name` claim."""
+
+    def validate(self, token: str) -> Claims | None:
+        if not token.startswith("claims:"):
+            return None
+        sub, _, name = token[len("claims:") :].partition("|")
+        claims: dict[str, Any] = {"sub": sub, "name": name}
+        return Claims(sub, "https://issuer.test", "kata-test", FAR_FUTURE, claims)
+
+
+def _app_for(db: ScratchDatabase, cfg: Config, validator: Any) -> FastAPI:
+    """The full API app with the test database and the given validator."""
+    app = create_app(cfg)
+
+    def _test_conn() -> Any:
+        with db.connect() as conn:
+            yield conn
+
+    app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = lambda: validator
+    return app
+
+
+def test_oidc_interactive_token_auto_provisions_user(db: ScratchDatabase, cfg: Config) -> None:
+    app = _app_for(db, cfg, _ClaimsValidator())
+    with TestClient(app) as http:
+        resp = http.get("/auth/me", headers={"Authorization": "Bearer claims:sub-ana|Ana Lopes"})
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "Ana Lopes"
     with db.connect() as conn:
-        ctx = authenticate(conn, token)
-        assert ctx is not None
-        device_id = ctx.device_id
-    assert client.get("/auth/me", headers=_bearer(token)).status_code == 200
-    revoked = client.delete(f"/auth/devices/{device_id}", headers=_bearer(token))
-    assert revoked.status_code == 204
-    after = client.get("/auth/me", headers=_bearer(token))
-    assert after.status_code == 401
-    assert "detail" in after.json()
+        row = conn.execute("SELECT name FROM users WHERE oidc_sub = %s", ("sub-ana",)).fetchone()
+    assert row is not None
+    assert row[0] == "Ana Lopes"
 
 
-def test_user_cannot_revoke_another_users_device(
-    client: TestClient, db: ScratchDatabase, cfg: Config
+def test_oidc_first_sight_bearer_creates_user_row(db: ScratchDatabase, cfg: Config) -> None:
+    app = _app_for(db, cfg, FakeOidcValidator())
+    with TestClient(app) as http:
+        resp = http.get("/auth/me", headers={"Authorization": "Bearer fake-oidc:sub-first-sight"})
+    assert resp.status_code == 200
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT id FROM users WHERE oidc_sub = %s", ("sub-first-sight",)
+        ).fetchone()
+    assert row is not None
+
+
+def test_oidc_machine_token_is_403_and_creates_no_user(db: ScratchDatabase, cfg: Config) -> None:
+    app = _app_for(db, cfg, FakeOidcValidator())
+    with TestClient(app) as http:
+        resp = http.get("/auth/me", headers={"Authorization": "Bearer fake-oidc:client-svc"})
+    assert resp.status_code == 403
+    with db.connect() as conn:
+        row = conn.execute("SELECT id FROM users WHERE oidc_sub = %s", ("client-svc",)).fetchone()
+    assert row is None
+
+
+def test_oidc_empty_machine_prefix_refuses_every_bearer(db: ScratchDatabase, cfg: Config) -> None:
+    """No `machine_sub_prefix` means machine tokens cannot be told apart: fail closed, create no user."""
+    oidc = {**cfg.sections["oidc"], "machine_sub_prefix": ""}
+    no_prefix = Config(sections={**cfg.sections, "oidc": oidc})
+    app = _app_for(db, no_prefix, FakeOidcValidator())
+    with TestClient(app) as http:
+        resp = http.get("/auth/me", headers={"Authorization": "Bearer fake-oidc:client-svc"})
+    assert resp.status_code == 503
+    with db.connect() as conn:
+        row = conn.execute("SELECT id FROM users WHERE oidc_sub = %s", ("client-svc",)).fetchone()
+    assert row is None
+
+
+def test_oidc_bad_token_and_missing_bearer_are_401(db: ScratchDatabase, cfg: Config) -> None:
+    app = _app_for(db, cfg, FakeOidcValidator())
+    with TestClient(app) as http:
+        assert http.get("/auth/me", headers={"Authorization": "Bearer nonsense"}).status_code == 401
+        assert http.get("/auth/me").status_code == 401
+
+
+def test_oidc_empty_issuer_is_401(db: ScratchDatabase, cfg: Config) -> None:
+    assert not cfg.get("oidc", "issuer")
+    app = _app_for(db, cfg, OidcValidator(cfg))
+    with TestClient(app) as http:
+        resp = http.get("/auth/me", headers={"Authorization": "Bearer fake-oidc:someone"})
+    assert resp.status_code == 401
+
+
+def test_machine_or_user_allows_machine_only_on_listed_routes(
+    db: ScratchDatabase, cfg: Config
 ) -> None:
-    uid_a, code_a = _user_code(db, cfg, "ana")
-    _uid_b, code_b = _user_code(db, cfg, "ben")
-    token_a = _enrol(client, code_a, "phone")
-    token_b = _enrol(client, code_b, "phone")
-    with db.connect() as conn:
-        devices_a = list_devices(conn, uid_a)
-    device_a = devices_a[0][0]
-    resp = client.delete(f"/auth/devices/{device_a}", headers=_bearer(token_b))
-    assert resp.status_code == 404
-    assert client.get("/auth/me", headers=_bearer(token_a)).status_code == 200
+    listed = str(cfg.get("oidc", "machine_routes")[0])
+    app = FastAPI()
+    app.state.cfg = cfg
+
+    def _test_conn() -> Any:
+        with db.connect() as conn:
+            yield conn
+
+    app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = lambda: FakeOidcValidator()
+
+    listed_dep = Depends(machine_or_user(listed))
+    unlisted_dep = Depends(machine_or_user("not.a.listed.route"))
+
+    @app.get("/listed")
+    def listed_route(ctx: Any = listed_dep) -> dict[str, Any]:
+        return {"machine": ctx.machine}
+
+    @app.get("/unlisted")
+    def unlisted_route(ctx: Any = unlisted_dep) -> dict[str, Any]:
+        return {"machine": ctx.machine}
+
+    headers = {"Authorization": "Bearer fake-oidc:client-svc"}
+    with TestClient(app) as http:
+        ok = http.get("/listed", headers=headers)
+        assert ok.status_code == 200
+        assert ok.json() == {"machine": True}
+        assert http.get("/unlisted", headers=headers).status_code == 403
+        assert http.get("/unlisted").status_code == 401

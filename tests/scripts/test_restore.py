@@ -101,13 +101,13 @@ def _run(args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[st
 
 
 def _seed(cfg: Config, database: str) -> None:
-    """Migrate the database and add two users and two devices."""
+    """Migrate the database and add two users and two jobs (a user-owned table that cascades)."""
     with connect(cfg, database) as conn:
         migrate(conn)
         conn.execute("INSERT INTO users (id, name) VALUES (1, 'a'), (2, 'b')")
         conn.execute(
-            "INSERT INTO devices (id, user_id, label, token_hash) "
-            "VALUES (10, 1, 'x', 'h1'), (11, 2, 'y', 'h2')"
+            "INSERT INTO jobs (id, user_id, payload, status) "
+            "VALUES (10, 1, 'p1', 'queued'), (11, 2, 'p2', 'queued')"
         )
         conn.commit()
 
@@ -141,14 +141,14 @@ def test_restore_then_verify_passes_and_row_delete_fails(
     verify = [sys.executable, str(VERIFY), "--database", target_db, "--compare", str(counts)]
     ok = _run(verify, env)
     assert ok.returncode == 0, ok.stderr
-    assert json.loads(ok.stdout)["devices"] == 2
+    assert json.loads(ok.stdout)["jobs"] == 2
 
     with connect(cfg, target_db) as conn:
-        conn.execute("DELETE FROM devices WHERE id = 11")
+        conn.execute("DELETE FROM jobs WHERE id = 11")
         conn.commit()
     bad = _run(verify, env)
     assert bad.returncode == 1
-    assert "devices" in bad.stderr
+    assert "jobs" in bad.stderr
     assert "users" not in bad.stderr
 
 
@@ -216,12 +216,10 @@ def test_restore_replays_tombstone_beside_dump(
     result = _run(["bash", str(RESTORE), str(dump), target_db], _env(cfg, work_dir))
     assert result.returncode == 0, result.stderr
     with connect(cfg, target_db) as conn:
-        revoked = conn.execute("SELECT revoked_at IS NOT NULL FROM devices WHERE id = 10").fetchone()
         users = conn.execute("SELECT count(*) FROM users").fetchone()
-        devices = conn.execute("SELECT count(*) FROM devices").fetchone()
-    assert revoked == (True,)
+        jobs = conn.execute("SELECT count(*) FROM jobs").fetchone()
     assert users == (1,)
-    assert devices == (1,)  # device 11 went with user 2 (cascade)
+    assert jobs == (1,)  # job 11 went with user 2 (cascade); the device entry is skipped, no table
 
 
 def test_malformed_tombstone_names_the_line(cfg: Config, work_dir: Path, target_db: str):
@@ -265,7 +263,7 @@ def test_restore_with_counts_file_fails_on_mismatch(
     assert good.returncode == 0, good.stderr
 
     wrong = json.loads(counts.read_text(encoding="utf-8"))
-    wrong["devices"] += 1
+    wrong["jobs"] += 1
     counts.write_text(json.dumps(wrong), encoding="utf-8")
     with connect(cfg, target_db) as conn:
         conn.execute("DROP SCHEMA public CASCADE")
@@ -273,7 +271,7 @@ def test_restore_with_counts_file_fails_on_mismatch(
         conn.commit()
     bad = _run(["bash", str(RESTORE), str(dump), target_db, str(counts)], env)
     assert bad.returncode == 1
-    assert "devices" in bad.stderr
+    assert "jobs" in bad.stderr
 
 
 def test_verify_counts_malformed_counts_file_is_one_line(cfg: Config, work_dir: Path, target_db: str):

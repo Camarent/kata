@@ -14,13 +14,51 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `database.name` | "kata_dev" | `KATA_DATABASE_NAME` |
 | `database.user` | "kata_dev" | `KATA_DATABASE_USER` |
 | `database.password_env` | "KATA_DATABASE_PASSWORD" | `KATA_DATABASE_PASSWORD_ENV` |
-| `auth.token_ttl_seconds` | 3600 | `KATA_AUTH_TOKEN_TTL_SECONDS` |
-| `auth.enrolment_ttl_seconds` | 86400 | `KATA_AUTH_ENROLMENT_TTL_SECONDS` |
+| `oidc.issuer` | "" | `KATA_OIDC_ISSUER` |
+| `oidc.audience` | "" | `KATA_OIDC_AUDIENCE` |
+| `oidc.jwks_cache_seconds` | 3600 | `KATA_OIDC_JWKS_CACHE_SECONDS` |
+| `oidc.jwks_unknown_kid_refresh_seconds` | 300 | `KATA_OIDC_JWKS_UNKNOWN_KID_REFRESH_SECONDS` |
+| `oidc.token_typ` | "at+jwt" | `KATA_OIDC_TOKEN_TYP` |
+| `oidc.name_claim` | "name" | `KATA_OIDC_NAME_CLAIM` |
+| `oidc.username_claim` | "preferred_username" | `KATA_OIDC_USERNAME_CLAIM` |
+| `oidc.machine_sub_prefix` | "client-" | `KATA_OIDC_MACHINE_SUB_PREFIX` |
+| `oidc.machine_routes` | ["jobs.pull", "jobs.result", "jobs.output", "jobs.fail", "events.ingest"] | `KATA_OIDC_MACHINE_ROUTES` |
+| `oidc.http_timeout_seconds` | 10 | `KATA_OIDC_HTTP_TIMEOUT_SECONDS` |
+| `learn_api.base_url` | "" | `KATA_LEARN_API_BASE_URL` |
+| `learn_api.token_endpoint` | "" | `KATA_LEARN_API_TOKEN_ENDPOINT` |
+| `learn_api.client_id` | "" | `KATA_LEARN_API_CLIENT_ID` |
+| `learn_api.client_secret_env` | "KATA_LEARN_API_CLIENT_SECRET" | `KATA_LEARN_API_CLIENT_SECRET_ENV` |
+| `learn_api.client_secret_file` | "" | `KATA_LEARN_API_CLIENT_SECRET_FILE` |
+| `learn_api.resource` | "" | `KATA_LEARN_API_RESOURCE` |
+| `learn_api.audience` | "" | `KATA_LEARN_API_AUDIENCE` |
+| `learn_api.topic_stats_scope` | "topic-stats:read" | `KATA_LEARN_API_TOPIC_STATS_SCOPE` |
+| `learn_api.publish_scope` | "courses:write" | `KATA_LEARN_API_PUBLISH_SCOPE` |
+| `learn_api.publish_client_id` | "" | `KATA_LEARN_API_PUBLISH_CLIENT_ID` |
+| `learn_api.token_leeway_seconds` | 60 | `KATA_LEARN_API_TOKEN_LEEWAY_SECONDS` |
+| `learn_api.http_timeout_seconds` | 10 | `KATA_LEARN_API_HTTP_TIMEOUT_SECONDS` |
+| `learn_api.course_prefix` | "" | `KATA_LEARN_API_COURSE_PREFIX` |
+| `learn_api.open_url_template` | "https://learn.invalid/courses/{learn_course_id}" | `KATA_LEARN_API_OPEN_URL_TEMPLATE` |
+| `learn_api.poll_delay_seconds` | 2 | `KATA_LEARN_API_POLL_DELAY_SECONDS` |
+| `learn_api.poll_max_attempts` | 30 | `KATA_LEARN_API_POLL_MAX_ATTEMPTS` |
+| `learn_api.topic_stats_path` | "/api/topic-stats" | `KATA_LEARN_API_TOPIC_STATS_PATH` |
+| `learn_api.source_path` | "/api/courses/source" | `KATA_LEARN_API_SOURCE_PATH` |
+| `learn_api.build_path` | "/api/courses/build" | `KATA_LEARN_API_BUILD_PATH` |
+| `learn_api.course_path` | "/api/courses/{learn_course_id}" | `KATA_LEARN_API_COURSE_PATH` |
 | `worker.poll_interval_seconds` | 5 | `KATA_WORKER_POLL_INTERVAL_SECONDS` |
 | `worker.request_timeout_seconds` | 30 | `KATA_WORKER_REQUEST_TIMEOUT_SECONDS` |
 | `worker.core_url` | "http://127.0.0.1:8080" | `KATA_WORKER_CORE_URL` |
 | `worker.core_hosts` | [] | `KATA_WORKER_CORE_HOSTS` |
+| `worker.client_id` | "" | `KATA_WORKER_CLIENT_ID` |
 | `worker.token_env` | "KATA_WORKER_TOKEN" | `KATA_WORKER_TOKEN_ENV` |
+| `worker.scope` | "" | `KATA_WORKER_SCOPE` |
+| `worker.resource` | "" | `KATA_WORKER_RESOURCE` |
+| `worker.client_secret_env` | "KATA_WORKER_CLIENT_SECRET" | `KATA_WORKER_CLIENT_SECRET_ENV` |
+| `worker.client_secret_file` | "" | `KATA_WORKER_CLIENT_SECRET_FILE` |
+| `term.client_id` | "" | `KATA_TERM_CLIENT_ID` |
+| `term.scope` | "" | `KATA_TERM_SCOPE` |
+| `term.resource` | "" | `KATA_TERM_RESOURCE` |
+| `term.client_secret_env` | "KATA_TERM_CLIENT_SECRET" | `KATA_TERM_CLIENT_SECRET_ENV` |
+| `term.client_secret_file` | "" | `KATA_TERM_CLIENT_SECRET_FILE` |
 | `jobs.lease_seconds` | 300 | `KATA_JOBS_LEASE_SECONDS` |
 | `jobs.runner_poll_seconds` | 5 | `KATA_JOBS_RUNNER_POLL_SECONDS` |
 | `jobs.max_output_bytes` | 262144 | `KATA_JOBS_MAX_OUTPUT_BYTES` |
@@ -109,8 +147,6 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `trainer.min_items` | 5 | `KATA_TRAINER_MIN_ITEMS` |
 | `trainer.max_artifact_bytes` | 16777216 | `KATA_TRAINER_MAX_ARTIFACT_BYTES` |
 | `trainer.max_progress_bytes` | 4194304 | `KATA_TRAINER_MAX_PROGRESS_BYTES` |
-| `trainer.open_link_ttl_seconds` | 43200 | `KATA_TRAINER_OPEN_LINK_TTL_SECONDS` |
-| `trainer.open_link_key_file` | "" | `KATA_TRAINER_OPEN_LINK_KEY_FILE` |
 | `knowledge.trainer_step` | 0.1 | `KATA_KNOWLEDGE_TRAINER_STEP` |
 | `knowledge.trainer_max_step` | 0.3 | `KATA_KNOWLEDGE_TRAINER_MAX_STEP` |
 | `knowledge.known_threshold` | 0.8 | `KATA_KNOWLEDGE_KNOWN_THRESHOLD` |
@@ -174,6 +210,18 @@ The file path is read from `KATA_CONFIG` when not passed in.
 
 Defaults are the values in `config/kata.example.toml`. The example values are placeholders.
 
+`worker.token_env` is no longer read: the worker authenticates with `worker.client_id` and its client secret. The row stays only so the table matches `config/kata.example.toml`.
+
+## Learn platform secrets and clients
+
+Pocket ID OIDC is the only sign-in method. Config holds names and ids only; a client secret never appears in a config file, a log or an error.
+
+- Secret lookup (`core/kata_core/learn/credentials.py`, `load_client_secret`): the env var named by `client_secret_env` wins; when that env var is unset or empty, the file named by `client_secret_file` is read. Neither set is an error that names the keys, not the values.
+- `[learn_api]` is the kata client of learn-platform: `client_id`, `client_secret_env` (default `KATA_LEARN_API_CLIENT_SECRET`) or `client_secret_file`. Topic-stats calls use `topic_stats_scope`; course publish calls use `publish_scope` and `publish_client_id` (empty = `client_id`).
+- `[worker]` and `[term]` each take their own client-credentials client: `client_id`, `scope`, `resource`, and their secret env or file.
+- The machine token `sub` starts with `[oidc] machine_sub_prefix` (default `client-`). A machine token may call only the `[oidc] machine_routes` list; every other route gets 403.
+- `[learn_api] base_url` empty turns the learn integration off: topic stats answer 404 and no publish job is queued.
+
 ## Models: generic names, provider sections and vision (M26)
 
 `[models]` maps the generic names `cloud` and `local` to a provider name (`cloud = "anthropic"`,
@@ -213,7 +261,7 @@ names do not apply there.
 - Course names are unique per user. The side panel lists, creates and deletes courses.
 - Each task class tries its `[routing]` chain in order. The default chain is `local,anthropic`: local models first, then the cloud.
 - The cloud is on when its token is set (`provider_anthropic.api_key_env`, default `KATA_ANTHROPIC_API_KEY`). Without a token, a job that needs the cloud is refused with HTTP 409 `needs_cloud` before it is queued.
-- One worker program runs on the GPU machine next to Ollama. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and the token in the env var named by `worker.token_env`.
+- One worker program runs on the GPU machine next to Ollama. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and an OAuth bearer token fetched with `worker.client_id` and the secret from the env var `worker.client_secret_env` or the file `worker.client_secret_file` (token source: `kata_core.learn.credentials`). `worker.token_env` is no longer read by the worker.
 - The worker runs as the owning user, never as root. It accepts only a fixed allow-list of subcommands.
 - The control jobs `modelhost.up`, `modelhost.use`, `modelhost.measure` and `modelhost.status` go through the same job queue as the other jobs.
 - `cost.cap_micro_usd` caps each user's daily spend in micro-USD, and `cost.warn_micro_usd` sets the level at which a warning is raised.

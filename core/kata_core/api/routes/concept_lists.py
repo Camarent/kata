@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.storage.concept_rank import (
     UNMARKED,
     SortField,
@@ -33,7 +33,7 @@ from kata_core.storage.concepts import (
 
 router = APIRouter(prefix="/concepts")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 
 class ConceptListOut(BaseModel):
     concept_id: int

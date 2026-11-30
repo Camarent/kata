@@ -52,10 +52,30 @@
           "default": "",
           "description": "Base URL of the kata server, e.g. http://127.0.0.1:8000."
         },
-        "kata.token": {
+        "kata.oidcTokenUrl": {
           "type": "string",
           "default": "",
-          "description": "Bearer token sent with editor events."
+          "description": "Token endpoint that issues the editor's client-credentials access token for kata calls."
+        },
+        "kata.oidcClientId": {
+          "type": "string",
+          "default": "",
+          "description": "Client id the editor sends to the token endpoint."
+        },
+        "kata.oidcScope": {
+          "type": "string",
+          "default": "",
+          "description": "Scope requested from the token endpoint, e.g. kata:editor."
+        },
+        "kata.oidcSecretEnv": {
+          "type": "string",
+          "default": "",
+          "description": "Name of the environment variable that holds the client secret. The secret itself is not stored in settings."
+        },
+        "kata.oidcSecretFile": {
+          "type": "string",
+          "default": "",
+          "description": "Path of a file that holds the client secret; used when kata.oidcSecretEnv is empty."
         },
         "kata.stopPatterns": {
           "type": "array",

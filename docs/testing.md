@@ -75,7 +75,7 @@ The remaining slowest phase is pytest in merge and full, about 75 s each.
 
 ### Slowest tests (pre-speed run)
 
-The slowest tests below are from the pre-speed `--py` run (see Before), not re-measured after task 16.
+The slowest tests below are from the pre-speed `--py` run (see Before), not re-measured after task 16, after the OIDC auth swap, which changed the shared test fixtures, or after task 10 removed the device enrolment fixtures. After migration 0028, `test_restore.py` and `test_relocate.py` seed `jobs` rows instead of `devices` rows, so their timings may shift too. `test_fixtures.py::test_enrolled_devices_of_one_user_get_distinct_tokens` is now `test_enrolled_users_bearer_reaches_auth_me`, and `test_lesson_round_trip` posts a bearer, not an enrol code.
 `pytest --durations=15` output, same selection as the `--py` gate. Paths are repo-relative.
 
 ```
@@ -97,7 +97,7 @@ The slowest tests below are from the pre-speed `--py` run (see Before), not re-m
 ```
 
 The last line is a teardown phase, not a call phase. The list is pytest's output as printed. The timings are a sample from one run and are not updated when test files change.
-The exam-mode worker tests added by task 11 are not in this sample: the lane-first and lane-empty cases in `tests/worker/test_loop.py` (`test_run_once_handles_lane_item_before_any_job`, `test_run_once_takes_job_when_lane_is_empty`) and the leak test in `tests/worker/test_handler_exam_mode_analyse.py`.
+The loop tests now build `CoreClient` with a fake token source (`tests/fakes/fake_token.py`) instead of a token string. The exam-mode worker tests added by task 11 are not in this sample: the lane-first and lane-empty cases in `tests/worker/test_loop.py` (`test_run_once_handles_lane_item_before_any_job`, `test_run_once_takes_job_when_lane_is_empty`) and the leak test in `tests/worker/test_handler_exam_mode_analyse.py`.
 Pytest truncates long node ids with `...`.
 
 ## Parallel gates

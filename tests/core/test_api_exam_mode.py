@@ -15,13 +15,12 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.api.routes import exam_mode as exam_routes
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
 from kata_core.exam_mode.lane import AnalysisLane
 from kata_core.storage.exam_mode import list_signals
-from kata_core.storage.users import create_user
+from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
@@ -65,6 +64,7 @@ def _client(db: ScratchDatabase, cfg: Config, lane: AnalysisLane) -> Iterator[Te
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = FakeOidcValidator
     app.dependency_overrides[exam_routes.get_exam_lane] = lambda: lane
     with TestClient(app) as http:
         yield http
@@ -96,12 +96,7 @@ def cloud_client(db: ScratchDatabase, cfg: Config, lane: AnalysisLane) -> Iterat
 
 
 def _headers(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, REAL_NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": name})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    return bearer_for(db, name)
 
 
 def _start(client: TestClient, headers: dict[str, str]) -> dict[str, Any]:
@@ -112,7 +107,11 @@ def _start(client: TestClient, headers: dict[str, str]) -> dict[str, Any]:
 
 
 def _signal(
-    client: TestClient, headers: dict[str, str], session_id: int, position: int, question: str = QUESTION
+    client: TestClient,
+    headers: dict[str, str],
+    session_id: int,
+    position: int,
+    question: str = QUESTION,
 ) -> Any:
     return client.post(
         f"/exam-mode/sessions/{session_id}/signals",
@@ -226,7 +225,12 @@ def test_result_is_stored(
     sid = _start(local_client, headers)["id"]
     resp = local_client.post(
         f"/exam-mode/sessions/{sid}/result",
-        json={"result_date": "2026-11-01", "passed": True, "score": "78/100", "picked_topic_ids": []},
+        json={
+            "result_date": "2026-11-01",
+            "passed": True,
+            "score": "78/100",
+            "picked_topic_ids": [],
+        },
         headers=headers,
     )
     assert resp.status_code == 200
@@ -297,11 +301,23 @@ def test_size_bounds_at_the_cap_still_pass(
     assert resp.status_code == 200
     sid = resp.json()["id"]
     picked = list(range(exam_routes.MAX_PICKED_TOPICS))
-    result = {"result_date": "2026-11-01", "passed": True, "score": "1/2", "picked_topic_ids": picked}
-    assert local_client.post(f"/exam-mode/sessions/{sid}/result", json=result, headers=headers).status_code == 200
+    result = {
+        "result_date": "2026-11-01",
+        "passed": True,
+        "score": "1/2",
+        "picked_topic_ids": picked,
+    }
+    assert (
+        local_client.post(
+            f"/exam-mode/sessions/{sid}/result", json=result, headers=headers
+        ).status_code
+        == 200
+    )
     choices = ["c" * exam_routes.MAX_CHOICE_CHARS] * exam_routes.MAX_CHOICES
     signal = {"position": 1, "question": QUESTION, "choices": choices, "picked": 1}
-    assert local_client.post(f"/exam-mode/sessions/{sid}/signals", json=signal, headers=headers).status_code in (200, 202)
+    assert local_client.post(
+        f"/exam-mode/sessions/{sid}/signals", json=signal, headers=headers
+    ).status_code in (200, 202)
 
 
 def test_signal_is_queued_with_text_only_in_the_lane(

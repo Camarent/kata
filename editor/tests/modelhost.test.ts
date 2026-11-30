@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { KataConfig } from "../src/config";
+import type { TokenSource } from "../src/oidc";
 import {
   MODELHOST_COMMAND_KINDS,
   payloadFor,
@@ -9,7 +10,12 @@ import {
   type ModelhostResult,
 } from "../src/modelhost";
 
-const cfg: KataConfig = { serverUrl: "http://kata.test", token: "tok-123", stopPatterns: [] };
+const cfg: KataConfig = {
+  serverUrl: "http://kata.test",
+  stopPatterns: [],
+  oidc: { tokenUrl: "", clientId: "", scope: "", secretEnv: "", secretFile: "" },
+};
+const tokens: TokenSource = { get: () => Promise.resolve("tok-123"), invalidate: () => {} };
 const settings = { intervalMs: 5, maxPolls: 3 };
 const noSleep = () => Promise.resolve();
 
@@ -58,7 +64,7 @@ describe("POST body per command", () => {
     async (_command, kind) => {
       const fetchFn = fetchSequence(enqueued(7), done(true, "fine"));
 
-      await runModelhostJob(cfg, kind, payloadFor(kind, "ollama"), fetchFn, noSleep, settings);
+      await runModelhostJob(cfg, kind, payloadFor(kind, "ollama"), fetchFn, noSleep, settings, tokens);
 
       const [url, init] = fetchFn.mock.calls[0];
       expect(url).toBe("http://kata.test/jobs");
@@ -71,7 +77,7 @@ describe("POST body per command", () => {
   it("polls GET /jobs/{id} with the same token", async () => {
     const fetchFn = fetchSequence(enqueued(42), done(true, "up"));
 
-    await runModelhostJob(cfg, "modelhost.up", "{}", fetchFn, noSleep, settings);
+    await runModelhostJob(cfg, "modelhost.up", "{}", fetchFn, noSleep, settings, tokens);
 
     const [url, init] = fetchFn.mock.calls[1];
     expect(url).toBe("http://kata.test/jobs/42");
@@ -85,7 +91,7 @@ describe("polling", () => {
     const fetchFn = fetchSequence(enqueued(1), status("leased"), done(true, "model is up"));
     const sleep = vi.fn(noSleep);
 
-    const result = await runModelhostJob(cfg, "modelhost.up", "{}", fetchFn, sleep, settings);
+    const result = await runModelhostJob(cfg, "modelhost.up", "{}", fetchFn, sleep, settings, tokens);
 
     expect(result).toEqual({ status: "done", ok: true, text: "model is up" });
     expect(sleep).toHaveBeenCalledTimes(1);
@@ -95,7 +101,7 @@ describe("polling", () => {
   it("reports a failed job as an error", async () => {
     const fetchFn = fetchSequence(enqueued(1), status("failed"));
 
-    const result = await runModelhostJob(cfg, "modelhost.status", "{}", fetchFn, noSleep, settings);
+    const result = await runModelhostJob(cfg, "modelhost.status", "{}", fetchFn, noSleep, settings, tokens);
 
     expect(result).toEqual({ status: "error", reason: "job failed" });
   });
@@ -103,7 +109,7 @@ describe("polling", () => {
   it("gives up after maxPolls", async () => {
     const fetchFn = fetchSequence(enqueued(1), status("queued"));
 
-    const result = await runModelhostJob(cfg, "modelhost.up", "{}", fetchFn, noSleep, settings);
+    const result = await runModelhostJob(cfg, "modelhost.up", "{}", fetchFn, noSleep, settings, tokens);
 
     expect(result).toEqual({ status: "error", reason: `no answer after ${settings.maxPolls} polls` });
     expect(fetchFn).toHaveBeenCalledTimes(1 + settings.maxPolls);
@@ -112,7 +118,7 @@ describe("polling", () => {
   it("rejects a done job whose output is not a modelhost answer", async () => {
     const fetchFn = fetchSequence(enqueued(1), () => json({ status: "done", output: { text: 3 } }));
 
-    const result = await runModelhostJob(cfg, "modelhost.up", "{}", fetchFn, noSleep, settings);
+    const result = await runModelhostJob(cfg, "modelhost.up", "{}", fetchFn, noSleep, settings, tokens);
 
     expect(result).toEqual({ status: "error", reason: "job output is not a modelhost answer" });
   });
@@ -120,7 +126,7 @@ describe("polling", () => {
   it("reports a refused enqueue with its HTTP status and queues nothing more", async () => {
     const fetchFn = fetchSequence(() => json({ detail: "bad" }, 422));
 
-    const result = await runModelhostJob(cfg, "modelhost.use", '{"engine":"x"}', fetchFn, noSleep, settings);
+    const result = await runModelhostJob(cfg, "modelhost.use", '{"engine":"x"}', fetchFn, noSleep, settings, tokens);
 
     expect(result).toEqual({ status: "error", reason: "enqueue failed: HTTP 422" });
     expect(fetchFn).toHaveBeenCalledTimes(1);
@@ -129,7 +135,7 @@ describe("polling", () => {
   it("reports a network failure as an error", async () => {
     const fetchFn = vi.fn((_input: string, _init: RequestInit) => Promise.reject(new Error("offline")));
 
-    const result = await runModelhostJob(cfg, "modelhost.up", "{}", fetchFn, noSleep, settings);
+    const result = await runModelhostJob(cfg, "modelhost.up", "{}", fetchFn, noSleep, settings, tokens);
 
     expect(result).toEqual({ status: "error", reason: "offline" });
   });

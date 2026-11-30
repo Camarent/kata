@@ -5,9 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
-from kata_core.auth.service import new_enrolment
 from kata_core.config import Config
-from kata_core.storage.users import create_user
+from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -17,13 +16,8 @@ BAD_LIST = "Languages / Python\nno separator here\n"
 
 
 def _user_token(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    """Create user `name`, enrol one device, return the bearer header."""
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": f"{name}-phone"})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    """Create user `name`, sign in the user, return the bearer header."""
+    return bearer_for(db, name)
 
 
 def test_import_then_marks_list_for_caller_only(

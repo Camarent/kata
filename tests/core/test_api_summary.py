@@ -11,12 +11,11 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn
-from kata_core.auth.service import new_enrolment
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.config import Config
 from kata_core.storage.page_summary import put_summary
-from kata_core.storage.users import create_user
 from kata_core.summary.service import text_sha256
+from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -26,13 +25,8 @@ SUMMARY = "Python is a readable language."
 
 
 def _token_for(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
-    """Create user `name`, enrol one device, return the bearer header for it."""
-    with db.connect() as conn:
-        uid = create_user(conn, name)
-        code = new_enrolment(conn, uid, cfg, NOW)
-    resp = client.post("/auth/enrol", json={"code": code, "label": "phone"})
-    assert resp.status_code == 200
-    return {"Authorization": f"Bearer {resp.json()['token']}"}
+    """Create user `name`, sign in the user, return the bearer header for it."""
+    return bearer_for(db, name)
 
 
 def _summary_jobs(db: ScratchDatabase) -> list[tuple[str, int, str]]:
@@ -189,4 +183,5 @@ def _client_for_class(db: ScratchDatabase, cfg: Config, summary_class: str) -> T
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = FakeOidcValidator
     return TestClient(app)

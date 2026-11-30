@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.api.routes.exam_mode import Lane, mark_dropped
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.exam_mode.matching import ExamAnalysisError, match_analysis, parse_analysis
 from kata_core.storage.exam_mode import mark_signal
@@ -28,7 +28,7 @@ router = APIRouter(prefix="/exam-mode/analysis")
 STATUS_ANALYSED = "analysed"
 OUTCOME_UNKNOWN = "unknown"
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 

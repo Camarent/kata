@@ -12,6 +12,10 @@ from typing import Any
 import pytest
 
 SESSION_KEY = "kata.session"
+# Storage key of the OIDC token set (extension/src/tokenStore.ts OIDC_KEY).
+OIDC_KEY = "kata.oidc"
+# Far-future expiry (epoch ms, 2100-01-01) so the seeded token never reads as expired.
+OIDC_EXPIRES_AT_MS = 4102444800000
 TEST_TOKEN = "browser-test-token"
 # Optional host permissions take the origin pattern form: scheme, host, port, then /*.
 ORIGIN_PATTERN_SUFFIX = "/*"
@@ -58,10 +62,18 @@ def origin_pattern(base_url: str) -> str:
 
 
 def seed_session(driver: Any, base_url: str, token: str = TEST_TOKEN) -> None:
-    """Write the kata session (base URL and token) into extension storage from the current page."""
-    reply = driver.execute_async_script(SEED_SCRIPT, SESSION_KEY, {"baseUrl": base_url, "token": token})
-    if not isinstance(reply, dict) or "error" in reply:
-        raise RuntimeError(f"seeding the session failed: {reply}")
+    """Write the kata session (base URL) and the OIDC token set into extension storage.
+
+    The panel boots signed in only when both are stored (extension/src/sidepanelBoot.ts).
+    """
+    values = {
+        SESSION_KEY: {"baseUrl": base_url},
+        OIDC_KEY: {"accessToken": token, "refreshToken": TEST_TOKEN, "expiresAt": OIDC_EXPIRES_AT_MS},
+    }
+    for key, value in values.items():
+        reply = driver.execute_async_script(SEED_SCRIPT, key, value)
+        if not isinstance(reply, dict) or "error" in reply:
+            raise RuntimeError(f"seeding {key} failed: {reply}")
 
 
 def grant_host_permission(driver: Any, base_url: str) -> None:

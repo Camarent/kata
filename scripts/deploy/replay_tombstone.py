@@ -6,11 +6,10 @@ revoked tokens or deleted data.
 File format: append-only text, one entry per line, `<kind> <id> <action> <UTC time>`, e.g.
 `device 42 revoked 2026-11-01T10:00:00Z`. Ids only, never content. Blank lines and lines starting
 with `#` are skipped. Actions:
-  device revoked    set revoked_at on the device row if still unset
   user deleted      delete the user row (children cascade)
   user disabled     treated as deleted until the schema has a disabled flag
-Entries of a kind with no table yet (source, document) are counted and skipped. A malformed line
-fails the replay (exit 1) naming its line number. Replay is idempotent.
+Entries of a kind with no table yet (device, source, document) are counted and skipped. A malformed
+line fails the replay (exit 1) naming its line number. Replay is idempotent.
 """
 
 from __future__ import annotations
@@ -25,13 +24,11 @@ from kata_core.config import ConfigError, load_config
 from kata_core.storage.provision import connect
 
 STATEMENTS = {
-    ("device", "revoked"): (
-        "UPDATE devices SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL"
-    ),
     ("user", "deleted"): "DELETE FROM users WHERE id = %s",
     ("user", "disabled"): "DELETE FROM users WHERE id = %s",
 }
-SKIPPED_KINDS = {"source", "document"}
+# Migration 0028 dropped the devices table, so device entries have nothing to replay.
+SKIPPED_KINDS = {"device", "source", "document"}
 FIELD_COUNT = 4
 
 

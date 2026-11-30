@@ -11,7 +11,7 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - Host: Ubuntu Server LTS, 2 cores, 3 GB memory, 32 GB disk; Docker installed by `deploy/provision-vm.sh`; the private network client is a prerequisite installed by hand (ufw allows its interface, `provision-vm.sh:159`).
 - No public access: the reverse proxy (caddy) serves TLS over the private network only, with cert files written by `deploy/systemd/kata-cert.service`.
 - `deploy/ship.sh` runs a deep health check after each start (`deploy/ship.sh:123` `deep_health`).
-- The restore drill (`deploy/restore.sh`, design 4.3 steps 3 to 5) runs against a temporary Postgres; its tests are in `tests/scripts/test_restore.py`.
+- The restore drill (`deploy/restore.sh`, design 4.3 steps 3 to 5) runs against a temporary Postgres; its tests are in `tests/scripts/test_restore.py`. Those tests seed `jobs` rows (the `devices` table is gone after migration 0028), and a device entry in the tombstone is skipped on replay.
 - Nightly encrypted dump: `deploy/systemd/kata-backup.timer` runs `deploy/backup.sh` at 02:30.
 - The first run on a real VM is tracked in [`docs/backlog.md`](../backlog.md).
 
@@ -30,10 +30,10 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - `deploy/Caddyfile:24` site on the node name variable; `:25` `tls` with host-written cert files under the Caddy cert directory.
 - `deploy/ship.sh:34` `ship_files` (the only files copied to the VM; never `secrets/` or the Dockerfile); `:41` `--rollback <tag>`; `:40` `--dry-run`; `:94` `build_image`; `:107` `docker save | ssh docker load`; `:115` `write_tag` (`KATA_IMAGE_TAG` into the VM env file); `:123` `deep_health`.
 - `deploy/systemd/kata-cert.timer:6` `OnUnitActiveSec=30d`; `deploy/systemd/kata-cert.service:10` `EnvironmentFile=/etc/kata/cert.env`; `:13` the network client's cert command into `KATA_CERT_DIR`; `:14` caddy reload.
-- `deploy/versions.env:10` `PY_BASE_IMAGE`; `:11` `PY_BASE_DIGEST`; `:21` `GITLEAKS_VERSION`; `:25` `TRAINER_URL`; `:30` `EMBED_MODEL_ID`. Empty values are filled by hand. The trainer is pinned to the dojo-kit v0.5.1 tarball; repin it after each dojo-kit release.
+- `deploy/versions.env:10` `PY_BASE_IMAGE`; `:11` `PY_BASE_DIGEST`; `:21` `GITLEAKS_VERSION`; `:25` `TRAINER_URL`; `:30` `EMBED_MODEL_ID`. Empty values are filled by hand. The trainer is pinned to the dojo-kit v0.5.1 tarball; repin it after each dojo-kit release. No job runs the trainer since `course.publish` replaced `course.build`.
 - `deploy/compose.yaml:19` and `:154` pin the postgres and caddy images by tag and manifest digest (`POSTGRES_DIGEST`, `CADDY_DIGEST` in `deploy/versions.env`); compose stops while a digest is empty.
 - `deploy/env/small.env:4` (`KATA_MEM_CORE=768m`, default for the 3 GB VM); `deploy/env/large.env:3`.
-- `deploy/kata.host.toml:12` `[core]`: host config template, same keys as `config/kata.example.toml`. Includes the M26 `[models]`, `[provider_openai]` and `vision` keys, and the `[exam_mode]` section.
+- `deploy/kata.host.toml:12` `[core]`: host config template, same keys as `config/kata.example.toml`. Includes the M26 `[models]`, `[provider_openai]` and `vision` keys, and the `[exam_mode]` section, and the `[oidc]`, `[learn_api]` and `[term]` sections with the worker OAuth client keys. The `[auth]` token keys and the worker `token_env` key are gone.
 - `deploy/backup.sh:25` needs `KATA_BACKUP_DIR`; `:68` `pg_dump -Fc`; `:73` `openssl enc -aes-256-cbc -pbkdf2`; `:80` writes the `.dump.enc.hmac` sidecar.
 - `deploy/restore.sh:4` usage `[--dry-run] <dump.enc> <target-database> [counts.json]`; `:28` `--dry-run`; `:74` `verify_sidecar` (refuses a dump without a matching `.hmac`).
 - `deploy/relocate.sh:4` usage; `:39` `--dry-run`; `:40` `--confirm-maintenance` (real run needs it).
@@ -57,8 +57,8 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - The VM runs no builds: no `build:` key in `compose.yaml`; the image comes only from `ship.sh`. `ship.sh` copies only the `ship_files` list (`ship.sh:34`); the Dockerfile, `secrets/` and `compose.build.yaml` never reach the VM.
 - The node name variable and `KATA_BIND_ADDR` must be in the env file compose reads on the VM (`KATA_SHIP_ENV_FILE`, e.g. `env/vm.env`): `ship.sh` exports neither.
 - Secrets are mounted under `/run/secrets/`; core reads env vars only, so each service command exports them with `$$(cat ...)`. Never write a secret value into a file in the repo.
-- `/c/*` (course files, `core/kata_core/api/routes/course_serve.py:55`) goes through the same proxy: `deploy/Caddyfile` has one catch-all `reverse_proxy core:8080` with no path matcher. A path matcher added there must cover `/c/*`; `tests/scripts/test_caddyfile_rules.py` checks it.
-- `open_link_key` is a secret (`deploy/compose.yaml:76`, file `deploy/secrets/open_link_key`, made with `openssl rand -hex 32`, listed in `deploy/secrets.example/README.md`). Core signs and checks open links with it; it is mounted at `/run/secrets/open_link_key` and read from `[trainer] open_link_key_file` (`deploy/kata.host.toml:168`), a file path and not an env var. Core refuses to start without a usable key while the trainer is on.
+- `deploy/Caddyfile` has one catch-all `reverse_proxy core:8080` with no path matcher. A path matcher added there must still cover `/c/*`; `tests/scripts/test_caddyfile_rules.py` checks it (core no longer serves `/c/*`).
+- `open_link_key` is a secret (`deploy/compose.yaml:76`, file `deploy/secrets/open_link_key`, made with `openssl rand -hex 32`, listed in `deploy/secrets.example/README.md`). Core no longer reads it: the open link is removed and `[trainer] open_link_key_file` is gone from `deploy/kata.host.toml`. The secret stays in the compose file until the stack check drops it.
 - `KATA_CORE_PUBLIC_URL` (host env, never a tracked file) sets `[core] public_url` for the open link (`deploy/compose.yaml:64-67`). Unset, the link uses the URL the request came in on.
 - `deploy/Dockerfile:1` comment names `kata-migrate`; no such entry point exists. Migrate runs as the compose command above.
 - Pins: `GITLEAKS_SHA256` and `TRAINER_SHA256` are checked at build; `PY_BASE_DIGEST`, `EMBED_MODEL_*` are not checked by the Dockerfile.
@@ -66,8 +66,10 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - `provision-vm.sh` ends with ufw allowing SSH only from the private network: join the network before logging out.
 - Memory limits are required by compose (`:?` syntax): an env file must be passed.
 - The VM worker keeps `[modelhost] control_enabled = false` (`deploy/kata.host.toml:208`), so it never claims the `modelhost.*` control jobs (`worker/kata_worker/loop.py:37-39`). The VM worker also polls the exam-mode analysis lane (`worker/kata_worker/loop.py` `run_once`, before jobs); a 404 from the lane route counts as an empty lane.
-- The GPU-PC worker is not part of this stack. It runs as the user that owns the model-host folder and its `data/`, in the docker group, never as root, with that user's own device token (`docs/decisions.md:580`). Its settings are the `[modelhost]` keys (`config/kata.example.toml:208`).
+- The GPU-PC worker is not part of this stack. It runs as the user that owns the model-host folder and its `data/`, in the docker group, never as root, with its own OIDC machine client credentials (device tokens are removed; `docs/decisions.md:580` is historical). Its settings are the `[modelhost]` keys (`config/kata.example.toml:208`).
 
 ## Depends on / used by
-- Depends on: `core/` (image contents, `kata_core` entry points), `config/kata.example.toml` (template keys must match, checked by `scripts/deploy/validate_stack.py`; `[exam_mode]` included), Docker compose, the network client on the host.
+- Depends on: `core/` (image contents, `kata_core` entry points), `config/kata.example.toml` (template keys must match, checked by `scripts/deploy/validate_stack.py`; `[exam_mode]` included), the `PyJWT[crypto]==2.13.0` dependency of `pyproject.toml` (OIDC token checks; installed in the image), Docker compose, the network client on the host.
 - Used by: `docs/deployment.md` (operator steps); `tests/scripts/test_backup.py`, `test_restore.py`, `test_relocate.py`, `test_provision_vm.py`, `test_validate_stack.py`, `test_check_image_rules.py`, `test_caddyfile_rules.py`, `test_ship.py`, `test_cert_units.py`, `test_compose_pins.py`.
+
+- Worker auth: `deploy/compose.yaml` exports the `worker_token` secret as `KATA_WORKER_CLIENT_SECRET` (the OAuth client secret of the worker's Pocket ID client), and `deploy/kata.host.toml` sets `[worker] client_id = "kata-worker"`; no device token is issued any more.

@@ -42,12 +42,16 @@ def enqueue(
     user_id: int,
     payload: str,
     kind: str = DEFAULT_KIND,
+    run_after: datetime | None = None,
 ) -> int:
-    """Queue a job of `kind` for `user_id`. Returns the new job id."""
+    """Queue a job of `kind` for `user_id`. Returns the new job id.
+
+    With `run_after` set, the job is not claimed before that time; None runs it as soon as queued.
+    """
     row = conn.execute(
-        "INSERT INTO jobs (user_id, payload, status, kind) "
-        "VALUES (%s, %s, 'queued', %s) RETURNING id",
-        (user_id, payload, kind),
+        "INSERT INTO jobs (user_id, payload, status, kind, run_after) "
+        "VALUES (%s, %s, 'queued', %s, %s) RETURNING id",
+        (user_id, payload, kind, run_after),
     ).fetchone()
     if row is None:
         raise RuntimeError("enqueue: INSERT ... RETURNING id returned no row")
@@ -57,22 +61,25 @@ def enqueue(
 
 def claim_next(
     conn: psycopg.Connection[Any],
-    user_id: int,
+    user_id: int | None,
     now: datetime,
     lease_seconds: int,
     kinds: tuple[str, ...] = (DEFAULT_KIND,),
 ) -> Job | None:
     """Lease the oldest job of `user_id` with a kind in `kinds`: queued, or lease expired.
 
+    `user_id` None leases across all users (a machine worker).
+    A queued job with run_after later than `now` is not yet claimable.
     The claimed job is set to leased with lease_expires_at = now + lease_seconds and
     attempts + 1. Returns None when no job is claimable.
     """
     picked = conn.execute(
         "SELECT id FROM jobs "
-        "WHERE user_id = %s AND kind = ANY(%s) AND (status = 'queued' "
+        "WHERE (%s::int IS NULL OR user_id = %s) AND kind = ANY(%s) AND ((status = 'queued' "
+        "AND (run_after IS NULL OR run_after <= %s)) "
         "OR (status = 'leased' AND lease_expires_at <= %s)) "
         "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
-        (user_id, list(kinds), now),
+        (user_id, user_id, list(kinds), now, now),
     ).fetchone()
     if picked is None:
         return None
@@ -89,17 +96,18 @@ def claim_next(
 def complete(
     conn: psycopg.Connection[Any],
     job_id: int,
-    user_id: int,
+    user_id: int | None,
     topic_id: int | None,
 ) -> bool:
-    """Mark a leased job of `user_id` done with `topic_id` as its result.
+    """Mark a leased job done with `topic_id` as its result.
 
+    `user_id` None matches the job's owner whoever it is (a machine worker).
     Returns False when the job is not leased by that user (other owner, or not leased).
     """
     row = conn.execute(
         "UPDATE jobs SET status = 'done', result_topic_id = %s, lease_expires_at = NULL "
-        "WHERE id = %s AND user_id = %s AND status = 'leased' RETURNING id",
-        (topic_id, job_id, user_id),
+        "WHERE id = %s AND (%s::int IS NULL OR user_id = %s) AND status = 'leased' RETURNING id",
+        (topic_id, job_id, user_id, user_id),
     ).fetchone()
     return row is not None
 
@@ -107,17 +115,18 @@ def complete(
 def store_output(
     conn: psycopg.Connection[Any],
     job_id: int,
-    user_id: int,
+    user_id: int | None,
     output: dict[str, Any],
 ) -> Job | None:
-    """Store `output` on a job of `user_id` that is leased by that user; return the job.
+    """Store `output` on a leased job of `user_id`; return the job.
 
+    `user_id` None matches the job's owner whoever it is (a machine worker).
     Returns None when the job is not leased by that user (other owner, or not leased).
     """
     row = conn.execute(
-        f"UPDATE jobs SET output = %s WHERE id = %s AND user_id = %s AND status = 'leased' "  # nosec B608 - JOB_COLUMNS is a module constant, no user input reaches the SQL text
-        f"RETURNING {JOB_COLUMNS}",
-        (Jsonb(output), job_id, user_id),
+        f"UPDATE jobs SET output = %s WHERE id = %s AND (%s::int IS NULL OR user_id = %s) "  # nosec B608 - JOB_COLUMNS is a module constant, no user input reaches the SQL text
+        f"AND status = 'leased' RETURNING {JOB_COLUMNS}",
+        (Jsonb(output), job_id, user_id, user_id),
     ).fetchone()
     return None if row is None else _job(row)
 
@@ -130,12 +139,15 @@ def clear_output(conn: psycopg.Connection[Any], job_id: int, user_id: int) -> No
     )
 
 
-def fail(conn: psycopg.Connection[Any], job_id: int, user_id: int) -> bool:
-    """Mark a leased job of `user_id` failed. Returns False when it is not leased by that user."""
+def fail(conn: psycopg.Connection[Any], job_id: int, user_id: int | None) -> bool:
+    """Mark a leased job failed. `user_id` None matches the job's owner whoever it is.
+
+    Returns False when it is not leased by that user.
+    """
     row = conn.execute(
         "UPDATE jobs SET status = 'failed', lease_expires_at = NULL "
-        "WHERE id = %s AND user_id = %s AND status = 'leased' RETURNING id",
-        (job_id, user_id),
+        "WHERE id = %s AND (%s::int IS NULL OR user_id = %s) AND status = 'leased' RETURNING id",
+        (job_id, user_id, user_id),
     ).fetchone()
     return row is not None
 

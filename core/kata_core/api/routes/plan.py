@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user, require_feature
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.journal.store import write_entry
 from kata_core.planning.plan import Plan, build_plan
 from kata_core.planning.tracks_store import get_budget, set_budget
@@ -24,7 +24,7 @@ BUDGET_CHANGED_KIND = "plan.budget_changed"
 
 router = APIRouter(prefix="/v1/plan", dependencies=[Depends(require_feature("planning"))])
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 
 
 def get_now() -> Callable[[], datetime]:

@@ -59,7 +59,7 @@ Run the VM steps on the VM as a user with sudo. Run the dev steps on the dev mac
    ```
    The ship builds `kata:<sha>`, runs `scripts/deploy/validate_stack.py` and `scripts/deploy/check_image_rules.py`, streams the image with `docker save | ssh docker load`, copies the deploy files, writes `KATA_IMAGE_TAG` into the VM env file, runs `docker compose up -d` (migrate, then core, worker and Caddy) and ends with the deep health check.
 10. Deep health check from a device on the private network: `curl -fsS https://<name>/v1/health/deep`. It checks the database and the migration state (D22). The core container runs the same check as its healthcheck: on the VM, in `/opt/kata/deploy`, `docker compose --env-file env/vm.env -f compose.yaml ps` must show `core` as `healthy`.
-11. Create the kata user and give the worker a real token. Core accepts only device tokens it issued, so the random `worker_token` from step 4 only lets the stack start; the worker gets 401 until you replace it. In `/opt/kata/deploy`, with `versions.env` sourced (`set -a; . ./versions.env; set +a`) and `dc="docker compose --env-file env/vm.env -f compose.yaml"`: `$dc exec -T core sh -c 'export KATA_DATABASE_PASSWORD="$(cat /run/secrets/postgres_password)"; exec python -m kata_core.auth.admin create-user NAME'`, then the same with `enrol NAME`, which prints a one-time code. Redeem it for the worker: `POST http://127.0.0.1:8080/auth/enrol` with `{"code": ..., "label": "vm-worker"}` from inside the core container; the reply holds the token. Write only the token into `secrets/worker_token` (uid 10001, mode 0600, no echo to the terminal), then `$dc restart worker`. The worker serves that one user's jobs (`/jobs/next` is per user). Issue a second `enrol NAME` code for each extension device. The worker has no health check: the image check probes the core port, so compose disables it.
+11. Give the worker its OAuth client. In Pocket ID, create the machine client `kata-worker` (client credentials grant; `client_id` as set in `deploy/kata.host.toml` `[worker]`). Copy its client secret into `secrets/worker_token` (uid 10001, mode 0600, no echo to the terminal). The random value from step 4 only lets the stack start; the worker fails to fetch its token until you replace it. The worker takes no device token: it fetches its own bearer token from Pocket ID with that client secret. In `/opt/kata/deploy`, run `dc="docker compose --env-file env/vm.env -f compose.yaml"`, then `$dc restart worker`. Check the worker log: it must show the token fetch succeeding, not a 401. The machine client's subject must start with `[oidc] machine_sub_prefix`. Extension users sign in with Pocket ID; no per-device code exists. The worker has no health check: the image check probes the core port, so compose disables it.
 12. Install the nightly dump (see Backup below).
 
 ## Profiles
@@ -142,6 +142,17 @@ relocate.sh --confirm-maintenance <source-database> <target-database>
 ```
 
 The script copies config and secret files by path, takes row counts, dumps through `backup.sh`, and restores through `restore.sh`. It needs `KATA_RELOCATE_TOMBSTONE`; without the tombstone, revoked tokens and deleted data would come back. You do these steps by hand, and the script prints them as reminders: switch the old core to maintenance mode (the core has no maintenance command yet), start the new core and run the deep health check, switch the address, and keep the stopped old database for the set days before you wipe it.
+
+## Learn platform: operator steps (Pocket ID)
+
+Done by hand by the owner, once per environment. Kata cannot create these clients.
+
+1. In Pocket ID, register a public PKCE client for the browser extension. Its redirect URL is the one `chrome.identity.getRedirectURL` returns in the installed extension.
+2. Register a client-credentials client for the worker and one for the term client (`[worker] client_id`, `[term] client_id`). Set each secret as its env var or secret file (`client_secret_env`, `client_secret_file`) on the host; the secret never goes in the config file.
+3. Register a client-credentials client for the topic-stats and publish calls (`[learn_api] client_id`). Put its id in `TOPIC_STATS_CLIENT_IDS` on learn-platform, or the topic-stats calls are refused. Set its secret as `[learn_api] client_secret_env` (default `KATA_LEARN_API_CLIENT_SECRET`) or `client_secret_file` on the host.
+4. Restart the core and the worker after the secrets are in place, then check the core log: the first topic-stats call must not return 401.
+
+`grep -nF TOPIC_STATS_CLIENT_IDS docs/deployment.md` finds this step.
 
 ## Manual lint (D23)
 

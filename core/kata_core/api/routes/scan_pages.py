@@ -11,14 +11,14 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.storage.concepts import concept_topic_id, concept_visible
 from kata_core.storage.page_scan import get_classification, remember_choice
 from kata_core.storage.taxonomy import list_visible_topics, topic_visible
 
 router = APIRouter(prefix="/scan")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 
 
 class CandidateOut(BaseModel):

@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user, get_cfg
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.exam_mode.proposals import (
     ProposalError,
@@ -32,7 +32,7 @@ router = APIRouter(prefix="/exam-mode")
 
 KEY_MAX_CHARS = 300
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 
@@ -63,7 +63,7 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _settle(conn: psycopg.Connection[Any], ctx: AuthContext, cfg: Config, session_id: int) -> None:
+def _settle(conn: psycopg.Connection[Any], ctx: UserContext, cfg: Config, session_id: int) -> None:
     """Apply the lazy idle end; 404 for another user's session or an unknown id."""
     timeout = int(cfg.get("exam_mode", "idle_timeout_seconds"))
     if read_session(conn, ctx.user_id, session_id, timeout, _now()) is None:

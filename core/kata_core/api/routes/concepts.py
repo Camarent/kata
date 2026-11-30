@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.storage.concept_aliases import add_concept_alias, list_concept_aliases
 from kata_core.storage.concepts import (
     clear_concept_mark,
@@ -33,7 +33,7 @@ from kata_core.storage.taxonomy import topic_visible
 
 router = APIRouter(prefix="/concepts")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 
 
 class ConceptIn(BaseModel):

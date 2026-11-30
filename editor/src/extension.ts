@@ -1,10 +1,12 @@
 // Extension entry: registers the install command, the info view, the quiet-mark diagnostics and
 // the save poster. Settings are read on each save, so changes apply without a reload.
+import { readFileSync } from "fs";
 import * as vscode from "vscode";
-import { readConfig } from "./config";
+import { readConfig, type KataConfig } from "./config";
 import { applyMessages } from "./diagnostics";
 import { registerInfoView } from "./infoView";
 import { installHooks } from "./installHooks";
+import { createTokenSource, loadSecret, type OidcSettings, type TokenSource } from "./oidc";
 import {
   MAX_POLLS,
   MODELHOST_COMMAND_KINDS,
@@ -22,14 +24,15 @@ export const SAVE_EVENT_NAME = "save";
 
 export function activate(context: vscode.ExtensionContext): void {
   const diagnostics = vscode.languages.createDiagnosticCollection("kata");
+  const tokenFor = tokenSourceCache();
   context.subscriptions.push(
     vscode.commands.registerCommand(INSTALL_COMMAND, () => runInstall()),
     ...Object.entries(MODELHOST_COMMAND_KINDS).map(([command, kind]) =>
-      vscode.commands.registerCommand(command, () => runModelhost(kind)),
+      vscode.commands.registerCommand(command, () => runModelhost(kind, tokenFor)),
     ),
     registerInfoView(),
     diagnostics,
-    vscode.workspace.onDidSaveTextDocument((doc) => postSave(doc, diagnostics)),
+    vscode.workspace.onDidSaveTextDocument((doc) => postSave(doc, diagnostics, tokenFor)),
   );
 }
 
@@ -50,7 +53,7 @@ async function runInstall(): Promise<void> {
 
 // Queues the modelhost job of `kind` and shows the worker's answer. modelhost.use asks for the
 // engine first; cancelling the pick queues nothing.
-async function runModelhost(kind: string): Promise<void> {
+async function runModelhost(kind: string, tokenFor: (cfg: KataConfig) => TokenSource): Promise<void> {
   let engine: string | undefined;
   if (kind === USE_KIND) {
     engine = await vscode.window.showQuickPick([...USE_ENGINES]);
@@ -66,12 +69,17 @@ async function runModelhost(kind: string): Promise<void> {
     (input, init) => fetch(input, init),
     (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     { intervalMs: POLL_INTERVAL_MS, maxPolls: MAX_POLLS },
+    tokenFor(cfg),
   );
   await vscode.window.showInformationMessage(resultMessage(kind, result));
 }
 
 // Posts one editor.save event for the saved document; the stop check runs inside postEvent.
-async function postSave(doc: vscode.TextDocument, diagnostics: vscode.DiagnosticCollection): Promise<void> {
+async function postSave(
+  doc: vscode.TextDocument,
+  diagnostics: vscode.DiagnosticCollection,
+  tokenFor: (cfg: KataConfig) => TokenSource,
+): Promise<void> {
   const cfg = readConfig((key) => vscode.workspace.getConfiguration().get(key));
   const result = await postEvent(
     cfg,
@@ -80,8 +88,30 @@ async function postSave(doc: vscode.TextDocument, diagnostics: vscode.Diagnostic
     new Date(),
     (input, init) => fetch(input, init),
     doc.getText(),
+    tokenFor(cfg),
   );
   if (result.status === "posted") {
     applyMessages(diagnostics, doc.uri, result.messages);
   }
+}
+
+// One token source per activation and OIDC settings: the token is reused across saves and replaced
+// when the settings change. Secrets are read from the env or the secret file named in the settings.
+function tokenSourceCache(): (cfg: KataConfig) => TokenSource {
+  let cached: { key: string; source: TokenSource } | undefined;
+  return (cfg) => {
+    const key = JSON.stringify(cfg.oidc);
+    if (cached?.key !== key) {
+      cached = { key, source: newTokenSource(cfg.oidc) };
+    }
+    return cached.source;
+  };
+}
+
+function newTokenSource(oidc: OidcSettings): TokenSource {
+  return createTokenSource(oidc, {
+    fetchFn: (input, init) => fetch(input, init),
+    now: () => Date.now(),
+    secret: () => loadSecret(oidc, process.env, (path) => readFileSync(path, "utf8")),
+  });
 }

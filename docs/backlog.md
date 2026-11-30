@@ -56,14 +56,15 @@ Project items after Milestone 0.
       Its setup also installs `requirements-browser.txt` into a fresh `.venv` when that file exists.
       The browser cases run in xdist workers (`-n auto`, at most 4), each with its own profile and temp dir.
 - [ ] Several API tests were pinned to a fixed date and failed once the real clock passed the
-      token lifetime; fixed, but check new tests for fixed dates.
+      token lifetime (the `[auth]` token keys in `config/kata.example.toml` and
+      `deploy/kata.host.toml` are gone since the OIDC swap); fixed, but check new tests for fixed dates.
 - [ ] Cost cap check-then-record is not atomic: `CappedProvider.complete` in
       `worker/kata_worker/providers/cost.py` reads `usage_today()`, calls the provider, then
       records. Two concurrent calls can both pass the check before either records, so the
       cap can overshoot by more than one call. The store write itself (`add_usage` in
       `core/kata_core/storage/usage.py`) is an upsert. Models run with `unpriced_ok` record
       no spend at all, so they are outside the cap.
-- [ ] `POST /usage` trusts client-reported `micro_usd`: `core/kata_core/api/routes/usage.py`
+- [ ] `POST /usage` trusts client-reported `micro_usd`: `core/kata_core/api/routes/usage.py` (the OIDC auth swap changed only this route's auth dependency; the trust gap is unchanged)
       adds the value with no server-side price check, so a client can under-report spend.
       Decide whether the server prices the call or the cap stays advisory (see
       [`decisions.md`](decisions.md)).
@@ -75,9 +76,9 @@ Project items after Milestone 0.
       mask list, spool flush). Not proven in a live session, see [`decisions.md`](decisions.md).
 - [ ] Event retention and journal text: `design/architecture.md` promises 90-day removal of
       stored terminal history; no runner deletes events yet, and the journal text does not say so.
-- [ ] Trainer: real dojo CLI test. Run the dojo CLI against a running core on the
-      owner PC; the default tests use the fake dojo (`tests/fakes/fake_dojo.py`) only. The
-      opt-in smoke runs the real dojo CLI when `KATA_TEST_DOJO` is set.
+- [ ] Trainer: real learn publish test. Run `course.publish` against the real learn platform on
+      the owner PC; the default tests use a fake learn server only (`tests/core/test_trainer_publish.py`, including the one-Config-per-process test `test_two_jobs_in_one_process_load_config_once_and_share_one_token_source`; the course delete and `open_url` cases are in `tests/core/test_api_courses.py`, where a ready course's `open_url` must equal the learn template output for its `learn_course_id`). Both files fake `TokenSource` at `learn_client` in `core/kata_core/learn/client.py`, the one factory the publish job and the course routes share.
+      The dojo CLI fake (`tests/fakes/fake_dojo.py`) and its opt-in smoke were removed with `course.build`.
 - [ ] Trainer: real model test. Run one lesson through a real local or cloud model on the owner
       PC; no test calls a live model yet.
 - [ ] Trainer: real-browser checks. Drive the trainer screens in a real browser against a
@@ -97,7 +98,7 @@ Project items after Milestone 0.
       `KATA_SMOKE_LOCAL=1` against the local model and records one row per model and class in
       [`research/benchmarks/LOCAL_AUDIT.md`](research/benchmarks/LOCAL_AUDIT.md). Not run yet.
 - [ ] Set `[local_capability]` from the audit verdicts in `config/kata.example.toml` and
-      `deploy/kata.host.toml`: a class gets `cloud-only` where no local model is good enough. M26 added `[models]`, `[provider_openai]` and `vision` keys to both files; this item is unchanged by them. The exam-mode change added the `exam_analyse` task class (routing `local`, capability `kata-l`) and an `[exam_mode]` section to both files; `tests/worker/test_providers.py` lists the new class. Its capability verdict is part of this item.
+      `deploy/kata.host.toml`: a class gets `cloud-only` where no local model is good enough. M26 added `[models]`, `[provider_openai]` and `vision` keys to both files; this item is unchanged by them. The exam-mode change added the `exam_analyse` task class (routing `local`, capability `kata-l`) and an `[exam_mode]` section to both files; `tests/worker/test_providers.py` lists the new class. Its capability verdict is part of this item. The `[oidc]`, `[learn_api]` and `[term]` sections added to both files do not change this item; a later comment edit on `[oidc] jwks_unknown_kid_refresh_seconds` does not either. The worker OIDC change (`[worker] client_id = "kata-worker"` and the `KATA_WORKER_CLIENT_SECRET` export in `deploy/compose.yaml`) does not change this item.
       Until then every class is `kata-l` (see [`decisions.md`](decisions.md), "Routing defaults
       are local first, cloud by token (M17)").
 - [ ] M11 note, thinking on/off numbers for the local models (`kata-l` is not a thinking model,
@@ -140,3 +141,4 @@ highlights on exam pages, from page open until the person has finished answering
       monitoring exists yet.
 - [ ] Run shellcheck and hadolint in CI: the gate image does not have them yet, so the Dockerfile
       and the shell scripts are checked by hand and by the rules tests only.
+- [ ] Drop the unused `open_link_key` secret from `deploy/compose.yaml` and `deploy/secrets.example/README.md`: the `[trainer]` open-link keys are already removed from `config/kata.example.toml` and `deploy/kata.host.toml`.

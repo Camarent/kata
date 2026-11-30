@@ -1,10 +1,45 @@
 /**
- * Core client calls for courses: delete, and the user-facing text of a failed course create or delete.
+ * Core client calls for courses: list, create, regenerate, delete, progress, and the user-facing text of a failed course create or delete.
  * Each function takes the CoreClient and goes through its one request path (auth, timeout, error mapping).
  */
 
 import type { CoreClient } from "./coreClient";
+import type { CourseAccepted, CourseListMeta, CourseSummary, ProgressDoc } from "./coreClientTypes";
 import { CoreHttpError } from "./coreClientErrors";
+
+/** Answer of `GET /v1/courses/{id}/progress`. `revision` is 0 and `doc` null when never saved. */
+export interface CourseProgress {
+  revision: number;
+  doc: ProgressDoc | null;
+}
+
+/** Answer of `PUT /v1/courses/{id}/progress`. */
+export interface ProgressSaved {
+  revision: number;
+  evidence_written: number;
+}
+
+/** The caller's ready courses, newest first (first page of `GET /v1/courses`). */
+export async function listCourses(client: CoreClient): Promise<CourseSummary[]> {
+  const res = await client.request<{ items: CourseSummary[] }>("GET", "/v1/courses");
+  return res.items.filter((course) => course.status === "ready");
+}
+
+/** As listCourses, plus the course limit and total count (for "n of limit"). */
+export async function listCoursesMeta(client: CoreClient): Promise<CourseListMeta> {
+  const res = await client.request<CourseListMeta>("GET", "/v1/courses");
+  return { items: res.items.filter((course) => course.status === "ready"), limit: res.limit, total: res.total };
+}
+
+/** Queue a new course (`POST /v1/courses`). Throws CoreHttpError with `code` on 409/422. */
+export function createCourse(client: CoreClient, title: string): Promise<CourseAccepted> {
+  return client.request<CourseAccepted>("POST", "/v1/courses", { title });
+}
+
+/** Queue a rebuild of a course (`POST /v1/courses/{id}/regenerate`). Throws CoreHttpError with `code` on 409/404. */
+export function regenerateCourse(client: CoreClient, courseId: number): Promise<CourseAccepted> {
+  return client.request<CourseAccepted>("POST", `/v1/courses/${courseId}/regenerate`);
+}
 
 /** Short, user-facing text for a failed course create or delete. */
 export function courseErrorText(err: unknown): string {
@@ -32,4 +67,44 @@ export async function deleteCourse(client: CoreClient, courseId: number): Promis
     if (err instanceof CoreHttpError && err.status === 404) return false;
     throw err;
   }
+}
+
+/** The stored progress document of a course and its revision. */
+export function getProgress(client: CoreClient, courseId: number): Promise<CourseProgress> {
+  return client.request<CourseProgress>("GET", `/v1/courses/${courseId}/progress`);
+}
+
+/**
+ * Save a progress document (already serialised as JSON) when `revision` is still the stored one.
+ * Throws CoreConflictError (412) when the revision moved.
+ */
+export function putProgress(client: CoreClient, courseId: number, docJson: string, revision: number): Promise<ProgressSaved> {
+  return client.request<ProgressSaved>("PUT", `/v1/courses/${courseId}/progress`, undefined, {
+    rawBody: docJson,
+    ifMatch: revision,
+  });
+}
+
+/** The course calls of one CoreClient, bound to it: `client.courses.listCourses()` and so on. */
+export interface CoursesApi {
+  listCourses(): Promise<CourseSummary[]>;
+  listCoursesMeta(): Promise<CourseListMeta>;
+  createCourse(title: string): Promise<CourseAccepted>;
+  regenerateCourse(courseId: number): Promise<CourseAccepted>;
+  deleteCourse(courseId: number): Promise<boolean>;
+  getProgress(courseId: number): Promise<CourseProgress>;
+  putProgress(courseId: number, docJson: string, revision: number): Promise<ProgressSaved>;
+}
+
+/** Builds the course calls of `client`; each goes through the client's one request path. */
+export function coursesApi(client: CoreClient): CoursesApi {
+  return {
+    listCourses: () => listCourses(client),
+    listCoursesMeta: () => listCoursesMeta(client),
+    createCourse: (title) => createCourse(client, title),
+    regenerateCourse: (courseId) => regenerateCourse(client, courseId),
+    deleteCourse: (courseId) => deleteCourse(client, courseId),
+    getProgress: (courseId) => getProgress(client, courseId),
+    putProgress: (courseId, docJson, revision) => putProgress(client, courseId, docJson, revision),
+  };
 }

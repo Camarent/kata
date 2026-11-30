@@ -18,9 +18,10 @@ Client for the editor signal: a VS Code extension that posts one `editor.save` e
 - `editor/src/stopPatterns.ts:3` `matchesStop`; an invalid regular expression source is skipped (`:8-9`).
 - `editor/src/diagnostics.ts:5` `QUIET_MARK_MESSAGE` = `Kata: quiet mark`; `:9` `applyMessages` sets one Information diagnostic at line 0 when a `quiet_mark` message is present (`:14-18`), else clears the document's diagnostic (`:20`).
 - `editor/src/installHooks.ts:33` `installHooks` runs `python3 -m kata_device hooks install` (`:17-18`) in the workspace; `:21` `runExecFile` is the default runner over `node:child_process`. Never throws: a failure returns `ok: false` with the reason (`:37-39`).
-- `editor/src/config.ts:3` `KataConfig` (`serverUrl`, `token`, `stopPatterns`); `:11` `readConfig` takes an injected getter and maps a missing or mistyped value to empty.
+- `editor/src/config.ts` `KataConfig` (`serverUrl`, `stopPatterns`, `oidc`); `readConfig` takes an injected getter and maps a missing or mistyped value to empty.
+- `editor/src/oidc.ts` `createTokenSource`: client-credentials access token from the token endpoint, cached until 30 s before expiry, dropped on invalidate; `sendWithToken` retries a 401 once with a fresh token. The secret comes from the env var (`kata.oidcSecretEnv`) or secret file (`kata.oidcSecretFile`), never from settings text. Poster and modelhost send this token as the bearer.
 - `editor/src/infoView.ts:11` `registerInfoView`; `:5` `INFO_TEXT` is the stub text `Kata panel (stub)`.
-- Settings and contributions in `editor/package.json`: `kata.serverUrl` (`:50`), `kata.token` (`:55`), `kata.stopPatterns` (`:60`, regular expressions), command `kata.installHooks` (`:18`), view `kata.infoView` (`:42`), activation (`:6`).
+- Settings and contributions in `editor/package.json`: `kata.serverUrl` (`:50`), `kata.oidcTokenUrl`, `kata.oidcClientId`, `kata.oidcScope`, `kata.oidcSecretEnv`, `kata.oidcSecretFile` (replace the old `kata.token`), `kata.stopPatterns` (`:60`, regular expressions), command `kata.installHooks` (`:18`), view `kata.infoView` (`:42`), activation (`:6`).
 - Server route the poster calls: `POST /v1/events` (`core/kata_core/api/routes/events.py:99`; contract in `docs/api.md`, section for `POST /v1/events`).
 
 ## Key files

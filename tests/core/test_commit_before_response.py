@@ -14,11 +14,10 @@ from typing import Any
 import psycopg
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn
-from kata_core.auth.service import new_enrolment
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.config import Config
-from kata_core.storage.users import create_user
 from starlette.types import ASGIApp, Receive, Scope, Send
+from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -58,14 +57,10 @@ def test_commit_lands_before_response_starts(db: ScratchDatabase, cfg: Config) -
     events: list[str] = []
     app = create_app(cfg)
     app.dependency_overrides[get_conn] = _recording_conn(db, events)
+    app.dependency_overrides[get_validator] = FakeOidcValidator
     client = TestClient(_ResponseStartRecorder(app, events))
 
-    with db.connect() as conn:
-        uid = create_user(conn, "ana")
-        code = new_enrolment(conn, uid, cfg, NOW)
-    enrol = client.post("/auth/enrol", json={"code": code, "label": "ana"})
-    assert enrol.status_code == 200
-    headers = {"Authorization": f"Bearer {enrol.json()['token']}"}
+    headers = bearer_for(db, "ana")
 
     events.clear()
     resp = client.post("/jobs", json={"payload": "tag this"}, headers=headers)

@@ -11,12 +11,12 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.journal.store import MAX_PAGE_LIMIT, MIN_PAGE_LIMIT, read_page
 
 router = APIRouter(prefix="/v1/journal")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 
 
 class JournalItemOut(BaseModel):

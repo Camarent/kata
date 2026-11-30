@@ -14,8 +14,15 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
-from kata_core.api.deps import Conn, current_user, get_cfg, get_registry, refuse_needs_cloud
-from kata_core.auth.service import AuthContext
+from kata_core.api.deps import (
+    Conn,
+    current_user,
+    get_cfg,
+    get_registry,
+    machine_or_user,
+    refuse_needs_cloud,
+)
+from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
 from kata_core.jobs.queue import (
     DEFAULT_KIND,
@@ -33,7 +40,12 @@ from kata_core.storage.taxonomy import ensure_category, ensure_topic
 
 router = APIRouter(prefix="/jobs")
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
+# Worker routes: a machine token passes (it leases and reports across users), an interactive token is scoped to its user.
+WorkerCaller = Annotated[AuthContext, Depends(machine_or_user("jobs.pull"))]
+ResultCaller = Annotated[AuthContext, Depends(machine_or_user("jobs.result"))]
+OutputCaller = Annotated[AuthContext, Depends(machine_or_user("jobs.output"))]
+FailCaller = Annotated[AuthContext, Depends(machine_or_user("jobs.fail"))]
 
 
 class EnqueueRequest(BaseModel):
@@ -104,7 +116,7 @@ def create_job(
 
 @router.get("/next", response_model=ClaimResponse, responses={204: {"description": "none queued"}})
 def next_job(
-    ctx: Caller,
+    ctx: WorkerCaller,
     conn: Conn,
     cfg: Annotated[Config, Depends(get_cfg)],
     kind: Annotated[list[str] | None, Query()] = None,
@@ -122,7 +134,7 @@ def next_job(
 
 
 @router.post("/{job_id}/result", status_code=204)
-def report_result(job_id: int, body: ResultRequest, ctx: Caller, conn: Conn) -> Response:
+def report_result(job_id: int, body: ResultRequest, ctx: ResultCaller, conn: Conn) -> Response:
     """Complete a job the caller leased, with a shared topic for `category` and `topic`.
 
     The topic is created when missing. 404 when the job is not the caller's or not leased.
@@ -140,7 +152,7 @@ def report_result(job_id: int, body: ResultRequest, ctx: Caller, conn: Conn) -> 
 def report_output(
     job_id: int,
     body: OutputRequest,
-    ctx: Caller,
+    ctx: OutputCaller,
     conn: Conn,
     cfg: Annotated[Config, Depends(get_cfg)],
     registry: Annotated[Registry, Depends(get_registry)],
@@ -173,7 +185,7 @@ def report_output(
 
 
 @router.post("/{job_id}/fail", status_code=204)
-def report_failure(job_id: int, ctx: Caller, conn: Conn) -> Response:
+def report_failure(job_id: int, ctx: FailCaller, conn: Conn) -> Response:
     """Mark a job the caller leased as failed. 404 when the job is not the caller's or not leased."""
     if not fail(conn, job_id, ctx.user_id):
         raise HTTPException(status_code=404, detail="job not found or not leased")

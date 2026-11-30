@@ -8,12 +8,25 @@ import { MODELHOST_COMMAND_KINDS } from "../src/modelhost";
 import { host, resetHost } from "./mocks/vscode";
 
 const SERVER = "http://kata.test";
+const TOKEN_URL = "http://idp.test/token";
 const MODELHOST_IDS = Object.keys(MODELHOST_COMMAND_KINDS);
 const uri = { toString: () => "file:///doc.ts", fsPath: "/doc.ts" };
 
+// Wraps a core answer so the token endpoint answers first with a fixed client-credentials token.
+function withToken(answer: (input: string, init: RequestInit) => Promise<Response>) {
+  return vi.fn((input: string, init: RequestInit) =>
+    input === TOKEN_URL ? Promise.resolve(jsonResponse({ access_token: "tok-123", expires_in: 3600 })) : answer(input, init),
+  );
+}
+
+// The calls that went to core, not to the token endpoint.
+function coreCalls(fetchMock: { mock: { calls: unknown[][] } }): [string, RequestInit][] {
+  return fetchMock.mock.calls.filter(([input]) => input !== TOKEN_URL) as [string, RequestInit][];
+}
+
 // Answers POST /jobs with id 5 and GET /jobs/5 with a done job carrying `{ok, text}`.
 function modelhostFetch(ok: boolean, text: string) {
-  return vi.fn((input: string, init: RequestInit) => {
+  return withToken((_input: string, init: RequestInit) => {
     const body =
       init.method === "POST"
         ? { id: 5 }
@@ -38,12 +51,17 @@ beforeEach(() => {
   resetHost();
   host.settings = {
     "kata.serverUrl": SERVER,
-    "kata.token": "tok-123",
+    "kata.oidcTokenUrl": TOKEN_URL,
+    "kata.oidcClientId": "editor",
+    "kata.oidcScope": "kata:editor",
+    "kata.oidcSecretEnv": "KATA_TEST_SECRET",
     "kata.stopPatterns": ["secret"],
   };
+  vi.stubEnv("KATA_TEST_SECRET", "s3cret");
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   resetHost();
 });
@@ -85,7 +103,7 @@ describe("activate", () => {
 
     await host.commands.get("kata.modelhostUp")?.();
 
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = coreCalls(fetchMock)[0];
     expect(url).toBe(`${SERVER}/jobs`);
     expect(JSON.parse(String(init.body))).toEqual({ kind: "modelhost.up", payload: "{}" });
     expect(host.messages).toEqual(["Kata: modelhost.up ok: model is up"]);
@@ -100,7 +118,7 @@ describe("activate", () => {
     await host.commands.get("kata.modelhostUse")?.();
 
     expect(host.quickPickItems).toEqual([["ollama", "strata", "none"]]);
-    const [, init] = fetchMock.mock.calls[0];
+    const [, init] = coreCalls(fetchMock)[0];
     expect(JSON.parse(String(init.body))).toEqual({ kind: "modelhost.use", payload: '{"engine":"strata"}' });
     expect(host.messages).toEqual(["Kata: modelhost.use ok: engine set"]);
   });
@@ -118,7 +136,7 @@ describe("activate", () => {
   });
 
   it("posts one editor.save event when a document is saved", async () => {
-    const fetchMock = vi.fn((_input: string, _init: RequestInit) =>
+    const fetchMock = withToken((_input: string, _init: RequestInit) =>
       Promise.resolve(jsonResponse({ messages: [] })),
     );
     vi.stubGlobal("fetch", fetchMock);
@@ -126,8 +144,8 @@ describe("activate", () => {
 
     await host.saveListeners[0](document("const a = 1;"));
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
+    expect(coreCalls(fetchMock)).toHaveLength(1);
+    const [url, init] = coreCalls(fetchMock)[0];
     expect(url).toBe(`${SERVER}/v1/events`);
     const sent = JSON.parse(String(init.body)) as { events: { type: string; payload: unknown }[] };
     expect(sent.events).toHaveLength(1);
@@ -135,8 +153,27 @@ describe("activate", () => {
     expect(sent.events[0].payload).toEqual({ language: "typescript" });
   });
 
+  it("sends the client-credentials token as the bearer and asks the token endpoint for it", async () => {
+    const fetchMock = withToken((_input: string, _init: RequestInit) =>
+      Promise.resolve(jsonResponse({ messages: [] })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    activate(context());
+
+    await host.saveListeners[0](document("const a = 1;"));
+
+    const [tokenUrl, tokenInit] = fetchMock.mock.calls[0];
+    expect(tokenUrl).toBe(TOKEN_URL);
+    const form = new URLSearchParams(String(tokenInit.body));
+    expect(form.get("grant_type")).toBe("client_credentials");
+    expect(form.get("client_id")).toBe("editor");
+    expect(form.get("client_secret")).toBe("s3cret");
+    const [, init] = coreCalls(fetchMock)[0];
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok-123");
+  });
+
   it("posts nothing when the saved text matches a stop pattern", async () => {
-    const fetchMock = vi.fn((_input: string, _init: RequestInit) =>
+    const fetchMock = withToken((_input: string, _init: RequestInit) =>
       Promise.resolve(jsonResponse({ messages: [] })),
     );
     vi.stubGlobal("fetch", fetchMock);
@@ -154,7 +191,7 @@ describe("activate", () => {
       body: { at: "2026-11-21T10:00:00Z", detail: {} },
       created_at: "2026-11-21T10:00:01Z",
     };
-    vi.stubGlobal("fetch", () => Promise.resolve(jsonResponse({ messages: [message] })));
+    vi.stubGlobal("fetch", withToken(() => Promise.resolve(jsonResponse({ messages: [message] }))));
     activate(context());
 
     await host.saveListeners[0](document("const a = 1;"));

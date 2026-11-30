@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user, get_cfg, refuse_needs_cloud, require_feature
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.importer.syllabus import ParseError
 from kata_core.jobs.queue import enqueue
@@ -32,7 +32,7 @@ MAX_BIGINT = 2**63 - 1  # Postgres bigint ceiling: a larger before_id would rais
 
 router = APIRouter(prefix="/v1/syllabi", dependencies=[Depends(require_feature("syllabus"))])
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 

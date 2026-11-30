@@ -15,7 +15,6 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -24,8 +23,7 @@ import psycopg
 import pytest
 import uvicorn
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn
-from kata_core.auth.admin import run
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.config import Config, load_config
 
 TESTS_DIR = Path(__file__).resolve().parents[1]
@@ -38,9 +36,11 @@ ESBUILD = EXTENSION / "node_modules" / ".bin" / "esbuild"
 DRIVER_TIMEOUT_SECONDS = 60
 SERVER_START_TIMEOUT_SECONDS = 10.0
 THREAD_JOIN_TIMEOUT_SECONDS = 10.0
-HTTP_TIMEOUT_SECONDS = 10.0
 WORKER_USER = "worker"
 WORKER_DEVICE_LABEL = "worker-device"
+WORKER_SECRET_ENV = "KATA_WORKER_CLIENT_SECRET"
+WORKER_SECRET = "e2e-worker-client-secret"
+WORKER_TOKEN_ENDPOINT = "https://idp.example.test/token"
 
 for _path in (str(WORKER_DIR), str(TESTS_DIR)):
     if _path not in sys.path:
@@ -48,7 +48,9 @@ for _path in (str(WORKER_DIR), str(TESTS_DIR)):
 
 from fakes import fake_model as fake_model_module
 from fakes.fake_model import FakeModel
+from kata_core.learn import credentials
 from kata_worker.loop import run_forever
+from support.oidc import FakeOidcValidator, bearer_and_user
 
 _spec = importlib.util.spec_from_file_location("kata_e2e_core_conftest", CORE_CONFTEST)
 assert _spec is not None and _spec.loader is not None
@@ -72,6 +74,8 @@ def live_core(cfg: Config, db: _core_conftest.ScratchDatabase) -> Iterator[str]:
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
+    # The live core takes fake OIDC bearer tokens (`fake-oidc:<sub>`), no real issuer.
+    app.dependency_overrides[get_validator] = FakeOidcValidator
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
     thread = threading.Thread(target=server.run, name="e2e-live-core", daemon=True)
     thread.start()
@@ -90,42 +94,14 @@ def live_core(cfg: Config, db: _core_conftest.ScratchDatabase) -> Iterator[str]:
 
 
 @pytest.fixture
-def enrolled(
-    live_core: str, cfg: Config, db: _core_conftest.ScratchDatabase
-) -> Callable[[str, str], str]:
-    """Return enrol(name, label): creates user `name` once, issues a code, redeems it. Returns the device token."""
-    users: set[str] = set()
+def enrolled(live_core: str, db: _core_conftest.ScratchDatabase) -> Callable[[str, str], str]:
+    """Return enrolled(name, label): signs user `name` in and returns its bearer token (fake OIDC subject)."""
 
-    def _enrol(name: str, label: str) -> str:
-        now = datetime.now(UTC)
-        with db.connect() as conn:
-            if name not in users:
-                assert run(conn, ["create-user", name], cfg, now).startswith("created user ")
-                users.add(name)
-            out = run(conn, ["enrol", name], cfg, now)
-        code = out.rsplit(": ", 1)[1]
-        resp = httpx.post(
-            f"{live_core}/auth/enrol",
-            json={"code": code, "label": label},
-            timeout=HTTP_TIMEOUT_SECONDS,
-        )
-        assert resp.status_code == 200, resp.text
-        return str(resp.json()["token"])
+    def _enrolled(name: str, _label: str) -> str:
+        _uid, headers = bearer_and_user(db, name)
+        return headers["Authorization"].removeprefix("Bearer ")
 
-    return _enrol
-
-
-@pytest.fixture
-def issue_code(cfg: Config, db: _core_conftest.ScratchDatabase) -> Callable[[str], str]:
-    """Return issue(name): a fresh enrol code for existing user `name`."""
-
-    def _issue(name: str) -> str:
-        now = datetime.now(UTC)
-        with db.connect() as conn:
-            out = run(conn, ["enrol", name], cfg, now)
-        return out.rsplit(": ", 1)[1]
-
-    return _issue
+    return _enrolled
 
 
 @pytest.fixture
@@ -139,20 +115,40 @@ def fake_model() -> Iterator[FakeModel]:
         fake_model_module.stop(model)
 
 
+def _token_endpoint(token: str) -> Callable[..., httpx.Response]:
+    """Stands in for the OAuth token endpoint: the worker's client-credentials request gets `token`.
+
+    Any other URL goes to the real httpx.post.
+    """
+    real_post = httpx.post
+
+    def _post(url: str, **kwargs: Any) -> httpx.Response:
+        if url != WORKER_TOKEN_ENDPOINT:
+            return real_post(url, **kwargs)
+        assert kwargs["data"]["client_secret"] == WORKER_SECRET
+        return httpx.Response(200, json={"access_token": token, "expires_in": 300})
+
+    return _post
+
+
 @pytest.fixture
 def running_worker(
     live_core: str,
-    cfg: Config,
     enrolled: Callable[[str, str], str],
     fake_model: FakeModel,
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[threading.Thread]:
     """The worker pull loop in a thread, using its own device of WORKER_USER. Yields the thread."""
     token = enrolled(WORKER_USER, WORKER_DEVICE_LABEL)
-    monkeypatch.setenv(str(cfg.get("worker", "token_env")), token)
+    # The worker authenticates with its client-credentials token source, built for real from the
+    # [worker] keys. No OIDC server runs in e2e: the token endpoint answers with the worker user's fake
+    # OIDC bearer, the only token the live core accepts here.
+    monkeypatch.setenv(WORKER_SECRET_ENV, WORKER_SECRET)
+    monkeypatch.setattr(credentials.httpx, "post", _token_endpoint(token))
     worker_cfg = load_config(
         env={
             **os.environ,
+            "KATA_LEARN_API_TOKEN_ENDPOINT": WORKER_TOKEN_ENDPOINT,
             "KATA_WORKER_CORE_URL": live_core,
             "KATA_MODEL_BASE_URL": fake_model.url,
             "KATA_WORKER_POLL_INTERVAL_SECONDS": "1",
@@ -175,7 +171,9 @@ def running_worker(
 def driver_js(tmp_path: Path) -> Path:
     """Bundle driver.ts with esbuild; jsdom stays inside the bundle."""
     if shutil.which("node") is None or not ESBUILD.exists():
-        pytest.fail("e2e tests need node on PATH and `npm ci` run in extension/ (see docs/development.md)")
+        pytest.fail(
+            "e2e tests need node on PATH and `npm ci` run in extension/ (see docs/development.md)"
+        )
     out = tmp_path / "driver.mjs"
     # jsdom cannot be bundled as ESM, so it stays external; node resolves it from
     # tmp_path/node_modules, a symlink to the extension's installed modules.

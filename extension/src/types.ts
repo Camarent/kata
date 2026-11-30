@@ -34,9 +34,9 @@ export interface Block {
 }
 
 /** Connection to the local kata service. */
+/** The kata core the panel talks to. The bearer comes from the OIDC tokens, not from here. */
 export interface Session {
   baseUrl: string;
-  token: string;
 }
 
 /** User actions on the review screen. */

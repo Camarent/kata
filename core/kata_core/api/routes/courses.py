@@ -7,17 +7,21 @@ Every route needs the `trainer` feature: when it is off the answer is 404 `featu
 from __future__ import annotations
 
 import json
+import logging
 from typing import Annotated, Any, NamedTuple
 
+import httpx
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user, get_cfg, refuse_needs_cloud, require_feature
-from kata_core.auth.service import AuthContext
+from kata_core.auth.service import UserContext
 from kata_core.config import MAX_COURSES_UNLIMITED, Config
 from kata_core.jobs.queue import enqueue
 from kata_core.knowledge.mastery import base_score
+from kata_core.learn.client import SECTION, LearnError, learn_client
+from kata_core.trainer import publish
 from kata_core.trainer.gaps import GapRuleError, select_gaps
 from kata_core.trainer.job_kinds import COURSE_GENERATE_KIND
 from kata_core.trainer.rungs import START_RUNG_MAX, START_RUNG_MIN, start_rung
@@ -44,11 +48,16 @@ REGENERATE_BUSY_STATUSES = (
     "generating",
     "building",
 )  # a course mid-build cannot be regenerated
+PUBLISH_BUSY_STATES = (
+    "queued",
+    "building",
+)  # a course mid-publish cannot be regenerated: the publish reads the source the regenerate rewrites
 MISSING_STATE = "missing"  # a course concept no longer visible to the caller (deleted or foreign)
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/courses", dependencies=[Depends(require_feature("trainer"))])
 
-Caller = Annotated[AuthContext, Depends(current_user)]
+Caller = Annotated[UserContext, Depends(current_user)]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 
@@ -67,6 +76,8 @@ class CourseOut(BaseModel):
     created_at: str
     updated_at: str
     version: int  # the course version: 1 when created, +1 per regenerate
+    publish_state: str  # learn-platform build: draft, queued, building, ready or failed
+    open_url: str | None  # the learn course URL; set only when publish_state is `ready`
 
 
 class CourseAcceptedOut(CourseOut):
@@ -92,7 +103,14 @@ class CoursePageOut(BaseModel):
     total: int  # all the caller's courses, any status
 
 
-def _course_out(course: Course) -> CourseOut:
+def _open_url(course: Course, cfg: Config) -> str | None:
+    """The learn course URL, set only when the course is `ready` on the learn platform."""
+    if course.publish_state != "ready" or course.learn_course_id is None:
+        return None
+    return str(cfg.get(SECTION, "open_url_template")).format(learn_course_id=course.learn_course_id)
+
+
+def _course_out(course: Course, cfg: Config) -> CourseOut:
     return CourseOut(
         id=course.id,
         title=course.title,
@@ -102,6 +120,8 @@ def _course_out(course: Course) -> CourseOut:
         created_at=course.created_at.isoformat(),
         updated_at=course.updated_at.isoformat(),
         version=course.version,
+        publish_state=course.publish_state,
+        open_url=_open_url(course, cfg),
     )
 
 
@@ -203,7 +223,12 @@ def queue_course(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
         course = create_course(
-            conn, user_id, title, [int(cid) for cid in chosen], learning_rung=rung
+            conn,
+            user_id,
+            title,
+            [int(cid) for cid in chosen],
+            learning_rung=rung,
+            learn_prefix=str(cfg.get(SECTION, "course_prefix")),
         )
     except EmptyCourseTitle as exc:
         raise HTTPException(
@@ -311,6 +336,14 @@ def regenerate_course(
                     "message": f"course is {course.status}; wait for it to finish",
                 },
             )
+        if course.publish_state in PUBLISH_BUSY_STATES:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "course_busy",
+                    "message": f"course is {course.publish_state} upstream; wait for it to finish",
+                },
+            )
         refuse_needs_cloud(cfg, COURSE_GENERATE_KIND)
         carry = _carry_over(conn, user_id, course, cfg)
         concept_ids = carry.carried + carry.added
@@ -341,7 +374,7 @@ def create_course_route(body: CourseIn, ctx: Caller, conn: Conn, cfg: Cfg) -> Co
     course, job_id = queue_course(
         conn, ctx.user_id, body.title, body.concept_ids, body.learning_rung, cfg
     )
-    return CourseAcceptedOut(**_course_out(course).model_dump(), job_id=job_id)
+    return CourseAcceptedOut(**_course_out(course, cfg).model_dump(), job_id=job_id)
 
 
 @router.get("/{course_id}/regenerate-preview", response_model=RegeneratePreviewOut)
@@ -371,7 +404,7 @@ def regenerate_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -
     building. 409 `needs_cloud` as for create. 422 `nothing_to_study` when no concept is left.
     """
     course, job_id = regenerate_course(conn, ctx.user_id, course_id, cfg)
-    return CourseAcceptedOut(**_course_out(course).model_dump(), job_id=job_id)
+    return CourseAcceptedOut(**_course_out(course, cfg).model_dump(), job_id=job_id)
 
 
 @router.get("", response_model=CoursePageOut)
@@ -387,7 +420,7 @@ def list_courses_route(
     `limit` and `total` let the client show the course limit and how many courses are used.
     """
     courses = list_courses(conn, ctx.user_id, limit, before_id)
-    items = [_course_out(course) for course in courses]
+    items = [_course_out(course, cfg) for course in courses]
     next_before_id = items[-1].id if len(items) == limit else None
     return CoursePageOut(
         items=items,
@@ -398,17 +431,35 @@ def list_courses_route(
 
 
 @router.get("/{course_id}", response_model=CourseOut)
-def get_course_route(course_id: int, ctx: Caller, conn: Conn) -> CourseOut:
+def get_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> CourseOut:
     """One course of the caller. 404 when it is missing or belongs to another user."""
     course = get_course(conn, ctx.user_id, course_id)
     if course is None:
         raise HTTPException(status_code=404, detail="course not found")
-    return _course_out(course)
+    return _course_out(course, cfg)
 
 
 @router.delete("/{course_id}", status_code=204)
-def delete_course_route(course_id: int, ctx: Caller, conn: Conn) -> Response:
-    """Delete one course of the caller. 404 when it is missing or belongs to another user."""
-    if not delete_course(conn, ctx.user_id, course_id):
+def delete_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> Response:
+    """Delete one course of the caller. 404 when it is missing or belongs to another user.
+
+    The local delete decides the status. With the learn integration on, the course is also
+    deleted upstream under the learn id stored at creation (a later `course_prefix` change does not
+    re-address it); an upstream failure is logged and does not fail the request.
+    """
+    course = get_course(conn, ctx.user_id, course_id)
+    if course is None or not delete_course(conn, ctx.user_id, course_id):
         raise HTTPException(status_code=404, detail="course not found")
+    # A NULL learn_course_id predates the learn id column: no upstream id is known, nothing is sent.
+    if publish.enabled(cfg) and course.learn_course_id is not None:
+        _delete_upstream(cfg, course.learn_course_id)
     return Response(status_code=204)
+
+
+def _delete_upstream(cfg: Config, learn_id: str) -> None:
+    """Delete the course by its stored learn id; log a failure (the error text has no token)."""
+    try:
+        learn_client(cfg).delete_learn_course(learn_id)
+    # a malformed base_url raises InvalidURL
+    except (LearnError, httpx.HTTPError, httpx.InvalidURL) as exc:
+        log.warning("learn delete of course %s failed: %s", learn_id, exc)

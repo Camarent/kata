@@ -26,7 +26,7 @@ D47 (`docs/decisions.md`, section D47) puts document reading in a sandboxed cont
 - `reader/kata_reader/config.py`, `limits.py` - `[reader]` config and the caps.
 - `worker/kata_worker/reader_spool.py` - spool protocol v1, worker side (the worker never imports `kata_reader`).
 - `worker/kata_worker/handlers/reader_extract.py` - the `reader.extract` job ([worker](worker.md), M23 section).
-- `core/kata_core/reader/` and `core/kata_core/api/routes/reader.py` - upload, job queue and output hook in core ([core](core.md)).
+- `core/kata_core/reader/` and `core/kata_core/api/routes/reader.py` - upload, job queue and output hook in core ([core](core.md)). The OIDC auth swap changed `reader.py`'s auth dependency only.
 - `deploy/compose.yaml:126` - the `reader` service; `:190`, `:191` the `reader-in` and `reader-out` volumes.
 
 ## Spool protocol v1
@@ -41,8 +41,8 @@ Two named volumes: `reader-in` (worker read-write, reader read-only) and `reader
 A request is handled once: a marker that already has an `out/<id>/` or `out/<id>.tmp/` is skipped. Every failure of one request becomes an error result for that request; the loop does not stop. Paths are built from the id only after it matches `ID_RE`, and no file is followed through a symlink.
 
 ## Config keys
-All in the `[reader]` table of `config/kata.example.toml` and `deploy/kata.host.toml`; the keys and env names are in [configuration](../configuration.md). The M26 `vision` flags sit in the provider tables, not here. The `[exam_mode]` section and the `exam_analyse` routing are not reader keys.
-- Upload and extract caps: `enabled` (off by default; `409 reader_disabled` while off), `max_file_bytes`, `max_pages`, `min_page_chars`, `max_image_side_px`, `max_image_bytes`, `max_images_per_document`, `max_text_chars_per_page`.
+All in the `[reader]` table of `config/kata.example.toml` and `deploy/kata.host.toml`; the keys and env names are in [configuration](../configuration.md). The M26 `vision` flags sit in the provider tables, not here. The `[exam_mode]` section and the `exam_analyse` routing are not reader keys; neither are the `[oidc]`, `[learn_api]` and `[term]` sections. The `[auth]` TTL keys removed from both files in task 10 were not reader keys.
+- Upload and extract caps: `[reader] enabled` (off by default; `409 reader_disabled` while off), `max_file_bytes`, `max_pages`, `min_page_chars`, `max_image_side_px`, `max_image_bytes`, `max_images_per_document`, `max_text_chars_per_page`.
 - Sandbox: `child_memory_mb`, `child_cpu_seconds`, `wall_seconds`.
 - Spool: `poll_seconds` (reader poll), `wait_seconds` (worker wait for one result), `spool_dir` (`/spool` in the container; the reader uses `in/` and `out/` under it).
 
@@ -52,7 +52,7 @@ All in the `[reader]` table of `config/kata.example.toml` and `deploy/kata.host.
 The `check_compose` rule `reader-hardened` in `scripts/deploy/validate_stack.py` (`:160` `_reader_problems`) checks this: `network_mode` is none, `read_only` is true, `cap_drop` has ALL, `security_opt` has `no-new-privileges:true`, none of the no-access keys is set, no environment name looks secret-like, and the config and `reader-in` mounts are read-only. It runs on the normalised model of `docker compose config --format json`; `tests/scripts/test_validate_stack.py` feeds it a parsed model dict (`_reader`, `_set_reader`), never a regex over the YAML. Each violation is one `reader-hardened: <key> ...` line.
 
 ## Dependencies
-- `pypdfium2` (text and page render; bundles PDFium, Apache-2.0 or BSD-3) and `Pillow` (image decode and re-encode; decompression-bomb guard). Both are in the optional group `reader` (`pyproject.toml:11`), installed in the image's deps stage and in the dev group. No `pypdf`.
+- `pypdfium2` (text and page render; bundles PDFium, Apache-2.0 or BSD-3) and `Pillow` (image decode and re-encode; decompression-bomb guard). Both are in the optional group `reader` (`pyproject.toml:11`), installed in the image's deps stage and in the dev group. No `pypdf`. The runtime dependency `PyJWT[crypto]==2.13.0` in the same `pyproject.toml` is for OIDC token checks, not the reader.
 - The sandbox imports nothing from `core` or `worker`.
 
 ## Import boundary
@@ -70,10 +70,12 @@ Core and worker never import `kata_reader`; the reader runs as its own process, 
 - PDF JavaScript is never run: pypdfium2 does not execute it (`reader/kata_reader/extract.py:1-14`).
 - Text per page is cut to `max_text_chars_per_page` and control characters except newline are dropped (`reader/kata_reader/extract.py:225` `_clean_text`).
 - Each page image is checked for PNG magic, byte cap and IHDR size by the worker before it is read (`worker/kata_worker/reader_spool.py:164`).
-- The `reader` service has `enabled` off by default in config; the upload route refuses with `409 reader_disabled` until the owner turns it on.
+- The `reader` service has `[reader] enabled` off by default in config; the upload route refuses with `409 reader_disabled` until the owner turns it on.
 - The worker refuses a document with page images when no vision route is usable: each provider in the `vision` chain has `vision` false (text-only). The job fails with no output posted; the worker logs a warning `no vision-capable model configured: <models skipped>`, and no image is sent to any model. The vision flag is per model, from `[model_vision]` or the provider's `vision` key, default false (`worker/kata_worker/handlers/reader_extract.py`, `worker/kata_worker/providers/base.py`).
 
 ## Depends on / used by
 - Depends on: `pypdfium2`, `Pillow` (`reader` extra), the Python standard library.
 - Used by: the worker's `reader.extract` handler (through the spool directories only, [worker](worker.md)); the live probe `scripts/dev/reader_probe.py` (through the same spool, via `docker compose exec`; [scripts](scripts.md)); the compose stack ([deploy](deploy.md)); the core upload route `POST /reader/documents` ([api](../api.md)).
 - Tests: `tests/reader/`, `tests/worker/test_reader_spool.py`, `tests/worker/test_handler_reader_extract.py`, `tests/scripts/test_validate_stack.py` (the `reader-hardened` rule).
+
+The `deploy/compose.yaml` and `deploy/kata.host.toml` change that moved the worker to an OIDC client secret (`KATA_WORKER_CLIENT_SECRET`) does not touch the `reader` service. Removing the `[trainer]` open-link keys from `config/kata.example.toml` and `deploy/kata.host.toml` does not touch the `[reader]` table either.
