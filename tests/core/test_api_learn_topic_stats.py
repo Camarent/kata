@@ -37,10 +37,10 @@ def _learn_config(cfg: Config, base_url: str) -> Config:
         "open_url_template": "https://learn.invalid/courses/{learn_course_id}",
         "poll_delay_seconds": 2,
         "poll_max_attempts": 30,
-        "topic_stats_path": "/api/topic-stats",
-        "source_path": "/api/courses/source",
-        "build_path": "/api/courses/build",
-        "course_path": "/api/courses/{learn_course_id}",
+        "topic_stats_path": "/api/v1/courses/{course}/topic-stats",
+        "source_path": "/api/v1/courses/{course}/source",
+        "build_path": "/api/v1/courses/{course}/build",
+        "course_path": "/api/v1/courses/{course}",
     }
     return Config(sections={**cfg.sections, "learn_api": learn})
 
@@ -95,10 +95,9 @@ def test_statuses_mapped_per_group_for_signed_in_user(
     assert resp.json() == {"groups": {"fresh": "new", "mixed": "learning", "done": "known"}}
     call = upstream["seen"][0]
     assert call["method"] == "GET"
-    assert call["url"] == BASE + "/api/topic-stats"
-    assert call["params"]["course"] == "pre-algebra"
+    assert call["url"] == BASE + "/api/v1/courses/pre-algebra/topic-stats"
     with db.connect() as conn:
-        assert call["params"]["sub"] == get_sub(conn, user_id)
+        assert call["params"] == {"user": get_sub(conn, user_id)}
 
 
 def test_no_token_is_401(learn_client: TestClient, upstream: dict[str, Any]) -> None:

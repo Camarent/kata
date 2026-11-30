@@ -43,10 +43,10 @@ def _config(base_url: str, **overrides: Any) -> Config:
         "open_url_template": "https://learn.invalid/courses/{learn_course_id}",
         "poll_delay_seconds": 2,
         "poll_max_attempts": 3,
-        "topic_stats_path": "/api/topic-stats",
-        "source_path": "/api/courses/source",
-        "build_path": "/api/courses/build",
-        "course_path": "/api/courses/{learn_course_id}",
+        "topic_stats_path": "/api/v1/courses/{course}/topic-stats",
+        "source_path": "/api/v1/courses/{course}/source",
+        "build_path": "/api/v1/courses/{course}/build",
+        "course_path": "/api/v1/courses/{course}",
     }
     learn.update(overrides)
     return Config(sections={"learn_api": learn, "oidc": {"issuer": ""}})
@@ -58,10 +58,12 @@ class FakeLearn:
 
     states: list[dict[str, Any]] = field(default_factory=list)
     seen: list[tuple[str, str, Any]] = field(default_factory=list)
+    params: list[Any] = field(default_factory=list)
 
     def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         body = kwargs.get("json")
         self.seen.append((method, url, body))
+        self.params.append(kwargs.get("params"))
         if method == "PUT":
             return httpx.Response(200, json={"build_id": "b-1"})
         if method == "GET":
@@ -153,8 +155,9 @@ def test_start_puts_source_with_owner_and_queues_first_poll(
     job = _publish_job(conn, user_id, {"course_id": course_id})
     publish.handle(conn, job)
     method, url, body = learn.seen[-1]
-    assert (method, url) == ("PUT", f"http://learn.test/api/courses/source/pre-{course_id}")
-    assert body == {"owner_sub": OWNER, "source": {"drafts/0000.json": '{"prompt": "p"}'}}
+    assert (method, url) == ("PUT", f"http://learn.test/api/v1/courses/pre-{course_id}/source")
+    assert learn.params[-1] == {"owner": OWNER}
+    assert body == {"files": {"drafts/0000.json": '{"prompt": "p"}'}}
     assert _state(conn, course_id) == ("queued", None)
     assert _queued_polls(conn, user_id) == [{"course_id": course_id, "poll": 1}]
 
