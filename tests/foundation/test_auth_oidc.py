@@ -5,6 +5,9 @@ Keys are generated per module; the JWKS is a fake fetch callable, so nothing goe
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -217,11 +220,23 @@ def test_alg_none_rejected(validator: OidcValidator, make_token: Callable[..., s
 def test_alg_confusion_hs256_with_public_key_rejected(
     validator: OidcValidator, key_a: RSAPrivateKey, make_token: Callable[..., str]
 ) -> None:
-    # DER, not PEM: PyJWT refuses to use PEM text as an HMAC secret when signing.
+    # PyJWT 2.15 refuses to sign HS256 with a public key (PEM or DER), so the attacker's token is
+    # forged by hand: base64url header and payload, HMAC-SHA256 keyed with the public key's DER bytes.
     public_der = key_a.public_key().public_bytes(
         encoding=Encoding.DER, format=PublicFormat.SubjectPublicKeyInfo
     )
-    assert validator.validate(make_token(alg="HS256", secret=public_der)) is None
+
+    def b64(raw: bytes) -> bytes:
+        return base64.urlsafe_b64encode(raw).rstrip(b"=")
+
+    header = {"alg": "HS256", "typ": TOKEN_TYP, "kid": "k1"}
+    payload = {"sub": "user-7", "iss": ISSUER, "aud": AUDIENCE, "exp": NOW + 600}
+    signing_input = b64(json.dumps(header).encode()) + b"." + b64(json.dumps(payload).encode())
+    signature = hmac.new(public_der, signing_input, hashlib.sha256).digest()
+    forged = (signing_input + b"." + b64(signature)).decode()
+    assert validator.validate(forged) is None
+    # Control: the same forgery with the validator's own checks passes for a genuine RS256 token.
+    assert validator.validate(make_token()) is not None
 
 
 def test_disabled_when_issuer_empty(
