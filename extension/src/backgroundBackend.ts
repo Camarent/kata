@@ -128,9 +128,9 @@ export interface Backend {
 
 /** Queues the modelhost job for each action that takes no payload. */
 const MODELHOST_QUEUE: Record<"start" | "measure" | "status", (client: CoreClient) => Promise<number>> = {
-  start: (client) => client.modelhostUp(),
-  measure: (client) => client.modelhostMeasure(),
-  status: (client) => client.modelhostStatus(),
+  start: (client) => client.modelhost.modelhostUp(),
+  measure: (client) => client.modelhost.modelhostMeasure(),
+  status: (client) => client.modelhost.modelhostStatus(),
 };
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -177,7 +177,7 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
 
   return {
     ...createExamModeBackend({ examClient, examFlag, stopRescan: () => scanner.stopRescan() }),
-    progress: createProgressBridge(clientFor, tokens),
+    progress: createProgressBridge((session) => clientFor(session).courses, tokens),
 
     async signIn(input) {
       const server = validateServerUrl(input.baseUrl ?? "");
@@ -305,7 +305,7 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
 
     async courses() {
       const session = await requireSession();
-      const list = await clientFor(session).listCoursesMeta();
+      const list = await clientFor(session).courses.listCoursesMeta();
       return {
         items: list.items.map((course) => ({ id: course.id, title: course.title, version: course.version })),
         limit: list.limit,
@@ -315,7 +315,7 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
 
     async openCourse(courseId) {
       const session = await requireSession();
-      const course = (await clientFor(session).listCourses()).find((listed) => listed.id === courseId);
+      const course = (await clientFor(session).courses.listCourses()).find((listed) => listed.id === courseId);
       if (course === undefined) throw new Error("course is not ready");
       if (!course.open_url) throw new Error(COURSES_TAB_TEXT.notPublished);
       if (!isWebUrl(course.open_url)) throw new Error("course link is outside the core");
@@ -325,17 +325,17 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
     async deleteCourse(courseId) {
       const session = await requireSession();
       // deleteCourse resolves false on 404: the course is already gone, which is the state asked for.
-      await clientFor(session).deleteCourse(courseId);
+      await clientFor(session).courses.deleteCourse(courseId);
     },
 
     async createCourse(title) {
       const session = await requireSession();
-      await clientFor(session).createCourse(title);
+      await clientFor(session).courses.createCourse(title);
     },
 
     async regenerateCourse(courseId) {
       const session = await requireSession();
-      await clientFor(session).regenerateCourse(courseId);
+      await clientFor(session).courses.regenerateCourse(courseId);
     },
 
     async tracks(opts) {
@@ -383,58 +383,58 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
     },
 
     async ignored() {
-      return clientFor(await requireSession()).listIgnored();
+      return clientFor(await requireSession()).library.listIgnored();
     },
 
     async ignoreConcept(conceptId) {
-      await clientFor(await requireSession()).ignoreConcept(conceptId);
+      await clientFor(await requireSession()).library.ignoreConcept(conceptId);
     },
 
     async deleteConcept(conceptId) {
-      await clientFor(await requireSession()).deleteConcept(conceptId);
+      await clientFor(await requireSession()).library.deleteConcept(conceptId);
     },
 
     async unignoreConcept(conceptId) {
-      await clientFor(await requireSession()).unignoreConcept(conceptId);
+      await clientFor(await requireSession()).library.unignoreConcept(conceptId);
     },
 
     async markConceptViewed(conceptId) {
-      await clientFor(await requireSession()).markConceptViewed(conceptId);
+      await clientFor(await requireSession()).library.markConceptViewed(conceptId);
     },
 
     async listConceptAliases(conceptId) {
-      return clientFor(await requireSession()).listConceptAliases(conceptId);
+      return clientFor(await requireSession()).library.listConceptAliases(conceptId);
     },
 
     async addConceptAlias(conceptId, alias) {
-      return clientFor(await requireSession()).addConceptAlias(conceptId, alias);
+      return clientFor(await requireSession()).library.addConceptAlias(conceptId, alias);
     },
 
     async listNamedLists() {
-      return clientFor(await requireSession()).listNamedLists();
+      return clientFor(await requireSession()).library.listNamedLists();
     },
 
     async addToList(listName, conceptIds) {
       const client = clientFor(await requireSession());
-      const list = (await client.listNamedLists()).find((named) => named.name === listName);
+      const list = (await client.library.listNamedLists()).find((named) => named.name === listName);
       if (list === undefined) throw new Error(`no list named ${listName}`);
-      return client.addConceptsToList(list.id, conceptIds);
+      return client.library.addConceptsToList(list.id, conceptIds);
     },
 
     async requestSummary(url, text) {
-      return clientFor(await requireSession()).requestSummary(url, text);
+      return clientFor(await requireSession()).library.requestSummary(url, text);
     },
 
     async cachedSummary(url, textSha256) {
-      return clientFor(await requireSession()).cachedSummary(url, textSha256);
+      return clientFor(await requireSession()).library.cachedSummary(url, textSha256);
     },
 
     async nextJoke() {
-      return clientFor(await requireSession()).nextJoke();
+      return clientFor(await requireSession()).library.nextJoke();
     },
 
     async listJokeSources() {
-      return clientFor(await requireSession()).listJokeSources();
+      return clientFor(await requireSession()).library.listJokeSources();
     },
 
     async modelhost(request) {
@@ -442,11 +442,11 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
       const client = clientFor(session);
       const id =
         request.action === "use"
-          ? await client.modelhostUse(request.engine)
+          ? await client.modelhost.modelhostUse(request.engine)
           : await MODELHOST_QUEUE[request.action](client);
       const deadline = Date.now() + MAX_WAIT_MS;
       for (;;) {
-        const result = await client.modelhostResult(id);
+        const result = await client.modelhost.modelhostResult(id);
         if (result !== "pending" || Date.now() >= deadline) return result;
         await sleep(POLL_MS);
       }

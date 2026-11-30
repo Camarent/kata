@@ -1,9 +1,6 @@
 /** HTTP client for the local kata core: health, jobs, marks. Every call has a timeout. */
 
 import type {
-  CourseAccepted,
-  CourseListMeta,
-  CourseSummary,
   ConceptMark,
   LessonCheckResult,
   MarkRow,
@@ -16,15 +13,9 @@ import type {
   ScanExtractInput,
   TopicOverview,
   BlockState,
-  ConceptAlias,
   ConceptListRow,
   ConceptSortField,
   ConceptSortOrder,
-  IgnoredConcept,
-  Joke,
-  JokeSource,
-  NamedList,
-  SummaryReply,
 } from "./coreClientTypes";
 import {
   CoreAuthError,
@@ -35,17 +26,9 @@ import {
   CoreUnreachableError,
   NotKataServerError,
 } from "./coreClientErrors";
-import {
-  createCourse,
-  deleteCourse,
-  getProgress,
-  listCourses,
-  listCoursesMeta,
-  putProgress,
-  regenerateCourse,
-  type CourseProgress,
-  type ProgressSaved,
-} from "./coreClientCourses";
+import { coursesApi, type CoursesApi } from "./coreClientCourses";
+import { modelhostApi, type ModelhostApi } from "./coreClientModelhost";
+import { libraryApi, type LibraryApi } from "./coreClientLibrary";
 import { getClassification, topicOverview } from "./coreClientConcepts";
 import { reviewQuery } from "./coreClientReview";
 export * from "./coreClientErrors";
@@ -161,6 +144,12 @@ export class CoreClient {
   private readonly auth: BearerSource | undefined;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
+  /** Course calls (list, create, regenerate, delete, progress), through this client's request path. */
+  readonly courses: CoursesApi;
+  /** Concept library calls (ignore, aliases, lists, summary, jokes), through this client's request path. */
+  readonly library: LibraryApi;
+  /** Local model host calls (queue its jobs, read the result), through this client's request path. */
+  readonly modelhost: ModelhostApi;
 
   constructor(opts: CoreClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
@@ -168,6 +157,9 @@ export class CoreClient {
     this.auth = opts.auth;
     this.timeoutMs = opts.timeoutMs;
     this.fetchImpl = opts.fetchImpl ?? ((input, init) => fetch(input, init));
+    this.courses = coursesApi(this);
+    this.library = libraryApi(this);
+    this.modelhost = modelhostApi(this);
   }
 
   /**
@@ -212,37 +204,6 @@ export class CoreClient {
   private async enqueueKind(kind: string, payload: string): Promise<number> {
     const res = await this.request<{ id: number }>("POST", "/jobs", { payload, kind });
     return res.id;
-  }
-
-  /** Queue `modelhost.up` (start the local model host); returns the job id. */
-  modelhostUp(): Promise<number> {
-    return this.enqueueKind("modelhost.up", "{}");
-  }
-
-  /** Queue `modelhost.use` (choose the engine); returns the job id. */
-  modelhostUse(engine: ModelhostEngine): Promise<number> {
-    return this.enqueueKind("modelhost.use", JSON.stringify({ engine }));
-  }
-
-  /** Queue `modelhost.measure` (measure the local model); returns the job id. */
-  modelhostMeasure(): Promise<number> {
-    return this.enqueueKind("modelhost.measure", "{}");
-  }
-
-  /** Queue `modelhost.status` (read the local model host state); returns the job id. */
-  modelhostStatus(): Promise<number> {
-    return this.enqueueKind("modelhost.status", "{}");
-  }
-
-  /**
-   * One check of a modelhost job: its output when done, "pending" while it has none yet.
-   * Throws Error when the job failed. The caller polls.
-   */
-  async modelhostResult(id: number): Promise<ModelhostOutput | "pending"> {
-    const status = await this.jobStatus(id);
-    if (status.status === "failed") throw new Error(`modelhost job ${id} failed`);
-    if (status.status !== "done" || !status.output) return "pending";
-    return status.output as unknown as ModelhostOutput;
   }
 
   /** Status of one of the caller's jobs. */
@@ -334,44 +295,6 @@ export class CoreClient {
     return topicOverview(this, topicId);
   }
 
-  /** The caller's ready courses, newest first (first page of `GET /v1/courses`). */
-  listCourses(): Promise<CourseSummary[]> {
-    return listCourses(this);
-  }
-
-  /** As listCourses, plus the course limit and total count (for "n of limit"). */
-  listCoursesMeta(): Promise<CourseListMeta> {
-    return listCoursesMeta(this);
-  }
-
-  /** Queue a new course (`POST /v1/courses`). Throws CoreHttpError with `code` on 409/422. */
-  createCourse(title: string): Promise<CourseAccepted> {
-    return createCourse(this, title);
-  }
-
-  /** Queue a rebuild of a course (`POST /v1/courses/{id}/regenerate`). Throws CoreHttpError with `code` on 409/404. */
-  regenerateCourse(courseId: number): Promise<CourseAccepted> {
-    return regenerateCourse(this, courseId);
-  }
-
-  /** Delete a course. Resolves true when deleted, false when it was already gone (404). */
-  deleteCourse(courseId: number): Promise<boolean> {
-    return deleteCourse(this, courseId);
-  }
-
-  /** The stored progress document of a course and its revision. */
-  getProgress(courseId: number): Promise<CourseProgress> {
-    return getProgress(this, courseId);
-  }
-
-  /**
-   * Save a progress document (already serialised as JSON) when `revision` is still the stored one.
-   * Throws CoreConflictError (412) when the revision moved.
-   */
-  putProgress(courseId: number, docJson: string, revision: number): Promise<ProgressSaved> {
-    return putProgress(this, courseId, docJson, revision);
-  }
-
   /** Visible concepts the caller does not ignore, sorted (`GET /concepts/sorted`). */
   sortedConcepts(sort: ConceptSortField = "name", order: ConceptSortOrder = "asc"): Promise<ConceptListRow[]> {
     return this.request<ConceptListRow[]>("GET", `/concepts/sorted?${new URLSearchParams({ sort, order }).toString()}`);
@@ -381,88 +304,6 @@ export class CoreClient {
   async blockState(conceptIds: number[]): Promise<BlockState> {
     const res = await this.request<{ state: BlockState }>("POST", "/concepts/block-state", { concept_ids: conceptIds });
     return res.state;
-  }
-
-  /** Stamp the last-viewed time of a concept (`POST /concepts/{id}/viewed`). */
-  async markConceptViewed(conceptId: number): Promise<void> {
-    await this.request("POST", `/concepts/${conceptId}/viewed`);
-  }
-
-  /** Concepts the caller ignores (`GET /concepts/ignored`). */
-  listIgnored(): Promise<IgnoredConcept[]> {
-    return this.request<IgnoredConcept[]>("GET", "/concepts/ignored");
-  }
-
-  /** Hide a concept from the caller's lists; its marks stay (`PUT /concepts/{id}/ignore`). */
-  async ignoreConcept(conceptId: number): Promise<void> {
-    await this.request("PUT", `/concepts/${conceptId}/ignore`);
-  }
-
-  /** Hard-delete a concept the caller owns, with its marks and aliases (`DELETE /concepts/{id}`). */
-  async deleteConcept(conceptId: number): Promise<void> {
-    await this.request("DELETE", `/concepts/${conceptId}`);
-  }
-
-  /** Show an ignored concept in the caller's lists again (`DELETE /concepts/{id}/ignore`). */
-  async unignoreConcept(conceptId: number): Promise<void> {
-    await this.request("DELETE", `/concepts/${conceptId}/ignore`);
-  }
-
-  /** Shared and own aliases of a concept (`GET /concepts/{id}/aliases`). */
-  listConceptAliases(conceptId: number): Promise<ConceptAlias[]> {
-    return this.request<ConceptAlias[]>("GET", `/concepts/${conceptId}/aliases`);
-  }
-
-  /** Add a private alias to a concept (`POST /concepts/{id}/aliases`). Throws CoreHttpError 409 when it exists. */
-  addConceptAlias(conceptId: number, alias: string): Promise<ConceptAlias> {
-    return this.request<ConceptAlias>("POST", `/concepts/${conceptId}/aliases`, { alias });
-  }
-
-  /** The caller's named lists in name order (`GET /v1/lists`). */
-  listNamedLists(): Promise<NamedList[]> {
-    return this.request<NamedList[]>("GET", "/v1/lists");
-  }
-
-  /** Adds concepts to one list (`POST /v1/lists/{id}/concepts`); returns how many were added. */
-  async addConceptsToList(listId: number, conceptIds: number[]): Promise<number> {
-    const reply = await this.request<{ added: number }>("POST", `/v1/lists/${listId}/concepts`, {
-      concept_ids: conceptIds,
-    });
-    return reply.added;
-  }
-
-  /** Summary of a page: the cached one (200) or a queued job id (202) (`POST /summary`). */
-  requestSummary(url: string, text: string): Promise<SummaryReply> {
-    return this.request<SummaryReply>("POST", "/summary", { url, text });
-  }
-
-  /** The cached summary of a page text, or null when none is cached (`GET /summary`, 404). */
-  async cachedSummary(url: string, textSha256: string): Promise<string | null> {
-    try {
-      const res = await this.request<{ summary: string }>(
-        "GET",
-        `/summary?${new URLSearchParams({ url, text_sha256: textSha256 }).toString()}`,
-      );
-      return res.summary;
-    } catch (err) {
-      if (err instanceof CoreHttpError && err.status === 404) return null;
-      throw err;
-    }
-  }
-
-  /** The next cached joke (`GET /jokes/next`). Null when jokes are off or none is cached (404). */
-  async nextJoke(): Promise<Joke | null> {
-    try {
-      return await this.request<Joke>("GET", "/jokes/next");
-    } catch (err) {
-      if (err instanceof CoreHttpError && err.status === 404) return null;
-      throw err;
-    }
-  }
-
-  /** The enabled joke sources, in list order (`GET /jokes/sources`). */
-  listJokeSources(): Promise<JokeSource[]> {
-    return this.request<JokeSource[]>("GET", "/jokes/sources");
   }
 
   /** The one request path; public so coreClientTracks.ts can call it. */

@@ -84,3 +84,27 @@ export function putProgress(client: CoreClient, courseId: number, docJson: strin
     ifMatch: revision,
   });
 }
+
+/** The course calls of one CoreClient, bound to it: `client.courses.listCourses()` and so on. */
+export interface CoursesApi {
+  listCourses(): Promise<CourseSummary[]>;
+  listCoursesMeta(): Promise<CourseListMeta>;
+  createCourse(title: string): Promise<CourseAccepted>;
+  regenerateCourse(courseId: number): Promise<CourseAccepted>;
+  deleteCourse(courseId: number): Promise<boolean>;
+  getProgress(courseId: number): Promise<CourseProgress>;
+  putProgress(courseId: number, docJson: string, revision: number): Promise<ProgressSaved>;
+}
+
+/** Builds the course calls of `client`; each goes through the client's one request path. */
+export function coursesApi(client: CoreClient): CoursesApi {
+  return {
+    listCourses: () => listCourses(client),
+    listCoursesMeta: () => listCoursesMeta(client),
+    createCourse: (title) => createCourse(client, title),
+    regenerateCourse: (courseId) => regenerateCourse(client, courseId),
+    deleteCourse: (courseId) => deleteCourse(client, courseId),
+    getProgress: (courseId) => getProgress(client, courseId),
+    putProgress: (courseId, docJson, revision) => putProgress(client, courseId, docJson, revision),
+  };
+}

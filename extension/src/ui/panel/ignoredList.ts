@@ -1,4 +1,4 @@
-import type { CoreClient } from "../../coreClient";
+import type { LibraryApi } from "../../coreClientLibrary";
 import { button, el } from "../dom";
 import { IGNORED_LIST_TEXT, PIN_TEXT } from "../strings";
 
@@ -17,7 +17,7 @@ const {
 const TEXT_UNDO = PIN_TEXT.undo;
 
 /** The two ignored calls of the core client that Restore and Undo use. */
-export type IgnoredClient = Pick<CoreClient, "ignoreConcept" | "unignoreConcept">;
+export type IgnoredClient = Pick<LibraryApi, "ignoreConcept" | "unignoreConcept">;
 
 /**
  * Handlers that reach the core: Restore calls `unignoreConcept`, Undo calls `ignoreConcept` again.

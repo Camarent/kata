@@ -4,15 +4,15 @@ import {
   CoreHttpError,
   CoreOfflineError,
   CoreTimeoutError,
-  type CoreClient,
   type ProgressDoc,
   type ProgressSaved,
 } from "./coreClient";
+import type { CoursesApi } from "./coreClientCourses";
 import type { TokenStore } from "./tokenStore";
 import type { Session } from "./types";
 
-/** The part of CoreClient the bridge needs; injected so tests can fake it. */
-export type ProgressClient = Pick<CoreClient, "getProgress" | "putProgress">;
+/** The part of the course calls (`client.courses`) the bridge needs; injected so tests can fake it. */
+export type ProgressClient = Pick<CoursesApi, "getProgress" | "putProgress">;
 
 /** The part of TokenStore the bridge needs. */
 export type ProgressTokens = Pick<TokenStore, "loadSession">;
