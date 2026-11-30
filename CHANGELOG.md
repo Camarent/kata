@@ -16,6 +16,10 @@ Entries are grouped by component: core, worker, extension, trainer, deploy.
 - deploy: deployment scripts and a container image for the web VM.
 - licence: MIT licence in `LICENSE`, declared in `pyproject.toml` and `extension/package.json`.
 
+## [0.1.25] - 2026-11-30
+
+- feat(auth): Pocket ID OIDC auth, learn-platform topic-stats and course publish
+
 ## [0.1.24] - 2026-11-29
 
 - chore(exam-mode): exam-mode/phases/03-finish
