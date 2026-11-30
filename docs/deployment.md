@@ -170,6 +170,8 @@ The learn client is one client-credentials client in Pocket ID. The worker reuse
 
 `grep -nF TOPIC_STATS_CLIENT_IDS docs/deployment.md` finds step 6 (and the public port step 4).
 
+Network scope: the core VM needs outgoing access only to the learn-platform and Pocket ID hosts named in the host config (plus the model providers it uses). Core takes those URLs from the config only, never from a request. Limit the VM's outgoing traffic to them in the firewall or the tailnet ACL, so a bad config value cannot reach other internal systems.
+
 ## Public port 9443: manual host steps
 
 The kata proxy now publishes on host port 9443 (`KATA_PUBLIC_PORT`, container port 443; `deploy/compose.yaml`). The live kata on web already runs on 9443. The repo files only catch up, so there is no proxy restart step here. Do these by hand, once, on the host:

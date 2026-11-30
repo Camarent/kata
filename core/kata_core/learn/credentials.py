@@ -41,12 +41,8 @@ def checked_endpoint(url: str) -> str:
     host = parts.hostname or ""
     if not host or parts.username is not None or parts.password is not None:
         raise TokenError("token endpoint must be an absolute URL with a host and no user info")
-    # The result always starts with a fixed scheme prefix, so the request URL is never fully caller-chosen.
-    remainder = url.split("://", 1)[1] if "://" in url else ""
-    if parts.scheme == "https":
-        return "https://" + remainder
-    if parts.scheme == "http" and host in LOOPBACK_HOSTS:
-        return "http://" + remainder
+    if parts.scheme == "https" or (parts.scheme == "http" and host in LOOPBACK_HOSTS):
+        return url
     raise TokenError("token endpoint must use https (http only for a loopback host)")
 
 
@@ -133,6 +129,11 @@ class TokenSource:
         endpoint = document.get("token_endpoint") if isinstance(document, dict) else None
         if not isinstance(endpoint, str) or not endpoint:
             raise TokenError("issuer discovery document has no token_endpoint")
+        # The client secret is sent to this URL: a discovery document must not redirect it to another host.
+        if urlsplit(endpoint).hostname != urlsplit(issuer).hostname:
+            raise TokenError(
+                "discovered token_endpoint is on another host than oidc.issuer: set learn_api.token_endpoint"
+            )
         return endpoint
 
     def _get_json(self, url: str, what: str) -> object:

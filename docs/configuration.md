@@ -212,7 +212,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `exam_mode.max_question_chars` | 4000 | `KATA_EXAM_MODE_MAX_QUESTION_CHARS` |
 | `exam_mode.max_name_chars` | 80 | `KATA_EXAM_MODE_MAX_NAME_CHARS` |
 
-When `learn_api.token_endpoint` is set it beats discovery: the deployed Pocket ID discovery document lists an internal container URL that a caller outside the compose network cannot reach, so the owner's host config sets the public `<IdP public URL>/api/oidc/token`. Either way the endpoint is checked before any request (`checked_endpoint` in `core/kata_core/learn/credentials.py`): it must be an absolute `https` URL with a host and no user info; plain `http` is accepted only for a loopback host (tests, local dev). Anything else raises `TokenError`.
+When `learn_api.token_endpoint` is set it beats discovery: the deployed Pocket ID discovery document lists an internal container URL that a caller outside the compose network cannot reach, so the owner's host config sets the public `<IdP public URL>/api/oidc/token`. Either way the endpoint is checked before any request (`checked_endpoint` in `core/kata_core/learn/credentials.py`): it must be an absolute `https` URL with a host and no user info; plain `http` is accepted only for a loopback host (tests, local dev). Anything else raises `TokenError`. A token endpoint taken from the discovery document must also be on the same host as `oidc.issuer`; otherwise core refuses it, because the client secret is sent there. A configured `learn_api.token_endpoint` may name another host (for example the internal Pocket ID URL).
 
 Defaults are the values in `config/kata.example.toml`. The example values are placeholders.
 

@@ -234,10 +234,20 @@ def test_checked_endpoint_accepts_https_and_loopback_http(url: str) -> None:
 
 
 def test_unsafe_discovered_endpoint_is_not_requested(idp: FakeIdp, secret_env: None) -> None:
-    idp.discovery_body = {"token_endpoint": "http://idp.example/token"}
+    idp.discovery_body = {"token_endpoint": "ftp://127.0.0.1/token"}
     source = TokenSource(make_cfg(issuer=idp.base), "c", "", "", clock=Clock())
     with pytest.raises(TokenError, match="https"):
         source.get()
+
+
+def test_discovered_endpoint_on_another_host_is_not_requested(
+    idp: FakeIdp, secret_env: None
+) -> None:
+    idp.discovery_body = {"token_endpoint": "https://evil.example/token"}
+    source = TokenSource(make_cfg(issuer=idp.base), "c", "", "", clock=Clock())
+    with pytest.raises(TokenError, match="another host"):
+        source.get()
+    assert idp.token_forms == []
 
 
 def test_missing_secret_names_key_not_value(idp: FakeIdp, monkeypatch: pytest.MonkeyPatch) -> None:
