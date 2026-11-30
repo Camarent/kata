@@ -41,8 +41,12 @@ def checked_endpoint(url: str) -> str:
     host = parts.hostname or ""
     if not host or parts.username is not None or parts.password is not None:
         raise TokenError("token endpoint must be an absolute URL with a host and no user info")
-    if parts.scheme == "https" or (parts.scheme == "http" and host in LOOPBACK_HOSTS):
-        return url
+    # The result always starts with a fixed scheme prefix, so the request URL is never fully caller-chosen.
+    remainder = url.split("://", 1)[1] if "://" in url else ""
+    if parts.scheme == "https":
+        return "https://" + remainder
+    if parts.scheme == "http" and host in LOOPBACK_HOSTS:
+        return "http://" + remainder
     raise TokenError("token endpoint must use https (http only for a loopback host)")
 
 
