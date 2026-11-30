@@ -18,7 +18,7 @@ password_env = "KATA_DATABASE_PASSWORD"
 # OIDC issuer URL. Empty turns the OIDC feature off.
 issuer = ""
 audience = ""
-# List of accepted `aud` values of access tokens. Empty by default; no code reads it yet.
+# List of accepted `aud` values of access tokens. Read by core/kata_core/auth/oidc.py; empty = only the legacy `audience` is accepted.
 audiences = []
 jwks_cache_seconds = 3600
 # Minimum wait before refetching JWKS for an unknown key id, and after a failed JWKS fetch.
@@ -75,7 +75,7 @@ token_env = "KATA_WORKER_TOKEN"
 # Extra core hosts the worker may use besides loopback (whole names; empty = loopback only).
 core_hosts = []
 # OAuth client credentials of the worker (machine caller). The secret itself is never in this file.
-# Empty placeholder: the worker reuses the learn client id (there is no kata-worker client).
+# Set to the learn client id (the worker reuses the learn client; there is no kata-worker client). Empty placeholder in this example.
 client_id = ""
 scope = ""
 resource = ""

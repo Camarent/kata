@@ -212,6 +212,8 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `exam_mode.max_question_chars` | 4000 | `KATA_EXAM_MODE_MAX_QUESTION_CHARS` |
 | `exam_mode.max_name_chars` | 80 | `KATA_EXAM_MODE_MAX_NAME_CHARS` |
 
+When `learn_api.token_endpoint` is set it beats discovery: the deployed Pocket ID discovery document lists an internal container URL that a caller outside the compose network cannot reach, so the owner's host config sets the public `<IdP public URL>/api/oidc/token`.
+
 Defaults are the values in `config/kata.example.toml`. The example values are placeholders.
 
 `worker.token_env` is no longer read: the worker authenticates with `worker.client_id` and its client secret. The row stays only so the table matches `config/kata.example.toml`.
@@ -222,7 +224,7 @@ Pocket ID OIDC is the only sign-in method. Config holds names and ids only; a cl
 
 - Secret lookup (`core/kata_core/learn/credentials.py`, `load_client_secret`): the env var named by `client_secret_env` wins; when that env var is unset or empty, the file named by `client_secret_file` is read. Neither set is an error that names the keys, not the values.
 - `[learn_api]` is the kata client of learn-platform: `client_id`, `client_secret_env` (default `KATA_LEARN_API_CLIENT_SECRET`) or `client_secret_file`. Topic-stats calls use `topic_stats_scope`; course publish calls use `publish_scope` and `publish_client_id` (empty = `client_id`).
-- `[worker]` and `[term]` each take their own client-credentials client: `client_id`, `scope`, `resource`, and their secret env or file.
+- `[term]` takes its own client-credentials client: `client_id`, `scope`, `resource`, and its secret env or file. `[worker]` reuses the learn client: `client_id` is set to the learn client id in the host config (empty fails the token fetch), and its secret comes from `worker_token` (`deploy/secrets/worker_token`).
 - The machine token `sub` starts with `[oidc] machine_sub_prefix` (default `client-`). A machine token may call only the `[oidc] machine_routes` list; every other route gets 403.
 - `[learn_api] base_url` empty turns the learn integration off: topic stats answer 404 and no publish job is queued.
 

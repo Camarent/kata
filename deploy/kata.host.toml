@@ -25,7 +25,7 @@ password_env = "KATA_DATABASE_PASSWORD"
 [oidc]
 issuer = ""
 audience = ""
-# List of accepted `aud` values of access tokens. Empty by default; no code reads it yet.
+# List of accepted `aud` values of access tokens. Read by core/kata_core/auth/oidc.py; empty = only the legacy `audience` is accepted.
 audiences = []
 jwks_cache_seconds = 3600
 jwks_unknown_kid_refresh_seconds = 300
@@ -71,7 +71,7 @@ core_url = "http://core:8080"
 core_hosts = ["core"]
 token_env = "KATA_WORKER_TOKEN"
 # OAuth client of the worker; its secret is the worker_token secret, exported as KATA_WORKER_CLIENT_SECRET.
-# Empty placeholder: the worker reuses the learn client id (there is no kata-worker client).
+# Set to the learn client id (the worker reuses the learn client; there is no kata-worker client). Empty placeholder in this template.
 client_id = ""
 scope = ""
 resource = ""

@@ -59,7 +59,7 @@ Run the VM steps on the VM as a user with sudo. Run the dev steps on the dev mac
    ```
    The ship builds `kata:<sha>`, runs `scripts/deploy/validate_stack.py` and `scripts/deploy/check_image_rules.py`, streams the image with `docker save | ssh docker load`, copies the deploy files, writes `KATA_IMAGE_TAG` into the VM env file, runs `docker compose up -d` (migrate, then core, worker and Caddy) and ends with the deep health check.
 10. Deep health check from a device on the private network: `curl -fsS https://<name>/v1/health/deep`. It checks the database and the migration state (D22). The core container runs the same check as its healthcheck: on the VM, in `/opt/kata/deploy`, `docker compose --env-file env/vm.env -f compose.yaml ps` must show `core` as `healthy`.
-11. Give the worker its OAuth client. In Pocket ID, create the machine client `kata-worker` (client credentials grant; `client_id` as set in `deploy/kata.host.toml` `[worker]`). Copy its client secret into `secrets/worker_token` (uid 10001, mode 0600, no echo to the terminal). The random value from step 4 only lets the stack start; the worker fails to fetch its token until you replace it. The worker takes no device token: it fetches its own bearer token from Pocket ID with that client secret. In `/opt/kata/deploy`, run `dc="docker compose --env-file env/vm.env -f compose.yaml"`, then `$dc restart worker`. Check the worker log: it must show the token fetch succeeding, not a 401. The machine client's subject must start with `[oidc] machine_sub_prefix`. Extension users sign in with Pocket ID; no per-device code exists. The worker has no health check: the image check probes the core port, so compose disables it.
+11. Give the worker its token. `secrets/worker_token` holds the learn client secret (the same value as `learn_api_client_secret`, see the learn platform steps below); no other client is created. `[worker] client_id` in the host config is the learn client id (see the learn platform steps below). The random value from step 4 only lets the stack start; the worker fails to fetch its token until `worker_token` holds the learn secret. The worker takes no device token: it fetches its own bearer token from Pocket ID with that client secret. In `/opt/kata/deploy`, run `dc="docker compose --env-file env/vm.env -f compose.yaml"`, then `$dc restart worker`. Check the worker log: it must show the token fetch succeeding, not a 401. The learn client's subject must start with `[oidc] machine_sub_prefix`. Extension users sign in with Pocket ID; no per-device code exists. The worker has no health check: the image check probes the core port, so compose disables it.
 12. Install the nightly dump (see Backup below).
 
 ## Profiles
@@ -147,12 +147,28 @@ The script copies config and secret files by path, takes row counts, dumps throu
 
 Done by hand by the owner, once per environment. Kata cannot create these clients.
 
-1. In Pocket ID, register a public PKCE client for the browser extension. Its redirect URL is the one `chrome.identity.getRedirectURL` returns in the installed extension.
-2. Register a client-credentials client for the worker and one for the term client (`[worker] client_id`, `[term] client_id`). Set each secret as its env var or secret file (`client_secret_env`, `client_secret_file`) on the host; the secret never goes in the config file.
-3. Register a client-credentials client for the topic-stats and publish calls (`[learn_api] client_id`). Put its id in `TOPIC_STATS_CLIENT_IDS` on learn-platform, or the topic-stats calls are refused. Set its secret as `[learn_api] client_secret_env` (default `KATA_LEARN_API_CLIENT_SECRET`) or `client_secret_file` on the host.
-4. Restart the core and the worker after the secrets are in place, then check the core log: the first topic-stats call must not return 401.
+The learn client is one client-credentials client in Pocket ID. The worker reuses it: there is no `kata-worker` client, and `[worker] client_id` is set to the same learn client id in the host config (step 4 below). The term tool keeps its own client-credentials client (`[term] client_id`).
 
-`grep -nF TOPIC_STATS_CLIENT_IDS docs/deployment.md` finds this step.
+1. In Pocket ID, register a public PKCE client for the browser extension. Its redirect URL is the one `chrome.identity.getRedirectURL` returns in the installed extension.
+2. In Pocket ID, register one client-credentials client for the learn calls (topic-stats, publish and the worker). Note its client id and secret. Never paste the secret into chat, the config file or git.
+3. Write the secret on the VM with a silent prompt. Both files get the same value, because `worker_token` holds the learn client secret. The secret paths are relative to `/opt/kata/deploy`, so run this from that directory (`cd /opt/kata/deploy`):
+   ```sh
+   umask 077
+   read -rs -p "learn client secret: " secret && echo
+   printf '%s\n' "$secret" > secrets/learn_api_client_secret
+   printf '%s\n' "$secret" > secrets/worker_token
+   unset secret
+   ```
+   `read -s` keeps the value off the screen and out of the shell history.
+   The files are written under umask 077, so they are owned by your login user with mode 0600. Core and worker run as uid 10001 and cannot read them yet: then chown 10001:10001 both files (see deploy/secrets.example/README.md, Owner of the files on the VM).
+4. In the host config (`deploy/kata.host.toml`), set `[learn_api] base_url` to the public HTTPS address of learn-platform, with no port. Set `client_id` to the learn client id, and `[worker] client_id` to the same learn client id. Set `token_endpoint` to the Pocket ID token URL: the deployed Pocket ID discovery document lists an internal URL, and a set `token_endpoint` wins over discovery.
+5. In the host config `[oidc]` section, list the client ids of the browser extension and the machine clients in `audiences`. A token whose `aud` is not in the list gets 401.
+6. On learn-platform, list the kata learn client id in `COURSE_WRITE_CLIENT_IDS` (publish, `[learn_api] publish_client_id`, empty = `client_id`) and in `TOPIC_STATS_CLIENT_IDS` (topic-stats). Without them the calls are refused.
+7. Restart the core service after the secret file changes; the core reads the file at start. Restart the worker too, because it reads `worker_token` at start.
+8. Check the core log: the first topic-stats call must not return 401.
+9. The term tool has its own client: in Pocket ID register a client-credentials client for it, set its id as `[term] client_id` and its secret through `[term] client_secret_env` or `[term] client_secret_file` on the host (never in the config file or git).
+
+`grep -nF TOPIC_STATS_CLIENT_IDS docs/deployment.md` finds step 6 (and the public port step 4).
 
 ## Public port 9443: manual host steps
 
