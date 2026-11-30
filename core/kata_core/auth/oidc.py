@@ -64,6 +64,22 @@ def _exp_seconds(value: Any) -> float | None:
     return seconds if math.isfinite(seconds) else None
 
 
+def _accepted_audiences(cfg: Config) -> frozenset[str]:
+    """Every `aud` value a token may carry: the `audiences` list plus the legacy `audience`."""
+    listed = [str(value) for value in cfg.get("oidc", "audiences")]
+    legacy = str(cfg.get("oidc", "audience"))
+    return frozenset(value for value in [*listed, legacy] if value)
+
+
+def _matched_audience(aud: Any, accepted: frozenset[str]) -> str | None:
+    """The first `aud` value of the token (string or list) that the config accepts."""
+    values = [aud] if isinstance(aud, str) else aud if isinstance(aud, list) else []
+    # Non-string entries (e.g. an object in the array) can never match; `in` on a frozenset
+    # of str would raise TypeError on an unhashable one, outside validate()'s try block.
+    strings = [value for value in values if isinstance(value, str)]
+    return next((value for value in strings if value in accepted), None)
+
+
 def _parse_keys(body: bytes) -> dict[str, dict[str, Any]]:
     """Map kid to JWK dict. Keys without a kid cannot be selected, so they are dropped."""
     data = json.loads(body)
@@ -84,7 +100,7 @@ class OidcValidator:
         clock: Callable[[], float] = time.time,
     ) -> None:
         self._issuer = str(cfg.get("oidc", "issuer"))
-        self._audience = str(cfg.get("oidc", "audience"))
+        self._audiences = _accepted_audiences(cfg)
         self._token_typ = str(cfg.get("oidc", "token_typ"))
         self._cache_seconds = float(cfg.get("oidc", "jwks_cache_seconds"))
         self._unknown_kid_seconds = float(cfg.get("oidc", "jwks_unknown_kid_refresh_seconds"))
@@ -104,7 +120,7 @@ class OidcValidator:
         return bool(self._issuer)
 
     def validate(self, token: str) -> Claims | None:
-        if not self.enabled or not self._audience:
+        if not self.enabled or not self._audiences:
             return None
         try:
             header = jwt.get_unverified_header(token)
@@ -128,7 +144,7 @@ class OidcValidator:
                 token,
                 key=key,
                 algorithms=[alg],
-                audience=self._audience,
+                audience=sorted(self._audiences),
                 issuer=self._issuer,
                 options={"verify_exp": False, "require": ["exp", "iss", "aud"]},
             )
@@ -138,10 +154,13 @@ class OidcValidator:
         expires_at = _exp_seconds(claims["exp"])
         if expires_at is None or expires_at <= self._clock():
             return None
+        audience = _matched_audience(claims["aud"], self._audiences)
+        if audience is None:
+            return None
         return Claims(
             subject=str(claims.get("sub", "")),
             issuer=str(claims["iss"]),
-            audience=self._audience,
+            audience=audience,
             expires_at=expires_at,
             claims=claims,
         )

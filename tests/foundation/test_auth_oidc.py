@@ -28,12 +28,15 @@ UNKNOWN_KID_SECONDS = 300
 HTTP_TIMEOUT_SECONDS = 7
 
 
-def _config(issuer: str = ISSUER) -> Config:
+def _config(
+    issuer: str = ISSUER, audience: str = AUDIENCE, audiences: tuple[str, ...] = ()
+) -> Config:
     return Config(
         sections={
             "oidc": {
                 "issuer": issuer,
-                "audience": AUDIENCE,
+                "audience": audience,
+                "audiences": list(audiences),
                 "token_typ": TOKEN_TYP,
                 "jwks_cache_seconds": CACHE_SECONDS,
                 "jwks_unknown_kid_refresh_seconds": UNKNOWN_KID_SECONDS,
@@ -101,7 +104,7 @@ def make_token(key_a: RSAPrivateKey) -> Callable[..., str]:
         kid: str = "k1",
         typ: str = TOKEN_TYP,
         iss: str = ISSUER,
-        aud: str = AUDIENCE,
+        aud: Any = AUDIENCE,
         exp: Any = NOW + 600,
         alg: str = "RS256",
         secret: Any = None,
@@ -146,6 +149,55 @@ def test_wrong_issuer_rejected(validator: OidcValidator, make_token: Callable[..
 
 def test_wrong_audience_rejected(validator: OidcValidator, make_token: Callable[..., str]) -> None:
     assert validator.validate(make_token(aud="other-api")) is None
+
+
+@pytest.mark.parametrize("aud", ["kata-api", "kata-web"])
+def test_every_listed_audience_accepted(
+    idp: FakeIdp, clock: Clock, make_token: Callable[..., str], aud: str
+) -> None:
+    validator = OidcValidator(
+        _config(audience="", audiences=("kata-api", "kata-web")), fetch=idp.fetch, clock=clock
+    )
+    claims = validator.validate(make_token(aud=aud))
+    assert claims is not None
+    assert claims.audience == aud
+
+
+def test_unlisted_audience_rejected_with_audiences_list(
+    idp: FakeIdp, clock: Clock, make_token: Callable[..., str]
+) -> None:
+    validator = OidcValidator(
+        _config(audience="", audiences=("kata-api", "kata-web")), fetch=idp.fetch, clock=clock
+    )
+    assert validator.validate(make_token(aud="other-api")) is None
+
+
+def test_token_with_one_listed_audience_in_array_accepted(
+    idp: FakeIdp, clock: Clock, make_token: Callable[..., str]
+) -> None:
+    validator = OidcValidator(
+        _config(audience="", audiences=("kata-web",)), fetch=idp.fetch, clock=clock
+    )
+    claims = validator.validate(make_token(aud=["other-api", "kata-web"]))
+    assert claims is not None
+    assert claims.audience == "kata-web"
+
+
+def test_non_string_audience_entry_rejected_not_raised(
+    idp: FakeIdp, clock: Clock, make_token: Callable[..., str]
+) -> None:
+    validator = OidcValidator(
+        _config(audience="", audiences=("kata-api",)), fetch=idp.fetch, clock=clock
+    )
+    assert validator.validate(make_token(aud=["kata-api", {}])) is None
+
+
+def test_no_audience_configured_rejects_everything(
+    idp: FakeIdp, clock: Clock, make_token: Callable[..., str]
+) -> None:
+    validator = OidcValidator(_config(audience="", audiences=()), fetch=idp.fetch, clock=clock)
+    assert validator.validate(make_token()) is None
+    assert idp.fetches == []
 
 
 def test_wrong_typ_rejected(validator: OidcValidator, make_token: Callable[..., str]) -> None:

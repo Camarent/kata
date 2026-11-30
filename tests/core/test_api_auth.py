@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
+import jwt
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
@@ -107,6 +110,27 @@ def test_oidc_bad_token_and_missing_bearer_are_401(db: ScratchDatabase, cfg: Con
     with TestClient(app) as http:
         assert http.get("/auth/me", headers={"Authorization": "Bearer nonsense"}).status_code == 401
         assert http.get("/auth/me").status_code == 401
+
+
+def test_unlisted_audience_401(db: ScratchDatabase, cfg: Config) -> None:
+    """A real signed token whose `aud` is not in oidc.audiences is refused before any user is made."""
+    issuer = "https://idp.test"
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key()))
+    jwk.update({"kid": "k1", "alg": "RS256", "use": "sig"})
+    jwks = json.dumps({"keys": [jwk]}).encode()
+    oidc = {**cfg.sections["oidc"], "issuer": issuer, "audience": "", "audiences": ["kata-api"]}
+    listed_cfg = Config(sections={**cfg.sections, "oidc": oidc})
+    validator = OidcValidator(listed_cfg, fetch=lambda _url: jwks)
+    payload = {"sub": "stranger", "iss": issuer, "aud": "other-api", "exp": FAR_FUTURE}
+    token = jwt.encode(payload, private, algorithm="RS256", headers={"typ": "at+jwt", "kid": "k1"})
+    app = _app_for(db, listed_cfg, validator)
+    with TestClient(app) as http:
+        resp = http.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 401
+    with db.connect() as conn:
+        row = conn.execute("SELECT id FROM users WHERE oidc_sub = %s", ("stranger",)).fetchone()
+    assert row is None
 
 
 def test_oidc_empty_issuer_is_401(db: ScratchDatabase, cfg: Config) -> None:
