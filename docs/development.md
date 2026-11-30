@@ -14,7 +14,7 @@ Everything below works from a clean clone. Nothing depends on files from another
 scripts/dev/check-all.sh
 ```
 
-It creates `.venv` from `pyproject.toml` (runtime and `dev` dependencies, all pinned; the runtime set includes `PyJWT[crypto]==2.13.0` for OIDC), and installs `requirements-browser.txt` into it when that file exists, runs
+It creates `.venv` from `pyproject.toml` (runtime and `dev` dependencies, all pinned; the runtime set includes `PyJWT[crypto]==2.15.1` for OIDC), and installs `requirements-browser.txt` into it when that file exists, runs
 `npm ci` in `extension/` and `editor/`, starts a throwaway Postgres, runs ruff, mypy, the smoke tests
 (`-m smoke`, 2 today in `tests/e2e/test_fixtures.py`; an empty selection is red), pytest with `-m 'not flaky and not browser'`, and the
 extension build and tests, then the editor build and tests (`editor/`). It is safe to run in several checkouts at once: they share one
