@@ -7,7 +7,8 @@ to fall back on, and the check never passes silently.
 Rules, named at the start of each failure line:
   no-host-port     a service other than caddy publishes a port, or caddy binds an address that
                    is neither loopback nor the private network
-  mem-limit        a service has no mem_limit
+  public-port     caddy publishes a host port other than PUBLIC_PORT (9443)
+  mem-limit       a service has no mem_limit
   secret-file      a top-level secret is not a file (it must have file:, not environment:)
   migrate-first    core does not wait for migrate to complete successfully
   no-latest        a service image has no digest and no tag other than latest
@@ -60,6 +61,8 @@ MIGRATE = "migrate"
 CORE = "core"
 # The only service that publishes a host port (deploy/compose.yaml header).
 PUBLISHER = "caddy"
+# The host port the proxy publishes (KATA_PUBLIC_PORT default in deploy/compose.yaml; container port 443).
+PUBLIC_PORT = "9443"
 MIGRATE_DONE = "service_completed_successfully"
 # The reader runs untrusted documents: it is checked only when a service of this name exists.
 READER = "reader"
@@ -130,6 +133,8 @@ def check_compose(model: Model) -> list[str]:
                     f"no-host-port: {name} publishes port {port.get('published')} on "
                     f"{host_ip or 'all interfaces'}"
                 )
+            elif str(port.get("published")) != PUBLIC_PORT:
+                problems.append(f"public-port: {name} publishes port {port.get('published')}; expected {PUBLIC_PORT}")
         if "mem_limit" not in service:
             problems.append(f"mem-limit: {name} has no mem_limit")
         image = service.get("image")

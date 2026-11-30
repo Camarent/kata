@@ -79,3 +79,5 @@ Core and worker never import `kata_reader`; the reader runs as its own process, 
 - Tests: `tests/reader/`, `tests/worker/test_reader_spool.py`, `tests/worker/test_handler_reader_extract.py`, `tests/scripts/test_validate_stack.py` (the `reader-hardened` rule).
 
 The `deploy/compose.yaml` and `deploy/kata.host.toml` change that moved the worker to an OIDC client secret (`KATA_WORKER_CLIENT_SECRET`) does not touch the `reader` service. Removing the `[trainer]` open-link keys from `config/kata.example.toml` and `deploy/kata.host.toml` does not touch the `[reader]` table either.
+
+The kata proxy in `deploy/compose.yaml` publishes on `KATA_PUBLIC_PORT` (default 9443, container port 443); `check_compose` in `scripts/deploy/validate_stack.py` enforces it (`tests/scripts/test_validate_stack.py`).

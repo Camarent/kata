@@ -79,7 +79,7 @@ def _model() -> dict:
             "caddy": {
                 "image": "caddy:2.8-alpine",
                 "mem_limit": 134217728,
-                "ports": [{"target": 443, "published": "443", "host_ip": "127.0.0.1"}],
+                "ports": [{"target": 443, "published": "9443", "host_ip": "127.0.0.1"}],
             },
             "reader": {
                 "image": "kata:validate",
@@ -118,8 +118,8 @@ def test_normalised_model_passes():
 def test_tailscale_and_loopback_binds_pass():
     model = _model()
     model["services"]["caddy"]["ports"] = [
-        {"target": 443, "published": "443", "host_ip": "100.101.102.103"},
-        {"target": 80, "published": "80", "host_ip": "::1"},
+        {"target": 443, "published": "9443", "host_ip": "100.101.102.103"},
+        {"target": 443, "published": "9443", "host_ip": "::1"},
     ]
     assert vs.check_compose(model) == []
 
@@ -136,6 +136,10 @@ def _drop_mem_limit(model: dict) -> None:
 
 def _public_port(model: dict) -> None:
     model["services"]["caddy"]["ports"][0]["host_ip"] = ""
+
+
+def _moved_back_port(model: dict) -> None:
+    model["services"]["caddy"]["ports"][0]["published"] = "443"
 
 
 def _worker_port(model: dict) -> None:
@@ -159,6 +163,7 @@ def _latest_image(model: dict) -> None:
     [
         ("no-host-port", _public_port),
         ("no-host-port", _worker_port),
+        ("public-port", _moved_back_port),
         ("mem-limit", _drop_mem_limit),
         ("secret-file", _secret_from_env),
         ("migrate-first", _core_not_waiting),
@@ -251,7 +256,11 @@ def test_real_files_pass():
 
 
 def _mutate_public_port(text: str) -> str:
-    return _replace_once(text, '"${KATA_BIND_ADDR:-127.0.0.1}:443:443"', '"0.0.0.0:443:443"')
+    return _replace_once(text, '"${KATA_BIND_ADDR:-127.0.0.1}:${KATA_PUBLIC_PORT:-9443}:443"', '"0.0.0.0:9443:443"')
+
+
+def _mutate_public_port_moved_back(text: str) -> str:
+    return _replace_once(text, "${KATA_PUBLIC_PORT:-9443}:443", "443:443")
 
 
 def _mutate_worker_port(text: str) -> str:
@@ -283,6 +292,7 @@ def _mutate_reader_network(text: str) -> str:
 # rule -> (compose mutation, template mutation); each case changes exactly one rule's input.
 COMPOSE_MUTATIONS: dict[str, Callable[[str], str]] = {
     "no-host-port": _mutate_public_port,
+    "public-port": _mutate_public_port_moved_back,
     "mem-limit": _mutate_no_mem_limit,
     "secret-file": _mutate_secret_env,
     "migrate-first": _mutate_core_not_waiting,

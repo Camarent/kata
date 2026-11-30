@@ -68,3 +68,5 @@ How a tag becomes a GitHub release and how the VM takes it: `docs/release.md`.
 
 ## Known gaps
 - `pyproject.toml:6` comment says "stdlib only" but dependencies (`pyproject.toml:7`) are fastapi, psycopg, httpx, uvicorn, PyJWT[crypto]==2.13.0 (OIDC token signature checks).
+
+The kata proxy in `deploy/compose.yaml` publishes on `KATA_PUBLIC_PORT` (default 9443, container port 443); `check_compose` in `scripts/deploy/validate_stack.py` enforces it (`tests/scripts/test_validate_stack.py`).
