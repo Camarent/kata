@@ -68,7 +68,9 @@ def test_enqueue_claim_result_then_status_shows_unknown(
     assert body["known"] is False
 
 
-def test_status_shows_known_after_mark(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_status_shows_known_after_mark(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _user_token(client, db, cfg, "ana")
     job_id = _enqueue(client, headers, "tag this")
     client.get("/jobs/next", headers=headers)
@@ -239,7 +241,10 @@ def test_output_stores_and_runs_hook(client: TestClient, db: ScratchDatabase, cf
     calls = _record_hook(client, "course.generate")
     headers = _user_token(client, db, cfg, "ana")
     job_id = _enqueue_kind(db, _user_id(client, headers), "course.generate")
-    assert client.get("/jobs/next", params={"kind": "course.generate"}, headers=headers).status_code == 200
+    assert (
+        client.get("/jobs/next", params={"kind": "course.generate"}, headers=headers).status_code
+        == 200
+    )
     resp = client.post(f"/jobs/{job_id}/output", json={"output": {"ok": True}}, headers=headers)
     assert resp.status_code == 204
     assert calls == [(job_id, {"ok": True})]
@@ -257,8 +262,12 @@ def test_output_without_lease_is_404_and_runs_no_hook(
     bob = _user_token(client, db, cfg, "bob")
     job_id = _enqueue_kind(db, _user_id(client, ana), "course.generate")
     body = {"output": {"ok": True}}
-    assert client.post(f"/jobs/{job_id}/output", json=body, headers=ana).status_code == 404  # queued
-    assert client.get("/jobs/next", params={"kind": "course.generate"}, headers=ana).status_code == 200
+    assert (
+        client.post(f"/jobs/{job_id}/output", json=body, headers=ana).status_code == 404
+    )  # queued
+    assert (
+        client.get("/jobs/next", params={"kind": "course.generate"}, headers=ana).status_code == 200
+    )
     assert client.post(f"/jobs/{job_id}/output", json=body, headers=bob).status_code == 404
     assert calls == []
     with db.connect() as conn:
@@ -271,7 +280,10 @@ def test_output_above_cap_is_413(client: TestClient, db: ScratchDatabase, cfg: C
     calls = _record_hook(client, "course.generate")
     headers = _user_token(client, db, cfg, "ana")
     job_id = _enqueue_kind(db, _user_id(client, headers), "course.generate")
-    assert client.get("/jobs/next", params={"kind": "course.generate"}, headers=headers).status_code == 200
+    assert (
+        client.get("/jobs/next", params={"kind": "course.generate"}, headers=headers).status_code
+        == 200
+    )
     cap = int(cfg.get("jobs", "max_output_bytes"))
     resp = client.post(f"/jobs/{job_id}/output", json={"output": {"t": "x" * cap}}, headers=headers)
     assert resp.status_code == 413
@@ -304,7 +316,10 @@ def test_output_hook_rejecting_reply_is_422_and_fails_the_job(
     )
     headers = _user_token(client, db, cfg, "ana")
     job_id = _enqueue_kind(db, _user_id(client, headers), "course.generate")
-    assert client.get("/jobs/next", params={"kind": "course.generate"}, headers=headers).status_code == 200
+    assert (
+        client.get("/jobs/next", params={"kind": "course.generate"}, headers=headers).status_code
+        == 200
+    )
     resp = client.post(f"/jobs/{job_id}/output", json={"output": {"ok": True}}, headers=headers)
     assert resp.status_code == 422
     assert resp.json()["detail"] == "reply rejected"

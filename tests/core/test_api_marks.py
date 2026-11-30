@@ -32,13 +32,22 @@ def test_user_a_marks_shared_topic_and_b_sees_no_marks(
     topic_id = _shared_topic(client, a, "python")
     put = client.put(f"/marks/{topic_id}", json={"status": "known"}, headers=a)
     assert put.status_code == 200
-    assert put.json() == {"topic_id": topic_id, "category": "lang", "topic": "python", "status": "known"}
+    assert put.json() == {
+        "topic_id": topic_id,
+        "category": "lang",
+        "topic": "python",
+        "status": "known",
+    }
     mine = client.get("/marks", headers=a).json()
-    assert [(m["topic_id"], m["topic"], m["category"]) for m in mine] == [(topic_id, "python", "lang")]
+    assert [(m["topic_id"], m["topic"], m["category"]) for m in mine] == [
+        (topic_id, "python", "lang")
+    ]
     assert client.get("/marks", headers=b).json() == []
 
 
-def test_private_topic_hidden_from_other_user(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_private_topic_hidden_from_other_user(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     b = _token_for(client, db, cfg, "ben")
     created = client.post(
@@ -54,7 +63,9 @@ def test_private_topic_hidden_from_other_user(client: TestClient, db: ScratchDat
     assert client.get("/marks", headers=b).json() == []
 
 
-def test_private_topic_default_is_shared(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_private_topic_default_is_shared(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     b = _token_for(client, db, cfg, "ben")
     topic_id = _shared_topic(client, a, "rust")

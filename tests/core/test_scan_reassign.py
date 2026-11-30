@@ -135,7 +135,9 @@ def test_marks_are_not_touched(conn: psycopg.Connection[Any]) -> None:
     assert _marks(conn) == before
 
 
-def _headers(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> tuple[dict[str, str], int]:
+def _headers(
+    client: TestClient, db: ScratchDatabase, cfg: Config, name: str
+) -> tuple[dict[str, str], int]:
     uid, headers = bearer_and_user(db, name)
     return headers, uid
 

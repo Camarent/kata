@@ -82,11 +82,11 @@ def test_marks_are_per_user(conn: psycopg.Connection[Any]) -> None:
     bob = _user(conn, "bob")
     concept = create_concept(conn, _topic(conn, "generators"), "yield")
     set_concept_mark(conn, alice, concept, "known")
-    assert list_concept_marks_detail(conn,bob) == []
+    assert list_concept_marks_detail(conn, bob) == []
     assert clear_concept_mark(conn, bob, concept) is False
-    assert [row[0] for row in list_concept_marks_detail(conn,alice)] == [concept]
+    assert [row[0] for row in list_concept_marks_detail(conn, alice)] == [concept]
     assert clear_concept_mark(conn, alice, concept) is True
-    assert list_concept_marks_detail(conn,alice) == []
+    assert list_concept_marks_detail(conn, alice) == []
 
 
 def test_bad_state_rejected(conn: psycopg.Connection[Any]) -> None:
@@ -94,4 +94,4 @@ def test_bad_state_rejected(conn: psycopg.Connection[Any]) -> None:
     concept = create_concept(conn, _topic(conn, "decorators"), "wrapping")
     with pytest.raises(ValueError):
         set_concept_mark(conn, alice, concept, "mastered")
-    assert list_concept_marks_detail(conn,alice) == []
+    assert list_concept_marks_detail(conn, alice) == []

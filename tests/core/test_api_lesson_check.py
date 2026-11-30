@@ -33,7 +33,9 @@ def _concept(client: TestClient, headers: dict[str, str], topic_id: int, label: 
     return concept_id
 
 
-def _check(client: TestClient, headers: dict[str, str], concept_ids: list[int]) -> list[dict[str, object]]:
+def _check(
+    client: TestClient, headers: dict[str, str], concept_ids: list[int]
+) -> list[dict[str, object]]:
     resp = client.post("/lesson-check", json={"concept_ids": concept_ids}, headers=headers)
     assert resp.status_code == 200
     results: list[dict[str, object]] = resp.json()["results"]
@@ -45,12 +47,18 @@ def test_lesson_check_needs_a_token(client: TestClient) -> None:
     assert resp.status_code == 401
 
 
-def test_marked_concept_returns_its_mark_state(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_marked_concept_returns_its_mark_state(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _shared_topic(client, a, "python")
     concept_id = _concept(client, a, topic_id, "free variables")
     assert (
-        client.put(f"/concepts/{concept_id}/mark", json={"state": "known", "evidence": "told me"}, headers=a).status_code
+        client.put(
+            f"/concepts/{concept_id}/mark",
+            json={"state": "known", "evidence": "told me"},
+            headers=a,
+        ).status_code
         == 200
     )
     assert _check(client, a, [concept_id]) == [
@@ -64,7 +72,9 @@ def test_marked_concept_returns_its_mark_state(client: TestClient, db: ScratchDa
     ]
 
 
-def test_unmarked_concept_without_entries_abstains(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_unmarked_concept_without_entries_abstains(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _shared_topic(client, a, "pointers")
     concept_id = _concept(client, a, topic_id, "pointer arithmetic")
@@ -79,7 +89,9 @@ def test_unmarked_concept_without_entries_abstains(client: TestClient, db: Scrat
     ]
 
 
-def test_entries_from_retrieval_give_learning(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_entries_from_retrieval_give_learning(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _shared_topic(client, a, "algorithms")
     concept_id = _concept(client, a, topic_id, "binary tree")
@@ -96,7 +108,9 @@ def test_entries_from_retrieval_give_learning(client: TestClient, db: ScratchDat
     assert entry_id > 0
 
 
-def test_other_users_concept_gives_404(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_other_users_concept_gives_404(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     b = _token_for(client, db, cfg, "ben")
     private = client.post(

@@ -239,7 +239,9 @@ def test_confirm_waits_for_session_lock(conn: psycopg.Connection[Any], db: Scrat
     key = f"name:{topic}:macros"
     with db.connect() as holder:
         try:
-            holder.execute("SELECT id FROM exam_mode_session WHERE id = %s FOR UPDATE", (session_id,))
+            holder.execute(
+                "SELECT id FROM exam_mode_session WHERE id = %s FOR UPDATE", (session_id,)
+            )
             conn.execute("SET lock_timeout = '200ms'")
             with pytest.raises(psycopg.errors.LockNotAvailable):
                 confirm(conn, user, session_id, key)

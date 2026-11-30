@@ -19,7 +19,7 @@ from urllib.parse import quote
 import httpx
 
 from kata_core.config import Config
-from kata_core.learn.credentials import TokenError, TokenSource, TokenUnavailable
+from kata_core.learn.credentials import TokenError, TokenSource, TokenUnavailable, checked_endpoint
 
 log = logging.getLogger(__name__)
 
@@ -179,6 +179,10 @@ class LearnClient:
     ) -> Any:
         if self.disabled():
             raise Misconfigured("learn integration is off: learn_api.base_url is empty")
+        try:
+            checked_endpoint(self._base_url, "learn_api.base_url")
+        except TokenError as exc:
+            raise Misconfigured(str(exc)) from exc
         scope = str(self._cfg.get(SECTION, scope_key))
         client_id = self._client_id(publish)
         try:

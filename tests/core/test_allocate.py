@@ -113,8 +113,7 @@ def _random_tracks(rng: random.Random) -> list[Track]:
     tracks: list[Track] = []
     for track_id in range(1, rng.randint(0, 6) + 1):
         items = tuple(
-            item(position, rng.randint(1, 120))
-            for position in range(1, rng.randint(0, 6) + 1)
+            item(position, rng.randint(1, 120)) for position in range(1, rng.randint(0, 6) + 1)
         )
         hold = rng.choice([None, rng.randint(0, 6)])
         tracks.append(

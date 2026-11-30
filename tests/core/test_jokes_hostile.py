@@ -40,9 +40,13 @@ def _json(**fields: object) -> bytes:
     return json.dumps(fields).encode()
 
 
-def _reply(body: bytes, *, status: int = 200, content_type: str = "application/json", **headers: str):
+def _reply(
+    body: bytes, *, status: int = 200, content_type: str = "application/json", **headers: str
+):
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(status, content=body, headers={"content-type": content_type, **headers})
+        return httpx.Response(
+            status, content=body, headers={"content-type": content_type, **headers}
+        )
 
     return handler
 
@@ -61,7 +65,9 @@ def _fetch(
         timeout_seconds=5,
         max_chars=max_chars,
         resolver=resolver or _resolver(PUBLIC_IP),
-        transport=httpx.MockTransport(handler or _reply(_json(error=False, type="single", joke="ok"))),
+        transport=httpx.MockTransport(
+            handler or _reply(_json(error=False, type="single", joke="ok"))
+        ),
     )
 
 

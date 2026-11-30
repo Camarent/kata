@@ -57,7 +57,9 @@ def _with_model_vision(tmp_path: Path, entries: str) -> Path:
     text = EXAMPLE_PATH.read_text(encoding="utf-8")
     assert text.count(MODEL_VISION_HEADER) == 1
     copy = tmp_path / "kata.toml"
-    copy.write_text(text.replace(MODEL_VISION_HEADER, MODEL_VISION_HEADER + entries, 1), encoding="utf-8")
+    copy.write_text(
+        text.replace(MODEL_VISION_HEADER, MODEL_VISION_HEADER + entries, 1), encoding="utf-8"
+    )
     return copy
 
 

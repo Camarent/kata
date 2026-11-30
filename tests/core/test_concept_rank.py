@@ -60,8 +60,13 @@ def _module(conn: psycopg.Connection[Any], user_id: int, concepts: list[int]) ->
     return module_id
 
 
-def _track(conn: psycopg.Connection[Any], user_id: int, priority: int, module_ids: list[int | None]) -> int:
-    items = [ItemSpec(module_id=m, label=f"item {i}", action="read", minutes=10) for i, m in enumerate(module_ids)]
+def _track(
+    conn: psycopg.Connection[Any], user_id: int, priority: int, module_ids: list[int | None]
+) -> int:
+    items = [
+        ItemSpec(module_id=m, label=f"item {i}", action="read", minutes=10)
+        for i, m in enumerate(module_ids)
+    ]
     track = create_track(conn, user_id, "track", date(2027, 1, 1), priority, items)
     return track.id
 
@@ -79,7 +84,9 @@ def test_relevance_sums_priority_plus_one_per_active_track(conn: psycopg.Connect
     assert scores == {concept: 3 + 1, other: 0}
 
 
-def test_relevance_counts_a_track_once_even_with_two_covering_items(conn: psycopg.Connection[Any]) -> None:
+def test_relevance_counts_a_track_once_even_with_two_covering_items(
+    conn: psycopg.Connection[Any],
+) -> None:
     user = _user(conn, "ben")
     concept = _concept(conn, "chords")
     module_a = _module(conn, user, [concept])

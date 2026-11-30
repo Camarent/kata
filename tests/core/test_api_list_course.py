@@ -65,7 +65,9 @@ def test_course_from_list_queues_list_concepts_and_keeps_list(
     assert _list_item_count(client, a, list_id) == 2
 
 
-def test_course_from_list_passes_learning_rung(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_course_from_list_passes_learning_rung(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic = _shared_topic(client, a, "Python")
     loops = _concept(client, a, topic, "loops")
@@ -78,11 +80,15 @@ def test_course_from_list_passes_learning_rung(client: TestClient, db: ScratchDa
 
     assert resp.status_code == 202, resp.text
     with db.connect() as conn:
-        row = conn.execute("SELECT learning_rung FROM course WHERE id = %s", (resp.json()["id"],)).fetchone()
+        row = conn.execute(
+            "SELECT learning_rung FROM course WHERE id = %s", (resp.json()["id"],)
+        ).fetchone()
     assert row is not None and row[0] == 2
 
 
-def test_empty_list_is_422_and_queues_nothing(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_empty_list_is_422_and_queues_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     _shared_topic(client, a, "Python")
     list_id = _new_list(client, a, "empty")
@@ -94,7 +100,9 @@ def test_empty_list_is_422_and_queues_nothing(client: TestClient, db: ScratchDat
     assert client.get("/v1/courses", headers=a).json()["total"] == 0
 
 
-def test_foreign_or_missing_list_is_404(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_foreign_or_missing_list_is_404(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     b = _token_for(client, db, cfg, "ben")
     topic = _shared_topic(client, a, "Python")
@@ -129,7 +137,9 @@ def test_list_survives_course_delete(client: TestClient, db: ScratchDatabase, cf
     loops = _concept(client, a, topic, "loops")
     list_id = _new_list(client, a, "basics")
     client.post(f"/v1/lists/{list_id}/concepts", json={"concept_ids": [loops]}, headers=a)
-    course_id = client.post(f"/v1/lists/{list_id}/course", json={"title": "gone"}, headers=a).json()["id"]
+    course_id = client.post(
+        f"/v1/lists/{list_id}/course", json={"title": "gone"}, headers=a
+    ).json()["id"]
 
     assert client.delete(f"/v1/courses/{course_id}", headers=a).status_code == 204
 

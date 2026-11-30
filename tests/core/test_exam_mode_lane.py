@@ -13,7 +13,9 @@ LEASE = 120.0
 
 
 def _item(ticket: int) -> LaneItem:
-    return LaneItem(ticket=ticket, user_id=1, session_id=7, position=ticket, text="answer", choices=("a", "b"))
+    return LaneItem(
+        ticket=ticket, user_id=1, session_id=7, position=ticket, text="answer", choices=("a", "b")
+    )
 
 
 def test_fifo_order() -> None:

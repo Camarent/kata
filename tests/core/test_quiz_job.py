@@ -103,7 +103,9 @@ def test_url_off_allowlist_fails_before_any_fetch(
 ) -> None:
     calls = _fake_fetch(monkeypatch)
     user_id = _user(conn, "quiz-off-list")
-    job = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": "https://evil.example.test/"}))
+    job = _claimed(
+        conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": "https://evil.example.test/"})
+    )
     with pytest.raises(ValueError, match="allowlist"):
         job_kinds.fetch_handler(conn, job)
     assert calls == []
@@ -150,7 +152,9 @@ def test_fetch_error_stores_nothing(
     job = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": TIER_ONE_URL}))
     with pytest.raises(QuizFetchError):
         job_kinds.fetch_handler(conn, job)
-    row = conn.execute("SELECT count(*) FROM quiz_source WHERE url = %s", (TIER_ONE_URL,)).fetchone()
+    row = conn.execute(
+        "SELECT count(*) FROM quiz_source WHERE url = %s", (TIER_ONE_URL,)
+    ).fetchone()
     assert row is not None and row[0] == 0
 
 
@@ -192,7 +196,9 @@ def test_generate_payload_reply_round_trip_caches_questions(
     assert row is not None and row[0] == 1
 
 
-def test_good_reply_caches_questions(conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_good_reply_caches_questions(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
     _fake_fetch(monkeypatch)
     user_id = _user(conn, "quiz-good-reply")
     fetch = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": TIER_ONE_URL}))
@@ -209,8 +215,20 @@ def test_good_reply_caches_questions(conn: psycopg.Connection[Any], monkeypatch:
         {"raw": "not json"},
         {"raw": json.dumps({"questions": "nope"})},
         {"raw": json.dumps({"questions": [{"question": QUESTION}]})},
-        {"raw": json.dumps({"questions": [{"question": QUESTION, "choices": ["a", "b", "c"],
-                                           "answer_index": 0, "quote": "not in the source"}]})},
+        {
+            "raw": json.dumps(
+                {
+                    "questions": [
+                        {
+                            "question": QUESTION,
+                            "choices": ["a", "b", "c"],
+                            "answer_index": 0,
+                            "quote": "not in the source",
+                        }
+                    ]
+                }
+            )
+        },
         {"answer": GOOD_REPLY},
     ],
 )

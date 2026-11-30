@@ -39,7 +39,9 @@ def _topic(conn: psycopg.Connection[Any], label: str, owner: int | None = None) 
     return ensure_topic(conn, category, label, owner_user_id=owner)
 
 
-def _concept(conn: psycopg.Connection[Any], topic_id: int, label: str, owner: int | None = None) -> int:
+def _concept(
+    conn: psycopg.Connection[Any], topic_id: int, label: str, owner: int | None = None
+) -> int:
     row = conn.execute(
         "INSERT INTO concepts (topic_id, label, owner_user_id) VALUES (%s, %s, %s) RETURNING id",
         (topic_id, label, owner),

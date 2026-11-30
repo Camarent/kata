@@ -108,7 +108,9 @@ def test_miss_creates_private_topic_for_owner(conn: psycopg.Connection[Any]) -> 
     assert result["isNew"] is True
     assert result["area"] == "Chemistry"
     assert result["topic"] == "Bonds"
-    row = conn.execute("SELECT owner_user_id FROM topics WHERE id = %s", (result["topicId"],)).fetchone()
+    row = conn.execute(
+        "SELECT owner_user_id FROM topics WHERE id = %s", (result["topicId"],)
+    ).fetchone()
     assert row is not None and row[0] == user
 
 
@@ -121,7 +123,9 @@ def test_other_users_private_topic_is_not_matched(conn: psycopg.Connection[Any])
 
     assert result["isNew"] is True
     assert result["topicId"] != private_id
-    row = conn.execute("SELECT owner_user_id FROM topics WHERE id = %s", (result["topicId"],)).fetchone()
+    row = conn.execute(
+        "SELECT owner_user_id FROM topics WHERE id = %s", (result["topicId"],)
+    ).fetchone()
     assert row is not None and row[0] == other
 
 
@@ -134,7 +138,9 @@ def test_other_users_private_topic_is_not_matched(conn: psycopg.Connection[Any])
         {"area": "Biology", "topic": "", "candidates": []},
     ],
 )
-def test_bad_output_raises_and_stores_nothing(conn: psycopg.Connection[Any], output: dict[str, Any]) -> None:
+def test_bad_output_raises_and_stores_nothing(
+    conn: psycopg.Connection[Any], output: dict[str, Any]
+) -> None:
     user = _user(conn, f"bad-{uuid.uuid4().hex[:8]}")
     job = _leased_job(conn, user)
 

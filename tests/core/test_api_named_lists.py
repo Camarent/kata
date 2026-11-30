@@ -48,7 +48,9 @@ def _new_list(client: TestClient, headers: dict[str, str], name: str) -> int:
     return list_id
 
 
-def test_create_list_and_get_all_with_counts(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_create_list_and_get_all_with_counts(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _shared_topic(client, a, "python")
     loops = _concept(client, a, topic_id, "loops")
@@ -57,13 +59,18 @@ def test_create_list_and_get_all_with_counts(client: TestClient, db: ScratchData
     created = client.post("/v1/lists", json={"name": "Python basics"}, headers=a)
     assert created.status_code == 409
     assert client.post("/v1/lists", json={"name": "   "}, headers=a).status_code == 422
-    added = client.post(f"/v1/lists/{list_id}/concepts", json={"concept_ids": [loops, args]}, headers=a)
+    added = client.post(
+        f"/v1/lists/{list_id}/concepts", json={"concept_ids": [loops, args]}, headers=a
+    )
     assert added.status_code == 200
     assert added.json() == {"added": 2}
     _new_list(client, a, "empty")
     rows = client.get("/v1/lists", headers=a)
     assert rows.status_code == 200
-    assert [(r["name"], r["item_count"]) for r in rows.json()] == [("empty", 0), ("Python basics", 2)]
+    assert [(r["name"], r["item_count"]) for r in rows.json()] == [
+        ("empty", 0),
+        ("Python basics", 2),
+    ]
 
 
 def test_rename_and_delete(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
@@ -115,7 +122,9 @@ def test_add_twice_is_idempotent_and_remove_concept(
     assert client.delete(f"{url}/{loops}", headers=a).status_code == 404
 
 
-def test_add_topic_adds_its_visible_concepts(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_add_topic_adds_its_visible_concepts(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _shared_topic(client, a, "python")
     _concept(client, a, topic_id, "loops")
@@ -126,7 +135,9 @@ def test_add_topic_adds_its_visible_concepts(client: TestClient, db: ScratchData
     assert client.get("/v1/lists", headers=a).json()[0]["item_count"] == 2
 
 
-def test_lists_of_concept_lists_holders(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_lists_of_concept_lists_holders(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _shared_topic(client, a, "python")
     loops = _concept(client, a, topic_id, "loops")
@@ -141,7 +152,9 @@ def test_lists_of_concept_lists_holders(client: TestClient, db: ScratchDatabase,
     assert all(r["item_count"] == 1 for r in held.json())
 
 
-def test_other_user_gets_404_on_every_route(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_other_user_gets_404_on_every_route(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     b = _token_for(client, db, cfg, "ben")
     topic_id = _shared_topic(client, a, "python")
@@ -153,7 +166,12 @@ def test_other_user_gets_404_on_every_route(client: TestClient, db: ScratchDatab
     assert client.get(f"/v1/lists/concept/{loops}", headers=b).status_code == 404
     assert client.patch(f"/v1/lists/{list_id}", json={"name": "x"}, headers=b).status_code == 404
     assert client.delete(f"/v1/lists/{list_id}", headers=b).status_code == 404
-    assert client.post(f"/v1/lists/{list_id}/concepts", json={"concept_ids": [loops]}, headers=b).status_code == 404
+    assert (
+        client.post(
+            f"/v1/lists/{list_id}/concepts", json={"concept_ids": [loops]}, headers=b
+        ).status_code
+        == 404
+    )
     assert client.post(f"/v1/lists/{list_id}/topics/{topic_id}", headers=b).status_code == 404
     assert client.delete(f"/v1/lists/{list_id}/concepts/{loops}", headers=b).status_code == 404
     # Ana's list is untouched by Ben's attempts.

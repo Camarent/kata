@@ -24,9 +24,17 @@ def _token_for(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) 
 
 
 def _create(
-    client: TestClient, headers: dict[str, str], name: str = "py", items: list[dict[str, Any]] | None = None
+    client: TestClient,
+    headers: dict[str, str],
+    name: str = "py",
+    items: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    body = {"name": name, "deadline": "2030-01-01", "priority": 1, "items": [ITEM] if items is None else items}
+    body = {
+        "name": name,
+        "deadline": "2030-01-01",
+        "priority": 1,
+        "items": [ITEM] if items is None else items,
+    }
     resp = client.post("/v1/tracks", json=body, headers=headers)
     assert resp.status_code == 201, resp.text
     result: dict[str, Any] = resp.json()
@@ -35,24 +43,34 @@ def _create(
 
 def _journal(db: ScratchDatabase, kind: str) -> list[dict[str, Any]]:
     with db.connect() as conn:
-        rows = conn.execute("SELECT detail FROM journal_entry WHERE kind = %s ORDER BY id", (kind,)).fetchall()
+        rows = conn.execute(
+            "SELECT detail FROM journal_entry WHERE kind = %s ORDER BY id", (kind,)
+        ).fetchall()
     return [row[0] for row in rows]
 
 
-def test_create_returns_track_with_items_and_journals(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_create_returns_track_with_items_and_journals(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
 
     body = _create(client, headers)
 
     assert body["name"] == "py"
     assert body["status"] == "active"
-    assert [(i["position"], i["label"], i["minutes"]) for i in body["items"]] == [(0, "read ch1", 20)]
+    assert [(i["position"], i["label"], i["minutes"]) for i in body["items"]] == [
+        (0, "read ch1", 20)
+    ]
     assert _journal(db, "plan.track_changed") == [{"track_id": body["id"], "change": "created"}]
 
 
-def test_module_item_takes_title_and_default_minutes(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_module_item_takes_title_and_default_minutes(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
-    syllabus = client.post("/v1/syllabi", json={"title": "Py", "text": STRUCTURED}, headers=headers).json()
+    syllabus = client.post(
+        "/v1/syllabi", json={"title": "Py", "text": STRUCTURED}, headers=headers
+    ).json()
     module = syllabus["modules"][0]
 
     body = _create(client, headers, items=[{"module_id": module["id"]}])
@@ -63,11 +81,19 @@ def test_module_item_takes_title_and_default_minutes(client: TestClient, db: Scr
     assert item["minutes"] == int(cfg.get("planning", "minutes_learn"))
 
 
-def test_foreign_module_is_422_and_stores_nothing(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_foreign_module_is_422_and_stores_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     ana = _token_for(client, db, cfg, "ana")
     bob = _token_for(client, db, cfg, "bob")
-    syllabus = client.post("/v1/syllabi", json={"title": "Py", "text": STRUCTURED}, headers=ana).json()
-    body = {"name": "x", "deadline": "2030-01-01", "items": [{"module_id": syllabus["modules"][0]["id"]}]}
+    syllabus = client.post(
+        "/v1/syllabi", json={"title": "Py", "text": STRUCTURED}, headers=ana
+    ).json()
+    body = {
+        "name": "x",
+        "deadline": "2030-01-01",
+        "items": [{"module_id": syllabus["modules"][0]["id"]}],
+    }
 
     resp = client.post("/v1/tracks", json=body, headers=bob)
 
@@ -76,17 +102,23 @@ def test_foreign_module_is_422_and_stores_nothing(client: TestClient, db: Scratc
     assert _journal(db, "plan.track_changed") == []
 
 
-def test_item_without_module_needs_label_and_minutes(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_item_without_module_needs_label_and_minutes(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
 
     for item in ({"label": "x"}, {"minutes": 5}, {}):
         resp = client.post(
-            "/v1/tracks", json={"name": "x", "deadline": "2030-01-01", "items": [item]}, headers=headers
+            "/v1/tracks",
+            json={"name": "x", "deadline": "2030-01-01", "items": [item]},
+            headers=headers,
         )
         assert resp.status_code == 422
 
 
-def test_list_pages_newest_first_with_before_id(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_list_pages_newest_first_with_before_id(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     first = _create(client, headers, "one")
     second = _create(client, headers, "two")
@@ -97,7 +129,9 @@ def test_list_pages_newest_first_with_before_id(client: TestClient, db: ScratchD
     assert [t["id"] for t in page["items"]] == [third["id"], second["id"]]
     assert page["next_before_id"] == second["id"]
 
-    rest = client.get(f"/v1/tracks?limit=2&before_id={page['next_before_id']}", headers=headers).json()
+    rest = client.get(
+        f"/v1/tracks?limit=2&before_id={page['next_before_id']}", headers=headers
+    ).json()
 
     assert [t["id"] for t in rest["items"]] == [first["id"]]
     assert rest["next_before_id"] is None
@@ -105,7 +139,9 @@ def test_list_pages_newest_first_with_before_id(client: TestClient, db: ScratchD
     assert client.get("/v1/tracks?before_id=0", headers=headers).status_code == 422
 
 
-def test_get_own_track_and_hide_others(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_get_own_track_and_hide_others(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     ana = _token_for(client, db, cfg, "ana")
     bob = _token_for(client, db, cfg, "bob")
     created = _create(client, ana)
@@ -116,20 +152,27 @@ def test_get_own_track_and_hide_others(client: TestClient, db: ScratchDatabase, 
     assert client.get("/v1/tracks", headers=bob).json()["items"] == []
 
 
-def test_patch_updates_fields_and_journals(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_patch_updates_fields_and_journals(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     created = _create(client, headers)
     path = f"/v1/tracks/{created['id']}"
 
     resp = client.patch(
-        path, json={"name": "renamed", "status": "paused", "items": [{"label": "b", "minutes": 5}]}, headers=headers
+        path,
+        json={"name": "renamed", "status": "paused", "items": [{"label": "b", "minutes": 5}]},
+        headers=headers,
     )
 
     assert resp.status_code == 200
     body = resp.json()
     assert (body["name"], body["status"], body["priority"]) == ("renamed", "paused", 1)
     assert [i["label"] for i in body["items"]] == ["b"]
-    assert _journal(db, "plan.track_changed")[-1] == {"track_id": created["id"], "change": "updated"}
+    assert _journal(db, "plan.track_changed")[-1] == {
+        "track_id": created["id"],
+        "change": "updated",
+    }
     assert client.patch(path, json={"status": "bogus"}, headers=headers).status_code == 422
 
 
@@ -147,7 +190,9 @@ def test_patch_and_delete_refuse_others_and_write_no_journal(
     assert len(_journal(db, "plan.track_changed")) == 1
 
 
-def test_delete_removes_track_and_journals(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_delete_removes_track_and_journals(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     created = _create(client, headers)
     path = f"/v1/tracks/{created['id']}"
@@ -155,12 +200,17 @@ def test_delete_removes_track_and_journals(client: TestClient, db: ScratchDataba
     assert client.delete(path, headers=headers).status_code == 204
     assert client.get(path, headers=headers).status_code == 404
     assert client.delete(path, headers=headers).status_code == 404
-    assert _journal(db, "plan.track_changed")[-1] == {"track_id": created["id"], "change": "deleted"}
+    assert _journal(db, "plan.track_changed")[-1] == {
+        "track_id": created["id"],
+        "change": "deleted",
+    }
 
 
 def _open_point(client: TestClient, headers: dict[str, str], track_id: int) -> dict[str, Any]:
     resp = client.post(
-        f"/v1/tracks/{track_id}/decision-points", json={"after_position": 0, "due_on": "2030-01-02"}, headers=headers
+        f"/v1/tracks/{track_id}/decision-points",
+        json={"after_position": 0, "due_on": "2030-01-02"},
+        headers=headers,
     )
     assert resp.status_code == 201, resp.text
     result: dict[str, Any] = resp.json()
@@ -176,12 +226,16 @@ def test_open_point_scope(client: TestClient, db: ScratchDatabase, cfg: Config) 
 
     assert (point["status"], point["track_id"]) == ("open", track["id"])
     resp = client.post(
-        f"/v1/tracks/{track['id']}/decision-points", json={"after_position": 0, "due_on": "2030-01-02"}, headers=bob
+        f"/v1/tracks/{track['id']}/decision-points",
+        json={"after_position": 0, "due_on": "2030-01-02"},
+        headers=bob,
     )
     assert resp.status_code == 404
 
 
-def test_decide_switch_changes_tracks_and_journals(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_decide_switch_changes_tracks_and_journals(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     one = _create(client, headers, "one")
     two = _create(client, headers, "two")
@@ -201,7 +255,9 @@ def test_decide_switch_changes_tracks_and_journals(client: TestClient, db: Scrat
     ]
 
 
-def test_decide_refuses_foreign_decided_and_bad_input(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_decide_refuses_foreign_decided_and_bad_input(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     ana = _token_for(client, db, cfg, "ana")
     bob = _token_for(client, db, cfg, "bob")
     point = _open_point(client, ana, _create(client, ana)["id"])
@@ -217,7 +273,9 @@ def test_decide_refuses_foreign_decided_and_bad_input(client: TestClient, db: Sc
 
 def test_feature_off_is_404(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
     headers = _token_for(client, db, cfg, "ana")
-    client.app.state.cfg = Config(sections={**cfg.sections, "planning": {**cfg.sections["planning"], "enabled": False}})
+    client.app.state.cfg = Config(
+        sections={**cfg.sections, "planning": {**cfg.sections["planning"], "enabled": False}}
+    )
 
     for resp in (
         client.post("/v1/tracks", json={"name": "x", "deadline": "2030-01-01"}, headers=headers),
@@ -225,7 +283,11 @@ def test_feature_off_is_404(client: TestClient, db: ScratchDatabase, cfg: Config
         client.get("/v1/tracks/1", headers=headers),
         client.patch("/v1/tracks/1", json={}, headers=headers),
         client.delete("/v1/tracks/1", headers=headers),
-        client.post("/v1/tracks/1/decision-points", json={"after_position": 0, "due_on": "2030-01-02"}, headers=headers),
+        client.post(
+            "/v1/tracks/1/decision-points",
+            json={"after_position": 0, "due_on": "2030-01-02"},
+            headers=headers,
+        ),
         client.post("/v1/decision-points/1/decide", json={"choice": "continue"}, headers=headers),
     ):
         assert resp.status_code == 404
@@ -234,4 +296,6 @@ def test_feature_off_is_404(client: TestClient, db: ScratchDatabase, cfg: Config
 
 def test_routes_need_a_token(client: TestClient) -> None:
     assert client.get("/v1/tracks").status_code == 401
-    assert client.post("/v1/decision-points/1/decide", json={"choice": "continue"}).status_code == 401
+    assert (
+        client.post("/v1/decision-points/1/decide", json={"choice": "continue"}).status_code == 401
+    )

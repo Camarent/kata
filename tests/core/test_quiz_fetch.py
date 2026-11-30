@@ -25,9 +25,13 @@ def _transport(handler) -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
-def _reply(body: bytes = b"hello", *, status: int = 200, content_type: str = "text/plain", **headers):
+def _reply(
+    body: bytes = b"hello", *, status: int = 200, content_type: str = "text/plain", **headers
+):
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(status, content=body, headers={"content-type": content_type, **headers})
+        return httpx.Response(
+            status, content=body, headers={"content-type": content_type, **headers}
+        )
 
     return handler
 
@@ -162,7 +166,9 @@ def test_cap_counts_decoded_bytes() -> None:
         _fetch(handler=_reply(b"\n" * (MAX * 10), content_type="text/plain"), max_bytes=MAX)
 
 
-@pytest.mark.parametrize("content_type", ["text/html; charset=utf-8", "application/json", "text/plain"])
+@pytest.mark.parametrize(
+    "content_type", ["text/html; charset=utf-8", "application/json", "text/plain"]
+)
 def test_allowed_content_types_pass(content_type: str) -> None:
     assert _fetch(handler=_reply(b"{}", content_type=content_type)) != ""
 
@@ -196,7 +202,9 @@ def test_html_to_text_drops_tags_and_attributes() -> None:
 
 
 def test_plain_text_and_json_are_returned_as_is() -> None:
-    assert _fetch(handler=_reply(b'{"a": "<b>"}', content_type="application/json")) == '{"a": "<b>"}'
+    assert (
+        _fetch(handler=_reply(b'{"a": "<b>"}', content_type="application/json")) == '{"a": "<b>"}'
+    )
 
 
 def test_request_has_fixed_headers_and_no_cookies_or_secrets() -> None:

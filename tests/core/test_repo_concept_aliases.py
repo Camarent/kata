@@ -61,7 +61,9 @@ def test_list_aliases_returns_shared_and_own_only(conn: psycopg.Connection[Any])
     assert bobs not in alice_view
 
 
-def test_duplicate_alias_in_same_topic_raises_and_keeps_transaction(conn: psycopg.Connection[Any]) -> None:
+def test_duplicate_alias_in_same_topic_raises_and_keeps_transaction(
+    conn: psycopg.Connection[Any],
+) -> None:
     topic = _topic(conn, "networking")
     first = create_concept(conn, topic, "Three-way handshake")
     other = create_concept(conn, topic, "Socket")
@@ -72,7 +74,9 @@ def test_duplicate_alias_in_same_topic_raises_and_keeps_transaction(conn: psycop
     assert resolve_concept(conn, _user(conn, "alice"), topic, "SYN-ACK") == first
 
 
-def test_same_word_in_another_topic_resolves_to_its_own_concept(conn: psycopg.Connection[Any]) -> None:
+def test_same_word_in_another_topic_resolves_to_its_own_concept(
+    conn: psycopg.Connection[Any],
+) -> None:
     alice = _user(conn, "alice")
     networking = _topic(conn, "networking")
     crypto = _topic(conn, "crypto")

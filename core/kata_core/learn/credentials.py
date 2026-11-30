@@ -31,19 +31,23 @@ class TokenUnavailable(TokenError):
     """The token endpoint could not be reached, timed out, or answered with a server error."""
 
 
-def checked_endpoint(url: str) -> str:
+def checked_endpoint(url: str, what: str = "token endpoint") -> str:
     """Return `url` when it is a plain https URL (http only for a loopback host), else raise TokenError.
 
-    The token endpoint comes from operator config or from the issuer discovery document, so it is
-    checked before any request: no other scheme, no user info, a host is required.
+    The URL comes from operator config or from the issuer discovery document, so it is checked
+    before any request: no other scheme, no user info, a host is required. `what` names the URL in
+    the error.
     """
-    parts = urlsplit(url)
-    host = parts.hostname or ""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError as exc:
+        raise TokenError(f"{what} is not a valid URL") from exc
     if not host or parts.username is not None or parts.password is not None:
-        raise TokenError("token endpoint must be an absolute URL with a host and no user info")
+        raise TokenError(f"{what} must be an absolute URL with a host and no user info")
     if parts.scheme == "https" or (parts.scheme == "http" and host in LOOPBACK_HOSTS):
         return url
-    raise TokenError("token endpoint must use https (http only for a loopback host)")
+    raise TokenError(f"{what} must use https (http only for a loopback host)")
 
 
 def load_client_secret(cfg: Config, section: str = DEFAULT_SECRET_SECTION) -> str:
@@ -125,6 +129,7 @@ class TokenSource:
         issuer = self._cfg.get("oidc", "issuer").rstrip("/")
         if not issuer:
             raise TokenError("no token endpoint: set learn_api.token_endpoint or oidc.issuer")
+        checked_endpoint(issuer, "oidc.issuer")
         document = self._get_json(issuer + DISCOVERY_SUFFIX, "issuer discovery")
         endpoint = document.get("token_endpoint") if isinstance(document, dict) else None
         if not isinstance(endpoint, str) or not endpoint:

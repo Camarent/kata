@@ -26,19 +26,23 @@ SMALL_BUDGET = 70
 LARGE_BUDGET = 140
 
 
-def _token_for(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> tuple[int, dict[str, str]]:
+def _token_for(
+    client: TestClient, db: ScratchDatabase, cfg: Config, name: str
+) -> tuple[int, dict[str, str]]:
     """Create user `name`, sign in the user, return (user id, bearer header for it)."""
     return bearer_and_user(db, name)
 
 
 def _fixed_clock(client: TestClient) -> None:
     """Pin the plan clock to AT for this test's app."""
-    client.app.dependency_overrides[get_now] = lambda: (lambda: AT)
+    client.app.dependency_overrides[get_now] = lambda: lambda: AT
 
 
 def _with_section(client: TestClient, cfg: Config, section: str, **values: Any) -> None:
     """Replace keys of one config section on the app for the rest of the test."""
-    client.app.state.cfg = Config(sections={**cfg.sections, section: {**cfg.sections[section], **values}})
+    client.app.state.cfg = Config(
+        sections={**cfg.sections, section: {**cfg.sections[section], **values}}
+    )
 
 
 def _track_with_items(db: ScratchDatabase, uid: int, name: str) -> int:
@@ -63,13 +67,17 @@ def _plan_track(client: TestClient, headers: dict[str, str], track_id: int) -> d
     return result
 
 
-def test_budget_put_then_get_and_journal(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_budget_put_then_get_and_journal(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     uid, headers = _token_for(client, db, cfg, "ana")
     _fixed_clock(client)
 
     assert client.get("/v1/plan/budget", headers=headers).json() == {"minutes_per_week": None}
     _put_budget(client, headers, SMALL_BUDGET)
-    assert client.get("/v1/plan/budget", headers=headers).json() == {"minutes_per_week": SMALL_BUDGET}
+    assert client.get("/v1/plan/budget", headers=headers).json() == {
+        "minutes_per_week": SMALL_BUDGET
+    }
 
     with db.connect() as conn:
         rows = conn.execute(
@@ -79,7 +87,9 @@ def test_budget_put_then_get_and_journal(client: TestClient, db: ScratchDatabase
     assert [(row[0], row[1]) for row in rows] == [(str(SMALL_BUDGET), AT)]
 
 
-def test_negative_budget_is_422_and_stores_nothing(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_negative_budget_is_422_and_stores_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     uid, headers = _token_for(client, db, cfg, "ana")
     _fixed_clock(client)
 
@@ -88,11 +98,15 @@ def test_negative_budget_is_422_and_stores_nothing(client: TestClient, db: Scrat
     assert resp.status_code == 422
     assert client.get("/v1/plan/budget", headers=headers).json() == {"minutes_per_week": None}
     with db.connect() as conn:
-        row = conn.execute("SELECT count(*) FROM journal_entry WHERE user_id = %s", (uid,)).fetchone()
+        row = conn.execute(
+            "SELECT count(*) FROM journal_entry WHERE user_id = %s", (uid,)
+        ).fetchone()
     assert row is not None and row[0] == 0
 
 
-def test_plan_fits_budget_with_fake_clock(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_plan_fits_budget_with_fake_clock(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     uid, headers = _token_for(client, db, cfg, "ana")
     track_id = _track_with_items(db, uid, "A")
     _fixed_clock(client)

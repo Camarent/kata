@@ -93,7 +93,7 @@ def test_scan_runs_on_every_result(monkeypatch: pytest.MonkeyPatch) -> None:
         ("two\nlines", False),
         ("tick`mark", False),
         ("brack[et]", False),
-        ("quo\"te", False),
+        ('quo"te', False),
         ("semi;colon", False),
     ],
 )

@@ -47,13 +47,17 @@ def _count(conn: psycopg.Connection[Any], sql: str, params: tuple[Any, ...]) -> 
 def test_set_definition_stores_text(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     concept = create_concept(conn, _topic(conn, "closures"), "free variables", owner_user_id=alice)
-    set_concept_definition(conn, alice, concept, "variables a closure reads from its enclosing scope")
+    set_concept_definition(
+        conn, alice, concept, "variables a closure reads from its enclosing scope"
+    )
     row = conn.execute("SELECT definition FROM concepts WHERE id = %s", (concept,)).fetchone()
     assert row is not None
     assert row[0] == "variables a closure reads from its enclosing scope"
 
 
-def test_set_definition_on_shared_concept_raises_and_keeps_text(conn: psycopg.Connection[Any]) -> None:
+def test_set_definition_on_shared_concept_raises_and_keeps_text(
+    conn: psycopg.Connection[Any],
+) -> None:
     alice = _user(conn, "alice")
     concept = create_concept(conn, _topic(conn, "closures"), "free variables")
     with pytest.raises(PermissionError):
@@ -176,8 +180,12 @@ def test_delete_owned_concept_cascades(conn: psycopg.Connection[Any]) -> None:
     delete_concept(conn, alice, concept)
     assert _count(conn, "SELECT count(*) FROM concepts WHERE id = %s", (concept,)) == 0
     assert _count(conn, "SELECT count(*) FROM concept_marks WHERE concept_id = %s", (concept,)) == 0
-    assert _count(conn, "SELECT count(*) FROM concept_ignored WHERE concept_id = %s", (concept,)) == 0
-    assert _count(conn, "SELECT count(*) FROM concept_aliases WHERE concept_id = %s", (concept,)) == 0
+    assert (
+        _count(conn, "SELECT count(*) FROM concept_ignored WHERE concept_id = %s", (concept,)) == 0
+    )
+    assert (
+        _count(conn, "SELECT count(*) FROM concept_aliases WHERE concept_id = %s", (concept,)) == 0
+    )
 
 
 def test_delete_invisible_concept_raises_and_keeps_it(conn: psycopg.Connection[Any]) -> None:

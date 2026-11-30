@@ -25,7 +25,9 @@ def _token_for(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) 
 
 def _with_section(client: TestClient, cfg: Config, section: str, **values: Any) -> None:
     """Replace keys of one config section on the app for the rest of the test."""
-    client.app.state.cfg = Config(sections={**cfg.sections, section: {**cfg.sections[section], **values}})
+    client.app.state.cfg = Config(
+        sections={**cfg.sections, section: {**cfg.sections[section], **values}}
+    )
 
 
 def _create(client: TestClient, headers: dict[str, str], title: str, text: str) -> dict[str, Any]:
@@ -43,7 +45,9 @@ def _job_count(db: ScratchDatabase) -> int:
     return count
 
 
-def test_structured_text_is_201_with_modules_and_triage(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_structured_text_is_201_with_modules_and_triage(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
 
     resp = client.post("/v1/syllabi", json={"title": "Python", "text": STRUCTURED}, headers=headers)
@@ -77,7 +81,9 @@ def test_no_structure_with_model_extract_is_202_and_queues_job(
     assert f'"syllabus_id": {body["id"]}' in row[0]
 
 
-def test_structure_found_with_model_extract_is_201_no_job(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_structure_found_with_model_extract_is_201_no_job(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     _with_section(client, cfg, "syllabus", model_extract=True)
 
@@ -87,7 +93,9 @@ def test_structure_found_with_model_extract_is_201_no_job(client: TestClient, db
     assert _job_count(db) == 0
 
 
-def test_no_structure_without_model_extract_is_201_no_job(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_no_structure_without_model_extract_is_201_no_job(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
 
     resp = client.post("/v1/syllabi", json={"title": "Prose", "text": PROSE}, headers=headers)
@@ -96,7 +104,9 @@ def test_no_structure_without_model_extract_is_201_no_job(client: TestClient, db
     assert _job_count(db) == 0
 
 
-def test_blank_text_is_422_and_stores_nothing(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_blank_text_is_422_and_stores_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
 
     resp = client.post("/v1/syllabi", json={"title": "Empty", "text": "   \n"}, headers=headers)
@@ -105,7 +115,9 @@ def test_blank_text_is_422_and_stores_nothing(client: TestClient, db: ScratchDat
     assert client.get("/v1/syllabi", headers=headers).json()["items"] == []
 
 
-def test_text_over_max_bytes_is_413_and_stores_nothing(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_text_over_max_bytes_is_413_and_stores_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     _with_section(client, cfg, "syllabus", max_bytes=10)
 
@@ -115,7 +127,9 @@ def test_text_over_max_bytes_is_413_and_stores_nothing(client: TestClient, db: S
     assert client.get("/v1/syllabi", headers=headers).json()["items"] == []
 
 
-def test_module_without_concepts_is_new_and_learn(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_module_without_concepts_is_new_and_learn(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
 
     body = _create(client, headers, "Python", STRUCTURED)
@@ -127,7 +141,9 @@ def test_module_without_concepts_is_new_and_learn(client: TestClient, db: Scratc
         assert module["effort_minutes"] == learn_minutes
 
 
-def test_list_pages_newest_first_with_before_id(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_list_pages_newest_first_with_before_id(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
     first = _create(client, headers, "one", STRUCTURED)
     second = _create(client, headers, "two", STRUCTURED)
@@ -139,13 +155,17 @@ def test_list_pages_newest_first_with_before_id(client: TestClient, db: ScratchD
     assert page["items"][0]["module_count"] == 2
     assert page["next_before_id"] == second["id"]
 
-    rest = client.get(f"/v1/syllabi?limit=2&before_id={page['next_before_id']}", headers=headers).json()
+    rest = client.get(
+        f"/v1/syllabi?limit=2&before_id={page['next_before_id']}", headers=headers
+    ).json()
 
     assert [item["id"] for item in rest["items"]] == [first["id"]]
     assert rest["next_before_id"] is None
 
 
-def test_list_limit_and_before_id_out_of_range_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_list_limit_and_before_id_out_of_range_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     headers = _token_for(client, db, cfg, "ana")
 
     assert client.get("/v1/syllabi?limit=0", headers=headers).status_code == 422
@@ -153,7 +173,9 @@ def test_list_limit_and_before_id_out_of_range_is_422(client: TestClient, db: Sc
     assert client.get("/v1/syllabi?before_id=0", headers=headers).status_code == 422
 
 
-def test_get_own_syllabus_and_hide_others(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_get_own_syllabus_and_hide_others(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     ana = _token_for(client, db, cfg, "ana")
     bob = _token_for(client, db, cfg, "bob")
     created = _create(client, ana, "Python", STRUCTURED)
@@ -169,7 +191,9 @@ def test_get_own_syllabus_and_hide_others(client: TestClient, db: ScratchDatabas
     assert client.get("/v1/syllabi", headers=bob).json()["items"] == []
 
 
-def test_delete_own_syllabus_and_refuse_others(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_delete_own_syllabus_and_refuse_others(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     ana = _token_for(client, db, cfg, "ana")
     bob = _token_for(client, db, cfg, "bob")
     created = _create(client, ana, "Python", STRUCTURED)

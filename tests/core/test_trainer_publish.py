@@ -155,12 +155,12 @@ def test_start_puts_source_with_owner_and_queues_first_poll(
     learn: FakeLearn,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn)
     job = _publish_job(conn, user_id, {"course_id": course_id})
     publish.handle(conn, job)
     method, url, body = learn.seen[-1]
-    assert (method, url) == ("PUT", f"http://learn.test/api/v1/courses/pre-{course_id}/source")
+    assert (method, url) == ("PUT", f"https://learn.test/api/v1/courses/pre-{course_id}/source")
     assert learn.params[-1] == {"owner": OWNER}
     assert body == {
         "files": {
@@ -177,7 +177,7 @@ def test_bundle_sets_course_id_and_keeps_stored_files(
     learn: FakeLearn,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn, with_files=False)
     stored = '{"id": 7, "title": "algebra"}'
     add_files(conn, user_id, course_id, {"course.json": stored, "content/a.jsonl": "{}\n"})
@@ -196,7 +196,7 @@ def test_bundle_drops_top_level_ids_lock_only(
     learn: FakeLearn,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn, with_files=False)
     add_files(conn, user_id, course_id, {"ids.lock": "1 id", "lock/ids.lock": "kept"})
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
@@ -210,7 +210,7 @@ def test_bundle_rejects_non_object_course_json(
     learn: FakeLearn,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn, with_files=False)
     add_files(conn, user_id, course_id, {"course.json": "[1, 2]"})
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
@@ -223,7 +223,7 @@ def test_blank_course_json_is_sent_as_new_with_learn_id(
     learn: FakeLearn,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn, with_files=False)
     add_files(conn, user_id, course_id, {"course.json": "  \n", "content/a.jsonl": "{}\n"})
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
@@ -239,7 +239,7 @@ def test_bad_path_fails_without_request(
     monkeypatch: pytest.MonkeyPatch,
     path: str,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn, with_files=False)
     add_files(conn, user_id, course_id, {path: "x"})
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
@@ -270,7 +270,7 @@ def test_cap_over_limit_fails_without_request(
     files: dict[str, str],
     message: str,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test", **overrides))
+    _use_config(monkeypatch, _config("https://learn.test", **overrides))
     user_id, course_id = _owner_course(conn, with_files=False)
     add_files(conn, user_id, course_id, files)
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
@@ -285,7 +285,7 @@ def test_cap_counts_utf8_bytes(
     learn: FakeLearn,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test", bundle_max_file_bytes=5))
+    _use_config(monkeypatch, _config("https://learn.test", bundle_max_file_bytes=5))
     user_id, course_id = _owner_course(conn, with_files=False)
     add_files(conn, user_id, course_id, {"a.txt": "é" * 3})  # 3 characters, 6 UTF-8 bytes
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
@@ -313,7 +313,7 @@ def test_bundle_rejected_fails_once_with_upstream_code(
     status: int,
 ) -> None:
     seen = _respond(monkeypatch, status, {"error": "bundle_too_large"})
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn)
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
     state, error = _state(conn, course_id)
@@ -331,7 +331,7 @@ def test_refused_credentials_are_logged_without_token(
     status: int,
 ) -> None:
     _respond(monkeypatch, status, {"error": "no"})
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn)
     with caplog.at_level("WARNING"):
         publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
@@ -345,7 +345,7 @@ def test_poll_404_marks_failed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _respond(monkeypatch, 404, {"error": "gone"})
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn)
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id, "poll": 1}))
     state, error = _state(conn, course_id)
@@ -361,7 +361,7 @@ def test_poll_shows_dojo_build_error_text(
     monkeypatch: pytest.MonkeyPatch,
     code: str,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn)
     learn.states = [{"state": "failed", "error": code}]
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id, "poll": 1}))
@@ -378,7 +378,7 @@ def test_two_jobs_in_one_process_load_config_once_and_share_one_token_source(
 
     def load() -> Config:
         # A fresh Config per call: without the cache the second job would build a second token source.
-        cfg = _config("http://learn.test")
+        cfg = _config("https://learn.test")
         loads.append(cfg)
         return cfg
 
@@ -403,7 +403,7 @@ def test_poll_is_queued_with_delay_and_not_claimed_before_it(
     learn: FakeLearn,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test", poll_delay_seconds=60))
+    _use_config(monkeypatch, _config("https://learn.test", poll_delay_seconds=60))
     user_id, course_id = _owner_course(conn)
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
     row = conn.execute(
@@ -424,7 +424,7 @@ def test_polls_mirror_building_then_ready(
     learn: FakeLearn,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn)
     learn.states = [{"state": "building", "error": None}, {"state": "ready", "error": None}]
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id, "poll": 1}))
@@ -440,7 +440,7 @@ def test_poll_mirrors_failed_with_error_text(
     learn: FakeLearn,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn)
     learn.states = [{"state": "failed", "error": "source has no lessons"}]
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id, "poll": 1}))
@@ -453,7 +453,7 @@ def test_polls_run_out_after_max_attempts(
     learn: FakeLearn,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test", poll_max_attempts=2))
+    _use_config(monkeypatch, _config("https://learn.test", poll_max_attempts=2))
     user_id, course_id = _owner_course(conn)
     learn.states = [{"state": "building", "error": None}]
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id, "poll": 2}))
@@ -472,7 +472,7 @@ def test_put_failure_marks_course_failed(
 
     monkeypatch.setattr(learn_client.httpx, "request", refuse)
     monkeypatch.setattr(learn_client, "TokenSource", FakeTokenSource)
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn)
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
     state, error = _state(conn, course_id)
@@ -500,7 +500,7 @@ def test_hook_queues_publish_when_enabled(
     conn: psycopg.Connection[Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    cfg = _config("http://learn.test")
+    cfg = _config("https://learn.test")
     monkeypatch.setattr(job_kinds, "load_config", lambda: cfg)
     user_id, course_id = _owner_course(conn, with_files=False)
     payload = {"course_id": course_id, "concepts": [{"id": 1, "label": "x"}]}
@@ -523,7 +523,7 @@ def test_missing_course_raises(
     learn: FakeLearn,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _use_config(monkeypatch, _config("http://learn.test"))
+    _use_config(monkeypatch, _config("https://learn.test"))
     user_id, _ = _owner_course(conn)
     job = _publish_job(conn, user_id, {"course_id": 999999})
     with pytest.raises(LookupError):

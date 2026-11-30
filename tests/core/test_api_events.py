@@ -29,7 +29,9 @@ def _freeze_clock(client: TestClient) -> None:
     client.app.state.clock = lambda: T0
 
 
-def _event(event_id: str, event_type: str = "terminal.command", at: datetime = T0) -> dict[str, Any]:
+def _event(
+    event_id: str, event_type: str = "terminal.command", at: datetime = T0
+) -> dict[str, Any]:
     return {
         "event_id": event_id,
         "type": event_type,
@@ -54,7 +56,9 @@ def test_no_token_is_401(client: TestClient) -> None:
     assert client.get("/v1/messages").status_code == 401
 
 
-def test_accepted_events_and_no_messages(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_accepted_events_and_no_messages(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     _freeze_clock(client)
     _, a = _token_for(client, db, cfg, "ana")
     body = _post(client, a, [_event("e1"), _event("e2")]).json()
@@ -67,7 +71,9 @@ def test_accepted_events_and_no_messages(client: TestClient, db: ScratchDatabase
     }
 
 
-def test_duplicate_resend_is_duplicate(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_duplicate_resend_is_duplicate(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     _freeze_clock(client)
     _, a = _token_for(client, db, cfg, "ana")
     _post(client, a, [_event("e1")])
@@ -77,7 +83,9 @@ def test_duplicate_resend_is_duplicate(client: TestClient, db: ScratchDatabase, 
     assert body["results"] == [{"event_id": "e1", "status": "duplicate"}]
 
 
-def test_bad_events_do_not_fail_the_batch(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_bad_events_do_not_fail_the_batch(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     _freeze_clock(client)
     _, a = _token_for(client, db, cfg, "ana")
     batch: list[Any] = [
@@ -139,7 +147,9 @@ def test_repeated_errors_nudge_in_response_and_journal(
     assert [e.detail for e in delivered] == [{"message_id": nudge["id"], "kind": "nudge"}]
 
 
-def test_duplicate_does_not_reach_policy(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_duplicate_does_not_reach_policy(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     """Resending the last error must not count as a new error: no nudge yet."""
     _freeze_clock(client)
     _, a = _token_for(client, db, cfg, "ana")
@@ -151,7 +161,9 @@ def test_duplicate_does_not_reach_policy(client: TestClient, db: ScratchDatabase
     assert resent["messages"] == []
 
 
-def test_get_messages_delivers_pending_once(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_get_messages_delivers_pending_once(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     _freeze_clock(client)
     uid, a = _token_for(client, db, cfg, "ana")
     with db.connect() as conn:

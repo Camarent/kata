@@ -90,7 +90,9 @@ def test_trainer_overwrites_trainer_mark(conn: psycopg.Connection[Any]) -> None:
     assert stored.score == pytest.approx(0.5)
 
 
-def test_user_mark_holds_then_trainer_overwrites_at_hold_count(conn: psycopg.Connection[Any]) -> None:
+def test_user_mark_holds_then_trainer_overwrites_at_hold_count(
+    conn: psycopg.Connection[Any],
+) -> None:
     alice = _user(conn, "alice")
     concept = _concept(conn, "closures")
     set_concept_mark(conn, alice, concept, "known", "I know this")

@@ -165,7 +165,9 @@ def test_definition_on_shared_concept_is_403_and_unchanged(
     assert row is not None and row[0] == ""
 
 
-def test_definition_over_2000_chars_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_definition_over_2000_chars_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _shared_topic(client, a, "python")
     concept_id = _concept(client, a, topic_id, "free variables")

@@ -56,7 +56,9 @@ def _marks(db: ScratchDatabase, name: str) -> dict[int, str]:
     """The caller's concept marks as {concept_id: state}, read straight from the table."""
     uid = _user_id(db, name)
     with db.connect() as conn:
-        rows = conn.execute("SELECT concept_id, state FROM concept_marks WHERE user_id = %s", (uid,)).fetchall()
+        rows = conn.execute(
+            "SELECT concept_id, state FROM concept_marks WHERE user_id = %s", (uid,)
+        ).fetchall()
     return {int(cid): str(state) for cid, state in rows}
 
 
@@ -80,7 +82,9 @@ def _import(client: TestClient, headers: dict[str, str], concepts: list[tuple[st
     )
 
 
-def test_import_stores_pending_and_changes_no_mark(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_import_stores_pending_and_changes_no_mark(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic = _shared_topic(client, a, "python")
     right = _concept(client, a, topic, "loops")
@@ -96,7 +100,9 @@ def test_import_stores_pending_and_changes_no_mark(client: TestClient, db: Scrat
     assert _marks(db, "ana") == before
 
 
-def test_import_unknown_label_is_422_and_stores_nothing(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_import_unknown_label_is_422_and_stores_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic = _shared_topic(client, a, "python")
     _concept(client, a, topic, "loops")
@@ -111,13 +117,17 @@ def test_import_unknown_label_is_422_and_stores_nothing(client: TestClient, db: 
     assert count is not None and int(count[0]) == 0
 
 
-def test_import_malformed_payload_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_import_malformed_payload_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     resp = client.post("/exams/import", content=b"not json", headers=a)
     assert resp.status_code == 422
 
 
-def test_confirm_marks_correct_listed_concept_known_only(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_confirm_marks_correct_listed_concept_known_only(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic = _shared_topic(client, a, "python")
     right = _concept(client, a, topic, "loops")
@@ -135,7 +145,9 @@ def test_confirm_marks_correct_listed_concept_known_only(client: TestClient, db:
     assert _marks(db, "ana") == {right: "known"}
 
 
-def test_confirm_never_lowers_a_known_mark(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_confirm_never_lowers_a_known_mark(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic = _shared_topic(client, a, "python")
     right = _concept(client, a, topic, "loops")
@@ -149,7 +161,9 @@ def test_confirm_never_lowers_a_known_mark(client: TestClient, db: ScratchDataba
     assert _marks(db, "ana") == {right: "known"}
 
 
-def test_confirm_other_users_concept_is_404(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_confirm_other_users_concept_is_404(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     _token_for(client, db, cfg, "ben")
     topic = _shared_topic(client, a, "python")
@@ -167,7 +181,9 @@ def test_confirm_other_users_concept_is_404(client: TestClient, db: ScratchDatab
     assert _marks(db, "ana") == {}
 
 
-def test_confirm_other_users_result_is_404(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_confirm_other_users_result_is_404(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     b = _token_for(client, db, cfg, "ben")
     topic = _shared_topic(client, a, "python")
@@ -180,7 +196,9 @@ def test_confirm_other_users_result_is_404(client: TestClient, db: ScratchDataba
     assert _marks(db, "ana") == {}
 
 
-def test_dismiss_leaves_marks_unchanged(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_dismiss_leaves_marks_unchanged(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic = _shared_topic(client, a, "python")
     right = _concept(client, a, topic, "loops")
@@ -193,7 +211,9 @@ def test_dismiss_leaves_marks_unchanged(client: TestClient, db: ScratchDatabase,
     assert resp.json()["status"] == "dismissed"
     assert _marks(db, "ana") == before
     assert right not in _marks(db, "ana")
-    again = client.post(f"/exams/{imported['id']}/confirm", json={"concept_ids": [right]}, headers=a)
+    again = client.post(
+        f"/exams/{imported['id']}/confirm", json={"concept_ids": [right]}, headers=a
+    )
     assert again.status_code == 409
 
 
@@ -212,14 +232,18 @@ def test_import_body_at_cap_passes(client: TestClient, db: ScratchDatabase, cfg:
     assert resp.status_code == 200
 
 
-def test_import_body_over_cap_by_content_length_is_413(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_import_body_over_cap_by_content_length_is_413(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     cap = int(cfg.get("exams", "max_import_bytes"))
     resp = client.post("/exams/import", content=_padded_body(cap, cap + 1), headers=a)
     assert resp.status_code == 413
 
 
-def test_import_body_over_cap_streamed_is_413(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_import_body_over_cap_streamed_is_413(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     """No Content-Length: httpx sends the body chunked, so only the streamed byte count can refuse it."""
     a = _token_for(client, db, cfg, "ana")
     cap = int(cfg.get("exams", "max_import_bytes"))

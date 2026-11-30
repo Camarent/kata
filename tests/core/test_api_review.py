@@ -58,7 +58,9 @@ def test_no_token_is_401(client: TestClient) -> None:
     assert client.get("/v1/review/concepts").status_code == 401
 
 
-def test_tree_counts_by_area_and_topic(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_tree_counts_by_area_and_topic(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     python = _topic(client, a, "lang", "python")
     rust = _topic(client, a, "lang", "rust")
@@ -84,7 +86,9 @@ def test_per_user_isolation(client: TestClient, db: ScratchDatabase, cfg: Config
     assert _labels(client, a) == ["private"]
 
 
-def test_q_is_case_insensitive_name_substring(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_q_is_case_insensitive_name_substring(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _topic(client, a, "lang", "python")
     for label in ("Closures", "loops", "decorators"):
@@ -115,7 +119,9 @@ def test_bad_state_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) 
     assert client.get("/v1/review/concepts?state=mixed", headers=a).status_code == 422
 
 
-def test_ids_filter_restricts_to_listed_concepts(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_ids_filter_restricts_to_listed_concepts(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _topic(client, a, "lang", "python")
     first = _concept(client, a, topic_id, "first")
@@ -129,7 +135,9 @@ def test_ids_filter_restricts_to_listed_concepts(client: TestClient, db: Scratch
     assert client.get(f"/v1/review/concepts?ids={first},x", headers=a).status_code == 422
 
 
-def test_ids_filter_ignores_other_users_concepts(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_ids_filter_ignores_other_users_concepts(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     b = _token_for(client, db, cfg, "ben")
     mine = _concept(client, a, _topic(client, a, "lang", "python"), "mine")
@@ -138,7 +146,9 @@ def test_ids_filter_ignores_other_users_concepts(client: TestClient, db: Scratch
     assert _labels(client, b, f"?ids={mine},{theirs}") == ["theirs"]
 
 
-def test_sort_desc_and_bad_sort_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_sort_desc_and_bad_sort_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _topic(client, a, "lang", "python")
     for label in ("loops", "Closures", "args"):
@@ -149,7 +159,9 @@ def test_sort_desc_and_bad_sort_is_422(client: TestClient, db: ScratchDatabase, 
     assert client.get("/v1/review/concepts?order=up", headers=a).status_code == 422
 
 
-def test_concept_rows_carry_state_and_relevance(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_concept_rows_carry_state_and_relevance(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _topic(client, a, "lang", "python")
     concept_id = _concept(client, a, topic_id, "closures")
@@ -161,7 +173,9 @@ def test_concept_rows_carry_state_and_relevance(client: TestClient, db: ScratchD
     assert rows[other]["relevance"] == 0
 
 
-def test_shared_concept_is_visible_to_both_users(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_shared_concept_is_visible_to_both_users(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
     a = _token_for(client, db, cfg, "ana")
     b = _token_for(client, db, cfg, "ben")
     topic_id = _topic(client, a, "lang", "python")

@@ -94,8 +94,6 @@ def test_deleting_user_cascades_entries(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     _fill(conn, alice, 2)
     conn.execute("DELETE FROM users WHERE id = %s", (alice,))
-    row = conn.execute(
-        "SELECT count(*) FROM journal_entry WHERE user_id = %s", (alice,)
-    ).fetchone()
+    row = conn.execute("SELECT count(*) FROM journal_entry WHERE user_id = %s", (alice,)).fetchone()
     assert row is not None
     assert int(row[0]) == 0

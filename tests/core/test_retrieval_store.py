@@ -91,7 +91,9 @@ def test_limit_caps_the_result(conn: psycopg.Connection[Any]) -> None:
     assert len(hits) == 2
 
 
-def test_private_entry_is_invisible_to_other_user_on_both_sides(conn: psycopg.Connection[Any]) -> None:
+def test_private_entry_is_invisible_to_other_user_on_both_sides(
+    conn: psycopg.Connection[Any],
+) -> None:
     embedder = TableEmbedder({"secret plan": [1.0, 0.0, 0.0], "other": [1.0, 0.0, 0.0]})
     ana = _user(conn, "ana")
     ben = _user(conn, "ben")

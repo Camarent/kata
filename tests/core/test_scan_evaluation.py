@@ -47,7 +47,11 @@ def test_accuracy_meets_the_config_pass_bar() -> None:
 def test_accuracy_is_correct_over_total() -> None:
     fixture = load_fixture(FIXTURE)
     total = len(fixture.cases)
-    assert score(fixture.cases, fixture.taxonomy) == {"total": total, "correct": total, "accuracy": 1.0}
+    assert score(fixture.cases, fixture.taxonomy) == {
+        "total": total,
+        "correct": total,
+        "accuracy": 1.0,
+    }
     right, wrong = fixture.cases[0], dataclasses.replace(fixture.cases[1], reply="not json")
     assert score([right, wrong], fixture.taxonomy) == {"total": 2, "correct": 1, "accuracy": 0.5}
 
