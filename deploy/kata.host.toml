@@ -25,6 +25,8 @@ password_env = "KATA_DATABASE_PASSWORD"
 [oidc]
 issuer = ""
 audience = ""
+# List of accepted `aud` values of access tokens. Empty by default; no code reads it yet.
+audiences = []
 jwks_cache_seconds = 3600
 jwks_unknown_kid_refresh_seconds = 300
 token_typ = "at+jwt"
@@ -36,19 +38,21 @@ http_timeout_seconds = 10
 
 [learn_api]
 base_url = ""
+# Placeholder: set the learn token endpoint in the owner's host config (empty = from issuer discovery).
 token_endpoint = ""
 client_id = ""
-client_secret_env = "KATA_LEARN_API_CLIENT_SECRET"
-client_secret_file = ""
+# Not mounted yet: deploy/compose.yaml has no learn_api_client_secret secret, so this path is empty until one is added.
+client_secret_env = ""
+client_secret_file = "/run/secrets/learn_api_client_secret"
 resource = ""
 audience = ""
-topic_stats_scope = "topic-stats:read"
-publish_scope = "courses:write"
+topic_stats_scope = ""
+publish_scope = ""
 publish_client_id = ""
 token_leeway_seconds = 60
 http_timeout_seconds = 10
 course_prefix = ""
-open_url_template = "https://learn.invalid/{learn_course_id}/"
+open_url_template = "https://learn.invalid/courses/{learn_course_id}/"
 poll_delay_seconds = 2
 poll_max_attempts = 30
 topic_stats_path = "/api/v1/courses/{course}/topic-stats"
@@ -67,7 +71,8 @@ core_url = "http://core:8080"
 core_hosts = ["core"]
 token_env = "KATA_WORKER_TOKEN"
 # OAuth client of the worker; its secret is the worker_token secret, exported as KATA_WORKER_CLIENT_SECRET.
-client_id = "kata-worker"
+# Empty placeholder: the worker reuses the learn client id (there is no kata-worker client).
+client_id = ""
 scope = ""
 resource = ""
 client_secret_env = "KATA_WORKER_CLIENT_SECRET"

@@ -16,6 +16,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `database.password_env` | "KATA_DATABASE_PASSWORD" | `KATA_DATABASE_PASSWORD_ENV` |
 | `oidc.issuer` | "" | `KATA_OIDC_ISSUER` |
 | `oidc.audience` | "" | `KATA_OIDC_AUDIENCE` |
+| `oidc.audiences` | [] | `KATA_OIDC_AUDIENCES` |
 | `oidc.jwks_cache_seconds` | 3600 | `KATA_OIDC_JWKS_CACHE_SECONDS` |
 | `oidc.jwks_unknown_kid_refresh_seconds` | 300 | `KATA_OIDC_JWKS_UNKNOWN_KID_REFRESH_SECONDS` |
 | `oidc.token_typ` | "at+jwt" | `KATA_OIDC_TOKEN_TYP` |
@@ -31,13 +32,13 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `learn_api.client_secret_file` | "" | `KATA_LEARN_API_CLIENT_SECRET_FILE` |
 | `learn_api.resource` | "" | `KATA_LEARN_API_RESOURCE` |
 | `learn_api.audience` | "" | `KATA_LEARN_API_AUDIENCE` |
-| `learn_api.topic_stats_scope` | "topic-stats:read" | `KATA_LEARN_API_TOPIC_STATS_SCOPE` |
-| `learn_api.publish_scope` | "courses:write" | `KATA_LEARN_API_PUBLISH_SCOPE` |
+| `learn_api.topic_stats_scope` | "" | `KATA_LEARN_API_TOPIC_STATS_SCOPE` |
+| `learn_api.publish_scope` | "" | `KATA_LEARN_API_PUBLISH_SCOPE` |
 | `learn_api.publish_client_id` | "" | `KATA_LEARN_API_PUBLISH_CLIENT_ID` |
 | `learn_api.token_leeway_seconds` | 60 | `KATA_LEARN_API_TOKEN_LEEWAY_SECONDS` |
 | `learn_api.http_timeout_seconds` | 10 | `KATA_LEARN_API_HTTP_TIMEOUT_SECONDS` |
 | `learn_api.course_prefix` | "" | `KATA_LEARN_API_COURSE_PREFIX` |
-| `learn_api.open_url_template` | "https://learn.invalid/{learn_course_id}/" | `KATA_LEARN_API_OPEN_URL_TEMPLATE` |
+| `learn_api.open_url_template` | "https://learn.invalid/courses/{learn_course_id}/" | `KATA_LEARN_API_OPEN_URL_TEMPLATE` |
 | `learn_api.poll_delay_seconds` | 2 | `KATA_LEARN_API_POLL_DELAY_SECONDS` |
 | `learn_api.poll_max_attempts` | 30 | `KATA_LEARN_API_POLL_MAX_ATTEMPTS` |
 | `learn_api.topic_stats_path` | "/api/v1/courses/{course}/topic-stats" | `KATA_LEARN_API_TOPIC_STATS_PATH` |

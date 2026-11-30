@@ -18,6 +18,8 @@ password_env = "KATA_DATABASE_PASSWORD"
 # OIDC issuer URL. Empty turns the OIDC feature off.
 issuer = ""
 audience = ""
+# List of accepted `aud` values of access tokens. Empty by default; no code reads it yet.
+audiences = []
 jwks_cache_seconds = 3600
 # Minimum wait before refetching JWKS for an unknown key id, and after a failed JWKS fetch.
 jwks_unknown_kid_refresh_seconds = 300
@@ -44,15 +46,15 @@ client_secret_env = "KATA_LEARN_API_CLIENT_SECRET"
 client_secret_file = ""
 resource = ""
 audience = ""
-topic_stats_scope = "topic-stats:read"
-publish_scope = "courses:write"
+topic_stats_scope = ""
+publish_scope = ""
 # Client id for publish calls. Empty = same client as client_id.
 publish_client_id = ""
 token_leeway_seconds = 60
 http_timeout_seconds = 10
 course_prefix = ""
 # Learn course URL; {learn_course_id} is replaced with the course id.
-open_url_template = "https://learn.invalid/{learn_course_id}/"
+open_url_template = "https://learn.invalid/courses/{learn_course_id}/"
 poll_delay_seconds = 2
 poll_max_attempts = 30
 # Path templates; {course} is replaced with the url-quoted learn course id.
@@ -73,6 +75,7 @@ token_env = "KATA_WORKER_TOKEN"
 # Extra core hosts the worker may use besides loopback (whole names; empty = loopback only).
 core_hosts = []
 # OAuth client credentials of the worker (machine caller). The secret itself is never in this file.
+# Empty placeholder: the worker reuses the learn client id (there is no kata-worker client).
 client_id = ""
 scope = ""
 resource = ""

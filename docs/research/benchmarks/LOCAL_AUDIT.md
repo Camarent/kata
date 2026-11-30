@@ -10,4 +10,4 @@ Not run yet: every row below is a placeholder.
 |---|---|---|---|---|---|---|
 | Strata | (per class) | - | - | - | placeholder, not measured | - |
 
-Note (2026-11-30): the `[learn_api]` keys of `config/kata.example.toml` and `deploy/kata.host.toml` changed (path templates, bundle caps); line numbers of that file quoted in this document are from the run date, so look keys up by name.
+Note (2026-11-30): the `[learn_api]` keys of `config/kata.example.toml` and `deploy/kata.host.toml` changed (path templates, bundle caps); line numbers of that file quoted in this document are from the run date, so look keys up by name. Since then the `[learn_api]` scopes, audience and resource default to empty, and `open_url_template` is `https://learn.invalid/courses/{learn_course_id}/`.

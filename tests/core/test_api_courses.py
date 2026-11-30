@@ -516,7 +516,7 @@ def test_open_url_only_when_publish_is_ready(
     learn_id = _learn_id(db, course["id"])
     ready = client.get(f"/v1/courses/{course['id']}", headers=ana).json()
     assert ready["open_url"] == template.format(learn_course_id=learn_id)
-    assert ready["open_url"] == f"https://learn.invalid/{learn_id}/"
+    assert ready["open_url"] == f"https://learn.invalid/courses/{learn_id}/"
     listed = client.get("/v1/courses", headers=ana).json()["items"]
     assert [item["open_url"] for item in listed] == [ready["open_url"]]
 
