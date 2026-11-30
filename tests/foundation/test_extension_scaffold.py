@@ -31,7 +31,7 @@ def test_firefox_build_manifest_has_no_permissions_entry():
     )
     permissions = json.loads(result.stdout)
     assert "permissions" not in permissions
-    assert permissions == ["storage", "activeTab", "scripting"]
+    assert permissions == ["storage", "activeTab", "scripting", "identity"]
 
 
 def test_manifest_base_is_mv3_with_expected_fields():
@@ -39,7 +39,7 @@ def test_manifest_base_is_mv3_with_expected_fields():
     assert manifest["manifest_version"] == 3
     assert manifest["name"] == "kata"
     assert re.fullmatch(SEMVER, manifest["version"])
-    assert manifest["permissions"] == ["storage", "activeTab", "scripting", "permissions"]
+    assert manifest["permissions"] == ["storage", "activeTab", "scripting", "permissions", "identity"]
     assert "host_permissions" not in manifest
     assert manifest["optional_host_permissions"] == ["http://*/*", "https://*/*"]
     assert manifest["action"] == {}
