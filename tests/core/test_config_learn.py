@@ -31,13 +31,16 @@ LEARN_API_DEFAULTS = {
     "token_leeway_seconds": 60,
     "http_timeout_seconds": 10,
     "course_prefix": "",
-    "open_url_template": "https://learn.invalid/courses/{learn_course_id}",
+    "open_url_template": "https://learn.invalid/{learn_course_id}/",
     "poll_delay_seconds": 2,
     "poll_max_attempts": 30,
-    "topic_stats_path": "/api/topic-stats",
-    "source_path": "/api/courses/source",
-    "build_path": "/api/courses/build",
-    "course_path": "/api/courses/{learn_course_id}",
+    "topic_stats_path": "/api/v1/courses/{course}/topic-stats",
+    "source_path": "/api/v1/courses/{course}/source",
+    "build_path": "/api/v1/courses/{course}/build",
+    "course_path": "/api/v1/courses/{course}",
+    "bundle_max_files": 200,
+    "bundle_max_file_bytes": 1048576,
+    "bundle_max_total_bytes": 8388608,
 }
 
 CLIENT_DEFAULTS = {

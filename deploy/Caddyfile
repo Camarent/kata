@@ -5,7 +5,8 @@
 # daemon socket, so the host writes the files into KATA_CERT_DIR and compose mounts that directory read-only
 # into the caddy service. deploy/systemd/kata-cert.timer runs kata-cert.service every 30 days: it
 # runs the certificate command into that directory, then `docker compose exec caddy caddy reload`.
-# Redirects: the HTTP to HTTPS redirect is off; only port 443 is published (compose).
+# Redirects: the HTTP to HTTPS redirect is off; only port 9443 is published on the host (compose, KATA_PUBLIC_PORT),
+# which maps to port 443 in the container.
 # Paths: one catch-all reverse_proxy with no path matcher, so every path reaches core, /c/* included
 # (the open-link route). A path matcher here must cover /c/* (test_caddyfile_rules.py checks it).
 #

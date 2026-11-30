@@ -9,11 +9,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 from kata_core.config import Config
 from kata_core.learn.client import (
+    BundleRejected,
     LearnClient,
     Misconfigured,
     NetworkError,
@@ -37,6 +38,24 @@ class StubPlatform:
     seen: list[dict[str, Any]] = field(default_factory=list)
 
 
+def _contract_refusal(
+    method: str, path: str, query: dict[str, str], raw: bytes
+) -> tuple[int, Any] | None:
+    """The refusal the learn platform gives a request that breaks its contract, or None when it is fine."""
+    if method == "GET" and path.endswith("/topic-stats") and "user" not in query:
+        return 400, {"error": "missing_user"}
+    if method == "PUT" and path.endswith("/source"):
+        if "owner" not in query:
+            return 422, {"error": "invalid_owner"}
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            return 400, {"error": "invalid_bundle"}
+        if not isinstance(body, dict) or not isinstance(body.get("files"), dict):
+            return 400, {"error": "invalid_bundle"}
+    return None
+
+
 def _handler(stub_platform: StubPlatform) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:
@@ -45,7 +64,9 @@ def _handler(stub_platform: StubPlatform) -> type[BaseHTTPRequestHandler]:
         def _serve(self) -> None:
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length) if length else b""
-            path = self.path.split("?", 1)[0]
+            parts = urlsplit(self.path)
+            path = parts.path
+            query = dict(parse_qsl(parts.query))
             stub_platform.seen.append(
                 {
                     "method": self.command,
@@ -57,8 +78,8 @@ def _handler(stub_platform: StubPlatform) -> type[BaseHTTPRequestHandler]:
             if path == "/token":
                 status, payload = 200, {"access_token": TOKEN, "expires_in": 3600}
             else:
-                status, payload = stub_platform.replies.get(
-                    (self.command, path), (404, {"error": "none"})
+                status, payload = _contract_refusal(self.command, path, query, raw) or (
+                    stub_platform.replies.get((self.command, path), (404, {"error": "not_found"}))
                 )
             data = b"" if payload is None else json.dumps(payload).encode()
             self.send_response(status)
@@ -112,13 +133,13 @@ def _config(base_url: str, **overrides: Any) -> Config:
         "token_leeway_seconds": 60,
         "http_timeout_seconds": 2,
         "course_prefix": "pre-",
-        "open_url_template": "https://learn.invalid/courses/{learn_course_id}",
+        "open_url_template": "https://learn.invalid/{learn_course_id}/",
         "poll_delay_seconds": 2,
         "poll_max_attempts": 30,
-        "topic_stats_path": "/api/topic-stats",
-        "source_path": "/api/courses/source",
-        "build_path": "/api/courses/build",
-        "course_path": "/api/courses/{learn_course_id}",
+        "topic_stats_path": "/api/v1/courses/{course}/topic-stats",
+        "source_path": "/api/v1/courses/{course}/source",
+        "build_path": "/api/v1/courses/{course}/build",
+        "course_path": "/api/v1/courses/{course}",
     }
     learn.update(overrides)
     return Config(sections={"learn_api": learn, "oidc": {"issuer": ""}})
@@ -148,12 +169,12 @@ def test_topic_stats_sends_bearer_and_scope_token(
     stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state, base = stub_platform
-    state.replies[("GET", "/api/topic-stats")] = (200, {"known": 3})
+    state.replies[("GET", "/api/v1/courses/pre-algebra/topic-stats")] = (200, {"known": 3})
     client = _client(_config(base), monkeypatch)
     assert client.disabled() is False
     assert client.topic_stats("algebra", "alice") == {"known": 3}
     call = state.seen[-1]
-    assert call["path"] == "/api/topic-stats?course=pre-algebra&sub=alice"
+    assert call["path"] == "/api/v1/courses/pre-algebra/topic-stats?user=alice"
     assert call["auth"] == f"Bearer {TOKEN}"
 
 
@@ -161,12 +182,13 @@ def test_put_source_returns_build_id(
     stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state, base = stub_platform
-    state.replies[("PUT", "/api/courses/source/pre-algebra")] = (200, {"build_id": "b-9"})
+    state.replies[("PUT", "/api/v1/courses/pre-algebra/source")] = (202, {"build_id": "b-9"})
     client = _client(_config(base, publish_client_id="publisher"), monkeypatch)
     assert client.put_source("algebra", "owner-1", {"lessons": 2}) == "b-9"
     call = state.seen[-1]
     assert call["method"] == "PUT"
-    assert json.loads(call["body"]) == {"owner_sub": "owner-1", "source": {"lessons": 2}}
+    assert call["path"] == "/api/v1/courses/pre-algebra/source?owner=owner-1"
+    assert json.loads(call["body"]) == {"files": {"lessons": 2}}
     assert call["auth"] == f"Bearer {TOKEN}"
 
 
@@ -175,7 +197,7 @@ def test_get_build_returns_status_dict(
 ) -> None:
     state, base = stub_platform
     reply = {"state": "ready", "error": None, "updated_at": "2026-11-29T10:00:00Z"}
-    state.replies[("GET", "/api/courses/build/pre-algebra")] = (200, reply)
+    state.replies[("GET", "/api/v1/courses/pre-algebra/build")] = (200, reply)
     client = _client(_config(base), monkeypatch)
     assert client.get_build("algebra") == reply
 
@@ -184,16 +206,22 @@ def test_delete_course_uses_course_path(
     stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state, base = stub_platform
-    state.replies[("DELETE", "/api/courses/pre-algebra")] = (204, None)
+    state.replies[("DELETE", "/api/v1/courses/pre-algebra")] = (204, None)
     client = _client(_config(base), monkeypatch)
     client.delete_course("algebra")
     assert state.seen[-1]["method"] == "DELETE"
-    assert state.seen[-1]["path"] == "/api/courses/pre-algebra"
+    assert state.seen[-1]["path"] == "/api/v1/courses/pre-algebra"
 
 
 @pytest.mark.parametrize(
     ("status", "error"),
-    [(404, NotFound), (401, Misconfigured), (502, UpstreamError), (504, UpstreamError)],
+    [
+        (404, NotFound),
+        (401, Misconfigured),
+        (403, Misconfigured),
+        (502, UpstreamError),
+        (504, UpstreamError),
+    ],
 )
 def test_error_status_maps_to_typed_error(
     stub_platform: tuple[StubPlatform, str],
@@ -202,7 +230,7 @@ def test_error_status_maps_to_typed_error(
     error: type[Exception],
 ) -> None:
     state, base = stub_platform
-    state.replies[("GET", "/api/topic-stats")] = (status, {"detail": "x"})
+    state.replies[("GET", "/api/v1/courses/pre-algebra/topic-stats")] = (status, {"detail": "x"})
     client = _client(_config(base), monkeypatch)
     with pytest.raises(error) as info:
         client.topic_stats("algebra", "alice")
@@ -210,6 +238,55 @@ def test_error_status_maps_to_typed_error(
         assert info.value.status == status
     assert SECRET not in str(info.value)
     assert TOKEN not in str(info.value)
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [(400, "course_id_mismatch"), (413, "too_large"), (422, "invalid_owner")],
+)
+def test_bundle_refusal_carries_error_code_without_retry(
+    stub_platform: tuple[StubPlatform, str],
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+    code: str,
+) -> None:
+    state, base = stub_platform
+    state.replies[("PUT", "/api/v1/courses/pre-algebra/source")] = (status, {"error": code})
+    client = _client(_config(base), monkeypatch)
+    with pytest.raises(BundleRejected) as info:
+        client.put_source("algebra", "owner-1", {"lessons": 2})
+    assert info.value.status == status
+    assert code in str(info.value)
+    assert SECRET not in str(info.value)
+    assert [call["method"] for call in state.seen if call["path"] != "/token"] == ["PUT"]
+
+
+def test_bundle_refusal_without_error_code_still_raises(
+    stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state, base = stub_platform
+    state.replies[("PUT", "/api/v1/courses/pre-algebra/source")] = (400, ["not", "a", "dict"])
+    client = _client(_config(base), monkeypatch)
+    with pytest.raises(BundleRejected) as info:
+        client.put_source("algebra", "owner-1", {"lessons": 2})
+    assert info.value.code == "unknown"
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_auth_refusal_is_logged_without_token(
+    stub_platform: tuple[StubPlatform, str],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    status: int,
+) -> None:
+    state, base = stub_platform
+    state.replies[("GET", "/api/v1/courses/pre-algebra/topic-stats")] = (status, {"error": "x"})
+    client = _client(_config(base), monkeypatch)
+    with caplog.at_level("WARNING", logger="kata_core.learn.client"), pytest.raises(Misconfigured):
+        client.topic_stats("algebra", "alice")
+    assert f"HTTP {status}" in caplog.text
+    assert TOKEN not in caplog.text
+    assert SECRET not in caplog.text
 
 
 def _closed_port() -> int:
@@ -234,7 +311,7 @@ def test_token_endpoint_unreachable_maps_to_network_error(
     stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state, base = stub_platform
-    state.replies[("GET", "/api/topic-stats")] = (200, {"known": 3})
+    state.replies[("GET", "/api/v1/courses/pre-algebra/topic-stats")] = (200, {"known": 3})
     cfg = _config(base, token_endpoint=f"http://127.0.0.1:{_closed_port()}/token")
     client = _client(cfg, monkeypatch)
     with pytest.raises(NetworkError) as info:
@@ -271,13 +348,13 @@ def test_publish_calls_use_publish_client_id(
     stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state, base = stub_platform
-    state.replies[("GET", "/api/topic-stats")] = (200, {})
-    state.replies[("PUT", "/api/courses/source/pre-algebra")] = (200, {"build_id": "b-9"})
-    state.replies[("GET", "/api/courses/build/pre-algebra")] = (
+    state.replies[("GET", "/api/v1/courses/pre-algebra/topic-stats")] = (200, {})
+    state.replies[("PUT", "/api/v1/courses/pre-algebra/source")] = (202, {"build_id": "b-9"})
+    state.replies[("GET", "/api/v1/courses/pre-algebra/build")] = (
         200,
         {"state": "ready", "error": None, "updated_at": "t"},
     )
-    state.replies[("DELETE", "/api/courses/pre-algebra")] = (204, None)
+    state.replies[("DELETE", "/api/v1/courses/pre-algebra")] = (204, None)
     client = _client(_config(base, publish_client_id="publisher"), monkeypatch)
     client.topic_stats("algebra", "alice")
     client.put_source("algebra", "owner-1", {})
@@ -294,7 +371,7 @@ def test_publish_calls_fall_back_to_client_id(
     stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state, base = stub_platform
-    state.replies[("PUT", "/api/courses/source/pre-algebra")] = (200, {"build_id": "b-9"})
+    state.replies[("PUT", "/api/v1/courses/pre-algebra/source")] = (202, {"build_id": "b-9"})
     client = _client(_config(base), monkeypatch)
     client.put_source("algebra", "owner-1", {})
     assert [form["client_id"] for form in _token_forms(state)] == ["kata-client"]
@@ -304,7 +381,7 @@ def test_learn_client_reuses_one_token_source_per_scope(
     stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state, base = stub_platform
-    state.replies[("GET", "/api/topic-stats")] = (200, {"known": 3})
+    state.replies[("GET", "/api/v1/courses/pre-algebra/topic-stats")] = (200, {"known": 3})
     monkeypatch.setenv(SECRET_ENV, SECRET)
     cfg = _config(base)
     first = token_sources(cfg)("kata-client", "topic-stats:read")

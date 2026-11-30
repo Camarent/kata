@@ -514,6 +514,7 @@ def test_open_url_only_when_publish_is_ready(
     learn_id = _learn_id(db, course["id"])
     ready = client.get(f"/v1/courses/{course['id']}", headers=ana).json()
     assert ready["open_url"] == template.format(learn_course_id=learn_id)
+    assert ready["open_url"] == f"https://learn.invalid/{learn_id}/"
     listed = client.get("/v1/courses", headers=ana).json()["items"]
     assert [item["open_url"] for item in listed] == [ready["open_url"]]
 
@@ -548,7 +549,7 @@ def test_delete_calls_learn_and_removes_course(
     _learn_on(client, cfg, monkeypatch, fake)
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
-    assert fake.seen == [("DELETE", f"http://learn.test/api/courses/{learn_id}")]
+    assert fake.seen == [("DELETE", f"http://learn.test/api/v1/courses/{learn_id}")]
     assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
 
 
@@ -620,7 +621,7 @@ def test_learn_id_and_delete_url_use_course_prefix(
     _learn_on(client, prefixed, monkeypatch, fake)
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
-    assert fake.seen == [("DELETE", f"http://learn.test/api/courses/kata-{course['id']}")]
+    assert fake.seen == [("DELETE", f"http://learn.test/api/v1/courses/kata-{course['id']}")]
 
 
 def test_delete_uses_stored_learn_id_after_course_prefix_change(
@@ -654,7 +655,7 @@ def test_delete_uses_stored_learn_id_after_course_prefix_change(
     )
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
-    assert fake.seen == [("DELETE", f"http://learn.test/api/courses/old-{course['id']}")]
+    assert fake.seen == [("DELETE", f"http://learn.test/api/v1/courses/old-{course['id']}")]
 
 
 def test_delete_without_learn_base_url_makes_no_upstream_call(

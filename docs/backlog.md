@@ -77,7 +77,7 @@ Project items after Milestone 0.
 - [ ] Event retention and journal text: `design/architecture.md` promises 90-day removal of
       stored terminal history; no runner deletes events yet, and the journal text does not say so.
 - [ ] Trainer: real learn publish test. Run `course.publish` against the real learn platform on
-      the owner PC; the default tests use a fake learn server only (`tests/core/test_trainer_publish.py`, including the one-Config-per-process test `test_two_jobs_in_one_process_load_config_once_and_share_one_token_source`; the course delete and `open_url` cases are in `tests/core/test_api_courses.py`, where a ready course's `open_url` must equal the learn template output for its `learn_course_id`). Both files fake `TokenSource` at `learn_client` in `core/kata_core/learn/client.py`, the one factory the publish job and the course routes share.
+      the owner PC; the default tests use a fake learn server only (`tests/core/test_trainer_publish.py`, including the one-Config-per-process test `test_two_jobs_in_one_process_load_config_once_and_share_one_token_source`; the course delete and `open_url` cases are in `tests/core/test_api_courses.py`, where a ready course's `open_url` must equal the learn template output for its `learn_course_id`, and also the literal default `https://learn.invalid/{learn_course_id}/`). Both files fake `TokenSource` at `learn_client` in `core/kata_core/learn/client.py`, the one factory the publish job and the course routes share. The learn client uses `/api/v1/courses/{course}/...` paths; 400/413/422 raise `BundleRejected`, 401/403 raise `Misconfigured`, 5xx raise `UpstreamError`; bundle caps are the `[learn_api] bundle_max_*` keys, checked before any request (over a cap the course is marked failed and no PUT is sent); the bundle copy sets `course.json` `id` to the learn id and drops top-level `ids.lock`.
       The dojo CLI fake (`tests/fakes/fake_dojo.py`) and its opt-in smoke were removed with `course.build`.
 - [ ] Trainer: real model test. Run one lesson through a real local or cloud model on the owner
       PC; no test calls a live model yet.
@@ -142,3 +142,5 @@ highlights on exam pages, from page open until the person has finished answering
 - [ ] Run shellcheck and hadolint in CI: the gate image does not have them yet, so the Dockerfile
       and the shell scripts are checked by hand and by the rules tests only.
 - [ ] Drop the unused `open_link_key` secret from `deploy/compose.yaml` and `deploy/secrets.example/README.md`: the `[trainer]` open-link keys are already removed from `config/kata.example.toml` and `deploy/kata.host.toml`.
+
+The kata proxy in `deploy/compose.yaml` publishes on `KATA_PUBLIC_PORT` (default 9443, container port 443); `check_compose` in `scripts/deploy/validate_stack.py` enforces it (`tests/scripts/test_validate_stack.py`).

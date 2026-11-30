@@ -9,3 +9,5 @@ Not run yet: every row below is a placeholder.
 | model | class | pass rate | seconds | memory | notes | verdict |
 |---|---|---|---|---|---|---|
 | Strata | (per class) | - | - | - | placeholder, not measured | - |
+
+Note (2026-11-30): the `[learn_api]` keys of `config/kata.example.toml` and `deploy/kata.host.toml` changed (path templates, bundle caps); line numbers of that file quoted in this document are from the run date, so look keys up by name.

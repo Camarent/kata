@@ -48,8 +48,21 @@ class UpstreamError(LearnError):
         self.status = status
 
 
+class BundleRejected(LearnError):
+    """The platform refused the course bundle or request (HTTP 400, 413 or 422). Fix it; do not retry as is."""
+
+    def __init__(self, status: int, code: str) -> None:
+        super().__init__(f"learn platform rejected the bundle (HTTP {status}): {code}")
+        self.status = status
+        self.code = code
+
+
 class NetworkError(LearnError):
     """The platform could not be reached or did not answer in time."""
+
+
+# Statuses the platform uses for a bundle or request it refuses; each carries an `error` code.
+_BUNDLE_REJECTED = frozenset({400, 413, 422})
 
 
 TokenSourceFactory = Callable[[str, str], TokenSource]
@@ -104,24 +117,19 @@ class LearnClient:
 
     def topic_stats(self, course: str, sub: str) -> Any:
         """GET the topic stats of one learner in one course."""
-        learn_id = self._learn_id(course)
-        return self._call(
-            "GET",
-            self._cfg_str("topic_stats_path"),
-            scope_key="topic_stats_scope",
-            params={"course": learn_id, "sub": sub},
-        )
+        path = self._course_path("topic_stats_path", self.learn_id(course))
+        return self._call("GET", path, scope_key="topic_stats_scope", params={"user": sub})
 
     def put_source(self, course: str, owner_sub: str, body: dict[str, Any]) -> str:
-        """PUT the course source; return the build id the platform starts."""
-        learn_id = self._learn_id(course)
-        path = f"{self._cfg_str('source_path')}/{quote(learn_id, safe='')}"
+        """PUT the course bundle (`{"files": {...}}`) with its owner; return the build id the platform starts."""
+        path = self._course_path("source_path", self.learn_id(course))
         reply = self._call(
             "PUT",
             path,
             scope_key="publish_scope",
             publish=True,
-            json={"owner_sub": owner_sub, "source": body},
+            params={"owner": owner_sub},
+            json={"files": body},
         )
         build_id = reply.get("build_id") if isinstance(reply, dict) else None
         if not isinstance(build_id, str) or not build_id:
@@ -130,8 +138,7 @@ class LearnClient:
 
     def get_build(self, course: str) -> dict[str, Any]:
         """GET the build status of one course: a dict with state, error and updated_at."""
-        learn_id = self._learn_id(course)
-        path = f"{self._cfg_str('build_path')}/{quote(learn_id, safe='')}"
+        path = self._course_path("build_path", self.learn_id(course))
         reply = self._call("GET", path, scope_key="publish_scope", publish=True)
         if not isinstance(reply, dict):
             raise UpstreamError(200)
@@ -139,15 +146,20 @@ class LearnClient:
 
     def delete_course(self, course: str) -> None:
         """DELETE the course on the platform, under the id this client builds from `course`."""
-        self.delete_learn_course(self._learn_id(course))
+        self.delete_learn_course(self.learn_id(course))
 
     def delete_learn_course(self, learn_id: str) -> None:
         """DELETE the course with this exact learn-platform id (no prefix added)."""
-        path = self._cfg_str("course_path").format(learn_course_id=quote(learn_id, safe=""))
+        path = self._course_path("course_path", learn_id)
         self._call("DELETE", path, scope_key="publish_scope", publish=True)
 
-    def _learn_id(self, course: str) -> str:
+    def learn_id(self, course: str) -> str:
+        """The learn-platform id of kata course `course`: `course_prefix` + the kata id."""
         return self._prefix + course
+
+    def _course_path(self, key: str, learn_id: str) -> str:
+        """The path template `key` with `{course}` replaced by the url-quoted learn id."""
+        return self._cfg_str(key).format(course=quote(learn_id, safe=""))
 
     def _cfg_str(self, key: str) -> str:
         return str(self._cfg.get(SECTION, key))
@@ -201,11 +213,23 @@ class LearnClient:
             except ValueError as exc:
                 raise UpstreamError(status) from exc
         log.warning("learn %s %s: HTTP %s", method, path, status)
-        if status == 401:
-            raise Misconfigured("learn platform rejected the client credentials (HTTP 401)")
+        if status in (401, 403):
+            raise Misconfigured(f"learn platform refused the client credentials (HTTP {status})")
         if status == 404:
             raise NotFound("learn platform has no such resource (HTTP 404)")
+        if status in _BUNDLE_REJECTED:
+            raise BundleRejected(status, _error_code(response))
         raise UpstreamError(status)
+
+
+def _error_code(response: httpx.Response) -> str:
+    """The `error` code of a platform error body; `unknown` when the body has none."""
+    try:
+        body = response.json()
+    except ValueError:
+        return "unknown"
+    code = body.get("error") if isinstance(body, dict) else None
+    return code if isinstance(code, str) and code else "unknown"
 
 
 def learn_client(cfg: Config) -> LearnClient:

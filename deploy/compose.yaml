@@ -159,7 +159,7 @@ services:
       core:
         condition: service_healthy
     ports:
-      - "${KATA_BIND_ADDR:-127.0.0.1}:443:443"
+      - "${KATA_BIND_ADDR:-127.0.0.1}:${KATA_PUBLIC_PORT:-9443}:443"
     volumes:
       # Caddyfile: deploy/Caddyfile. TLS files come from the certificate command run by deploy/systemd/kata-cert.service (D19, see Caddyfile).
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

@@ -26,3 +26,7 @@ write: blocked
 Status: done
 
 Note: the `jobs.py` line numbers above are from the probe run; the OIDC auth swap later changed every route's auth dependency, so they have moved. Note (machine token, task 9): `next_job` in `core/kata_core/api/routes/jobs.py` now takes a machine token across users (`jobs.pull`); the `kind` finding above is unchanged by it. Task 10 removed the `[auth]` TTL keys from `config/kata.example.toml` and `deploy/kata.host.toml`; no `[reader]` key changed. Task 18 also removed the `[trainer]` open-link keys from both files; no `[reader]` key changed then either.
+
+Note (2026-11-30): the `[learn_api]` keys of `config/kata.example.toml` and `deploy/kata.host.toml` changed (path templates, bundle caps); line numbers of that file quoted in this document are from the run date, so look keys up by name.
+
+Note (learn-contract-fix): the kata proxy in `deploy/compose.yaml` now publishes on 9443 (`KATA_PUBLIC_PORT`) instead of 443; the reader live notes above that name port 443 predate the move.

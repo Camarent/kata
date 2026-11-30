@@ -57,7 +57,7 @@ MODEL = {
         "caddy": {
             "image": "caddy:2.8-alpine",
             "mem_limit": 134217728,
-            "ports": [{"target": 443, "published": "443", "host_ip": "127.0.0.1"}],
+            "ports": [{"target": 443, "published": "9443", "host_ip": "127.0.0.1"}],
         },
     },
     "secrets": {"worker_token": {"file": "/run/secrets/worker_token"}},

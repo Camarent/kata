@@ -154,6 +154,17 @@ Done by hand by the owner, once per environment. Kata cannot create these client
 
 `grep -nF TOPIC_STATS_CLIENT_IDS docs/deployment.md` finds this step.
 
+## Public port 9443: manual host steps
+
+The kata proxy now publishes on host port 9443 (`KATA_PUBLIC_PORT`, container port 443; `deploy/compose.yaml`). The live kata on web already runs on 9443. The repo files only catch up, so there is no proxy restart step here. Do these by hand, once, on the host:
+
+1. Check the deep health check on 9443: `curl -fsS https://web.CHANGE_ME.example.ts.net:9443/v1/health/deep` must succeed.
+2. In Pocket ID, update the redirect URIs of the browser extension client to the new kata address, if they still name the old port or URL.
+3. Tell learn-platform that its port 443 is free now and that kata is at `https://web.CHANGE_ME.example.ts.net:9443`. Its kata address setting must point there.
+4. Set `COURSE_WRITE_CLIENT_IDS` on learn-platform to the client id that publishes courses (`[learn_api] publish_client_id`), and `TOPIC_STATS_CLIENT_IDS` to the client id of `[learn_api] client_id`. Without them the publish and topic-stats calls are refused.
+
+Replace `CHANGE_ME` with the node name of the VM.
+
 ## Manual lint (D23)
 
 shellcheck and hadolint are not in the gate image. Run them by hand where installed:

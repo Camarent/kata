@@ -19,7 +19,7 @@ from kata_core.config import Config
 from kata_core.jobs.queue import Job, claim_next, get_job
 from kata_core.learn import client as learn_client
 from kata_core.trainer import job_kinds, publish
-from kata_core.trainer.store import add_files, create_course, get_course
+from kata_core.trainer.store import add_files, create_course, get_course, read_files
 from support.scratch_db import ScratchDatabase
 
 OWNER = "owner-sub-1"
@@ -43,10 +43,13 @@ def _config(base_url: str, **overrides: Any) -> Config:
         "open_url_template": "https://learn.invalid/courses/{learn_course_id}",
         "poll_delay_seconds": 2,
         "poll_max_attempts": 3,
-        "topic_stats_path": "/api/topic-stats",
-        "source_path": "/api/courses/source",
-        "build_path": "/api/courses/build",
-        "course_path": "/api/courses/{learn_course_id}",
+        "topic_stats_path": "/api/v1/courses/{course}/topic-stats",
+        "source_path": "/api/v1/courses/{course}/source",
+        "build_path": "/api/v1/courses/{course}/build",
+        "course_path": "/api/v1/courses/{course}",
+        "bundle_max_files": 200,
+        "bundle_max_file_bytes": 1048576,
+        "bundle_max_total_bytes": 8388608,
     }
     learn.update(overrides)
     return Config(sections={"learn_api": learn, "oidc": {"issuer": ""}})
@@ -58,10 +61,12 @@ class FakeLearn:
 
     states: list[dict[str, Any]] = field(default_factory=list)
     seen: list[tuple[str, str, Any]] = field(default_factory=list)
+    params: list[Any] = field(default_factory=list)
 
     def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         body = kwargs.get("json")
         self.seen.append((method, url, body))
+        self.params.append(kwargs.get("params"))
         if method == "PUT":
             return httpx.Response(200, json={"build_id": "b-1"})
         if method == "GET":
@@ -153,10 +158,212 @@ def test_start_puts_source_with_owner_and_queues_first_poll(
     job = _publish_job(conn, user_id, {"course_id": course_id})
     publish.handle(conn, job)
     method, url, body = learn.seen[-1]
-    assert (method, url) == ("PUT", f"http://learn.test/api/courses/source/pre-{course_id}")
-    assert body == {"owner_sub": OWNER, "source": {"drafts/0000.json": '{"prompt": "p"}'}}
+    assert (method, url) == ("PUT", f"http://learn.test/api/v1/courses/pre-{course_id}/source")
+    assert learn.params[-1] == {"owner": OWNER}
+    assert body == {
+        "files": {
+            "course.json": json.dumps({"id": f"pre-{course_id}"}, indent=2) + "\n",
+            "drafts/0000.json": '{"prompt": "p"}',
+        }
+    }
     assert _state(conn, course_id) == ("queued", None)
     assert _queued_polls(conn, user_id) == [{"course_id": course_id, "poll": 1}]
+
+
+def test_bundle_sets_course_id_and_keeps_stored_files(
+    conn: psycopg.Connection[Any],
+    learn: FakeLearn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_config(monkeypatch, _config("http://learn.test"))
+    user_id, course_id = _owner_course(conn, with_files=False)
+    stored = '{"id": 7, "title": "algebra"}'
+    add_files(conn, user_id, course_id, {"course.json": stored, "content/a.jsonl": "{}\n"})
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    files = learn.seen[-1][2]["files"]
+    assert json.loads(files["course.json"]) == {"id": f"pre-{course_id}", "title": "algebra"}
+    assert files["content/a.jsonl"] == "{}\n"
+    assert read_files(conn, user_id, course_id) == {
+        "course.json": stored,
+        "content/a.jsonl": "{}\n",
+    }
+
+
+def test_bundle_drops_top_level_ids_lock_only(
+    conn: psycopg.Connection[Any],
+    learn: FakeLearn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_config(monkeypatch, _config("http://learn.test"))
+    user_id, course_id = _owner_course(conn, with_files=False)
+    add_files(conn, user_id, course_id, {"ids.lock": "1 id", "lock/ids.lock": "kept"})
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    files = learn.seen[-1][2]["files"]
+    assert "ids.lock" not in files
+    assert files["lock/ids.lock"] == "kept"
+
+
+def test_bundle_rejects_non_object_course_json(
+    conn: psycopg.Connection[Any],
+    learn: FakeLearn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_config(monkeypatch, _config("http://learn.test"))
+    user_id, course_id = _owner_course(conn, with_files=False)
+    add_files(conn, user_id, course_id, {"course.json": "[1, 2]"})
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    assert _state(conn, course_id) == ("failed", "publish: course.json is not a JSON object")
+    assert learn.seen == []
+
+
+def test_blank_course_json_is_sent_as_new_with_learn_id(
+    conn: psycopg.Connection[Any],
+    learn: FakeLearn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_config(monkeypatch, _config("http://learn.test"))
+    user_id, course_id = _owner_course(conn, with_files=False)
+    add_files(conn, user_id, course_id, {"course.json": "  \n", "content/a.jsonl": "{}\n"})
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    files = learn.seen[-1][2]["files"]
+    assert json.loads(files["course.json"]) == {"id": f"pre-{course_id}"}
+    assert _state(conn, course_id)[0] == "queued"
+
+
+@pytest.mark.parametrize("path", ["", "a//b", "./x", "drafts/../x", "/abs/x", "drafts/."])
+def test_bad_path_fails_without_request(
+    conn: psycopg.Connection[Any],
+    learn: FakeLearn,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+) -> None:
+    _use_config(monkeypatch, _config("http://learn.test"))
+    user_id, course_id = _owner_course(conn, with_files=False)
+    add_files(conn, user_id, course_id, {path: "x"})
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    state, error = _state(conn, course_id)
+    assert state == "failed"
+    assert error is not None and error.startswith("publish: file path is not a relative path")
+    assert learn.seen == []
+
+
+@pytest.mark.parametrize(
+    ("overrides", "files", "message"),
+    [
+        ({"bundle_max_files": 1}, {"a.txt": "x"}, "publish: the course has 2 files, the cap is 1"),
+        (
+            {"bundle_max_file_bytes": 10},
+            {"a.txt": "x" * 11},
+            "file a.txt is 11 bytes, the cap is 10",
+        ),
+        # course.json is counted too: the total is the two files plus the generated course.json.
+        ({"bundle_max_total_bytes": 40}, {"a.txt": "x" * 20, "b.txt": "y" * 20}, "the cap is 40"),
+    ],
+)
+def test_cap_over_limit_fails_without_request(
+    conn: psycopg.Connection[Any],
+    learn: FakeLearn,
+    monkeypatch: pytest.MonkeyPatch,
+    overrides: dict[str, int],
+    files: dict[str, str],
+    message: str,
+) -> None:
+    _use_config(monkeypatch, _config("http://learn.test", **overrides))
+    user_id, course_id = _owner_course(conn, with_files=False)
+    add_files(conn, user_id, course_id, files)
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    state, error = _state(conn, course_id)
+    assert state == "failed"
+    assert error is not None and error.startswith("publish: ") and message in error
+    assert learn.seen == []
+
+
+def test_cap_counts_utf8_bytes(
+    conn: psycopg.Connection[Any],
+    learn: FakeLearn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_config(monkeypatch, _config("http://learn.test", bundle_max_file_bytes=5))
+    user_id, course_id = _owner_course(conn, with_files=False)
+    add_files(conn, user_id, course_id, {"a.txt": "é" * 3})  # 3 characters, 6 UTF-8 bytes
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    assert _state(conn, course_id) == ("failed", "publish: file a.txt is 6 bytes, the cap is 5")
+    assert learn.seen == []
+
+
+def _respond(monkeypatch: pytest.MonkeyPatch, status: int, body: Any) -> list[str]:
+    """Answer every learn request with `status` and `body`; return the methods seen."""
+    seen: list[str] = []
+
+    def answer(method: str, url: str, **kwargs: Any) -> httpx.Response:
+        seen.append(method)
+        return httpx.Response(status, json=body)
+
+    monkeypatch.setattr(learn_client.httpx, "request", answer)
+    monkeypatch.setattr(learn_client, "TokenSource", FakeTokenSource)
+    return seen
+
+
+@pytest.mark.parametrize("status", [400, 413, 422])
+def test_bundle_rejected_fails_once_with_upstream_code(
+    conn: psycopg.Connection[Any],
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+) -> None:
+    seen = _respond(monkeypatch, status, {"error": "bundle_too_large"})
+    _use_config(monkeypatch, _config("http://learn.test"))
+    user_id, course_id = _owner_course(conn)
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    state, error = _state(conn, course_id)
+    assert state == "failed"
+    assert error is not None and "bundle_too_large" in error
+    assert seen == ["PUT"]
+    assert _queued_polls(conn, user_id) == []
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_refused_credentials_are_logged_without_token(
+    conn: psycopg.Connection[Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    status: int,
+) -> None:
+    _respond(monkeypatch, status, {"error": "no"})
+    _use_config(monkeypatch, _config("http://learn.test"))
+    user_id, course_id = _owner_course(conn)
+    with caplog.at_level("WARNING"):
+        publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    assert _state(conn, course_id)[0] == "failed"
+    assert "misconfigured" in caplog.text
+    assert "Bearer" not in caplog.text
+
+
+def test_poll_404_marks_failed(
+    conn: psycopg.Connection[Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _respond(monkeypatch, 404, {"error": "gone"})
+    _use_config(monkeypatch, _config("http://learn.test"))
+    user_id, course_id = _owner_course(conn)
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id, "poll": 1}))
+    state, error = _state(conn, course_id)
+    assert state == "failed"
+    assert error is not None and error.startswith("learn: ")
+    assert _queued_polls(conn, user_id) == []
+
+
+@pytest.mark.parametrize("code", ["dojo_failed", "dojo_timeout", "dojo_bad_output"])
+def test_poll_shows_dojo_build_error_text(
+    conn: psycopg.Connection[Any],
+    learn: FakeLearn,
+    monkeypatch: pytest.MonkeyPatch,
+    code: str,
+) -> None:
+    _use_config(monkeypatch, _config("http://learn.test"))
+    user_id, course_id = _owner_course(conn)
+    learn.states = [{"state": "failed", "error": code}]
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id, "poll": 1}))
+    assert _state(conn, course_id) == ("failed", code)
 
 
 def test_two_jobs_in_one_process_load_config_once_and_share_one_token_source(
