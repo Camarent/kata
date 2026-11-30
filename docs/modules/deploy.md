@@ -22,7 +22,7 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - `deploy/compose.yaml:18` service `postgres`; `:40` service `migrate` (command runs `python -m kata_core.migrate`); `:61` service `core`; `:99` service `worker` (command runs `python -m kata_worker`); `:153` service `caddy`.
 - `deploy/compose.yaml:41`, `:62`, `:100` `image: kata:${KATA_IMAGE_TAG:?...}`: compose pulls the shipped tag, never builds.
 - `deploy/compose.yaml:82` `core` waits on `migrate` with `condition: service_completed_successfully` (`:84`).
-- `deploy/compose.yaml:162` only published port: `${KATA_BIND_ADDR:-127.0.0.1}:443:443` (caddy).
+- `deploy/compose.yaml:162` only published port: `${KATA_BIND_ADDR:-127.0.0.1}:${KATA_PUBLIC_PORT:-9443}:443` (caddy; host port 9443 by default, container port 443). `deploy/env/small.env:13` and `large.env:12` set `KATA_PUBLIC_PORT=9443`.
 - `deploy/compose.yaml:183` network `data` is `internal: true` (postgres, core and worker); `egress` is the worker's outbound network.
 - `deploy/compose.yaml:31`, `:58`, `:85`, `:122`, `:150`, `:170` `mem_limit` from `KATA_MEM_*`; compose fails without them.
 - `deploy/compose.yaml:126` service `reader` (document sandbox, command `python -m kata_reader`): `network_mode: none`, `read_only`, no secrets; `:190`, `:191` volumes `reader-in` (worker read-write, reader read-only) and `reader-out`; `:150` `mem_limit: ${KATA_MEM_READER:-512m}`, `:151` `cpus: ${KATA_CPU_READER:-1.0}`: the defaults apply when the env file sets neither (the `deploy/env/*.env` files do not set them). Hardening list and the `reader-hardened` rule: [reader](reader.md).
