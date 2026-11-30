@@ -16,6 +16,10 @@ Entries are grouped by component: core, worker, extension, trainer, deploy.
 - deploy: deployment scripts and a container image for the web VM.
 - licence: MIT licence in `LICENSE`, declared in `pyproject.toml` and `extension/package.json`.
 
+## [0.1.27] - 2026-11-30
+
+- feat(learn): Basic-auth token request, secret file and audience list for Pocket ID
+
 ## [0.1.26] - 2026-11-30
 
 - fix(learn): align kata with the real learn-platform contract
