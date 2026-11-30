@@ -14,7 +14,12 @@ from urllib.parse import parse_qs, unquote_plus
 
 import pytest
 from kata_core.config import Config
-from kata_core.learn.credentials import TokenError, TokenSource, load_client_secret
+from kata_core.learn.credentials import (
+    TokenError,
+    TokenSource,
+    checked_endpoint,
+    load_client_secret,
+)
 
 SECRET = "s3cret-value-xyz"
 ENV_NAME = "KATA_TEST_LEARN_SECRET"
@@ -36,7 +41,9 @@ class FakeIdp:
 def basic_pair(authorization: str | None) -> tuple[str, str]:
     """Decode an HTTP Basic header into (client id, secret), undoing the form encoding (RFC 6749 2.3.1)."""
     assert authorization is not None and authorization.startswith("Basic ")
-    user, _, password = base64.b64decode(authorization[len("Basic ") :]).decode("ascii").partition(":")
+    user, _, password = (
+        base64.b64decode(authorization[len("Basic ") :]).decode("ascii").partition(":")
+    )
     return unquote_plus(user), unquote_plus(password)
 
 
@@ -199,6 +206,37 @@ def test_configured_token_endpoint_beats_discovery(idp: FakeIdp, secret_env: Non
 def test_discovery_without_issuer_raises(idp: FakeIdp, secret_env: None) -> None:
     source = TokenSource(make_cfg(), "c", "", "", clock=Clock())
     with pytest.raises(TokenError, match="oidc.issuer"):
+        source.get()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://idp.example/token",
+        "ftp://idp.example/token",
+        "file:///etc/passwd",
+        "https://user:pw@idp.example/token",
+        "https:///token",
+        "/token",
+        "",
+    ],
+)
+def test_checked_endpoint_rejects_unsafe_urls(url: str) -> None:
+    with pytest.raises(TokenError, match="token endpoint"):
+        checked_endpoint(url)
+
+
+@pytest.mark.parametrize(
+    "url", ["https://idp.example/token", "http://127.0.0.1:9/token", "http://localhost/token"]
+)
+def test_checked_endpoint_accepts_https_and_loopback_http(url: str) -> None:
+    assert checked_endpoint(url) == url
+
+
+def test_unsafe_discovered_endpoint_is_not_requested(idp: FakeIdp, secret_env: None) -> None:
+    idp.discovery_body = {"token_endpoint": "http://idp.example/token"}
+    source = TokenSource(make_cfg(issuer=idp.base), "c", "", "", clock=Clock())
+    with pytest.raises(TokenError, match="https"):
         source.get()
 
 

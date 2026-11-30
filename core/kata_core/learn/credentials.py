@@ -12,7 +12,7 @@ import base64
 import os
 import time
 from collections.abc import Callable
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 
 import httpx
 
@@ -20,6 +20,7 @@ from kata_core.config import Config
 
 DISCOVERY_SUFFIX = "/.well-known/openid-configuration"
 DEFAULT_SECRET_SECTION = "learn_api"
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
 class TokenError(Exception):
@@ -28,6 +29,21 @@ class TokenError(Exception):
 
 class TokenUnavailable(TokenError):
     """The token endpoint could not be reached, timed out, or answered with a server error."""
+
+
+def checked_endpoint(url: str) -> str:
+    """Return `url` when it is a plain https URL (http only for a loopback host), else raise TokenError.
+
+    The token endpoint comes from operator config or from the issuer discovery document, so it is
+    checked before any request: no other scheme, no user info, a host is required.
+    """
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if not host or parts.username is not None or parts.password is not None:
+        raise TokenError("token endpoint must be an absolute URL with a host and no user info")
+    if parts.scheme == "https" or (parts.scheme == "http" and host in LOOPBACK_HOSTS):
+        return url
+    raise TokenError("token endpoint must use https (http only for a loopback host)")
 
 
 def load_client_secret(cfg: Config, section: str = DEFAULT_SECRET_SECTION) -> str:
@@ -102,7 +118,7 @@ class TokenSource:
     def _token_endpoint(self) -> str:
         if self._endpoint is None:
             endpoint: str = self._cfg.get("learn_api", "token_endpoint") or self._discover()
-            self._endpoint = endpoint
+            self._endpoint = checked_endpoint(endpoint)
         return self._endpoint
 
     def _discover(self) -> str:
@@ -133,7 +149,10 @@ class TokenSource:
         # RFC 6749 2.3.1: client id and secret are form-urlencoded, then sent as HTTP Basic.
         secret = load_client_secret(self._cfg, self._section)
         credentials = f"{quote_plus(self._client_id)}:{quote_plus(secret)}"
-        headers = {"Authorization": "Basic " + base64.b64encode(credentials.encode("ascii")).decode("ascii")}
+        headers = {
+            "Authorization": "Basic "
+            + base64.b64encode(credentials.encode("ascii")).decode("ascii")
+        }
         form = {"grant_type": "client_credentials"}
         if self._scope:
             form["scope"] = self._scope
