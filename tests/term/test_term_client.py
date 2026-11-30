@@ -11,6 +11,7 @@ import pytest
 from kata_core.config import Config
 from kata_term.client import ClientError, build_event, post_batch, token_source
 from kata_term.spool import append, read_all, rewrite_without
+from support.basic_auth import basic_header
 
 AT = datetime(2026, 11, 21, 9, 30, tzinfo=UTC)
 BASE = "https://kata.example"
@@ -178,9 +179,13 @@ def test_token_source_reads_term_section(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv(TERM_SECRET_ENV, "term-secret-value")
     monkeypatch.delenv(LEARN_SECRET_ENV, raising=False)
     forms: list[dict[str, str]] = []
+    auth: list[str] = []
 
-    def fake_post(url: str, data: dict[str, str], timeout: float) -> _TokenReply:
+    def fake_post(
+        url: str, data: dict[str, str], headers: dict[str, str], timeout: float
+    ) -> _TokenReply:
         forms.append(data)
+        auth.append(headers["Authorization"])
         return _TokenReply()
 
     monkeypatch.setattr("kata_core.learn.credentials.httpx.post", fake_post)
@@ -206,9 +211,8 @@ def test_token_source_reads_term_section(monkeypatch: pytest.MonkeyPatch) -> Non
     assert forms == [
         {
             "grant_type": "client_credentials",
-            "client_id": "kata-term",
-            "client_secret": "term-secret-value",
             "scope": "events:write",
             "resource": "https://kata.example",
         }
     ]
+    assert auth == [basic_header("kata-term", "term-secret-value")]

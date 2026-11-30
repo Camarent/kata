@@ -77,6 +77,7 @@ class TokenSources:
     def __init__(self, cfg: Config) -> None:
         self._cfg = cfg
         self._resource = str(cfg.get(SECTION, "resource"))
+        self._audience = str(cfg.get(SECTION, "audience"))
         self._lock = threading.Lock()
         self._made: dict[tuple[str, str], TokenSource] = {}
 
@@ -85,7 +86,9 @@ class TokenSources:
             key = (client_id, scope)
             source = self._made.get(key)
             if source is None:
-                source = TokenSource(self._cfg, client_id, scope, self._resource)
+                source = TokenSource(
+                    self._cfg, client_id, scope, self._resource, audience=self._audience
+                )
                 self._made[key] = source
             return source
 

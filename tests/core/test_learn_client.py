@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import socket
 import threading
@@ -9,7 +10,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 import pytest
 from kata_core.config import Config
@@ -344,6 +345,16 @@ def _token_forms(state: StubPlatform) -> list[dict[str, str]]:
     return [dict(parse_qsl(call["body"])) for call in state.seen if call["path"] == "/token"]
 
 
+def _token_client_ids(state: StubPlatform) -> list[str]:
+    """The client id each token request sent in its HTTP Basic header, in order (RFC 6749 2.3.1)."""
+    ids = []
+    for call in state.seen:
+        if call["path"] == "/token":
+            encoded = str(call["auth"]).removeprefix("Basic ")
+            ids.append(unquote_plus(base64.b64decode(encoded).decode("ascii").partition(":")[0]))
+    return ids
+
+
 def test_publish_calls_use_publish_client_id(
     stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -361,7 +372,8 @@ def test_publish_calls_use_publish_client_id(
     client.get_build("algebra")
     client.delete_course("algebra")
     forms = _token_forms(state)
-    assert [(form["client_id"], form["scope"]) for form in forms] == [
+    scopes = [form["scope"] for form in forms]
+    assert list(zip(_token_client_ids(state), scopes, strict=True)) == [
         ("kata-client", "topic-stats:read"),
         ("publisher", "courses:write"),
     ]
@@ -374,7 +386,7 @@ def test_publish_calls_fall_back_to_client_id(
     state.replies[("PUT", "/api/v1/courses/pre-algebra/source")] = (202, {"build_id": "b-9"})
     client = _client(_config(base), monkeypatch)
     client.put_source("algebra", "owner-1", {})
-    assert [form["client_id"] for form in _token_forms(state)] == ["kata-client"]
+    assert _token_client_ids(state) == ["kata-client"]
 
 
 def test_learn_client_reuses_one_token_source_per_scope(

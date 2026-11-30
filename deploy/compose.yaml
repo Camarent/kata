@@ -74,6 +74,7 @@ services:
       - postgres_password
       - worker_token
       - open_link_key
+      - learn_api_client_secret
     volumes:
       - ./kata.host.toml:/config/kata.toml:ro
     networks:
@@ -177,6 +178,8 @@ secrets:
     file: ./secrets/worker_token
   open_link_key:
     file: ./secrets/open_link_key
+  learn_api_client_secret:
+    file: ./secrets/learn_api_client_secret
 
 networks:
   data:

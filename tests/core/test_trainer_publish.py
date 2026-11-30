@@ -76,7 +76,9 @@ class FakeLearn:
 
 
 class FakeTokenSource:
-    def __init__(self, cfg: Config, client_id: str, scope: str, resource: str) -> None:
+    def __init__(
+        self, cfg: Config, client_id: str, scope: str, resource: str, *, audience: str = ""
+    ) -> None:
         self.scope = scope
 
     def get(self) -> str:
@@ -381,8 +383,10 @@ def test_two_jobs_in_one_process_load_config_once_and_share_one_token_source(
         return cfg
 
     class CountingTokenSource(FakeTokenSource):
-        def __init__(self, cfg: Config, client_id: str, scope: str, resource: str) -> None:
-            super().__init__(cfg, client_id, scope, resource)
+        def __init__(
+            self, cfg: Config, client_id: str, scope: str, resource: str, *, audience: str = ""
+        ) -> None:
+            super().__init__(cfg, client_id, scope, resource, audience=audience)
             token_scopes.append(scope)
 
     monkeypatch.setattr(publish, "load_config", load)

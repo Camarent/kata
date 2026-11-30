@@ -11,10 +11,13 @@ entrypoint exports each one into the env var named below (core reads no `*_FILE`
 | File in `deploy/secrets/`  | Env var it feeds           | Used by                                  |
 |----------------------------|----------------------------|------------------------------------------|
 | `postgres_password`        | `KATA_DATABASE_PASSWORD`   | core, postgres (`database.password_env`) |
-| `worker_token`             | `KATA_WORKER_CLIENT_SECRET` | worker (`worker.client_secret_env`); the OAuth client secret of `worker.client_id`, a random value only starts the stack |
+| `worker_token`             | `KATA_WORKER_CLIENT_SECRET` | worker (`worker.client_secret_env`); the OAuth client secret of `worker.client_id`; same value as `learn_api_client_secret` (see below) |
 | `anthropic_api_key`        | `KATA_ANTHROPIC_API_KEY`   | core, only when cloud providers are on (`provider_anthropic.api_key_env`) |
 | `openai_api_key`           | `KATA_OPENAI_API_KEY`      | core, only when the OpenAI-compatible provider is on (`provider_openai.api_key_env`); the token lives only in that env var, never in config, logs or the usage ledger |
 | `open_link_key`            | none: mounted at `/run/secrets/open_link_key` | core, read from `trainer.open_link_key_file` (signs open links) |
+| `learn_api_client_secret`  | none: mounted at `/run/secrets/learn_api_client_secret` | core, read from `learn_api.client_secret_file` (learn client secret, mode 600, one line, trailing newline trimmed) |
+
+`worker_token` holds the same secret as `learn_api_client_secret`: the worker reuses the learn client, so both files carry one value.
 
 ## Create the files
 
@@ -25,6 +28,7 @@ umask 077
 mkdir -p deploy/secrets
 openssl rand -base64 32 > deploy/secrets/postgres_password
 openssl rand -base64 32 > deploy/secrets/worker_token
+cp deploy/secrets/worker_token deploy/secrets/learn_api_client_secret
 openssl rand -hex 32 > deploy/secrets/open_link_key
 chmod 0600 deploy/secrets/*
 ```
@@ -45,7 +49,7 @@ sudo chown 10001:10001 deploy/secrets/*
 Without sudo, a user who can run Docker can do the same with the shipped image (use the tag in the VM env file):
 
 ```sh
-docker run --rm --user root --entrypoint chown -v "$PWD/deploy/secrets:/s" kata:<tag> 10001:10001 /s/postgres_password /s/worker_token /s/open_link_key
+docker run --rm --user root --entrypoint chown -v "$PWD/deploy/secrets:/s" kata:<tag> 10001:10001 /s/postgres_password /s/worker_token /s/open_link_key /s/learn_api_client_secret
 ```
 
 Do this once after creating or rotating a file. The directory stays `0700` and owned by your user.

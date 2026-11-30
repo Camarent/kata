@@ -34,7 +34,7 @@ def _learn_config(cfg: Config, base_url: str) -> Config:
         "token_leeway_seconds": 60,
         "http_timeout_seconds": 2,
         "course_prefix": "pre-",
-        "open_url_template": "https://learn.invalid/courses/{learn_course_id}",
+        "open_url_template": "https://learn.invalid/courses/{learn_course_id}/",
         "poll_delay_seconds": 2,
         "poll_max_attempts": 30,
         "topic_stats_path": "/api/v1/courses/{course}/topic-stats",

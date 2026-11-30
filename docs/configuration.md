@@ -16,6 +16,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `database.password_env` | "KATA_DATABASE_PASSWORD" | `KATA_DATABASE_PASSWORD_ENV` |
 | `oidc.issuer` | "" | `KATA_OIDC_ISSUER` |
 | `oidc.audience` | "" | `KATA_OIDC_AUDIENCE` |
+| `oidc.audiences` | [] | `KATA_OIDC_AUDIENCES` |
 | `oidc.jwks_cache_seconds` | 3600 | `KATA_OIDC_JWKS_CACHE_SECONDS` |
 | `oidc.jwks_unknown_kid_refresh_seconds` | 300 | `KATA_OIDC_JWKS_UNKNOWN_KID_REFRESH_SECONDS` |
 | `oidc.token_typ` | "at+jwt" | `KATA_OIDC_TOKEN_TYP` |
@@ -31,13 +32,13 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `learn_api.client_secret_file` | "" | `KATA_LEARN_API_CLIENT_SECRET_FILE` |
 | `learn_api.resource` | "" | `KATA_LEARN_API_RESOURCE` |
 | `learn_api.audience` | "" | `KATA_LEARN_API_AUDIENCE` |
-| `learn_api.topic_stats_scope` | "topic-stats:read" | `KATA_LEARN_API_TOPIC_STATS_SCOPE` |
-| `learn_api.publish_scope` | "courses:write" | `KATA_LEARN_API_PUBLISH_SCOPE` |
+| `learn_api.topic_stats_scope` | "" | `KATA_LEARN_API_TOPIC_STATS_SCOPE` |
+| `learn_api.publish_scope` | "" | `KATA_LEARN_API_PUBLISH_SCOPE` |
 | `learn_api.publish_client_id` | "" | `KATA_LEARN_API_PUBLISH_CLIENT_ID` |
 | `learn_api.token_leeway_seconds` | 60 | `KATA_LEARN_API_TOKEN_LEEWAY_SECONDS` |
 | `learn_api.http_timeout_seconds` | 10 | `KATA_LEARN_API_HTTP_TIMEOUT_SECONDS` |
 | `learn_api.course_prefix` | "" | `KATA_LEARN_API_COURSE_PREFIX` |
-| `learn_api.open_url_template` | "https://learn.invalid/{learn_course_id}/" | `KATA_LEARN_API_OPEN_URL_TEMPLATE` |
+| `learn_api.open_url_template` | "https://learn.invalid/courses/{learn_course_id}/" | `KATA_LEARN_API_OPEN_URL_TEMPLATE` |
 | `learn_api.poll_delay_seconds` | 2 | `KATA_LEARN_API_POLL_DELAY_SECONDS` |
 | `learn_api.poll_max_attempts` | 30 | `KATA_LEARN_API_POLL_MAX_ATTEMPTS` |
 | `learn_api.topic_stats_path` | "/api/v1/courses/{course}/topic-stats" | `KATA_LEARN_API_TOPIC_STATS_PATH` |
@@ -211,6 +212,8 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `exam_mode.max_question_chars` | 4000 | `KATA_EXAM_MODE_MAX_QUESTION_CHARS` |
 | `exam_mode.max_name_chars` | 80 | `KATA_EXAM_MODE_MAX_NAME_CHARS` |
 
+When `learn_api.token_endpoint` is set it beats discovery: the deployed Pocket ID discovery document lists an internal container URL that a caller outside the compose network cannot reach, so the owner's host config sets the public `<IdP public URL>/api/oidc/token`. Either way the endpoint is checked before any request (`checked_endpoint` in `core/kata_core/learn/credentials.py`): it must be an absolute `https` URL with a host and no user info; plain `http` is accepted only for a loopback host (tests, local dev). Anything else raises `TokenError`. A token endpoint taken from the discovery document must also be on the same host as `oidc.issuer`; otherwise core refuses it, because the client secret is sent there. A configured `learn_api.token_endpoint` may name another host (for example the internal Pocket ID URL).
+
 Defaults are the values in `config/kata.example.toml`. The example values are placeholders.
 
 `worker.token_env` is no longer read: the worker authenticates with `worker.client_id` and its client secret. The row stays only so the table matches `config/kata.example.toml`.
@@ -221,7 +224,7 @@ Pocket ID OIDC is the only sign-in method. Config holds names and ids only; a cl
 
 - Secret lookup (`core/kata_core/learn/credentials.py`, `load_client_secret`): the env var named by `client_secret_env` wins; when that env var is unset or empty, the file named by `client_secret_file` is read. Neither set is an error that names the keys, not the values.
 - `[learn_api]` is the kata client of learn-platform: `client_id`, `client_secret_env` (default `KATA_LEARN_API_CLIENT_SECRET`) or `client_secret_file`. Topic-stats calls use `topic_stats_scope`; course publish calls use `publish_scope` and `publish_client_id` (empty = `client_id`).
-- `[worker]` and `[term]` each take their own client-credentials client: `client_id`, `scope`, `resource`, and their secret env or file.
+- `[term]` takes its own client-credentials client: `client_id`, `scope`, `resource`, and its secret env or file. `[worker]` reuses the learn client: `client_id` is set to the learn client id in the host config (empty fails the token fetch), and its secret comes from `worker_token` (`deploy/secrets/worker_token`).
 - The machine token `sub` starts with `[oidc] machine_sub_prefix` (default `client-`). A machine token may call only the `[oidc] machine_routes` list; every other route gets 403.
 - `[learn_api] base_url` empty turns the learn integration off: topic stats answer 404 and no publish job is queued.
 

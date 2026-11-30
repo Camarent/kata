@@ -7,6 +7,7 @@ from kata_core.config import EXAMPLE_PATH, load_config
 OIDC_DEFAULTS = {
     "issuer": "",
     "audience": "",
+    "audiences": [],
     "jwks_cache_seconds": 3600,
     "jwks_unknown_kid_refresh_seconds": 300,
     "token_typ": "at+jwt",
@@ -25,13 +26,13 @@ LEARN_API_DEFAULTS = {
     "client_secret_file": "",
     "resource": "",
     "audience": "",
-    "topic_stats_scope": "topic-stats:read",
-    "publish_scope": "courses:write",
+    "topic_stats_scope": "",
+    "publish_scope": "",
     "publish_client_id": "",
     "token_leeway_seconds": 60,
     "http_timeout_seconds": 10,
     "course_prefix": "",
-    "open_url_template": "https://learn.invalid/{learn_course_id}/",
+    "open_url_template": "https://learn.invalid/courses/{learn_course_id}/",
     "poll_delay_seconds": 2,
     "poll_max_attempts": 30,
     "topic_stats_path": "/api/v1/courses/{course}/topic-stats",
@@ -71,6 +72,11 @@ def test_worker_and_term_have_client_keys() -> None:
         for key, default in CLIENT_DEFAULTS.items():
             assert values[key] == default, f"{section}.{key}"
         assert values["client_secret_env"] == env_name, f"{section}.client_secret_env"
+
+
+def test_oidc_audiences_default_empty_list() -> None:
+    cfg = load_config(EXAMPLE_PATH, env={})
+    assert cfg.sections["oidc"]["audiences"] == []
 
 
 def test_learn_api_base_url_env_override() -> None:
