@@ -12,6 +12,7 @@ from kata_core.learn import credentials
 from kata_core.learn.credentials import TokenError
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.loop import run_forever
+from support.basic_auth import basic_header
 
 SECRET_ENV = "KATA_WORKER_CLIENT_SECRET"
 SECRET = "worker-client-secret"
@@ -45,10 +46,14 @@ class _Issuer:
     def __init__(self, token: str) -> None:
         self.token = token
         self.forms: list[dict[str, str]] = []
+        self.authorizations: list[str] = []
 
-    def __call__(self, url: str, data: dict[str, str], timeout: float) -> httpx.Response:
+    def __call__(
+        self, url: str, data: dict[str, str], headers: dict[str, str], timeout: float
+    ) -> httpx.Response:
         assert url == TOKEN_ENDPOINT
         self.forms.append(dict(data))
+        self.authorizations.append(headers["Authorization"])
         return httpx.Response(200, json={"access_token": self.token, "expires_in": 300})
 
 
@@ -70,9 +75,8 @@ def test_request_carries_bearer_token_from_client_credentials(
     assert client.next_job() == Job(id=7, payload="hello")
 
     assert [r.authorization for r in fake_core.requests] == [f"Bearer {fake_core.token}"]
-    assert issuer.forms == [
-        {"grant_type": "client_credentials", "client_id": "kata-worker", "client_secret": SECRET}
-    ]
+    assert issuer.forms == [{"grant_type": "client_credentials"}]
+    assert issuer.authorizations == [basic_header("kata-worker", SECRET)]
 
 
 def test_token_is_cached_between_requests(fake_core: FakeCore, issuer: _Issuer) -> None:
@@ -124,7 +128,9 @@ def test_unreachable_token_endpoint_is_core_error_not_a_crash(
 ) -> None:
     monkeypatch.setenv(SECRET_ENV, SECRET)
 
-    def unreachable(url: str, data: dict[str, str], timeout: float) -> httpx.Response:
+    def unreachable(
+        url: str, data: dict[str, str], headers: dict[str, str], timeout: float
+    ) -> httpx.Response:
         raise httpx.ConnectError("refused")
 
     monkeypatch.setattr(credentials.httpx, "post", unreachable)

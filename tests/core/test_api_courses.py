@@ -460,7 +460,9 @@ class _FakeLearn:
 
 
 class _FakeToken:
-    def __init__(self, cfg: Config, client_id: str, scope: str, resource: str) -> None:
+    def __init__(
+        self, cfg: Config, client_id: str, scope: str, resource: str, *, audience: str = ""
+    ) -> None:
         self.scope = scope
 
     def get(self) -> str:

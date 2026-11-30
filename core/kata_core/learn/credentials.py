@@ -8,9 +8,11 @@ can move time. Neither the token nor the client secret is ever logged or put in 
 
 from __future__ import annotations
 
+import base64
 import os
 import time
 from collections.abc import Callable
+from urllib.parse import quote_plus
 
 import httpx
 
@@ -53,7 +55,10 @@ def load_client_secret(cfg: Config, section: str = DEFAULT_SECRET_SECTION) -> st
 
 
 class TokenSource:
-    """Fetch and cache a client-credentials access token for one client id, scope and resource."""
+    """Fetch and cache a client-credentials access token for one client id, scope, audience and resource.
+
+    Empty scope, audience or resource are left out of the token request.
+    """
 
     def __init__(
         self,
@@ -62,6 +67,7 @@ class TokenSource:
         scope: str,
         resource: str,
         *,
+        audience: str = "",
         section: str = DEFAULT_SECRET_SECTION,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -69,6 +75,7 @@ class TokenSource:
         self._client_id = client_id
         self._scope = scope
         self._resource = resource
+        self._audience = audience
         self._section = section
         self._clock = clock
         self._timeout = float(cfg.get("learn_api", "http_timeout_seconds"))
@@ -123,17 +130,21 @@ class TokenSource:
             raise TokenError(f"{what} returned invalid JSON") from exc
 
     def _request_token(self) -> tuple[str, float]:
-        form = {
-            "grant_type": "client_credentials",
-            "client_id": self._client_id,
-            "client_secret": load_client_secret(self._cfg, self._section),
-        }
+        # RFC 6749 2.3.1: client id and secret are form-urlencoded, then sent as HTTP Basic.
+        secret = load_client_secret(self._cfg, self._section)
+        credentials = f"{quote_plus(self._client_id)}:{quote_plus(secret)}"
+        headers = {"Authorization": "Basic " + base64.b64encode(credentials.encode("ascii")).decode("ascii")}
+        form = {"grant_type": "client_credentials"}
         if self._scope:
             form["scope"] = self._scope
+        if self._audience:
+            form["audience"] = self._audience
         if self._resource:
             form["resource"] = self._resource
         try:
-            response = httpx.post(self._token_endpoint(), data=form, timeout=self._timeout)
+            response = httpx.post(
+                self._token_endpoint(), data=form, headers=headers, timeout=self._timeout
+            )
         except httpx.HTTPError as exc:
             raise TokenUnavailable(f"token request failed: {type(exc).__name__}") from exc
         if response.status_code >= 500:

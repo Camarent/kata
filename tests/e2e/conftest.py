@@ -6,6 +6,7 @@ so that it does not clash with another conftest in a whole-suite run.
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
 import os
@@ -125,7 +126,10 @@ def _token_endpoint(token: str) -> Callable[..., httpx.Response]:
     def _post(url: str, **kwargs: Any) -> httpx.Response:
         if url != WORKER_TOKEN_ENDPOINT:
             return real_post(url, **kwargs)
-        assert kwargs["data"]["client_secret"] == WORKER_SECRET
+        assert "client_secret" not in kwargs["data"]
+        # The secret travels in the HTTP Basic header (RFC 6749 2.3.1), not in the form body.
+        basic = kwargs["headers"]["Authorization"].removeprefix("Basic ")
+        assert base64.b64decode(basic).decode("ascii").partition(":")[2] == WORKER_SECRET
         return httpx.Response(200, json={"access_token": token, "expires_in": 300})
 
     return _post
