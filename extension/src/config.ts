@@ -9,11 +9,17 @@ export const POLL_MS = 500;
 /** Time after which an unfinished tagging job counts as timed out, in milliseconds. */
 export const MAX_WAIT_MS = 30000;
 
-/** Pocket ID issuer URL (no trailing slash). Placeholder until the owner sets the real host. */
-export const OIDC_AUTHORITY = "https://pocket-id.invalid";
+/** Set by the build (esbuild `define`) from `KATA_EXTENSION_OIDC_AUTHORITY`; undeclared in tests. */
+declare const __KATA_OIDC_AUTHORITY__: string | undefined;
+/** Set by the build (esbuild `define`) from `KATA_EXTENSION_OIDC_CLIENT_ID`; undeclared in tests. */
+declare const __KATA_OIDC_CLIENT_ID__: string | undefined;
 
-/** OAuth client id registered for the extension in Pocket ID. */
-export const OIDC_CLIENT_ID = "kata-extension";
+/** Pocket ID issuer URL (no trailing slash). The build sets the real host; the placeholder stays without it. */
+export const OIDC_AUTHORITY =
+  typeof __KATA_OIDC_AUTHORITY__ === "string" ? __KATA_OIDC_AUTHORITY__ : "https://pocket-id.invalid";
+
+/** OAuth client id registered for the extension in Pocket ID. The build can replace the placeholder. */
+export const OIDC_CLIENT_ID = typeof __KATA_OIDC_CLIENT_ID__ === "string" ? __KATA_OIDC_CLIENT_ID__ : "kata-extension";
 
 /** Scopes requested at sign-in; offline_access asks for a refresh token. */
 export const OIDC_SCOPE = "openid profile offline_access";
