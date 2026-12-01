@@ -188,6 +188,10 @@ overrides, which `pg.sh env` prints; no config file is copied or generated. The 
 
 The VM stack (Dockerfile, compose, backup, restore, provisioning) has its own runbook: [`deployment.md`](deployment.md). Its scripts are tested in `tests/scripts/` (`test_*.py` for backup, restore, relocate, provision, stack, image rules and Caddyfile) with no network and no real VM; `scripts/deploy/validate_stack.py` needs `docker compose` on the PATH.
 
+## Coding guidelines
+
+Per-language guideline files that agents follow when they edit code: `python.md` for Python, `typescript.md` for TypeScript, and `base.md` for all languages. They sit in the shared practices folder (`practices/guidelines/`), not in this repo.
+
 ## Notes
 
 - The tests that start the API with real tokens use the real clock; do not pin them to a fixed
