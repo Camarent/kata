@@ -33,6 +33,11 @@ jobs:
       - name: Build both browsers
         if: github.event_name == 'push'
         run: npm --prefix extension run build
+      - name: Check the bundles (manifest version is the tag, no baked-in host)
+        if: github.event_name == 'push'
+        run: |
+          python3 -I scripts/release/check_bundle.py extension/dist/firefox --version "${KATA_EXTENSION_VERSION}"
+          python3 -I scripts/release/check_bundle.py extension/dist/chrome --version "${KATA_EXTENSION_VERSION}"
       - name: Zip the builds
         if: github.event_name == 'push'
         run: |
