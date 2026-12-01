@@ -1,6 +1,6 @@
 # Review: extension
 
-Findings of the polish-login review pass, 2026-12-01. Rows of the source review are fixed by task-20, rows of the UI review by task-23.
+Findings of the polish-login review pass, 2026-12-01. Rows of the source review are fixed by task-20, rows of the UI review by task-21.
 
 ## Source, sign-in and OIDC
 
