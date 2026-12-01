@@ -11,3 +11,5 @@ src/coreClientExamMode.ts
 src/examModeQueue.ts
 # learn-platform task-15: Pocket ID sign-in module is unmounted until task-16 wires it into the core client; remove this line then
 src/oidcAuth.ts
+# ext-oidc-discovery task-4: fetchOidcSettings is unmounted until task-5 wires it into the sign-in path; remove this line then
+src/oidcSettings.ts
