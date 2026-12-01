@@ -32,7 +32,7 @@ Findings of the polish-login review pass, 2026-12-01. Rows of the source review 
 
 ## UI, layout, tests and baselines
 
-# Review: extension UI, tests, baselines (branch stage/polish-login, read-only)
+# Review: extension UI, tests, baselines (branch polish-login, read-only)
 
 Every row verified by reading code. The knip rows were confirmed by running `node extension/tools-js/baseline-gate.mjs knip` (read-only) and `madge` (clean).
 
