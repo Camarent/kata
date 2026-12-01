@@ -55,8 +55,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 QRUN="${KATA_QRUN:-}"
 # Upper bound on the browser test workers (-n auto picks one per core): each worker starts a Firefox
-# and a Chrome, so a big core count would overload the box.
-BROWSER_MAX_WORKERS=4
+# and a Chrome, so a big core count would overload the box. Two workers keep the browser load below
+# the pytest and extension jobs that run alongside it.
+BROWSER_MAX_WORKERS=2
 
 MODE_FLAG=""
 for arg in "$@"; do

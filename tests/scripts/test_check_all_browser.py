@@ -175,7 +175,19 @@ def test_browser_pytest_step_runs_under_xdist_with_a_worker_cap() -> None:
     assert len(lines) == 1, lines
     assert " -n auto " in lines[0], lines[0]
     assert '--maxprocesses "$BROWSER_MAX_WORKERS"' in lines[0], lines[0]
-    assert re.search(r"^BROWSER_MAX_WORKERS=\d+$", script, re.MULTILINE), "worker cap constant missing"
+    assert re.search(r"^BROWSER_MAX_WORKERS=2$", script, re.MULTILINE), "worker cap must be 2"
+
+
+def test_browser_step_runs_after_extension_build_in_every_mode() -> None:
+    # The browser cases load extension/dist: the build must finish before any browser step starts.
+    script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
+    body = script.split("\ncase \"$MODE\" in\n", 1)[1]
+    merge_line = next(line for line in body.splitlines() if line.lstrip().startswith("merge)"))
+    assert merge_line.index("build_extension") < merge_line.index("run_parallel"), merge_line
+    full_line = next(line for line in body.splitlines() if line.lstrip().startswith("full)"))
+    assert full_line.index("build_extension") < full_line.index("run_parallel"), full_line
+    browser_line = next(line for line in body.splitlines() if line.lstrip().startswith("browser)"))
+    assert browser_line.index("build_extension") < browser_line.index("run_browser"), browser_line
 
 
 def test_browser_mode_without_browsers_exits_zero_without_building() -> None:
