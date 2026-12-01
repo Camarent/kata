@@ -47,6 +47,7 @@ export const TOKENS_CSS = `
 const PANEL_RULES_CSS = `
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--color-surface); color: var(--color-text); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.45; }
+#panel { padding: var(--space-3); }
 h1, h2, h3, h4 { margin: 0 0 var(--space-2); line-height: 1.25; }
 h2 { font-size: 18px; }
 h3 { font-size: 15px; }
