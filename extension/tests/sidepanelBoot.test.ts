@@ -82,11 +82,9 @@ function fakeChrome(
 }
 
 /** Fills and submits the first-run form (or the change form) with the given values. */
-function submitSignIn(panel: HTMLElement, baseUrl: string, code: string, deviceLabel: string): void {
+function submitSignIn(panel: HTMLElement, baseUrl: string): void {
   const form = panel.querySelector("form.signin") as HTMLFormElement;
   (form.querySelector('input[name="baseUrl"]') as HTMLInputElement).value = baseUrl;
-  (form.querySelector('input[name="code"]') as HTMLInputElement).value = code;
-  (form.querySelector('input[name="deviceLabel"]') as HTMLInputElement).value = deviceLabel;
   form.dispatchEvent(new Event("submit", { cancelable: true }));
 }
 
@@ -176,7 +174,7 @@ describe("bootPanel", () => {
   it("requests the server origin, then sends only the server URL to the background", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: true });
     await bootPanel(mountPoint(), api);
-    submitSignIn(root, "https://kata.example.org/", " 123456 ", "laptop");
+    submitSignIn(root, "https://kata.example.org/");
     await vi.waitFor(() =>
       expect(sendMessage).toHaveBeenCalledWith({
         type: "panel:signIn",
@@ -190,7 +188,7 @@ describe("bootPanel", () => {
   it("a refused permission shows the denied text, stores nothing and sends no sign-in", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: true }, null, fakePermissions(false));
     await bootPanel(mountPoint(), api);
-    submitSignIn(root, "https://kata.example.org", "123456", "laptop");
+    submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toMatch(/not granted/));
     expect(permissions.request).toHaveBeenCalledTimes(1);
     expect(sendMessage).not.toHaveBeenCalled();
@@ -200,7 +198,7 @@ describe("bootPanel", () => {
   it("an invalid URL shows its reason and asks for no permission", async () => {
     const { api, sendMessage, permissions } = fakeChrome();
     await bootPanel(mountPoint(), api);
-    submitSignIn(root, "not a url", "123456", "laptop");
+    submitSignIn(root, "not a url");
     await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("server URL is not a valid URL"));
     expect(permissions.request).not.toHaveBeenCalled();
     expect(sendMessage).not.toHaveBeenCalled();
@@ -209,7 +207,7 @@ describe("bootPanel", () => {
   it("shows the background error text when sign-in is refused and releases the new origin", async () => {
     const { api, permissions } = fakeChrome({ ok: false, error: "core rejected the credentials" });
     await bootPanel(mountPoint(), api);
-    submitSignIn(root, "https://kata.example.org", "000000", "laptop");
+    submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("core rejected the credentials"));
     expect(root.querySelector("form.signin")).not.toBeNull();
     expect(permissions.remove).toHaveBeenCalledWith({ origins: ["https://kata.example.org/*"] });
@@ -219,7 +217,7 @@ describe("bootPanel", () => {
     for (const error of ["core is unreachable", "address does not answer as a kata core"]) {
       const { api } = fakeChrome({ ok: false, error });
       await bootPanel(mountPoint(), api);
-      submitSignIn(root, "https://kata.example.org", "123456", "laptop");
+      submitSignIn(root, "https://kata.example.org");
       await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe(error));
       root.remove();
     }
@@ -240,7 +238,7 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     root.querySelector<HTMLButtonElement>("button.change-server")!.click();
     expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("http://localhost:8000");
-    submitSignIn(root, "https://kata.example.org", "123456", "laptop");
+    submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(permissions.remove).toHaveBeenCalledTimes(1));
     expect(permissions.request).toHaveBeenCalledWith({ origins: ["https://kata.example.org/*"] });
     expect(sendMessage).toHaveBeenCalledWith({

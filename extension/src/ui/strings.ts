@@ -3,12 +3,10 @@
 export const TEXT_SIGNIN = [
   "Sign in to kata",
   "Server URL",
-  "Code",
-  "Device label",
   "Sign in",
   "Where do I get a code?",
   "Signing in...",
-  "Could not sign in. Check the Server URL and the Code.",
+  "Could not sign in. Check the Server URL.",
   "Server not reachable.",
 ] as const;
 
@@ -767,7 +765,7 @@ export const COURSE_REGENERATE_TEXT = {
 } as const;
 
 export const SIGNIN_TEXT = {
-  unreachable: TEXT_SIGNIN[8],
+  unreachable: TEXT_SIGNIN[6],
 } as const;
 
 export const TRACK_DETAIL_TEXT = {

@@ -64,11 +64,9 @@ describe("panel shell screens, one test per inventory state", () => {
       const h = handlers({ onSignIn: vi.fn(() => pending) });
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
       root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
-      root.querySelector<HTMLInputElement>('input[name="code"]')!.value = "1234";
-      root.querySelector<HTMLInputElement>('input[name="deviceLabel"]')!.value = "laptop";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       const submit = root.querySelector<HTMLButtonElement>("button[type='submit']")!;
-      expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[6]);
+      expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[4]);
       expect(submit.disabled).toBe(true);
       finish();
       await pending;
@@ -81,26 +79,22 @@ describe("panel shell screens, one test per inventory state", () => {
       const h = handlers({ onSignIn: vi.fn(async () => Promise.reject(new Error("bad code"))) });
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
       root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
-      root.querySelector<HTMLInputElement>('input[name="code"]')!.value = "1234";
-      root.querySelector<HTMLInputElement>('input[name="deviceLabel"]')!.value = "laptop";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[7]));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
     });
 
     it("offline: a core that does not answer shows Server not reachable.", async () => {
       const h = handlers({ onSignIn: vi.fn(async () => Promise.reject(new CoreOfflineError())) });
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
       root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
-      root.querySelector<HTMLInputElement>('input[name="code"]')!.value = "1234";
-      root.querySelector<HTMLInputElement>('input[name="deviceLabel"]')!.value = "laptop";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[8]));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[6]));
     });
 
     it("shows the heading and the field labels of the inventory", () => {
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers());
       expect(root.querySelector("form.signin h2")?.textContent).toBe(TEXT_SIGNIN[0]);
-      expect(textsOf(root, "form.signin label")).toEqual([TEXT_SIGNIN[1], TEXT_SIGNIN[2], TEXT_SIGNIN[3]]);
+      expect(textsOf(root, "form.signin label")).toEqual([TEXT_SIGNIN[1]]);
     });
   });
 
