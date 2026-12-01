@@ -35,6 +35,12 @@ HTTP_FOUND = 302
 HTTP_BAD_REQUEST = 400
 HTTP_NOT_FOUND = 404
 JSON_TYPE = "application/json"
+# The token endpoint answers on the discovery path and on the Pocket ID path the extension posts to
+# (OIDC_TOKEN_PATH in extension/src/config.ts).
+TOKEN_PATHS = ("/token", "/api/oidc/token")
+# The key set answers on the discovery path and on the path core's validator fetches (JWKS_PATH in
+# core/kata_core/auth/oidc.py).
+JWKS_PATHS = ("/jwks", "/.well-known/jwks.json")
 
 
 def _b64url_int(value: int) -> str:
@@ -54,7 +60,9 @@ class FakeIdp:
         self.audience = audience
         self.subject = subject
         self.issuer = ""
-        self._key = rsa.generate_private_key(public_exponent=PUBLIC_EXPONENT, key_size=KEY_SIZE_BITS)
+        self._key = rsa.generate_private_key(
+            public_exponent=PUBLIC_EXPONENT, key_size=KEY_SIZE_BITS
+        )
         self._codes: dict[str, tuple[str, str]] = {}
         self._refresh_tokens: set[str] = set()
         self._server: ThreadingHTTPServer | None = None
@@ -145,7 +153,7 @@ class FakeIdp:
                 query = {k: v[0] for k, v in parse_qs(parts.query).items()}
                 if parts.path == "/.well-known/openid-configuration":
                     self._json(HTTP_OK, idp._discovery())
-                elif parts.path == "/jwks":
+                elif parts.path in JWKS_PATHS:
                     self._json(HTTP_OK, idp.jwks())
                 elif parts.path == "/authorize":
                     self._authorize(query)
@@ -154,15 +162,20 @@ class FakeIdp:
 
             def do_POST(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)
-                form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode("utf-8")).items()}
-                if urlsplit(self.path).path != "/token":
+                form = {
+                    k: v[0] for k, v in parse_qs(self.rfile.read(length).decode("utf-8")).items()
+                }
+                if urlsplit(self.path).path not in TOKEN_PATHS:
                     self._json(HTTP_NOT_FOUND, {"error": "not_found"})
                     return
                 status, body = idp._token_grant(form)
                 self._json(status, body)
 
             def _authorize(self, query: Mapping[str, str]) -> None:
-                if query.get("response_type") != "code" or query.get("code_challenge_method") != "S256":
+                if (
+                    query.get("response_type") != "code"
+                    or query.get("code_challenge_method") != "S256"
+                ):
                     self._json(HTTP_BAD_REQUEST, {"error": "invalid_request"})
                     return
                 code = secrets.token_urlsafe(24)
@@ -205,7 +218,10 @@ class FakeIdp:
             if entry is None:
                 return HTTP_BAD_REQUEST, {"error": "invalid_grant"}
             challenge, redirect_uri = entry
-            if form.get("redirect_uri") != redirect_uri or _s256(form.get("code_verifier", "")) != challenge:
+            if (
+                form.get("redirect_uri") != redirect_uri
+                or _s256(form.get("code_verifier", "")) != challenge
+            ):
                 return HTTP_BAD_REQUEST, {"error": "invalid_grant"}
             return HTTP_OK, self._tokens(self.subject, form.get("client_id", CLIENT_ID))
         if grant == "refresh_token":
