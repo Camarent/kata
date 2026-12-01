@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CoreOfflineError, CoreTimeoutError } from "../src/coreClientErrors";
 import { OidcSettingsError, fetchOidcSettings, type SettingsFetch } from "../src/oidcSettings";
 
 /** Fake fetch that answers every call with the given status and body text. */
@@ -73,6 +74,22 @@ describe("fetchOidcSettings", () => {
     );
   });
 
+  it("maps a network failure to CoreOfflineError", async () => {
+    const failing: SettingsFetch = async () => {
+      throw new TypeError("fetch failed");
+    };
+    await expect(fetchOidcSettings("https://kata.example.com", failing)).rejects.toBeInstanceOf(CoreOfflineError);
+  });
+
+  it("maps the REQUEST_TIMEOUT_MS abort to CoreTimeoutError", async () => {
+    // Waits for the request signal to abort (REQUEST_TIMEOUT_MS), then fails like a real fetch.
+    const hanging: SettingsFetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      });
+    await expect(fetchOidcSettings("https://kata.example.com", hanging)).rejects.toBeInstanceOf(CoreTimeoutError);
+  }, 15000);
+
   it("throws on 503", async () => {
     await expect(fetchOidcSettings("https://kata.example.com", fakeFetch(503, "down"))).rejects.toThrow(
       "core OIDC settings answered 503",
@@ -94,10 +111,4 @@ describe("fetchOidcSettings", () => {
     ).rejects.toThrow("core OIDC settings lack client_id");
   });
 
-  it("wraps a network error in OidcSettingsError", async () => {
-    const failing: SettingsFetch = async () => {
-      throw new TypeError("fetch failed");
-    };
-    await expect(fetchOidcSettings("https://kata.example.com", failing)).rejects.toThrow(OidcSettingsError);
-  });
 });

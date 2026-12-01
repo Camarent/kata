@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { OidcError, OidcSession, type OidcDeps } from "../src/oidcAuth";
-import { OIDC_AUTHORITY, OIDC_CLIENT_ID, OIDC_REFRESH_LEEWAY_MS, OIDC_TOKEN_PATH } from "../src/config";
+import { OIDC_REFRESH_LEEWAY_MS, OIDC_TOKEN_PATH } from "../src/config";
+import type { OidcSettings } from "../src/oidcSettings";
 import { TokenStore, type StorageArea } from "../src/tokenStore";
 
 const REDIRECT = "https://extension-id.chromiumapp.org/cb";
+/** The issuer and client id the core served for this sign-in. */
+const SETTINGS: OidcSettings = { issuer: "https://pocket-id.test", clientId: "kata-ext" };
 
 /** In-memory stand-in for chrome.storage.local. */
 function memoryArea(): StorageArea {
@@ -60,7 +63,7 @@ function harness(): Harness {
       },
     },
     async fetch(url, init) {
-      expect(url).toBe(`${OIDC_AUTHORITY}${OIDC_TOKEN_PATH}`);
+      expect(url).toBe(`${SETTINGS.issuer}${OIDC_TOKEN_PATH}`);
       posts.push(new URLSearchParams(String(init.body)));
       return answer.next();
     },
@@ -82,11 +85,11 @@ function harness(): Harness {
 describe("OidcSession.signIn", () => {
   it("runs authorization code with PKCE S256 and stores the tokens", async () => {
     const h = harness();
-    await h.session.signIn();
+    await h.session.signIn(SETTINGS);
 
     const authorize = new URL(h.launches[0]);
-    expect(authorize.origin + authorize.pathname).toBe(`${OIDC_AUTHORITY}/authorize`);
-    expect(authorize.searchParams.get("client_id")).toBe(OIDC_CLIENT_ID);
+    expect(authorize.origin + authorize.pathname).toBe(`${SETTINGS.issuer}/authorize`);
+    expect(authorize.searchParams.get("client_id")).toBe(SETTINGS.clientId);
     expect(authorize.searchParams.get("redirect_uri")).toBe(REDIRECT);
     expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
     expect(authorize.searchParams.get("response_type")).toBe("code");
@@ -110,13 +113,21 @@ describe("OidcSession.signIn", () => {
       accessToken: "access-1",
       refreshToken: "refresh-1",
       expiresAt: 1_000_000 + 3600 * 1000,
+      issuer: SETTINGS.issuer,
+      clientId: SETTINGS.clientId,
     });
+  });
+
+  it("posts the token exchange with the settings client id", async () => {
+    const h = harness();
+    await h.session.signIn(SETTINGS);
+    expect(h.posts[0].get("client_id")).toBe(SETTINGS.clientId);
   });
 
   it("rejects a redirect whose state does not match and stores nothing", async () => {
     const h = harness();
     h.redirect.value = `${REDIRECT}?code=auth-code&state=forged`;
-    await expect(h.session.signIn()).rejects.toBeInstanceOf(OidcError);
+    await expect(h.session.signIn(SETTINGS)).rejects.toBeInstanceOf(OidcError);
     expect(h.posts).toHaveLength(0);
     expect(await h.tokens.loadOidcTokens()).toBeNull();
   });
@@ -124,7 +135,7 @@ describe("OidcSession.signIn", () => {
   it("rejects a flow that returns no redirect", async () => {
     const h = harness();
     h.redirect.value = (): undefined => undefined;
-    await expect(h.session.signIn()).rejects.toThrow("cancelled");
+    await expect(h.session.signIn(SETTINGS)).rejects.toThrow("cancelled");
   });
 
   it("rejects with OidcError when chrome.identity rejects the flow", async () => {
@@ -132,14 +143,14 @@ describe("OidcSession.signIn", () => {
     h.redirect.value = (): undefined => {
       throw new Error("The user did not approve access.");
     };
-    await expect(h.session.signIn()).rejects.toBeInstanceOf(OidcError);
+    await expect(h.session.signIn(SETTINGS)).rejects.toBeInstanceOf(OidcError);
     expect(h.posts).toHaveLength(0);
   });
 
   it("rejects a redirect that is not a URL with OidcError", async () => {
     const h = harness();
     h.redirect.value = "not a url";
-    await expect(h.session.signIn()).rejects.toBeInstanceOf(OidcError);
+    await expect(h.session.signIn(SETTINGS)).rejects.toBeInstanceOf(OidcError);
     expect(h.posts).toHaveLength(0);
   });
 });
@@ -152,7 +163,7 @@ describe("OidcSession.getAccessToken", () => {
 
   it("returns the stored token without a request while it is fresh", async () => {
     const h = harness();
-    await h.session.signIn();
+    await h.session.signIn(SETTINGS);
     h.clock.t += 1000;
     expect(await h.session.getAccessToken()).toBe("access-1");
     expect(h.posts).toHaveLength(1);
@@ -160,7 +171,7 @@ describe("OidcSession.getAccessToken", () => {
 
   it("refreshes in the background near expiry, with one refresh in flight", async () => {
     const h = harness();
-    await h.session.signIn();
+    await h.session.signIn(SETTINGS);
     h.answer.next = () => tokenReply("access-2", 3600);
     h.clock.t += 3600 * 1000 - OIDC_REFRESH_LEEWAY_MS + 1;
 
@@ -175,7 +186,7 @@ describe("OidcSession.getAccessToken", () => {
 
   it("waits for the refresh once the access token has expired", async () => {
     const h = harness();
-    await h.session.signIn();
+    await h.session.signIn(SETTINGS);
     h.answer.next = () => tokenReply("access-3", 3600, "refresh-3");
     h.clock.t += 3600 * 1000 + 1;
     expect(await h.session.getAccessToken()).toBe("access-3");
@@ -184,11 +195,31 @@ describe("OidcSession.getAccessToken", () => {
 
   it("refreshNow refreshes even while the access token is fresh", async () => {
     const h = harness();
-    await h.session.signIn();
+    await h.session.signIn(SETTINGS);
     h.answer.next = () => tokenReply("access-4", 3600, "refresh-4");
     expect(await h.session.refreshNow()).toBe("access-4");
     expect(h.posts.filter((p) => p.get("grant_type") === "refresh_token")).toHaveLength(1);
     expect((await h.tokens.loadOidcTokens())?.refreshToken).toBe("refresh-4");
+  });
+
+  it("refresh posts with the stored client id and keeps the stored settings", async () => {
+    const h = harness();
+    await h.session.signIn(SETTINGS);
+    h.answer.next = () => tokenReply("access-5", 3600, "refresh-5");
+    expect(await h.session.refreshNow()).toBe("access-5");
+    const refresh = h.posts.find((p) => p.get("grant_type") === "refresh_token");
+    expect(refresh?.get("client_id")).toBe(SETTINGS.clientId);
+    const stored = await h.tokens.loadOidcTokens();
+    expect(stored?.issuer).toBe(SETTINGS.issuer);
+    expect(stored?.clientId).toBe(SETTINGS.clientId);
+  });
+
+  it("refresh of a set stored without the settings signs out without a request", async () => {
+    const h = harness();
+    await h.tokens.saveOidcTokens({ accessToken: "old", refreshToken: "refresh-old", expiresAt: h.clock.t + 3600 * 1000 });
+    expect(await h.session.refreshNow()).toBeNull();
+    expect(h.posts).toHaveLength(0);
+    expect(await h.tokens.loadOidcTokens()).toBeNull();
   });
 
   it("refreshNow resolves null and posts nothing when signed out", async () => {
@@ -199,7 +230,7 @@ describe("OidcSession.getAccessToken", () => {
 
   it("signs out when the refresh fails", async () => {
     const h = harness();
-    await h.session.signIn();
+    await h.session.signIn(SETTINGS);
     h.answer.next = () => new Response("nope", { status: 400 });
     h.clock.t += 3600 * 1000 + 1;
     expect(await h.session.getAccessToken()).toBeNull();
@@ -208,7 +239,7 @@ describe("OidcSession.getAccessToken", () => {
 
   it("uses the tokens another refresh saved after the caller loaded them, without posting", async () => {
     const h = harness();
-    await h.session.signIn();
+    await h.session.signIn(SETTINGS);
     const stale = await h.tokens.loadOidcTokens();
     if (stale === null) throw new Error("sign-in did not store tokens");
     h.clock.t += 3600 * 1000 + 1;

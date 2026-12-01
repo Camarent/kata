@@ -562,7 +562,10 @@ function signInIdentity(): NonNullable<ChromeLike["identity"]> {
   };
 }
 
-/** Fake Pocket ID and core for sign-in: the health probe and the token endpoint; each answer can be replaced. */
+/**
+ * Fake Pocket ID and core for sign-in: the health probe, the core's OIDC settings and the token
+ * endpoint; each answer can be replaced.
+ */
 function signInFetch(
   health: () => Response = () => new Response(JSON.stringify({ status: "ok", checks: {} }), { status: 200 }),
   token: () => Response = () =>
@@ -570,7 +573,11 @@ function signInFetch(
 ) {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    return url.endsWith("/v1/health/deep") ? health() : token();
+    if (url.endsWith("/v1/health/deep")) return health();
+    if (url.endsWith("/v1/oidc/extension-settings")) {
+      return new Response(JSON.stringify({ issuer: "https://pocket-id.test", client_id: "kata-ext" }), { status: 200 });
+    }
+    return token();
   }) as unknown as typeof fetch;
 }
 
@@ -865,10 +872,20 @@ describe("sign-in, server change and disconnect", () => {
       "kata.session": { baseUrl: "http://kata.lan:9000/base" },
     });
     expect(await area.get("kata.oidc")).toEqual({
-      "kata.oidc": { accessToken: "acc-new", refreshToken: "ref-new", expiresAt: expect.any(Number) },
+      "kata.oidc": {
+        accessToken: "acc-new",
+        refreshToken: "ref-new",
+        expiresAt: expect.any(Number),
+        issuer: "https://pocket-id.test",
+        clientId: "kata-ext",
+      },
     });
     const urls = vi.mocked(fetchImpl).mock.calls.map(([url]) => String(url));
-    expect(urls).toEqual(["http://kata.lan:9000/base/v1/health/deep", "https://pocket-id.invalid/api/oidc/token"]);
+    expect(urls).toEqual([
+      "http://kata.lan:9000/base/v1/health/deep",
+      "http://kata.lan:9000/base/v1/oidc/extension-settings",
+      "https://pocket-id.test/api/oidc/token",
+    ]);
     expect(chrome.calls).toEqual(["unregister:kata-bridge", "register:kata-bridge:http://*/c/*"]);
   });
 

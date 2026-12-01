@@ -6,6 +6,7 @@
  */
 
 import { REQUEST_TIMEOUT_MS } from "./config";
+import { CoreOfflineError, CoreTimeoutError } from "./coreClientErrors";
 
 /** Path on the core that serves the extension's OIDC settings. */
 export const OIDC_SETTINGS_PATH = "/v1/oidc/extension-settings";
@@ -59,24 +60,22 @@ function parseSettings(body: unknown): OidcSettings {
 
 /**
  * Fetches `{baseUrl}/v1/oidc/extension-settings` with a REQUEST_TIMEOUT_MS abort and returns
- * the checked settings. Throws OidcSettingsError on a 404 (core does not serve the settings),
- * any other non-2xx status, a timeout or network error, a non-JSON body, missing fields or an
- * unsafe issuer.
+ * the checked settings. A timeout throws CoreTimeoutError and a network failure throws
+ * CoreOfflineError, as CoreClient does, so the panel shows the unreachable text. Throws
+ * OidcSettingsError on a 404 (core does not serve the settings), any other non-2xx status, a
+ * non-JSON body, missing fields or an unsafe issuer.
  */
 export async function fetchOidcSettings(
   baseUrl: string,
   fetchImpl: SettingsFetch = (url, init) => fetch(url, init),
 ): Promise<OidcSettings> {
   const url = `${baseUrl.replace(/\/+$/, "")}${OIDC_SETTINGS_PATH}`;
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   let response: Response;
   try {
-    response = await fetchImpl(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    response = await fetchImpl(url, { method: "GET", headers: { Accept: "application/json" }, signal });
   } catch {
-    throw new OidcSettingsError("core OIDC settings request failed or timed out");
+    throw signal.aborted ? new CoreTimeoutError() : new CoreOfflineError();
   }
   if (response.status === 404) {
     throw new OidcSettingsError("core does not serve OIDC settings (404): check the core version");

@@ -6,11 +6,17 @@ const SESSION_KEY = "kata.session";
 /** Storage key holding the OIDC token set as one value. */
 const OIDC_KEY = "kata.oidc";
 
-/** OIDC token set kept after sign-in. expiresAt is epoch milliseconds. Never log these values. */
+/**
+ * OIDC token set kept after sign-in. expiresAt is epoch milliseconds. Never log these values.
+ * issuer and clientId are the settings the core served at sign-in, kept for refresh; sets saved
+ * before they were stored lack them, and a refresh of such a set signs out.
+ */
 export interface OidcTokens {
   accessToken: string;
   refreshToken: string;
   expiresAt: number;
+  issuer?: string;
+  clientId?: string;
 }
 
 /** Subset of chrome.storage.local used here; injected so tests can fake it. */
@@ -68,6 +74,8 @@ export class TokenStore {
         accessToken: tokens.accessToken,
         refreshToken: tokens.refreshToken,
         expiresAt: tokens.expiresAt,
+        issuer: tokens.issuer,
+        clientId: tokens.clientId,
       },
     });
   }
@@ -76,9 +84,11 @@ export class TokenStore {
   async loadOidcTokens(): Promise<OidcTokens | null> {
     const items = await this.area.get(OIDC_KEY);
     const value = items[OIDC_KEY];
-    return isOidcTokens(value)
-      ? { accessToken: value.accessToken, refreshToken: value.refreshToken, expiresAt: value.expiresAt }
-      : null;
+    if (!isOidcTokens(value)) return null;
+    const tokens: OidcTokens = { accessToken: value.accessToken, refreshToken: value.refreshToken, expiresAt: value.expiresAt };
+    if (typeof value.issuer === "string") tokens.issuer = value.issuer;
+    if (typeof value.clientId === "string") tokens.clientId = value.clientId;
+    return tokens;
   }
 
   /** Removes the stored OIDC tokens (sign-out). */

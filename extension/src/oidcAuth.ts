@@ -1,18 +1,18 @@
 /**
  * Pocket ID sign-in for the extension: authorization code flow with PKCE (S256) through
- * chrome.identity.launchWebAuthFlow, then background refresh of the access token. Endpoints,
- * client id and scope come from config.ts. Tokens go to the TokenStore; they are never logged.
+ * chrome.identity.launchWebAuthFlow, then background refresh of the access token. The issuer and
+ * client id come from the core's settings (oidcSettings); the scope and paths come from config.ts.
+ * Tokens go to the TokenStore with the settings they were issued under; they are never logged.
  */
 
 import {
-  OIDC_AUTHORITY,
   OIDC_AUTHORIZE_PATH,
-  OIDC_CLIENT_ID,
   OIDC_REFRESH_LEEWAY_MS,
   OIDC_SCOPE,
   OIDC_TOKEN_PATH,
   REQUEST_TIMEOUT_MS,
 } from "./config";
+import type { OidcSettings } from "./oidcSettings";
 import type { OidcTokens, TokenStore } from "./tokenStore";
 
 /** Subset of chrome.identity used here; injected so tests can fake it. */
@@ -67,12 +67,12 @@ async function parseTokenResponse(response: Response, now: number, previous: str
   };
 }
 
-/** Posts a form to the token endpoint with a timeout. */
-async function postToken(deps: OidcDeps, form: Record<string, string>): Promise<Response> {
-  return deps.fetch(`${OIDC_AUTHORITY}${OIDC_TOKEN_PATH}`, {
+/** Posts a form to the token endpoint of the issuer with a timeout. */
+async function postToken(deps: OidcDeps, settings: OidcSettings, form: Record<string, string>): Promise<Response> {
+  return deps.fetch(`${settings.issuer}${OIDC_TOKEN_PATH}`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: OIDC_CLIENT_ID, ...form }).toString(),
+    body: new URLSearchParams({ client_id: settings.clientId, ...form }).toString(),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 }
@@ -83,8 +83,8 @@ export class OidcSession {
 
   constructor(private readonly deps: OidcDeps) {}
 
-  /** Runs authorization code + PKCE through the browser, then stores the tokens. */
-  async signIn(): Promise<void> {
+  /** Runs authorization code + PKCE through the browser with the given settings, then stores the tokens. */
+  async signIn(settings: OidcSettings): Promise<void> {
     const { crypto, identity } = this.deps;
     const verifier = randomString(crypto, 32);
     const challenge = base64Url(
@@ -93,10 +93,10 @@ export class OidcSession {
     const state = randomString(crypto, 16);
     const redirectUri = identity.getRedirectURL();
 
-    const authorize = new URL(`${OIDC_AUTHORITY}${OIDC_AUTHORIZE_PATH}`);
+    const authorize = new URL(`${settings.issuer}${OIDC_AUTHORIZE_PATH}`);
     authorize.search = new URLSearchParams({
       response_type: "code",
-      client_id: OIDC_CLIENT_ID,
+      client_id: settings.clientId,
       redirect_uri: redirectUri,
       scope: OIDC_SCOPE,
       state,
@@ -123,13 +123,14 @@ export class OidcSession {
     const code = params.get("code");
     if (code === null) throw new OidcError("redirect lacks code");
 
-    const response = await postToken(this.deps, {
+    const response = await postToken(this.deps, settings, {
       grant_type: "authorization_code",
       code,
       redirect_uri: redirectUri,
       code_verifier: verifier,
     });
-    await this.deps.tokens.saveOidcTokens(await parseTokenResponse(response, this.deps.now(), null));
+    const tokens = await parseTokenResponse(response, this.deps.now(), null);
+    await this.deps.tokens.saveOidcTokens({ ...tokens, issuer: settings.issuer, clientId: settings.clientId });
   }
 
   /**
@@ -167,7 +168,10 @@ export class OidcSession {
     return this.inFlight;
   }
 
-  /** Never rejects: on any failure it signs out and resolves null. */
+  /**
+   * Never rejects: on any failure it signs out and resolves null. A set stored without the issuer
+   * and client id (saved before they were kept) cannot be refreshed, so it signs out.
+   */
   private async doRefresh(stored: OidcTokens): Promise<string | null> {
     try {
       // A refresh that finished after the caller loaded `stored` already rotated the refresh token;
@@ -175,12 +179,16 @@ export class OidcSession {
       const current = await this.deps.tokens.loadOidcTokens();
       if (current === null) return null;
       if (current.refreshToken !== stored.refreshToken) return current.accessToken;
-      const response = await postToken(this.deps, {
+      if (stored.issuer === undefined || stored.clientId === undefined) {
+        throw new OidcError("stored tokens lack the issuer or client id");
+      }
+      const settings: OidcSettings = { issuer: stored.issuer, clientId: stored.clientId };
+      const response = await postToken(this.deps, settings, {
         grant_type: "refresh_token",
         refresh_token: stored.refreshToken,
       });
       const tokens = await parseTokenResponse(response, this.deps.now(), stored.refreshToken);
-      await this.deps.tokens.saveOidcTokens(tokens);
+      await this.deps.tokens.saveOidcTokens({ ...tokens, issuer: settings.issuer, clientId: settings.clientId });
       return tokens.accessToken;
     } catch {
       await this.deps.tokens.clearOidcTokens();

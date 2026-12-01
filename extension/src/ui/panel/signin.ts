@@ -1,5 +1,6 @@
 import type { PanelHandlers } from "../../types";
 import { CoreOfflineError, CoreTimeoutError } from "../../coreClient";
+import { OidcSettingsError } from "../../oidcSettings";
 import { el } from "../dom";
 import { TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
 
@@ -20,7 +21,8 @@ export interface SignedOutScreenProps {
 /**
  * Sign-in form: the server URL only. While onSignIn runs the form shows
  * "Signing in..." and the submit is disabled. A rejected sign-in shows "Server not reachable." when
- * the core is offline or times out, else the could-not-sign-in text.
+ * the core is offline or times out, the settings error text when the core's OIDC settings are
+ * missing or unsafe, else the could-not-sign-in text.
  */
 export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps): HTMLElement {
   const form = el("form", undefined, "signin");
@@ -58,7 +60,9 @@ export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps):
       error.textContent = "";
     } catch (err) {
       const offline = err instanceof CoreOfflineError || err instanceof CoreTimeoutError;
-      error.textContent = offline ? UNREACHABLE : FAILED;
+      // The settings error names the cause (no endpoint, unsafe issuer); it holds no secret.
+      if (err instanceof OidcSettingsError) error.textContent = err.message;
+      else error.textContent = offline ? UNREACHABLE : FAILED;
     } finally {
       submit.disabled = false;
     }

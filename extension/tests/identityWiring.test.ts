@@ -34,15 +34,17 @@ function signInIdentity() {
   };
 }
 
-/** Fake Pocket ID and core for sign-in: the health probe and the token endpoint. */
+/** Fake Pocket ID and core for sign-in: the health probe, the core's OIDC settings and the token endpoint. */
 function signInFetch() {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    return url.endsWith("/v1/health/deep")
-      ? new Response(JSON.stringify({ status: "ok", checks: {} }), { status: 200 })
-      : new Response(JSON.stringify({ access_token: "acc-new", refresh_token: "ref-new", expires_in: 3600 }), {
-          status: 200,
-        });
+    if (url.endsWith("/v1/health/deep")) return new Response(JSON.stringify({ status: "ok", checks: {} }), { status: 200 });
+    if (url.endsWith("/v1/oidc/extension-settings")) {
+      return new Response(JSON.stringify({ issuer: "https://pocket-id.test", client_id: "kata-ext" }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ access_token: "acc-new", refresh_token: "ref-new", expires_in: 3600 }), {
+      status: 200,
+    });
   }) as unknown as typeof fetch;
 }
 
@@ -79,4 +81,33 @@ describe("createBackend identity wiring", () => {
     const backend = createBackend(apiWith(undefined), memoryArea(), signInFetch());
     await expect(backend.signIn(input)).rejects.toThrow("chrome.identity is not available");
   });
+
+  it("core without the settings endpoint: sign-in rejects with the settings error and launches nothing", async () => {
+    const fake = signInIdentity();
+    const area = memoryArea();
+    const fetchImpl = settingsFetch(() => new Response("not found", { status: 404 }));
+    const backend = createBackend(apiWith(fake.identity), area, fetchImpl);
+    await expect(backend.signIn(input)).rejects.toThrow("core does not serve OIDC settings (404)");
+    expect(fake.launchWebAuthFlow).not.toHaveBeenCalled();
+    expect(await area.get("kata.session")).toEqual({});
+  });
+
+  it("unsafe issuer from the core: sign-in is refused before the browser flow starts", async () => {
+    const fake = signInIdentity();
+    const area = memoryArea();
+    const fetchImpl = settingsFetch(() => new Response(JSON.stringify({ issuer: "http://pocket.example", client_id: "kata-ext" }), { status: 200 }));
+    const backend = createBackend(apiWith(fake.identity), area, fetchImpl);
+    await expect(backend.signIn(input)).rejects.toThrow("OIDC issuer must use https");
+    expect(fake.launchWebAuthFlow).not.toHaveBeenCalled();
+    expect(await area.get("kata.oidc")).toEqual({});
+  });
 });
+
+/** Fake core: the health probe is ok, the settings endpoint answers with `settings`, the token endpoint is never reached. */
+function settingsFetch(settings: () => Response) {
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/v1/health/deep")) return new Response(JSON.stringify({ status: "ok", checks: {} }), { status: 200 });
+    return settings();
+  }) as unknown as typeof fetch;
+}

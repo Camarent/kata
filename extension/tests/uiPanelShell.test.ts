@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreOfflineError } from "../src/coreClient";
+import { CoreTimeoutError } from "../src/coreClientErrors";
+import { OidcSettingsError } from "../src/oidcSettings";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import { routeScreen } from "../src/ui/panel/router";
 import { SCREENS } from "../src/ui/panel/screens";
@@ -89,6 +91,25 @@ describe("panel shell screens, one test per inventory state", () => {
       root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[6]));
+    });
+
+    it("timeout: a settings fetch that times out shows Server not reachable.", async () => {
+      const h = handlers({ onSignIn: vi.fn(async () => Promise.reject(new CoreTimeoutError())) });
+      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
+      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.com";
+      root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[6]));
+    });
+
+    it("settings error: a sign-in refused by OidcSettingsError shows the settings message", async () => {
+      const message = "core does not serve OIDC settings (404): check the core version";
+      const h = handlers({ onSignIn: vi.fn(async () => Promise.reject(new OidcSettingsError(message))) });
+      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
+      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(message));
+      expect(root.querySelector("p.error")?.textContent).not.toBe(TEXT_SIGNIN[5]);
+      expect(root.querySelector("p.error")?.textContent).not.toBe(TEXT_SIGNIN[6]);
     });
 
     it("shows the heading and the field labels of the inventory", () => {
