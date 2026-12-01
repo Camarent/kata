@@ -33,7 +33,7 @@ username_claim = "preferred_username"
 # Prefix on the `sub` of a machine (client credentials) token.
 machine_sub_prefix = "client-"
 # Route names a machine token may call.
-machine_routes = ["jobs.pull", "jobs.result", "jobs.output", "jobs.fail", "events.ingest"]
+machine_routes = ["jobs.pull", "jobs.result", "jobs.output", "jobs.fail", "events.ingest", "exam.analysis.next", "exam.analysis.output", "exam.analysis.fail"]
 http_timeout_seconds = 10
 
 [learn_api]

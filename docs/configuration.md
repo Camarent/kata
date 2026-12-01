@@ -24,7 +24,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `oidc.name_claim` | "name" | `KATA_OIDC_NAME_CLAIM` |
 | `oidc.username_claim` | "preferred_username" | `KATA_OIDC_USERNAME_CLAIM` |
 | `oidc.machine_sub_prefix` | "client-" | `KATA_OIDC_MACHINE_SUB_PREFIX` |
-| `oidc.machine_routes` | ["jobs.pull", "jobs.result", "jobs.output", "jobs.fail", "events.ingest"] | `KATA_OIDC_MACHINE_ROUTES` |
+| `oidc.machine_routes` | ["jobs.pull", "jobs.result", "jobs.output", "jobs.fail", "events.ingest", "exam.analysis.next", "exam.analysis.output", "exam.analysis.fail"] | `KATA_OIDC_MACHINE_ROUTES` |
 | `oidc.http_timeout_seconds` | 10 | `KATA_OIDC_HTTP_TIMEOUT_SECONDS` |
 | `learn_api.base_url` | "" | `KATA_LEARN_API_BASE_URL` |
 | `learn_api.token_endpoint` | "" | `KATA_LEARN_API_TOKEN_ENDPOINT` |

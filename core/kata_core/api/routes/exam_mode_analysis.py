@@ -16,9 +16,9 @@ from fastapi import APIRouter, Body, Depends
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from kata_core.api.deps import Conn, current_user, get_cfg
+from kata_core.api.deps import Conn, get_cfg, machine_or_user
 from kata_core.api.routes.exam_mode import Lane, mark_dropped
-from kata_core.auth.service import UserContext
+from kata_core.auth.service import AuthContext
 from kata_core.config import Config
 from kata_core.exam_mode.matching import ExamAnalysisError, match_analysis, parse_analysis
 from kata_core.storage.exam_mode import mark_signal
@@ -28,7 +28,9 @@ router = APIRouter(prefix="/exam-mode/analysis")
 STATUS_ANALYSED = "analysed"
 OUTCOME_UNKNOWN = "unknown"
 
-Caller = Annotated[UserContext, Depends(current_user)]
+NextCaller = Annotated[AuthContext, Depends(machine_or_user("exam.analysis.next"))]
+OutputCaller = Annotated[AuthContext, Depends(machine_or_user("exam.analysis.output"))]
+FailCaller = Annotated[AuthContext, Depends(machine_or_user("exam.analysis.fail"))]
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 
@@ -47,7 +49,7 @@ def _now() -> datetime:
 
 
 @router.get("/next", response_model=NextOut, responses={204: {"description": "lane empty"}})
-def next_item(ctx: Caller, conn: Conn, lane: Lane) -> NextOut | Response:
+def next_item(ctx: NextCaller, conn: Conn, lane: Lane) -> NextOut | Response:
     """Lease the oldest queued question for `lane_seconds`. 204 when the lane is empty."""
     item = lane.lease(_now().timestamp(), ctx.user_id)
     mark_dropped(conn, lane.take_dropped())
@@ -64,7 +66,7 @@ def next_item(ctx: Caller, conn: Conn, lane: Lane) -> NextOut | Response:
 
 
 @router.post("/{ticket}/output", status_code=204, responses={404: {"description": "ticket not leased"}})
-def post_output(ticket: int, body: Annotated[Any, Body()], ctx: Caller, conn: Conn, cfg: Cfg, lane: Lane) -> Response:
+def post_output(ticket: int, body: Annotated[Any, Body()], ctx: OutputCaller, conn: Conn, cfg: Cfg, lane: Lane) -> Response:
     """Store the analysis of a leased question and complete the ticket. 422 drops it as failed."""
     now = _now()
     item = lane.leased_item(ticket, now.timestamp(), ctx.user_id)
@@ -97,7 +99,7 @@ def post_output(ticket: int, body: Annotated[Any, Body()], ctx: Caller, conn: Co
 
 
 @router.post("/{ticket}/fail", status_code=204, responses={404: {"description": "ticket not leased"}})
-def post_fail(ticket: int, ctx: Caller, conn: Conn, lane: Lane) -> Response:
+def post_fail(ticket: int, ctx: FailCaller, conn: Conn, lane: Lane) -> Response:
     """Give a leased question back. It is retried once; on the final drop its signal is marked failed."""
     now = _now()
     item = lane.leased_item(ticket, now.timestamp(), ctx.user_id)
