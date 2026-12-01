@@ -32,22 +32,22 @@ export function createTrack(client: CoreClient, input: TrackIn): Promise<Track> 
 
 /** `GET /v1/tracks/{id}`: one track. */
 export function getTrack(client: CoreClient, trackId: number): Promise<Track> {
-  return client.request<Track>("GET", `/v1/tracks/${trackId}`);
+  return client.request<Track>("GET", `/v1/tracks/${encodeURIComponent(trackId)}`);
 }
 
 /** `PATCH /v1/tracks/{id}`: change the sent fields of a track. */
 export function patchTrack(client: CoreClient, trackId: number, patch: TrackPatch): Promise<Track> {
-  return client.request<Track>("PATCH", `/v1/tracks/${trackId}`, patch);
+  return client.request<Track>("PATCH", `/v1/tracks/${encodeURIComponent(trackId)}`, patch);
 }
 
 /** `DELETE /v1/tracks/{id}`: remove a track. */
 export async function deleteTrack(client: CoreClient, trackId: number): Promise<void> {
-  await client.request("DELETE", `/v1/tracks/${trackId}`);
+  await client.request("DELETE", `/v1/tracks/${encodeURIComponent(trackId)}`);
 }
 
 /** `POST /v1/tracks/{id}/decision-points`: add a decision point after a plan position. */
 export function addDecisionPoint(client: CoreClient, trackId: number, input: PointIn): Promise<DecisionPoint> {
-  return client.request<DecisionPoint>("POST", `/v1/tracks/${trackId}/decision-points`, input);
+  return client.request<DecisionPoint>("POST", `/v1/tracks/${encodeURIComponent(trackId)}/decision-points`, input);
 }
 
 /** `POST /quiz/sources`: queue a quiz source from a URL (202); returns the job id. */
@@ -68,10 +68,10 @@ export function importExamResult(client: CoreClient, payload: string): Promise<E
 
 /** `POST /exams/{id}/confirm`: confirm the listed concepts of an exam result. */
 export function confirmExamResult(client: CoreClient, resultId: number, conceptIds: number[]): Promise<ExamResult> {
-  return client.request<ExamResult>("POST", `/exams/${resultId}/confirm`, { concept_ids: conceptIds });
+  return client.request<ExamResult>("POST", `/exams/${encodeURIComponent(resultId)}/confirm`, { concept_ids: conceptIds });
 }
 
 /** `POST /exams/{id}/dismiss`: dismiss an exam result. */
 export function dismissExamResult(client: CoreClient, resultId: number): Promise<ExamResult> {
-  return client.request<ExamResult>("POST", `/exams/${resultId}/dismiss`);
+  return client.request<ExamResult>("POST", `/exams/${encodeURIComponent(resultId)}/dismiss`);
 }

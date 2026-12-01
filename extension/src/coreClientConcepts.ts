@@ -38,7 +38,7 @@ export async function topicOverview(client: CoreClient, topicId: number): Promis
     topic: string;
     counts: { new: number; learning: number; known: number };
     concepts: { concept_id: number; label: string; state: ConceptMark["state"] }[];
-  }>("GET", `/scan/overview?topic_id=${topicId}`);
+  }>("GET", `/scan/overview?topic_id=${encodeURIComponent(topicId)}`);
   return {
     topicId: res.topic_id,
     area: res.area,

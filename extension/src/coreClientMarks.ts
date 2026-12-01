@@ -18,12 +18,12 @@ import { reviewQuery } from "./coreClientReview";
 
 /** Status of one of the caller's jobs. */
 export function jobStatus(client: CoreClient, id: number): Promise<JobStatus> {
-  return client.request<JobStatus>("GET", `/jobs/${id}`);
+  return client.request<JobStatus>("GET", `/jobs/${encodeURIComponent(id)}`);
 }
 
 /** Mark a topic as known. */
 export async function setKnown(client: CoreClient, topicId: number): Promise<void> {
-  await client.request("PUT", `/marks/${topicId}`, { status: "known" });
+  await client.request("PUT", `/marks/${encodeURIComponent(topicId)}`, { status: "known" });
 }
 
 /** All marks of the caller. */
@@ -43,7 +43,7 @@ export function setConceptMark(
   state: ConceptMark["state"],
   evidence = "",
 ): Promise<ConceptMark> {
-  return client.request<ConceptMark>("PUT", `/concepts/${conceptId}/mark`, { state, evidence });
+  return client.request<ConceptMark>("PUT", `/concepts/${encodeURIComponent(conceptId)}/mark`, { state, evidence });
 }
 
 /** Area > topic tree of the caller's concepts that match the filter, with state counts (`GET /v1/review/tree`). */

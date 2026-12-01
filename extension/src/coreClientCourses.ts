@@ -38,7 +38,7 @@ export function createCourse(client: CoreClient, title: string): Promise<CourseA
 
 /** Queue a rebuild of a course (`POST /v1/courses/{id}/regenerate`). Throws CoreHttpError with `code` on 409/404. */
 export function regenerateCourse(client: CoreClient, courseId: number): Promise<CourseAccepted> {
-  return client.request<CourseAccepted>("POST", `/v1/courses/${courseId}/regenerate`);
+  return client.request<CourseAccepted>("POST", `/v1/courses/${encodeURIComponent(courseId)}/regenerate`);
 }
 
 /** Short, user-facing text for a failed course create or delete. */
@@ -61,7 +61,7 @@ export function courseErrorText(err: unknown): string {
 /** Delete a course. Resolves true when deleted, false when it was already gone (404). */
 export async function deleteCourse(client: CoreClient, courseId: number): Promise<boolean> {
   try {
-    await client.request<void>("DELETE", `/v1/courses/${courseId}`);
+    await client.request<void>("DELETE", `/v1/courses/${encodeURIComponent(courseId)}`);
     return true;
   } catch (err) {
     if (err instanceof CoreHttpError && err.status === 404) return false;
@@ -71,7 +71,7 @@ export async function deleteCourse(client: CoreClient, courseId: number): Promis
 
 /** The stored progress document of a course and its revision. */
 export function getProgress(client: CoreClient, courseId: number): Promise<CourseProgress> {
-  return client.request<CourseProgress>("GET", `/v1/courses/${courseId}/progress`);
+  return client.request<CourseProgress>("GET", `/v1/courses/${encodeURIComponent(courseId)}/progress`);
 }
 
 /**
@@ -79,7 +79,7 @@ export function getProgress(client: CoreClient, courseId: number): Promise<Cours
  * Throws CoreConflictError (412) when the revision moved.
  */
 export function putProgress(client: CoreClient, courseId: number, docJson: string, revision: number): Promise<ProgressSaved> {
-  return client.request<ProgressSaved>("PUT", `/v1/courses/${courseId}/progress`, undefined, {
+  return client.request<ProgressSaved>("PUT", `/v1/courses/${encodeURIComponent(courseId)}/progress`, undefined, {
     rawBody: docJson,
     ifMatch: revision,
   });

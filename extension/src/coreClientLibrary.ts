@@ -29,7 +29,7 @@ export function libraryApi(client: CoreClient): LibraryApi {
   return {
     /** Stamp the last-viewed time of a concept (`POST /concepts/{id}/viewed`). */
     async markConceptViewed(conceptId) {
-      await client.request("POST", `/concepts/${conceptId}/viewed`);
+      await client.request("POST", `/concepts/${encodeURIComponent(conceptId)}/viewed`);
     },
 
     /** Concepts the caller ignores (`GET /concepts/ignored`). */
@@ -39,27 +39,27 @@ export function libraryApi(client: CoreClient): LibraryApi {
 
     /** Hide a concept from the caller's lists; its marks stay (`PUT /concepts/{id}/ignore`). */
     async ignoreConcept(conceptId) {
-      await client.request("PUT", `/concepts/${conceptId}/ignore`);
+      await client.request("PUT", `/concepts/${encodeURIComponent(conceptId)}/ignore`);
     },
 
     /** Hard-delete a concept the caller owns, with its marks and aliases (`DELETE /concepts/{id}`). */
     async deleteConcept(conceptId) {
-      await client.request("DELETE", `/concepts/${conceptId}`);
+      await client.request("DELETE", `/concepts/${encodeURIComponent(conceptId)}`);
     },
 
     /** Show an ignored concept in the caller's lists again (`DELETE /concepts/{id}/ignore`). */
     async unignoreConcept(conceptId) {
-      await client.request("DELETE", `/concepts/${conceptId}/ignore`);
+      await client.request("DELETE", `/concepts/${encodeURIComponent(conceptId)}/ignore`);
     },
 
     /** Shared and own aliases of a concept (`GET /concepts/{id}/aliases`). */
     listConceptAliases(conceptId) {
-      return client.request<ConceptAlias[]>("GET", `/concepts/${conceptId}/aliases`);
+      return client.request<ConceptAlias[]>("GET", `/concepts/${encodeURIComponent(conceptId)}/aliases`);
     },
 
     /** Add a private alias to a concept (`POST /concepts/{id}/aliases`). Throws CoreHttpError 409 when it exists. */
     addConceptAlias(conceptId, alias) {
-      return client.request<ConceptAlias>("POST", `/concepts/${conceptId}/aliases`, { alias });
+      return client.request<ConceptAlias>("POST", `/concepts/${encodeURIComponent(conceptId)}/aliases`, { alias });
     },
 
     /** The caller's named lists in name order (`GET /v1/lists`). */
@@ -69,7 +69,7 @@ export function libraryApi(client: CoreClient): LibraryApi {
 
     /** Adds concepts to one list (`POST /v1/lists/{id}/concepts`); returns how many were added. */
     async addConceptsToList(listId, conceptIds) {
-      const reply = await client.request<{ added: number }>("POST", `/v1/lists/${listId}/concepts`, {
+      const reply = await client.request<{ added: number }>("POST", `/v1/lists/${encodeURIComponent(listId)}/concepts`, {
         concept_ids: conceptIds,
       });
       return reply.added;
