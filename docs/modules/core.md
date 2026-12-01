@@ -13,6 +13,7 @@ HTTP routes are listed in `docs/api.md` (Routes table). Code entry points:
 - `core/kata_core/api/routes/__init__.py:14` `include_routers(app)` - includes every module that defines `router`.
 - `core/kata_core/api/deps.py:25` `get_cfg`, `:30` `get_conn`, `:39` `get_registry`, `:48` `require_feature(name)` (404 `feature disabled: <name>` when `[<name>] enabled` is off), `get_validator`, `current_user` - request dependencies.
 - `core/kata_core/api/routes/auth.py:22` `GET /me` (the only auth route; sign-in is OIDC).
+- `core/kata_core/api/routes/oidc_settings.py` `extension_settings` - `GET /v1/oidc/extension-settings` (no bearer; 200 `{issuer, client_id}` from `[oidc] issuer` and `extension_client_id`, 503 when either is unset).
 - `core/kata_core/api/routes/concepts.py:85` `POST /concepts`, `:94` `GET /concepts/marks`, `:112` `PUT /concepts/{id}/mark`, `:135` `DELETE /concepts/{id}/mark`; request models `ConceptIn` `:39`, `ConceptMarkIn` `:71`.
 - `core/kata_core/api/routes/importing.py:22` `POST /import`.
 - `core/kata_core/api/routes/jobs.py:87` `POST /jobs` (409 `needs_cloud` at `:93` for a kind whose class is `cloud-only` with no cloud token, `refuse_needs_cloud` at `:96`), `:105` `GET /jobs/next` (`?kind=` repeatable, default `tag`), `:124` `POST /jobs/{id}/result`, `:139` `POST /jobs/{id}/output` (`report_output`; 413 above `[jobs] max_output_bytes`), `:175` `POST /jobs/{id}/fail`, `:183` `GET /jobs/{id}`.

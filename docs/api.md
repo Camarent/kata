@@ -7,7 +7,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 - Base address: the core listens on `core.host` and `core.port` (defaults `127.0.0.1` and `8080`).
 - Bodies are JSON unless noted. Responses are JSON unless the status is 204 (no body).
 - The schema of every route, the exam-mode `/exam-mode` routes included, is committed in `docs/openapi.json`; the route list below is the human-readable view of it. Exam-mode request bodies have size caps: `site_host` at most 253 chars, `choices` at most 10 items of 300 chars each, `picked_topic_ids` at most 100 items; an oversized body is 422 before any row is written.
-- Every route except `GET /v1/health/deep` needs `Authorization: Bearer <token>`, an OIDC access token from Pocket ID. A missing or malformed header returns 401 `missing bearer token`. An invalid token returns 401 `invalid or revoked token`.
+- Every route except `GET /v1/health/deep` and `GET /v1/oidc/extension-settings` needs `Authorization: Bearer <token>`, an OIDC access token from Pocket ID. A missing or malformed header returns 401 `missing bearer token`. An invalid token returns 401 `invalid or revoked token`.
 - The user id always comes from the token, never from the body or the path.
 - A route marked with a feature (`trainer`, `syllabus`, `planning`) answers 404 `{"detail": "feature disabled: <name>"}` when that feature is off in the config (`[<name>] enabled`).
 
@@ -16,6 +16,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 | Method | Path | Auth | Body | Success | Errors |
 |---|---|---|---|---|---|
 | GET | `/auth/me` | bearer | none | 200 `{"user_id": int, "name": str}` | 401 user no longer exists |
+| GET | `/v1/oidc/extension-settings` | none | none | 200 `{"issuer": str, "client_id": str}` | 503 `extension sign-in is not configured` when `[oidc] issuer` or `extension_client_id` is empty |
 | GET | `/topics` | bearer | none | 200 list of `{"id", "category", "label", "private"}` | |
 | POST | `/topics` | bearer | `{"category": str, "label": str, "private": bool = false}` | 200 `{"id", "category", "label", "private"}` | 422 on empty fields |
 | POST | `/topics/{topic_id}/aliases` | bearer | `{"alias": str}` | 200 `{"id", "topic_id", "alias", "private": true}` | 404 topic not found |
