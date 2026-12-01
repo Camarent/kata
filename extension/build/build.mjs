@@ -6,8 +6,7 @@
  * `composeManifest`), the bundled scripts, and a copy of sidepanel.html.
  *
  * The manifest version is `KATA_EXTENSION_VERSION` when set (it must be `x.y.z`, else the build
- * fails), otherwise the `version` of extension/package.json. `KATA_EXTENSION_OIDC_AUTHORITY` and
- * `KATA_EXTENSION_OIDC_CLIENT_ID`, when set, replace the Pocket ID placeholders of `src/config.ts`.
+ * fails), otherwise the `version` of extension/package.json.
  */
 
 import { build } from "esbuild";
@@ -59,43 +58,13 @@ export function resolveVersion(env, packageVersion) {
   return version;
 }
 
-const OIDC_AUTHORITY_ENV = "KATA_EXTENSION_OIDC_AUTHORITY";
-const OIDC_CLIENT_ID_ENV = "KATA_EXTENSION_OIDC_CLIENT_ID";
-const HTTPS_ORIGIN_PATTERN = /^https:\/\/[^/\s]+$/;
-
-/**
- * Returns the esbuild `define` map for the Pocket ID settings named in the environment.
- * `KATA_EXTENSION_OIDC_AUTHORITY` (an https origin, no trailing slash) and
- * `KATA_EXTENSION_OIDC_CLIENT_ID` replace the placeholders in `src/config.ts`; an unset variable
- * leaves its placeholder. Throws on an empty or malformed value.
- * @param {Record<string, string | undefined>} env Environment (`process.env`).
- * @returns {Record<string, string>}
- */
-export function resolveOidcDefines(env) {
-  const defines = {};
-  const authority = env[OIDC_AUTHORITY_ENV];
-  if (authority !== undefined) {
-    if (!HTTPS_ORIGIN_PATTERN.test(authority)) {
-      throw new Error(`${OIDC_AUTHORITY_ENV} must be an https origin without a trailing slash, got: ${authority}`);
-    }
-    defines.__KATA_OIDC_AUTHORITY__ = JSON.stringify(authority);
-  }
-  const clientId = env[OIDC_CLIENT_ID_ENV];
-  if (clientId !== undefined) {
-    if (clientId.trim() === "") throw new Error(`${OIDC_CLIENT_ID_ENV} must not be empty`);
-    defines.__KATA_OIDC_CLIENT_ID__ = JSON.stringify(clientId.trim());
-  }
-  return defines;
-}
-
 /**
  * Writes the full output for one browser.
  * @param {string} browser Target browser.
  * @param {object} base Parsed `manifest.base.json`.
  * @param {string} version Extension version for `manifest.version`.
- * @param {Record<string, string>} define esbuild `define` map from `resolveOidcDefines`.
  */
-async function buildBrowser(browser, base, version, define) {
+async function buildBrowser(browser, base, version) {
   const outDir = join(DIST_DIR, browser);
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
@@ -109,7 +78,6 @@ async function buildBrowser(browser, base, version, define) {
       format: script.format,
       platform: "browser",
       target: "es2022",
-      define,
       logLevel: "warning",
     });
   }
@@ -119,7 +87,6 @@ async function buildBrowser(browser, base, version, define) {
 const base = JSON.parse(await readFile(join(EXTENSION_DIR, "manifest.base.json"), "utf8"));
 const packageJson = JSON.parse(await readFile(join(EXTENSION_DIR, "package.json"), "utf8"));
 const version = resolveVersion(process.env, packageJson.version);
-const define = resolveOidcDefines(process.env);
 for (const browser of selectedBrowsers(process.argv[2])) {
-  await buildBrowser(browser, base, version, define);
+  await buildBrowser(browser, base, version);
 }
