@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreOfflineError } from "../src/coreClient";
+import { CoreTimeoutError } from "../src/coreClientErrors";
+import { OidcSettingsError } from "../src/oidcSettings";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import { routeScreen } from "../src/ui/panel/router";
 import { SCREENS } from "../src/ui/panel/screens";
@@ -64,11 +66,9 @@ describe("panel shell screens, one test per inventory state", () => {
       const h = handlers({ onSignIn: vi.fn(() => pending) });
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
       root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
-      root.querySelector<HTMLInputElement>('input[name="code"]')!.value = "1234";
-      root.querySelector<HTMLInputElement>('input[name="deviceLabel"]')!.value = "laptop";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       const submit = root.querySelector<HTMLButtonElement>("button[type='submit']")!;
-      expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[6]);
+      expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[4]);
       expect(submit.disabled).toBe(true);
       finish();
       await pending;
@@ -81,26 +81,41 @@ describe("panel shell screens, one test per inventory state", () => {
       const h = handlers({ onSignIn: vi.fn(async () => Promise.reject(new Error("bad code"))) });
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
       root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
-      root.querySelector<HTMLInputElement>('input[name="code"]')!.value = "1234";
-      root.querySelector<HTMLInputElement>('input[name="deviceLabel"]')!.value = "laptop";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[7]));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
     });
 
     it("offline: a core that does not answer shows Server not reachable.", async () => {
       const h = handlers({ onSignIn: vi.fn(async () => Promise.reject(new CoreOfflineError())) });
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
       root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
-      root.querySelector<HTMLInputElement>('input[name="code"]')!.value = "1234";
-      root.querySelector<HTMLInputElement>('input[name="deviceLabel"]')!.value = "laptop";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[8]));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[6]));
+    });
+
+    it("timeout: a settings fetch that times out shows Server not reachable.", async () => {
+      const h = handlers({ onSignIn: vi.fn(async () => Promise.reject(new CoreTimeoutError())) });
+      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
+      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.com";
+      root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[6]));
+    });
+
+    it("settings error: a sign-in refused by OidcSettingsError shows the settings message", async () => {
+      const message = "core does not serve OIDC settings (404): check the core version";
+      const h = handlers({ onSignIn: vi.fn(async () => Promise.reject(new OidcSettingsError(message))) });
+      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
+      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(message));
+      expect(root.querySelector("p.error")?.textContent).not.toBe(TEXT_SIGNIN[5]);
+      expect(root.querySelector("p.error")?.textContent).not.toBe(TEXT_SIGNIN[6]);
     });
 
     it("shows the heading and the field labels of the inventory", () => {
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers());
       expect(root.querySelector("form.signin h2")?.textContent).toBe(TEXT_SIGNIN[0]);
-      expect(textsOf(root, "form.signin label")).toEqual([TEXT_SIGNIN[1], TEXT_SIGNIN[2], TEXT_SIGNIN[3]]);
+      expect(textsOf(root, "form.signin label")).toEqual([TEXT_SIGNIN[1]]);
     });
   });
 

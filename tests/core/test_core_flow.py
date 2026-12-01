@@ -79,8 +79,11 @@ def test_every_route_needs_a_token(client: TestClient, cfg: Config) -> None:
     for template, operations in paths.items():
         concrete = PATH_PARAM.sub("1", template)
         for method in operations:
-            # The deep health probe answers without a token by design.
-            if (method.upper(), template) in {("GET", "/v1/health/deep")}:
+            # The deep health probe and the extension settings answer without a token by design.
+            if (method.upper(), template) in {
+                ("GET", "/v1/health/deep"),
+                ("GET", "/v1/oidc/extension-settings"),
+            }:
                 continue
             resp = client.request(method.upper(), concrete)
             assert resp.status_code == 401, f"{method.upper()} {template} -> {resp.status_code}"

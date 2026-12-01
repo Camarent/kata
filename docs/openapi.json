@@ -7913,6 +7913,28 @@
         "summary": "Get Messages"
       }
     },
+    "/v1/oidc/extension-settings": {
+      "get": {
+        "operationId": "extension_settings_v1_oidc_extension_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Extension Settings V1 Oidc Extension Settings Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Extension Settings"
+      }
+    },
     "/v1/plan": {
       "get": {
         "description": "The caller's allocation as of the clock: per track, the placed items and the deferred positions.",

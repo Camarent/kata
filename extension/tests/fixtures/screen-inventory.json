@@ -45,12 +45,10 @@
     "text": [
       "Sign in to kata",
       "Server URL",
-      "Code",
-      "Device label",
       "Sign in",
       "Where do I get a code?",
       "Signing in...",
-      "Could not sign in. Check the Server URL and the Code.",
+      "Could not sign in. Check the Server URL.",
       "Server not reachable."
     ]
   },

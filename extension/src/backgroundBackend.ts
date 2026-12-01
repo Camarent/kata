@@ -2,6 +2,7 @@ import { syncBridge } from "./bridgeRegister";
 import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS } from "./config";
 import { CoreAuthError, CoreClient, type ConceptMark, type TopicOverview } from "./coreClient";
 import { OidcSession, type IdentityArea } from "./oidcAuth";
+import { fetchOidcSettings } from "./oidcSettings";
 import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSignalIn, ExamModeSignalOutcome } from "./coreClientExamMode";
 import { createExamModeBackend } from "./backgroundBackendExamMode";
 import { ExamModeFlag, type ExamSessionReply } from "./examMode";
@@ -184,8 +185,10 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
       if (!server.ok) throw new Error(server.reason);
       // Probe first: an unreachable address or a non-kata server fails with its own error text.
       await clientAt(server.baseUrl).probe();
+      // The issuer and client id come from the core; an unsafe or missing one stops here, before any redirect.
+      const settings = await fetchOidcSettings(server.baseUrl, fetchImpl);
       // Browser sign-in: the OIDC tokens stay in the token store; the core only gets the bearer.
-      await oidc.signIn();
+      await oidc.signIn(settings);
       await tokens.saveSession({ baseUrl: server.baseUrl });
       await syncBridge(api.scripting, tokens);
     },

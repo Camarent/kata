@@ -50,4 +50,18 @@ describe("TokenStore", () => {
     const store = new TokenStore(fakeArea({ "kata.session": "oops" }));
     expect(await store.loadSession()).toBeNull();
   });
+
+  it("round-trips an OIDC token set with its issuer and client id", async () => {
+    const store = new TokenStore(fakeArea());
+    const tokens = { accessToken: "a", refreshToken: "r", expiresAt: 5000, issuer: "https://pocket-id.test", clientId: "kata-ext" };
+    await store.saveOidcTokens(tokens);
+    expect(await store.loadOidcTokens()).toEqual(tokens);
+  });
+
+  it("loads an OIDC token set saved without issuer and client id, with those fields absent", async () => {
+    const store = new TokenStore(fakeArea({ "kata.oidc": { accessToken: "a", refreshToken: "r", expiresAt: 5000 } }));
+    const loaded = await store.loadOidcTokens();
+    expect(loaded).toEqual({ accessToken: "a", refreshToken: "r", expiresAt: 5000 });
+    expect(loaded && "issuer" in loaded).toBe(false);
+  });
 });

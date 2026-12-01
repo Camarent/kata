@@ -1,0 +1,27 @@
+"""Extension sign-in settings: GET /v1/oidc/extension-settings gives the issuer and the extension client id.
+
+Unauthenticated, because the browser extension reads it before it has a token. The answer carries
+only these two public values. 200 with both values; 503 with a fixed detail when either is unset.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from kata_core.api.deps import get_cfg
+from kata_core.config import Config
+
+router = APIRouter(prefix="/v1/oidc")
+
+Cfg = Annotated[Config, Depends(get_cfg)]
+
+
+@router.get("/extension-settings")
+def extension_settings(cfg: Cfg) -> dict[str, str]:
+    issuer = str(cfg.get("oidc", "issuer"))
+    client_id = str(cfg.get("oidc", "extension_client_id"))
+    if not issuer or not client_id:
+        raise HTTPException(status_code=503, detail="extension sign-in is not configured")
+    return {"issuer": issuer, "client_id": client_id}

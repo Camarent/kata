@@ -44,16 +44,13 @@ export interface ReviewHandlers {
   onSet(conceptId: number, state: ReviewState): Promise<void>;
 }
 
-/** Values typed into the sign-in form: pairing code and device label. */
+/** Values typed into the sign-in form: the server URL only. */
 export interface SignInInput {
-  code: string;
-  deviceLabel: string;
+  baseUrl: string;
 }
 
 /** Sign-in form values with the typed server URL. */
-export interface ServerFormInput extends SignInInput {
-  baseUrl: string;
-}
+export type ServerFormInput = SignInInput;
 
 /** Tabs of the signed-in panel. Lists is a section inside the Courses tab (design note D10). */
 export type PanelTab = "scan" | "review" | "courses" | "tracks" | "settings";

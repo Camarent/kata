@@ -1,9 +1,10 @@
 import type { PanelHandlers } from "../../types";
 import { CoreOfflineError, CoreTimeoutError } from "../../coreClient";
+import { OidcSettingsError } from "../../oidcSettings";
 import { el } from "../dom";
 import { TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
 
-const [HEADING, SERVER_LABEL, CODE_LABEL, DEVICE_LABEL, SUBMIT, , SIGNING_IN, FAILED, UNREACHABLE] = TEXT_SIGNIN;
+const [HEADING, SERVER_LABEL, SUBMIT, , SIGNING_IN, FAILED, UNREACHABLE] = TEXT_SIGNIN;
 const [SIGNED_OUT, SIGN_IN_BUTTON, NEEDS_DEVICE] = TEXT_SIGNED_OUT;
 
 /** Props of the sign-in screen: the URL to prefill and whether Cancel shows (change server). */
@@ -18,9 +19,10 @@ export interface SignedOutScreenProps {
 }
 
 /**
- * Sign-in form: server URL, pairing code and device label. While onSignIn runs the form shows
+ * Sign-in form: the server URL only. While onSignIn runs the form shows
  * "Signing in..." and the submit is disabled. A rejected sign-in shows "Server not reachable." when
- * the core is offline or times out, else the could-not-sign-in text.
+ * the core is offline or times out, the settings error text when the core's OIDC settings are
+ * missing or unsafe, else the could-not-sign-in text.
  */
 export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps): HTMLElement {
   const form = el("form", undefined, "signin");
@@ -32,21 +34,11 @@ export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps):
   server.placeholder = "https://kata.example.org";
   server.value = props.prefill;
   serverLabel.append(server);
-  const codeLabel = el("label", CODE_LABEL);
-  const code = el("input");
-  code.name = "code";
-  code.type = "text";
-  codeLabel.append(code);
-  const deviceLabel = el("label", DEVICE_LABEL);
-  const device = el("input");
-  device.name = "deviceLabel";
-  device.type = "text";
-  deviceLabel.append(device);
   const submit = el("button", SUBMIT, "btn");
   submit.type = "submit";
   const error = el("p", undefined, "error");
   error.setAttribute("role", "alert");
-  form.append(serverLabel, codeLabel, deviceLabel, submit);
+  form.append(serverLabel, submit);
   if (props.canCancel) {
     const cancel = el("button", "Cancel", "btn");
     cancel.type = "button";
@@ -56,11 +48,7 @@ export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps):
   form.append(error);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const input = { baseUrl: server.value.trim(), code: code.value.trim(), deviceLabel: device.value.trim() };
-    if (input.code === "" || input.deviceLabel === "") {
-      error.textContent = "Enter the code and a device label";
-      return;
-    }
+    const input = { baseUrl: server.value.trim() };
     if (input.baseUrl === "") {
       error.textContent = "Enter the server URL";
       return;
@@ -72,7 +60,9 @@ export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps):
       error.textContent = "";
     } catch (err) {
       const offline = err instanceof CoreOfflineError || err instanceof CoreTimeoutError;
-      error.textContent = offline ? UNREACHABLE : FAILED;
+      // The settings error names the cause (no endpoint, unsafe issuer); it holds no secret.
+      if (err instanceof OidcSettingsError) error.textContent = err.message;
+      else error.textContent = offline ? UNREACHABLE : FAILED;
     } finally {
       submit.disabled = false;
     }

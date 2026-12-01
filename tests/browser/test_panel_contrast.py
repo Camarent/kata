@@ -22,7 +22,7 @@ SUBMIT_SELECTOR = 'form.signin button[type="submit"]'
 # Name -> selector of the text elements checked. Each selector may match several elements.
 TEXT_TARGETS = {
     "label": "form.signin label",
-    "input text": 'form.signin input[name="code"]',
+    "input text": 'form.signin input[name="baseUrl"]',
     "button text": SUBMIT_SELECTOR,
     "error text": ERROR_SELECTOR,
 }

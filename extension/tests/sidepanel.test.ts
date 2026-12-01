@@ -45,8 +45,10 @@ describe("renderPanel", () => {
     const state: PanelState = { session: null, rows: [], status: { kind: "idle" } };
     renderPanel(root, state, handlers());
     expect(root.querySelector("form.signin")).not.toBeNull();
-    expect(root.querySelector('input[name="code"]')).not.toBeNull();
-    expect(root.querySelector('input[name="deviceLabel"]')).not.toBeNull();
+    expect(root.querySelectorAll('form.signin input[type="text"]')).toHaveLength(1);
+    expect(root.querySelector('input[name="baseUrl"]')).not.toBeNull();
+    expect(root.querySelector('input[name="code"]')).toBeNull();
+    expect(root.querySelector('input[name="deviceLabel"]')).toBeNull();
     expect(root.querySelector("ul")).toBeNull();
   });
 
@@ -63,21 +65,13 @@ describe("renderPanel", () => {
     const h = handlers();
     renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
     (root.querySelector('input[name="baseUrl"]') as HTMLInputElement).value = " https://kata.example.org/ ";
-    (root.querySelector('input[name="code"]') as HTMLInputElement).value = " 1234 ";
-    (root.querySelector('input[name="deviceLabel"]') as HTMLInputElement).value = "laptop";
     root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-    expect(h.onSignIn).toHaveBeenCalledWith({
-      baseUrl: "https://kata.example.org/",
-      code: "1234",
-      deviceLabel: "laptop",
-    });
+    expect(h.onSignIn).toHaveBeenCalledWith({ baseUrl: "https://kata.example.org/" });
   });
 
   it("does not sign in with an empty server URL and shows a message", () => {
     const h = handlers();
     renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
-    (root.querySelector('input[name="code"]') as HTMLInputElement).value = "1234";
-    (root.querySelector('input[name="deviceLabel"]') as HTMLInputElement).value = "laptop";
     root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(h.onSignIn).not.toHaveBeenCalled();
     expect(root.querySelector("p.error")?.textContent).toBe("Enter the server URL");
@@ -146,22 +140,16 @@ describe("renderPanel", () => {
     expect(status({ kind: "error", reason: "failed" })).toBe("Something went wrong");
   });
 
-  it("does not sign in with an empty code or device label and shows a message", () => {
+  it("does not sign in with a blank server URL and shows one alert in the form", () => {
     const h = handlers();
     renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
-    const code = root.querySelector<HTMLInputElement>('input[name="code"]')!;
-    const device = root.querySelector<HTMLInputElement>('input[name="deviceLabel"]')!;
     const form = root.querySelector("form")!;
-    code.value = "   ";
-    device.value = "laptop";
-    form.dispatchEvent(new Event("submit", { cancelable: true }));
-    code.value = "1234";
-    device.value = "";
+    (root.querySelector('input[name="baseUrl"]') as HTMLInputElement).value = "   ";
     form.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(h.onSignIn).not.toHaveBeenCalled();
     const errors = root.querySelectorAll("p.error");
     expect(errors).toHaveLength(1);
-    expect(errors[0].textContent).toBe("Enter the code and a device label");
+    expect(errors[0].textContent).toBe("Enter the server URL");
     expect(errors[0].getAttribute("role")).toBe("alert");
     expect(errors[0].closest("form")).toBe(form);
   });
@@ -172,11 +160,9 @@ describe("renderPanel", () => {
     const form = root.querySelector("form")!;
     form.dispatchEvent(new Event("submit", { cancelable: true }));
     (root.querySelector('input[name="baseUrl"]') as HTMLInputElement).value = "https://kata.example.org";
-    (root.querySelector('input[name="code"]') as HTMLInputElement).value = " 42 ";
-    (root.querySelector('input[name="deviceLabel"]') as HTMLInputElement).value = " tab ";
     form.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(h.onSignIn).toHaveBeenCalledTimes(1);
-    expect(h.onSignIn).toHaveBeenCalledWith({ baseUrl: "https://kata.example.org", code: "42", deviceLabel: "tab" });
+    expect(h.onSignIn).toHaveBeenCalledWith({ baseUrl: "https://kata.example.org" });
     expect(root.querySelector("p.error")?.textContent).toBe("Signing in...");
   });
 
