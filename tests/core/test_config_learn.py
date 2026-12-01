@@ -6,6 +6,7 @@ from kata_core.config import EXAMPLE_PATH, load_config
 
 OIDC_DEFAULTS = {
     "issuer": "",
+    "extension_client_id": "",
     "audience": "",
     "audiences": [],
     "jwks_cache_seconds": 3600,

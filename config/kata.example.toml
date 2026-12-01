@@ -17,6 +17,8 @@ password_env = "KATA_DATABASE_PASSWORD"
 [oidc]
 # OIDC issuer URL. Empty turns the OIDC feature off.
 issuer = ""
+# Public OAuth client id of the browser extension. Served by GET /v1/oidc/extension-settings; empty turns that endpoint off.
+extension_client_id = ""
 audience = ""
 # List of accepted `aud` values of access tokens. Read by core/kata_core/auth/oidc.py; empty = only the legacy `audience` is accepted.
 audiences = []
