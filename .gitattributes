@@ -1,0 +1,3 @@
+# Baseline files: two branches that each add a line merge both lines, not a conflict.
+extension/tools-js/knip-baseline.txt merge=union
+extension/tools-js/madge-baseline.txt merge=union

@@ -27,10 +27,10 @@ for _path in (SCRIPT_DIR, WORKER_DIR):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from kata_worker.providers.base import ProviderError
-from kata_worker.providers.cost import estimate_tokens
-from kata_worker.providers.local import LocalProvider
-from smoke_core import (
+from kata_worker.providers.base import ProviderError  # noqa: E402 - sys.path set above
+from kata_worker.providers.cost import estimate_tokens  # noqa: E402 - sys.path set above
+from kata_worker.providers.local import LocalProvider  # noqa: E402 - sys.path set above
+from smoke_core import (  # noqa: E402 - sys.path set above
     FAIL,
     Case,
     ModelSummary,

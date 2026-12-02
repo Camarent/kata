@@ -35,7 +35,7 @@ BENCH_USER = "bench"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from scoring import Cases, Score, load_cases, score
+from scoring import Cases, Score, load_cases, score  # noqa: E402 - sys.path set above
 
 
 class EmbedderNotFakeError(ValueError):

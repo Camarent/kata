@@ -17,9 +17,9 @@ for _path in (str(WORKER_DIR), str(TESTS_DIR)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from fakes import fake_core as fake_core_module
-from fakes import fake_model as fake_model_module
-from fakes.fake_model import FakeModel
+from fakes import fake_core as fake_core_module  # noqa: E402 - sys.path set above
+from fakes import fake_model as fake_model_module  # noqa: E402 - sys.path set above
+from fakes.fake_model import FakeModel  # noqa: E402 - sys.path set above
 
 
 @pytest.fixture

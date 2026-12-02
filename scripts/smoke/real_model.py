@@ -24,11 +24,12 @@ for _path in (SCRIPT_DIR, WORKER_DIR):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from kata_worker.providers.anthropic import SECTION as PROVIDER_SECTION
-from kata_worker.providers.anthropic import AnthropicProvider
-from kata_worker.providers.cost import capped
-from kata_worker.providers.guard import AuditEvent, guarded
-from smoke_core import (
+# sys.path set above
+from kata_worker.providers.anthropic import SECTION as PROVIDER_SECTION  # noqa: E402
+from kata_worker.providers.anthropic import AnthropicProvider  # noqa: E402 - sys.path set above
+from kata_worker.providers.cost import capped  # noqa: E402 - sys.path set above
+from kata_worker.providers.guard import AuditEvent, guarded  # noqa: E402 - sys.path set above
+from smoke_core import (  # noqa: E402 - sys.path set above
     SMOKE_SECTION,
     MemoryLedger,
     SmokeError,

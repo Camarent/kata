@@ -43,7 +43,7 @@ eval "$(scripts/dev/pg.sh env)"               # point kata at it
 PYTHONPATH=core python3 -m kata_core          # with KATA_CONFIG set to your config file
 ```
 
-Settings come from a TOML file, `config/kata.example.toml` is the template. Every key can be overridden with an environment variable. The full list is in [`docs/configuration.md`](docs/configuration.md). Stop the throwaway Postgres with `scripts/dev/pg.sh stop`.
+Settings come from a TOML file, [config/kata.example.toml](config/kata.example.toml) is the template. Every key can be overridden with an environment variable. The full list is in [`docs/configuration.md`](docs/configuration.md). Stop the throwaway Postgres with `scripts/dev/pg.sh stop`.
 
 ### 2. Install the extension
 
@@ -96,7 +96,7 @@ Model routing: each task class tries the providers in order and the first reply 
 
 ## Documentation
 
-- [`docs/INDEX.md`](docs/INDEX.md): index of all documentation.
+- [`docs/README.md`](docs/README.md): index of the documentation.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how the parts fit together.
 - [`docs/development.md`](docs/development.md): set up a machine and run the checks.
 - [`docs/release.md`](docs/release.md): how a release is made and checked.
@@ -106,7 +106,7 @@ Model routing: each task class tries the providers in order and the first reply 
 
 ## Contributing
 
-Work happens on short-lived branches and goes through a pull request. Run the checks locally with `scripts/dev/check-all.sh`; the details are in [`docs/development.md`](docs/development.md).
+Work happens on short-lived branches and goes through a pull request. Run the checks locally with [scripts/dev/check-all.sh](scripts/dev/check-all.sh); the details are in [`docs/development.md`](docs/development.md).
 
 ## License
 

@@ -1,6 +1,6 @@
 # Configuration
 
-Settings come from a TOML file (`config/kata.example.toml` is the template) and can be
+Settings come from a TOML file ([config/kata.example.toml](../config/kata.example.toml) is the template) and can be
 overridden per key with an environment variable named `KATA_<SECTION>_<KEY>`, upper case.
 The file path is read from `KATA_CONFIG` when not passed in.
 
@@ -214,23 +214,23 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `exam_mode.max_question_chars` | 4000 | `KATA_EXAM_MODE_MAX_QUESTION_CHARS` |
 | `exam_mode.max_name_chars` | 80 | `KATA_EXAM_MODE_MAX_NAME_CHARS` |
 
-When `learn_api.token_endpoint` is set it beats discovery: the deployed Pocket ID discovery document lists an internal container URL that a caller outside the compose network cannot reach, so the owner's host config sets the public `<IdP public URL>/api/oidc/token`. Either way the endpoint is checked before any request (`checked_endpoint` in `core/kata_core/learn/credentials.py`): it must be an absolute `https` URL with a host and no user info; plain `http` is accepted only for a loopback host (tests, local dev). Anything else raises `TokenError`. A token endpoint taken from the discovery document must also be on the same host as `oidc.issuer`; otherwise core refuses it, because the client secret is sent there. A configured `learn_api.token_endpoint` may name another host (for example the internal Pocket ID URL). The same check (`checked_endpoint`) also runs on `oidc.issuer` before the discovery request and on `learn_api.base_url` before each learn call, so the bearer token is never sent over plain `http` to a non-loopback host; a bad `base_url` raises `Misconfigured`.
+When `learn_api.token_endpoint` is set it beats discovery: the deployed Pocket ID discovery document lists an internal container URL that a caller outside the compose network cannot reach, so the owner's host config sets the public `<IdP public URL>/api/oidc/token`. Either way the endpoint is checked before any request (`checked_endpoint` in [core/kata_core/learn/credentials.py](../core/kata_core/learn/credentials.py)): it must be an absolute `https` URL with a host and no user info; plain `http` is accepted only for a loopback host (tests, local dev). Anything else raises `TokenError`. A token endpoint taken from the discovery document must also be on the same host as `oidc.issuer`; otherwise core refuses it, because the client secret is sent there. A configured `learn_api.token_endpoint` may name another host (for example the internal Pocket ID URL). The same check (`checked_endpoint`) also runs on `oidc.issuer` before the discovery request and on `learn_api.base_url` before each learn call, so the bearer token is never sent over plain `http` to a non-loopback host; a bad `base_url` raises `Misconfigured`.
 
-Defaults are the values in `config/kata.example.toml`. The example values are placeholders.
+Defaults are the values in [config/kata.example.toml](../config/kata.example.toml). The example values are placeholders.
 
-`worker.token_env` is no longer read: the worker authenticates with `worker.client_id` and its client secret. The row stays only so the table matches `config/kata.example.toml`.
+`worker.token_env` is no longer read: the worker authenticates with `worker.client_id` and its client secret. The row stays only so the table matches [config/kata.example.toml](../config/kata.example.toml).
 
 ## Learn platform secrets and clients
 
 Pocket ID OIDC is the only sign-in method. Config holds names and ids only; a client secret never appears in a config file, a log or an error.
 
-- Secret lookup (`core/kata_core/learn/credentials.py`, `load_client_secret`): the env var named by `client_secret_env` wins; when that env var is unset or empty, the file named by `client_secret_file` is read. Neither set is an error that names the keys, not the values.
+- Secret lookup ([core/kata_core/learn/credentials.py](../core/kata_core/learn/credentials.py), `load_client_secret`): the env var named by `client_secret_env` wins; when that env var is unset or empty, the file named by `client_secret_file` is read. Neither set is an error that names the keys, not the values.
 - `[learn_api]` is the kata client of learn-platform: `client_id`, `client_secret_env` (default `KATA_LEARN_API_CLIENT_SECRET`) or `client_secret_file`. Topic-stats calls use `topic_stats_scope`; course publish calls use `publish_scope` and `publish_client_id` (empty = `client_id`).
 - `[term]` takes its own client-credentials client: `client_id`, `scope`, `resource`, and its secret env or file. `[worker]` reuses the learn client: `client_id` is set to the learn client id in the host config (empty fails the token fetch), and its secret comes from `worker_token` (`deploy/secrets/worker_token`).
 - The machine token `sub` starts with `[oidc] machine_sub_prefix` (default `client-`). A machine token may call only the `[oidc] machine_routes` list; every other route gets 403.
 - `[learn_api] base_url` empty turns the learn integration off: topic stats answer 404 and no publish job is queued.
 
-## Models: generic names, provider sections and vision (M26)
+## Models: generic names, provider sections and vision
 
 `[models]` maps the generic names `cloud` and `local` to a provider name (`cloud = "anthropic"`,
 `local = "local"`). A `[routing]` chain entry resolves in this order, first match wins:
@@ -247,7 +247,7 @@ model name. A task class can also name a model directly in `[routing]`.
 host config only. The bearer token lives only in the env var that `api_key_env` names (default
 `KATA_OPENAI_API_KEY`), fed from the secret store (`deploy/secrets/`). It never appears in config,
 logs or the usage ledger, and never in a committed file. The base URL is trusted from the host config: no private-address check is made on
-it. The private-address block (D45-D47) stays on the page and quiz fetches.
+it. The private-address block stays on the page and quiz fetches.
 
 A model with no pinned price is not capped: its calls are still logged to the usage ledger. The cap
 applies to priced models only, so an unknown price means no cap, not a refusal.

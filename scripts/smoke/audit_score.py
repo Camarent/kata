@@ -21,8 +21,8 @@ for _path in (SCRIPT_DIR, WORKER_DIR):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from audit_cases import AuditCase
-from kata_worker.model import strip_fence
+from audit_cases import AuditCase  # noqa: E402 - sys.path set above
+from kata_worker.model import strip_fence  # noqa: E402 - sys.path set above
 
 CHECK_NON_EMPTY = "non_empty"
 CHECK_JSON = "json_valid"

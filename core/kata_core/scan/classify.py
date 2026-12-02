@@ -68,7 +68,11 @@ def _match(
     topic: str,
 ) -> tuple[int, str, str] | None:
     """Return (topic_id, area, topic) of the first visible topic matching area and topic, ignoring case."""
-    index = match_taxonomy([(visible_area, visible_topic) for _, visible_area, visible_topic, _ in visible], area, topic)
+    index = match_taxonomy(
+        [(visible_area, visible_topic) for _, visible_area, visible_topic, _ in visible],
+        area,
+        topic,
+    )
     if index is None:
         return None
     topic_id, visible_area, visible_topic, _ = visible[index]
@@ -90,7 +94,7 @@ def _primary(output: dict[str, Any]) -> tuple[str, str]:
     area, topic = output.get("area"), output.get("topic")
     if not isinstance(area, str) or not isinstance(topic, str):
         # Task spec: every bad output is a ValueError, so the route answers one error kind.
-        raise ValueError("scan output needs text area and topic")  # noqa: TRY004
+        raise ValueError("scan output needs text area and topic")  # task spec: ValueError, test_bad_output_raises_and_stores_nothing pins it  # noqa: TRY004 - the spec pins ValueError, not TypeError
     area, topic = area.strip(), topic.strip()
     if not area or not topic:
         raise ValueError("scan output area and topic must not be empty")

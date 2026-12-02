@@ -19,7 +19,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
-import subprocess
+import subprocess  # nosec B404 - fixed argv list, no shell
 import sys
 from pathlib import Path
 from typing import Any

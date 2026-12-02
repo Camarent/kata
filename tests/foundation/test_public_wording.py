@@ -4,10 +4,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Tracked public docs: README, CHANGELOG, SECURITY, every docs/**/*.md except the generated
-# INDEX.md (configuration.md stays in scope), and the release script.
+# Tracked public docs: README, CHANGELOG, SECURITY, every docs/**/*.md, and the release script.
 PUBLIC_DOC_GLOBS = ("README.md", "CHANGELOG.md", "SECURITY.md", "docs/**/*.md")
-PUBLIC_DOC_EXCLUDED = ("docs/INDEX.md",)
 PUBLIC_EXTRA_FILES = ("scripts/release/bump_version.sh",)
 
 def _literal(*words: str) -> tuple[str, ...]:
@@ -51,8 +49,7 @@ def _tracked(pattern_globs: tuple[str, ...]) -> list[str]:
 
 
 def _public_doc_files() -> list[str]:
-    files = _tracked(PUBLIC_DOC_GLOBS + PUBLIC_EXTRA_FILES)
-    return [f for f in files if f not in PUBLIC_DOC_EXCLUDED]
+    return _tracked(PUBLIC_DOC_GLOBS + PUBLIC_EXTRA_FILES)
 
 
 def _deploy_files() -> list[str]:

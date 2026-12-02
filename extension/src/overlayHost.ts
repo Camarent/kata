@@ -273,7 +273,7 @@ function attachImageMenu(doc: Document, runtime: RuntimeLike, img: HTMLImageElem
     button.style.position = "absolute";
     button.style.top = `${rect.top + (view?.scrollY ?? 0)}px`;
     button.style.left = `${rect.left + (view?.scrollX ?? 0)}px`;
-    // Hovering the pin opens the menu (docs/design/extension-ui.md, item 33); a press does too.
+    // Hovering the pin opens the menu; a press does too.
     button.addEventListener("mouseenter", openMenu);
     button.addEventListener("click", openMenu);
     button.addEventListener("mouseleave", (event) => {

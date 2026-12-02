@@ -34,7 +34,7 @@ TESTS_DIR = Path(__file__).resolve().parents[1]
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
-from support.fake_idp import FakeIdp
+from support.fake_idp import FakeIdp  # noqa: E402 - sys.path set above
 
 CORE_CONFTEST = TESTS_DIR / "core" / "conftest.py"
 IDP_AUDIENCE = "kata-browser-test"

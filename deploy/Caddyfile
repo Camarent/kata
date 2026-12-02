@@ -10,7 +10,7 @@
 # Paths: one catch-all reverse_proxy with no path matcher, so every path reaches core, /c/* included
 # (the open-link route). A path matcher here must cover /c/* (test_caddyfile_rules.py checks it).
 #
-# Sources: docs/design/detailed-architecture.md section 4.2 (proxy settings the design relies on): worker route
+# Sources: the proxy settings the design relies on: worker route
 # timeout 60 s (proposed there), stream keep-alive comment line every 15 s, idle timeout above both.
 # Timeouts: the worker route timeout is 60 s, so the upstream response and idle timeouts are 90 s
 # (above 60 s). The keep-alive ping on stream routes is 15 s, so an idle upstream stream must

@@ -1,8 +1,7 @@
 """Server-side joke source list: the only hosts the joke fetch may call.
 
 Each source is pinned by its full https URL, its host and the headers to send. The list is
-fixed in code, so no config value or request input can add a host. Licence facts come from
-docs/research/m23-sources.md section 1: neither source states a text licence.
+fixed in code, so no config value or request input can add a host. Neither source states a text licence.
 """
 
 from __future__ import annotations

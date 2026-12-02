@@ -6,7 +6,7 @@ quoted with `> `, so injected text cannot start a new instruction line.
 
 Unknown-provider policy: the core does not know which assistant reads the result, so the gate
 applies one fixed rule set to every result, with no provider flag that could skip the scan.
-The gate enforces size and secret scan only; it has no content-class input. See docs/design/critique.md F33.
+The gate enforces size and secret scan only; it has no content-class input.
 
 The gate holds no database state. A blocked result returns an empty text and a reason that
 names the rule only, never the matched text.

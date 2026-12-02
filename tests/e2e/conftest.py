@@ -47,11 +47,11 @@ for _path in (str(WORKER_DIR), str(TESTS_DIR)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from fakes import fake_model as fake_model_module
-from fakes.fake_model import FakeModel
-from kata_core.learn import credentials
-from kata_worker.loop import run_forever
-from support.oidc import FakeOidcValidator, bearer_and_user
+from fakes import fake_model as fake_model_module  # noqa: E402 - sys.path set above
+from fakes.fake_model import FakeModel  # noqa: E402 - sys.path set above
+from kata_core.learn import credentials  # noqa: E402 - sys.path set above
+from kata_worker.loop import run_forever  # noqa: E402 - sys.path set above
+from support.oidc import FakeOidcValidator, bearer_and_user  # noqa: E402 - sys.path set above
 
 _spec = importlib.util.spec_from_file_location("kata_e2e_core_conftest", CORE_CONFTEST)
 assert _spec is not None and _spec.loader is not None
