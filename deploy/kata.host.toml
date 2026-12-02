@@ -161,7 +161,7 @@ quiz_generate = "local,anthropic"
 vision = "local,anthropic"
 
 # Per task class: the local model that answers it, or "cloud-only" when no local model is good
-# enough. kata-l and kata-m are the local models (see docs/research/benchmarks/RESULTS.md).
+# enough. kata-l and kata-m are the local models (see the local model benchmark results).
 [local_capability]
 tag = "kata-l"
 explain = "kata-l"

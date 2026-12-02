@@ -12,7 +12,7 @@ export function trackRowView(track: Track): TrackRowView {
 
 /**
  * One track as the detail screen draws it. The core Track has no goal, progress, velocity or pace flags,
- * so those take neutral empty values (open work in docs/roadmap.md); the items stand in for the sources.
+ * so those take neutral empty values (open work is not tracked in code); the items stand in for the sources.
  */
 export function trackDetailView(track: Track): TrackDetailView {
   return {
