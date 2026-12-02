@@ -14,9 +14,9 @@ Everything below works from a clean clone. Nothing depends on files from another
 scripts/dev/check-all.sh
 ```
 
-It creates `.venv` from `pyproject.toml` (runtime and `dev` dependencies, all pinned; the runtime set includes `PyJWT[crypto]==2.15.1` for OIDC), and installs `requirements-browser.txt` into it when that file exists, runs
+It creates `.venv` from [pyproject.toml](../pyproject.toml) (runtime and `dev` dependencies, all pinned; the runtime set includes `PyJWT[crypto]==2.15.1` for OIDC), and installs [requirements-browser.txt](../requirements-browser.txt) into it when that file exists, runs
 `npm ci` in `extension/` and `editor/`, starts a throwaway Postgres, runs ruff, mypy, the smoke tests
-(`-m smoke`, 2 today in `tests/e2e/test_fixtures.py`; an empty selection is red), pytest with `-m 'not flaky and not browser'`, and the
+(`-m smoke`, 2 today in [tests/e2e/test_fixtures.py](../tests/e2e/test_fixtures.py); an empty selection is red), pytest with `-m 'not flaky and not browser'`, and the
 extension build and tests, then the editor build and tests (`editor/`). It is safe to run in several checkouts at once: they share one
 Postgres (started under a lock, never stopped by the script; stop it with
 `scripts/dev/pg.sh stop`), and each test creates and drops its own scratch database. The pytest step runs with `-n auto` (pytest-xdist, one worker per core). Flags:
@@ -25,7 +25,7 @@ Postgres (started under a lock, never stopped by the script; stop it with
 runs pytest with `-m 'not e2e and not browser'` plus the extension and editor build and tests; `--ext`
 runs the extension build and tests, then the editor build and tests; `--editor` runs the editor build
 and tests only; `--setup` only creates `.venv`, `extension/node_modules` and `editor/node_modules` when they are missing
-(and installs `requirements-browser.txt` into a fresh `.venv` when that file exists; no tests, no Postgres), so a fresh git checkout can be made ready in a couple of seconds.
+(and installs [requirements-browser.txt](../requirements-browser.txt) into a fresh `.venv` when that file exists; no tests, no Postgres), so a fresh git checkout can be made ready in a couple of seconds.
 
 ### Output of the full run
 
@@ -41,18 +41,18 @@ and tests only; `--setup` only creates `.venv`, `extension/node_modules` and `ed
 
 ## CI and test tiers
 
-CI is `.github/workflows/ci.yml`. It has three jobs:
+CI is [.github/workflows/ci.yml](../.github/workflows/ci.yml). It has three jobs:
 
-- `checks`: installs `pyproject.toml` with uv, then runs ruff (`ruff check .`), mypy (`core` and the
+- `checks`: installs [pyproject.toml](../pyproject.toml) with uv, then runs ruff (`ruff check .`), mypy (`core` and the
   remaining model smoke scripts in `scripts/smoke/`), pytest (`pytest tests -m 'not flaky and not browser'`, no coverage), the extension build and
   `npm test`, then the editor steps (`npm --prefix editor ci`, `npm --prefix editor run build`,
-  `npm --prefix editor test`; `.github/workflows/ci.yml:58-60`, inside `checks`, not a separate job). It has no separate smoke step; the smoke tests run inside the pytest step, which
+  `npm --prefix editor test`; `[.github/workflows/ci.yml](../.github/workflows/ci.yml)`, inside `checks`, not a separate job). It has no separate smoke step; the smoke tests run inside the pytest step, which
   does not deselect them.
 - `secrets`: gitleaks over the full history.
 - `privacy`: the personal-address blocklist check (skipped when the `PRIVACY_BLOCKLIST` secret
   is not set).
 
-The test tiers are markers in `pyproject.toml`:
+The test tiers are markers in [pyproject.toml](../pyproject.toml):
 
 | Marker | Meaning |
 |---|---|
@@ -62,7 +62,7 @@ The test tiers are markers in `pyproject.toml`:
 | `flaky` | known intermittent test, kept out of the gate until fixed |
 | `browser` | real Firefox and Chrome through selenium (`tests/browser`), run only by `--browser` |
 
-Which `scripts/dev/check-all.sh` flag runs which tier:
+Which [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) flag runs which tier:
 
 - no flag (full): ruff, mypy, smoke, pytest `-m 'not flaky and not browser'` with coverage,
   extension build, then pytest, extension tests, editor tests and browser tests as concurrent jobs, then the jscpd report. The closest local run to CI, plus the extras.
@@ -71,41 +71,40 @@ Which `scripts/dev/check-all.sh` flag runs which tier:
 - `--merge`: ruff and mypy, extension build, then pytest `-m 'not e2e and not browser'` with coverage, extension and editor tests and browser tests as concurrent jobs.
 - `--ext`: extension build and tests, then editor build and tests.
 - `--editor`: editor build and tests only.
-- `--browser`: the `browser` tier only, through selenium. It needs `scripts/dev/install-browsers.sh`;
-  without it the step prints a skip line and exits 0. See "Browser tests" in `docs/e2e.md` (a11y, contrast and layout checks; the layout test probes the page body, no `.panel` host). The tier runs under pytest-xdist: `-n auto`, at most 4 workers (`BROWSER_MAX_WORKERS`).
+- `--browser`: the `browser` tier only, through selenium. It needs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh);
+  without it the step prints a skip line and exits 0. See "Browser tests" in [docs/modules/tests.md](modules/tests.md) (a11y, contrast and layout checks; the layout test probes the page body, no `.panel` host). The tier runs under pytest-xdist: `-n auto`, at most 4 workers (`BROWSER_MAX_WORKERS`).
 
-`tools/gates.json` lists the same gates as the full chain (ruff, mypy, smoke, pytest with
-`-m 'not flaky'`, extension build, extension test), each as a plain command. On a clean clone, run `scripts/dev/check-all.sh`.
+[tools/gates.json](../tools/gates.json) lists the same gates as the full chain (ruff, mypy, smoke, pytest with
+`-m 'not flaky'`, extension build, extension test), each as a plain command. On a clean clone, run [scripts/dev/check-all.sh](../scripts/dev/check-all.sh).
 
 In the merge and full modes each job logs to its own file under the run's temp dir: a red job's log is printed and the run ends with `CHECK-ALL FAILED at <job>`; a green job prints only its `check-all:` notice lines, such as the browser skip line.
 
 ## JS audit rows
 
-`run_js_audit` in `scripts/dev/check-all.sh` runs two checks on the extension, both from
+`run_js_audit` in [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) runs two checks on the extension, both from
 `extension/tools-js`, an isolated tree with its own typescript 5 (madge 8 cannot load the
-extension's typescript 7). Each check goes through `extension/tools-js/baseline-gate.mjs`.
+extension's typescript 7). Each check goes through [extension/tools-js/baseline-gate.mjs](../extension/tools-js/baseline-gate.mjs).
 
 | Row | Command (from the repo root) | Config | Baseline file | Pass rule |
 |---|---|---|---|---|
-| madge (cycles) | `node extension/tools-js/baseline-gate.mjs madge` | `extension/tools-js/.madgerc` (`skipTypeImports: true`) | `extension/tools-js/madge-baseline.txt` | no cycle missing from the baseline (`madge --circular` over `../src`) |
-| knip (unused files) | `node extension/tools-js/baseline-gate.mjs knip` | `extension/knip.json` (read from `extension/`) | `extension/tools-js/knip-baseline.txt` | no unused file missing from the baseline (`knip --production --include files`) |
-| jscpd (duplication) | `extension/node_modules/.bin/jscpd` (run by `check-all.sh`) | none | none | report only: no threshold, exit code ignored |
+| madge (cycles) | `node extension/tools-js/baseline-gate.mjs madge` | `extension/tools-js/.madgerc` (`skipTypeImports: true`) | [extension/tools-js/madge-baseline.txt](../extension/tools-js/madge-baseline.txt) | no cycle missing from the baseline (`madge --circular` over `../src`) |
+| knip (unused files) | `node extension/tools-js/baseline-gate.mjs knip` | [extension/knip.json](../extension/knip.json) (read from `extension/`) | [extension/tools-js/knip-baseline.txt](../extension/tools-js/knip-baseline.txt) | no unused file missing from the baseline (`knip --production --include files`) |
+| jscpd (duplication) | `extension/node_modules/.bin/jscpd` (run by [check-all.sh](../scripts/dev/check-all.sh)) | none | none | report only: no threshold, exit code ignored |
 
 - The gate runs each tool, ignores its exit code, and fails only on a finding that is not in the
   tracked baseline file. A baseline entry the tool no longer finds is printed as "remove it"; the
   gate still passes.
 - Baseline files take one entry per line. Lines starting with `#` are comments and are ignored.
-- madge baseline: zero cycles. The 6 cycles found without `skipTypeImports` are all closed by
+- madge baseline: zero cycles. Cycles found without `skipTypeImports` are all closed by
   type-only imports.
-- knip baseline: 1 unmounted module, `src/ui/panel/examRun.ts`, kept pending an owner decision.
+- knip baseline: unmounted modules kept pending an owner decision ([src/ui/panel/examRun.ts](../extension/src/ui/panel/examRun.ts) today).
   Remove a line when its module is mounted or deleted.
-- `tests/foundation/test_js_audit_baselines.py` checks that `check-all.sh` names both gates, that
-  the knip baseline lists exactly one entry and that the entry is an existing file, and that the madge
+- [tests/foundation/test_js_audit_baselines.py](../tests/foundation/test_js_audit_baselines.py) checks that [check-all.sh](../scripts/dev/check-all.sh) names both gates, that
+  every knip baseline entry is an existing file, and that the madge
   baseline is empty with `skipTypeImports` on.
 
 ## Coverage baseline
 
-Recorded 2026-11-20 at git commit `b0ae863`, from the output of the run above.
 
 | Measure | Total |
 |---|---|
@@ -140,7 +139,7 @@ To load Firefox: open `about:debugging#/runtime/this-firefox`, choose "Load Temp
 
 To load Chrome: open `chrome://extensions`, turn on Developer mode, choose "Load unpacked", and pick `extension/dist/chrome/`.
 
-Firefox loads the add-on under the id `kata@kata.invalid` and needs version 128.0 or later (see `docs/decisions.md`). The build has no core URL: in the side panel, type the URL of your core (for a local core, `http://127.0.0.1:8080` with the default port) in the sign-in form and connect. The core must be running at that URL for the panel to show marks.
+Firefox loads the add-on under the id `kata@kata.invalid` and needs version 128.0 or later (see [docs/decisions.md](decisions.md)). The build has no core URL: in the side panel, type the URL of your core (for a local core, `http://127.0.0.1:8080` with the default port) in the sign-in form and connect. The core must be running at that URL for the panel to show marks.
 
 ## Browser tests
 
@@ -151,9 +150,9 @@ scripts/dev/install-browsers.sh
 scripts/dev/check-all.sh --browser
 ```
 
-The install goes to `$HOME/.cache/kata-browsers` (or `$KATA_BROWSERS_DIR`) with sha256 checks; `scripts/dev/install-browsers.sh --status` checks it. Without the install, `--browser` skips with a message. Build the extension first (`npm run build` in `extension/`). Details and skip behaviour: `docs/e2e.md`, "Browser tests".
+The install goes to `$HOME/.cache/kata-browsers` (or `$KATA_BROWSERS_DIR`) with sha256 checks; `scripts/dev/install-browsers.sh --status` checks it. Without the install, `--browser` skips with a message. Build the extension first (`npm run build` in `extension/`). Details and skip behaviour: [docs/modules/tests.md](modules/tests.md), "Browser tests".
 
-The browser pytest step caps its workers at 2 (`BROWSER_MAX_WORKERS` in `scripts/dev/check-all.sh`). Each worker starts a Firefox and a Chrome, so a higher `-n auto` on a many-core box overloads the machine while the pytest and extension jobs run beside it. The browser cases never start before the extension build has finished.
+The browser pytest step caps its workers at 2 (`BROWSER_MAX_WORKERS` in [scripts/dev/check-all.sh](../scripts/dev/check-all.sh)). Each worker starts a Firefox and a Chrome, so a higher `-n auto` on a many-core box overloads the machine while the pytest and extension jobs run beside it. The browser cases never start before the extension build has finished.
 
 Rule: every mounted screen or overlay has a `tests/browser` test that does the real user action (a click, a hover, a key press), not only a render check. Browser tests run at the merge and full levels in parallel with the other jobs (`--merge` and the full run start them as concurrent jobs), so a screen with no browser test is a gap in both.
 
@@ -168,7 +167,7 @@ scripts/dev/pg.sh stop
 
 The server listens on `127.0.0.1` only, with trust authentication, role and database
 `kata_dev`. The role is allowed to create databases because each test creates and drops a
-scratch one. Configuration comes from `config/kata.example.toml` (M26 added `[models]`, `[provider_openai]` and `vision` keys there; the `[oidc]`, `[learn_api]` and `[term]` sections are also there; the `[auth]` token keys are removed) plus `KATA_*` environment
+scratch one. Configuration comes from [config/kata.example.toml](../config/kata.example.toml) plus `KATA_*` environment
 overrides, which `pg.sh env` prints; no config file is copied or generated. The `[exam_mode]` section (five limits) is in the same two files.
 
 | Variable | Default | Meaning |
@@ -180,7 +179,7 @@ overrides, which `pg.sh env` prints; no config file is copied or generated. The 
 
 ## Deployment checks
 
-The VM stack (Dockerfile, compose, backup, restore, provisioning) has its own runbook: [`deployment.md`](deployment.md). Its scripts are tested in `tests/scripts/` (`test_*.py` for backup, restore, relocate, provision, stack, image rules and Caddyfile) with no network and no real VM; `scripts/deploy/validate_stack.py` needs `docker compose` on the PATH.
+The VM stack (Dockerfile, compose, backup, restore, provisioning) has its own runbook: [`deployment.md`](deployment.md). Its scripts are tested in `tests/scripts/` (`test_*.py` for backup, restore, relocate, provision, stack, image rules and Caddyfile) with no network and no real VM; [scripts/deploy/validate_stack.py](../scripts/deploy/validate_stack.py) needs `docker compose` on the PATH.
 
 ## Coding guidelines
 
@@ -192,8 +191,8 @@ Per-language guideline files that agents follow when they edit code: `python.md`
   date.
 - End-to-end tests need `node` and `npm ci` in `extension/`; without them they fail with a
   message that says so.
-- Planning tests (`tests/core/test_allocate.py`, `test_triage.py`, `test_plan_service.py`, `test_api_plan.py`, `test_api_tracks.py`, `test_api_syllabi.py`, `tests/worker/test_handler_syllabus.py`) run in the normal pytest step. `test_allocate.py` runs 200 fixed seeds (`range(200)`); `pytest tests/core/test_allocate.py -k test_allocation_fits_budget` runs all of them.
+- Planning tests ([tests/core/test_allocate.py](../tests/core/test_allocate.py), [test_triage.py](../tests/core/test_triage.py), [test_plan_service.py](../tests/core/test_plan_service.py), [test_api_plan.py](../tests/core/test_api_plan.py), [test_api_tracks.py](../tests/core/test_api_tracks.py), [test_api_syllabi.py](../tests/core/test_api_syllabi.py), [tests/worker/test_handler_syllabus.py](../tests/worker/test_handler_syllabus.py)) run in the normal pytest step. [test_allocate.py](../tests/core/test_allocate.py) runs 200 fixed seeds (`range(200)`); `pytest tests/core/test_allocate.py -k test_allocation_fits_budget` runs all of them.
 
-The `[trainer]` open-link keys are no longer in `config/kata.example.toml` (removed with the signed open link). The `[learn_api]` path templates use `/api/v1/courses/{course}/...` and the bundle caps are `bundle_max_files`, `bundle_max_file_bytes` and `bundle_max_total_bytes`. The `[learn_api]` scopes, audience and resource default to empty, and `open_url_template` is `https://learn.invalid/courses/{learn_course_id}/`. `[oidc] audiences` is an empty list in both files.
+The `[trainer]` open-link keys are no longer in [config/kata.example.toml](../config/kata.example.toml) (removed with the signed open link). The `[learn_api]` path templates use `/api/v1/courses/{course}/...` and the bundle caps are `bundle_max_files`, `bundle_max_file_bytes` and `bundle_max_total_bytes`. The `[learn_api]` scopes, audience and resource default to empty, and `open_url_template` is `https://learn.invalid/courses/{learn_course_id}/`. `[oidc] audiences` is an empty list in both files.
 
-The kata proxy in `deploy/compose.yaml` publishes on `KATA_PUBLIC_PORT` (default 9443, container port 443); `check_compose` in `scripts/deploy/validate_stack.py` enforces it (`tests/scripts/test_validate_stack.py`).
+The kata proxy in [deploy/compose.yaml](../deploy/compose.yaml) publishes on `KATA_PUBLIC_PORT` (default 9443, container port 443); `check_compose` in [scripts/deploy/validate_stack.py](../scripts/deploy/validate_stack.py) enforces it ([tests/scripts/test_validate_stack.py](../tests/scripts/test_validate_stack.py)).
