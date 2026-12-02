@@ -3,7 +3,7 @@
  * Each call goes through the CoreClient's one request path (auth, timeout, error mapping).
  */
 
-import type { CoreClient, ModelhostEngine, ModelhostOutput } from "./coreClient";
+import type { CoreClient, ModelhostEngine, ModelhostFailure, ModelhostOutput } from "./coreClient";
 
 /** The model host calls of one CoreClient. Each `modelhost*` queue call returns the job id. */
 export interface ModelhostApi {
@@ -11,7 +11,7 @@ export interface ModelhostApi {
   modelhostUse(engine: ModelhostEngine): Promise<number>;
   modelhostMeasure(): Promise<number>;
   modelhostStatus(): Promise<number>;
-  modelhostResult(id: number): Promise<ModelhostOutput | "pending">;
+  modelhostResult(id: number): Promise<ModelhostOutput | ModelhostFailure | "pending">;
 }
 
 /** Builds the model host calls on top of a client's request path. */
@@ -35,12 +35,15 @@ export function modelhostApi(client: CoreClient): ModelhostApi {
     modelhostStatus: () => queue("modelhost.status", "{}"),
 
     /**
-     * One check of a modelhost job: its output when done, "pending" while it has none yet.
-     * Throws Error when the job failed. The caller polls.
+     * One check of a modelhost job: its output when done, "pending" while it has none yet, or the
+     * failure code the core stored when it failed. The caller polls.
      */
     async modelhostResult(id) {
       const status = await client.jobStatus(id);
-      if (status.status === "failed") throw new Error(`modelhost job ${id} failed`);
+      if (status.status === "failed") {
+        const code = status.output?.error;
+        return { failed: true, reason: typeof code === "string" ? code : null };
+      }
       if (status.status !== "done" || !status.output) return "pending";
       return status.output as unknown as ModelhostOutput;
     },

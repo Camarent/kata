@@ -20,6 +20,7 @@ import type { ExamResultHandlers } from "./ui/panel/examResult";
 import type { ExamModeResultHandlers } from "./ui/panel/examModeResult";
 import type { ExamModeProposalsHandlers } from "./ui/panel/examModeProposals";
 import type { SettingsPage } from "./ui/panel/settingsHome";
+import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { TrackDetailHandlers } from "./ui/panel/trackDetail";
 import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
@@ -75,6 +76,8 @@ export interface PanelHandlers {
   onCreateCourse: (title: string) => Promise<void>;
   onRegenerateCourse: (courseId: number) => Promise<void>;
   onModelhost: (request: ModelhostRequest) => Promise<ModelhostResult>;
+  /** Local model settings section actions; unset in tests that draw the Settings tab without it. */
+  localModel?: LocalModelHandlers;
   /** Retry now on the connection detail and the queue screen; the button is hidden without it. */
   onRetry?: () => Promise<void>;
   /** Show unsynced marks on the connection detail; the button is hidden without it. */

@@ -78,6 +78,12 @@ export interface ModelhostOutput {
   capabilities?: Record<string, unknown>;
 }
 
+/** A failed modelhost job: reason is the fixed failure code the core stored (e.g. relay_offline), or null when none. */
+export interface ModelhostFailure {
+  failed: true;
+  reason: string | null;
+}
+
 /** Engine named by a `modelhost.use` job. */
 export type ModelhostEngine = "ollama" | "strata" | "none";
 

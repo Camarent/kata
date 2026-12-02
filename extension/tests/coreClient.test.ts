@@ -580,10 +580,16 @@ describe("CoreClient modelhost jobs", () => {
     expect(await client.modelhost.modelhostResult(12)).toEqual(output);
   });
 
-  it("modelhostResult throws when the job failed", async () => {
+  it("modelhostResult returns the failure code of a failed job", async () => {
+    const { fn } = fakeFetch(200, { status: "failed", topic: null, known: null, output: { error: "relay_offline" } });
+    const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
+    expect(await client.modelhost.modelhostResult(13)).toEqual({ failed: true, reason: "relay_offline" });
+  });
+
+  it("modelhostResult returns a null reason when a failed job stored no code", async () => {
     const { fn } = fakeFetch(200, { status: "failed", topic: null, known: null, output: null });
     const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
-    await expect(client.modelhost.modelhostResult(13)).rejects.toThrow("modelhost job 13 failed");
+    expect(await client.modelhost.modelhostResult(14)).toEqual({ failed: true, reason: null });
   });
 });
 
