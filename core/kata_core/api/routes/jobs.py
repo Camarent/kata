@@ -79,6 +79,8 @@ class EnqueueResponse(BaseModel):
 
 class ClaimResponse(BaseModel):
     id: int
+    # The job's owner: a worker runs the job on this user's behalf (see the worker's user_context).
+    user_id: int
     payload: str
     kind: str
     # Echo it on /result, /output and /fail to pin the call to this lease.
@@ -158,6 +160,7 @@ def next_job(
         return Response(status_code=204)
     return ClaimResponse(
         id=job.id,
+        user_id=job.user_id,
         payload=job.payload,
         kind=job.kind,
         lease_expires_at=job.lease_expires_at,

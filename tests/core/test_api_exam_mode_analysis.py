@@ -101,6 +101,15 @@ def test_next_on_empty_lane_is_204(
     assert resp.status_code == 204
 
 
+def test_next_item_carries_the_owner_user_id(
+    client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, datetime]
+) -> None:
+    headers = _headers(client, db, cfg, "ana")
+    _capture(client, headers, position=1)
+    user_id: int = client.get("/auth/me", headers=headers).json()["user_id"]
+    assert _lease(client, headers)["user_id"] == user_id
+
+
 def test_lease_then_output_writes_the_analysis(
     client: TestClient,
     db: ScratchDatabase,

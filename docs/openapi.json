@@ -284,10 +284,15 @@
           "payload": {
             "title": "Payload",
             "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
           }
         },
         "required": [
           "id",
+          "user_id",
           "payload",
           "kind"
         ],
@@ -1874,10 +1879,15 @@
           "ticket": {
             "title": "Ticket",
             "type": "integer"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
           }
         },
         "required": [
           "ticket",
+          "user_id",
           "session_id",
           "position",
           "question",

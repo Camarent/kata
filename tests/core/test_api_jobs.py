@@ -259,6 +259,21 @@ def test_next_returns_job_kind(client: TestClient, db: ScratchDatabase, cfg: Con
     assert resp.json()["kind"] == "tag"
 
 
+def test_claim_and_next_carry_the_job_owner_user_id(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    user_id = _user_id(client, headers)
+    _enqueue(client, headers, "tag this")
+    resp = client.get("/jobs/next", headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()["user_id"] == user_id
+    _enqueue_kind(db, user_id, "reader.extract")
+    resp = client.get("/jobs/next", params={"kind": "reader.extract"}, headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()["user_id"] == user_id
+
+
 def test_output_stores_and_runs_hook(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
     calls = _record_hook(client, "course.generate")
     headers = _user_token(client, db, cfg, "ana")

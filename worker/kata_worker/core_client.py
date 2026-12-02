@@ -44,6 +44,8 @@ class Job:
     kind: str = DEFAULT_KIND
     # The lease the core granted; the client sends it back on result, output and fail.
     lease_expires_at: str | None = None
+    # The job's owner; None when the core did not send one (an older core).
+    user_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,8 @@ class ExamAnalysisItem:
     question: str = field(repr=False)
     choices: tuple[str, ...] = field(repr=False)
     picked: int | None
+    # The question's owner; None when the core did not send one (an older core).
+    user_id: int | None = None
 
 
 def _loopback_base(core_url: str, core_hosts: Sequence[str]) -> SplitResult:
@@ -190,11 +194,13 @@ class CoreClient:
         try:
             data = json.loads(raw)
             lease = data.get("lease_expires_at")
+            owner = data.get("user_id")
             job = Job(
                 id=int(data["id"]),
                 payload=str(data["payload"]),
                 kind=str(data.get("kind", DEFAULT_KIND)),
                 lease_expires_at=None if lease is None else str(lease),
+                user_id=None if owner is None else int(owner),
             )
             if job.lease_expires_at is not None:
                 self._leases[job.id] = job.lease_expires_at
@@ -239,6 +245,7 @@ class CoreClient:
             if not isinstance(choices, list):
                 raise TypeError("choices is not a list")
             picked = data["picked"]
+            owner = data.get("user_id")
             return ExamAnalysisItem(
                 ticket=int(data["ticket"]),
                 session_id=int(data["session_id"]),
@@ -246,6 +253,7 @@ class CoreClient:
                 question=str(data["question"]),
                 choices=tuple(str(choice) for choice in choices),
                 picked=None if picked is None else int(picked),
+                user_id=None if owner is None else int(owner),
             )
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise CoreError(f"GET {path}: unreadable exam analysis body") from exc
