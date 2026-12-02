@@ -12,7 +12,7 @@ entrypoint exports each one into the env var named below (core reads no `*_FILE`
 |----------------------------|----------------------------|------------------------------------------|
 | `postgres_password`        | `KATA_DATABASE_PASSWORD`   | core, postgres (`database.password_env`) |
 | `worker_token`             | `KATA_WORKER_CLIENT_SECRET` | worker (`worker.client_secret_env`); the OAuth client secret of `worker.client_id`; same value as `learn_api_client_secret` (see below) |
-| `anthropic_api_key`        | `KATA_ANTHROPIC_API_KEY`   | core, only when cloud providers are on (`provider_anthropic.api_key_env`) |
+| `anthropic_api_key`        | `KATA_ANTHROPIC_API_KEY`   | worker, only when cloud providers are on (`provider_anthropic.api_key_env`) |
 | `openai_api_key`           | `KATA_OPENAI_API_KEY`      | core, only when the OpenAI-compatible provider is on (`provider_openai.api_key_env`); the token lives only in that env var, never in config, logs or the usage ledger |
 | `open_link_key`            | none: mounted at `/run/secrets/open_link_key` | core, read from `trainer.open_link_key_file` (signs open links) |
 | `learn_api_client_secret`  | none: mounted at `/run/secrets/learn_api_client_secret` | core, read from `learn_api.client_secret_file` (learn client secret, mode 600, one line, trailing newline trimmed) |
@@ -33,8 +33,7 @@ openssl rand -hex 32 > deploy/secrets/open_link_key
 chmod 0600 deploy/secrets/*
 ```
 
-Add `anthropic_api_key` the same way (paste the key, do not generate it) only if cloud providers
-are enabled. Add `openai_api_key` the same way only if the OpenAI-compatible provider is enabled. Check the mode with `stat -c '%a %n' deploy/secrets/*`: every line must show `600`.
+The compose file mounts `anthropic_api_key` for the worker, so the file must exist: leave it empty (`: > deploy/secrets/anthropic_api_key`) when there is no cloud key, or paste the key (do not generate it) when cloud providers are enabled. An empty file keeps the cloud provider off. Add `openai_api_key` the same way only if the OpenAI-compatible provider is enabled. Check the mode with `stat -c '%a %n' deploy/secrets/*`: every line must show `600`.
 
 ## Owner of the files on the VM
 
