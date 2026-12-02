@@ -208,6 +208,11 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `jokes.max_joke_chars` | 300 | `KATA_JOKES_MAX_JOKE_CHARS` |
 | `jokes.cache_size` | 50 | `KATA_JOKES_CACHE_SIZE` |
 | `jokes.refill_interval_seconds` | 7200 | `KATA_JOKES_REFILL_INTERVAL_SECONDS` |
+| `relay.lease_seconds` | 120 | `KATA_RELAY_LEASE_SECONDS` |
+| `relay.max_attempts` | 3 | `KATA_RELAY_MAX_ATTEMPTS` |
+| `relay.max_request_bytes` | 8192 | `KATA_RELAY_MAX_REQUEST_BYTES` |
+| `relay.max_answer_bytes` | 65536 | `KATA_RELAY_MAX_ANSWER_BYTES` |
+| `relay.timeout_seconds` | 60 | `KATA_RELAY_TIMEOUT_SECONDS` |
 | `exam_mode.idle_timeout_seconds` | 10800 | `KATA_EXAM_MODE_IDLE_TIMEOUT_SECONDS` |
 | `exam_mode.analysis_lease_seconds` | 120 | `KATA_EXAM_MODE_ANALYSIS_LEASE_SECONDS` |
 | `exam_mode.lane_max_items` | 200 | `KATA_EXAM_MODE_LANE_MAX_ITEMS` |

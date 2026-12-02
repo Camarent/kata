@@ -68,6 +68,7 @@ def test_example_has_required_sections() -> None:
         "summary",
         "reader",
         "jokes",
+        "relay",
         "exam_mode",
         "oidc",
         "learn_api",
