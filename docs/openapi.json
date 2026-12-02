@@ -99,6 +99,19 @@
         "title": "AnswerOut",
         "type": "object"
       },
+      "AnswerRequest": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "AnswerRequest",
+        "type": "object"
+      },
       "AreaOut": {
         "properties": {
           "area": {
@@ -186,6 +199,62 @@
           "minutes_per_week"
         ],
         "title": "BudgetOut",
+        "type": "object"
+      },
+      "CallRequest": {
+        "properties": {
+          "request": {
+            "title": "Request",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "request"
+        ],
+        "title": "CallRequest",
+        "type": "object"
+      },
+      "CallResponse": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "CallResponse",
+        "type": "object"
+      },
+      "CallStatusResponse": {
+        "properties": {
+          "output": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "CallStatusResponse",
         "type": "object"
       },
       "CandidateOut": {
@@ -1245,6 +1314,28 @@
         "title": "ExamOut",
         "type": "object"
       },
+      "FailRequest": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/FailureReason"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "FailRequest",
+        "type": "object"
+      },
+      "FailureReason": {
+        "description": "Fixed reason codes a worker may report for a failed relay call.",
+        "enum": [
+          "model_error",
+          "timeout",
+          "refused"
+        ],
+        "title": "FailureReason",
+        "type": "string"
+      },
       "GoalIn": {
         "properties": {
           "deadline": {
@@ -1895,6 +1986,37 @@
           "picked"
         ],
         "title": "NextOut",
+        "type": "object"
+      },
+      "NextResponse": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "lease_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lease Expires At"
+          },
+          "request": {
+            "title": "Request",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lease_expires_at",
+          "request"
+        ],
+        "title": "NextResponse",
         "type": "object"
       },
       "OutputRequest": {
@@ -4938,7 +5060,7 @@
     },
     "/jobs/next": {
       "get": {
-        "description": "Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.",
+        "description": "Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.\n\nrelay.chat calls are leased by /relay/next only: they are left out here.",
         "operationId": "next_job_jobs_next_get",
         "parameters": [
           {
@@ -5979,6 +6101,316 @@
           }
         },
         "summary": "Get Document File"
+      }
+    },
+    "/relay/calls": {
+      "post": {
+        "description": "Queue `request` as a relay call of `user_id`. 413 when the request is over `[relay] max_request_bytes`.",
+        "operationId": "create_call_relay_calls_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Call"
+      }
+    },
+    "/relay/calls/{job_id}": {
+      "get": {
+        "description": "Status and output of relay call `job_id` of `user_id`. 404 when it is missing.",
+        "operationId": "get_call_relay_calls__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Call"
+      }
+    },
+    "/relay/next": {
+      "get": {
+        "description": "Lease the oldest relay call of the caller for the add-on. 204 when none is waiting.",
+        "operationId": "next_call_relay_next_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "204": {
+            "description": "none queued"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Next Call"
+      }
+    },
+    "/relay/{job_id}/fail": {
+      "post": {
+        "description": "Mark a call the caller leased as failed with a fixed reason. 409 when the lease does not match.",
+        "operationId": "post_call_failure_relay__job_id__fail_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lease_expires_at",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Lease Expires At",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Call Failure"
+      }
+    },
+    "/relay/{job_id}/result": {
+      "post": {
+        "description": "Store the answer of a call the caller leased. 413 over `[relay] max_answer_bytes`.\n409 when the call is not leased under `lease` by the caller, or is already answered.",
+        "operationId": "post_answer_relay__job_id__result_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lease_expires_at",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Lease Expires At",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Answer"
       }
     },
     "/scan/choice": {
