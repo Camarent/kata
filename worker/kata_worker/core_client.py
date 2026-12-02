@@ -62,6 +62,15 @@ class ExamAnalysisItem:
     user_id: int | None = None
 
 
+@dataclass(frozen=True)
+class RelayCallState:
+    """The state of one relay call. The answer is left out of repr: never log it."""
+
+    state: str
+    answer: str | None = field(default=None, repr=False)
+    reason: str | None = None
+
+
 def _loopback_base(core_url: str, core_hosts: Sequence[str]) -> SplitResult:
     parts = urlsplit(core_url)
     if parts.scheme not in ALLOWED_SCHEMES:
@@ -290,3 +299,33 @@ class CoreClient:
             return int(json.loads(raw)["micro_usd"])
         except (ValueError, KeyError, TypeError) as exc:
             raise CoreError("GET /usage: unreadable usage body") from exc
+
+    def enqueue_relay_call(self, user_id: int, request: str) -> int:
+        """Queue `request` as a relay call of `user_id` on the core; returns the call id."""
+        path = "/relay/calls"
+        status, raw = self._call("POST", path, {"user_id": user_id, "request": request})
+        if status != OK:
+            raise CoreError(f"POST {path} -> {status}")
+        try:
+            return int(json.loads(raw)["id"])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise CoreError(f"POST {path}: unreadable call body") from exc
+
+    def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState:
+        """State of relay call `job_id` of `user_id`: its answer once done, its reason once failed."""
+        path = f"/relay/calls/{job_id}?{urlencode({'user_id': user_id})}"
+        status, raw = self._call("GET", path)
+        if status != OK:
+            raise CoreError(f"GET /relay/calls/{job_id} -> {status}")
+        try:
+            data = json.loads(raw)
+            output = data.get("output") or {}
+            answer = output.get("answer")
+            reason = output.get("reason")
+            return RelayCallState(
+                state=str(data["status"]),
+                answer=None if answer is None else str(answer),
+                reason=None if reason is None else str(reason),
+            )
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise CoreError(f"GET /relay/calls/{job_id}: unreadable call body") from exc
