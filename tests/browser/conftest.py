@@ -122,16 +122,27 @@ def _require_extension(browser: str) -> Path:
     return path
 
 
-def _chrome_extension_with_loopback_grant(source: Path, target: Path) -> Path:
-    """Copy the built Chrome extension to target with 127.0.0.1 granted as a host permission.
+@pytest.fixture
+def loopback_grant() -> bool:
+    """Whether the Chrome driver's extension copy carries the 127.0.0.1 host permission. Tests override it.
+
+    Firefox ignores it and loads the built manifest, so its results match the shipped build.
+    """
+    return True
+
+
+def _extension_with_loopback_grant(source: Path, target: Path, grant: bool = True) -> Path:
+    """Copy the built extension to target with 127.0.0.1 granted as a host permission.
 
     Headless Chrome never answers permissions.request, so the tests grant the loopback origin in the
-    manifest copy instead (a match pattern ignores the port, so any stub port is covered).
+    manifest copy instead (a match pattern ignores the port, so any stub port is covered). With grant
+    False the copy keeps the built manifest's host permissions: the negative control for the spike.
     """
     shutil.copytree(source, target)
     manifest_path = target / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
-    manifest["host_permissions"] = [LOOPBACK_HOST_PATTERN]
+    if grant:
+        manifest["host_permissions"] = [LOOPBACK_HOST_PATTERN]
     manifest_path.write_text(json.dumps(manifest))
     return target
 
@@ -163,7 +174,7 @@ def _load_chrome_extension(driver: Any, path: Path) -> None:
 
 
 @pytest.fixture
-def driver(browser_name: str, color_scheme: str) -> Iterator[Any]:
+def driver(browser_name: str, color_scheme: str, loopback_grant: bool) -> Iterator[Any]:
     """A headless selenium driver with the built extension loaded. Quit at teardown.
 
     Each call owns its state, so xdist workers and cases do not share it: a profile dir, a driver
@@ -196,6 +207,7 @@ def driver(browser_name: str, color_scheme: str) -> Iterator[Any]:
             service = FirefoxService(executable_path=str(geckodriver), port=0)
             drv = webdriver.Firefox(service=service, options=options)
             try:
+                # Firefox loads the built manifest: its default origins already cover loopback.
                 drv.install_addon(str(extension), temporary=True)
                 yield drv
             finally:
@@ -223,7 +235,9 @@ def driver(browser_name: str, color_scheme: str) -> Iterator[Any]:
             )
             drv = webdriver.Chrome(service=service, options=options)
             try:
-                granted = _chrome_extension_with_loopback_grant(extension, Path(chrome_tmp) / "extension")
+                granted = _extension_with_loopback_grant(
+                    extension, Path(chrome_tmp) / "extension", loopback_grant
+                )
                 _load_chrome_extension(drv, granted)
                 os.environ[CHROME_LOADED_PATH_ENV] = str(granted)
                 yield drv
