@@ -33,6 +33,26 @@ jobs:
       - name: Build both browsers
         if: github.event_name == 'push'
         run: npm --prefix extension run build
+      - name: Check the bundles
+        if: github.event_name == 'push'
+        run: |
+          if grep -rqE 'pocket-id\.invalid' extension/dist; then
+            echo "Check the bundles: leaked pocket-id.invalid in extension/dist" >&2
+            exit 1
+          fi
+          if grep -rqE '\.ts\.net' extension/dist; then
+            echo "Check the bundles: leaked .ts.net in extension/dist" >&2
+            exit 1
+          fi
+          python3 -I -c '
+          import json, os, sys
+          want = os.environ["KATA_EXTENSION_VERSION"]
+          for browser in ("firefox", "chrome"):
+              with open(f"extension/dist/{browser}/manifest.json", encoding="utf-8") as handle:
+                  got = json.load(handle)["version"]
+              if got != want:
+                  sys.exit(f"Check the bundles: {browser} manifest version {got!r} is not {want!r}")
+          '
       - name: Zip the builds
         if: github.event_name == 'push'
         run: |
