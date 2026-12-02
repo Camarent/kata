@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { composeManifest } from "../build/manifest.mjs";
+import { LOOPBACK_ORIGIN_PATTERNS } from "../src/localModelPermission";
 
 /** `npm --prefix extension test` runs with the extension folder as cwd. */
 const EXTENSION_DIR = process.cwd();
@@ -73,9 +74,19 @@ describe("composeManifest", () => {
     for (const browser of ["chrome", "firefox"] as const) {
       const m = composeManifest(base, browser, VERSION);
       expect(m.manifest_version).toBe(3);
-      expect(m.optional_host_permissions).toEqual(["http://*/*", "https://*/*"]);
+      expect(m.optional_host_permissions).toEqual(["http://127.0.0.1/*", "http://localhost/*", "http://[::1]/*"]);
       expect(m.content_scripts).toEqual(base.content_scripts);
     }
+  });
+
+  it("optional host permissions are loopback origins only; no broad host entry", () => {
+    const optional: unknown = base.optional_host_permissions;
+    expect(optional).toEqual(["http://127.0.0.1/*", "http://localhost/*", "http://[::1]/*"]);
+    expect(JSON.stringify(optional)).not.toContain("<all_urls>");
+  });
+
+  it("optional host permissions match the module's loopback patterns exactly", () => {
+    expect(base.optional_host_permissions).toEqual([...LOOPBACK_ORIGIN_PATTERNS]);
   });
 
   it("has no fixed host_permissions in either browser", () => {

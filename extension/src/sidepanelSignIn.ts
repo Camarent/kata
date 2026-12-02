@@ -43,7 +43,13 @@ export function signInHandlers({
       // Kept so a failed try re-fills the URL the owner typed, not the session's (none on first run).
       state.pendingUrl = server.baseUrl;
       // First awaited call: the permission request stays inside the user's Connect click.
-      const granted = await api.permissions.request({ origins: [server.pattern] });
+      // A rejected request (e.g. an origin the manifest does not list) counts as not granted.
+      let granted: boolean;
+      try {
+        granted = await api.permissions.request({ origins: [server.pattern] });
+      } catch {
+        granted = false;
+      }
       if (!granted) {
         notice(DENIED_TEXT);
         return;

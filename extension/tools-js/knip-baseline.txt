@@ -5,3 +5,5 @@
 src/ui/panel/examRun.ts
 # local model settings module, not mounted until the relay tasks (task-8, task-11) import it
 src/localModel.ts
+# loopback permission module, not mounted until the panel task (task-11) calls it from a click handler
+src/localModelPermission.ts
