@@ -27,12 +27,16 @@ A push of a `v*` tag runs `.github/workflows/release-extension.yml`:
 1. Runs the extension tests (`npm --prefix extension test`).
 2. Sets `KATA_EXTENSION_VERSION` from the tag (`v0.1.0` gives `0.1.0`). The build uses it in place of the manifest version.
 3. Builds both browsers (`npm --prefix extension run build`).
-4. Checks both bundles: the manifest version of each build equals the tag version, and no built file holds `pocket-id.invalid` or a `.ts.net` host name. A failed check stops the run before the zips are made.
+4. Checks both bundles with `scripts/release/check_bundle.py`: the manifest version equals the tag, and no file holds `pocket-id.invalid` or a `.ts.net` name. A failing check stops the release before the zips exist.
 5. Zips each build with `scripts/release/make_zip.py`: `kata-extension-<version>-firefox.zip` and `kata-extension-<version>-chrome.zip`.
 6. Writes `SHA256SUMS` for the two zips.
 7. Creates the GitHub release for the tag, or uploads to it when it already exists (`--clobber`). It uploads both zips and `SHA256SUMS`.
 
 A manual run (`workflow_dispatch`) runs the tests only. It builds nothing and touches no release.
+
+## Unsigned builds of every master commit
+
+The `extension-package` job in `.github/workflows/ci.yml` runs after the checks on every push to `master` and on a manual run. It builds both browsers, runs `check_bundle.py`, and uploads the artifact `kata-extension` (30 days): `kata-extension-<version>-<sha7>-firefox.zip`, the Chrome zip and `SHA256SUMS`. Open the run on the Actions page and download the artifact, or run `gh run download <run-id> -n kata-extension`. The zips are generic and unsigned: Firefox loads them only as a temporary add-on (`about:debugging`). Signing and store upload are not set up.
 
 To check a download, compare the zip with its line in `SHA256SUMS`:
 
