@@ -7,6 +7,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from kata_worker.core_client import CoreError
+from kata_worker.providers.base import reason_code
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, Job
@@ -38,7 +39,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or payload failure must fail this job, not stop the worker
         log.warning("job %s failed while summarising: %s", job.id, exc)
-        client.fail(job.id)
+        client.fail(job.id, reason_code(exc))
         return
     log.info("job %s summary reply from provider %s", job.id, routed.provider)
     client.output(job.id, {"raw": routed.reply})

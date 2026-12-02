@@ -195,6 +195,44 @@ def test_fail_with_stale_lease_is_404_and_current_lease_works(
     assert ok.status_code == 204
 
 
+def test_fail_with_reason_code_stores_it_as_output(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue(client, headers, "tag this")
+    client.get("/jobs/next", headers=headers)
+    resp = client.post(f"/jobs/{job_id}/fail", json={"error": "model_error"}, headers=headers)
+    assert resp.status_code == 204
+    status = client.get(f"/jobs/{job_id}", headers=headers).json()
+    assert status["status"] == "failed"
+    assert status["output"] == {"error": "model_error"}
+
+
+def test_fail_with_unknown_reason_code_is_422_and_leaves_job_leased(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue(client, headers, "tag this")
+    client.get("/jobs/next", headers=headers)
+    resp = client.post(f"/jobs/{job_id}/fail", json={"error": "nope"}, headers=headers)
+    assert resp.status_code == 422
+    status = client.get(f"/jobs/{job_id}", headers=headers).json()
+    assert status["status"] == "leased"
+    assert status["output"] is None
+
+
+def test_fail_with_reason_code_on_unleased_job_is_404_and_stores_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue(client, headers, "tag this")
+    resp = client.post(f"/jobs/{job_id}/fail", json={"error": "model_error"}, headers=headers)
+    assert resp.status_code == 404
+    status = client.get(f"/jobs/{job_id}", headers=headers).json()
+    assert status["status"] == "queued"
+    assert status["output"] is None
+
+
 def test_expired_lease_is_reclaimed(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
     headers = _user_token(client, db, cfg, "ana")
     job_id = _enqueue(client, headers, "tag this")

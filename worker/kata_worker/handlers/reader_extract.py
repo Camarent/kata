@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 from kata_core.config import Config, load_config
 
 from kata_worker.core_client import CoreError
+from kata_worker.providers.base import reason_code
 from kata_worker.providers.router import RouteExhausted
 from kata_worker.reader_spool import (
     STATUS_OK,
@@ -168,6 +169,6 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         client.fail(job.id)
     except Exception as exc:  # noqa: BLE001 - a reader or model failure must fail this job, not stop the worker
         log.warning("job %s failed while reading document: %s", job.id, _reason(exc))
-        client.fail(job.id)
+        client.fail(job.id, reason_code(exc))
     finally:
         cleanup(settings.spool_in, settings.spool_out, request_id)

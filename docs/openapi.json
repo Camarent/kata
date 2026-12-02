@@ -1603,6 +1603,29 @@
         "title": "ItemOut",
         "type": "object"
       },
+      "JobFailRequest": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "enum": [
+                  "relay_offline",
+                  "relay_timeout",
+                  "model_error",
+                  "provider_unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "title": "JobFailRequest",
+        "type": "object"
+      },
       "JobStatusResponse": {
         "properties": {
           "known": {
@@ -5185,7 +5208,7 @@
     },
     "/jobs/{job_id}/fail": {
       "post": {
-        "description": "Mark a job the caller leased as failed. 404 when the job is not the caller's or not leased.",
+        "description": "Mark a job the caller leased as failed; a `error` code is stored first as the output `{\"error\": code}`.\n\n404 when the job is not the caller's or not leased. 422 for a code outside the fixed set.",
         "operationId": "report_failure_jobs__job_id__fail_post",
         "parameters": [
           {
@@ -5231,6 +5254,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/JobFailRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Successful Response"

@@ -13,9 +13,11 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from kata_core.config import Config
+from kata_core.jobs.failure import FailureCode
 
 from kata_worker.providers import anthropic
 from kata_worker.providers.base import (
+    PROVIDER_UNAVAILABLE,
     TASK_CLASSES,
     ImageInput,
     Provider,
@@ -46,9 +48,14 @@ class RouteExhausted(ProviderError):
     """
 
     def __init__(
-        self, message: str, *, no_vision: bool = False, skipped_models: tuple[str, ...] = ()
+        self,
+        message: str,
+        *,
+        no_vision: bool = False,
+        skipped_models: tuple[str, ...] = (),
+        code: FailureCode = PROVIDER_UNAVAILABLE,
     ) -> None:
-        super().__init__(message)
+        super().__init__(message, code=code)
         self.no_vision = no_vision
         self.skipped_models = skipped_models
 
@@ -127,6 +134,8 @@ class Router:
         # Each outcome: (text for the message, True when the provider was skipped for lacking vision).
         outcomes: list[tuple[str, bool]] = []
         refused_models: list[str] = []
+        # The reason code of the first provider that failed; the chain's first failure names the job's reason.
+        failure_codes: list[FailureCode] = []
         for name in self._chains.get(task_class, ()):
             provider = self._providers.get(name)
             if provider is None or not self._policy.allows(provider, task_class):
@@ -141,6 +150,7 @@ class Router:
                 reply = call(provider)
             except ProviderError as exc:
                 kind = type(exc).__name__
+                failure_codes.append(exc.code)
                 outcomes.append((f"{name}={kind}", False))
                 self._log(f"route {task_class}: provider {name} failed: {kind}")
                 continue
@@ -151,6 +161,7 @@ class Router:
             f"route exhausted for {task_class}: {', '.join(text for text, _ in outcomes)}",
             no_vision=no_vision,
             skipped_models=tuple(refused_models),
+            code=failure_codes[0] if failure_codes else PROVIDER_UNAVAILABLE,
         )
 
 

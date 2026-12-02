@@ -96,9 +96,10 @@ def test_timeout_raises_when_the_add_on_never_answers() -> None:
     clock = FakeClock()
     provider = _provider(FakeRelayClient([PENDING]), clock)
 
-    with current_job_user(JOB_USER), pytest.raises(ProviderError, match="timeout_seconds"):
+    with current_job_user(JOB_USER), pytest.raises(ProviderError, match="timeout_seconds") as info:
         provider.complete(SYSTEM, USER)
 
+    assert info.value.code == "relay_timeout"
     assert clock.now >= TIMEOUT_SECONDS
 
 
@@ -110,6 +111,7 @@ def test_failed_call_raises_even_when_an_answer_is_present() -> None:
         provider.complete(SYSTEM, USER)
 
     assert str(info.value) == FAILED_MESSAGE
+    assert info.value.code == "model_error"
 
 
 def test_unreachable_core_raises_fixed_message() -> None:
@@ -120,6 +122,7 @@ def test_unreachable_core_raises_fixed_message() -> None:
         provider.complete(SYSTEM, USER)
 
     assert str(info.value) == UNREACHABLE_MESSAGE
+    assert info.value.code == "relay_offline"
 
 
 def test_no_job_user_raises_and_queues_nothing() -> None:
@@ -130,6 +133,7 @@ def test_no_job_user_raises_and_queues_nothing() -> None:
         provider.complete(SYSTEM, USER)
 
     assert str(info.value) == NO_USER_MESSAGE
+    assert info.value.code == "provider_unavailable"
     assert client.enqueued == []
 
 

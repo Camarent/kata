@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from kata_worker.core_client import CoreError
 from kata_worker.model import strip_fence
+from kata_worker.providers.base import reason_code
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, Job
@@ -73,7 +74,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or parse failure must fail this job, not stop the worker
         log.warning("job %s failed while extracting concepts: %s", job.id, exc)
-        client.fail(job.id)
+        client.fail(job.id, reason_code(exc))
         return
     log.info("job %s extracted concepts of %d blocks by provider %s", job.id, len(blocks), routed.provider)
     client.output(job.id, {"blocks": blocks})

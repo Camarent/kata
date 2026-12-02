@@ -11,6 +11,9 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from kata_core.config import Config
+from kata_core.jobs.failure import FailureCode
+
+PROVIDER_UNAVAILABLE: FailureCode = "provider_unavailable"
 
 TASK_CLASSES = (
     "tag",
@@ -28,7 +31,20 @@ TASK_CLASSES = (
 
 
 class ProviderError(Exception):
-    """The provider call failed: transport error, bad status, timeout or unreadable reply."""
+    """The provider call failed: transport error, bad status, timeout or unreadable reply.
+
+    `code` is the fixed reason code the core stores on the job; the message may name hosts and
+    is never stored.
+    """
+
+    def __init__(self, message: str, *, code: FailureCode = PROVIDER_UNAVAILABLE) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def reason_code(exc: BaseException) -> FailureCode | None:
+    """The reason code to store for a failed job: the code of a ProviderError, None for any other error."""
+    return exc.code if isinstance(exc, ProviderError) else None
 
 
 @dataclass(frozen=True)

@@ -6,6 +6,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from kata_worker.core_client import CoreError
+from kata_worker.providers.base import reason_code
 from kata_worker.model import SYSTEM_PROMPT, parse_tag
 
 if TYPE_CHECKING:
@@ -27,7 +28,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a tagging bug must fail this job, not stop the worker
         log.warning("job %s failed while tagging: %s", job.id, exc)
-        client.fail(job.id)
+        client.fail(job.id, reason_code(exc))
         return
     log.info("job %s tagged by provider %s", job.id, routed.provider)
     client.report(job.id, category, topic)

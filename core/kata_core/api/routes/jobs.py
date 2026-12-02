@@ -39,6 +39,7 @@ from kata_core.planning.job_kinds import SYLLABUS_EXTRACT_KIND
 from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND, QUIZ_GENERATE_KIND
 from kata_core.reader.job_kinds import READER_EXTRACT_KIND
 from kata_core.relay.service import RELAY_KIND
+from kata_core.jobs.failure import FailureCode
 from kata_core.storage.marks import is_known
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.trainer.job_kinds import COURSE_GENERATE_KIND, COURSE_PUBLISH_KIND
@@ -96,6 +97,11 @@ class ResultRequest(BaseModel):
 
 class OutputRequest(BaseModel):
     output: dict[str, Any]
+
+
+class JobFailRequest(BaseModel):
+    # the reason code stored as the job output; None stores nothing
+    error: FailureCode | None = None
 
 
 class TopicRef(BaseModel):
@@ -231,9 +237,23 @@ def report_output(
 
 
 @router.post("/{job_id}/fail", status_code=204)
-def report_failure(job_id: int, ctx: FailCaller, conn: Conn, lease: LeaseQuery = None) -> Response:
-    """Mark a job the caller leased as failed. 404 when the job is not the caller's or not leased."""
+def report_failure(
+    job_id: int,
+    ctx: FailCaller,
+    conn: Conn,
+    body: JobFailRequest | None = None,
+    lease: LeaseQuery = None,
+) -> Response:
+    """Mark a job the caller leased as failed; a `error` code is stored first as the output `{"error": code}`.
+
+    404 when the job is not the caller's or not leased. 422 for a code outside the fixed set.
+    """
+    if body is not None and body.error is not None:
+        if store_output(conn, job_id, ctx.user_id, {"error": body.error}, lease) is None:
+            conn.rollback()
+            raise HTTPException(status_code=404, detail="job not found or not leased")
     if not fail(conn, job_id, ctx.user_id, lease):
+        conn.rollback()
         raise HTTPException(status_code=404, detail="job not found or not leased")
     return Response(status_code=204)
 

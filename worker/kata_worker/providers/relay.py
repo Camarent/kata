@@ -40,11 +40,11 @@ class RelayClient(Protocol):
 def _answer_or_none(state: RelayCallState) -> str | None:
     """The answer once the call is done; None while it is still waiting. Raises on a failed call."""
     if state.state == FAILED:
-        raise ProviderError(FAILED_MESSAGE)
+        raise ProviderError(FAILED_MESSAGE, code="model_error")
     if state.state != DONE:
         return None
     if state.answer is None:
-        raise ProviderError(NO_ANSWER_MESSAGE)
+        raise ProviderError(NO_ANSWER_MESSAGE, code="model_error")
     return state.answer
 
 
@@ -82,7 +82,7 @@ class RelayProvider:
                 if answer is not None:
                     return answer
                 if self._clock() >= deadline:
-                    raise ProviderError(TIMEOUT_MESSAGE)
+                    raise ProviderError(TIMEOUT_MESSAGE, code="relay_timeout")
                 self._sleep(POLL_INTERVAL_SECONDS)
         except CoreError as exc:
-            raise ProviderError(UNREACHABLE_MESSAGE) from exc
+            raise ProviderError(UNREACHABLE_MESSAGE, code="relay_offline") from exc

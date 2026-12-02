@@ -123,7 +123,7 @@ def test_model_error_fails_job_and_loop_continues(
 
     posts = [(r.path, r.body) for r in fake_core.requests if r.method == "POST"]
     assert posts == [
-        ("/jobs/1/fail", b""),
+        ("/jobs/1/fail", json.dumps({"error": "provider_unavailable"}).encode()),
         ("/jobs/2/result", json.dumps({"category": "news", "topic": "election"}).encode()),
     ]
 
@@ -181,7 +181,7 @@ def test_route_exhausted_fails_job(fake_core: FakeCore, core_token: str) -> None
     assert run_once(client, router) is True
 
     posts = [(r.path, r.body) for r in fake_core.requests if r.method == "POST"]
-    assert posts == [("/jobs/4/fail", b"")]
+    assert posts == [("/jobs/4/fail", json.dumps({"error": "provider_unavailable"}).encode())]
 
 
 def test_run_once_claims_only_handled_kinds_and_leaves_other_jobs_queued(

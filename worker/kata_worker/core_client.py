@@ -233,9 +233,10 @@ class CoreClient:
         if status != NO_CONTENT:
             raise CoreError(f"POST /jobs/{job_id}/output -> {status}")
 
-    def fail(self, job_id: int) -> None:
-        """Mark a leased job as failed."""
-        status, _ = self._call("POST", self._leased_path(job_id, "fail"))
+    def fail(self, job_id: int, error: str | None = None) -> None:
+        """Mark a leased job as failed; `error` is a fixed reason code the core stores as the job output."""
+        body = None if error is None else {"error": error}
+        status, _ = self._call("POST", self._leased_path(job_id, "fail"), body)
         self._leases.pop(job_id, None)
         if status != NO_CONTENT:
             raise CoreError(f"POST /jobs/{job_id}/fail -> {status}")
