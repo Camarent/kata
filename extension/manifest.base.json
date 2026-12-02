@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "kata",
-  "version": "0.1.29",
+  "version": "0.1.30",
   "permissions": ["storage", "activeTab", "scripting", "permissions", "identity"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "content_scripts": [
