@@ -1,0 +1,88 @@
+"""Relay provider: one completion answered by the add-on through the core relay routes.
+
+The call is queued for the job's owner (`get_job_user()`), then polled until the add-on answers,
+reports a failure, or `[relay] timeout_seconds` passes. Every failure surfaces as ProviderError
+with a fixed message: no host, no URL and no reply text.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from typing import Protocol
+
+from kata_core.config import Config
+
+from kata_worker.core_client import CoreError, RelayCallState
+from kata_worker.providers.base import ProviderError
+from kata_worker.user_context import get_job_user
+
+RELAY_SECTION = "relay"
+TIMEOUT_KEY = "timeout_seconds"
+DONE = "done"
+FAILED = "failed"
+POLL_INTERVAL_SECONDS = 0.5
+NO_USER_MESSAGE = "relay call needs a job user: no user is set for this job"
+UNREACHABLE_MESSAGE = "relay add-on unreachable: the core did not take or report the call"
+FAILED_MESSAGE = "relay add-on reported a failure for the call"
+NO_ANSWER_MESSAGE = "relay call is done but carries no answer"
+TIMEOUT_MESSAGE = "relay add-on did not answer within the [relay] timeout_seconds"
+
+
+class RelayClient(Protocol):
+    """The two core calls the relay needs: queue a call, read its state."""
+
+    def enqueue_relay_call(self, user_id: int, request: str) -> int: ...
+
+    def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState: ...
+
+
+def _answer_or_none(state: RelayCallState) -> str | None:
+    """The answer once the call is done; None while it is still waiting. Raises on a failed call."""
+    if state.state == FAILED:
+        raise ProviderError(FAILED_MESSAGE)
+    if state.state != DONE:
+        return None
+    if state.answer is None:
+        raise ProviderError(NO_ANSWER_MESSAGE)
+    return state.answer
+
+
+class RelayProvider:
+    """Completion through the add-on relay; never cloud, and it takes no images."""
+
+    name = "relay"
+    is_cloud = False
+    vision = False
+
+    def __init__(
+        self,
+        config: Config,
+        client: RelayClient,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self._timeout = float(config.get(RELAY_SECTION, TIMEOUT_KEY))
+        self._client = client
+        self._clock = clock
+        self._sleep = sleep
+
+    def complete(self, system: str, user: str) -> str:
+        """Return the add-on answer for one system and one user message; raise ProviderError on failure."""
+        user_id = get_job_user()
+        if user_id is None:
+            raise ProviderError(NO_USER_MESSAGE)
+        request = f"{system}\n\n{user}"
+        try:
+            job_id = self._client.enqueue_relay_call(user_id, request)
+            deadline = self._clock() + self._timeout
+            while True:
+                answer = _answer_or_none(self._client.poll_relay_call(job_id, user_id))
+                if answer is not None:
+                    return answer
+                if self._clock() >= deadline:
+                    raise ProviderError(TIMEOUT_MESSAGE)
+                self._sleep(POLL_INTERVAL_SECONDS)
+        except CoreError as exc:
+            raise ProviderError(UNREACHABLE_MESSAGE) from exc

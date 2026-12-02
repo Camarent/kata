@@ -40,7 +40,9 @@ def claimable_handlers(cfg: Config) -> Mapping[str, Handler]:
     return {kind: handle for kind, handle in HANDLERS.items() if kind not in MODELHOST_KINDS}
 
 
-def run_once(client: CoreClient, router: Router, handlers: Mapping[str, Handler] = HANDLERS) -> bool:
+def run_once(
+    client: CoreClient, router: Router, handlers: Mapping[str, Handler] = HANDLERS
+) -> bool:
     """Handle one exam question from the lane, else one queued job; True when one was handled, False when idle."""
     try:
         item = client.next_exam_analysis()
@@ -73,7 +75,7 @@ def _audit_blocked(event: AuditEvent) -> None:
 def run_forever(cfg: Config, stop_event: threading.Event) -> None:
     """Pull and tag jobs until stop_event is set; wait the poll interval only when idle."""
     client = CoreClient(cfg)
-    router = build_router(cfg, client, os.environ, _audit_blocked, log.info)
+    router = build_router(cfg, client, os.environ, _audit_blocked, log.info, relay=client)
     poll_interval = float(cfg.get("worker", "poll_interval_seconds"))
     handlers = claimable_handlers(cfg)
     while not stop_event.is_set():

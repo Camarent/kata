@@ -1,0 +1,155 @@
+"""Relay provider: answer, timeout, failed call, unreachable core, no job user, chain fall-through."""
+
+from __future__ import annotations
+
+import pytest
+from fakes.fake_provider import FakeProvider
+from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_worker.core_client import CoreError, RelayCallState
+from kata_worker.providers.base import ProviderError
+from kata_worker.providers.policy import Policy
+from kata_worker.providers.relay import (
+    FAILED_MESSAGE,
+    NO_USER_MESSAGE,
+    UNREACHABLE_MESSAGE,
+    RelayProvider,
+)
+from kata_worker.providers.router import Router
+from kata_worker.user_context import current_job_user
+
+SYSTEM = "You are a tutor."
+USER = "Explain TCP in one line."
+ANSWER = "TCP is a reliable byte stream."
+JOB_ID = 42
+JOB_USER = 7
+TIMEOUT_SECONDS = 2.0
+PENDING = RelayCallState(state="pending")
+
+
+class FakeClock:
+    """Clock and sleep in one: sleep advances the clock, so a poll loop ends without real waiting."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class FakeRelayClient:
+    """Records the enqueued calls and returns the scripted states in order; the last one repeats."""
+
+    def __init__(
+        self,
+        states: list[RelayCallState] | None = None,
+        enqueue_error: CoreError | None = None,
+    ) -> None:
+        self._states = list(states or [PENDING])
+        self._enqueue_error = enqueue_error
+        self.enqueued: list[tuple[int, str]] = []
+
+    def enqueue_relay_call(self, user_id: int, request: str) -> int:
+        if self._enqueue_error is not None:
+            raise self._enqueue_error
+        self.enqueued.append((user_id, request))
+        return JOB_ID
+
+    def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState:
+        if len(self._states) > 1:
+            return self._states.pop(0)
+        return self._states[0]
+
+
+def _config(timeout: float = TIMEOUT_SECONDS) -> Config:
+    return Config(sections={"relay": {"timeout_seconds": timeout}})
+
+
+def _provider(
+    client: FakeRelayClient, clock: FakeClock, timeout: float = TIMEOUT_SECONDS
+) -> RelayProvider:
+    return RelayProvider(_config(timeout), client, clock=clock, sleep=clock.sleep)
+
+
+def test_relay_provider_identity_is_cloud_free_and_text_only() -> None:
+    provider = _provider(FakeRelayClient(), FakeClock())
+
+    assert provider.name == "relay"
+    assert provider.is_cloud is False
+    assert provider.vision is False
+
+
+def test_answer_returned_for_the_job_user_after_waiting() -> None:
+    client = FakeRelayClient([PENDING, PENDING, RelayCallState(state="done", answer=ANSWER)])
+    provider = _provider(client, FakeClock())
+
+    with current_job_user(JOB_USER):
+        reply = provider.complete(SYSTEM, USER)
+
+    assert reply == ANSWER
+    assert client.enqueued == [(JOB_USER, f"{SYSTEM}\n\n{USER}")]
+
+
+def test_timeout_raises_when_the_add_on_never_answers() -> None:
+    clock = FakeClock()
+    provider = _provider(FakeRelayClient([PENDING]), clock)
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError, match="timeout_seconds"):
+        provider.complete(SYSTEM, USER)
+
+    assert clock.now >= TIMEOUT_SECONDS
+
+
+def test_failed_call_raises_even_when_an_answer_is_present() -> None:
+    client = FakeRelayClient([RelayCallState(state="failed", answer=ANSWER, reason="add_on_error")])
+    provider = _provider(client, FakeClock())
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        provider.complete(SYSTEM, USER)
+
+    assert str(info.value) == FAILED_MESSAGE
+
+
+def test_unreachable_core_raises_fixed_message() -> None:
+    client = FakeRelayClient(enqueue_error=CoreError("POST /relay/calls -> 503"))
+    provider = _provider(client, FakeClock())
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        provider.complete(SYSTEM, USER)
+
+    assert str(info.value) == UNREACHABLE_MESSAGE
+
+
+def test_no_job_user_raises_and_queues_nothing() -> None:
+    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER)])
+    provider = _provider(client, FakeClock())
+
+    with pytest.raises(ProviderError) as info:
+        provider.complete(SYSTEM, USER)
+
+    assert str(info.value) == NO_USER_MESSAGE
+    assert client.enqueued == []
+
+
+def test_chain_falls_through_to_next_provider_on_relay_failure() -> None:
+    base = load_config(EXAMPLE_PATH, env={})
+    sections = {**base.sections, "provider_relay": {"task_classes": "explain"}}
+    policy = Policy.from_config(Config(sections=sections), {})
+    client = FakeRelayClient([RelayCallState(state="failed", reason="add_on_error")])
+    router = Router(
+        {"explain": ("relay", "local")},
+        {
+            "relay": _provider(client, FakeClock()),
+            "local": FakeProvider(name="local", script=["local says"]),
+        },
+        policy,
+        lambda _: None,
+    )
+
+    with current_job_user(JOB_USER):
+        routed = router.route("explain", SYSTEM, USER)
+
+    assert routed.reply == "local says"
+    assert routed.provider == "local"

@@ -27,6 +27,7 @@ from kata_worker.providers.cost import Ledger, LogSink
 from kata_worker.providers.guard import AuditSink
 from kata_worker.providers.models import RoutingError, resolve_entry
 from kata_worker.providers.openai import build_openai
+from kata_worker.providers.relay import RelayClient, RelayProvider
 from kata_worker.providers.policy import PROVIDER_NAMES, Policy, PolicyError
 from kata_worker.providers.scheduled import build_local
 
@@ -154,7 +155,12 @@ class Router:
 
 
 def _build_providers(
-    cfg: Config, ledger: Ledger, env: Mapping[str, str], audit: AuditSink, log: LogSink
+    cfg: Config,
+    ledger: Ledger,
+    env: Mapping[str, str],
+    audit: AuditSink,
+    log: LogSink,
+    relay: RelayClient | None,
 ) -> dict[str, Provider]:
     providers: dict[str, Provider] = {"local": build_local(cfg, log)}
     cloud = anthropic.build_cloud(cfg, ledger, env, audit, log)
@@ -164,13 +170,25 @@ def _build_providers(
     openai = build_openai(cfg, ledger, env, audit, log)
     if openai is not None:
         providers[openai.name] = openai
+    # No core client (no relay wired): the relay provider is absent, so the router skips it.
+    if relay is not None:
+        providers[RelayProvider.name] = RelayProvider(cfg, relay)
     return providers
 
 
 def build_router(
-    cfg: Config, ledger: Ledger, env: Mapping[str, str], audit: AuditSink, log: LogSink
+    cfg: Config,
+    ledger: Ledger,
+    env: Mapping[str, str],
+    audit: AuditSink,
+    log: LogSink,
+    *,
+    relay: RelayClient | None = None,
 ) -> Router:
-    """Build the Router from [routing], the providers and the policy. Cloud calls are guarded."""
+    """Build the Router from [routing], the providers and the policy. Cloud calls are guarded.
+
+    `relay` is the core client the relay provider calls; without it the relay provider is absent.
+    """
     routing = cfg.sections.get(ROUTING_SECTION)
     if routing is None:
         raise RoutingError(f"no [{ROUTING_SECTION}] section in config")
@@ -185,4 +203,4 @@ def build_router(
         for task_class in routing
     }
     policy = Policy.from_config(cfg, env)
-    return Router(chains, _build_providers(cfg, ledger, env, audit, log), policy, log)
+    return Router(chains, _build_providers(cfg, ledger, env, audit, log, relay), policy, log)
