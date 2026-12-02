@@ -37,7 +37,18 @@ export interface OidcDeps {
 }
 
 /** A sign-in step that failed: cancelled, state mismatch, provider error or bad token response. */
-export class OidcError extends Error {}
+export class OidcError extends Error {
+  /** HTTP status of the token endpoint answer, when the error came from one. */
+  readonly status: number | undefined;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Token endpoint statuses that mean the refresh token is refused: only these sign the user out. */
+const REFUSED_STATUSES: readonly number[] = [400, 401];
 
 /** Base64url without padding, as PKCE and OAuth require. */
 function base64Url(bytes: Uint8Array): string {
@@ -53,8 +64,15 @@ function randomString(crypto: CryptoArea, n: number): string {
 
 /** Parses a token endpoint answer; throws OidcError when the access token is missing. */
 async function parseTokenResponse(response: Response, now: number, previous: string | null): Promise<OidcTokens> {
-  if (!response.ok) throw new OidcError(`token endpoint answered ${response.status}`);
-  const body = (await response.json()) as Record<string, unknown>;
+  if (!response.ok) throw new OidcError(`token endpoint answered ${response.status}`, response.status);
+  let answer: unknown;
+  try {
+    answer = await response.json();
+  } catch {
+    throw new OidcError("token endpoint answer is not JSON");
+  }
+  if (typeof answer !== "object" || answer === null) throw new OidcError("token endpoint answer is not an object");
+  const body = answer as Record<string, unknown>;
   if (typeof body.access_token !== "string" || typeof body.expires_in !== "number") {
     throw new OidcError("token response lacks access_token or expires_in");
   }
@@ -67,7 +85,12 @@ async function parseTokenResponse(response: Response, now: number, previous: str
   };
 }
 
-/** Posts a form to the token endpoint of the issuer with a timeout. */
+/**
+ * Posts a form to the token endpoint of the issuer with a timeout.
+ * CORS, checked 2026-12-02 against a live Pocket ID: the token endpoint answers
+ * Access-Control-Allow-Origin: *, and the form POST is a safelisted type, so no preflight runs.
+ * No permission or manifest change was needed for this POST.
+ */
 async function postToken(deps: OidcDeps, settings: OidcSettings, form: Record<string, string>): Promise<Response> {
   return deps.fetch(`${settings.issuer}${OIDC_TOKEN_PATH}`, {
     method: "POST",
@@ -135,8 +158,8 @@ export class OidcSession {
 
   /**
    * Returns the stored access token, or null when signed out. Near expiry a refresh starts in the
-   * background; once the token has expired the caller waits for that refresh. A failed refresh
-   * signs out (clears the stored tokens) and returns null.
+   * background; once the token has expired the caller waits for that refresh. A refresh the token
+   * endpoint refuses signs out (clears the stored tokens) and returns null; other failures keep them.
    */
   async getAccessToken(): Promise<string | null> {
     const stored = await this.deps.tokens.loadOidcTokens();
@@ -149,8 +172,9 @@ export class OidcSession {
   }
 
   /**
-   * Forces a refresh, for a 401 from the core. Resolves the access token, or null when signed out
-   * or when the refresh failed (the stored tokens are then cleared).
+   * Forces a refresh, for a 401 from the core. Resolves the new access token, or null when signed out,
+   * when the refresh was refused (the stored tokens are then cleared) or when it failed for another
+   * reason (the tokens are kept); see doRefresh.
    */
   async refreshNow(): Promise<string | null> {
     const stored = await this.deps.tokens.loadOidcTokens();
@@ -169,8 +193,10 @@ export class OidcSession {
   }
 
   /**
-   * Never rejects: on any failure it signs out and resolves null. A set stored without the issuer
-   * and client id (saved before they were kept) cannot be refreshed, so it signs out.
+   * Never rejects. The stored tokens are cleared only when the token endpoint refuses the refresh
+   * token (400 or 401) or the set has no issuer and client id (saved before they were kept, so it
+   * can never refresh). Any other failure (network, timeout, 5xx, bad body) keeps the tokens and
+   * resolves null: a 401 from the core must not get back the token the core just refused.
    */
   private async doRefresh(stored: OidcTokens): Promise<string | null> {
     try {
@@ -180,7 +206,8 @@ export class OidcSession {
       if (current === null) return null;
       if (current.refreshToken !== stored.refreshToken) return current.accessToken;
       if (stored.issuer === undefined || stored.clientId === undefined) {
-        throw new OidcError("stored tokens lack the issuer or client id");
+        await this.deps.tokens.clearOidcTokens();
+        return null;
       }
       const settings: OidcSettings = { issuer: stored.issuer, clientId: stored.clientId };
       const response = await postToken(this.deps, settings, {
@@ -190,8 +217,13 @@ export class OidcSession {
       const tokens = await parseTokenResponse(response, this.deps.now(), stored.refreshToken);
       await this.deps.tokens.saveOidcTokens({ ...tokens, issuer: settings.issuer, clientId: settings.clientId });
       return tokens.accessToken;
-    } catch {
-      await this.deps.tokens.clearOidcTokens();
+    } catch (error) {
+      if (error instanceof OidcError && error.status !== undefined && REFUSED_STATUSES.includes(error.status)) {
+        await this.deps.tokens.clearOidcTokens();
+        return null;
+      }
+      // Offline, timeout or server error: the refresh token may still be good, so keep the tokens.
+      // No token is returned here: getAccessToken serves the stored one while it is still valid.
       return null;
     }
   }

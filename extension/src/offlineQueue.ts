@@ -67,6 +67,12 @@ export class OfflineQueue {
     private readonly client: MarkSink,
   ) {}
 
+  /** Removes every pending mark, the current and the legacy key: marks belong to one server and account. */
+  static async clear(area: StorageArea): Promise<void> {
+    await area.remove(QUEUE_KEY);
+    await area.remove(LEGACY_KEY);
+  }
+
   /** Pending marks, oldest first. Converts the legacy topic-id list on first read. */
   async pending(): Promise<QueuedMark[]> {
     const items = await this.area.get(QUEUE_KEY);

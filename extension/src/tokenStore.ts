@@ -4,7 +4,7 @@ import type { Session } from "./types";
 const SESSION_KEY = "kata.session";
 
 /** Storage key holding the OIDC token set as one value. */
-const OIDC_KEY = "kata.oidc";
+export const OIDC_KEY = "kata.oidc";
 
 /**
  * OIDC token set kept after sign-in. expiresAt is epoch milliseconds. Never log these values.

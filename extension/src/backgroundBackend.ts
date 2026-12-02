@@ -76,7 +76,16 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
 
   return {
     ...createExamModeBackend({ examClient, examFlag, stopRescan: () => scanner.stopRescan() }),
-    ...createSignInBackend({ api, tokens, oidc, clientAt, fetchImpl, stopRescan: () => scanner.stopRescan() }),
+    ...createSignInBackend({
+      api,
+      tokens,
+      oidc,
+      clientAt,
+      fetchImpl,
+      area,
+      examFlag,
+      stopRescan: () => scanner.stopRescan(),
+    }),
     ...createPublishBackend({ api, requireSession, clientFor }),
     ...createLibraryBackend({ requireSession, clientFor }),
     progress: createProgressBridge((session) => clientFor(session).courses, tokens),

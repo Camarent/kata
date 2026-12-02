@@ -1,10 +1,8 @@
 import type { PanelHandlers } from "../../types";
-import { CoreOfflineError, CoreTimeoutError } from "../../coreClient";
-import { OidcSettingsError } from "../../oidcSettings";
 import { el } from "../dom";
 import { TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
 
-const [HEADING, SERVER_LABEL, SUBMIT, , SIGNING_IN, FAILED, UNREACHABLE] = TEXT_SIGNIN;
+const [HEADING, SERVER_LABEL, SUBMIT, , SIGNING_IN, FAILED] = TEXT_SIGNIN;
 const [SIGNED_OUT, SIGN_IN_BUTTON, NEEDS_DEVICE] = TEXT_SIGNED_OUT;
 
 /** Props of the sign-in screen: the URL to prefill and whether Cancel shows (change server). */
@@ -56,13 +54,11 @@ export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps):
     error.textContent = SIGNING_IN;
     submit.disabled = true;
     try {
+      // onSignIn reports its failures through the notice; a rejection is unexpected and shows the generic text.
       await handlers.onSignIn(input);
       error.textContent = "";
-    } catch (err) {
-      const offline = err instanceof CoreOfflineError || err instanceof CoreTimeoutError;
-      // The settings error names the cause (no endpoint, unsafe issuer); it holds no secret.
-      if (err instanceof OidcSettingsError) error.textContent = err.message;
-      else error.textContent = offline ? UNREACHABLE : FAILED;
+    } catch {
+      error.textContent = FAILED;
     } finally {
       submit.disabled = false;
     }

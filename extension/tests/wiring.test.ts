@@ -866,10 +866,10 @@ describe("sign-in, server change and disconnect", () => {
     const fetchImpl = signInFetch();
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
-    const input = { baseUrl: "http://kata.lan:9000/base/" };
+    const input = { baseUrl: "https://kata.lan:9000/base/" };
     expect(await chrome.send({ type: "panel:signIn", input })).toEqual({ ok: true });
     expect(await area.get("kata.session")).toEqual({
-      "kata.session": { baseUrl: "http://kata.lan:9000/base" },
+      "kata.session": { baseUrl: "https://kata.lan:9000/base" },
     });
     expect(await area.get("kata.oidc")).toEqual({
       "kata.oidc": {
@@ -882,11 +882,11 @@ describe("sign-in, server change and disconnect", () => {
     });
     const urls = vi.mocked(fetchImpl).mock.calls.map(([url]) => String(url));
     expect(urls).toEqual([
-      "http://kata.lan:9000/base/v1/health/deep",
-      "http://kata.lan:9000/base/v1/oidc/extension-settings",
+      "https://kata.lan:9000/base/v1/health/deep",
+      "https://kata.lan:9000/base/v1/oidc/extension-settings",
       "https://pocket-id.test/api/oidc/token",
     ]);
-    expect(chrome.calls).toEqual(["unregister:kata-bridge", "register:kata-bridge:http://*/c/*"]);
+    expect(chrome.calls).toEqual(["unregister:kata-bridge", "register:kata-bridge:https://*/c/*"]);
   });
 
   it("refuses an invalid server URL before any request", async () => {
@@ -907,7 +907,7 @@ describe("sign-in, server change and disconnect", () => {
     });
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
-    const input = { baseUrl: "http://kata.lan:9000" };
+    const input = { baseUrl: "https://kata.lan:9000" };
     expect(await chrome.send({ type: "panel:signIn", input })).toEqual({ ok: false, error: "core is unreachable" });
     expect(vi.mocked(fetchImpl)).toHaveBeenCalledTimes(1);
     expect(await area.get("kata.session")).toEqual({});
@@ -918,7 +918,7 @@ describe("sign-in, server change and disconnect", () => {
     const fetchImpl = signInFetch(() => new Response("<html>not kata</html>", { status: 200 }));
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
-    const input = { baseUrl: "http://example.org" };
+    const input = { baseUrl: "https://example.org" };
     expect(await chrome.send({ type: "panel:signIn", input })).toEqual({
       ok: false,
       error: "address does not answer as a kata core",
@@ -932,7 +932,7 @@ describe("sign-in, server change and disconnect", () => {
     const fetchImpl = signInFetch(undefined, () => new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 }));
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
-    const input = { baseUrl: "http://kata.lan:9000" };
+    const input = { baseUrl: "https://kata.lan:9000" };
     expect(await chrome.send({ type: "panel:signIn", input })).toEqual({
       ok: false,
       error: "token endpoint answered 400",
@@ -959,16 +959,46 @@ describe("sign-in, server change and disconnect", () => {
     ]);
   });
 
-  it("disconnect clears the session and the bridge but keeps the offline queue", async () => {
+  it("changing from another server clears the pending marks and the exam flag", async () => {
+    const area = memoryArea({
+      "kata.session": { baseUrl: "http://127.0.0.1:8080" },
+      "kata.markQueue": [{ kind: "topic", id: 4, state: "known" }],
+      "kata.examMode": { sessionId: 1, startedAt: 0, lastActivityAt: 0, idleTimeoutSeconds: 60 },
+    });
+    const chrome = fakeChrome();
+    wireBackground(chrome.api, createBackend(chrome.api, area, signInFetch()));
+    expect(await chrome.send({ type: "panel:signIn", input: { baseUrl: "https://kata.lan:9000" } })).toEqual({ ok: true });
+    expect(await area.get("kata.markQueue")).toEqual({});
+    expect(await area.get("kata.examMode")).toEqual({});
+  });
+
+  it("a failed bridge update after the token exchange drops the tokens and reports the error", async () => {
+    const area = memoryArea();
+    const chrome = fakeChrome();
+    chrome.api.scripting.registerContentScripts = async () => {
+      throw new Error("bridge refused");
+    };
+    wireBackground(chrome.api, createBackend(chrome.api, area, signInFetch()));
+    const input = { baseUrl: "https://kata.lan:9000" };
+    expect(await chrome.send({ type: "panel:signIn", input })).toEqual({ ok: false, error: "bridge refused" });
+    expect(await area.get("kata.oidc")).toEqual({});
+    expect(await area.get("kata.session")).toEqual({});
+  });
+
+  it("disconnect clears the session, the bridge, the pending marks and the exam flag", async () => {
     const area = memoryArea({
       "kata.session": { baseUrl: "http://127.0.0.1:8080" },
       "kata.pending": [3],
+      "kata.markQueue": [{ kind: "topic", id: 4, state: "known" }],
+      "kata.examMode": { sessionId: 1, startedAt: 0, lastActivityAt: 0, idleTimeoutSeconds: 60 },
     });
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, signInFetch()));
     expect(await chrome.send({ type: "panel:disconnect" })).toEqual({ ok: true });
     expect(await area.get("kata.session")).toEqual({});
-    expect(await area.get("kata.pending")).toEqual({ "kata.pending": [3] });
+    expect(await area.get("kata.pending")).toEqual({});
+    expect(await area.get("kata.markQueue")).toEqual({});
+    expect(await area.get("kata.examMode")).toEqual({});
     expect(chrome.calls).toEqual(["unregister:kata-bridge"]);
     expect(await chrome.send({ type: "panel:scan" })).toEqual({ ok: false, error: "not signed in" });
   });

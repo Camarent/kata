@@ -213,6 +213,27 @@ describe("bootPanel", () => {
     expect(permissions.remove).toHaveBeenCalledWith({ origins: ["https://kata.example.org/*"] });
   });
 
+  it("a refused first sign-in re-fills the URL the owner typed", async () => {
+    const { api } = fakeChrome({ ok: false, error: "core is unreachable" });
+    await bootPanel(mountPoint(), api);
+    submitSignIn(root, "https://kata.example.org");
+    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("core is unreachable"));
+    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("https://kata.example.org");
+  });
+
+  it("a cancelled change drops the typed URL: the next Change server prefills the session's", async () => {
+    const { api } = fakeChrome({ ok: false, error: "core is unreachable" }, signedIn);
+    await bootPanel(mountPoint(), api);
+    root.querySelector<HTMLButtonElement>("button.change-server")!.click();
+    await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
+    submitSignIn(root, "https://kata.example.org");
+    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("core is unreachable"));
+    [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!.click();
+    expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
+    root.querySelector<HTMLButtonElement>("button.change-server")!.click();
+    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("http://localhost:8000");
+  });
+
   it("shows each server error text the background sends (unreachable, not kata)", async () => {
     for (const error of ["core is unreachable", "address does not answer as a kata core"]) {
       const { api } = fakeChrome({ ok: false, error });
@@ -231,6 +252,16 @@ describe("bootPanel", () => {
     expect(permissions.remove).toHaveBeenCalledWith({ origins: ["http://localhost:8000/*"] });
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:disconnect" });
     expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("");
+  });
+
+  it("a refused disconnect keeps the origin permission and the session on screen", async () => {
+    const { api, sendMessage, permissions } = fakeChrome({ ok: false, error: "x" }, signedIn);
+    await bootPanel(mountPoint(), api);
+    root.querySelector<HTMLButtonElement>("button.disconnect")!.click();
+    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("x"));
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:disconnect" });
+    expect(permissions.remove).not.toHaveBeenCalled();
+    expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
   });
 
   it("Change server asks for the new origin, signs in, then removes the old origin", async () => {
@@ -308,6 +339,48 @@ describe("bootPanel", () => {
         "tab-tracks",
         "tab-settings",
       ]);
+    });
+  });
+
+  describe("token removal", () => {
+    it("drops the signed-in panel to the sign-in form when kata.oidc is removed, and ignores a refresh", async () => {
+      const listeners: Array<(changes: Record<string, { newValue?: unknown }>) => void> = [];
+      const api: PanelChromeLike = {
+        runtime: { sendMessage: vi.fn(async (): Promise<PanelReply> => ({ ok: true })) },
+        storage: {
+          local: memoryArea({ "kata.session": signedIn, "kata.oidc": OIDC_TOKENS }),
+          onChanged: { addListener: (listener) => void listeners.push(listener) },
+        },
+        permissions: fakePermissions(),
+      };
+      const mounted = mountPoint();
+      await bootPanel(mounted, api);
+      expect(mounted.querySelector('input[name="baseUrl"]')).toBeNull();
+      // A refreshed token set is a change with a new value: the panel stays signed in.
+      listeners.forEach((listener) => listener({ "kata.oidc": { newValue: OIDC_TOKENS } }));
+      expect(mounted.querySelector('input[name="baseUrl"]')).toBeNull();
+      // A removed set (refresh refused, or cleared by a failed sign-in) has no new value.
+      listeners.forEach((listener) => listener({ "kata.oidc": {} }));
+      expect(mounted.querySelector('input[name="baseUrl"]')).not.toBeNull();
+    });
+
+    it("a failed first sign-in that clears kata.oidc keeps the URL the owner typed in the prefill", async () => {
+      const listeners: Array<(changes: Record<string, { newValue?: unknown }>) => void> = [];
+      const api: PanelChromeLike = {
+        runtime: { sendMessage: vi.fn(async (): Promise<PanelReply> => ({ ok: false, error: "core is unreachable" })) },
+        storage: {
+          local: memoryArea({}),
+          onChanged: { addListener: (listener) => void listeners.push(listener) },
+        },
+        permissions: fakePermissions(),
+      };
+      const mounted = mountPoint();
+      await bootPanel(mounted, api);
+      submitSignIn(mounted, "https://kata.example.org");
+      await vi.waitFor(() => expect(mounted.querySelector("p.status")?.textContent).toBe("core is unreachable"));
+      // signIn saved the tokens, then a later step failed and cleared them: the watcher sees the removal.
+      listeners.forEach((listener) => listener({ "kata.oidc": {} }));
+      expect(mounted.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("https://kata.example.org");
     });
   });
 

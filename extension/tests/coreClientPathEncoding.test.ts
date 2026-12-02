@@ -19,7 +19,7 @@ function recordingClient(): { client: CoreClient; urls: string[] } {
     urls.push(String(input));
     return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
   }) as unknown as typeof fetch;
-  return { client: new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl }), urls };
+  return { client: new CoreClient({ baseUrl: BASE, auth: { accessToken: async () => "t", refresh: async () => null }, timeoutMs: 1000, fetchImpl }), urls };
 }
 
 /** The string id is cast: the id parameters are typed number, the path builder must encode whatever arrives. */

@@ -22,8 +22,6 @@ export interface BearerSource {
 
 export interface CoreClientOptions {
   baseUrl: string;
-  /** A fixed bearer token; `auth` wins when both are given. */
-  token?: string;
   /** The signed-in session: its access token is sent on every call. */
   auth?: BearerSource;
   timeoutMs: number;
@@ -62,14 +60,12 @@ async function errorCode(res: Response): Promise<string | undefined> {
 
 export class CoreTransport {
   private readonly baseUrl: string;
-  private readonly token: string | undefined;
   private readonly auth: BearerSource | undefined;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
 
   constructor(opts: CoreClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
-    this.token = opts.token;
     this.auth = opts.auth;
     this.timeoutMs = opts.timeoutMs;
     this.fetchImpl = opts.fetchImpl ?? ((input, init) => fetch(input, init));
@@ -153,10 +149,18 @@ export class CoreTransport {
     if (payload !== undefined) headers["Content-Type"] = "application/json";
     if (options.ifMatch !== undefined) headers["If-Match"] = `"${options.ifMatch}"`;
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    const attempt = async (bearer: string | null | undefined): Promise<Response> => {
-      const withAuth = bearer ? { ...headers, Authorization: `Bearer ${bearer}` } : headers;
+    // The bearer is resolved before the timer starts: a token refresh must not use up the request budget.
+    const bearer = this.auth ? await this.auth.accessToken() : null;
+    let controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Starts the budget of one attempt: the retry after a refresh gets a fresh one, as the refresh takes its own time.
+    const arm = (): void => {
+      clearTimeout(timer);
+      controller = new AbortController();
+      timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    };
+    const attempt = async (token: string | null | undefined): Promise<Response> => {
+      const withAuth = token ? { ...headers, Authorization: `Bearer ${token}` } : headers;
       try {
         return await this.fetchImpl(`${this.baseUrl}${path}`, {
           method,
@@ -169,12 +173,17 @@ export class CoreTransport {
         throw new CoreOfflineError();
       }
     };
+    arm();
     try {
-      let res = await attempt(this.auth ? await this.auth.accessToken() : this.token);
+      let res = await attempt(bearer);
       // A 401 with a signed-in session: refresh once and retry once; still refused means signed out.
       if (res.status === 401 && this.auth) {
+        clearTimeout(timer);
         const fresh = await this.auth.refresh();
-        if (fresh !== null) res = await attempt(fresh);
+        if (fresh !== null) {
+          arm();
+          res = await attempt(fresh);
+        }
       }
       if (res.status === 401) throw new CoreAuthError();
       return await handle(res);

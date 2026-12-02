@@ -40,6 +40,8 @@ export function signInHandlers({
         notice(server.reason);
         return;
       }
+      // Kept so a failed try re-fills the URL the owner typed, not the session's (none on first run).
+      state.pendingUrl = server.baseUrl;
       // First awaited call: the permission request stays inside the user's Connect click.
       const granted = await api.permissions.request({ origins: [server.pattern] });
       if (!granted) {
@@ -57,6 +59,7 @@ export function signInHandlers({
         notice(reply.error);
         return;
       }
+      state.pendingUrl = undefined;
       state.session = await tokens.loadSession();
       state.changing = false;
       state.status = { kind: "idle" };
@@ -68,12 +71,13 @@ export function signInHandlers({
 
     async onDisconnect() {
       const pattern = originPattern(state.session);
-      if (pattern !== null) await api.permissions.remove({ origins: [pattern] });
+      // The background ends the session first: if it fails, the origin permission stays and so does the session.
       const reply = await api.runtime.sendMessage({ type: "panel:disconnect" });
       if (!reply.ok) {
         notice(reply.error);
         return;
       }
+      if (pattern !== null) await api.permissions.remove({ origins: [pattern] });
       clearSession();
       draw();
     },

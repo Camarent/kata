@@ -57,7 +57,7 @@ function apiWith(identity: unknown): ChromeLike {
   return { identity, scripting } as unknown as ChromeLike;
 }
 
-const input = { baseUrl: "http://kata.lan:9000/base/" };
+const input = { baseUrl: "https://kata.lan:9000/base/" };
 
 /** Api shapes that carry the same identity area: chrome-shaped (the global chrome) and browser-shaped (a browser namespace with extra members). */
 const apiShapes: [string, (identity: unknown) => ChromeLike][] = [
@@ -73,7 +73,7 @@ describe("createBackend identity wiring", () => {
     await backend.signIn(input);
     expect(fake.launchWebAuthFlow).toHaveBeenCalledTimes(1);
     expect(await area.get("kata.session")).toEqual({
-      "kata.session": { baseUrl: "http://kata.lan:9000/base" },
+      "kata.session": { baseUrl: "https://kata.lan:9000/base" },
     });
   });
 

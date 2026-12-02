@@ -56,6 +56,7 @@ export async function panelSend<T>(api: Pick<PanelChromeLike, "runtime">, messag
 export function clearPanelSession(state: PanelState): void {
   state.session = null;
   state.changing = false;
+  state.pendingUrl = undefined;
   state.rows = [];
   state.review = null;
   state.courses = [];
@@ -116,6 +117,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
     onCancelChange() {
       state.changing = false;
+      // A cancelled change drops the URL the owner typed: the next Change server prefills the session's.
+      state.pendingUrl = undefined;
       state.status = { kind: "idle" };
       draw();
     },
