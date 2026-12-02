@@ -57,7 +57,9 @@ async function main(): Promise<void> {
   });
   if (me.status === 401) throw new CoreAuthError();
   if (!me.ok) throw new Error(`auth check failed with HTTP ${me.status}`);
-  const client = new CoreClient({ baseUrl: input.baseUrl, timeoutMs: input.maxWaitMs, token: input.token });
+  // The bearer comes from a session source; a fixed token has no refresh, so a 401 stays a sign-out.
+  const auth = { accessToken: async () => input.token, refresh: async () => null };
+  const client = new CoreClient({ baseUrl: input.baseUrl, timeoutMs: input.maxWaitMs, auth });
 
   const results: ScanResult[] = await runScan(
     client,

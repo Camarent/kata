@@ -230,7 +230,7 @@ Decided 2026-11-24. Every task class in `[routing]` of `config/kata.example.toml
 
 ## Needs-cloud jobs are refused with 409 before queueing (M17)
 
-Decided 2026-11-24. A job whose class is `cloud-only` in `[local_capability]`, with no cloud token in the environment, is not queued. `core/kata_core/jobs/needs_cloud.py` maps job kinds to task classes (`JOB_KIND_CLASS`; a kind not in it never needs the cloud). The API answers 409 with `detail.code` `needs_cloud` on `POST /v1/jobs` (`core/kata_core/api/routes/jobs.py:92`), on `POST /v1/courses` (`core/kata_core/api/routes/courses.py:148`) and on the syllabus extract route (`core/kata_core/api/routes/syllabi.py:131`). The check is `refuse_needs_cloud` (`core/kata_core/api/deps.py:61`). The extension shows a short needs-cloud text for that code (`extension/src/coreClient.ts:141`). Reason: a job that cannot run should fail at the request, not sit in the queue. Limit: the check reads the token from the core's environment only; a token set on the worker alone does not clear it.
+Decided 2026-11-24. A job whose class is `cloud-only` in `[local_capability]`, with no cloud token in the environment, is not queued. `core/kata_core/jobs/needs_cloud.py` maps job kinds to task classes (`JOB_KIND_CLASS`; a kind not in it never needs the cloud). The API answers 409 with `detail.code` `needs_cloud` on `POST /v1/jobs` (`core/kata_core/api/routes/jobs.py:92`), on `POST /v1/courses` (`core/kata_core/api/routes/courses.py:148`) and on the syllabus extract route (`core/kata_core/api/routes/syllabi.py:131`). The check is `refuse_needs_cloud` (`core/kata_core/api/deps.py:61`). The extension shows a short needs-cloud text for that code (`extension/src/coreClientCourses.ts` `courseErrorText`, re-exported by `coreClient.ts`). Reason: a job that cannot run should fail at the request, not sit in the queue. Limit: the check reads the token from the core's environment only; a token set on the worker alone does not clear it.
 
 ## Secret scanner has no bypass
 
@@ -566,7 +566,7 @@ Decided 2026-11-23. A user holds at most `[trainer] max_courses_per_user` course
 - Race: the count and the insert run under a row lock on the user (`lock_user` `core/kata_core/trainer/store.py:78`), so two creates of one user cannot both pass the limit.
 - Delete: `DELETE /v1/courses/{course_id}` (204) frees the slot and the title. The side panel asks for a second click ("Confirm delete") first; the server does not ask.
 - No rename route: a title is set at create and kept. A rename would need the same unique check; it is not built.
-- Panel: the side panel shows "n of limit" when the limit is above 0, and a create form. A failed create shows the text from `courseErrorText` (`extension/src/coreClient.ts:132`).
+- Panel: the side panel shows "n of limit" when the limit is above 0, and a create form. A failed create shows the text from `courseErrorText` (`extension/src/coreClientCourses.ts:45`).
 
 Reason: each course runs a generate job and a build job, so the limit caps that work per user; unique titles let the list tell courses apart.
 
@@ -785,7 +785,7 @@ Decided 2026-11-25 (M23). Status: implemented in M23. A summary is cached per `(
 
 Decided 2026-11-26 (M24). Status: implemented in M24 on the backend and in the extension client. The review screens are M25.
 
-The review routes are read-only: `GET /v1/review/tree` (areas > topics with new, learning and known counts) and `GET /v1/review/concepts`. Both filter by `q`, repeated `state` and `ids` (`core/kata_core/api/routes/review.py:70`, `:82`). The concept list sorts by `name`, `added`, `viewed` or `relevance` (`core/kata_core/storage/concept_rank.py:19`), the same sort as `GET /concepts/sorted`. A concept with no mark counts as `new` (`core/kata_core/storage/concept_rank.py:17`). The extension client has `reviewTree` and `reviewConcepts` (`extension/src/coreClient.ts:314`, `:319`).
+The review routes are read-only: `GET /v1/review/tree` (areas > topics with new, learning and known counts) and `GET /v1/review/concepts`. Both filter by `q`, repeated `state` and `ids` (`core/kata_core/api/routes/review.py:70`, `:82`). The concept list sorts by `name`, `added`, `viewed` or `relevance` (`core/kata_core/storage/concept_rank.py:19`), the same sort as `GET /concepts/sorted`. A concept with no mark counts as `new` (`core/kata_core/storage/concept_rank.py:17`). The extension client has `reviewTree` and `reviewConcepts` (`extension/src/coreClient.ts:143`, `:148`).
 
 The extension offline queue was a list of pending topic ids under `kata.pending`. It is now an ordered queue of marks, topic or concept, under `kata.markQueue` (`extension/src/offlineQueue.ts:6`). The legacy list is read once and converted, then removed (`extension/src/offlineQueue.ts`). A bad entry is skipped, and a mark made during a flush stays queued.
 
