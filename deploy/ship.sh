@@ -126,11 +126,22 @@ host_config_on_vm() {
   esac
 }
 
+# Warn when the kept VM host config differs from deploy/kata.host.toml. A failed read prints nothing and
+# never stops the ship: the warning is advice only.
+warn_if_vm_host_config_differs() {
+  local vm_copy
+  vm_copy="$(ssh -- "$target" "cat $q_dir/$host_config" 2>/dev/null)" || return 0
+  if [ "$vm_copy" != "$(cat "$REPO_ROOT/deploy/$host_config")" ]; then
+    echo "ship: WARNING $host_config on $target differs from deploy/$host_config (use --reset-host-config to overwrite it)"
+  fi
+}
+
 copy_files() {
   local files=() f
   for f in "${ship_files[@]}"; do
     if [ "$f" = "$host_config" ] && [ "$reset_host_config" = 0 ] && host_config_on_vm; then
       echo "ship: $host_config exists on $target; keeping the VM copy (use --reset-host-config to overwrite)"
+      warn_if_vm_host_config_differs
       continue
     fi
     files+=("$f")

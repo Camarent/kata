@@ -34,6 +34,7 @@ FAKE_SSH = """#!/usr/bin/env bash
 echo "ssh $*" >> "$FAKE_LOG"
 case "$*" in
   *"test -e"*) exit "${FAKE_HOST_CONFIG_RC:-1}" ;;
+  *"cat "*) cat "$FAKE_VM_HOST_CONFIG_FILE"; exit $? ;;
   *"-xf -"*) cat > "$FAKE_LOG_DIR/tar.bin" ;;
   *) cat > /dev/null ;;
 esac
@@ -201,6 +202,49 @@ def test_reset_host_config_overwrites_existing_file(work: Path):
     assert result.returncode == 0, result.stderr
     assert "kata.host.toml" in _tar_names(work)
     assert "test -e" not in _log(work)
+
+
+def test_vm_host_config_differs_warns(work: Path):
+    """The kept VM copy differs from deploy/kata.host.toml: the ship warns, keeps the VM copy and exits 0."""
+    vm_file = work / "vm-kata.host.toml"
+    vm_file.write_text("toml = 2\n", encoding="utf-8")
+    result = _ship(work, overrides={"FAKE_HOST_CONFIG_RC": "0", "FAKE_VM_HOST_CONFIG_FILE": str(vm_file)})
+    assert result.returncode == 0, result.stderr
+    assert "WARNING" in result.stdout
+    assert "--reset-host-config" in result.stdout
+    assert "kata.host.toml" not in _tar_names(work)
+
+
+def test_vm_host_config_same_no_warning(work: Path):
+    """The kept VM copy matches deploy/kata.host.toml: no warning, the VM copy is still kept."""
+    vm_file = work / "repo" / "deploy" / "kata.host.toml"
+    result = _ship(work, overrides={"FAKE_HOST_CONFIG_RC": "0", "FAKE_VM_HOST_CONFIG_FILE": str(vm_file)})
+    assert result.returncode == 0, result.stderr
+    assert "keeping the VM copy" in result.stdout
+    assert "WARNING" not in result.stdout
+
+
+def test_vm_host_config_unreadable_no_warning(work: Path):
+    """The read of the VM copy fails over ssh: no warning, and the ship still completes."""
+    missing = work / "missing-kata.host.toml"
+    result = _ship(work, overrides={"FAKE_HOST_CONFIG_RC": "0", "FAKE_VM_HOST_CONFIG_FILE": str(missing)})
+    assert result.returncode == 0, result.stderr
+    assert "WARNING" not in result.stdout
+    assert "compose.yaml" in _tar_names(work)
+
+
+def test_reset_host_config_no_warning(work: Path):
+    """--reset-host-config overwrites the VM copy, so it never reads it back and never warns."""
+    vm_file = work / "vm-kata.host.toml"
+    vm_file.write_text("toml = 2\n", encoding="utf-8")
+    result = _ship(
+        work, "--reset-host-config",
+        overrides={"FAKE_HOST_CONFIG_RC": "0", "FAKE_VM_HOST_CONFIG_FILE": str(vm_file)},
+    )
+    assert result.returncode == 0, result.stderr
+    assert "kata.host.toml" in _tar_names(work)
+    assert "WARNING" not in result.stdout
+    assert "cat " not in _log(work)
 
 
 def test_unreachable_vm_stops_before_copy(work: Path):
