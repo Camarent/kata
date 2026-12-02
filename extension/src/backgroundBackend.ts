@@ -1,5 +1,5 @@
 import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS } from "./config";
-import { CoreAuthError, CoreClient } from "./coreClient";
+import { CoreAuthError, CoreClient, type BearerSource } from "./coreClient";
 import { OidcSession, type IdentityArea } from "./oidcAuth";
 import { createExamModeBackend } from "./backgroundBackendExamMode";
 import { createLibraryBackend } from "./backgroundBackendLibrary";
@@ -43,8 +43,18 @@ function highlightsOf(result: ConceptScanResult): HighlightResult[] {
   return result.blocks.map((block) => ({ blockId: block.blockId, topic, known: false, concepts: block.concepts }));
 }
 
-/** Builds the backend over the chrome tabs API and the extension storage area. */
-export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: typeof fetch): Backend {
+/** The token store, the OIDC session and the bearer source of the core client, over one storage area. */
+export interface CoreAuth {
+  tokens: TokenStore;
+  oidc: OidcSession;
+  auth: BearerSource;
+}
+
+/**
+ * Builds the core auth over one storage area. Build it once per service worker and pass it to every
+ * caller: one OidcSession then shares its refresh, so two callers never spend the same refresh token twice.
+ */
+export function createCoreAuth(api: ChromeLike, area: StorageArea, fetchImpl?: typeof fetch): CoreAuth {
   const tokens = new TokenStore(area);
   const oidc = new OidcSession({
     identity: api.identity ?? NO_IDENTITY,
@@ -54,6 +64,20 @@ export function createBackend(api: ChromeLike, area: StorageArea, fetchImpl?: ty
     now: () => Date.now(),
   });
   const auth = { accessToken: () => oidc.getAccessToken(), refresh: () => oidc.refreshNow() };
+  return { tokens, oidc, auth };
+}
+
+/**
+ * Builds the backend over the chrome tabs API and the extension storage area. Pass the core auth the
+ * service worker shares with the relay; without it, the backend builds its own over the same area.
+ */
+export function createBackend(
+  api: ChromeLike,
+  area: StorageArea,
+  fetchImpl?: typeof fetch,
+  coreAuth: CoreAuth = createCoreAuth(api, area, fetchImpl),
+): Backend {
+  const { tokens, oidc, auth } = coreAuth;
   const clientAt = (baseUrl: string): CoreClient =>
     new CoreClient({ baseUrl, auth, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl });
   const clientFor = (session: Session): CoreClient => clientAt(session.baseUrl);

@@ -94,12 +94,17 @@ export async function saveLocalModelSettings(
   });
 }
 
-/** Builds the GET /v1/models URL; IPv6 hosts get the brackets a URL needs. */
-function modelsUrl(settings: LocalModelSettings): string {
+/** Builds the URL of `path` on the local model server; IPv6 hosts get the brackets a URL needs. */
+export function localModelUrl(settings: LocalModelSettings, path: string): string {
   const host = settings.host.includes(":")
     ? `[${settings.host.replace(/^\[|\]$/g, "")}]`
     : settings.host;
-  return `http://${host}:${settings.port}/v1/models`;
+  return `http://${host}:${settings.port}${path}`;
+}
+
+/** Builds the GET /v1/models URL. */
+function modelsUrl(settings: LocalModelSettings): string {
+  return localModelUrl(settings, "/v1/models");
 }
 
 /** True when value has the OpenAI-style list shape: { data: [{ id: string }] }. */

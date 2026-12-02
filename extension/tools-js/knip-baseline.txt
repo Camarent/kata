@@ -3,7 +3,5 @@
 # Each entry below is an unmounted module the owner keeps pending a decision: not deleted, not dead code to remove now.
 # panel module, unmounted (A1), kept pending owner decision
 src/ui/panel/examRun.ts
-# local model settings module, not mounted until the relay tasks (task-8, task-11) import it
-src/localModel.ts
 # loopback permission module, not mounted until the panel task (task-11) calls it from a click handler
 src/localModelPermission.ts

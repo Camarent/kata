@@ -9,6 +9,9 @@ export const POLL_MS = 500;
 /** Time after which an unfinished tagging job counts as timed out, in milliseconds. */
 export const MAX_WAIT_MS = 30000;
 
+/** Largest model answer the relay reads, in UTF-8 bytes. Must match `[relay] max_answer_bytes` in the core config. */
+export const RELAY_MAX_ANSWER_BYTES = 65536;
+
 /** Scopes requested at sign-in; offline_access asks for a refresh token. */
 export const OIDC_SCOPE = "openid profile offline_access";
 
