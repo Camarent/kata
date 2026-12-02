@@ -8,7 +8,6 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | --- | --- | --- |
 | `core.host` | "127.0.0.1" | `KATA_CORE_HOST` |
 | `core.port` | 8080 | `KATA_CORE_PORT` |
-| `core.public_url` | "" | `KATA_CORE_PUBLIC_URL` |
 | `database.host` | "127.0.0.1" | `KATA_DATABASE_HOST` |
 | `database.port` | 5432 | `KATA_DATABASE_PORT` |
 | `database.name` | "kata_dev" | `KATA_DATABASE_NAME` |
@@ -24,7 +23,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `oidc.name_claim` | "name" | `KATA_OIDC_NAME_CLAIM` |
 | `oidc.username_claim` | "preferred_username" | `KATA_OIDC_USERNAME_CLAIM` |
 | `oidc.machine_sub_prefix` | "client-" | `KATA_OIDC_MACHINE_SUB_PREFIX` |
-| `oidc.machine_routes` | ["jobs.pull", "jobs.result", "jobs.output", "jobs.fail", "events.ingest"] | `KATA_OIDC_MACHINE_ROUTES` |
+| `oidc.machine_routes` | ["jobs.pull", "jobs.result", "jobs.output", "jobs.fail", "events.ingest", "exam.analysis.next", "exam.analysis.output", "exam.analysis.fail"] | `KATA_OIDC_MACHINE_ROUTES` |
 | `oidc.http_timeout_seconds` | 10 | `KATA_OIDC_HTTP_TIMEOUT_SECONDS` |
 | `learn_api.base_url` | "" | `KATA_LEARN_API_BASE_URL` |
 | `learn_api.token_endpoint` | "" | `KATA_LEARN_API_TOKEN_ENDPOINT` |
@@ -65,6 +64,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `term.client_secret_env` | "KATA_TERM_CLIENT_SECRET" | `KATA_TERM_CLIENT_SECRET_ENV` |
 | `term.client_secret_file` | "" | `KATA_TERM_CLIENT_SECRET_FILE` |
 | `jobs.lease_seconds` | 300 | `KATA_JOBS_LEASE_SECONDS` |
+| `jobs.max_attempts` | 5 | `KATA_JOBS_MAX_ATTEMPTS` |
 | `jobs.runner_poll_seconds` | 5 | `KATA_JOBS_RUNNER_POLL_SECONDS` |
 | `jobs.max_output_bytes` | 262144 | `KATA_JOBS_MAX_OUTPUT_BYTES` |
 | `scan.classify_pass_bar` | 0.8 | `KATA_SCAN_CLASSIFY_PASS_BAR` |
@@ -181,6 +181,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `modelhost.capabilities_ttl_seconds` | 300 | `KATA_MODELHOST_CAPABILITIES_TTL_SECONDS` |
 | `modelhost.max_text_bytes` | 262144 | `KATA_MODELHOST_MAX_TEXT_BYTES` |
 | `exams.max_import_bytes` | 262144 | `KATA_EXAMS_MAX_IMPORT_BYTES` |
+| `importing.max_bytes` | 262144 | `KATA_IMPORTING_MAX_BYTES` |
 | `quiz.max_fetch_bytes` | 262144 | `KATA_QUIZ_MAX_FETCH_BYTES` |
 | `quiz.max_questions_per_source` | 50 | `KATA_QUIZ_MAX_QUESTIONS_PER_SOURCE` |
 | `quiz.mini_quiz_size` | 5 | `KATA_QUIZ_MINI_QUIZ_SIZE` |

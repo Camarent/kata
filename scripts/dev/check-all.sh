@@ -26,7 +26,7 @@
 #   scripts/dev/check-all.sh --browser  browser tests (tests/browser, -m browser) through selenium.
 #                                     Needs scripts/dev/install-browsers.sh; without it nothing is
 #                                     built or installed, the step prints a skip line and exits 0.
-#                                     No Postgres.
+#                                     Starts the shared Postgres: the OIDC sign-in test runs a real core.
 #   Modes unit and py, and the smoke and pytest steps of full, exclude the browser marker
 #   (-m 'not browser'); only merge, full and --browser run the browser tests.
 #   Coverage prints term tables into the log. The jscpd report prints a duplicate summary and
@@ -55,8 +55,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 QRUN="${KATA_QRUN:-}"
 # Upper bound on the browser test workers (-n auto picks one per core): each worker starts a Firefox
-# and a Chrome, so a big core count would overload the box.
-BROWSER_MAX_WORKERS=4
+# and a Chrome, so a big core count would overload the box. Two workers keep the browser load below
+# the pytest and extension jobs that run alongside it.
+BROWSER_MAX_WORKERS=2
 
 MODE_FLAG=""
 for arg in "$@"; do
@@ -279,7 +280,7 @@ case "$MODE" in
   merge) start_postgres; run_lint; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_then_browser editor=run_editor ;;
   ext)   run_extension; run_editor ;;
   editor) run_editor ;;
-  browser) if scripts/dev/install-browsers.sh --status; then build_extension; prepare_browser; fi; run_browser ;;
+  browser) if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; fi; run_browser ;;
   full)  start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_then_browser editor=run_editor; run_reports ;;
 esac
 echo "CHECK-ALL OK ($MODE)"

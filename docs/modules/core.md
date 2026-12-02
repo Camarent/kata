@@ -293,7 +293,7 @@ Invariants:
 
 ### Depends on / used by
 - Depends on: `kata_core.jobs.runner` (`OutputHook`, `load_registry`), `kata_core.jobs.queue` (`Job`).
-- Used by: `core/kata_core/api/routes/jobs.py` (422 on a bad payload); the worker's `kata_worker.modelhost` and handlers; the extension client (`extension/src/coreClient.ts:266-290`); its `deleteConcept` calls `DELETE /concepts/{id}` (the block menu Delete); the list picker calls `GET /v1/lists` (`listNamedLists`) and `POST /v1/lists/{id}/concepts` (`addConceptsToList`) in the same client.
+- Used by: `core/kata_core/api/routes/jobs.py` (422 on a bad payload); the worker's `kata_worker.modelhost` and handlers; the extension client (`extension/src/coreClient.ts`); its `deleteConcept` calls `DELETE /concepts/{id}` (the block menu Delete); the list picker calls `GET /v1/lists` (`listNamedLists`) and `POST /v1/lists/{id}/concepts` (`addConceptsToList`) in the same client.
 
 ## Page scan (M20)
 
@@ -462,7 +462,7 @@ Quiz questions come from allowlisted public pages. Exam results come from the do
 - Mini quiz `GET /quiz/mini` (`core/kata_core/api/routes/quiz.py:74`): up to `[quiz] mini_quiz_size` questions, at most 5. Each item holds the question, the choices, the source URL, tier and licence. No answer index.
 - Answer check `POST /quiz/answer` (`core/kata_core/api/routes/quiz.py:86`): 404 for an unknown question or a concept the caller cannot see, 422 for a choice that is not one of the question's choices. A correct answer moves a New concept to Learning with evidence `quiz answer`; Known is never set here.
 - Exam import `POST /exams/import` (`core/kata_core/api/routes/exams.py:82`): stores the dojo exam result as pending and changes no mark. 413 above `[exams] max_import_bytes`; 422 for malformed JSON, non-UTF-8 text or a concept label the caller cannot see (`core/kata_core/exams/service.py:63` `import_result`).
-- `POST /exams/{id}/confirm` (`core/kata_core/api/routes/exams.py:103`) marks each listed concept of a pending result Known with source `user` (`core/kata_core/exams/service.py:101`); 404 for another user's result, 409 when the result is not pending. `POST /exams/{id}/dismiss` (`core/kata_core/api/routes/exams.py:116`) changes no mark.
+- `POST /exams/{id}/confirm` (`core/kata_core/api/routes/exams.py`, `confirm_exam`) marks each listed concept of a pending result Known with source `user` (`core/kata_core/exams/service.py:101`); 404 for another user's result, 409 when the result is not pending. `POST /exams/{id}/dismiss` (`core/kata_core/api/routes/exams.py`, `dismiss_exam`) changes no mark.
 - `core/kata_core/exams/placement.py:37` `placement_known` sets dojo stage 4 on the course items of confirmed concepts and writes no evidence. No caller exists in `core/kata_core/` yet, so confirming a result does not send the dojo placement answer.
 
 Invariants and gotchas:

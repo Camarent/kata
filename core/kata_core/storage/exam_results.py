@@ -53,15 +53,19 @@ def create_result(
 
     `concept_ids` maps each concept label in the result to the concept id the caller resolved
     for it. Raise ValueError when a label has no id or the concept is not visible to `user_id`;
-    nothing is stored then.
+    nothing is stored then. Two labels that resolve to one concept store one row: the first wins.
     """
     rows: list[tuple[int, bool]] = []
+    seen: set[int] = set()
     for entry in result.concepts:
         concept_id = concept_ids.get(entry.concept)
         if concept_id is None:
             raise ValueError(f"no concept id for exam concept {entry.concept!r}")
         if not concept_visible(conn, user_id, concept_id):
             raise ValueError(f"concept {concept_id} is not visible to user {user_id}")
+        if concept_id in seen:
+            continue
+        seen.add(concept_id)
         rows.append((concept_id, entry.correct))
     row = conn.execute(
         "INSERT INTO exam_result (user_id, origin, taken_at, passed, score, status) "

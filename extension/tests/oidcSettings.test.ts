@@ -47,6 +47,15 @@ describe("fetchOidcSettings", () => {
     );
   });
 
+  it("refuses an issuer with a query or fragment", async () => {
+    await expect(fetchOidcSettings("https://kata.example.com", settingsFetch("https://id.example/?x=1"))).rejects.toThrow(
+      "OIDC issuer must not contain a query or fragment",
+    );
+    await expect(fetchOidcSettings("https://kata.example.com", settingsFetch("https://id.example/#frag"))).rejects.toThrow(
+      OidcSettingsError,
+    );
+  });
+
   it("refuses a javascript: or other non-http issuer", async () => {
     await expect(fetchOidcSettings("https://kata.example.com", settingsFetch("javascript:alert(1)"))).rejects.toThrow(
       OidcSettingsError,

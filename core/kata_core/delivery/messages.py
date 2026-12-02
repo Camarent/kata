@@ -14,7 +14,6 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-from kata_core.journal.store import write_entry
 from kata_core.policy.engine import Decision
 
 DELIVERED_JOURNAL_KIND = "message_delivered"
@@ -75,13 +74,19 @@ def deliver_pending(
         "UPDATE message SET delivered_at = %s WHERE user_id = %s AND id = ANY(%s)",
         (now, user_id, [message.id for message in messages]),
     )
-    for message in messages:
-        write_entry(
-            conn,
-            user_id,
-            DELIVERED_JOURNAL_KIND,
-            {"message_id": message.id, "kind": message.kind},
-            now,
+    # One batched insert for all journal entries, same rows write_entry would write.
+    with conn.cursor() as cursor:
+        cursor.executemany(
+            "INSERT INTO journal_entry (user_id, kind, detail, created_at) VALUES (%s, %s, %s, %s)",
+            [
+                (
+                    user_id,
+                    DELIVERED_JOURNAL_KIND,
+                    Jsonb({"message_id": message.id, "kind": message.kind}),
+                    now,
+                )
+                for message in messages
+            ],
         )
     return messages
 

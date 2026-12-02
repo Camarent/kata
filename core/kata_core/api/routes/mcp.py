@@ -10,6 +10,7 @@ import json
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from kata_core.api.deps import Conn, current_user, get_cfg
@@ -35,9 +36,14 @@ async def mcp_post(
         message: Any = json.loads(raw)
     except ValueError:  # bad JSON or bad UTF-8: JSON-RPC parse error, still HTTP 200
         return JSONResponse(
-            {"jsonrpc": JSONRPC_VERSION, "id": None, "error": {"code": PARSE_ERROR, "message": "parse error"}}
+            {
+                "jsonrpc": JSONRPC_VERSION,
+                "id": None,
+                "error": {"code": PARSE_ERROR, "message": "parse error"},
+            }
         )
-    reply = handle(conn, cfg, ctx.user_id, message)
+    # The RPC handler does sync DB and search work: run it in the threadpool, off the event loop.
+    reply = await run_in_threadpool(handle, conn, cfg, ctx.user_id, message)
     if reply is None:
         return Response(status_code=204)
     return JSONResponse(reply)

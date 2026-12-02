@@ -33,6 +33,8 @@ exit 0
 FAKE_SSH = """#!/usr/bin/env bash
 echo "ssh $*" >> "$FAKE_LOG"
 case "$*" in
+  *"test -e"*) exit "${FAKE_HOST_CONFIG_RC:-1}" ;;
+  *"cat "*) cat "$FAKE_VM_HOST_CONFIG_FILE"; exit $? ;;
   *"-xf -"*) cat > "$FAKE_LOG_DIR/tar.bin" ;;
   *) cat > /dev/null ;;
 esac
@@ -168,6 +170,100 @@ def test_secrets_and_dockerfile_never_in_copy_list(work: Path):
     assert "systemd/kata-backup.service" in names
     assert not [name for name in names if name == "secrets" or name.startswith("secrets/")]
     assert "Dockerfile" not in names
+
+
+def _tar_names(work: Path) -> set[str]:
+    with tarfile.open(work / "tar.bin") as archive:
+        return {member.name.removeprefix("./") for member in archive.getmembers()}
+
+
+def test_host_config_is_copied_on_first_ship(work: Path):
+    """No kata.host.toml on the VM (test -e exits 1): the file is shipped."""
+    result = _ship(work)
+    assert result.returncode == 0, result.stderr
+    assert "kata.host.toml" in _tar_names(work)
+    assert "keeping the VM copy" not in result.stdout
+
+
+def test_existing_host_config_on_vm_is_kept(work: Path):
+    """kata.host.toml exists on the VM: it is left out of the tar and the other files still ship."""
+    result = _ship(work, overrides={"FAKE_HOST_CONFIG_RC": "0"})
+    assert result.returncode == 0, result.stderr
+    names = _tar_names(work)
+    assert "kata.host.toml" not in names
+    assert "compose.yaml" in names
+    assert "keeping the VM copy" in result.stdout
+    assert "test -e /srv/kata/deploy/kata.host.toml" in _log(work)
+
+
+def test_reset_host_config_overwrites_existing_file(work: Path):
+    """--reset-host-config ships kata.host.toml even when the VM already has one, and never checks the VM."""
+    result = _ship(work, "--reset-host-config", overrides={"FAKE_HOST_CONFIG_RC": "0"})
+    assert result.returncode == 0, result.stderr
+    assert "kata.host.toml" in _tar_names(work)
+    assert "test -e" not in _log(work)
+
+
+def test_vm_host_config_differs_warns(work: Path):
+    """The kept VM copy differs from deploy/kata.host.toml: the ship warns, keeps the VM copy and exits 0."""
+    vm_file = work / "vm-kata.host.toml"
+    vm_file.write_text("toml = 2\n", encoding="utf-8")
+    result = _ship(work, overrides={"FAKE_HOST_CONFIG_RC": "0", "FAKE_VM_HOST_CONFIG_FILE": str(vm_file)})
+    assert result.returncode == 0, result.stderr
+    assert "WARNING" in result.stdout
+    assert "--reset-host-config" in result.stdout
+    assert "kata.host.toml" not in _tar_names(work)
+
+
+def test_vm_host_config_same_no_warning(work: Path):
+    """The kept VM copy matches deploy/kata.host.toml: no warning, the VM copy is still kept."""
+    vm_file = work / "repo" / "deploy" / "kata.host.toml"
+    result = _ship(work, overrides={"FAKE_HOST_CONFIG_RC": "0", "FAKE_VM_HOST_CONFIG_FILE": str(vm_file)})
+    assert result.returncode == 0, result.stderr
+    assert "keeping the VM copy" in result.stdout
+    assert "WARNING" not in result.stdout
+
+
+def test_vm_host_config_unreadable_no_warning(work: Path):
+    """The read of the VM copy fails over ssh: no warning, and the ship still completes."""
+    missing = work / "missing-kata.host.toml"
+    result = _ship(work, overrides={"FAKE_HOST_CONFIG_RC": "0", "FAKE_VM_HOST_CONFIG_FILE": str(missing)})
+    assert result.returncode == 0, result.stderr
+    assert "WARNING" not in result.stdout
+    assert "compose.yaml" in _tar_names(work)
+
+
+def test_reset_host_config_no_warning(work: Path):
+    """--reset-host-config overwrites the VM copy, so it never reads it back and never warns."""
+    vm_file = work / "vm-kata.host.toml"
+    vm_file.write_text("toml = 2\n", encoding="utf-8")
+    result = _ship(
+        work, "--reset-host-config",
+        overrides={"FAKE_HOST_CONFIG_RC": "0", "FAKE_VM_HOST_CONFIG_FILE": str(vm_file)},
+    )
+    assert result.returncode == 0, result.stderr
+    assert "kata.host.toml" in _tar_names(work)
+    assert "WARNING" not in result.stdout
+    assert "cat " not in _log(work)
+
+
+def test_unreachable_vm_stops_before_copy(work: Path):
+    """ssh exit 255 (VM unreachable) is not 'missing': the ship stops and copies nothing."""
+    result = _ship(work, overrides={"FAKE_HOST_CONFIG_RC": "255"})
+    assert result.returncode == 1
+    assert "could not check" in result.stderr
+    assert not (work / "tar.bin").exists()
+    assert "-xf -" not in _log(work)
+
+
+def test_dry_run_prints_host_config_choice(work: Path):
+    result = _ship(work, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert "dry-run: kata.host.toml is kept if it exists on the VM" in result.stdout
+    result = _ship(work, "--dry-run", "--reset-host-config")
+    assert result.returncode == 0, result.stderr
+    assert "dry-run: kata.host.toml is overwritten on the VM" in result.stdout
+    assert _log(work) == ""
 
 
 def test_tag_is_written_to_vm_env_and_stack_started(work: Path):

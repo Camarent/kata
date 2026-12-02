@@ -15,7 +15,16 @@ OIDC_DEFAULTS = {
     "name_claim": "name",
     "username_claim": "preferred_username",
     "machine_sub_prefix": "client-",
-    "machine_routes": ["jobs.pull", "jobs.result", "jobs.output", "jobs.fail", "events.ingest"],
+    "machine_routes": [
+        "jobs.pull",
+        "jobs.result",
+        "jobs.output",
+        "jobs.fail",
+        "events.ingest",
+        "exam.analysis.next",
+        "exam.analysis.output",
+        "exam.analysis.fail",
+    ],
     "http_timeout_seconds": 10,
 }
 

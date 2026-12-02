@@ -37,7 +37,9 @@ class AnalysisLane:
     left, else drops it. `complete` removes it for good.
     """
 
-    def __init__(self, max_items: int, lease_seconds: float, max_attempts: int = DEFAULT_MAX_ATTEMPTS) -> None:
+    def __init__(
+        self, max_items: int, lease_seconds: float, max_attempts: int = DEFAULT_MAX_ATTEMPTS
+    ) -> None:
         self._max_items = max_items
         self._lease_seconds = lease_seconds
         self._max_attempts = max_attempts
@@ -64,7 +66,9 @@ class AnalysisLane:
         """
         with self._lock:
             self._requeue_expired(now)
-            item = next((held for held in self._queue if user_id is None or held.user_id == user_id), None)
+            item = next(
+                (held for held in self._queue if user_id is None or held.user_id == user_id), None
+            )
             if item is None:
                 return None
             self._queue.remove(item)
@@ -85,7 +89,10 @@ class AnalysisLane:
             return False
 
     def fail(self, ticket: int, now: float) -> bool:
-        """Give back a leased item: re-queue it while attempts remain, else drop it. False when not leased."""
+        """Give back a leased item: re-queue it while attempts remain, else drop it. False when not leased.
+
+        A dropped item shows up in `take_dropped`, like one an expired lease dropped.
+        """
         with self._lock:
             self._requeue_expired(now)
             item = self._leased.pop(ticket, None)
@@ -94,12 +101,9 @@ class AnalysisLane:
             item.leased_until = None
             if item.attempts < self._max_attempts:
                 self._queue.append(item)
+            else:
+                self._dropped.append(item)
             return True
-
-    @property
-    def max_attempts(self) -> int:
-        """Leases an item gets before `fail` drops it."""
-        return self._max_attempts
 
     def leased_item(self, ticket: int, now: float, user_id: int | None = None) -> LaneItem | None:
         """The item leased under `ticket`, or None. Reads only: the lease is left as it is.
@@ -129,7 +133,11 @@ class AnalysisLane:
 
     def _requeue_expired(self, now: float) -> None:
         # Caller holds the lock. An expired lease counts as a failed attempt: re-queue or drop.
-        expired = [item for item in self._leased.values() if item.leased_until is not None and item.leased_until <= now]
+        expired = [
+            item
+            for item in self._leased.values()
+            if item.leased_until is not None and item.leased_until <= now
+        ]
         for item in sorted(expired, key=lambda held: held.ticket):
             del self._leased[item.ticket]
             item.leased_until = None

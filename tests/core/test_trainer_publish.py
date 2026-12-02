@@ -15,8 +15,9 @@ from typing import Any
 import httpx
 import psycopg
 import pytest
-from kata_core.config import Config
+from kata_core.config import Config, process_config
 from kata_core.jobs.queue import Job, claim_next, get_job
+from kata_core.jobs.runner import Registry, run_once
 from kata_core.learn import client as learn_client
 from kata_core.trainer import job_kinds, publish
 from kata_core.trainer.store import add_files, create_course, get_course, read_files
@@ -87,9 +88,9 @@ class FakeTokenSource:
 
 @pytest.fixture(autouse=True)
 def _clear_process_config() -> Iterator[None]:
-    publish._process_config.cache_clear()
+    process_config.cache_clear()
     yield
-    publish._process_config.cache_clear()
+    process_config.cache_clear()
 
 
 @pytest.fixture
@@ -107,7 +108,7 @@ def learn(monkeypatch: pytest.MonkeyPatch) -> FakeLearn:
 
 
 def _use_config(monkeypatch: pytest.MonkeyPatch, cfg: Config) -> None:
-    monkeypatch.setattr(publish, "load_config", lambda: cfg)
+    monkeypatch.setattr(publish, "process_config", lambda: cfg)
 
 
 def _owner_course(conn: psycopg.Connection[Any], with_files: bool = True) -> tuple[int, int]:
@@ -389,7 +390,8 @@ def test_two_jobs_in_one_process_load_config_once_and_share_one_token_source(
             super().__init__(cfg, client_id, scope, resource, audience=audience)
             token_scopes.append(scope)
 
-    monkeypatch.setattr(publish, "load_config", load)
+    # Patch the loader under the cache, so the real process_config cache is what the test exercises.
+    monkeypatch.setattr("kata_core.config.load_config", load)
     monkeypatch.setattr(learn_client, "TokenSource", CountingTokenSource)
     user_id, course_id = _owner_course(conn)
     publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
@@ -486,7 +488,7 @@ def test_base_url_empty_queues_nothing_and_course_stays_draft(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cfg = _config("")
-    monkeypatch.setattr(job_kinds, "load_config", lambda: cfg)
+    monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
     user_id, course_id = _owner_course(conn, with_files=False)
     payload = {"course_id": course_id, "concepts": [{"id": 1, "label": "x"}]}
     job = _publish_job(conn, user_id, payload)
@@ -501,7 +503,7 @@ def test_hook_queues_publish_when_enabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cfg = _config("https://learn.test")
-    monkeypatch.setattr(job_kinds, "load_config", lambda: cfg)
+    monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
     user_id, course_id = _owner_course(conn, with_files=False)
     payload = {"course_id": course_id, "concepts": [{"id": 1, "label": "x"}]}
     job = _publish_job(conn, user_id, payload)
@@ -529,3 +531,21 @@ def test_missing_course_raises(
     with pytest.raises(LookupError):
         publish.handle(conn, job)
     assert learn.seen == []
+
+
+def test_run_once_does_not_run_poll_before_its_delay(
+    conn: psycopg.Connection[Any],
+    learn: FakeLearn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The runner (the production consumer of a poll) honours run_after: a delayed poll is not run early."""
+    _use_config(monkeypatch, _config("https://learn.test", poll_delay_seconds=60))
+    user_id, course_id = _owner_course(conn)
+    publish.handle(conn, _publish_job(conn, user_id, {"course_id": course_id}))
+    registry = Registry(handlers={publish.KIND: publish.handle})
+    now = datetime.now(UTC)
+    assert run_once(conn, registry, now, 30) is None
+    queued = conn.execute(
+        "SELECT count(*) FROM jobs WHERE kind = %s AND status = 'queued'", (publish.KIND,)
+    ).fetchone()
+    assert queued == (1,)

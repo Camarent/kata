@@ -115,6 +115,43 @@ def test_run_once_reclaims_expired_lease_with_fake_clock(db: ScratchDatabase) ->
         assert calls == [job_id]
 
 
+def test_run_once_skips_queued_job_before_run_after(db: ScratchDatabase) -> None:
+    calls: list[int] = []
+    registry = Registry(handlers={KIND: _ok_handler(calls)})
+    with db.connect() as conn:
+        user = _user(conn, "alice")
+        job_id = enqueue(conn, user, "build", kind=KIND)
+        conn.execute(
+            "UPDATE jobs SET run_after = %s WHERE id = %s",
+            (T0 + timedelta(seconds=30), job_id),
+        )
+
+        assert run_once(conn, registry, T0, LEASE_SECONDS) is None
+        ran = run_once(conn, registry, T0 + timedelta(seconds=30), LEASE_SECONDS)
+
+        assert ran is not None
+        assert calls == [job_id]
+
+
+def test_run_once_fails_job_that_used_all_attempts(db: ScratchDatabase) -> None:
+    calls: list[int] = []
+    registry = Registry(handlers={KIND: _ok_handler(calls)})
+    with db.connect() as conn:
+        user = _user(conn, "alice")
+        job_id = enqueue(conn, user, "build", kind=KIND)
+        conn.execute(
+            "UPDATE jobs SET status = 'leased', lease_expires_at = %s, attempts = 2 WHERE id = %s",
+            (T0, job_id),
+        )
+
+        assert run_once(conn, registry, T0 + timedelta(seconds=1), LEASE_SECONDS, 2) is None
+
+        assert calls == []
+        job = get_job(conn, job_id, user)
+        assert job is not None
+        assert job.status == "failed"
+
+
 def test_run_output_hook_dispatches_to_registered_hook(db: ScratchDatabase) -> None:
     seen: list[dict[str, Any]] = []
 

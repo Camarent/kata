@@ -76,17 +76,17 @@ export function startSession(client: CoreClient, siteHost?: string): Promise<Exa
 
 /** `GET /exam-mode/sessions/{id}`: one of the caller's sessions. */
 export function getSession(client: CoreClient, sessionId: number): Promise<ExamModeSession> {
-  return client.request<ExamModeSession>("GET", `/exam-mode/sessions/${sessionId}`);
+  return client.request<ExamModeSession>("GET", `/exam-mode/sessions/${encodeURIComponent(sessionId)}`);
 }
 
 /** `POST /exam-mode/sessions/{id}/end`: end the session by the user's button. Idempotent. */
 export function endSession(client: CoreClient, sessionId: number): Promise<ExamModeSession> {
-  return client.request<ExamModeSession>("POST", `/exam-mode/sessions/${sessionId}/end`);
+  return client.request<ExamModeSession>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/end`);
 }
 
 /** `POST /exam-mode/sessions/{id}/result`: store the exam result on the session. */
 export function saveResult(client: CoreClient, sessionId: number, result: ExamModeResultIn): Promise<ExamModeSession> {
-  return client.request<ExamModeSession>("POST", `/exam-mode/sessions/${sessionId}/result`, result);
+  return client.request<ExamModeSession>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/result`, result);
 }
 
 /**
@@ -98,12 +98,12 @@ export function postSignal(
   sessionId: number,
   signal: ExamModeSignalIn,
 ): Promise<ExamModeSignalOutcome> {
-  return client.requestStatus<ExamModeSignalReply>("POST", `/exam-mode/sessions/${sessionId}/signals`, signal);
+  return client.requestStatus<ExamModeSignalReply>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/signals`, signal);
 }
 
 /** `GET /exam-mode/sessions/{id}/proposals`: the topic proposals of a closed session. */
 export function listProposals(client: CoreClient, sessionId: number): Promise<ExamModeProposal[]> {
-  return client.request<ExamModeProposal[]>("GET", `/exam-mode/sessions/${sessionId}/proposals`);
+  return client.request<ExamModeProposal[]>("GET", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/proposals`);
 }
 
 /** `POST /exam-mode/sessions/{id}/proposals/confirm`: confirm a proposal; `topicId` is needed for a name proposal. */
@@ -114,10 +114,10 @@ export function confirmProposal(
   topicId?: number,
 ): Promise<ExamModeProposalDecision> {
   const body = topicId === undefined ? { key } : { key, topic_id: topicId };
-  return client.request<ExamModeProposalDecision>("POST", `/exam-mode/sessions/${sessionId}/proposals/confirm`, body);
+  return client.request<ExamModeProposalDecision>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/proposals/confirm`, body);
 }
 
 /** `POST /exam-mode/sessions/{id}/proposals/dismiss`: dismiss a proposal. */
 export function dismissProposal(client: CoreClient, sessionId: number, key: string): Promise<ExamModeProposalDecision> {
-  return client.request<ExamModeProposalDecision>("POST", `/exam-mode/sessions/${sessionId}/proposals/dismiss`, { key });
+  return client.request<ExamModeProposalDecision>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/proposals/dismiss`, { key });
 }

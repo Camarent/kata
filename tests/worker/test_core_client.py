@@ -96,6 +96,23 @@ def test_fail_posts_to_fail_route_with_bearer_header(fake_core: FakeCore) -> Non
     assert req.authorization == f"Bearer {fake_core.token}"
 
 
+@pytest.mark.parametrize("finish", ["report", "output", "fail"])
+def test_finishing_a_leased_job_releases_its_lease(fake_core: FakeCore, finish: str) -> None:
+    fake_core.enqueue({"id": 7, "payload": "hello", "lease_expires_at": "2030-01-01T00:00:00Z"})
+    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
+    assert client.next_job() is not None
+    assert client._leases == {7: "2030-01-01T00:00:00Z"}
+
+    if finish == "report":
+        client.report(7, "food", "pasta")
+    elif finish == "output":
+        client.output(7, {"x": 1})
+    else:
+        client.fail(7)
+
+    assert client._leases == {}
+
+
 def test_wrong_token_raises_core_error(fake_core: FakeCore) -> None:
     client = CoreClient(_cfg(fake_core.url), token_source=StaticToken("not-the-token"))
 

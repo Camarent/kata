@@ -100,6 +100,19 @@ def test_import_stores_pending_and_changes_no_mark(
     assert _marks(db, "ana") == before
 
 
+def test_import_two_labels_for_one_concept_is_200_with_one_row(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, a, "python")
+    only = _concept(client, a, topic, "sql")
+
+    resp = _import(client, a, [("SQL", True), ("sql", False)])
+
+    assert resp.status_code == 200, resp.text
+    assert [c["concept_id"] for c in resp.json()["concepts"]] == [only]
+
+
 def test_import_unknown_label_is_422_and_stores_nothing(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:

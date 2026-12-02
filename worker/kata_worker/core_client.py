@@ -42,6 +42,8 @@ class Job:
     id: int
     payload: str
     kind: str = DEFAULT_KIND
+    # The lease the core granted; the client sends it back on result, output and fail.
+    lease_expires_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,13 @@ class CoreClient:
         self._timeout = float(cfg.get("worker", "request_timeout_seconds"))
         self._tokens = token_source if token_source is not None else worker_token_source(cfg)
         self._cfg = cfg
+        # job id -> lease_expires_at of the lease this client holds, so a late call on a re-leased job is refused.
+        self._leases: dict[int, str] = {}
+
+    def _leased_path(self, job_id: int, action: str) -> str:
+        path = f"/jobs/{job_id}/{action}"
+        lease = self._leases.get(job_id)
+        return path if lease is None else f"{path}?{urlencode({'lease_expires_at': lease})}"
 
     def _connect(self) -> http.client.HTTPConnection:
         host = self._parts.hostname or ""
@@ -180,31 +189,39 @@ class CoreClient:
             raise CoreError(f"GET {path} -> {status}")
         try:
             data = json.loads(raw)
-            return Job(
+            lease = data.get("lease_expires_at")
+            job = Job(
                 id=int(data["id"]),
                 payload=str(data["payload"]),
                 kind=str(data.get("kind", DEFAULT_KIND)),
+                lease_expires_at=None if lease is None else str(lease),
             )
+            if job.lease_expires_at is not None:
+                self._leases[job.id] = job.lease_expires_at
+            return job
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise CoreError(f"GET {path}: unreadable job body") from exc
 
     def report(self, job_id: int, category: str, topic: str) -> None:
         """Complete a leased job with the topic it resolved to."""
         status, _ = self._call(
-            "POST", f"/jobs/{job_id}/result", {"category": category, "topic": topic}
+            "POST", self._leased_path(job_id, "result"), {"category": category, "topic": topic}
         )
+        self._leases.pop(job_id, None)
         if status != NO_CONTENT:
             raise CoreError(f"POST /jobs/{job_id}/result -> {status}")
 
     def output(self, job_id: int, obj: Mapping[str, Any]) -> None:
         """Post a kind's output object for a leased job; the core runs the kind's output hook."""
-        status, _ = self._call("POST", f"/jobs/{job_id}/output", {"output": dict(obj)})
+        status, _ = self._call("POST", self._leased_path(job_id, "output"), {"output": dict(obj)})
+        self._leases.pop(job_id, None)
         if status != NO_CONTENT:
             raise CoreError(f"POST /jobs/{job_id}/output -> {status}")
 
     def fail(self, job_id: int) -> None:
         """Mark a leased job as failed."""
-        status, _ = self._call("POST", f"/jobs/{job_id}/fail")
+        status, _ = self._call("POST", self._leased_path(job_id, "fail"))
+        self._leases.pop(job_id, None)
         if status != NO_CONTENT:
             raise CoreError(f"POST /jobs/{job_id}/fail -> {status}")
 

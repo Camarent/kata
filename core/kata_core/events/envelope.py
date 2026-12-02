@@ -14,6 +14,7 @@ from typing import Any
 
 EVENT_ID_MIN_LENGTH = 1
 EVENT_ID_MAX_LENGTH = 64
+EVENT_TYPE_MAX_LENGTH = 128
 MAX_FUTURE_SKEW_SECONDS = 300
 EDITOR_TYPE_PREFIX = "editor."
 TERMINAL_TYPES = frozenset({"terminal.command", "terminal.error"})
@@ -34,6 +35,17 @@ class Envelope:
 @dataclass(frozen=True)
 class Rejection:
     reason: str
+
+
+def _has_nul(value: Any) -> bool:
+    """True when any string in `value` (keys and values, nested) holds a NUL character."""
+    if isinstance(value, str):
+        return "\x00" in value
+    if isinstance(value, Mapping):
+        return any(_has_nul(key) or _has_nul(item) for key, item in value.items())
+    if isinstance(value, list | tuple):
+        return any(_has_nul(item) for item in value)
+    return False
 
 
 def _is_known_type(event_type: str) -> bool:
@@ -67,6 +79,8 @@ def validate(raw: Any, now: datetime) -> Envelope | Rejection:
         return Rejection(BAD_ENVELOPE)
     if not isinstance(event_type, str) or not isinstance(payload, dict):
         return Rejection(BAD_ENVELOPE)
+    if len(event_type) > EVENT_TYPE_MAX_LENGTH or _has_nul(payload) or _has_nul(event_id):
+        return Rejection(BAD_ENVELOPE)  # Postgres jsonb and text columns refuse NUL and the batch would fail
     occurred_at = _parse_occurred_at(raw.get("occurred_at"))
     if occurred_at is None:
         return Rejection(BAD_ENVELOPE)

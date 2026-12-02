@@ -10,7 +10,7 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 ## Target VM
 - Host: Ubuntu Server LTS, 2 cores, 3 GB memory, 32 GB disk; Docker installed by `deploy/provision-vm.sh`; the private network client is a prerequisite installed by hand (ufw allows its interface, `provision-vm.sh:159`).
 - No public access: the reverse proxy (caddy) serves TLS over the private network only, with cert files written by `deploy/systemd/kata-cert.service`.
-- `deploy/ship.sh` runs a deep health check after each start (`deploy/ship.sh:123` `deep_health`).
+- `deploy/ship.sh` runs a deep health check after each start (`deploy/ship.sh:150` `deep_health`).
 - The restore drill (`deploy/restore.sh`, design 4.3 steps 3 to 5) runs against a temporary Postgres; its tests are in `tests/scripts/test_restore.py`. Those tests seed `jobs` rows (the `devices` table is gone after migration 0028), and a device entry in the tombstone is skipped on replay.
 - Nightly encrypted dump: `deploy/systemd/kata-backup.timer` runs `deploy/backup.sh` at 02:30.
 - The first run on a real VM is tracked in [`docs/backlog.md`](../backlog.md).
@@ -28,7 +28,7 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - `deploy/compose.yaml:127` service `reader` (document sandbox, command `python -m kata_reader`): `network_mode: none`, `read_only`, no secrets; `:193`, `:194` volumes `reader-in` (worker read-write, reader read-only) and `reader-out`; `:151` `mem_limit: ${KATA_MEM_READER:-512m}`, `:152` `cpus: ${KATA_CPU_READER:-1.0}`: the defaults apply when the env file sets neither (the `deploy/env/*.env` files do not set them). Hardening list and the `reader-hardened` rule: [reader](reader.md).
 - `deploy/compose.yaml:168` mounts `${KATA_CERT_DIR:-/var/lib/kata/certs}` read-only at the Caddy cert directory.
 - `deploy/Caddyfile:24` site on the node name variable; `:25` `tls` with host-written cert files under the Caddy cert directory.
-- `deploy/ship.sh:34` `ship_files` (the only files copied to the VM; never `secrets/` or the Dockerfile); `:41` `--rollback <tag>`; `:40` `--dry-run`; `:94` `build_image`; `:107` `docker save | ssh docker load`; `:115` `write_tag` (`KATA_IMAGE_TAG` into the VM env file); `:123` `deep_health`.
+- `deploy/ship.sh:37` `ship_files` (the only files copied to the VM; never `secrets/` or the Dockerfile); `:48` `--rollback <tag>`; `:46` `--dry-run`; `:101` `build_image`; `:114` `docker save | ssh docker load`; `:142` `write_tag` (`KATA_IMAGE_TAG` into the VM env file); `:150` `deep_health`.
 - `deploy/systemd/kata-cert.timer:6` `OnUnitActiveSec=30d`; `deploy/systemd/kata-cert.service:10` `EnvironmentFile=/etc/kata/cert.env`; `:13` the network client's cert command into `KATA_CERT_DIR`; `:14` caddy reload.
 - `deploy/versions.env:10` `PY_BASE_IMAGE`; `:11` `PY_BASE_DIGEST`; `:21` `GITLEAKS_VERSION`; `:25` `TRAINER_URL`; `:30` `EMBED_MODEL_ID`. Empty values are filled by hand. The trainer is pinned to the dojo-kit v0.5.1 tarball; repin it after each dojo-kit release. No job runs the trainer since `course.publish` replaced `course.build`.
 - `deploy/compose.yaml:19` and `:155` pin the postgres and caddy images by tag and manifest digest (`POSTGRES_DIGEST`, `CADDY_DIGEST` in `deploy/versions.env`); compose stops while a digest is empty.
@@ -54,7 +54,7 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 ## Invariants and gotchas
 - Only caddy publishes a port; postgres, core and worker sit on the `internal` `data` network. Keep it that way.
 - The reader is on no network at all (`network_mode: none`), not even `data`; it gets its files and writes its results only through the `reader-in` and `reader-out` volumes. The worker reaches it through those volumes, never over a port.
-- The VM runs no builds: no `build:` key in `compose.yaml`; the image comes only from `ship.sh`. `ship.sh` copies only the `ship_files` list (`ship.sh:34`); the Dockerfile, `secrets/` and `compose.build.yaml` never reach the VM.
+- The VM runs no builds: no `build:` key in `compose.yaml`; the image comes only from `ship.sh`. `ship.sh` copies only the `ship_files` list (`ship.sh:37`); the Dockerfile, `secrets/` and `compose.build.yaml` never reach the VM.
 - The node name variable and `KATA_BIND_ADDR` must be in the env file compose reads on the VM (`KATA_SHIP_ENV_FILE`, e.g. `env/vm.env`): `ship.sh` exports neither.
 - Secrets are mounted under `/run/secrets/`; core reads env vars only, so each service command exports them with `$$(cat ...)`. Never write a secret value into a file in the repo.
 - `deploy/Caddyfile` has one catch-all `reverse_proxy core:8080` with no path matcher. A path matcher added there must still cover `/c/*`; `tests/scripts/test_caddyfile_rules.py` checks it (core no longer serves `/c/*`).

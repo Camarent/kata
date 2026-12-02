@@ -23,34 +23,24 @@ from kata_core.storage.quiz import put_questions, put_source
 
 # Seconds before one quiz source fetch is abandoned. Not configurable: the fetch has no secrets.
 FETCH_TIMEOUT_SECONDS = 10.0
-# Licence recorded for a tier 2 user domain, which has no published licence in the allowlist.
-USER_DOMAIN_LICENCE = "not recorded: user domain, no published licence"
 
 
 def licence_for(url: str, tier: Tier) -> str:
-    """The licence to record for `url`: its default source's licence, or the user-domain note."""
+    """The licence to record for `url`: its default source's licence."""
     host = _host(url)
     for source in DEFAULT_SOURCES:
         if source.host == host:
             return f"{source.licence_name} ({source.licence_url})"
-    if tier != Tier.TWO:
-        raise ValueError(f"no licence recorded for tier {tier} source {host}")
-    return USER_DOMAIN_LICENCE
+    raise ValueError(f"no licence recorded for tier {tier} source {host}")
 
 
-def fetch_source(
-    conn: psycopg.Connection[Any],
-    url: str,
-    *,
-    max_bytes: int,
-    extra_domains: frozenset[str] = frozenset(),
-) -> tuple[int, str]:
+def fetch_source(conn: psycopg.Connection[Any], url: str, *, max_bytes: int) -> tuple[int, str]:
     """Check `url`, fetch its text, store the source. Return `(source_id, text)`.
 
     Raises ValueError before any fetch when the URL is not on the allowlist. Fetch errors
     (`QuizFetchError`) propagate, so the job fails with nothing stored.
     """
-    tier = classify(url, extra_domains)
+    tier = classify(url)
     if tier is None:
         raise ValueError("quiz source is not on the allowlist")
     text = fetch_text(url, max_bytes=max_bytes, timeout_seconds=FETCH_TIMEOUT_SECONDS)
@@ -87,6 +77,10 @@ def store_questions(
     number of question rows added.
     """
     source_id, text = generate_payload_fields(job)
+    # The payload text must be the text stored for that source: the reply is checked against it.
+    row = conn.execute("SELECT text_sha256 FROM quiz_source WHERE id = %s", (source_id,)).fetchone()
+    if row is None or row[0] != hashlib.sha256(text.encode("utf-8")).hexdigest():
+        raise ValueError(f"job {job.id}: payload text does not match quiz source {source_id}")
     raw = output.get("raw")
     if not isinstance(raw, str):
         raise QuizShapeError("quiz output needs the model reply as text in raw")

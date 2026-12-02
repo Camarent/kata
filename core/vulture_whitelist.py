@@ -12,7 +12,9 @@ from kata_core.storage.marks import get_marks
 from kata_core.storage.provision import create_database, drop_database, migrate
 from kata_core.storage.taxonomy import find_topic, list_topics
 from kata_core.storage.users import delete_user
+from kata_core.trainer.store import add_item_map
 from kata_device.queue import read_queue
+from kata_term.session import ERROR_KINDS
 
 
 # Tests and the e2e harness call the app factory; it is the entry point of the API package.
@@ -39,4 +41,8 @@ _ = (
     read_queue,
     # Retrieval writer: called by scripts/bench/lesson_check_bench.py.
     add_entry,
+    # Item map writer: called by tests/core/test_progress_store.py and test_api_course_progress.py, not core.
+    add_item_map,
+    # Error kinds: the set on_error in kata_term/session.py draws from; no code reads the constant itself.
+    ERROR_KINDS,
 )

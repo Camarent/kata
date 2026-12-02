@@ -49,7 +49,7 @@ function offlineFetch(): typeof fetch {
 }
 
 function clientWith(fetchImpl: typeof fetch): CoreClient {
-  return new CoreClient({ baseUrl: BASE, token: "t", timeoutMs: 1000, fetchImpl });
+  return new CoreClient({ baseUrl: BASE, auth: { accessToken: async () => "t", refresh: async () => null }, timeoutMs: 1000, fetchImpl });
 }
 
 const TRACK = {

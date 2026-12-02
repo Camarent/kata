@@ -245,6 +245,8 @@ PYTHONPATH=core python3 -m kata_core.auth.admin create-user NAME
 2. The person signs in with Pocket ID in the browser. The client sends the OIDC access token as `Authorization: Bearer <token>`.
 3. Access ends when the identity provider stops issuing tokens for that person.
 
+A machine token leases any user's exam item and can read its question text; `oidc.machine_routes` limits which routes a machine token may call.
+
 ## Tests
 
 The tests need a reachable Postgres server. The database user named in the configuration must have the `CREATEDB` privilege, because the tests create and drop their own databases. Point the tests at the server with a config file set in `KATA_CONFIG`, and set the password environment variable it names. The tests fail, and do not skip, when Postgres is unreachable.

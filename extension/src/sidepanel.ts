@@ -63,6 +63,8 @@ export interface PanelState {
   rows: PanelRow[];
   status: PanelStatus;
   changing?: boolean;
+  /** The server URL the owner typed in the last sign-in try; re-filled on failure. */
+  pendingUrl?: string;
   tab?: PanelTab;
   review?: ReviewRow[] | null;
   courses?: CourseLink[];
@@ -387,7 +389,7 @@ function currentTab(state: PanelState): PanelTab {
 export function renderPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers): void {
   root.replaceChildren();
   if (state.session === null || state.changing) {
-    const prefill = state.session?.baseUrl ?? "";
+    const prefill = state.pendingUrl ?? state.session?.baseUrl ?? "";
     // Signed out after an error shows the signed-out notice; a first run shows the sign-in form.
     if (state.session === null && state.status.kind === "error") {
       root.append(routeScreen("signed-out", { prefill }, handlers));

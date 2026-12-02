@@ -1,10 +1,13 @@
 /** HTTP client for the local kata core: health, jobs, marks. Every call has a timeout. */
 
 import type {
+  BlockState,
+  ConceptListRow,
   ConceptMark,
+  ConceptSortField,
+  ConceptSortOrder,
   LessonCheckResult,
   MarkRow,
-  ProgressDoc,
   ReviewArea,
   ReviewConcept,
   ReviewConceptFilter,
@@ -12,25 +15,12 @@ import type {
   ScanClassification,
   ScanExtractInput,
   TopicOverview,
-  BlockState,
-  ConceptListRow,
-  ConceptSortField,
-  ConceptSortOrder,
 } from "./coreClientTypes";
-import {
-  CoreAuthError,
-  CoreConflictError,
-  CoreHttpError,
-  CoreOfflineError,
-  CoreTimeoutError,
-  CoreUnreachableError,
-  NotKataServerError,
-} from "./coreClientErrors";
 import { coursesApi, type CoursesApi } from "./coreClientCourses";
 import { modelhostApi, type ModelhostApi } from "./coreClientModelhost";
 import { libraryApi, type LibraryApi } from "./coreClientLibrary";
 import { getClassification, topicOverview } from "./coreClientConcepts";
-import { reviewQuery } from "./coreClientReview";
+import * as marks from "./coreClientMarks";
 export * from "./coreClientErrors";
 export { courseErrorText } from "./coreClientCourses";
 export type { CourseProgress, ProgressSaved } from "./coreClientCourses";
@@ -69,25 +59,8 @@ export type {
   SummaryReply,
 } from "./coreClientTypes";
 
-
-/**
- * Bearer source of the signed-in session (the OIDC session): the current access token, and a
- * forced refresh after the core answered 401. Both resolve null when there is no session.
- */
-export interface BearerSource {
-  accessToken(): Promise<string | null>;
-  refresh(): Promise<string | null>;
-}
-
-export interface CoreClientOptions {
-  baseUrl: string;
-  /** A fixed bearer token; `auth` wins when both are given. */
-  token?: string;
-  /** The signed-in session: its access token is sent on every call. */
-  auth?: BearerSource;
-  timeoutMs: number;
-  fetchImpl?: typeof fetch;
-}
+import { CoreTransport, type CoreClientOptions, type HealthReport, type RequestOptions } from "./coreClientTransport";
+export type { BearerSource, CoreClientOptions, HealthReport } from "./coreClientTransport";
 
 /** Answer of `GET /jobs/{id}`. `topic` and `known` are null until the job has a result. */
 export interface JobStatus {
@@ -108,42 +81,8 @@ export interface ModelhostOutput {
 /** Engine named by a `modelhost.use` job. */
 export type ModelhostEngine = "ollama" | "strata" | "none";
 
-/** Answer of `GET /v1/health/deep`: `status` is "fail" (HTTP 503) when a check failed. */
-export interface HealthReport {
-  status: "ok" | "fail";
-  checks: Record<string, boolean>;
-}
-
-/** True when `value` has the shape of the kata health document. */
-function isHealthReport(value: unknown): value is HealthReport {
-  if (typeof value !== "object" || value === null) return false;
-  const { status, checks } = value as { status?: unknown; checks?: unknown };
-  if (status !== "ok" && status !== "fail") return false;
-  if (typeof checks !== "object" || checks === null) return false;
-  return Object.values(checks).every((passed) => typeof passed === "boolean");
-}
-
-/** Options of one request: a pre-serialised body (sent as is) and an `If-Match` revision. */
-/** The stable `detail.code` of an error body, or undefined when the body has none. */
-async function errorCode(res: Response): Promise<string | undefined> {
-  const body = (await res.json().catch(() => undefined)) as { detail?: unknown } | undefined;
-  const detail = body?.detail;
-  if (typeof detail !== "object" || detail === null) return undefined;
-  const code = (detail as { code?: unknown }).code;
-  return typeof code === "string" ? code : undefined;
-}
-
-interface RequestOptions {
-  rawBody?: string;
-  ifMatch?: number;
-}
-
 export class CoreClient {
-  private readonly baseUrl: string;
-  private readonly token: string | undefined;
-  private readonly auth: BearerSource | undefined;
-  private readonly timeoutMs: number;
-  private readonly fetchImpl: typeof fetch;
+  private readonly transport: CoreTransport;
   /** Course calls (list, create, regenerate, delete, progress), through this client's request path. */
   readonly courses: CoursesApi;
   /** Concept library calls (ignore, aliases, lists, summary, jokes), through this client's request path. */
@@ -152,46 +91,15 @@ export class CoreClient {
   readonly modelhost: ModelhostApi;
 
   constructor(opts: CoreClientOptions) {
-    this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
-    this.token = opts.token;
-    this.auth = opts.auth;
-    this.timeoutMs = opts.timeoutMs;
-    this.fetchImpl = opts.fetchImpl ?? ((input, init) => fetch(input, init));
+    this.transport = new CoreTransport(opts);
     this.courses = coursesApi(this);
     this.library = libraryApi(this);
     this.modelhost = modelhostApi(this);
   }
 
-  /**
-   * Checks that `baseUrl` is a kata core: unauthenticated `GET /v1/health/deep`. Resolves for a
-   * kata health document (also a 503 "fail" one). Throws CoreUnreachableError when there is no
-   * answer in time, NotKataServerError when the answer is not that document.
-   */
-  async probe(): Promise<HealthReport> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      let res: Response;
-      try {
-        res = await this.fetchImpl(`${this.baseUrl}/v1/health/deep`, {
-          method: "GET",
-          signal: controller.signal,
-        });
-      } catch {
-        throw new CoreUnreachableError();
-      }
-      let body: unknown;
-      try {
-        body = await res.json();
-      } catch {
-        if (controller.signal.aborted) throw new CoreUnreachableError();
-        throw new NotKataServerError();
-      }
-      if (!isHealthReport(body)) throw new NotKataServerError();
-      return body;
-    } finally {
-      clearTimeout(timer);
-    }
+  /** Checks that `baseUrl` is a kata core (unauthenticated `GET /v1/health/deep`); see CoreTransport.probe. */
+  probe(): Promise<HealthReport> {
+    return this.transport.probe();
   }
 
   /** Queue a tagging job for `payload`; returns the job id. */
@@ -208,48 +116,42 @@ export class CoreClient {
 
   /** Status of one of the caller's jobs. */
   jobStatus(id: number): Promise<JobStatus> {
-    return this.request<JobStatus>("GET", `/jobs/${id}`);
+    return marks.jobStatus(this, id);
   }
 
   /** Mark a topic as known. */
-  async setKnown(topicId: number): Promise<void> {
-    await this.request("PUT", `/marks/${topicId}`, { status: "known" });
+  setKnown(topicId: number): Promise<void> {
+    return marks.setKnown(this, topicId);
   }
 
   /** All marks of the caller. */
   listMarks(): Promise<MarkRow[]> {
-    return this.request<MarkRow[]>("GET", "/marks");
+    return marks.listMarks(this);
   }
 
   /** All concept marks of the caller. */
   listConceptMarks(): Promise<ConceptMark[]> {
-    return this.request<ConceptMark[]>("GET", "/concepts/marks");
+    return marks.listConceptMarks(this);
   }
 
   /** Set the state of one concept mark; `evidence` is optional free text. */
   setConceptMark(conceptId: number, state: ConceptMark["state"], evidence = ""): Promise<ConceptMark> {
-    return this.request<ConceptMark>("PUT", `/concepts/${conceptId}/mark`, { state, evidence });
+    return marks.setConceptMark(this, conceptId, state, evidence);
   }
 
   /** Area > topic tree of the caller's concepts that match the filter, with state counts (`GET /v1/review/tree`). */
   reviewTree(filter: ReviewFilter = {}): Promise<ReviewArea[]> {
-    return this.request<ReviewArea[]>("GET", `/v1/review/tree?${reviewQuery(filter).toString()}`);
+    return marks.reviewTree(this, filter);
   }
 
   /** The caller's concepts that match the filter, in the given sort and order (`GET /v1/review/concepts`). */
   reviewConcepts(filter: ReviewConceptFilter = {}): Promise<ReviewConcept[]> {
-    const query = reviewQuery(filter);
-    if (filter.sort !== undefined) query.set("sort", filter.sort);
-    if (filter.order !== undefined) query.set("order", filter.order);
-    return this.request<ReviewConcept[]>("GET", `/v1/review/concepts?${query.toString()}`);
+    return marks.reviewConcepts(this, filter);
   }
 
   /** Check which of the given concepts the caller knows; results come in input order. */
-  async lessonCheck(conceptIds: number[]): Promise<LessonCheckResult[]> {
-    const res = await this.request<{ results: LessonCheckResult[] }>("POST", "/lesson-check", {
-      concept_ids: conceptIds,
-    });
-    return res.results;
+  lessonCheck(conceptIds: number[]): Promise<LessonCheckResult[]> {
+    return marks.lessonCheck(this, conceptIds);
   }
 
   /** Queue `scan.classify` for a page (`page_key` is its URL without fragment); returns the job id. */
@@ -301,87 +203,17 @@ export class CoreClient {
   }
 
   /** Derived state of a block of concepts from the caller's marks (`POST /concepts/block-state`). */
-  async blockState(conceptIds: number[]): Promise<BlockState> {
-    const res = await this.request<{ state: BlockState }>("POST", "/concepts/block-state", { concept_ids: conceptIds });
-    return res.state;
+  blockState(conceptIds: number[]): Promise<BlockState> {
+    return marks.blockState(this, conceptIds);
   }
 
   /** The one request path; public so coreClientTracks.ts can call it. */
-  async request<T>(
-    method: string,
-    path: string,
-    body?: unknown,
-    options: RequestOptions = {},
-  ): Promise<T> {
-    const payload = options.rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
-    return this.send<T>(method, path, payload, options, async (res) => {
-      if (res.status === 412) {
-        const conflict = (await res.json().catch(() => ({}))) as { revision?: number; doc?: ProgressDoc | null };
-        throw new CoreConflictError(conflict.revision ?? 0, conflict.doc ?? null);
-      }
-      if (!res.ok) throw new CoreHttpError(res.status, await errorCode(res));
-      if (res.status === 204) return undefined as T;
-      return (await res.json()) as T;
-    });
+  request<T>(method: string, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
+    return this.transport.request<T>(method, path, body, options);
   }
 
-  /**
-   * Like `request`, but a non-2xx answer comes back as its status instead of a thrown error, and its
-   * body is never read. Network failure, timeout and 401 still throw, as in `request`.
-   */
-  async requestStatus<T>(method: string, path: string, body?: unknown): Promise<{ status: number; body?: T }> {
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    return this.send<{ status: number; body?: T }>(method, path, payload, {}, async (res) => {
-      if (!res.ok || res.status === 204) return { status: res.status };
-      return { status: res.status, body: (await res.json()) as T };
-    });
-  }
-
-  /**
-   * The shared fetch scaffold for `request` and `requestStatus`: headers, the timeout timer, the
-   * abort-to-timeout mapping and the 401 check. `handle` reads the response while the timer still runs.
-   */
-  private async send<R>(
-    method: string,
-    path: string,
-    payload: BodyInit | undefined,
-    options: RequestOptions,
-    handle: (res: Response) => Promise<R>,
-  ): Promise<R> {
-    const headers: Record<string, string> = {};
-    if (payload !== undefined) headers["Content-Type"] = "application/json";
-    if (options.ifMatch !== undefined) headers["If-Match"] = `"${options.ifMatch}"`;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    const attempt = async (bearer: string | null | undefined): Promise<Response> => {
-      const withAuth = bearer ? { ...headers, Authorization: `Bearer ${bearer}` } : headers;
-      try {
-        return await this.fetchImpl(`${this.baseUrl}${path}`, {
-          method,
-          headers: withAuth,
-          body: payload,
-          signal: controller.signal,
-        });
-      } catch {
-        if (controller.signal.aborted) throw new CoreTimeoutError();
-        throw new CoreOfflineError();
-      }
-    };
-    try {
-      let res = await attempt(this.auth ? await this.auth.accessToken() : this.token);
-      // A 401 with a signed-in session: refresh once and retry once; still refused means signed out.
-      if (res.status === 401 && this.auth) {
-        const fresh = await this.auth.refresh();
-        if (fresh !== null) res = await attempt(fresh);
-      }
-      if (res.status === 401) throw new CoreAuthError();
-      return await handle(res);
-    } catch (err) {
-      if (controller.signal.aborted && !(err instanceof CoreTimeoutError)) throw new CoreTimeoutError();
-      throw err;
-    } finally {
-      clearTimeout(timer);
-    }
+  /** Like `request`, but a non-2xx answer comes back as its status; see CoreTransport.requestStatus. */
+  requestStatus<T>(method: string, path: string, body?: unknown): Promise<{ status: number; body?: T }> {
+    return this.transport.requestStatus<T>(method, path, body);
   }
 }

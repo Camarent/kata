@@ -13,7 +13,6 @@ from typing import Any
 import psycopg
 from psycopg.errors import UniqueViolation
 
-from kata_core.storage.concepts import concept_visible
 from kata_core.storage.taxonomy import topic_visible
 
 # Normal form of a list name, as migration 0019 indexes it. The migration text is copied verbatim.
@@ -95,14 +94,18 @@ def delete_list(conn: psycopg.Connection[Any], user_id: int, list_id: int) -> bo
 
 
 def _with_items(conn: psycopg.Connection[Any], rows: list[Any]) -> list[ConceptList]:
-    lists: list[ConceptList] = []
-    for list_id, name in rows:
+    items_by_list: dict[int, list[int]] = {int(list_id): [] for list_id, _ in rows}
+    if items_by_list:
+        # One query for every list, not one per list.
         items = conn.execute(
-            "SELECT concept_id FROM concept_list_item WHERE list_id = %s ORDER BY concept_id",
-            (list_id,),
+            "SELECT list_id, concept_id FROM concept_list_item WHERE list_id = ANY(%s) ORDER BY concept_id",
+            (list(items_by_list),),
         ).fetchall()
-        lists.append(ConceptList(int(list_id), str(name), [int(item[0]) for item in items]))
-    return lists
+        for list_id, concept_id in items:
+            items_by_list[int(list_id)].append(int(concept_id))
+    return [
+        ConceptList(int(list_id), str(name), items_by_list[int(list_id)]) for list_id, name in rows
+    ]
 
 
 def list_all(conn: psycopg.Connection[Any], user_id: int) -> list[ConceptList]:
@@ -127,17 +130,16 @@ def add_concepts(
     """
     if not _owns(conn, user_id, list_id):
         return 0
-    added = 0
-    for concept_id in dict.fromkeys(concept_ids):
-        if not concept_visible(conn, user_id, concept_id):
-            continue
-        cursor = conn.execute(
-            "INSERT INTO concept_list_item (list_id, concept_id) VALUES (%s, %s) "
-            "ON CONFLICT DO NOTHING",
-            (list_id, concept_id),
-        )
-        added += cursor.rowcount
-    return added
+    # One statement: the join keeps only concepts (and topics) the user can see, as `concept_visible` does.
+    cursor = conn.execute(
+        "INSERT INTO concept_list_item (list_id, concept_id) "
+        "SELECT %s, c.id FROM concepts c JOIN topics t ON t.id = c.topic_id "
+        "WHERE c.id = ANY(%s) AND (c.owner_user_id IS NULL OR c.owner_user_id = %s) "
+        "AND (t.owner_user_id IS NULL OR t.owner_user_id = %s) "
+        "ON CONFLICT DO NOTHING",
+        (list_id, list(dict.fromkeys(concept_ids)), user_id, user_id),
+    )
+    return cursor.rowcount
 
 
 def add_topic(
@@ -179,7 +181,9 @@ def remove_concept(
     return row is not None
 
 
-def lists_of_concept(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> list[ConceptList]:
+def lists_of_concept(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int
+) -> list[ConceptList]:
     """Return this user's lists that hold `concept_id`, in name order."""
     rows = conn.execute(
         "SELECT l.id, l.name FROM concept_list l "

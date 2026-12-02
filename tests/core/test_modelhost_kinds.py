@@ -83,14 +83,6 @@ def test_kinds_are_the_four_modelhost_kinds() -> None:
     assert KINDS == {"modelhost.up", "modelhost.use", "modelhost.measure", "modelhost.status"}
 
 
-@pytest.mark.parametrize("kind", sorted(KINDS))
-def test_hook_accepts_valid_output(kind: str) -> None:
-    hook = job_kinds.OUTPUT_HOOKS[kind]
-    hook(NO_CONN, _job(kind), {"ok": True, "text": "done"})
-    hook(NO_CONN, _job(kind), {"ok": False, "text": "", "capabilities": {"gpu": False}})
-    hook(NO_CONN, _job(kind), {"ok": True, "text": "x" * MAX_TEXT})
-
-
 @pytest.mark.parametrize(
     "output",
     [

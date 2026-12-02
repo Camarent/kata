@@ -47,6 +47,7 @@ export const TOKENS_CSS = `
 const PANEL_RULES_CSS = `
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--color-surface); color: var(--color-text); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.45; }
+#panel { padding: var(--space-3); }
 h1, h2, h3, h4 { margin: 0 0 var(--space-2); line-height: 1.25; }
 h2 { font-size: 18px; }
 h3 { font-size: 15px; }
@@ -65,7 +66,7 @@ a { color: var(--color-accent); }
 
 .btn, .tab, .chip-btn {
   font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border);
-  border-radius: var(--radius); padding: 6px 12px; min-height: 36px; min-width: 36px; cursor: pointer;
+  border-radius: var(--radius); padding: 6px 12px; min-height: 36px; min-width: 36px; max-width: 100%; cursor: pointer;
 }
 .btn.small { min-height: 36px; min-width: 36px; padding: 2px 8px; font-size: var(--font-size-small); }
 .btn:hover, .tab:hover { background: var(--color-surface); }
@@ -94,9 +95,9 @@ a { color: var(--color-accent); }
 label { display: block; font-size: var(--font-size-small); color: var(--color-text-muted); margin: 0 0 var(--space-1); }
 input[type=text], input[type=number], input[type=date], input[type=password], textarea, select {
   font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border);
-  border-radius: var(--radius); padding: 6px 8px; min-height: 36px; min-width: 36px; width: 100%;
+  border-radius: var(--radius); padding: 6px 8px; min-height: 36px; min-width: 36px; width: 100%; max-width: 100%;
 }
-select { width: auto; min-height: 36px; min-width: 36px; }
+select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .selwrap { display: inline-flex; align-items: center; gap: var(--gap); margin: 0; color: var(--color-text); font-size: var(--font-size-small); }
 .selwrap select { margin: 0; min-height: 36px; min-width: 36px; }
 .check { min-height: 36px; margin: 0; display: flex; align-items: center; gap: var(--space-2); color: var(--color-text); font-size: var(--font-size); }
@@ -186,7 +187,7 @@ select { width: auto; min-height: 36px; min-width: 36px; }
 .full .menu-list .btn { text-align: left; min-height: 36px; min-width: 36px; }
 .sec { border-top: 1px solid var(--color-border); padding-top: var(--space-3); margin-top: var(--space-3); }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--color-surface); vertical-align: middle; }
+th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--color-surface); vertical-align: middle; overflow-wrap: anywhere; }
 .label { overflow-wrap: anywhere; }
 .back, .review-open { min-height: 36px; min-width: 36px; }
 .review-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); min-height: 36px; }

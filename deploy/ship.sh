@@ -3,11 +3,14 @@
 #
 #   deploy/ship.sh [--dry-run]         build kata:<git short sha>, check, ship, start
 #   deploy/ship.sh --rollback <tag>    ship kata:<tag>, already built here; no build
+#   deploy/ship.sh --reset-host-config also overwrite kata.host.toml on the VM (default: keep it)
 #
 # Steps: refuse a dirty git tree; build with deploy/compose.yaml + deploy/compose.build.yaml and
 # deploy/versions.env; run scripts/deploy/validate_stack.py and scripts/deploy/check_image_rules.py;
 # docker save | ssh docker load; copy the deploy files (never secrets/ or the Dockerfile); write
 # KATA_IMAGE_TAG into the VM env file; docker compose up -d; deep health check over ssh.
+# kata.host.toml is the VM's own host config: when it already exists on the VM it is not copied,
+# unless --reset-host-config is given. The first ship (no file on the VM) copies it.
 # --dry-run prints every step and runs none.
 #
 # Env read by this script:
@@ -32,12 +35,16 @@ health_wait="${KATA_SHIP_HEALTH_WAIT:-3}"
 build_tailnet_name="build.invalid"
 # Files copied to the VM, relative to deploy/. Secrets and the Dockerfile are never listed.
 ship_files=(compose.yaml Caddyfile kata.host.toml env versions.env backup.sh restore.sh relocate.sh systemd)
+# The VM's own host config: copied only when missing on the VM, or when --reset-host-config is given.
+host_config="kata.host.toml"
 
 dry_run=0
 rollback_tag=""
+reset_host_config=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry_run=1; shift ;;
+    --reset-host-config) reset_host_config=1; shift ;;
     --rollback)
       if [ $# -lt 2 ]; then echo "ship: --rollback needs a tag" >&2; exit 2; fi
       rollback_tag="$2"; shift 2 ;;
@@ -107,8 +114,39 @@ load_image() {
   docker save "$image" | ssh -- "$target" docker load
 }
 
+# Exit 0 when kata.host.toml is on the VM, 1 when it is not; any other ssh result stops the ship, so an
+# unreachable VM never reads as "missing" and gets its host config overwritten.
+host_config_on_vm() {
+  local rc=0
+  ssh -- "$target" "test -e $q_dir/$host_config" || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    1) return 1 ;;
+    *) echo "ship: could not check $remote_dir/$host_config on $target (ssh exit $rc)" >&2; exit 1 ;;
+  esac
+}
+
+# Warn when the kept VM host config differs from deploy/kata.host.toml. A failed read prints nothing and
+# never stops the ship: the warning is advice only.
+warn_if_vm_host_config_differs() {
+  local vm_copy
+  vm_copy="$(ssh -- "$target" "cat $q_dir/$host_config" 2>/dev/null)" || return 0
+  if [ "$vm_copy" != "$(cat "$REPO_ROOT/deploy/$host_config")" ]; then
+    echo "ship: WARNING $host_config on $target differs from deploy/$host_config (use --reset-host-config to overwrite it)"
+  fi
+}
+
 copy_files() {
-  tar -C "$REPO_ROOT/deploy" -cf - "${ship_files[@]}" \
+  local files=() f
+  for f in "${ship_files[@]}"; do
+    if [ "$f" = "$host_config" ] && [ "$reset_host_config" = 0 ] && host_config_on_vm; then
+      echo "ship: $host_config exists on $target; keeping the VM copy (use --reset-host-config to overwrite)"
+      warn_if_vm_host_config_differs
+      continue
+    fi
+    files+=("$f")
+  done
+  tar -C "$REPO_ROOT/deploy" -cf - "${files[@]}" \
     | ssh -- "$target" "mkdir -p $q_dir && tar -C $q_dir -xf -"
 }
 
@@ -140,6 +178,13 @@ else
 fi
 run "validate the stack and image rules" check_stack
 run "save $image and load it on the VM" load_image
+if [ "$dry_run" = 1 ]; then
+  if [ "$reset_host_config" = 1 ]; then
+    echo "dry-run: $host_config is overwritten on the VM (--reset-host-config)"
+  else
+    echo "dry-run: $host_config is kept if it exists on the VM, copied when missing"
+  fi
+fi
 run "copy deploy files to $remote_dir" copy_files
 run "write KATA_IMAGE_TAG=$tag to $env_file" write_tag
 run "start the stack" start_stack

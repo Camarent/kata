@@ -97,16 +97,10 @@ extension's typescript 7). Each check goes through `extension/tools-js/baseline-
 - Baseline files take one entry per line. Lines starting with `#` are comments and are ignored.
 - madge baseline: zero cycles. The 6 cycles found without `skipTypeImports` are all closed by
   type-only imports.
-- knip baseline: 5 unmounted modules. `src/ui/panel/examRun.ts` is kept pending an owner decision.
-  `src/examModeQueue.ts` (exam-mode queue) is listed until the recorder task wires it, then its line is removed.
-  `src/examModeReader.ts` is the pure exam question reader, unmounted until the recorder task
-  wires it. `src/examMode.ts` left the baseline: the background entry imports it (exam-mode gate).
-  `src/coreClientExamMode.ts` is the exam mode core client, kept until the exam-mode UI
-  calls it. `src/oidcAuth.ts` (Pocket ID sign-in) is listed until task-16 wires it into the core
-  client. The other unmounted modules were mounted and their lines removed. Remove a line when
-  its module is mounted or deleted.
+- knip baseline: 1 unmounted module, `src/ui/panel/examRun.ts`, kept pending an owner decision.
+  Remove a line when its module is mounted or deleted.
 - `tests/foundation/test_js_audit_baselines.py` checks that `check-all.sh` names both gates, that
-  the knip baseline lists exactly five entries and that each is an existing file, and that the madge
+  the knip baseline lists exactly one entry and that the entry is an existing file, and that the madge
   baseline is empty with `skipTypeImports` on.
 
 ## Coverage baseline
@@ -159,6 +153,8 @@ scripts/dev/check-all.sh --browser
 
 The install goes to `$HOME/.cache/kata-browsers` (or `$KATA_BROWSERS_DIR`) with sha256 checks; `scripts/dev/install-browsers.sh --status` checks it. Without the install, `--browser` skips with a message. Build the extension first (`npm run build` in `extension/`). Details and skip behaviour: `docs/e2e.md`, "Browser tests".
 
+The browser pytest step caps its workers at 2 (`BROWSER_MAX_WORKERS` in `scripts/dev/check-all.sh`). Each worker starts a Firefox and a Chrome, so a higher `-n auto` on a many-core box overloads the machine while the pytest and extension jobs run beside it. The browser cases never start before the extension build has finished.
+
 Rule: every mounted screen or overlay has a `tests/browser` test that does the real user action (a click, a hover, a key press), not only a render check. Browser tests run at the merge and full levels in parallel with the other jobs (`--merge` and the full run start them as concurrent jobs), so a screen with no browser test is a gap in both.
 
 ## Postgres for tests
@@ -185,6 +181,10 @@ overrides, which `pg.sh env` prints; no config file is copied or generated. The 
 ## Deployment checks
 
 The VM stack (Dockerfile, compose, backup, restore, provisioning) has its own runbook: [`deployment.md`](deployment.md). Its scripts are tested in `tests/scripts/` (`test_*.py` for backup, restore, relocate, provision, stack, image rules and Caddyfile) with no network and no real VM; `scripts/deploy/validate_stack.py` needs `docker compose` on the PATH.
+
+## Coding guidelines
+
+Per-language guideline files that agents follow when they edit code: `python.md` for Python, `typescript.md` for TypeScript, and `base.md` for all languages. They sit in the shared practices folder (`practices/guidelines/`), not in this repo.
 
 ## Notes
 

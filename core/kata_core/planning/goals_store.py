@@ -164,13 +164,12 @@ def attach_concepts(
     ).fetchone()
     if visible is None or int(visible[0]) != len(ids):
         return False
-    with conn.transaction():
-        for concept_id in ids:
-            conn.execute(
-                "INSERT INTO track_goal_concept (goal_id, concept_id, source_id) "
-                "VALUES (%s, %s, %s) ON CONFLICT (goal_id, concept_id) DO NOTHING",
-                (goal_id, concept_id, source_id),
-            )
+    with conn.transaction(), conn.cursor() as cursor:
+        cursor.executemany(
+            "INSERT INTO track_goal_concept (goal_id, concept_id, source_id) "
+            "VALUES (%s, %s, %s) ON CONFLICT (goal_id, concept_id) DO NOTHING",
+            [(goal_id, concept_id, source_id) for concept_id in ids],
+        )
     return True
 
 

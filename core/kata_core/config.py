@@ -7,6 +7,7 @@ the loaded file, and env vars override the file value, cast to its type.
 
 from __future__ import annotations
 
+import functools
 import os
 import tomllib
 from collections.abc import Mapping
@@ -143,3 +144,9 @@ def load_config(
             values[field] = value
         sections[section] = MappingProxyType(values)
     return Config(sections=MappingProxyType(sections))
+
+
+@functools.cache
+def process_config() -> Config:
+    """The Config of this process, read once: job handlers reuse it instead of re-reading per job."""
+    return load_config()

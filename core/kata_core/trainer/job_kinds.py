@@ -12,7 +12,7 @@ from typing import Any
 
 import psycopg
 
-from kata_core.config import load_config
+from kata_core.config import process_config
 from kata_core.jobs.queue import Job, enqueue
 from kata_core.jobs.runner import Handler, OutputHook
 from kata_core.journal.store import write_entry
@@ -52,7 +52,7 @@ def generate_output_hook(
     # The course is usable once its output is stored; the learn-platform build is tracked by
     # `publish_state` and does not gate the course status.
     set_status(conn, job.user_id, course_id, "ready")
-    if not publish.enabled(load_config()):
+    if not publish.enabled(process_config()):
         return
     enqueue(
         conn,

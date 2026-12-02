@@ -70,11 +70,11 @@ DEFAULT_SOURCES: tuple[Source, ...] = (
 _DEFAULT_TIER_BY_HOST: dict[str, Tier] = {source.host: source.tier for source in DEFAULT_SOURCES}
 
 
-def classify(url: str, extra_domains: frozenset[str] = frozenset()) -> Tier | None:
+def classify(url: str) -> Tier | None:
     """Return the tier of `url`, or None when it is not an allowed source.
 
-    A default host keeps its default tier. A host in `extra_domains` (exact match) is tier 2.
-    Anything else, a non-https scheme, userinfo, or a port other than 443, is None.
+    A default host keeps its default tier. Anything else, a non-https scheme, userinfo, or a port
+    other than 443, is None.
     """
     try:
         parts = urlsplit(url)
@@ -90,12 +90,7 @@ def classify(url: str, extra_domains: frozenset[str] = frozenset()) -> Tier | No
     host = parts.hostname
     if not host:
         return None
-    default_tier = _DEFAULT_TIER_BY_HOST.get(host)
-    if default_tier is not None:
-        return default_tier
-    if host in {domain.lower() for domain in extra_domains}:
-        return Tier.TWO
-    return None
+    return _DEFAULT_TIER_BY_HOST.get(host)
 
 
 def exams_allowed(tier: Tier | None) -> bool:

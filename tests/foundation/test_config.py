@@ -42,6 +42,7 @@ def test_example_has_required_sections() -> None:
         "database",
         "worker",
         "jobs",
+        "importing",
         "scan",
         "model",
         "retrieval",
@@ -117,7 +118,7 @@ def test_example_has_required_sections() -> None:
     for name in task_classes - {"vision"}:
         assert data["local_capability"][name] == "kata-l"
     assert data["local_capability"]["vision"] == "cloud-only"
-    assert set(data["core"]) == {"host", "port", "public_url"}
+    assert set(data["core"]) == {"host", "port"}
     assert set(data["database"]) == {"host", "port", "name", "user", "password_env"}
     assert set(data["worker"]) == {
         "poll_interval_seconds",
@@ -131,7 +132,12 @@ def test_example_has_required_sections() -> None:
         "client_secret_env",
         "client_secret_file",
     }
-    assert set(data["jobs"]) == {"lease_seconds", "runner_poll_seconds", "max_output_bytes"}
+    assert set(data["jobs"]) == {
+        "lease_seconds",
+        "max_attempts",
+        "runner_poll_seconds",
+        "max_output_bytes",
+    }
     assert set(data["scan"]) == {
         "classify_pass_bar",
         "max_candidates",

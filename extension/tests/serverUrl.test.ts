@@ -16,6 +16,20 @@ describe("validateServerUrl", () => {
     });
   });
 
+  it("refuses plain http for a non-loopback host, so the bearer never goes in clear", () => {
+    expect(validateServerUrl("http://kata.lan:9000")).toEqual({
+      ok: false,
+      reason: "server URL must use https unless it is a loopback host",
+    });
+    expect(validateServerUrl("http://[2001:db8::1]:9000")).toMatchObject({ ok: false });
+  });
+
+  it("accepts plain http for every loopback host", () => {
+    for (const url of ["http://127.0.0.1:8080", "http://[::1]:8080"]) {
+      expect(validateServerUrl(url)).toMatchObject({ ok: true, baseUrl: url });
+    }
+  });
+
   it("trims whitespace and trailing slashes", () => {
     expect(validateServerUrl("  https://kata.example.com//  ")).toMatchObject({
       ok: true,

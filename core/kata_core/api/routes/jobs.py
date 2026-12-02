@@ -35,10 +35,28 @@ from kata_core.jobs.queue import (
 )
 from kata_core.jobs.runner import Registry, run_output_hook
 from kata_core.modelhost import spec as modelhost_spec
+from kata_core.planning.job_kinds import SYLLABUS_EXTRACT_KIND
+from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND, QUIZ_GENERATE_KIND
+from kata_core.reader.job_kinds import READER_EXTRACT_KIND
 from kata_core.storage.marks import is_known
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from kata_core.trainer.job_kinds import COURSE_GENERATE_KIND, COURSE_PUBLISH_KIND
 
 router = APIRouter(prefix="/jobs")
+
+# Kinds only the core or the worker queues. Their output is written to shared tables (the quiz cache,
+# courses, syllabi), so an interactive user may not enqueue them. modelhost.* stays open: the extension
+# queues those for its own user and the payload allow-list checks them at enqueue.
+WORKER_ONLY_KINDS = frozenset(
+    {
+        COURSE_GENERATE_KIND,
+        COURSE_PUBLISH_KIND,
+        QUIZ_FETCH_KIND,
+        QUIZ_GENERATE_KIND,
+        READER_EXTRACT_KIND,
+        SYLLABUS_EXTRACT_KIND,
+    }
+)
 
 Caller = Annotated[UserContext, Depends(current_user)]
 # Worker routes: a machine token passes (it leases and reports across users), an interactive token is scoped to its user.
@@ -46,6 +64,8 @@ WorkerCaller = Annotated[AuthContext, Depends(machine_or_user("jobs.pull"))]
 ResultCaller = Annotated[AuthContext, Depends(machine_or_user("jobs.result"))]
 OutputCaller = Annotated[AuthContext, Depends(machine_or_user("jobs.output"))]
 FailCaller = Annotated[AuthContext, Depends(machine_or_user("jobs.fail"))]
+# The `lease_expires_at` the worker got from /jobs/next; when sent, a call on a re-leased job is a 404.
+LeaseQuery = Annotated[datetime | None, Query(alias="lease_expires_at")]
 
 
 class EnqueueRequest(BaseModel):
@@ -61,6 +81,8 @@ class ClaimResponse(BaseModel):
     id: int
     payload: str
     kind: str
+    # Echo it on /result, /output and /fail to pin the call to this lease.
+    lease_expires_at: datetime | None = None
 
 
 class ResultRequest(BaseModel):
@@ -103,9 +125,12 @@ def create_job(
     """Queue a job of `kind` (tag when none) for the caller.
 
     409 `needs_cloud` when that kind needs the cloud and no cloud token is set; nothing is queued.
+    403 when the kind is worker-only (its output is written to shared tables); nothing is queued.
     422 when a modelhost kind has a payload its allow-list refuses; nothing is queued.
     """
     refuse_needs_cloud(cfg, body.kind)
+    if body.kind in WORKER_ONLY_KINDS:
+        raise HTTPException(status_code=403, detail="kind is worker-only")
     if body.kind in modelhost_spec.KINDS:
         try:
             modelhost_spec.validate_payload(body.kind, body.payload)
@@ -123,25 +148,33 @@ def next_job(
 ) -> ClaimResponse | Response:
     """Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none."""
     lease_seconds = int(cfg.get("jobs", "lease_seconds"))
+    max_attempts = int(cfg.get("jobs", "max_attempts"))
     kinds = tuple(kind) if kind else (DEFAULT_KIND,)
-    job = claim_next(conn, ctx.user_id, datetime.now(UTC), lease_seconds, kinds)
+    job = claim_next(conn, ctx.user_id, datetime.now(UTC), lease_seconds, kinds, max_attempts)
     # Commit the lease before the response starts: the worker may call /result at once,
     # and a commit that runs after the response can leave that call seeing no lease (404).
     conn.commit()
     if job is None:
         return Response(status_code=204)
-    return ClaimResponse(id=job.id, payload=job.payload, kind=job.kind)
+    return ClaimResponse(
+        id=job.id,
+        payload=job.payload,
+        kind=job.kind,
+        lease_expires_at=job.lease_expires_at,
+    )
 
 
 @router.post("/{job_id}/result", status_code=204)
-def report_result(job_id: int, body: ResultRequest, ctx: ResultCaller, conn: Conn) -> Response:
+def report_result(
+    job_id: int, body: ResultRequest, ctx: ResultCaller, conn: Conn, lease: LeaseQuery = None
+) -> Response:
     """Complete a job the caller leased, with a shared topic for `category` and `topic`.
 
     The topic is created when missing. 404 when the job is not the caller's or not leased.
     """
     category_id = ensure_category(conn, body.category)
     topic_id = ensure_topic(conn, category_id, body.topic, owner_user_id=None)
-    if not complete(conn, job_id, ctx.user_id, topic_id):
+    if not complete(conn, job_id, ctx.user_id, topic_id, lease):
         # Undo the topic insert here: do not rely on the dependency rolling back on error.
         conn.rollback()
         raise HTTPException(status_code=404, detail="job not found or not leased")
@@ -156,6 +189,7 @@ def report_output(
     conn: Conn,
     cfg: Annotated[Config, Depends(get_cfg)],
     registry: Annotated[Registry, Depends(get_registry)],
+    lease: LeaseQuery = None,
 ) -> Response:
     """Store the output of a job the caller leased, then run its kind's output hook in the same tx.
 
@@ -166,7 +200,7 @@ def report_output(
     max_bytes = int(cfg.get("jobs", "max_output_bytes"))
     if len(json.dumps(body.output).encode()) > max_bytes:
         raise HTTPException(status_code=413, detail="output too large")
-    job = store_output(conn, job_id, ctx.user_id, body.output)
+    job = store_output(conn, job_id, ctx.user_id, body.output, lease)
     if job is None:
         conn.rollback()
         raise HTTPException(status_code=404, detail="job not found or not leased")
@@ -175,19 +209,20 @@ def report_output(
         raise HTTPException(status_code=422, detail=f"no output hook for job kind {job.kind}")
     try:
         run_output_hook(conn, registry, job, body.output)
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, LookupError) as exc:
+        # A LookupError is a course or syllabus deleted mid-job: fail it here, not on lease expiry.
         # Reject the reply: drop the stored output, mark the job failed, commit that, then 422.
         conn.rollback()
-        fail(conn, job_id, ctx.user_id)
+        fail(conn, job_id, ctx.user_id, lease)
         conn.commit()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return Response(status_code=204)
 
 
 @router.post("/{job_id}/fail", status_code=204)
-def report_failure(job_id: int, ctx: FailCaller, conn: Conn) -> Response:
+def report_failure(job_id: int, ctx: FailCaller, conn: Conn, lease: LeaseQuery = None) -> Response:
     """Mark a job the caller leased as failed. 404 when the job is not the caller's or not leased."""
-    if not fail(conn, job_id, ctx.user_id):
+    if not fail(conn, job_id, ctx.user_id, lease):
         raise HTTPException(status_code=404, detail="job not found or not leased")
     return Response(status_code=204)
 

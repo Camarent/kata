@@ -19,18 +19,19 @@ IngestResult = Literal["accepted", "duplicate"]
 def ingest(
     conn: psycopg.Connection[Any],
     user_id: int,
-    device_id: int | None,
     env: Envelope,
     now: datetime,
 ) -> IngestResult:
-    """Store `env` for `user_id`. Returns 'accepted', or 'duplicate' when the event_id is known."""
+    """Store `env` for `user_id`. Returns 'accepted', or 'duplicate' when the event_id is known.
+
+    The legacy `device_id` column is left NULL: nothing sets it any more.
+    """
     row = conn.execute(
-        "INSERT INTO event (user_id, device_id, event_id, type, occurred_at, received_at, payload) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+        "INSERT INTO event (user_id, event_id, type, occurred_at, received_at, payload) "
+        "VALUES (%s, %s, %s, %s, %s, %s) "
         "ON CONFLICT (user_id, event_id) DO NOTHING RETURNING id",
         (
             user_id,
-            device_id,
             env.event_id,
             env.type,
             env.occurred_at,

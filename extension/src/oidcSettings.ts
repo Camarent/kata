@@ -7,12 +7,10 @@
 
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { CoreOfflineError, CoreTimeoutError } from "./coreClientErrors";
+import { isLoopbackHost } from "./loopbackHost";
 
 /** Path on the core that serves the extension's OIDC settings. */
 export const OIDC_SETTINGS_PATH = "/v1/oidc/extension-settings";
-
-/** Hosts that may use plain http for the issuer (same set the core accepts). */
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
 
 /** Settings the core hands the extension: the issuer without a trailing slash, and the client id. */
 export interface OidcSettings {
@@ -34,14 +32,16 @@ function checkedIssuer(raw: string): string {
   } catch {
     throw new OidcSettingsError("OIDC issuer is not a valid URL");
   }
-  const host = url.hostname.replace(/^\[|\]$/g, "");
-  if (host === "" || url.username !== "" || url.password !== "") {
+  if (url.hostname === "" || url.username !== "" || url.password !== "") {
     throw new OidcSettingsError("OIDC issuer must be an absolute URL with a host and no user info");
   }
   const secure = url.protocol === "https:";
-  const loopbackHttp = url.protocol === "http:" && LOOPBACK_HOSTS.has(host);
+  const loopbackHttp = url.protocol === "http:" && isLoopbackHost(url.hostname);
   if (!secure && !loopbackHttp) {
     throw new OidcSettingsError("OIDC issuer must use https (http only for a loopback host)");
+  }
+  if (url.search !== "" || url.hash !== "") {
+    throw new OidcSettingsError("OIDC issuer must not contain a query or fragment");
   }
   return raw.replace(/\/+$/, "");
 }

@@ -269,6 +269,18 @@
             "title": "Kind",
             "type": "string"
           },
+          "lease_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lease Expires At"
+          },
           "payload": {
             "title": "Payload",
             "type": "string"
@@ -433,6 +445,8 @@
       "ConceptIn": {
         "properties": {
           "label": {
+            "maxLength": 200,
+            "minLength": 1,
             "title": "Label",
             "type": "string"
           },
@@ -3192,7 +3206,7 @@
     },
     "/concepts": {
       "post": {
-        "description": "Add a concept under a topic the caller can see. 404 otherwise.",
+        "description": "Add a concept under a topic the caller can see. 404 otherwise; 409 when the label is taken there.",
         "operationId": "create_concept_route_concepts_post",
         "parameters": [
           {
@@ -4810,7 +4824,7 @@
     },
     "/import": {
       "post": {
-        "description": "Body: UTF-8 text, one 'Category / Topic [= Alias]' per line. A bad line or non-UTF-8 body is 422 and changes nothing.",
+        "description": "Body: UTF-8 text, one 'Category / Topic [= Alias]' per line. A bad line or non-UTF-8 body is 422 and changes nothing.\n413 when the body passes `[importing] max_bytes`.",
         "operationId": "import_skill_list_import_post",
         "parameters": [
           {
@@ -4857,7 +4871,7 @@
     },
     "/jobs": {
       "post": {
-        "description": "Queue a job of `kind` (tag when none) for the caller.\n\n409 `needs_cloud` when that kind needs the cloud and no cloud token is set; nothing is queued.\n422 when a modelhost kind has a payload its allow-list refuses; nothing is queued.",
+        "description": "Queue a job of `kind` (tag when none) for the caller.\n\n409 `needs_cloud` when that kind needs the cloud and no cloud token is set; nothing is queued.\n403 when the kind is worker-only (its output is written to shared tables); nothing is queued.\n422 when a modelhost kind has a payload its allow-list refuses; nothing is queued.",
         "operationId": "create_job_jobs_post",
         "parameters": [
           {
@@ -5052,6 +5066,23 @@
             }
           },
           {
+            "in": "query",
+            "name": "lease_expires_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lease Expires At"
+            }
+          },
+          {
             "in": "header",
             "name": "authorization",
             "required": false,
@@ -5098,6 +5129,23 @@
             "schema": {
               "title": "Job Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lease_expires_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lease Expires At"
             }
           },
           {
@@ -5157,6 +5205,23 @@
             "schema": {
               "title": "Job Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lease_expires_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lease Expires At"
             }
           },
           {

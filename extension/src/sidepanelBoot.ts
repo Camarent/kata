@@ -1,6 +1,6 @@
 import type { PanelMessage, PanelReply } from "./messages";
 import { renderPanel, type PanelState } from "./sidepanel";
-import { TokenStore, type StorageArea } from "./tokenStore";
+import { OIDC_KEY, TokenStore, type StorageArea } from "./tokenStore";
 import { EXAM_MODE_KEY, type StorageChangeSource } from "./examMode";
 import { examModeWiring } from "./sidepanelExamMode";
 import { originPattern } from "./sidepanelSignIn";
@@ -62,6 +62,18 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   api.storage.onChanged?.addListener((changes) => {
     if (changes[EXAM_MODE_KEY] === undefined) return;
     void examMode.loadExamMode(examMode.endInFlight()).then(draw);
+  });
+
+  // The tokens were removed (refresh refused, or a failed sign-in cleared them): the open panel
+  // must not keep showing the signed-in tabs, so it falls back to the sign-in form.
+  api.storage.onChanged?.addListener((changes) => {
+    const change = changes[OIDC_KEY];
+    if (change === undefined || change.newValue !== undefined) return;
+    // A failed sign-in clears the tokens after the owner typed a URL: keep it for the form prefill.
+    const typedUrl = state.pendingUrl;
+    clearPanelSession(state);
+    state.pendingUrl = typedUrl;
+    draw();
   });
 
   // The origin permission was removed (here or in the browser UI): fall back to first-run.

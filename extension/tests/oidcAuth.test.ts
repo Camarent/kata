@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OidcError, OidcSession, type OidcDeps } from "../src/oidcAuth";
 import { OIDC_REFRESH_LEEWAY_MS, OIDC_TOKEN_PATH } from "../src/config";
 import type { OidcSettings } from "../src/oidcSettings";
@@ -36,6 +36,8 @@ interface Harness {
   tokens: TokenStore;
   launches: string[];
   posts: URLSearchParams[];
+  /** The request init of each token POST: method, headers and body as the fetch received them. */
+  inits: RequestInit[];
   clock: { t: number };
   /** Sets what the next launchWebAuthFlow returns; default is a valid redirect. */
   redirect: { value: string | undefined | ((url: URL) => string | undefined) };
@@ -47,6 +49,7 @@ function harness(): Harness {
   const tokens = new TokenStore(memoryArea());
   const launches: string[] = [];
   const posts: URLSearchParams[] = [];
+  const inits: RequestInit[] = [];
   const clock = { t: 1_000_000 };
   const redirect: Harness["redirect"] = { value: undefined };
   const answer: Harness["answer"] = { next: () => tokenReply("access-1", 3600, "refresh-1") };
@@ -65,6 +68,7 @@ function harness(): Harness {
     async fetch(url, init) {
       expect(url).toBe(`${SETTINGS.issuer}${OIDC_TOKEN_PATH}`);
       posts.push(new URLSearchParams(String(init.body)));
+      inits.push(init);
       return answer.next();
     },
     tokens,
@@ -76,6 +80,7 @@ function harness(): Harness {
     tokens,
     launches,
     posts,
+    inits,
     clock,
     redirect,
     answer,
@@ -124,6 +129,13 @@ describe("OidcSession.signIn", () => {
     expect(h.posts[0].get("client_id")).toBe(SETTINGS.clientId);
   });
 
+  it("posts the token exchange as a CORS simple request: form body, no custom headers", async () => {
+    const h = harness();
+    await h.session.signIn(SETTINGS);
+    expect(h.inits[0].method).toBe("POST");
+    expect(h.inits[0].headers).toEqual({ "Content-Type": "application/x-www-form-urlencoded" });
+  });
+
   it("rejects a redirect whose state does not match and stores nothing", async () => {
     const h = harness();
     h.redirect.value = `${REDIRECT}?code=auth-code&state=forged`;
@@ -152,6 +164,41 @@ describe("OidcSession.signIn", () => {
     h.redirect.value = "not a url";
     await expect(h.session.signIn(SETTINGS)).rejects.toBeInstanceOf(OidcError);
     expect(h.posts).toHaveLength(0);
+  });
+
+  it("rejects a provider error redirect with OidcError and posts nothing", async () => {
+    const h = harness();
+    h.redirect.value = `${REDIRECT}?error=access_denied`;
+    await expect(h.session.signIn(SETTINGS)).rejects.toThrow("provider returned access_denied");
+    expect(h.posts).toHaveLength(0);
+  });
+
+  it("rejects a redirect without a code with OidcError and posts nothing", async () => {
+    const h = harness();
+    h.redirect.value = (url) => `${REDIRECT}?state=${url.searchParams.get("state") ?? ""}`;
+    await expect(h.session.signIn(SETTINGS)).rejects.toThrow("redirect lacks code");
+    expect(h.posts).toHaveLength(0);
+  });
+
+  it("rejects a non-200 token answer at sign-in and stores nothing", async () => {
+    const h = harness();
+    h.answer.next = () => new Response("nope", { status: 500 });
+    await expect(h.session.signIn(SETTINGS)).rejects.toThrow("token endpoint answered 500");
+    expect(await h.tokens.loadOidcTokens()).toBeNull();
+  });
+
+  it("rejects a non-JSON token body with OidcError, not a raw SyntaxError", async () => {
+    const h = harness();
+    h.answer.next = () => new Response("<html>captive portal</html>", { status: 200 });
+    await expect(h.session.signIn(SETTINGS)).rejects.toThrow("token endpoint answer is not JSON");
+    expect(await h.tokens.loadOidcTokens()).toBeNull();
+  });
+
+  it("rejects a JSON null token body with OidcError, not a TypeError", async () => {
+    const h = harness();
+    h.answer.next = () => new Response("null", { status: 200 });
+    await expect(h.session.signIn(SETTINGS)).rejects.toThrow("token endpoint answer is not an object");
+    expect(await h.tokens.loadOidcTokens()).toBeNull();
   });
 });
 
@@ -237,6 +284,45 @@ describe("OidcSession.getAccessToken", () => {
     expect(await h.tokens.loadOidcTokens()).toBeNull();
   });
 
+  it("signs out when the token endpoint refuses the refresh with 401", async () => {
+    const h = harness();
+    await h.session.signIn(SETTINGS);
+    h.answer.next = () => new Response("nope", { status: 401 });
+    expect(await h.session.refreshNow()).toBeNull();
+    expect(await h.tokens.loadOidcTokens()).toBeNull();
+  });
+
+  it("keeps the tokens on a network error; refreshNow returns null while getAccessToken still serves the valid stored token", async () => {
+    const h = harness();
+    await h.session.signIn(SETTINGS);
+    h.answer.next = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    h.clock.t += 3600 * 1000 - OIDC_REFRESH_LEEWAY_MS + 1;
+    expect(await h.session.refreshNow()).toBeNull();
+    expect((await h.tokens.loadOidcTokens())?.refreshToken).toBe("refresh-1");
+    expect(await h.session.getAccessToken()).toBe("access-1");
+  });
+
+  it("keeps the tokens on a 5xx answer; refreshNow returns null, not the token the core refused", async () => {
+    const h = harness();
+    await h.session.signIn(SETTINGS);
+    h.answer.next = () => new Response("down", { status: 503 });
+    expect(await h.session.refreshNow()).toBeNull();
+    expect((await h.tokens.loadOidcTokens())?.refreshToken).toBe("refresh-1");
+    h.clock.t += 3600 * 1000 + 1;
+    expect(await h.session.getAccessToken()).toBeNull();
+    expect((await h.tokens.loadOidcTokens())?.refreshToken).toBe("refresh-1");
+  });
+
+  it("keeps the old refresh token when the answer rotates none", async () => {
+    const h = harness();
+    await h.session.signIn(SETTINGS);
+    h.answer.next = () => tokenReply("access-6", 3600);
+    expect(await h.session.refreshNow()).toBe("access-6");
+    expect((await h.tokens.loadOidcTokens())?.refreshToken).toBe("refresh-1");
+  });
+
   it("uses the tokens another refresh saved after the caller loaded them, without posting", async () => {
     const h = harness();
     await h.session.signIn(SETTINGS);
@@ -252,15 +338,16 @@ describe("OidcSession.getAccessToken", () => {
       saveOidcTokens: (t) => h.tokens.saveOidcTokens(t),
       clearOidcTokens: () => h.tokens.clearOidcTokens(),
     };
+    const fetchSpy = vi.fn(async () => new Response("invalid_grant", { status: 400 }));
     const session = new OidcSession({
       identity: { getRedirectURL: () => REDIRECT, launchWebAuthFlow: async () => undefined },
-      fetch: async () => new Response("invalid_grant", { status: 400 }),
+      fetch: fetchSpy,
       tokens,
       crypto: globalThis.crypto,
       now: () => h.clock.t,
     });
     expect(await session.getAccessToken()).toBe("access-4");
-    expect(h.posts).toHaveLength(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect((await h.tokens.loadOidcTokens())?.accessToken).toBe("access-4");
   });
 });

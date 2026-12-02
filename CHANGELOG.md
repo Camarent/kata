@@ -16,6 +16,10 @@ Entries are grouped by component: core, worker, extension, trainer, deploy.
 - deploy: deployment scripts and a container image for the web VM.
 - licence: MIT licence in `LICENSE`, declared in `pyproject.toml` and `extension/package.json`.
 
+## [0.1.30] - 2026-12-02
+
+- fix(extension): polish sign-in, panel layout and worker machine routes
+
 ## [0.1.29] - 2026-12-01
 
 - feat(extension): sign-in learns Pocket ID settings from core

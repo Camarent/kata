@@ -16,7 +16,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from kata_core.api.deps import Conn, current_user, machine_or_user
+from kata_core.api.deps import APP_STATE_LOCK, Conn, current_user, machine_or_user
 from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
 from kata_core.delivery.messages import Message, deliver_pending, enqueue_decisions
@@ -75,12 +75,13 @@ def _clock(request: Request) -> Callable[[], datetime]:
 
 def _policy(request: Request) -> Policy:
     """The app's one Policy, created on first use and cached on `app.state`."""
-    policy: Policy | None = getattr(request.app.state, "policy", None)
-    if policy is None:
-        cfg: Config = request.app.state.cfg
-        policy = Policy.from_config(cfg, _clock(request))
-        request.app.state.policy = policy
-    return policy
+    with APP_STATE_LOCK:  # sync routes share a threadpool: two first requests must not build two
+        policy: Policy | None = getattr(request.app.state, "policy", None)
+        if policy is None:
+            cfg: Config = request.app.state.cfg
+            policy = Policy.from_config(cfg, _clock(request))
+            request.app.state.policy = policy
+        return policy
 
 
 def _event_kind(event_type: str) -> EventKind:
@@ -144,7 +145,7 @@ def post_events(request: Request, ctx: IngestCaller, conn: Conn, body: EventsIn)
                 )
             )
             continue
-        outcome = ingest(conn, user_id, None, checked, now)
+        outcome = ingest(conn, user_id, checked, now)
         results.append(EventResultOut(event_id=checked.event_id, status=outcome))
         if outcome == "accepted":
             decisions = policy.observe(str(user_id), _event_kind(checked.type), checked.occurred_at)

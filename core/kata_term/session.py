@@ -94,6 +94,7 @@ def _relay(
             _write_all(stdout_fd, data)
             tail = _scan_errors(data.decode("utf-8", errors="replace"), tail, on_error)
         elif proc.poll() is not None:
+            _drain_after_exit(master, stdout_fd, tail, on_error)
             return
         if stdin_open and stdin_fd in ready:
             data = os.read(stdin_fd, READ_SIZE)
@@ -110,6 +111,21 @@ def _relay(
                     _feed_line(data.decode("utf-8", errors="replace"), line, on_command)
                 else:
                     line.clear()  # typed with echo off (a password): never kept, never reported
+
+
+def _drain_after_exit(
+    master: int, stdout_fd: int, tail: str, on_error: Callable[[str], None]
+) -> None:
+    """Relay output the child wrote just before it exited; select can report the pty idle for a moment."""
+    while select.select([master], [], [], POLL_SECONDS)[0]:
+        try:
+            data = os.read(master, READ_SIZE)
+        except OSError:  # EIO: nothing left on the pty
+            return
+        if not data:
+            return
+        _write_all(stdout_fd, data)
+        tail = _scan_errors(data.decode("utf-8", errors="replace"), tail, on_error)
 
 
 def _feed_line(text: str, line: list[str], on_command: Callable[[str], None]) -> None:

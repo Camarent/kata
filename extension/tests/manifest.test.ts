@@ -11,7 +11,7 @@ const base = JSON.parse(readFileSync(join(EXTENSION_DIR, "manifest.base.json"), 
 const VERSION = "1.2.3";
 
 describe("composeManifest", () => {
-  it("base has no broad host match and no <all_urls>", () => {
+  it("base has no <all_urls>; content script matches http(s) only", () => {
     expect(JSON.stringify(base)).not.toContain("<all_urls>");
     expect(base.content_scripts[0].matches).toEqual(["http://*/*", "https://*/*"]);
   });

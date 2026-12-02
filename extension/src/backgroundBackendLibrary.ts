@@ -1,0 +1,143 @@
+import type { CoreClient } from "./coreClient";
+import type { Backend } from "./backgroundBackendTypes";
+import * as trackApi from "./coreClientTracks";
+import type { Session } from "./types";
+
+/** What the track and library calls need from the backend: the signed-in session and its client. */
+export interface LibraryDeps {
+  requireSession(): Promise<Session>;
+  clientFor(session: Session): CoreClient;
+}
+
+/** The track, exam-result, library and joke methods of the Backend, built over the shared deps. */
+export type LibraryBackend = Pick<
+  Backend,
+  | "tracks"
+  | "getTrack"
+  | "createTrack"
+  | "patchTrack"
+  | "deleteTrack"
+  | "addDecisionPoint"
+  | "addQuizSource"
+  | "miniQuiz"
+  | "importExamResult"
+  | "confirmExamResult"
+  | "dismissExamResult"
+  | "ignored"
+  | "ignoreConcept"
+  | "deleteConcept"
+  | "unignoreConcept"
+  | "markConceptViewed"
+  | "listConceptAliases"
+  | "addConceptAlias"
+  | "listNamedLists"
+  | "addToList"
+  | "requestSummary"
+  | "cachedSummary"
+  | "nextJoke"
+  | "listJokeSources"
+>;
+
+/** Builds the track, exam-result, library and joke methods; each call signs in and then talks to the core. */
+export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps): LibraryBackend {
+  return {
+    async tracks(opts) {
+      return trackApi.listTracks(clientFor(await requireSession()), opts);
+    },
+
+    async getTrack(trackId) {
+      return trackApi.getTrack(clientFor(await requireSession()), trackId);
+    },
+
+    async createTrack(input) {
+      return trackApi.createTrack(clientFor(await requireSession()), input);
+    },
+
+    async patchTrack(trackId, patch) {
+      return trackApi.patchTrack(clientFor(await requireSession()), trackId, patch);
+    },
+
+    async deleteTrack(trackId) {
+      await trackApi.deleteTrack(clientFor(await requireSession()), trackId);
+    },
+
+    async addDecisionPoint(trackId, input) {
+      return trackApi.addDecisionPoint(clientFor(await requireSession()), trackId, input);
+    },
+
+    async addQuizSource(url) {
+      return trackApi.addQuizSource(clientFor(await requireSession()), url);
+    },
+
+    async miniQuiz() {
+      return trackApi.miniQuiz(clientFor(await requireSession()));
+    },
+
+    async importExamResult(payload) {
+      return trackApi.importExamResult(clientFor(await requireSession()), payload);
+    },
+
+    async confirmExamResult(resultId, conceptIds) {
+      return trackApi.confirmExamResult(clientFor(await requireSession()), resultId, conceptIds);
+    },
+
+    async dismissExamResult(resultId) {
+      return trackApi.dismissExamResult(clientFor(await requireSession()), resultId);
+    },
+
+    async ignored() {
+      return clientFor(await requireSession()).library.listIgnored();
+    },
+
+    async ignoreConcept(conceptId) {
+      await clientFor(await requireSession()).library.ignoreConcept(conceptId);
+    },
+
+    async deleteConcept(conceptId) {
+      await clientFor(await requireSession()).library.deleteConcept(conceptId);
+    },
+
+    async unignoreConcept(conceptId) {
+      await clientFor(await requireSession()).library.unignoreConcept(conceptId);
+    },
+
+    async markConceptViewed(conceptId) {
+      await clientFor(await requireSession()).library.markConceptViewed(conceptId);
+    },
+
+    async listConceptAliases(conceptId) {
+      return clientFor(await requireSession()).library.listConceptAliases(conceptId);
+    },
+
+    async addConceptAlias(conceptId, alias) {
+      return clientFor(await requireSession()).library.addConceptAlias(conceptId, alias);
+    },
+
+    async listNamedLists() {
+      return clientFor(await requireSession()).library.listNamedLists();
+    },
+
+    async addToList(listName, conceptIds) {
+      const client = clientFor(await requireSession());
+      const list = (await client.library.listNamedLists()).find((named) => named.name === listName);
+      if (list === undefined) throw new Error(`no list named ${listName}`);
+      return client.library.addConceptsToList(list.id, conceptIds);
+    },
+
+    async requestSummary(url, text) {
+      return clientFor(await requireSession()).library.requestSummary(url, text);
+    },
+
+    async cachedSummary(url, textSha256) {
+      return clientFor(await requireSession()).library.cachedSummary(url, textSha256);
+    },
+
+    async nextJoke() {
+      return clientFor(await requireSession()).library.nextJoke();
+    },
+
+    async listJokeSources() {
+      return clientFor(await requireSession()).library.listJokeSources();
+    },
+  };
+}

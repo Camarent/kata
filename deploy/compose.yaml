@@ -61,10 +61,8 @@ services:
   core:
     image: kata:${KATA_IMAGE_TAG:?set KATA_IMAGE_TAG, the image tag built on dev}
     restart: unless-stopped
-    # KATA_CORE_PUBLIC_URL: the public base URL for open links, from the host env (never in a tracked file).
     environment:
       <<: *core-env
-      KATA_CORE_PUBLIC_URL: ${KATA_CORE_PUBLIC_URL:-}
     command:
       - sh
       - -c

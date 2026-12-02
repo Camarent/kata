@@ -10,9 +10,10 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from kata_core.api.deps import Conn, current_user, get_cfg
+from kata_core.api.deps import Conn, current_user, get_cfg, read_capped
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.exams.parse import ExamParseError
@@ -67,34 +68,20 @@ def _out(stored: StoredResult) -> ExamOut:
     )
 
 
-async def _read_capped(request: Request, cap: int) -> bytes:
-    """Read the request body chunk by chunk; 413 as soon as the total passes `cap` bytes."""
-    chunks: list[bytes] = []
-    total = 0
-    async for chunk in request.stream():
-        total += len(chunk)
-        if total > cap:
-            raise HTTPException(status_code=413, detail="body exceeds the import size cap")
-        chunks.append(chunk)
-    return b"".join(chunks)
-
-
 @router.post("/import", response_model=ExamOut)
 async def import_exam(request: Request, ctx: Caller, conn: Conn, cfg: Cfg) -> ExamOut:
     """Body: the exam result JSON (see kata_core.exams.parse). Stores it as pending and changes no mark.
     422 when the payload is malformed, is not UTF-8, or names a concept the caller cannot see.
     413 when the body passes `[exams] max_import_bytes`, by Content-Length or by the bytes streamed."""
     cap = int(cfg.get("exams", "max_import_bytes"))
-    declared = request.headers.get("content-length")
-    if declared is not None and declared.isdigit() and int(declared) > cap:
-        raise HTTPException(status_code=413, detail="body exceeds the import size cap")
-    raw = await _read_capped(request, cap)
+    raw = await read_capped(request, cap, "body exceeds the import size cap")
     try:
         payload = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=422, detail="body is not valid UTF-8") from exc
     try:
-        stored = import_result(conn, ctx.user_id, payload)
+        # The DB work is sync: run it in the threadpool so it does not block the event loop.
+        stored = await run_in_threadpool(import_result, conn, ctx.user_id, payload)
     except (ExamParseError, ExamLabelError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _out(stored)

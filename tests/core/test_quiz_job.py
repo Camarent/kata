@@ -48,7 +48,7 @@ def conn(db: ScratchDatabase) -> Iterator[psycopg.Connection[Any]]:
 @pytest.fixture(autouse=True)
 def _quiz_config(monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = Config({"quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50}})
-    monkeypatch.setattr(job_kinds, "load_config", lambda: cfg)
+    monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
 
 
 def _user(conn: psycopg.Connection[Any], name: str) -> int:
@@ -194,6 +194,22 @@ def test_generate_payload_reply_round_trip_caches_questions(
     job_kinds.generate_output_hook(conn, job, {"raw": GOOD_REPLY})
     row = conn.execute("SELECT count(*) FROM quiz_question").fetchone()
     assert row is not None and row[0] == 1
+
+
+def test_payload_text_not_matching_stored_source_is_refused(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_fetch(monkeypatch)
+    user_id = _user(conn, "quiz-forged-text")
+    fetch = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": TIER_ONE_URL}))
+    job_kinds.fetch_handler(conn, fetch)
+    source = conn.execute("SELECT id FROM quiz_source WHERE url = %s", (TIER_ONE_URL,)).fetchone()
+    assert source is not None
+    job = _generate_job(service.generate_payload(source[0], SOURCE_TEXT + " forged"))
+    with pytest.raises(ValueError, match="does not match"):
+        job_kinds.generate_output_hook(conn, job, {"raw": GOOD_REPLY})
+    row = conn.execute("SELECT count(*) FROM quiz_question").fetchone()
+    assert row is not None and row[0] == 0
 
 
 def test_good_reply_caches_questions(

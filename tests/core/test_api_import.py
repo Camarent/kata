@@ -67,3 +67,17 @@ def test_import_without_token_is_401(client: TestClient) -> None:
     resp = client.post("/import", content=GOOD_LIST.encode("utf-8"))
     assert resp.status_code == 401
     assert "detail" in resp.json()
+
+
+def test_nul_byte_is_422_and_nothing_is_stored(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+    ana = _user_token(client, db, cfg, "ana")
+    resp = client.post("/import", content=b"Maths / Alg\x00bre", headers=ana)
+    assert resp.status_code == 422
+    assert client.get("/marks", headers=ana).json() == []
+
+
+def test_body_over_cap_is_413(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+    ana = _user_token(client, db, cfg, "ana")
+    cap = int(cfg.get("importing", "max_bytes"))
+    resp = client.post("/import", content=b"a" * (cap + 1), headers=ana)
+    assert resp.status_code == 413
