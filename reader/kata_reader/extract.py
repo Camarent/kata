@@ -112,7 +112,7 @@ def extract(
         return fail(doc_id, failure.code)
     except (Image.DecompressionBombError, Image.DecompressionBombWarning):
         return fail(doc_id, "bomb")
-    except Exception:  # any decoder or library error is a bad_file, never a crash
+    except Exception:  # noqa: BLE001 - any decoder or library error is a bad_file, never a crash
         return fail(doc_id, "bad_file")
     finally:
         Image.MAX_IMAGE_PIXELS = saved_pixel_limit

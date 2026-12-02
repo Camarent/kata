@@ -17,9 +17,10 @@ dev = ["pytest==9.2.0", "pytest-cov==7.1.0", "pytest-xdist==3.8.0","coverage==7.
 line-length = 100
 
 # Lint select lists ruff's default families (E4, E7, E9, F) explicitly, then adds PGH003/PGH004
-# (blanket type/noqa ignores) and RUF100 (unused noqa).
+# (blanket type/noqa ignores), BLE001 (blind except) and TRY004 (wrong exception type in a
+# check), and RUF100 (unused noqa).
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "PGH003", "PGH004", "RUF100"]
+select = ["E4", "E7", "E9", "F", "PGH003", "PGH004", "BLE001", "TRY004", "RUF100"]
 
 [tool.mypy]
 strict = true

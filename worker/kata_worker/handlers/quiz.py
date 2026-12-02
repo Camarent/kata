@@ -36,7 +36,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         routed = router.route(QUIZ_CLASS, "", read_prompt(job.payload))
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
-    except Exception as exc:  # a model or payload failure must fail this job, not stop the worker
+    except Exception as exc:  # noqa: BLE001 - a model or payload failure must fail this job, not stop the worker
         log.warning("job %s failed while generating quiz: %s", job.id, exc)
         client.fail(job.id)
         return

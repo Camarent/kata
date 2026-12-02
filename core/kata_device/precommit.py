@@ -50,7 +50,7 @@ def main(
             return BLOCK_EXIT
         write_marker(git_dir, gitutil.write_tree(repo))
         return PASS_EXIT
-    except Exception as exc:  # fail open: a hook error must not block commit
+    except Exception as exc:  # noqa: BLE001 - fail open: a hook error must not block commit
         print(f"kata: warning: pre-commit check skipped ({type(exc).__name__})", file=sys.stderr)
         with contextlib.suppress(Exception):
             clear_marker(gitutil.git_dir(repo))

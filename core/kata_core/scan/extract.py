@@ -63,7 +63,7 @@ def _extract_payload(job: Job) -> tuple[int, int, list[tuple[int, str]]]:
     payload = json.loads(job.payload)
     if not isinstance(payload, dict):
         # Task spec: every bad payload or output is a ValueError, so the route answers one error kind.
-        raise ValueError(f"job {job.id}: payload needs area_id, topic_id and blocks")  # task spec: ValueError, route answers one error kind
+        raise ValueError(f"job {job.id}: payload needs area_id, topic_id and blocks")  # task spec: ValueError, route answers one error kind  # noqa: TRY004 - the spec pins ValueError, not TypeError
     area_id, topic_id, raw = payload.get("area_id"), payload.get("topic_id"), payload.get("blocks")
     if type(area_id) is not int or type(topic_id) is not int or not isinstance(raw, list):
         raise ValueError(f"job {job.id}: payload needs area_id, topic_id and blocks")
@@ -72,7 +72,7 @@ def _extract_payload(job: Job) -> tuple[int, int, list[tuple[int, str]]]:
         if not isinstance(entry, dict) or type(entry.get("id")) is not int:
             raise ValueError(f"job {job.id}: every block needs an integer id")
         if not isinstance(entry.get("text"), str):
-            raise ValueError(f"job {job.id}: every block needs a text")  # task spec: ValueError
+            raise ValueError(f"job {job.id}: every block needs a text")  # task spec: ValueError  # noqa: TRY004 - the spec pins ValueError, not TypeError
         blocks.append((entry["id"], entry["text"]))
     return area_id, topic_id, blocks
 
@@ -81,14 +81,14 @@ def _concepts_by_block(output: dict[str, Any]) -> dict[int, list[dict[str, Any]]
     """Index the worker's concepts by block id. A block the worker left out has no concepts."""
     raw = output.get("blocks")
     if not isinstance(raw, list):
-        raise ValueError("scan extract output needs a blocks list")  # task spec: ValueError
+        raise ValueError("scan extract output needs a blocks list")  # task spec: ValueError  # noqa: TRY004 - the spec pins ValueError, not TypeError
     by_block: dict[int, list[dict[str, Any]]] = {}
     for entry in raw:
         if not isinstance(entry, dict) or type(entry.get("id")) is not int:
             raise ValueError("every block in scan extract output needs an integer id")
         concepts = entry.get("concepts")
         if not isinstance(concepts, list):
-            raise ValueError("every block in scan extract output needs a concepts list")  # task spec: ValueError
+            raise ValueError("every block in scan extract output needs a concepts list")  # task spec: ValueError  # noqa: TRY004 - the spec pins ValueError, not TypeError
         by_block[entry["id"]] = concepts
     return by_block
 

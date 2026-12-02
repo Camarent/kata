@@ -94,7 +94,7 @@ def _primary(output: dict[str, Any]) -> tuple[str, str]:
     area, topic = output.get("area"), output.get("topic")
     if not isinstance(area, str) or not isinstance(topic, str):
         # Task spec: every bad output is a ValueError, so the route answers one error kind.
-        raise ValueError("scan output needs text area and topic")  # task spec: ValueError, test_bad_output_raises_and_stores_nothing pins it
+        raise ValueError("scan output needs text area and topic")  # task spec: ValueError, test_bad_output_raises_and_stores_nothing pins it  # noqa: TRY004 - the spec pins ValueError, not TypeError
     area, topic = area.strip(), topic.strip()
     if not area or not topic:
         raise ValueError("scan output area and topic must not be empty")
