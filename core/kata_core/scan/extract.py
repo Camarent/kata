@@ -63,7 +63,7 @@ def _extract_payload(job: Job) -> tuple[int, int, list[tuple[int, str]]]:
     payload = json.loads(job.payload)
     if not isinstance(payload, dict):
         # Task spec: every bad payload or output is a ValueError, so the route answers one error kind.
-        raise ValueError(f"job {job.id}: payload needs area_id, topic_id and blocks")  # noqa: TRY004
+        raise ValueError(f"job {job.id}: payload needs area_id, topic_id and blocks")  # noqa: TRY004 - task spec: ValueError, route answers one error kind
     area_id, topic_id, raw = payload.get("area_id"), payload.get("topic_id"), payload.get("blocks")
     if type(area_id) is not int or type(topic_id) is not int or not isinstance(raw, list):
         raise ValueError(f"job {job.id}: payload needs area_id, topic_id and blocks")
