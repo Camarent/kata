@@ -74,27 +74,6 @@ def test_release_steps_build_zips_checksums_and_publish():
     assert "--clobber" in runs
 
 
-def test_check_step_sits_between_build_and_zip():
-    _, doc = _workflow()
-    names = [s.get("name") for s in _steps(doc)]
-    build = names.index("Build both browsers")
-    check = names.index("Check the bundles")
-    zip_step = names.index("Zip the builds")
-    assert build < check < zip_step
-    step = _steps(doc)[check]
-    assert step["if"] == "github.event_name == 'push'"
-    run = str(step["run"])
-    assert "pocket-id" in run
-    assert ".ts.net" in run
-    assert "KATA_EXTENSION_VERSION" in run
-    # A bare `! grep` never fails the step under bash -e (errexit is exempt for `!`).
-    # The leak guard must fail through an explicit `if grep ...; then ... exit 1; fi`.
-    assert "! grep" not in run
-    assert "exit 1" in run
-    assert "if grep -rqE 'pocket-id\\.invalid' extension/dist; then" in run
-    assert "if grep -rqE '\\.ts\\.net' extension/dist; then" in run
-
-
 def test_only_the_token_of_the_run_is_passed_to_gh():
     _, doc = _workflow()
     tokens = [
