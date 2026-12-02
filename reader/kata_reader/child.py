@@ -25,7 +25,7 @@ def main() -> int:
         job = json.loads(sys.stdin.buffer.read())
         _apply_limits(job["limits"]["child_memory_mb"], job["limits"]["child_cpu_seconds"])
         result = _resolve(job["target"])(job)
-    except Exception:  # noqa: BLE001 - a limit hit or a library error is this document's bad_file
+    except Exception:  # a limit hit or a library error is this document's bad_file
         result = fail(str(job.get("doc_id", "")), "bad_file")
     sys.stdout.write(json.dumps(result.to_dict()))
     return 0

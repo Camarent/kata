@@ -43,6 +43,6 @@ def main(
             enqueue(git_dir, QUEUE_KIND, {"result": "bypassed"}, clock())
         clear_marker(git_dir)
         return PASS_EXIT
-    except Exception as exc:  # noqa: BLE001 - fail open: a hook error must not block commit
+    except Exception as exc:  # fail open: a hook error must not block commit
         print(f"kata: warning: post-commit check skipped ({type(exc).__name__})", file=sys.stderr)
         return PASS_EXIT

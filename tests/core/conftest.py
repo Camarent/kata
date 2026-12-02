@@ -20,8 +20,8 @@ TESTS_DIR = Path(__file__).resolve().parents[1]
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
-from support.oidc import FakeOidcValidator
-from support.scratch_db import CREATED_DB_NAMES, ScratchDatabase
+from support.oidc import FakeOidcValidator  # noqa: E402 - sys.path set above
+from support.scratch_db import CREATED_DB_NAMES, ScratchDatabase  # noqa: E402 - sys.path set above
 
 
 @pytest.fixture(scope="session")

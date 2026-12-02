@@ -18,8 +18,8 @@ for _path in (SCRIPT_DIR, WORKER_DIR):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from kata_worker.providers.base import TASK_CLASSES
-from smoke_core import PROMPTS
+from kata_worker.providers.base import TASK_CLASSES  # noqa: E402 - sys.path set above
+from smoke_core import PROMPTS  # noqa: E402 - sys.path set above
 
 DATA_DIR = SCRIPT_DIR / "data"
 DEFAULT_CASES = DATA_DIR / "audit_cases.json"

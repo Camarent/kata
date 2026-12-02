@@ -49,7 +49,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         modules = parse_modules(routed.reply)
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
-    except Exception as exc:  # noqa: BLE001 - a model or parse failure must fail this job, not stop the worker
+    except Exception as exc:  # a model or parse failure must fail this job, not stop the worker
         log.warning("job %s failed while extracting modules: %s", job.id, exc)
         client.fail(job.id)
         return

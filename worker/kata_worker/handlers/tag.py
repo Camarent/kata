@@ -25,7 +25,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         category, topic = parse_tag(routed.reply)
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
-    except Exception as exc:  # noqa: BLE001 - a tagging bug must fail this job, not stop the worker
+    except Exception as exc:  # a tagging bug must fail this job, not stop the worker
         log.warning("job %s failed while tagging: %s", job.id, exc)
         client.fail(job.id)
         return

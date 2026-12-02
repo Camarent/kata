@@ -28,11 +28,12 @@ for _path in (SCRIPT_DIR, WORKER_DIR):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from audit_cases import AuditCase, AuditCaseError, AuditCases, load_audit_cases
-from audit_score import score_reply
-from kata_worker.providers.base import ProviderError
-from kata_worker.providers.local import LocalProvider
-from local_model import (
+# sys.path set above
+from audit_cases import AuditCase, AuditCaseError, AuditCases, load_audit_cases  # noqa: E402
+from audit_score import score_reply  # noqa: E402 - sys.path set above
+from kata_worker.providers.base import ProviderError  # noqa: E402 - sys.path set above
+from kata_worker.providers.local import LocalProvider  # noqa: E402 - sys.path set above
+from local_model import (  # noqa: E402 - sys.path set above
     BASE_URL_ENV,
     CASE_TIMEOUT_KEY,
     EXIT_FAILED,

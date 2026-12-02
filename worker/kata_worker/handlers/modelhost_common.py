@@ -46,7 +46,7 @@ def run_control(job: Job, client: CoreClient, kind: str, *, with_capabilities: b
     """Run modelctl for `kind` with the job payload and post {ok, text}; add capabilities when asked."""
     try:
         ok, text = default_runner().run(kind, job.payload)
-    except Exception as exc:  # noqa: BLE001 - a bad payload or a broken config must fail this job, not stop the worker
+    except Exception as exc:  # a bad payload or a broken config must fail this job, not stop the worker
         log.warning("job %s: modelctl %s not run: %s", job.id, kind, exc)
         ok, text = False, str(exc)
     result: dict[str, Any] = {"ok": ok, "text": text}

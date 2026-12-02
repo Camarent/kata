@@ -91,7 +91,7 @@ def _handle_request(
         result = _run_request(in_dir, limits, runner, doc_id, work)
     except _BadRequest as exc:
         result = fail(doc_id, exc.code)
-    except Exception as exc:  # noqa: BLE001 - one bad request must not stop the loop
+    except Exception as exc:  # one bad request must not stop the loop
         log.warning("spool request %s failed: %s", doc_id, type(exc).__name__)
         result = fail(doc_id, "bad_file")
     try:

@@ -166,7 +166,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     except NoVisionModel as exc:
         log.warning("job %s failed while reading document: %s", job.id, exc)
         client.fail(job.id)
-    except Exception as exc:  # noqa: BLE001 - a reader or model failure must fail this job, not stop the worker
+    except Exception as exc:  # a reader or model failure must fail this job, not stop the worker
         log.warning("job %s failed while reading document: %s", job.id, _reason(exc))
         client.fail(job.id)
     finally:

@@ -57,7 +57,7 @@ def handle_item(item: ExamAnalysisItem, router: Router, client: CoreClient) -> N
         routed = router.route(EXAM_ANALYSE_CLASS, SYSTEM_PROMPT, user)
         result = parse_reply(routed.reply)
         client.report_exam_analysis(item.ticket, result["topic"], result["concepts"], result["outcome"])
-    except Exception as exc:  # noqa: BLE001 - any failure, a core call included, must give this ticket back, not stop the worker
+    except Exception as exc:  # any failure, a core call included, must give this ticket back, not stop the worker
         log.warning("exam analysis ticket %s failed: %s", item.ticket, type(exc).__name__)
         client.fail_exam_analysis(item.ticket)
         return
