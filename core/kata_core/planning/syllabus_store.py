@@ -69,9 +69,7 @@ def _module_rows(
 
 
 def _syllabi(conn: psycopg.Connection[Any], rows: Iterable[tuple[Any, ...]]) -> list[Syllabus]:
-    headers = [
-        (int(row[0]), int(row[1]), str(row[2]), str(row[3]), row[4]) for row in rows
-    ]
+    headers = [(int(row[0]), int(row[1]), str(row[2]), str(row[3]), row[4]) for row in rows]
     modules = _module_rows(conn, [h[0] for h in headers])
     return [
         Syllabus(
@@ -105,16 +103,25 @@ def create_syllabus(
         if row is None:
             raise RuntimeError("create_syllabus: INSERT ... RETURNING returned no row")
         syllabus_id = int(row[0])
-        for position, (module_title, body) in enumerate(modules):
-            conn.execute(
-                "INSERT INTO syllabus_module (syllabus_id, position, title, body, words) "
-                "VALUES (%s, %s, %s, %s, %s)",
-                (syllabus_id, position, module_title, body, len(body.split())),
-            )
+        _insert_modules(conn, syllabus_id, modules)
     stored = get_syllabus(conn, user_id, syllabus_id)
     if stored is None:
         raise RuntimeError("create_syllabus: inserted syllabus not readable by its owner")
     return stored
+
+
+def _insert_modules(
+    conn: psycopg.Connection[Any], syllabus_id: int, modules: Sequence[tuple[str, str]]
+) -> None:
+    # One batched INSERT for all modules; `words` counts the whitespace-separated words of the body.
+    with conn.cursor() as cursor:
+        cursor.executemany(
+            "INSERT INTO syllabus_module (syllabus_id, position, title, body, words) VALUES (%s, %s, %s, %s, %s)",
+            [
+                (syllabus_id, position, module_title, body, len(body.split()))
+                for position, (module_title, body) in enumerate(modules)
+            ],
+        )
 
 
 def get_syllabus(conn: psycopg.Connection[Any], user_id: int, syllabus_id: int) -> Syllabus | None:
@@ -180,12 +187,7 @@ def replace_modules(
         if owned is None:
             return False
         conn.execute("DELETE FROM syllabus_module WHERE syllabus_id = %s", (syllabus_id,))
-        for position, (module_title, body) in enumerate(modules):
-            conn.execute(
-                "INSERT INTO syllabus_module (syllabus_id, position, title, body, words) "
-                "VALUES (%s, %s, %s, %s, %s)",
-                (syllabus_id, position, module_title, body, len(body.split())),
-            )
+        _insert_modules(conn, syllabus_id, modules)
     return True
 
 
@@ -217,9 +219,9 @@ def set_module_concepts(
         return False
     with conn.transaction():
         conn.execute("DELETE FROM syllabus_module_concept WHERE module_id = %s", (module_id,))
-        for concept_id in ids:
-            conn.execute(
+        with conn.cursor() as cursor:
+            cursor.executemany(
                 "INSERT INTO syllabus_module_concept (module_id, concept_id) VALUES (%s, %s)",
-                (module_id, concept_id),
+                [(module_id, concept_id) for concept_id in ids],
             )
     return True

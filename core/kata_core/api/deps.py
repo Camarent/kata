@@ -7,6 +7,7 @@ to point at the test database.
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Callable, Iterator
 from typing import Annotated, Any
 
@@ -22,6 +23,8 @@ from kata_core.storage.provision import connect
 from kata_core.storage.users import get_or_create_by_sub
 
 BEARER_PREFIX = "Bearer "
+# Guards the lazy `app.state` builds below (and in routes): sync routes run in a threadpool.
+APP_STATE_LOCK = threading.Lock()
 
 
 def get_cfg(request: Request) -> Config:
@@ -38,13 +41,29 @@ def get_conn(cfg: Annotated[Config, Depends(get_cfg)]) -> Iterator[psycopg.Conne
 Conn = Annotated[psycopg.Connection[Any], Depends(get_conn, scope="function")]
 
 
+async def read_capped(request: Request, cap: int, detail: str) -> bytes:
+    """Read the request body; 413 `detail` when it passes `cap` bytes, by Content-Length or as streamed."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > cap:
+        raise HTTPException(status_code=413, detail=detail)
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > cap:
+            raise HTTPException(status_code=413, detail=detail)
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def get_registry(request: Request) -> Registry:
     """The app's one job Registry, loaded on first use and cached on `app.state`."""
-    registry: Registry | None = getattr(request.app.state, "registry", None)
-    if registry is None:
-        registry = load_registry()
-        request.app.state.registry = registry
-    return registry
+    with APP_STATE_LOCK:
+        registry: Registry | None = getattr(request.app.state, "registry", None)
+        if registry is None:
+            registry = load_registry()
+            request.app.state.registry = registry
+        return registry
 
 
 def require_feature(name: str) -> Callable[[Config], None]:
@@ -73,11 +92,12 @@ def refuse_needs_cloud(cfg: Config, kind: str) -> None:
 
 def get_validator(request: Request) -> OidcValidator:
     """The app's one OIDC validator (it caches the JWKS), built on first use and kept on `app.state`."""
-    validator: OidcValidator | None = getattr(request.app.state, "oidc", None)
-    if validator is None:
-        validator = OidcValidator(request.app.state.cfg)
-        request.app.state.oidc = validator
-    return validator
+    with APP_STATE_LOCK:
+        validator: OidcValidator | None = getattr(request.app.state, "oidc", None)
+        if validator is None:
+            validator = OidcValidator(request.app.state.cfg)
+            request.app.state.oidc = validator
+        return validator
 
 
 def _bearer_claims(authorization: str | None, validator: OidcValidator) -> Claims:

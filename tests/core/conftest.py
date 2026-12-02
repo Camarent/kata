@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
 from kata_core.api.deps import get_conn, get_validator
-from kata_core.config import Config, load_config
+from kata_core.config import Config, load_config, process_config
 from kata_core.storage.provision import connect, create_database, drop_database, migrate
 
 TESTS_DIR = Path(__file__).resolve().parents[1]
@@ -42,6 +42,14 @@ def list_test_databases(cfg: Config) -> list[str]:
     with connect(cfg, autocommit=True) as conn:
         rows = conn.execute("SELECT datname FROM pg_database").fetchall()
     return sorted(str(row[0]) for row in rows if str(row[0]).startswith(prefix))
+
+
+@pytest.fixture(autouse=True)
+def _fresh_process_config() -> Iterator[None]:
+    """Each test reads its own config: process_config is cached per process, so clear it around every test."""
+    process_config.cache_clear()
+    yield
+    process_config.cache_clear()
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -141,3 +141,21 @@ def test_topic_marks_still_work_next_to_concept_marks(
     assert client.delete(f"/marks/{topic_id}", headers=a).status_code == 204
     assert client.get("/marks", headers=a).json() == []
     assert len(client.get("/concepts/marks", headers=a).json()) == 1
+
+
+def test_duplicate_label_under_topic_is_409_and_request_still_works(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, a, "python")
+    _concept(client, a, topic, "loops")
+    dup = client.post("/concepts", json={"topic_id": topic, "label": "Loops"}, headers=a)
+    assert dup.status_code == 409
+    assert client.post("/concepts", json={"topic_id": topic, "label": "ok"}, headers=a).status_code == 200
+
+def test_blank_or_overlong_label_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, a, "python")
+    for label in ("", "x" * 201):
+        resp = client.post("/concepts", json={"topic_id": topic, "label": label}, headers=a)
+        assert resp.status_code == 422

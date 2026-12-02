@@ -12,7 +12,7 @@ from typing import Any
 
 import psycopg
 
-from kata_core.config import load_config
+from kata_core.config import process_config
 from kata_core.jobs.queue import Job, enqueue
 from kata_core.jobs.runner import Handler, OutputHook
 from kata_core.quiz import service
@@ -24,7 +24,7 @@ QUIZ_GENERATE_KIND = "quiz.generate"
 def fetch_handler(conn: psycopg.Connection[Any], job: Job) -> None:
     """Fetch the allowlisted source named by `{"url": s}`, store it, and queue `quiz.generate`."""
     url = _fetch_payload(job)
-    cfg = load_config()
+    cfg = process_config()
     source_id, text = service.fetch_source(
         conn,
         url,
@@ -44,7 +44,7 @@ def generate_output_hook(
     output: dict[str, Any],
 ) -> None:
     """Validate a `quiz.generate` reply against its source text and cache the questions."""
-    cfg = load_config()
+    cfg = process_config()
     service.store_questions(
         conn,
         job,

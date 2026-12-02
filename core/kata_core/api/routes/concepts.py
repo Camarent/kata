@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user
@@ -38,7 +39,7 @@ Caller = Annotated[UserContext, Depends(current_user)]
 
 class ConceptIn(BaseModel):
     topic_id: int
-    label: str
+    label: str = Field(min_length=1, max_length=200)
 
 
 class ConceptOut(BaseModel):
@@ -84,10 +85,15 @@ class ConceptMarkOut(BaseModel):
 
 @router.post("", response_model=ConceptOut)
 def create_concept_route(body: ConceptIn, ctx: Caller, conn: Conn) -> ConceptOut:
-    """Add a concept under a topic the caller can see. 404 otherwise."""
+    """Add a concept under a topic the caller can see. 404 otherwise; 409 when the label is taken there."""
     if not topic_visible(conn, ctx.user_id, body.topic_id):
         raise HTTPException(status_code=404, detail="topic not found")
-    concept_id = create_concept(conn, body.topic_id, body.label, ctx.user_id)
+    try:
+        # A savepoint keeps the request's transaction usable after a duplicate label.
+        with conn.transaction():
+            concept_id = create_concept(conn, body.topic_id, body.label, ctx.user_id)
+    except UniqueViolation as exc:
+        raise HTTPException(status_code=409, detail="concept label already exists in this topic") from exc
     return ConceptOut(id=concept_id, topic_id=body.topic_id, label=body.label, definition="")
 
 

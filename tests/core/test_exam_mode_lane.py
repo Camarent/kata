@@ -64,6 +64,7 @@ def test_fail_retries_once_then_drops() -> None:
     assert lane.fail(1, now=0.0) is True
     assert lane.lease(now=0.0) is None
     assert lane.size() == 0
+    assert [dropped.ticket for dropped in lane.take_dropped()] == [1]
 
 
 def test_fail_unknown_ticket_is_false() -> None:

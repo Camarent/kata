@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import psycopg
-from kata_core.jobs.queue import claim_next, complete, enqueue, fail, get_job
+from kata_core.jobs.queue import claim_next, complete, enqueue, fail, get_job, store_output
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
@@ -145,3 +145,27 @@ def test_default_claims_tag_only(db: ScratchDatabase) -> None:
 
         assert claim_next(conn, user, T0, LEASE_SECONDS) is None
         assert claim_next(conn, user, T0, LEASE_SECONDS, kinds=("embed",)) is not None
+
+
+def test_stale_lease_cannot_complete_fail_or_store_output(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        user = _user(conn, "alice")
+        topic_id = _topic(conn)
+        job_id = enqueue(conn, user, "tag this")
+        first = claim_next(conn, user, T0, LEASE_SECONDS)
+        assert first is not None
+        later = T0 + timedelta(seconds=LEASE_SECONDS + 1)
+        second = claim_next(conn, user, later, LEASE_SECONDS)
+        assert second is not None
+        stale, current = first.lease_expires_at, second.lease_expires_at
+        assert stale != current
+
+        assert fail(conn, job_id, user, stale) is False
+        assert complete(conn, job_id, user, topic_id, stale) is False
+        assert store_output(conn, job_id, user, {"a": 1}, stale) is None
+        held = get_job(conn, job_id, user)
+        assert held is not None
+        assert held.status == "leased"
+
+        assert store_output(conn, job_id, user, {"a": 1}, current) is not None
+        assert complete(conn, job_id, user, topic_id, current) is True

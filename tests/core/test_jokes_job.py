@@ -92,7 +92,7 @@ def _fetch_job(
 
 
 def _set_config(monkeypatch: pytest.MonkeyPatch, cfg: Config) -> None:
-    monkeypatch.setattr(job_kinds, "load_config", lambda: cfg)
+    monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
 
 
 def test_registry_has_fetch_handler_and_no_cloud_class() -> None:

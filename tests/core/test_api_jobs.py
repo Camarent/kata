@@ -54,7 +54,9 @@ def test_enqueue_claim_result_then_status_shows_unknown(
 
     claimed = client.get("/jobs/next", headers=headers)
     assert claimed.status_code == 200
-    assert claimed.json() == {"id": job_id, "payload": "tag this", "kind": "tag"}
+    body = claimed.json()
+    assert (body["id"], body["payload"], body["kind"]) == (job_id, "tag this", "tag")
+    assert body["lease_expires_at"] is not None
 
     assert _result(client, headers, job_id) == 204
 
@@ -171,6 +173,26 @@ def test_fail_marks_leased_job_failed(client: TestClient, db: ScratchDatabase, c
     client.get("/jobs/next", headers=headers)
     assert client.post(f"/jobs/{job_id}/fail", headers=headers).status_code == 204
     assert client.get(f"/jobs/{job_id}", headers=headers).json()["status"] == "failed"
+
+
+def test_fail_with_stale_lease_is_404_and_current_lease_works(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue(client, headers, "tag this")
+    stale = client.get("/jobs/next", headers=headers).json()["lease_expires_at"]
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET lease_expires_at = now() - interval '1 hour' WHERE id = %s", (job_id,)
+        )
+    current = client.get("/jobs/next", headers=headers).json()["lease_expires_at"]
+    assert current != stale
+
+    late = client.post(f"/jobs/{job_id}/fail", params={"lease_expires_at": stale}, headers=headers)
+    assert late.status_code == 404
+    assert client.get(f"/jobs/{job_id}", headers=headers).json()["status"] == "leased"
+    ok = client.post(f"/jobs/{job_id}/fail", params={"lease_expires_at": current}, headers=headers)
+    assert ok.status_code == 204
 
 
 def test_expired_lease_is_reclaimed(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
@@ -349,3 +371,34 @@ def test_require_feature_off_is_404() -> None:
     resp = _feature_client(False).get("/probe")
     assert resp.status_code == 404
     assert resp.json() == {"detail": "feature disabled: trainer"}
+
+
+def test_interactive_token_cannot_enqueue_worker_only_kinds(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    """Worker-only kinds (quiz.generate, course.publish, ...) answer 403 and queue nothing for a user."""
+    headers = _user_token(client, db, cfg, "ana")
+    for kind in ("quiz.generate", "course.publish", "syllabus.extract"):
+        resp = client.post("/jobs", json={"kind": kind, "payload": "{}"}, headers=headers)
+        assert resp.status_code == 403, kind
+    assert client.get("/jobs/next", params={"kind": "quiz.generate"}, headers=headers).status_code == 204
+
+
+def test_output_hook_lookup_error_fails_job_at_once(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    """A course deleted mid-job raises LookupError in the hook: the job fails now, not at lease expiry."""
+    def _gone(conn: psycopg.Connection[Any], job: Any, output: dict[str, Any]) -> None:
+        raise LookupError("course gone")
+
+    client.app.dependency_overrides[get_registry] = lambda: Registry(
+        output_hooks={"course.generate": _gone}
+    )
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue_kind(db, _user_id(client, headers), "course.generate")
+    client.get("/jobs/next", params={"kind": "course.generate"}, headers=headers)
+    resp = client.post(f"/jobs/{job_id}/output", json={"output": {"ok": True}}, headers=headers)
+    assert resp.status_code == 422
+    with db.connect() as conn:
+        row = conn.execute("SELECT status FROM jobs WHERE id = %s", (job_id,)).fetchone()
+    assert row == ("failed",)

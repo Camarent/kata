@@ -4,8 +4,6 @@
 [core]
 host = "127.0.0.1"
 port = 8080
-# Public base URL for open links. Empty derives it from the request base URL.
-public_url = ""
 
 [database]
 host = "127.0.0.1"
@@ -94,6 +92,8 @@ client_secret_file = ""
 
 [jobs]
 lease_seconds = 300
+# Times a job may be leased (a handler process that dies on each run) before it is marked failed.
+max_attempts = 5
 # Seconds between polls of the job runner (python -m kata_core.jobs).
 runner_poll_seconds = 5
 # Cap on the output a job may store, in bytes.
@@ -316,6 +316,10 @@ max_text_bytes = 262144
 [exams]
 # Cap on the bytes one exam result import body may have. Larger bodies get 413.
 max_import_bytes = 262144
+
+[importing]
+# Cap on the bytes one skill list import body (POST /import) may have. Larger bodies get 413.
+max_bytes = 262144
 
 [quiz]
 # Cap on the bytes one quiz source fetch reads.

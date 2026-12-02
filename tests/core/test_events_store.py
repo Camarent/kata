@@ -87,6 +87,20 @@ def test_event_id_at_length_limits_is_accepted() -> None:
     assert isinstance(validate(_raw(event_id="x" * 64), NOW), Envelope)
 
 
+def test_nul_in_payload_is_rejected_at_any_depth() -> None:
+    assert validate(_raw(payload={"cmd": "ls\x00"}), NOW) == Rejection(BAD_ENVELOPE)
+    assert validate(_raw(payload={"a": [{"b\x00": 1}]}), NOW) == Rejection(BAD_ENVELOPE)
+
+
+def test_nul_in_event_id_is_rejected() -> None:
+    assert validate(_raw(event_id="evt-\x00-1"), NOW) == Rejection(BAD_ENVELOPE)
+
+
+def test_overlong_type_is_rejected() -> None:
+    too_long = "editor." + "x" * 200
+    assert validate(_raw(type=too_long), NOW) == Rejection(BAD_ENVELOPE)
+
+
 def test_naive_timestamp_is_rejected() -> None:
     naive = NOW.replace(tzinfo=None).isoformat()
     assert validate(_raw(occurred_at=naive), NOW) == Rejection(BAD_ENVELOPE)
@@ -135,12 +149,12 @@ def test_offset_timestamp_is_compared_as_instant() -> None:
 
 def test_first_ingest_is_accepted_and_row_stored(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
-    assert ingest(conn, alice, 7, _envelope(), NOW) == "accepted"
+    assert ingest(conn, alice, _envelope(), NOW) == "accepted"
     row = conn.execute(
         "SELECT device_id, type, received_at, payload FROM event WHERE user_id = %s", (alice,)
     ).fetchone()
     assert row is not None
-    assert row[0] == 7
+    assert row[0] is None
     assert row[1] == "terminal.command"
     assert row[2] == NOW
     assert row[3] == {"cmd": "ls"}
@@ -150,8 +164,8 @@ def test_duplicate_event_id_is_not_inserted_even_with_other_payload(
     conn: psycopg.Connection[Any],
 ) -> None:
     alice = _user(conn, "alice")
-    assert ingest(conn, alice, None, _envelope("evt-9", {"cmd": "ls"}), NOW) == "accepted"
-    assert ingest(conn, alice, None, _envelope("evt-9", {"cmd": "rm"}), NOW) == "duplicate"
+    assert ingest(conn, alice, _envelope("evt-9", {"cmd": "ls"}), NOW) == "accepted"
+    assert ingest(conn, alice, _envelope("evt-9", {"cmd": "rm"}), NOW) == "duplicate"
     count = conn.execute("SELECT count(*) FROM event WHERE user_id = %s", (alice,)).fetchone()
     assert count is not None
     assert count[0] == 1
@@ -163,8 +177,8 @@ def test_duplicate_event_id_is_not_inserted_even_with_other_payload(
 def test_same_event_id_for_two_users_is_accepted_for_both(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     bob = _user(conn, "bob")
-    assert ingest(conn, alice, None, _envelope("evt-5"), NOW) == "accepted"
-    assert ingest(conn, bob, None, _envelope("evt-5"), NOW) == "accepted"
+    assert ingest(conn, alice, _envelope("evt-5"), NOW) == "accepted"
+    assert ingest(conn, bob, _envelope("evt-5"), NOW) == "accepted"
     total = conn.execute("SELECT count(*) FROM event").fetchone()
     assert total is not None
     assert total[0] == 2

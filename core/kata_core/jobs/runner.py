@@ -25,7 +25,7 @@ import psycopg
 
 import kata_core
 from kata_core.config import Config
-from kata_core.jobs.queue import JOB_COLUMNS, Job, complete, fail
+from kata_core.jobs.queue import JOB_COLUMNS, Job, complete, fail, fail_exhausted
 from kata_core.storage.provision import connect
 
 log = logging.getLogger(__name__)
@@ -76,14 +76,21 @@ def _claim(
     kinds: tuple[str, ...],
     now: datetime,
     lease_seconds: int,
+    max_attempts: int | None,
 ) -> Job | None:
-    """Lease the oldest job of any user with a kind in `kinds`: queued, or lease expired."""
+    """Lease the oldest job of any user with a kind in `kinds`: queued and due, or lease expired.
+
+    A queued job with run_after later than `now` is skipped, as `claim_next` does.
+    """
+    if max_attempts is not None:
+        fail_exhausted(conn, None, kinds, now, max_attempts)
     picked = conn.execute(
         "SELECT id FROM jobs "
-        "WHERE kind = ANY(%s) AND (status = 'queued' "
+        "WHERE kind = ANY(%s) AND ((status = 'queued' "
+        "AND (run_after IS NULL OR run_after <= %s)) "
         "OR (status = 'leased' AND lease_expires_at <= %s)) "
         "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
-        (list(kinds), now),
+        (list(kinds), now, now),
     ).fetchone()
     if picked is None:
         return None
@@ -102,15 +109,17 @@ def run_once(
     registry: Registry,
     now: datetime,
     lease_seconds: int,
+    max_attempts: int | None = None,
 ) -> Job | None:
     """Claim one job whose kind has a handler, run it, and mark it done or failed.
 
     Returns the claimed job, or None when no core-run job is claimable. A handler error is
     logged, its partial writes are rolled back to a savepoint, and the job is marked failed.
+    `max_attempts` caps re-leases of a job whose process died (see `claim_next`).
     """
     if not registry.handlers:
         return None
-    job = _claim(conn, tuple(registry.handlers), now, lease_seconds)
+    job = _claim(conn, tuple(registry.handlers), now, lease_seconds, max_attempts)
     if job is None:
         return None
     handler = registry.handlers[job.kind]
@@ -154,11 +163,12 @@ def serve(
     A round that raises (for example a database restart) is logged and the loop goes on.
     """
     lease_seconds = cfg.get("jobs", "lease_seconds")
+    max_attempts = int(cfg.get("jobs", "max_attempts"))
     poll_seconds = cfg.get("jobs", "runner_poll_seconds")
     for _ in rounds:
         try:
             with connect(cfg, database) as conn:
-                run_once(conn, registry, clock(), lease_seconds)
+                run_once(conn, registry, clock(), lease_seconds, max_attempts)
         except Exception:
             log.exception("job runner round failed; retrying after the poll interval")
         sleep(poll_seconds)

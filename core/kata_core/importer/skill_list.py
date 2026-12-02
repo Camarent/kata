@@ -46,6 +46,8 @@ def parse(text: str) -> list[Entry]:
     """Parse the skill list text. Pure: no database access. Raises ParseError on a bad line."""
     entries: list[Entry] = []
     for number, raw in enumerate(text.splitlines(), start=1):
+        if "\x00" in raw:  # Postgres text columns reject NUL: refuse it here, as a bad line
+            raise ParseError(number, "NUL byte")
         line = raw.strip()
         if not line or line.startswith(_COMMENT):
             continue

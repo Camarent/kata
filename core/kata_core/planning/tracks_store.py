@@ -124,11 +124,14 @@ def _load_items(conn: psycopg.Connection[Any], track_ids: list[int]) -> dict[int
 
 
 def _insert_items(conn: psycopg.Connection[Any], track_id: int, items: Sequence[ItemSpec]) -> None:
-    for position, item in enumerate(items):
-        conn.execute(
+    with conn.cursor() as cursor:
+        cursor.executemany(
             "INSERT INTO track_item (track_id, position, module_id, label, action, minutes) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
-            (track_id, position, item.module_id, item.label, item.action, item.minutes),
+            [
+                (track_id, position, item.module_id, item.label, item.action, item.minutes)
+                for position, item in enumerate(items)
+            ],
         )
 
 
@@ -267,7 +270,9 @@ def get_budget(conn: psycopg.Connection[Any], user_id: int) -> int | None:
     return None if row is None else int(row[0])
 
 
-def set_budget(conn: psycopg.Connection[Any], user_id: int, minutes_per_week: int, at: datetime) -> int:
+def set_budget(
+    conn: psycopg.Connection[Any], user_id: int, minutes_per_week: int, at: datetime
+) -> int:
     """Create or replace the weekly budget of `user_id` and return the stored minutes.
 
     The database CHECK rejects negative minutes.

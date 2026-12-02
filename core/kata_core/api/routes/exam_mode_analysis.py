@@ -65,8 +65,12 @@ def next_item(ctx: NextCaller, conn: Conn, lane: Lane) -> NextOut | Response:
     )
 
 
-@router.post("/{ticket}/output", status_code=204, responses={404: {"description": "ticket not leased"}})
-def post_output(ticket: int, body: Annotated[Any, Body()], ctx: OutputCaller, conn: Conn, cfg: Cfg, lane: Lane) -> Response:
+@router.post(
+    "/{ticket}/output", status_code=204, responses={404: {"description": "ticket not leased"}}
+)
+def post_output(
+    ticket: int, body: Annotated[Any, Body()], ctx: OutputCaller, conn: Conn, cfg: Cfg, lane: Lane
+) -> Response:
     """Store the analysis of a leased question and complete the ticket. 422 drops it as failed."""
     now = _now()
     item = lane.leased_item(ticket, now.timestamp(), ctx.user_id)
@@ -80,7 +84,9 @@ def post_output(ticket: int, body: Annotated[Any, Body()], ctx: OutputCaller, co
         mark_dropped(conn, [item])
         lane.complete(ticket)
         # A returned response, not a raised one: the connection commits on success only.
-        return JSONResponse(status_code=422, content={"detail": "analysis reply has the wrong shape"})
+        return JSONResponse(
+            status_code=422, content={"detail": "analysis reply has the wrong shape"}
+        )
     found = match_analysis(conn, item.user_id, parsed)
     mark_signal(
         conn,
@@ -98,7 +104,9 @@ def post_output(ticket: int, body: Annotated[Any, Body()], ctx: OutputCaller, co
     return Response(status_code=204)
 
 
-@router.post("/{ticket}/fail", status_code=204, responses={404: {"description": "ticket not leased"}})
+@router.post(
+    "/{ticket}/fail", status_code=204, responses={404: {"description": "ticket not leased"}}
+)
 def post_fail(ticket: int, ctx: FailCaller, conn: Conn, lane: Lane) -> Response:
     """Give a leased question back. It is retried once; on the final drop its signal is marked failed."""
     now = _now()
@@ -107,9 +115,6 @@ def post_fail(ticket: int, ctx: FailCaller, conn: Conn, lane: Lane) -> Response:
     if item is None:
         # Returned, not raised: the connection commits on success only, and the drops above must stick.
         return JSONResponse(status_code=404, content={"detail": "ticket not found"})
-    dropped = item.attempts >= lane.max_attempts
     lane.fail(ticket, now.timestamp())
     mark_dropped(conn, lane.take_dropped())
-    if dropped:
-        mark_dropped(conn, [item])
     return Response(status_code=204)

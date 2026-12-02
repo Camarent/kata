@@ -12,7 +12,7 @@ from typing import Any
 
 import psycopg
 
-from kata_core.config import load_config
+from kata_core.config import process_config
 from kata_core.jobs.queue import Job
 from kata_core.jobs.runner import Handler, OutputHook
 from kata_core.jokes.fetch import fetch_joke
@@ -37,7 +37,7 @@ def fetch_handler(conn: psycopg.Connection[Any], job: Job) -> None:
     `[jokes] enabled` is false: the runner marks the job failed and keeps nothing.
     """
     source_id = _source_payload(job)
-    cfg = load_config()
+    cfg = process_config()
     if not cfg.get("jokes", "enabled"):
         raise ValueError(f"job {job.id}: [jokes] enabled is false, fetch refused")
     source = get_source(source_id)
