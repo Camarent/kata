@@ -137,6 +137,12 @@ Runs the pull loop. Takes one job from `GET /jobs/next` for each kind that has a
 - Thinking on and off, measured on the local model: thinking on not measured yet; run the local smoke with reasoning_effort on and off and record the numbers here; thinking off not measured yet; run the local smoke with reasoning_effort on and off and record the numbers here.
 - Per-task-class reasoning override: skipped. The provider `complete()` has no task class, so a per-class value would need a signature change across the router; not cheap. `reasoning_effort` is one value for the local provider.
 
+## Relay provider
+
+[worker/kata_worker/providers/relay.py](../../worker/kata_worker/providers/relay.py) `RelayProvider` answers a chat call through the owning user's add-on. `run_once` sets a user context (a contextvar) so the provider knows which user the call belongs to. The provider queues the request through the core relay routes, polls for the answer until `relay.timeout_seconds`, and raises `ProviderError` on timeout, offline add-on or a failed call. The router ([router](../../worker/kata_worker/providers/router.py)) then moves to the next provider in the chain. The failure reason is stored on the job as a fixed code; the worker never stores a host or URL.
+
+Invariant: a relay call runs only for the user that queued it. Without a user context the provider refuses the call.
+
 ## Smoke settings and prices
 - `PRICES` has `claude-haiku-5-5` at `(1_000_000, 5_000_000)` micro-USD per 1M tokens ([worker/kata_worker/providers/cost.py](../../worker/kata_worker/providers/cost.py)); an unpriced model is refused.
 - The real-model smoke ([scripts/smoke/real_model.py](../../scripts/smoke/real_model.py)) uses this worker code. Its settings are the `[smoke]` section: `allowed_models = "claude-haiku-5-5"` and `budget_micro_usd = 500000` ([config/kata.example.toml](../../config/kata.example.toml)). The run is opt-in and never part of check-all or CI; see [scripts](scripts.md).

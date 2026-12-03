@@ -1,5 +1,22 @@
 # Decisions
 
+## Local model calls reach the worker through the add-on relay
+
+The worker runs the local model, but a client (the browser add-on, or any client that asks for a
+local answer) may sit behind a network the worker cannot reach. Nothing reaches a client inbound:
+the core never opens a connection to a client and never sends it a URL. The add-on polls the core
+for work instead, the same way the worker polls for jobs.
+
+A relay call is a row of the jobs table with kind `relay.chat`, owned by the user who made it. The
+worker enqueues the chat request, the add-on leases it, calls the model on loopback and posts the
+answer back. Reusing the jobs table means no new table and no migration, and the existing lease
+and fail paths apply. The worker's job poll never claims `relay.chat`, and users never enqueue it.
+
+Each side has its own token kind and its own routes. The worker's machine token passes only the
+worker routes; the add-on's user token passes only the add-on routes. Failures are fixed reason
+codes stored on the job, so no host, URL or model output in an error reaches the panel. Size caps
+and lease seconds come from configuration. The add-on keeps its model settings loopback-only.
+
 ## Initial review is by imported list file
 
 The first review of a lesson set uses a list file that the user imports. The tool does not

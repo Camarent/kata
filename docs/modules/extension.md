@@ -87,6 +87,17 @@ Client for the lesson flow: a Manifest V3 browser extension that scans the open 
     "Could not confirm the result." and Done can be pressed again.
     Wiring the rest is open work.
 
+## Local model relay
+
+The add-on answers relay calls from the core with a model on the user's own machine. Settings are stored in the extension's local storage and hold a loopback host only (`127.0.0.1`, `localhost` or `::1`), a port and a model name; a non-loopback host is refused before any request.
+
+- [extension/src/localModel.ts](../../extension/src/localModel.ts): settings, defaults and the loopback check. Probe results carry a fixed reason text, never a URL.
+- [extension/src/relayLoop.ts](../../extension/src/relayLoop.ts): the background loop. It takes a call from the core, calls the loopback model, and posts the answer or a fixed failure reason. The loop caps the answer it reads.
+- [extension/src/coreClientRelay.ts](../../extension/src/coreClientRelay.ts): the relay routes of the core client.
+- The optional loopback host permission is in the manifest and requested only when the user turns the local model on.
+
+Invariant: the core never sends a URL to the add-on; the add-on calls only the loopback address it stores.
+
 ## Exam mode (recorder)
 
 Separate from the dojo course exam above. Exam mode records the owner's answers in an exam while the flag is on; the raw question text is never stored.

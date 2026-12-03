@@ -244,7 +244,7 @@ Pocket ID OIDC is the only sign-in method. Config holds names and ids only; a cl
 
 1. a literal `model_name` of a provider section (`[model]` for local, `[provider_<name>]` for the rest);
 2. the generic names `cloud` and `local`, through `[models]`;
-3. a provider name.
+3. a provider name: `local`, `anthropic`, `openai` or `relay`.
 
 Any other entry is a config error. The literal wins, so an explicit model name beats a generic name.
 The literal check only looks at each provider's configured `model_name`; an arbitrary string is not a
@@ -277,6 +277,8 @@ names do not apply there.
 - Each task class tries its `[routing]` chain in order. The default chain is `local,anthropic`: local models first, then the cloud.
 - The cloud is on when its token is set (`provider_anthropic.api_key_env`, default `KATA_ANTHROPIC_API_KEY`). Without a token, a job that needs the cloud is refused with HTTP 409 `needs_cloud` before it is queued.
 - One worker program runs on the GPU machine next to Ollama. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and an OAuth bearer token fetched with `worker.client_id` and the secret from the env var `worker.client_secret_env` or the file `worker.client_secret_file` (token source: `kata_core.learn.credentials`). `worker.token_env` is no longer read by the worker.
+- The `relay` provider sends a chat call to the user's add-on instead of a local server. It is on for a task class only when `relay` is in that class's `[routing]` chain and `provider_relay.task_classes` lists the class. The worker waits at most `relay.timeout_seconds` for the answer; a timeout, an offline add-on or a failed call falls through to the next provider in the chain.
+- `relay.lease_seconds` and `relay.max_attempts` bound one relay call's lease and re-leases. `relay.max_request_bytes` and `relay.max_answer_bytes` cap the chat request and the answer; a call over a cap is refused with HTTP 413.
 - The worker runs as the owning user, never as root. It accepts only a fixed allow-list of subcommands.
 - The control jobs `modelhost.up`, `modelhost.use`, `modelhost.measure` and `modelhost.status` go through the same job queue as the other jobs.
 - `cost.cap_micro_usd` caps each user's daily spend in micro-USD, and `cost.warn_micro_usd` sets the level at which a warning is raised.
