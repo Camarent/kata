@@ -52,8 +52,8 @@ def _closed_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def _seed_local_model(driver: Any, port: int) -> None:
-    settings = {"scheme": "http", "host": LOOPBACK, "port": port, "modelName": MODEL_NAME, "useLocalModel": False}
+def _seed_local_model(driver: Any, port: int, enabled: bool = False) -> None:
+    settings = {"scheme": "http", "host": LOOPBACK, "port": port, "modelName": MODEL_NAME, "useLocalModel": enabled}
     reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
     assert reply == {"ok": True}, reply
 
@@ -68,12 +68,13 @@ def _open_signed_in_panel(
     core_base: str,
     granted: list[str],
     local_port: int | None = None,
+    enabled: bool = False,
 ) -> None:
     """Load the panel, seed the local model settings and the signed-in session, grant the origins, then open the panel."""
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     open_panel(driver, browser_name)
     if local_port is not None:
-        _seed_local_model(driver, local_port)
+        _seed_local_model(driver, local_port, enabled)
     seed_session(driver, core_base)
     for base in [core_base, *granted]:
         grant_host_permission(driver, base)
@@ -124,7 +125,7 @@ def test_queued_call_is_relayed_and_answer_posted(browser_name: str, driver: Any
         fake_local_model() as model_base,
         stub_core(relay_routes(call), received, bodies) as core_base,
     ):
-        _open_signed_in_panel(driver, browser_name, core_base, [model_base], _port_of(model_base))
+        _open_signed_in_panel(driver, browser_name, core_base, [model_base], _port_of(model_base), enabled=True)
         wait = webdriver_support.WebDriverWait(driver, RELAY_WAIT_SECONDS)
         wait.until(lambda _d: any(ANSWER_TEXT in body for body in bodies))
     assert f"POST /relay/{RELAY_CALL_ID}/result" in received, received
