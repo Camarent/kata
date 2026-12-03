@@ -9,6 +9,7 @@ is a fallback only when the chain lists it. `build_router` builds the providers 
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -19,12 +20,15 @@ from kata_worker.providers import anthropic
 from kata_worker.providers.base import (
     PROVIDER_UNAVAILABLE,
     TASK_CLASSES,
+    AvailableProvider,
     ImageInput,
     Provider,
     ProviderError,
+    ProviderUnreachable,
     VisionProvider,
     require_vision,
 )
+from kata_worker.providers.breaker import CircuitBreaker
 from kata_worker.providers.cost import Ledger, LogSink
 from kata_worker.providers.guard import AuditSink
 from kata_worker.providers.models import RoutingError, resolve_entry
@@ -32,11 +36,14 @@ from kata_worker.providers.openai import build_openai
 from kata_worker.providers.relay import RelayClient, RelayProvider
 from kata_worker.providers.policy import PROVIDER_NAMES, Policy, PolicyError
 from kata_worker.providers.scheduled import build_local
+from kata_worker.user_context import get_job_user
 
 ROUTING_SECTION = "routing"
 SKIPPED = "skipped"
 NO_VISION = "no_vision"
 CHAIN_SEPARATOR = ","
+BREAKER_SECTION = "provider_breaker"
+BREAKER_COOLDOWN_KEY = "cooldown_seconds"
 
 
 class RouteExhausted(ProviderError):
@@ -102,12 +109,15 @@ class Router:
         providers: Mapping[str, Provider],
         policy: Policy,
         log: LogSink,
+        breaker: CircuitBreaker | None = None,
     ) -> None:
         _validate_chains(chains)
         self._chains = dict(chains)
         self._providers = dict(providers)
         self._policy = policy
         self._log = log
+        # No breaker: a local provider that fails is retried on every job, as before.
+        self._breaker = breaker
 
     def route(self, task_class: str, system: str, user: str) -> Routed:
         return self._walk(task_class, lambda provider: provider.complete(system, user))
@@ -121,6 +131,23 @@ class Router:
             lambda provider: require_vision(provider).complete_vision(system, user, images).text,
             can_answer=lambda provider: isinstance(provider, VisionProvider) and provider.vision,
         )
+
+    def _breaker_key(self, provider: Provider) -> tuple[str, int | None]:
+        """Provider name plus the job owner, so one user's failure does not skip another user."""
+        return (provider.name, get_job_user())
+
+    def _is_skipped_silently(self, provider: Provider) -> bool:
+        """True when the provider says it is unavailable or its breaker is open. Cloud is never skipped here."""
+        if isinstance(provider, AvailableProvider) and not provider.is_available():
+            return True
+        if self._breaker is None or provider.is_cloud:
+            return False
+        return self._breaker.is_open(self._breaker_key(provider))
+
+    def _trip(self, provider: Provider) -> None:
+        """Open the breaker of an unreachable provider. Cloud has no breaker."""
+        if self._breaker is not None and not provider.is_cloud:
+            self._breaker.trip(self._breaker_key(provider))
 
     def _walk(
         self,
@@ -141,6 +168,9 @@ class Router:
             if provider is None or not self._policy.allows(provider, task_class):
                 outcomes.append((f"{name}={SKIPPED}", False))
                 continue
+            if self._is_skipped_silently(provider):
+                outcomes.append((f"{name}={SKIPPED}", False))
+                continue
             if not can_answer(provider):
                 outcomes.append((f"{name}={NO_VISION}", True))
                 refused_models.append(_model_label(provider))
@@ -150,6 +180,8 @@ class Router:
                 reply = call(provider)
             except ProviderError as exc:
                 kind = type(exc).__name__
+                if isinstance(exc, ProviderUnreachable):
+                    self._trip(provider)
                 failure_codes.append(exc.code)
                 outcomes.append((f"{name}={kind}", False))
                 self._log(f"route {task_class}: provider {name} failed: {kind}")
@@ -214,4 +246,14 @@ def build_router(
         for task_class in routing
     }
     policy = Policy.from_config(cfg, env)
-    return Router(chains, _build_providers(cfg, ledger, env, audit, log, relay), policy, log)
+    breaker = CircuitBreaker(
+        cooldown_seconds=float(cfg.get(BREAKER_SECTION, BREAKER_COOLDOWN_KEY)),
+        clock=time.monotonic,
+    )
+    return Router(
+        chains,
+        _build_providers(cfg, ledger, env, audit, log, relay),
+        policy,
+        log,
+        breaker=breaker,
+    )

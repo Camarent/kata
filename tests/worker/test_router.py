@@ -8,8 +8,9 @@ import pytest
 from fakes.fake_provider import FakeProvider
 from kata_core.config import EXAMPLE_PATH, Config, load_config
 from kata_worker.providers import router as router_module
-from kata_worker.providers.base import ProviderError
+from kata_worker.providers.base import ProviderError, ProviderUnreachable
 from kata_worker.core_client import CoreError
+from kata_worker.providers.breaker import CircuitBreaker
 from kata_worker.providers.cost import LedgerAfterCallError, capped
 from kata_worker.providers.guard import SecretBlocked, guarded
 from kata_worker.providers.policy import Policy, PolicyError
@@ -20,6 +21,7 @@ from kata_worker.providers.router import (
     RoutingError,
     build_router,
 )
+from kata_worker.user_context import current_job_user
 
 SYSTEM = "You are a tutor."
 USER = "Explain TCP in one line."
@@ -65,10 +67,35 @@ def _router(
     providers: dict[str, Any],
     cloud: bool = True,
     log: list[str] | None = None,
+    breaker: CircuitBreaker | None = None,
 ) -> Router:
     sink = log if log is not None else []
     policy = Policy.from_config(_config(), TOKEN if cloud else {})
-    return Router(chains, providers, policy, sink.append)
+    return Router(chains, providers, policy, sink.append, breaker=breaker)
+
+
+class FakeClock:
+    """A clock the test moves by hand: `now` is read by the breaker, `advance` moves it."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+COOLDOWN_SECONDS = 120.0
+UNREACHABLE = "connection refused"
+
+
+class _UnavailableProvider(FakeProvider):
+    """A provider that reports itself unusable; the router must skip it without a call."""
+
+    def is_available(self) -> bool:
+        return False
 
 
 def test_first_success_wins_and_later_provider_never_called() -> None:
@@ -377,3 +404,96 @@ def test_refused_spend_write_after_cloud_call_is_not_retried_on_next_cloud_provi
         router.route(EXPLAIN, SYSTEM, USER)
     assert anthropic.calls == [(SYSTEM, USER)]
     assert openai.calls == []
+
+
+def _unreachable_local_chain(
+    local: FakeProvider, cloud: FakeProvider, clock: FakeClock, log: list[str]
+) -> Router:
+    breaker = CircuitBreaker(cooldown_seconds=COOLDOWN_SECONDS, clock=clock)
+    return _router(
+        {EXPLAIN: ("local", "anthropic")},
+        {"local": local, "anthropic": cloud},
+        log=log,
+        breaker=breaker,
+    )
+
+
+def test_unreachable_provider_called_once_per_cooldown_while_cloud_answers_each_job() -> None:
+    clock = FakeClock()
+    local = _local([ProviderUnreachable(UNREACHABLE)])
+    cloud = _cloud([CLOUD_REPLY, CLOUD_REPLY, CLOUD_REPLY])
+    router = _unreachable_local_chain(local, cloud, clock, [])
+    for _ in range(3):
+        assert router.route(EXPLAIN, SYSTEM, USER) == Routed(
+            reply=CLOUD_REPLY, provider="anthropic"
+        )
+    assert len(local.calls) == 1
+
+
+def test_unreachable_provider_is_called_again_after_cooldown() -> None:
+    clock = FakeClock()
+    local = _local([ProviderUnreachable(UNREACHABLE), LOCAL_REPLY])
+    cloud = _cloud([CLOUD_REPLY, CLOUD_REPLY])
+    router = _unreachable_local_chain(local, cloud, clock, [])
+    router.route(EXPLAIN, SYSTEM, USER)
+    clock.advance(COOLDOWN_SECONDS)
+    assert router.route(EXPLAIN, SYSTEM, USER) == Routed(reply=LOCAL_REPLY, provider="local")
+    assert len(local.calls) == 2
+
+
+def test_healthy_provider_keeps_answering_while_breaker_is_closed() -> None:
+    clock = FakeClock()
+    local = _local([LOCAL_REPLY, LOCAL_REPLY, LOCAL_REPLY])
+    cloud = _cloud()
+    router = _unreachable_local_chain(local, cloud, clock, [])
+    for _ in range(3):
+        assert router.route(EXPLAIN, SYSTEM, USER) == Routed(reply=LOCAL_REPLY, provider="local")
+    assert cloud.calls == []
+
+
+def test_plain_provider_error_does_not_trip_breaker() -> None:
+    clock = FakeClock()
+    local = _local([ProviderError("bad status"), LOCAL_REPLY])
+    cloud = _cloud([CLOUD_REPLY])
+    router = _unreachable_local_chain(local, cloud, clock, [])
+    router.route(EXPLAIN, SYSTEM, USER)
+    assert router.route(EXPLAIN, SYSTEM, USER) == Routed(reply=LOCAL_REPLY, provider="local")
+    assert len(local.calls) == 2
+
+
+def test_breaker_never_skips_cloud_provider() -> None:
+    clock = FakeClock()
+    local = _local([LOCAL_REPLY, LOCAL_REPLY])
+    cloud = _cloud([ProviderUnreachable(UNREACHABLE), CLOUD_REPLY])
+    router = _router(
+        {EXPLAIN: ("anthropic", "local")},
+        {"local": local, "anthropic": cloud},
+        breaker=CircuitBreaker(cooldown_seconds=COOLDOWN_SECONDS, clock=clock),
+    )
+    router.route(EXPLAIN, SYSTEM, USER)
+    assert router.route(EXPLAIN, SYSTEM, USER) == Routed(reply=CLOUD_REPLY, provider="anthropic")
+    assert len(cloud.calls) == 2
+
+
+def test_breaker_is_keyed_per_job_user() -> None:
+    clock = FakeClock()
+    local = _local([ProviderUnreachable(UNREACHABLE), LOCAL_REPLY])
+    cloud = _cloud([CLOUD_REPLY])
+    router = _unreachable_local_chain(local, cloud, clock, [])
+    with current_job_user(1):
+        router.route(EXPLAIN, SYSTEM, USER)
+    with current_job_user(2):
+        assert router.route(EXPLAIN, SYSTEM, USER) == Routed(reply=LOCAL_REPLY, provider="local")
+    assert len(local.calls) == 2
+
+
+def test_provider_reporting_unavailable_is_skipped_silently_without_call() -> None:
+    local = _UnavailableProvider(name="local", script=[LOCAL_REPLY])
+    cloud = _cloud()
+    log: list[str] = []
+    router = _router(
+        {EXPLAIN: ("local", "anthropic")}, {"local": local, "anthropic": cloud}, log=log
+    )
+    assert router.route(EXPLAIN, SYSTEM, USER) == Routed(reply=CLOUD_REPLY, provider="anthropic")
+    assert local.calls == []
+    assert log == ["route explain: answered by anthropic"]
