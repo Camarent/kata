@@ -112,6 +112,10 @@ function assertHost(host: string): void {
   if (host.includes("[") !== host.includes("]")) {
     throw new Error("local model host has unbalanced brackets");
   }
+  // A wildcard would make the origin request cover every site, not one server.
+  if (host.includes("*")) {
+    throw new Error("local model host must not contain a wildcard");
+  }
 }
 
 /** Throws when settings would send requests to a bad scheme, host or port. */

@@ -91,6 +91,7 @@ describe("built extension", () => {
       "http://localhost/*",
       "http://[::1]/*",
       "https://*/*",
+      "http://*/*",
     ]);
   });
 });

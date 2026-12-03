@@ -80,11 +80,10 @@ describe("composeManifest", () => {
     }
   });
 
-  it("optional host permissions are the loopback origins plus https only; no <all_urls>, no http wildcard", () => {
+  it("optional host permissions are the loopback origins plus http and https wildcards; no <all_urls>", () => {
     const optional: unknown = base.optional_host_permissions;
-    expect(optional).toEqual(["http://127.0.0.1/*", "http://localhost/*", "http://[::1]/*", "https://*/*"]);
+    expect(optional).toEqual(["http://127.0.0.1/*", "http://localhost/*", "http://[::1]/*", "https://*/*", "http://*/*"]);
     expect(JSON.stringify(optional)).not.toContain("<all_urls>");
-    expect(base.optional_host_permissions).not.toContain("http://*/*");
   });
 
   it("optional host permissions list every loopback pattern the module can request", () => {

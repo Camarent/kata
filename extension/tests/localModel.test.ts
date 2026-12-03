@@ -196,6 +196,20 @@ describe("saveLocalModelSettings", () => {
     expect(area.data).toEqual({});
   });
 
+  it("refuses a wildcard host and stores nothing", async () => {
+    const area = memoryArea();
+    await expect(
+      saveLocalModelSettings(area, {
+        scheme: "http",
+        host: "*",
+        port: 11434,
+        modelName: "",
+        useLocalModel: false,
+      }),
+    ).rejects.toThrow(/wildcard/);
+    expect(area.data).toEqual({});
+  });
+
   it("refuses a port outside 1 to 65535", async () => {
     const area = memoryArea();
     for (const port of [0, 65536, 1.5]) {
