@@ -392,8 +392,51 @@ function currentTab(state: PanelState): PanelTab {
   return state.review != null ? "review" : (state.tab ?? "scan");
 }
 
+/** A text input's typed value, focus and caret, kept across a redraw. */
+interface InputSnapshot {
+  value: string;
+  focused: boolean;
+  selection: [number, number] | null;
+}
+
+/** The panel's text inputs by aria-label (each field names itself uniquely), read before a redraw. */
+function snapshotInputs(root: HTMLElement): Map<string, InputSnapshot> {
+  const snapshot = new Map<string, InputSnapshot>();
+  root.querySelectorAll<HTMLInputElement>("input[aria-label]").forEach((input) => {
+    const { selectionStart, selectionEnd } = input;
+    snapshot.set(input.getAttribute("aria-label") ?? "", {
+      value: input.value,
+      focused: document.activeElement === input,
+      selection: selectionStart === null || selectionEnd === null ? null : [selectionStart, selectionEnd],
+    });
+  });
+  return snapshot;
+}
+
+/** Puts the typed values, focus and caret back into the rebuilt inputs; an input with no snapshot is left alone. */
+function restoreInputs(root: HTMLElement, snapshot: Map<string, InputSnapshot>): void {
+  root.querySelectorAll<HTMLInputElement>("input[aria-label]").forEach((input) => {
+    const saved = snapshot.get(input.getAttribute("aria-label") ?? "");
+    if (saved === undefined) return;
+    input.value = saved.value;
+    if (!saved.focused) return;
+    input.focus();
+    if (saved.selection !== null) input.setSelectionRange(saved.selection[0], saved.selection[1]);
+  });
+}
+
 /** Draws the panel into root: sign-in form when signed out, else the tab bar and the current tab's screen. */
 export function renderPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers): void {
+  const typed = snapshotInputs(root);
+  drawPanel(root, state, handlers);
+  // A successful save wins on the one draw right after it: its stored values replace what was typed before the save.
+  // The flag is read once and cleared, so later draws keep the typed values.
+  const saved = state.localModel?.saved === true;
+  if (saved && state.localModel !== undefined) state.localModel.saved = false;
+  if (!saved) restoreInputs(root, typed);
+}
+
+function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers): void {
   root.replaceChildren();
   if (state.session === null || state.changing) {
     const prefill = state.pendingUrl ?? state.session?.baseUrl ?? "";

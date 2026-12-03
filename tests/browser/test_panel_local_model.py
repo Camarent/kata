@@ -41,6 +41,7 @@ FAILED_JOB_ID = 7
 OFFLINE_JOB_TEXT = "The PC worker is offline. Start it and try again."
 OFFLINE_PROBE_TEXT = "Answers: no. local model server is offline"
 BAD_HOST = "user@nas.lan"
+TYPED_HOST = "10.1.2.3"
 HOST_REFUSED_TEXT = "local model host must not contain credentials"
 
 
@@ -149,6 +150,22 @@ def test_host_with_credentials_is_refused(browser_name: str, driver: Any) -> Non
         driver.find_element("css selector", SAVE_SELECTOR).click()
         _wait_text(driver, NOTICE_SELECTOR, HOST_REFUSED_TEXT)
         assert HOST_REFUSED_TEXT in _text(driver, NOTICE_SELECTOR)
+
+
+def test_typed_host_survives_a_redraw(browser_name: str, driver: Any) -> None:
+    with stub_core({}) as core_base:
+        _open_signed_in_panel(driver, browser_name, core_base, [])
+        _open_settings_tab(driver)
+        host = driver.find_element("css selector", HOST_INPUT_SELECTOR)
+        host.clear()
+        host.send_keys(TYPED_HOST)
+        # The check button redraws the panel (a state change); the typed host must stay in the field.
+        driver.find_element("css selector", CHECK_SELECTOR).click()
+        _wait_text(driver, STATUS_SELECTOR, "Answers:")
+        assert (
+            driver.find_element("css selector", HOST_INPUT_SELECTOR).get_attribute("value")
+            == TYPED_HOST
+        )
 
 
 def test_failed_job_row_shows_reason(browser_name: str, driver: Any) -> None:

@@ -18,11 +18,18 @@ import { requestLoopbackPermission, type LoopbackPermissionsApi } from "./localM
 import type { StorageArea } from "./tokenStore";
 import { button, el } from "./ui/dom";
 
-/** What the local model section shows: the stored settings, the last probe, and the last notice. */
+/** Notice shown after a save succeeded. */
+export const LOCAL_MODEL_SAVED_NOTICE = "Saved.";
+
+/**
+ * What the local model section shows: the stored settings, the last probe, and the last notice.
+ * saved is set by a successful save; the next panel draw reads it once (the stored values win that draw) and clears it.
+ */
 export interface LocalModelView {
   settings: LocalModelSettings;
   probe: ProbeResult | null;
   notice?: string;
+  saved?: boolean;
 }
 
 /** The section's actions. onSave resolves when the save finished or was refused (the notice says which). */
@@ -71,7 +78,12 @@ export function localModelHandlers(deps: {
     async onSave(settings) {
       try {
         await saveLocalModelSettings(area, settings);
-        state.localModel = { settings: await loadLocalModelSettings(area), probe: null, notice: "Saved." };
+        state.localModel = {
+          settings: await loadLocalModelSettings(area),
+          probe: null,
+          notice: LOCAL_MODEL_SAVED_NOTICE,
+          saved: true,
+        };
       } catch (err) {
         state.localModel = { ...current(), notice: err instanceof Error ? err.message : String(err) };
       }
