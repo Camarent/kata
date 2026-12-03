@@ -197,7 +197,9 @@ class CappedProvider:
         guard = -(-estimate * self._safety // HUNDREDTHS)
         spent = _ledger_call(self._ledger.usage_today)
         if spent + guard >= self._cap:
-            raise CapReached(spent, self._cap)
+            refusal = CapReached(spent, self._cap)
+            self._log(str(refusal))
+            raise refusal
         completion = call()
         if completion.usage is not None:
             cost = cost_from_usage(self._model, completion.usage)
