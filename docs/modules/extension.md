@@ -89,14 +89,23 @@ Client for the lesson flow: a Manifest V3 browser extension that scans the open 
 
 ## Local model relay
 
-The add-on answers relay calls from the core with a model on the user's own machine. Settings are stored in the extension's local storage and hold a loopback host only (`127.0.0.1`, `localhost` or `::1`), a port and a model name; a non-loopback host is refused before any request.
+The add-on answers relay calls from the core with a model on the user's own machine. The relay is opt-in: the user turns on **Use my local model** (`useLocalModel`). It is off by default, and the cloud stays the default route. Settings are stored in the extension's local storage and hold a host, a port and a model name. The host is loopback (`127.0.0.1`, `localhost` or `::1`) or a remote host the user types in; a remote host is used only after the user consents to send page text to it. A plain http host outside loopback shows a warning under the form (`UNENCRYPTED_HOST_WARNING`). A wildcard host is refused before any request.
 
 - [extension/src/localModel.ts](../../extension/src/localModel.ts): settings, defaults and the loopback check. Probe results carry a fixed reason text, never a URL.
 - [extension/src/relayLoop.ts](../../extension/src/relayLoop.ts): the background loop. It takes a call from the core, calls the loopback model, and posts the answer or a fixed failure reason. The loop caps the answer it reads.
 - [extension/src/coreClientRelay.ts](../../extension/src/coreClientRelay.ts): the relay routes of the core client.
-- The optional loopback host permission is in the manifest and requested only when the user turns the local model on.
+- The manifest declares only optional host permissions (`optional_host_permissions`); no host is granted at install and there is no blanket host permission. The add-on asks the browser for the permission of the one origin the user typed (`requestHostPermission`), at runtime, from a click.
+- Redirects are refused (`redirect: "error"`) in the probe and in the relay loop.
 
-Invariant: the core never sends a URL to the add-on; the add-on calls only the loopback address it stores.
+Invariant: the core never sends a URL to the add-on; the add-on calls only the host and port the user stored.
+
+### Unverified in a real browser
+
+Tests run against fakes. Not yet checked in a real browser:
+- Chrome and Firefox prompt text when the add-on asks for a remote origin.
+- Firefox optional host permission behaviour: grant, revoke, and whether a grant survives a restart.
+- https certificate errors from a remote host, and how the probe and relay report them.
+- Mixed content: the side panel calling a plain http host.
 
 ## Exam mode (recorder)
 
