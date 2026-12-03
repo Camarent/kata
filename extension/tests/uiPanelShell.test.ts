@@ -4,8 +4,46 @@ import { button } from "../src/ui/dom";
 import { routeScreen } from "../src/ui/panel/router";
 import { SCREENS } from "../src/ui/panel/screens";
 import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
+import { OidcSettingsError } from "../src/oidcSettings";
+import type { PanelReply } from "../src/messages";
+import { signInHandlers } from "../src/sidepanelSignIn";
+import { TokenStore, type StorageArea } from "../src/tokenStore";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
+
+/**
+ * The real sign-in handlers over fakes of the browser APIs. sendMessage resolves with the given reply,
+ * or rejects when given an Error (timeout, core offline). notice and draw are spies; a refused sign-in
+ * must reach neither. The state is returned so a test can read the kept pendingUrl.
+ */
+function realSignIn(reply: PanelReply | Error) {
+  const notice = vi.fn();
+  const draw = vi.fn();
+  const state: PanelState = { session: null, rows: [], status: { kind: "idle" } };
+  const storage: StorageArea = { get: vi.fn(async () => ({})), set: vi.fn(async () => {}), remove: vi.fn(async () => {}) };
+  const { onSignIn } = signInHandlers({
+    api: {
+      runtime: {
+        sendMessage: vi.fn(async () => {
+          if (reply instanceof Error) throw reply;
+          return reply;
+        }),
+      },
+      permissions: {
+        request: vi.fn(async () => true),
+        remove: vi.fn(async () => true),
+        onRemoved: { addListener: vi.fn() },
+      },
+    },
+    state,
+    tokens: new TokenStore(storage),
+    notice,
+    draw,
+    clearSession: vi.fn(),
+    loadCourses: vi.fn(async () => {}),
+  });
+  return { onSignIn, notice, draw, state };
+}
 
 function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
   return {
@@ -87,17 +125,64 @@ describe("panel shell screens, one test per inventory state", () => {
       expect(root.querySelector("p.error")?.textContent).toBe("");
     });
 
-    it("error: a rejected sign-in shows the could-not-sign-in text", async () => {
-      const h = handlers({ onSignIn: vi.fn(async () => Promise.reject(new Error("bad code"))) });
-      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
-      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+    it("error: a refused sign-in shows the could-not-sign-in text and keeps the typed URL", async () => {
+      const real = realSignIn({ ok: false, error: "HTTP 500 bad code" });
+      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
+      const server = root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!;
+      server.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[4]));
+      expect(real.state.pendingUrl).toBe("https://kata.example.org");
+      expect(root.textContent).not.toContain("HTTP 500 bad code");
     });
 
-    it("error: after a rejected onSignIn the submit is enabled again and the FAILED text stays on the form", async () => {
-      const h = handlers({ onSignIn: vi.fn(async () => Promise.reject(new Error("core down"))) });
-      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
+    it("error: offline sign-in shows Server not reachable., keeps the typed URL and never the raw text", async () => {
+      const real = realSignIn({ ok: false, error: "Failed to fetch" });
+      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
+      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
+      expect(real.state.pendingUrl).toBe("https://kata.example.org");
+      expect(root.textContent).not.toContain("Failed to fetch");
+      expect(real.notice).not.toHaveBeenCalled();
+      expect(real.draw).not.toHaveBeenCalled();
+    });
+
+    it("error: a core that is offline (rejection with core is unreachable) shows Server not reachable.", async () => {
+      const real = realSignIn(new Error("core is unreachable"));
+      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
+      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
+      expect(real.state.pendingUrl).toBe("https://kata.example.org");
+      expect(real.notice).not.toHaveBeenCalled();
+    });
+
+    it("error: a timeout shows Server not reachable. (rejection from sendMessage, real path)", async () => {
+      const timeout = Object.assign(new Error("The operation timed out"), { name: "TimeoutError" });
+      const real = realSignIn(timeout);
+      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
+      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
+      expect(root.textContent).not.toContain("The operation timed out");
+      expect(real.notice).not.toHaveBeenCalled();
+      expect(real.draw).not.toHaveBeenCalled();
+    });
+
+    it("error: a settings error shows its own text (rejection from sendMessage, real path)", async () => {
+      const settings = new OidcSettingsError("core OIDC settings lack issuer");
+      const real = realSignIn(settings);
+      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
+      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe("core OIDC settings lack issuer"));
+      expect(real.notice).not.toHaveBeenCalled();
+    });
+
+    it("error: after a refused sign-in the submit is enabled again and the FAILED text stays on the form", async () => {
+      const real = realSignIn({ ok: false, error: "HTTP 500" });
+      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
       root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       const submit = root.querySelector<HTMLButtonElement>("button[type='submit']")!;

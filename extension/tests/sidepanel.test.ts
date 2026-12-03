@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelRow, type PanelState } from "../src/sidepanel";
-import { TEXT_COURSES_TAB, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
 
@@ -86,6 +86,18 @@ describe("renderPanel", () => {
     expect(h.onChangeServer).toHaveBeenCalledTimes(1);
     root.querySelector<HTMLButtonElement>("button.disconnect")!.click();
     expect(h.onDisconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("header connection indicator shows Connected when the server answers", () => {
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, link: { serverUp: true, unsynced: 0 } }, handlers());
+    expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[0]);
+  });
+
+  it("header connection indicator shows Server down with the unsynced count when the server is down", () => {
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, link: { serverUp: false, unsynced: 3 } }, handlers());
+    expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(
+      INLINE_PENDING_COPY.serverDownUnsynced.replace("{n}", "3"),
+    );
   });
 
   it("changing server shows the form prefilled with the session URL and a Cancel button", () => {

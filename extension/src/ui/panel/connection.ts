@@ -11,18 +11,29 @@ export interface ConnectionDetailProps {
   unsynced: number;
 }
 
-/** Connected header: the session origin, with Change server and Disconnect. */
-export function renderConnection(session: Session, handlers: PanelHandlers): HTMLElement {
-  const box = el("div", undefined, "connection");
-  box.append(el("p", session.baseUrl, "origin"));
-  const change = el("button", "Change server", "btn change-server");
+/** Connection label of the header indicator: Connected, Server down, or Server down with the unsynced count. */
+function indicatorText(link: ConnectionDetailProps): string {
+  if (link.serverUp) return CONNECTED;
+  if (link.unsynced > 0) return INLINE_PENDING_COPY.serverDownUnsynced.replace("{n}", String(link.unsynced));
+  return SERVER_DOWN;
+}
+
+/**
+ * Connected header in a panel-head wrapper: the session origin, the connection indicator (once the
+ * link state is known), then Change server and Disconnect.
+ */
+export function renderConnection(session: Session, link: ConnectionDetailProps | undefined, handlers: PanelHandlers): HTMLElement {
+  const head = el("div", undefined, "panel-head connection");
+  head.append(el("p", session.baseUrl, "origin"));
+  if (link !== undefined) head.append(el("span", indicatorText(link), "connind"));
+  const change = el("button", INLINE_PENDING_COPY.changeServer, "btn change-server");
   change.type = "button";
   change.addEventListener("click", () => handlers.onChangeServer());
-  const disconnect = el("button", "Disconnect", "btn disconnect");
+  const disconnect = el("button", INLINE_PENDING_COPY.disconnect, "btn disconnect");
   disconnect.type = "button";
   disconnect.addEventListener("click", () => void handlers.onDisconnect());
-  box.append(change, disconnect);
-  return box;
+  head.append(change, disconnect);
+  return head;
 }
 
 /**

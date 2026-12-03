@@ -464,7 +464,7 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
     return;
   }
   const tab = currentTab(state);
-  root.append(renderConnection(state.session, handlers));
+  root.append(renderConnection(state.session, state.link, handlers));
   if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
   root.append(renderTabBar(tab, handlers));
   if (tab === "review") {

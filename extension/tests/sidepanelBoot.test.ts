@@ -8,7 +8,7 @@ import type { PanelMessage, PanelReply } from "../src/messages";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
 import { ERROR_TEXT } from "../src/ui/panel/statusText";
-import { COURSE_VERSION_LABEL, TEXT_COURSE_PAGE, TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { COURSE_VERSION_LABEL, TEXT_COURSE_PAGE, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 
 /** The handlers bootPanel hands to renderPanel; the courses regenerate action has no other DOM entry point yet. */
 const captured = vi.hoisted(() => ({ handlers: undefined as PanelHandlers | undefined }));
@@ -220,11 +220,12 @@ describe("bootPanel", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it("shows the background error text when sign-in is refused and releases the new origin", async () => {
+  it("shows the mapped sign-in text, never the background error, when sign-in is refused and releases the new origin", async () => {
     const { api, permissions } = fakeChrome({ ok: false, error: "core rejected the credentials" });
     await bootPanel(mountPoint(), api);
     submitSignIn(root, "https://kata.example.org");
-    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("core rejected the credentials"));
+    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[4]));
+    expect(root.textContent).not.toContain("core rejected the credentials");
     expect(root.querySelector("form.signin")).not.toBeNull();
     expect(permissions.remove).toHaveBeenCalledWith({ origins: ["https://kata.example.org/*"] });
   });
@@ -233,7 +234,7 @@ describe("bootPanel", () => {
     const { api } = fakeChrome({ ok: false, error: "core is unreachable" });
     await bootPanel(mountPoint(), api);
     submitSignIn(root, "https://kata.example.org");
-    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("core is unreachable"));
+    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
     expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("https://kata.example.org");
   });
 
@@ -243,19 +244,24 @@ describe("bootPanel", () => {
     root.querySelector<HTMLButtonElement>("button.change-server")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     submitSignIn(root, "https://kata.example.org");
-    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("core is unreachable"));
+    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
     [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!.click();
     expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
     root.querySelector<HTMLButtonElement>("button.change-server")!.click();
     expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("http://localhost:8000");
   });
 
-  it("shows each server error text the background sends (unreachable, not kata)", async () => {
-    for (const error of ["core is unreachable", "address does not answer as a kata core"]) {
+  it("shows the mapped text for each server error the background sends, never the raw text", async () => {
+    const cases: Array<[string, string]> = [
+      ["core is unreachable", TEXT_SIGNIN[5]],
+      ["address does not answer as a kata core", TEXT_SIGNIN[4]],
+    ];
+    for (const [error, text] of cases) {
       const { api } = fakeChrome({ ok: false, error });
       await bootPanel(mountPoint(), api);
       submitSignIn(root, "https://kata.example.org");
-      await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe(error));
+      await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(text));
+      expect(root.textContent).not.toContain(error);
       root.remove();
     }
   });
@@ -393,7 +399,7 @@ describe("bootPanel", () => {
       const mounted = mountPoint();
       await bootPanel(mounted, api);
       submitSignIn(mounted, "https://kata.example.org");
-      await vi.waitFor(() => expect(mounted.querySelector("p.status")?.textContent).toBe("core is unreachable"));
+      await vi.waitFor(() => expect(mounted.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
       // signIn saved the tokens, then a later step failed and cleared them: the watcher sees the removal.
       listeners.forEach((listener) => listener({ "kata.oidc": {} }));
       expect(mounted.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("https://kata.example.org");

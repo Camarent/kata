@@ -1,9 +1,24 @@
+import { OidcSettingsError } from "../../oidcSettings";
 import type { PanelHandlers } from "../../types";
 import { el } from "../dom";
 import { TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
 
-const [HEADING, SERVER_LABEL, SUBMIT, SIGNING_IN, FAILED] = TEXT_SIGNIN;
+const [HEADING, SERVER_LABEL, SUBMIT, SIGNING_IN, FAILED, UNREACHABLE] = TEXT_SIGNIN;
 const [SIGNED_OUT, SIGN_IN_BUTTON, NEEDS_DEVICE] = TEXT_SIGNED_OUT;
+
+/**
+ * Form copy for a rejected sign-in: "Server not reachable." when the core is offline or times out,
+ * the OIDC settings error text, else "Could not sign in". The raw error text is never shown.
+ */
+export function signInFailureText(err: unknown): string {
+  if (err instanceof OidcSettingsError) return err.message;
+  if (err instanceof TypeError) return UNREACHABLE;
+  // Match the message, not only the name: Chrome may drop the name of an error passed through sendMessage.
+  if (err instanceof Error && (/failed to fetch|core is unreachable/i.test(err.message) || err.name === "TimeoutError" || err.name === "AbortError")) {
+    return UNREACHABLE;
+  }
+  return FAILED;
+}
 
 /** Props of the sign-in screen: the URL to prefill and whether Cancel shows (change server). */
 export interface SignInScreenProps {
@@ -54,11 +69,11 @@ export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps):
     error.textContent = SIGNING_IN;
     submit.disabled = true;
     try {
-      // onSignIn reports its failures through the notice; a rejection is unexpected and shows the generic text.
+      // onSignIn reports the refused permission and bad URL through the notice; a rejected sign-in comes here.
       await handlers.onSignIn(input);
       error.textContent = "";
-    } catch {
-      error.textContent = FAILED;
+    } catch (err) {
+      error.textContent = signInFailureText(err);
     } finally {
       submit.disabled = false;
     }

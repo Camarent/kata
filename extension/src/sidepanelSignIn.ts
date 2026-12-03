@@ -55,15 +55,22 @@ export function signInHandlers({
         return;
       }
       const previous = originPattern(state.session);
-      const reply = await api.runtime.sendMessage({
-        type: "panel:signIn",
-        input: { baseUrl: server.baseUrl },
-      });
+      let reply: Awaited<ReturnType<typeof api.runtime.sendMessage>>;
+      try {
+        reply = await api.runtime.sendMessage({
+          type: "panel:signIn",
+          input: { baseUrl: server.baseUrl },
+        });
+      } catch (err) {
+        // A rejected message (timeout, core offline) also releases the new origin, then reaches the form.
+        if (server.pattern !== previous) await api.permissions.remove({ origins: [server.pattern] });
+        throw err;
+      }
       if (!reply.ok) {
         // Release the new origin unless it is the current session's origin.
         if (server.pattern !== previous) await api.permissions.remove({ origins: [server.pattern] });
-        notice(reply.error);
-        return;
+        // The sign-in form maps this error to its copy and keeps the typed URL.
+        throw new Error(reply.error);
       }
       state.pendingUrl = undefined;
       state.session = await tokens.loadSession();
