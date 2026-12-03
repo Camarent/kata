@@ -123,6 +123,8 @@ def _tag_job(core_base: str, token: str) -> dict[str, Any]:
         time.sleep(JOB_POLL_SECONDS)
 
 
+# Drives a real browser: browser-opt-in, needs the built extension, runs with -m browser only.
+@pytest.mark.browser
 def test_tag_job_relayed_then_falls_back_when_model_stops(
     browser_name: str,
     driver: Any,
