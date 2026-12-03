@@ -12,6 +12,26 @@ const CORE = "http://core.test";
 const MODEL = "http://127.0.0.1:11434";
 const SETTINGS: LocalModelSettings = { host: "127.0.0.1", port: 11434, modelName: "m" };
 const SESSION: Session = { baseUrl: CORE };
+const CORE_ORIGIN = new URL(CORE).origin;
+const MODEL_ORIGIN = new URL(MODEL).origin;
+
+/** Origin (scheme, host, port) of a URL, or null when it does not parse. Tests compare origins, never prefixes. */
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** Host name of a URL, or null when it does not parse. */
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
 
 /** One request the fake network received. */
 interface Sent {
@@ -38,7 +58,7 @@ function fakeNetwork(script: { next?: unknown[]; model?: Response | "down" | "ha
       auth: new Headers(init?.headers).get("Authorization"),
       body: typeof init?.body === "string" ? init.body : undefined,
     });
-    if (url.startsWith(MODEL)) {
+    if (originOf(url) === MODEL_ORIGIN) {
       if (script.model === undefined || script.model === "down") throw new TypeError("fetch failed");
       if (script.model === "hang") {
         return new Promise<Response>((_resolve, reject) => {
@@ -100,7 +120,7 @@ describe("relayPass answers a leased call", () => {
   it("sends the call body to the local chat endpoint as is", async () => {
     const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
     await relayPass(depsOver(net));
-    const [model] = net.sent.filter((s) => s.url.startsWith(MODEL));
+    const [model] = net.sent.filter((s) => originOf(s.url) === MODEL_ORIGIN);
     expect(model?.url).toBe(`${MODEL}/v1/chat/completions`);
     expect(model?.body).toBe('{"prompt":"hi"}');
   });
@@ -108,10 +128,10 @@ describe("relayPass answers a leased call", () => {
   it("sends the user token on core calls and no credential to the model", async () => {
     const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
     await relayPass(depsOver(net));
-    const core = net.sent.filter((s) => s.url.startsWith(CORE));
+    const core = net.sent.filter((s) => originOf(s.url) === CORE_ORIGIN);
     expect(core.length).toBeGreaterThan(0);
     for (const call of core) expect(call.auth).toBe("Bearer tok-user");
-    const [model] = net.sent.filter((s) => s.url.startsWith(MODEL));
+    const [model] = net.sent.filter((s) => originOf(s.url) === MODEL_ORIGIN);
     expect(model?.auth).toBeNull();
   });
 
@@ -119,7 +139,7 @@ describe("relayPass answers a leased call", () => {
     const evil = "http://203.0.113.9:9/v1/chat/completions";
     const net = fakeNetwork({ next: [leased({ url: evil, host: "203.0.113.9" })], model: new Response("ok", { status: 200 }) });
     await relayPass(depsOver(net));
-    const sentToEvil = net.sent.filter((s) => s.url.includes("203.0.113.9"));
+    const sentToEvil = net.sent.filter((s) => hostOf(s.url) === "203.0.113.9");
     expect(sentToEvil).toEqual([]);
     expect(net.sent.some((s) => s.url === `${MODEL}/v1/chat/completions`)).toBe(true);
   });
@@ -127,8 +147,8 @@ describe("relayPass answers a leased call", () => {
   it("refuses a non-loopback saved host: no model request, refused posted", async () => {
     const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
     await relayPass(depsOver(net, { settings: { host: "192.168.1.5", port: 11434, modelName: "m" } }));
-    expect(net.sent.some((s) => s.url.startsWith("http://192.168.1.5"))).toBe(false);
-    expect(net.sent.some((s) => s.url.startsWith(MODEL))).toBe(false);
+    expect(net.sent.some((s) => hostOf(s.url) === "192.168.1.5")).toBe(false);
+    expect(net.sent.some((s) => originOf(s.url) === MODEL_ORIGIN)).toBe(false);
     const [failure] = postsTo(net.sent, "/relay/7/fail");
     expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "refused" });
   });
@@ -201,7 +221,7 @@ describe("relayPass posts a failure reason", () => {
   it("rejects a core call with a non-integer id: no model request", async () => {
     const net = fakeNetwork({ next: [leased({ id: "7" })], model: new Response("ok", { status: 200 }) });
     await expect(relayPass(depsOver(net))).rejects.toThrow("relay call id is not an integer");
-    expect(net.sent.some((s) => s.url.startsWith(MODEL))).toBe(false);
+    expect(net.sent.some((s) => originOf(s.url) === MODEL_ORIGIN)).toBe(false);
   });
 });
 
