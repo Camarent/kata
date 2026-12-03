@@ -144,9 +144,11 @@ export function renderLocalModelSettings(view: LocalModelView | undefined, handl
     const modelInput = modelName.querySelector("input");
     if (hostInput === null || portInput === null || modelInput === null) return;
     void handlers.onSave({
+      scheme: settings.scheme,
       host: hostInput.value.trim(),
       port: Number(portInput.value),
       modelName: modelInput.value.trim(),
+      useLocalModel: settings.useLocalModel,
     });
   });
 

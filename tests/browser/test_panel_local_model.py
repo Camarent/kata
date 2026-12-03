@@ -40,8 +40,8 @@ RELAY_REQUEST = '{"model":"fake-model","messages":[{"role":"user","content":"hi"
 FAILED_JOB_ID = 7
 OFFLINE_JOB_TEXT = "The PC worker is offline. Start it and try again."
 OFFLINE_PROBE_TEXT = "Answers: no. local model server is offline"
-BAD_HOST = "example.com"
-HOST_REFUSED_TEXT = "local model host must be a loopback host"
+BAD_HOST = "user@nas.lan"
+HOST_REFUSED_TEXT = "local model host must not contain credentials"
 
 
 def _closed_port() -> int:
@@ -52,7 +52,7 @@ def _closed_port() -> int:
 
 
 def _seed_local_model(driver: Any, port: int) -> None:
-    settings = {"host": LOOPBACK, "port": port, "modelName": MODEL_NAME}
+    settings = {"scheme": "http", "host": LOOPBACK, "port": port, "modelName": MODEL_NAME, "useLocalModel": False}
     reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
     assert reply == {"ok": True}, reply
 
@@ -139,7 +139,7 @@ def test_stopped_model_shows_offline_text(browser_name: str, driver: Any) -> Non
         assert OFFLINE_PROBE_TEXT in _text(driver, STATUS_SELECTOR)
 
 
-def test_non_loopback_host_is_refused(browser_name: str, driver: Any) -> None:
+def test_host_with_credentials_is_refused(browser_name: str, driver: Any) -> None:
     with stub_core({}) as core_base:
         _open_signed_in_panel(driver, browser_name, core_base, [])
         _open_settings_tab(driver)

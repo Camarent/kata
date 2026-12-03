@@ -10,3 +10,8 @@ function unbracket(hostname: string): string {
 export function isLoopbackHost(hostname: string): boolean {
   return LOOPBACK_HOSTS.has(unbracket(hostname));
 }
+
+/** True when traffic to hostname would travel unencrypted off this machine: plain http to a non-loopback host. */
+export function needsUnencryptedWarning(scheme: string, hostname: string): boolean {
+  return scheme === "http" && !isLoopbackHost(hostname);
+}

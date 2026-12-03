@@ -66,7 +66,7 @@ describe("localModelStatusText", () => {
 });
 
 describe("localModelHandlers save", () => {
-  it("refuses a non-loopback host with the message and keeps the stored settings", async () => {
+  it("refuses a host with credentials, shows the message and keeps the stored settings", async () => {
     const state = panelState();
     const draw = vi.fn();
     const handlers = localModelHandlers({
@@ -76,9 +76,9 @@ describe("localModelHandlers save", () => {
       state,
       draw,
     });
-    await handlers.onSave({ host: "192.168.1.20", port: 11434, modelName: "" });
+    await handlers.onSave({ scheme: "http", host: "user@nas.lan", port: 11434, modelName: "", useLocalModel: false });
     expect(state.localModel?.notice).toBe(
-      "local model host must be a loopback host (127.0.0.1, localhost or ::1)",
+      "local model host must not contain credentials",
     );
     expect(state.localModel?.settings.host).toBe("127.0.0.1");
     expect(draw).toHaveBeenCalled();
@@ -93,7 +93,7 @@ describe("localModelHandlers save", () => {
       state,
       draw: () => {},
     });
-    const wanted: LocalModelSettings = { host: "localhost", port: 8080, modelName: "phi" };
+    const wanted: LocalModelSettings = { scheme: "http", host: "localhost", port: 8080, modelName: "phi", useLocalModel: false };
     await handlers.onSave(wanted);
     expect(state.localModel?.settings).toEqual(wanted);
     expect(state.localModel?.notice).toBe("Saved.");
@@ -113,7 +113,7 @@ describe("localModelHandlers permission", () => {
 describe("renderLocalModelSettings", () => {
   it("shows the address, port, model name and the answer line", () => {
     const view = {
-      settings: { host: "127.0.0.1", port: 11434, modelName: "llama3" },
+      settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "llama3", useLocalModel: false },
       probe: { ok: true as const, model: "llama3" },
     };
     const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() };
@@ -126,7 +126,7 @@ describe("renderLocalModelSettings", () => {
 
   it("submits the form with the host and model name trimmed", async () => {
     const view = {
-      settings: { host: "127.0.0.1", port: 11434, modelName: "" },
+      settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
       probe: null,
     };
     const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() };
@@ -142,12 +142,12 @@ describe("renderLocalModelSettings", () => {
     portInput.value = "8080";
     modelInput.value = " phi ";
     form.dispatchEvent(new Event("submit", { cancelable: true }));
-    expect(handlers.onSave).toHaveBeenCalledWith({ host: "localhost", port: 8080, modelName: "phi" });
+    expect(handlers.onSave).toHaveBeenCalledWith({ scheme: "http", host: "localhost", port: 8080, modelName: "phi", useLocalModel: false });
   });
 
   it("calls onAllow when the Allow local access button is clicked", () => {
     const view = {
-      settings: { host: "127.0.0.1", port: 11434, modelName: "" },
+      settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
       probe: null,
     };
     const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() };
