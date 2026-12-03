@@ -73,6 +73,10 @@ export interface PanelHandlers {
   /** Back from the course page to the Courses list. */
   onCloseCourse?: () => void;
   onDeleteCourse: (courseId: number) => Promise<void>;
+  /** Opens the generate-course screen from the Courses tab. */
+  onOpenGenerate?: () => void;
+  /** Leaves the generate-course screen (Cancel, or the course is queued). */
+  onCloseGenerate?: () => void;
   onCreateCourse: (title: string) => Promise<void>;
   onRegenerateCourse: (courseId: number) => Promise<void>;
   onModelhost: (request: ModelhostRequest) => Promise<ModelhostResult>;

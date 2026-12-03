@@ -75,6 +75,8 @@ export interface PanelState {
   courseTotal?: number;
   /** Course the Courses tab opened: its course page replaces the list; null or unset shows the list. */
   coursePage?: { title: string; version: number } | null;
+  /** True while the generate-course screen is open; it replaces the Courses tab. */
+  courseGenerate?: boolean;
   /** Server link and unsynced count; when set, the connection detail shows under the header. */
   link?: ConnectionDetailProps;
   /** Marks waiting in the offline queue; non-null means the Not synced marks screen. */
@@ -269,20 +271,29 @@ function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLElement 
   return tab;
 }
 
-/** Courses tab: the ready courses with Open course and Delete; Generate course is fed by the courses task. Open course shows the course page. */
+/** Courses tab: the ready courses with Open course and Delete; Generate course opens the generate screen. Open course shows the course page. */
 function renderCoursesView(state: PanelState, handlers: PanelHandlers): HTMLElement {
+  const serverDown = state.link?.serverUp === false;
   if (state.coursePage) {
     // The course items are not in the core course list yet, so the page lists none.
     const page = { ...state.coursePage, items: [], loadFailed: false, onBack: () => handlers.onCloseCourse?.() };
     return routeScreen("course-page", page, undefined);
+  }
+  if (state.courseGenerate) {
+    const props = {
+      serverDown,
+      onCancel: () => handlers.onCloseGenerate?.(),
+      onDone: () => handlers.onCloseGenerate?.(),
+    };
+    return routeScreen("course-generate", props, handlers);
   }
   const props = {
     courses: state.courses ?? [],
     courseLimit: state.courseLimit,
     courseTotal: state.courseTotal,
     loadFailed: state.coursesFailed === true,
-    serverDown: state.link?.serverUp === false,
-    onGenerate: () => {},
+    serverDown,
+    onGenerate: () => handlers.onOpenGenerate?.(),
   };
   return routeScreen("courses-tab", props, handlers);
 }

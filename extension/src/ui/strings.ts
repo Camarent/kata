@@ -495,6 +495,7 @@ export const TEXT_COURSE_PAGE = [
   "Start exam",
   "Back to panel",
   "Could not load the course page.",
+  "No course items yet.",
 ] as const;
 
 export const TEXT_QUIZ_RUN = [

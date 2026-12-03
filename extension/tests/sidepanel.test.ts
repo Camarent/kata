@@ -523,6 +523,19 @@ describe("renderPanel", () => {
     expect(generate.disabled).toBe(true);
   });
 
+  it("Generate course calls onOpenGenerate, and the open generate screen replaces the Courses tab", () => {
+    const h = handlers({ onOpenGenerate: vi.fn() });
+    renderPanel(root, coursesState({ courses: [] }), h);
+    const generate = [...root.querySelectorAll<HTMLButtonElement>("section.courses-tab button")].find(
+      (b) => b.textContent === TEXT_COURSES_TAB[8],
+    )!;
+    generate.click();
+    expect(h.onOpenGenerate).toHaveBeenCalledTimes(1);
+    renderPanel(root, coursesState({ courses: [], courseGenerate: true }), h);
+    expect(root.querySelector("form.course-generate")).not.toBeNull();
+    expect(root.querySelector("section.courses-tab")).toBeNull();
+  });
+
   describe("local model section", () => {
     const modelText = (): string | null | undefined => root.querySelector("section.local-model p.modelhost-text")?.textContent;
     const modelRows = (): string[] =>

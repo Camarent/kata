@@ -667,25 +667,25 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     openTab("courses");
     root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
-    await vi.waitFor(() => expect(root.querySelector("main.course-page")).not.toBeNull());
-    expect(root.querySelector("main.course-page h1")?.textContent).toBe("Algebra");
-    expect(root.querySelector("main.course-page p.course-version")?.textContent).toBe(`${COURSE_VERSION_LABEL} 2`);
+    await vi.waitFor(() => expect(root.querySelector("section.course-page")).not.toBeNull());
+    expect(root.querySelector("section.course-page h2")?.textContent).toBe("Algebra");
+    expect(root.querySelector("section.course-page p.course-version")?.textContent).toBe(`${COURSE_VERSION_LABEL} 2`);
     expect(root.querySelector("section.courses-tab")).toBeNull();
-    const back = [...root.querySelectorAll<HTMLButtonElement>("main.course-page button")].find(
+    const back = [...root.querySelectorAll<HTMLButtonElement>("section.course-page button")].find(
       (button) => button.textContent === TEXT_COURSE_PAGE[2],
     );
     back!.click();
-    expect(root.querySelector("main.course-page")).toBeNull();
+    expect(root.querySelector("section.course-page")).toBeNull();
     expect(root.querySelector("section.courses-tab li span")?.textContent).toBe("Algebra");
   });
 
-  it("a refused open shows the error text on the Courses tab and turns the button on again", async () => {
+  it("a refused open shows the userMessage text on the Courses tab and turns the button on again", async () => {
     const { api } = courseChrome(() => ({ ok: false, error: "open refused" }));
     await bootPanel(mountPoint(), api);
     openTab("courses");
     const open = root.querySelector<HTMLButtonElement>("section.courses-tab li button")!;
     open.click();
-    await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe("open refused"));
+    await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_ERRORS.other));
     expect(open.disabled).toBe(false);
   });
 
