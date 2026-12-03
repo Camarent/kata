@@ -10,15 +10,9 @@ The repo started at `0.0.0` on purpose: the first release was `v0.1.0`, a minor 
 
 ## Release steps
 
-1. Merge the change into `master` (squash merge).
-2. When a release is due, bump the version from the repo root. Run `scripts/release/bump_version.sh current` to read the version now. Then run `scripts/release/bump_version.sh set OLD NEW "ENTRY"` with the old and new versions and a one-line CHANGELOG entry. The script moves the version in the five files above and adds the entry under a dated `## [X.Y.Z]` heading in [CHANGELOG.md](../CHANGELOG.md). Review the changed files and commit them.
-3. Create the tag `vX.Y.Z` on the release commit and push it: `git tag vX.Y.Z`, then `git push origin vX.Y.Z`.
-4. The tag triggers [.github/workflows/release-extension.yml](../.github/workflows/release-extension.yml) (see below).
-5. The VM takes the new code (see "VM" below).
+The bump, the tag and the GitHub release come from the generic release step. A stage releases only when its `pr-title` line in TASKS.md has a `feat`, `fix` or `perf` type; `chore` and `docs` stages do not release.
 
-When no release is due, skip steps 2 to 4: no version change and no tag.
-
-The hook moves the version only in its own entries. A dependency that has the same number is never touched.
+The tag triggers [.github/workflows/release-extension.yml](../.github/workflows/release-extension.yml) (see below). The VM takes the new code (see "VM" below).
 
 ## Tag triggers the release workflow
 
@@ -30,7 +24,7 @@ A push of a `v*` tag runs [.github/workflows/release-extension.yml](../.github/w
 4. Checks both bundles with [scripts/release/check_bundle.py](../scripts/release/check_bundle.py): the manifest version equals the tag, and no file holds `pocket-id.invalid` or a `.ts.net` name. A failing check stops the release before the zips exist.
 5. Zips each build with [scripts/release/make_zip.py](../scripts/release/make_zip.py): `kata-extension-<version>-firefox.zip` and `kata-extension-<version>-chrome.zip`.
 6. Writes `SHA256SUMS` for the two zips.
-7. Creates the GitHub release for the tag, or uploads to it when it already exists (`--clobber`). It uploads both zips and `SHA256SUMS`.
+7. Attaches both zips and `SHA256SUMS` to the GitHub release for the tag (`gh release upload`, `--clobber`). The pipeline creates that release after the squash merge.
 
 A manual run (`workflow_dispatch`) runs the tests only. It builds nothing and touches no release.
 
