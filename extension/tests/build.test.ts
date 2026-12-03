@@ -86,7 +86,12 @@ describe("built extension", () => {
   it.each(BROWSERS)("dist/%s manifest has no fixed host_permissions and asks for the origin at run time", (browser) => {
     const manifest = readManifest(browser);
     expect(manifest.host_permissions).toBeUndefined();
-    expect(manifest.optional_host_permissions).toEqual(["http://127.0.0.1/*", "http://localhost/*", "http://[::1]/*"]);
+    expect(manifest.optional_host_permissions).toEqual([
+      "http://127.0.0.1/*",
+      "http://localhost/*",
+      "http://[::1]/*",
+      "https://*/*",
+    ]);
   });
 });
 
