@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import http.client
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from urllib.parse import SplitResult, urlencode, urlsplit
@@ -112,6 +113,44 @@ class CoreClient:
         self._cfg = cfg
         # job id -> lease_expires_at of the lease this client holds, so a late call on a re-leased job is refused.
         self._leases: dict[int, str] = {}
+        # Usage route of the job or exam question `serving` / `serving_exam` binds; None outside one.
+        self._bound: str | None = None
+        # Document route of the job `serving` binds; None outside a leased job.
+        self._bound_document: str | None = None
+
+    @contextmanager
+    def serving(self, job_id: int, lease_expires_at: str | None) -> Iterator[None]:
+        """Bind a leased job for the block: the ledger calls made inside charge its owner.
+
+        The binding is restored on exit to the one before the block, even when the block raises,
+        so a nested `serving` does not unbind the outer job.
+        """
+        suffix = ""
+        if lease_expires_at is not None:
+            suffix = f"?{urlencode({'lease_expires_at': lease_expires_at})}"
+        with self._bind(f"/jobs/{job_id}/usage{suffix}", f"/jobs/{job_id}/document/file{suffix}"):
+            yield
+
+    @contextmanager
+    def serving_exam(self, ticket: int) -> Iterator[None]:
+        """Bind a leased exam question for the block: the ledger calls made inside charge its owner."""
+        with self._bind(f"{EXAM_ANALYSIS_PATH}/{ticket}/usage", None):
+            yield
+
+    @contextmanager
+    def _bind(self, usage_path: str, document_path: str | None) -> Iterator[None]:
+        previous = (self._bound, self._bound_document)
+        self._bound, self._bound_document = usage_path, document_path
+        try:
+            yield
+        finally:
+            self._bound, self._bound_document = previous
+
+    def _usage_path(self) -> str:
+        """The usage route of the bound job or question; CoreError when nothing is bound."""
+        if self._bound is None:
+            raise CoreError("no job bound: the cost ledger needs a leased job or exam question")
+        return self._bound
 
     def _leased_path(self, job_id: int, action: str) -> str:
         path = f"/jobs/{job_id}/{action}"
@@ -171,21 +210,24 @@ class CoreClient:
         """GET one raw body: its status, its Content-Type and at most limit + 1 bytes of it."""
         return self._exchange("GET", path, read_limit=limit)
 
-    def document_file(self, document_id: int) -> tuple[str, bytes]:
-        """The stored media type and raw bytes of one reader document.
+    def document_file(self) -> tuple[str, bytes]:
+        """The stored media type and raw bytes of the document of the bound job.
 
-        A body over `[reader] max_file_bytes`, a non-200 answer or a missing Content-Type is a CoreError.
+        CoreError when no job is bound. A body over `[reader] max_file_bytes`, a non-200 answer or a
+        missing Content-Type is a CoreError.
         """
-        path = f"/reader/documents/{document_id}/file"
+        if self._bound_document is None:
+            raise CoreError("no job bound: the reader needs a leased job's document")
+        path = self._bound_document
         limit = int(self._cfg.get("reader", "max_file_bytes"))
         status, content_type, raw = self._fetch(path, limit)
         if status != OK:
-            raise CoreError(f"GET {path} -> {status}")
+            raise CoreError(f"GET job document -> {status}")
         if len(raw) > limit:
-            raise CoreError(f"GET {path}: body over max_file_bytes")
+            raise CoreError("GET job document: body over max_file_bytes")
         media_type = content_type.split(";", 1)[0].strip()
         if not media_type:
-            raise CoreError(f"GET {path}: no Content-Type")
+            raise CoreError("GET job document: no Content-Type")
         return media_type, raw
 
     def next_job(self, kinds: Sequence[str] = ()) -> Job | None:
@@ -286,20 +328,28 @@ class CoreClient:
             raise CoreError(f"POST {path} -> {status}")
 
     def record_usage(self, micro_usd: int) -> None:
-        """Add spend in micro-USD to today's total on the core."""
-        status, _ = self._call("POST", "/usage", {"micro_usd": micro_usd})
+        """Add spend in micro-USD to the bound job's owner for today on the core.
+
+        Raises CoreError when no job is bound (see `serving`) or the core refuses the call.
+        """
+        path = self._usage_path()
+        status, _ = self._call("POST", path, {"micro_usd": micro_usd})
         if status != NO_CONTENT:
-            raise CoreError(f"POST /usage -> {status}")
+            raise CoreError(f"POST {path} -> {status}")
 
     def usage_today(self) -> int:
-        """Today's spend in micro-USD as the core counts it."""
-        status, raw = self._call("GET", "/usage")
-        if status != 200:
-            raise CoreError(f"GET /usage -> {status}")
+        """Today's spend in micro-USD of the bound job's owner, as the core counts it.
+
+        Raises CoreError when no job is bound (see `serving`) or the core refuses the call.
+        """
+        path = self._usage_path()
+        status, raw = self._call("GET", path)
+        if status != OK:
+            raise CoreError(f"GET {path} -> {status}")
         try:
             return int(json.loads(raw)["micro_usd"])
         except (ValueError, KeyError, TypeError) as exc:
-            raise CoreError("GET /usage: unreadable usage body") from exc
+            raise CoreError(f"GET {path}: unreadable usage body") from exc
 
     def enqueue_relay_call(self, user_id: int, request: str) -> int:
         """Queue `request` as a relay call of `user_id` on the core; returns the call id."""

@@ -36,8 +36,18 @@ class FakeCore:
     usage_post_status: int = 204
     # When set, GET /usage answers 200 with these raw bytes instead of the total (broken-body tests).
     usage_body: bytes | None = None
+    # Spend recorded on each job by POST /jobs/{id}/usage, in micro-USD.
+    job_usage: dict[int, int] = field(default_factory=dict)
+    # When set, GET and POST /jobs/{id}/usage answer this status and record nothing (a refused ledger).
+    job_usage_status: int | None = None
+    # When set, GET /jobs/{id}/usage answers 200 with these raw bytes (broken-body tests).
+    job_usage_body: bytes | None = None
+    # Spend recorded on each exam question by POST /exam-mode/analysis/{ticket}/usage, in micro-USD.
+    exam_usage: dict[int, int] = field(default_factory=dict)
     # Reader documents by id: (media type, raw bytes), served by GET /reader/documents/{id}/file.
     documents: dict[int, tuple[str, bytes]] = field(default_factory=dict)
+    # Document id by job id: GET /jobs/{id}/document/file serves the document of that job.
+    job_documents: dict[int, int] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _server: HTTPServer | None = None
     _thread: threading.Thread | None = None
@@ -66,6 +76,22 @@ class FakeCore:
     def usage_totals(self) -> tuple[int, int]:
         with self._lock:
             return self.usage_micro_usd, self.usage_calls
+
+    def add_job_usage(self, job_id: int, micro_usd: int) -> None:
+        with self._lock:
+            self.job_usage[job_id] = self.job_usage.get(job_id, 0) + micro_usd
+
+    def job_usage_total(self, job_id: int) -> int:
+        with self._lock:
+            return self.job_usage.get(job_id, 0)
+
+    def add_exam_usage(self, ticket: int, micro_usd: int) -> None:
+        with self._lock:
+            self.exam_usage[ticket] = self.exam_usage.get(ticket, 0) + micro_usd
+
+    def exam_usage_total(self, ticket: int) -> int:
+        with self._lock:
+            return self.exam_usage.get(ticket, 0)
 
     @property
     def url(self) -> str:
@@ -116,6 +142,39 @@ def _make_handler(core: FakeCore) -> type[BaseHTTPRequestHandler]:
             total, calls = core.usage_totals()
             self._send(200, {"micro_usd": total, "calls": calls})
 
+        def _job_usage(self, method: str, job_id: int, body: bytes) -> None:
+            if core.job_usage_status is not None:
+                self._send(core.job_usage_status, {"error": "refused"})
+                return
+            if method == "POST":
+                try:
+                    micro_usd = int(json.loads(body)["micro_usd"])
+                except (ValueError, KeyError, TypeError):
+                    self._send(400, {"error": "bad usage body"})
+                    return
+                core.add_job_usage(job_id, micro_usd)
+                self._send(204)
+                return
+            if core.job_usage_body is not None:
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(core.job_usage_body)))
+                self.end_headers()
+                self.wfile.write(core.job_usage_body)
+                return
+            self._send(200, {"micro_usd": core.job_usage_total(job_id)})
+
+        def _exam_usage(self, method: str, ticket: int, body: bytes) -> None:
+            if method == "POST":
+                try:
+                    micro_usd = int(json.loads(body)["micro_usd"])
+                except (ValueError, KeyError, TypeError):
+                    self._send(400, {"error": "bad usage body"})
+                    return
+                core.add_exam_usage(ticket, micro_usd)
+                self._send(204)
+                return
+            self._send(200, {"micro_usd": core.exam_usage_total(ticket)})
+
         def _handle(self, method: str) -> None:
             body = self._body()
             auth = self.headers.get("Authorization")
@@ -138,6 +197,32 @@ def _make_handler(core: FakeCore) -> type[BaseHTTPRequestHandler]:
                 return
             if method == "GET" and len(parts) == 4 and parts[:2] == ["reader", "documents"]:
                 self._document(parts[2], parts[3])
+                return
+            if (
+                method == "GET"
+                and len(parts) == 4
+                and parts[0] == "jobs"
+                and parts[1].isdigit()
+                and parts[2:] == ["document", "file"]
+            ):
+                document_id = core.job_documents.get(int(parts[1]))
+                self._document(str(document_id), "file")
+                return
+            if (
+                len(parts) == 3
+                and parts[0] == "jobs"
+                and parts[1].isdigit()
+                and parts[2] == "usage"
+            ):
+                self._job_usage(method, int(parts[1]), body)
+                return
+            if (
+                len(parts) == 4
+                and parts[:2] == ["exam-mode", "analysis"]
+                and parts[2].isdigit()
+                and parts[3] == "usage"
+            ):
+                self._exam_usage(method, int(parts[2]), body)
                 return
             is_outcome = (
                 len(parts) == 3 and parts[0] == "jobs" and parts[2] in ("result", "fail", "output")

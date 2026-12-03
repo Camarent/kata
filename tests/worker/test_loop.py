@@ -16,8 +16,9 @@ from fakes.fake_provider import FakeProvider
 from fakes.fake_token import StaticToken
 from kata_core.config import Config, load_config
 from kata_worker import core_client
-from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem
+from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem, Job
 from kata_worker.handlers import course as course_handler
+from kata_worker.handlers import exam_mode_analyse
 from kata_worker.handlers import (
     load_handlers,
     modelhost_measure,
@@ -126,6 +127,26 @@ def test_model_error_fails_job_and_loop_continues(
         ("/jobs/1/fail", json.dumps({"error": "provider_unavailable"}).encode()),
         ("/jobs/2/result", json.dumps({"category": "news", "topic": "election"}).encode()),
     ]
+
+
+def test_handler_runs_with_its_job_bound_and_binding_ends_after(
+    fake_core: FakeCore, fake_model: FakeModel, core_token: str
+) -> None:
+    cfg = _config(fake_core.url, fake_model.url)
+    fake_core.enqueue({"id": 7, "payload": "x", "lease_expires_at": "lease-a"})
+    fake_core.add_job_usage(7, 42)
+    seen: list[int] = []
+
+    def handler(job: Job, router: Router, client: CoreClient) -> None:
+        seen.append(client.usage_today())
+
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
+
+    assert run_once(client, _local_router(cfg), {"tag": handler}) is True
+
+    assert seen == [42]
+    with pytest.raises(CoreError, match="no job bound"):
+        client.usage_today()
 
 
 def test_run_once_returns_false_when_idle_and_does_not_report(
@@ -329,6 +350,34 @@ def test_run_once_handles_lane_item_before_any_job(
 
     assert reported == [(5, "T", ["c"], "unsure")]
     assert not [r for r in fake_core.requests if r.path.startswith("/jobs/")]
+
+
+def test_lane_item_spend_is_recorded_on_its_ticket(
+    fake_core: FakeCore,
+    fake_model: FakeModel,
+    core_token: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cfg = _config(fake_core.url, fake_model.url)
+    item = ExamAnalysisItem(
+        ticket=5, session_id=2, position=3, question="q?", choices=("a", "b"), picked=0
+    )
+    monkeypatch.setattr(CoreClient, "next_exam_analysis", lambda self: item)
+    seen: list[int] = []
+
+    def analyse(lane_item: ExamAnalysisItem, router: Router, client: CoreClient) -> None:
+        client.record_usage(42)
+        seen.append(client.usage_today())
+
+    monkeypatch.setattr(exam_mode_analyse, "handle_item", analyse)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
+
+    assert run_once(client, _local_router(cfg)) is True
+
+    assert seen == [42]
+    assert fake_core.exam_usage_total(5) == 42
+    with pytest.raises(CoreError, match="no job bound"):
+        client.usage_today()
 
 
 def test_broken_lane_poll_does_not_starve_the_job_path(

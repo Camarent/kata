@@ -9,7 +9,8 @@ from fakes.fake_provider import FakeProvider
 from kata_core.config import EXAMPLE_PATH, Config, load_config
 from kata_worker.providers import router as router_module
 from kata_worker.providers.base import ProviderError
-from kata_worker.providers.cost import capped
+from kata_worker.core_client import CoreError
+from kata_worker.providers.cost import LedgerAfterCallError, capped
 from kata_worker.providers.guard import SecretBlocked, guarded
 from kata_worker.providers.policy import Policy, PolicyError
 from kata_worker.providers.router import (
@@ -92,7 +93,9 @@ def test_over_cap_cloud_falls_to_local() -> None:
     cfg = _config()
     cloud = capped(_cloud(), FakeLedger(spent=2_000_000), MODEL, cfg, lambda _: None)
     log: list[str] = []
-    router = _router({EXPLAIN: ("anthropic", "local")}, {"local": _local(), "anthropic": cloud}, log=log)
+    router = _router(
+        {EXPLAIN: ("anthropic", "local")}, {"local": _local(), "anthropic": cloud}, log=log
+    )
     assert router.route(EXPLAIN, SYSTEM, USER) == Routed(reply=LOCAL_REPLY, provider="local")
     assert "provider anthropic failed: CapReached" in " ".join(log)
 
@@ -191,7 +194,9 @@ def test_answering_provider_logged_once() -> None:
 
 def test_no_implicit_local_fallback_when_absent_from_chain() -> None:
     local = _local()
-    router = _router({EXPLAIN: ("anthropic",)}, {"local": local, "anthropic": _cloud([ProviderError("down")])})
+    router = _router(
+        {EXPLAIN: ("anthropic",)}, {"local": local, "anthropic": _cloud([ProviderError("down")])}
+    )
     with pytest.raises(RouteExhausted):
         router.route(EXPLAIN, SYSTEM, USER)
     assert local.calls == []
@@ -342,3 +347,33 @@ def test_build_router_openai_without_token_is_skipped(monkeypatch: pytest.Monkey
     router = build_router(cfg, FakeLedger(), {}, lambda _: None, log.append)
     assert router.route(EXPLAIN, SYSTEM, USER) == Routed(reply=LOCAL_REPLY, provider="local")
     assert log == ["route explain: answered by local"]
+
+
+class _RefusedWriteLedger:
+    """A ledger whose spend write is refused after the cloud call (the core answers 403)."""
+
+    def record_usage(self, micro_usd: int) -> None:
+        raise CoreError("POST /jobs/7/usage -> 403")
+
+    def usage_today(self) -> int:
+        return 0
+
+
+def test_refused_spend_write_after_cloud_call_is_not_retried_on_next_cloud_provider() -> None:
+    anthropic = _cloud()
+    openai = _openai_fake()
+    cfg = _openai_config("anthropic,openai")
+    policy = Policy.from_config(cfg, {**TOKEN, **OPENAI_TOKEN})
+    capped_anthropic = capped(
+        anthropic, _RefusedWriteLedger(), "claude-haiku-5-5", cfg, lambda _: None
+    )
+    router = Router(
+        {EXPLAIN: ("anthropic", OPENAI)},
+        {"anthropic": capped_anthropic, OPENAI: openai},
+        policy,
+        lambda _: None,
+    )
+    with pytest.raises(LedgerAfterCallError):
+        router.route(EXPLAIN, SYSTEM, USER)
+    assert anthropic.calls == [(SYSTEM, USER)]
+    assert openai.calls == []

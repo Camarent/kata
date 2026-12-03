@@ -238,29 +238,41 @@ def _chrome_worker_socket(driver: Any) -> str:
     return ws_url
 
 
-def _chrome_outcome(driver: Any, base_url: str) -> Any:
+def _chrome_outcome(driver: Any, base_url: str, seen: list[SeenRequest]) -> Any:
     """Runs the model calls in the Chrome background service worker over its own DevTools socket.
 
     Under browser-run load the awaitPromise evaluate can hit the socket timeout without the calls
-    failing, so each attempt gets a fresh socket and the evaluate is retried up to CDP_ATTEMPTS times.
+    failing, and an idle service worker can drop the socket or its execution context. Each attempt gets
+    a fresh socket and clears the requests seen so far, so a retried attempt leaves exactly one GET and
+    one POST; the evaluate is retried up to CDP_ATTEMPTS times.
     """
     import websocket
 
     expression = LOOPBACK_CALLS_JS.replace("__BASE__", json.dumps(base_url))
     last_error: BaseException | None = None
     for _ in range(CDP_ATTEMPTS):
-        cdp = _Cdp(_chrome_worker_socket(driver))
+        seen.clear()
+        cdp: _Cdp | None = None
         try:
+            cdp = _Cdp(_chrome_worker_socket(driver))
             reply = cdp.call(
                 "Runtime.evaluate",
                 {"expression": expression, "returnByValue": True, "awaitPromise": True},
             )
             assert "exceptionDetails" not in reply, reply
             return reply["result"]["value"]
-        except (TimeoutError, websocket.WebSocketTimeoutException) as err:
+        except (
+            TimeoutError,
+            OSError,
+            websocket.WebSocketException,
+            pytest.fail.Exception,
+            AssertionError,
+        ) as err:
             last_error = err
+            time.sleep(WORKER_POLL_SECONDS)
         finally:
-            cdp.close()
+            if cdp is not None:
+                cdp.close()
     assert last_error is not None
     raise last_error
 
@@ -321,7 +333,7 @@ def test_background_reaches_loopback_model(
         outcome = (
             _firefox_outcome(driver, loopback_model.url)
             if browser_name == "firefox"
-            else _chrome_outcome(driver, loopback_model.url)
+            else _chrome_outcome(driver, loopback_model.url, loopback_model.seen)
         )
         assert outcome == {"granted": True, "models": [MODEL_ID], "reply": REPLY_TEXT}
         methods_paths = [(request.method, request.path) for request in loopback_model.seen]

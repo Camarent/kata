@@ -51,7 +51,7 @@ def run_once(
         log.warning("exam analysis lane poll failed: %s", exc)
         item = None
     if item is not None:
-        with current_job_user(item.user_id):
+        with current_job_user(item.user_id), client.serving_exam(item.ticket):
             exam_mode_analyse.handle_item(item, router, client)
         return True
     job = client.next_job(tuple(sorted(handlers)))
@@ -62,7 +62,7 @@ def run_once(
         log.warning("job %s has kind %r with no handler: failing it", job.id, job.kind)
         client.fail(job.id)
         return True
-    with current_job_user(job.user_id):
+    with current_job_user(job.user_id), client.serving(job.id, job.lease_expires_at):
         handler(job, router, client)
     return True
 

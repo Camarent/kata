@@ -11,11 +11,13 @@ logged, since its cost cannot be estimated; with it False an unpriced model rais
 
 from __future__ import annotations
 
+import http.client
 from collections.abc import Callable, Sequence
-from typing import Protocol, runtime_checkable
+from typing import Protocol, TypeVar, runtime_checkable
 
 from kata_core.config import Config
 
+from kata_worker.core_client import CoreError
 from kata_worker.providers.base import (
     Completion,
     ImageInput,
@@ -65,6 +67,7 @@ class Ledger(Protocol):
 
 
 LogSink = Callable[[str], None]
+_T = TypeVar("_T")
 
 
 def estimate_tokens(text: str) -> int:
@@ -101,6 +104,28 @@ def cost_from_usage(model: str, usage: TokenUsage) -> int:
     return -(-total // (HUNDREDTHS * MICRO_PER_TOKEN_UNIT))
 
 
+class LedgerAfterCallError(Exception):
+    """The cloud call already succeeded and the ledger then refused or failed the spend write or read.
+
+    Not a ProviderError on purpose: the router falls through to the next provider only on ProviderError,
+    and falling through would make a second paid cloud call whose spend the ledger never counted.
+    """
+
+
+def _ledger_call(action: Callable[[], _T], *, after_cloud_call: bool = False) -> _T:
+    """Run one ledger read or write; a refused or broken ledger never passes silently.
+
+    Before a cloud call a failure is a ProviderError (nothing was spent, the router may try another
+    provider). After a cloud call it is a LedgerAfterCallError, which the router does not swallow.
+    """
+    try:
+        return action()
+    except (CoreError, OSError, http.client.HTTPException) as exc:
+        if after_cloud_call:
+            raise LedgerAfterCallError(f"cost ledger failed after a cloud call: {exc}") from exc
+        raise ProviderError(f"cost ledger unavailable: {exc}") from exc
+
+
 class CappedProvider:
     """A Provider that enforces the daily cost cap on cloud calls. Built with `capped`.
 
@@ -121,7 +146,9 @@ class CappedProvider:
         unpriced_ok: bool = False,
     ) -> None:
         if safety_percent < HUNDREDTHS:
-            raise ProviderError(f"estimate_safety_percent must be at least 100, got {safety_percent}")
+            raise ProviderError(
+                f"estimate_safety_percent must be at least 100, got {safety_percent}"
+            )
         self._inner = inner
         self._ledger = ledger
         self._model = model
@@ -168,16 +195,24 @@ class CappedProvider:
         # The input estimate raised by the safety percent (rounded up) is what this call may add.
         estimate = cost_micro_usd(self._model, system + user, "", image_in)
         guard = -(-estimate * self._safety // HUNDREDTHS)
-        spent = self._ledger.usage_today()
+        spent = _ledger_call(self._ledger.usage_today)
         if spent + guard >= self._cap:
-            raise CapReached(spent, self._cap)
+            refusal = CapReached(spent, self._cap)
+            self._log(str(refusal))
+            raise refusal
         completion = call()
         if completion.usage is not None:
             cost = cost_from_usage(self._model, completion.usage)
         else:
             cost = cost_micro_usd(self._model, system + user, completion.text, image_in)
-        self._ledger.record_usage(cost)
-        total = self._ledger.usage_today()
+        _ledger_call(lambda: self._ledger.record_usage(cost), after_cloud_call=True)
+        try:
+            total = _ledger_call(self._ledger.usage_today, after_cloud_call=True)
+        except LedgerAfterCallError as exc:
+            # The spend is already recorded and the read only feeds this warn log:
+            # keep the paid reply.
+            self._log(f"cost warn check skipped: {exc}")
+            return completion
         if total >= self._warn:
             self._log(f"cost warn: spent {total} of warn {self._warn} micro-USD")
         return completion

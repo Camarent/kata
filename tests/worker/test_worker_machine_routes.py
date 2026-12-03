@@ -20,13 +20,7 @@ HOST_PATH = Path(__file__).resolve().parents[2] / "deploy" / "kata.host.toml"
 
 # Worker routes that need a user id. A machine token has no user id there, so these stay
 # `current_user` routes (owner decision pending, see .notes/later.md).
-USER_ONLY_WORKER_ROUTES = frozenset(
-    {
-        ("GET", "/usage"),
-        ("POST", "/usage"),
-        ("GET", "/reader/documents/{document_id}/file"),
-    }
-)
+USER_ONLY_WORKER_ROUTES: frozenset[tuple[str, str]] = frozenset()
 
 # Worker relay routes: `machine_only`, so they take a machine token on every route and need no
 # `oidc.machine_routes` entry.
@@ -46,9 +40,11 @@ CALLS: dict[str, tuple[Any, ...]] = {
     "next_exam_analysis": (),
     "report_exam_analysis": (1, None, [], "unknown"),
     "fail_exam_analysis": (1,),
+    "serving": (1, None),
+    "serving_exam": (1,),
     "record_usage": (1,),
     "usage_today": (),
-    "document_file": (1,),
+    "document_file": (),
     "enqueue_relay_call": (1, "r"),
     "poll_relay_call": (1, 1),
 }
@@ -73,10 +69,13 @@ def _worker_calls(cfg: Config) -> set[tuple[str, str]]:
         return 204, "", b""
 
     client._exchange = record  # type: ignore[method-assign]  # reason: record calls, no network
-    for name, args in CALLS.items():
-        # The stub answer may be an error; only the recorded call matters.
-        with contextlib.suppress(Exception):
-            getattr(client, name)(*args)
+    # The ledger calls need a bound job or exam question, as the loop binds one around every handler.
+    for binding in (client.serving(1, "lease-a"), client.serving_exam(1)):
+        with binding:
+            for name, args in CALLS.items():
+                # The stub answer may be an error; only the recorded call matters.
+                with contextlib.suppress(Exception):
+                    getattr(client, name)(*args)
     return seen
 
 
