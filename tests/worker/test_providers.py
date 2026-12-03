@@ -16,7 +16,10 @@ from kata_worker.model import ModelError
 from kata_worker.providers import TASK_CLASSES, LocalProvider, Provider, ProviderError
 from kata_worker.providers import local as local_module
 from kata_worker.providers.anthropic import AnthropicProvider
-from kata_worker.providers.base import Completion, TokenUsage, UsageProvider
+from kata_worker.providers.base import Completion, ProviderUnreachable, TokenUsage, UsageProvider
+from kata_worker.providers.breaker import CircuitBreaker
+from kata_worker.providers.policy import Policy
+from kata_worker.providers.router import Routed, RouteExhausted, Router
 
 SYSTEM = "You are a tutor."
 USER = "Explain TCP in one line."
@@ -130,7 +133,7 @@ def test_local_timeout_raises_provider_error(silent_server: str) -> None:
 
 
 def test_local_refused_connection_raises_provider_error(refused_url: str) -> None:
-    with pytest.raises(ProviderError, match="request failed"):
+    with pytest.raises(ProviderUnreachable, match="not reachable"):
         _provider(refused_url).complete(SYSTEM, USER)
 
 
@@ -433,3 +436,87 @@ def test_anthropic_empty_reply_at_max_tokens_raises_provider_error() -> None:
 
     with pytest.raises(ProviderError, match="stop_reason is max_tokens"):
         _anthropic(handler).complete(SYSTEM, USER)
+
+
+def _local_on_transport(handler: Callable[[httpx.Request], httpx.Response]) -> LocalProvider:
+    config = load_config(EXAMPLE_PATH, env={"KATA_MODEL_BASE_URL": "http://model.test"})
+    return LocalProvider(config, transport=httpx.MockTransport(handler))
+
+
+def test_local_connect_error_raises_provider_unreachable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    with pytest.raises(ProviderUnreachable, match="not reachable"):
+        _local_on_transport(handler).complete(SYSTEM, USER)
+
+
+def test_local_read_timeout_raises_provider_unreachable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("read timed out", request=request)
+
+    with pytest.raises(ProviderUnreachable, match="timed out"):
+        _local_on_transport(handler).complete(SYSTEM, USER)
+
+
+def test_local_bad_status_stays_plain_provider_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, json={"error": "loading"})
+
+    with pytest.raises(ProviderError, match="status 503") as info:
+        _local_on_transport(handler).complete(SYSTEM, USER)
+    assert not isinstance(info.value, ProviderUnreachable)
+
+
+def test_local_request_carries_connect_and_read_timeouts() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    config = load_config(
+        EXAMPLE_PATH,
+        env={
+            "KATA_MODEL_BASE_URL": "http://model.test",
+            "KATA_MODEL_TIMEOUT_SECONDS": "45",
+            "KATA_MODEL_CONNECT_TIMEOUT_SECONDS": "2",
+        },
+    )
+    LocalProvider(config, transport=httpx.MockTransport(handler)).complete(SYSTEM, USER)
+
+    assert seen[0].extensions["timeout"]["connect"] == 2.0
+    assert seen[0].extensions["timeout"]["read"] == 45.0
+
+
+def test_local_unreachable_costs_one_call_per_cooldown_while_reachable_local_answers() -> None:
+    cooldown = 120.0
+    now = [0.0]
+    down = [True]
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if down[0]:
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "local says"}}]})
+
+    config = load_config(EXAMPLE_PATH, env={"KATA_MODEL_BASE_URL": "http://model.test"})
+    breaker = CircuitBreaker(cooldown_seconds=cooldown, clock=lambda: now[0])
+    router = Router(
+        {"explain": ("local",)},
+        {"local": LocalProvider(config, transport=httpx.MockTransport(handler))},
+        Policy.from_config(config, {}),
+        [].append,
+        breaker=breaker,
+    )
+
+    for _ in range(3):
+        with pytest.raises(RouteExhausted):
+            router.route("explain", SYSTEM, USER)
+    assert len(seen) == 1
+
+    now[0] += cooldown
+    down[0] = False
+    assert router.route("explain", SYSTEM, USER) == Routed(reply="local says", provider="local")
+    assert len(seen) == 2
