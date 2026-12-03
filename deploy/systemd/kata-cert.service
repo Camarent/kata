@@ -11,4 +11,4 @@ EnvironmentFile=/etc/kata/cert.env
 WorkingDirectory=/opt/kata/deploy
 ExecStartPre=/bin/mkdir -p ${KATA_CERT_DIR}
 ExecStart=/usr/bin/tailscale cert --cert-file ${KATA_CERT_DIR}/${KATA_TAILNET_NAME}.crt --key-file ${KATA_CERT_DIR}/${KATA_TAILNET_NAME}.key ${KATA_TAILNET_NAME}
-ExecStart=/usr/bin/docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+ExecStart=/bin/sh -c 'set -a && . ./versions.env && set +a && exec /usr/bin/docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile'

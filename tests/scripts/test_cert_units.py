@@ -23,6 +23,13 @@ def test_cert_service_is_oneshot_and_renews_then_reloads_caddy():
     assert "caddy reload" in service
 
 
+def test_cert_reload_loads_versions_env_and_execs_without_tty():
+    service = (UNIT_DIR / "kata-cert.service").read_text(encoding="utf-8")
+    reload_line = next(line for line in service.splitlines() if "caddy reload" in line)
+    assert "versions.env" in reload_line
+    assert "compose exec -T caddy" in reload_line
+
+
 def test_cert_service_has_no_node_name_literal():
     service = (UNIT_DIR / "kata-cert.service").read_text(encoding="utf-8")
     assert ".ts.net" not in service
