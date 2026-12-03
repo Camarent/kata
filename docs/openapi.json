@@ -1674,6 +1674,20 @@
         "title": "JobStatusResponse",
         "type": "object"
       },
+      "JobUsageIn": {
+        "properties": {
+          "micro_usd": {
+            "minimum": 0.0,
+            "title": "Micro Usd",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "micro_usd"
+        ],
+        "title": "JobUsageIn",
+        "type": "object"
+      },
       "JournalItemOut": {
         "properties": {
           "created_at": {
@@ -5439,6 +5453,153 @@
           }
         },
         "summary": "Report Result"
+      }
+    },
+    "/jobs/{job_id}/usage": {
+      "get": {
+        "description": "The owner's spend and call count for today (UTC) for a job the caller leased.\n\n404 under the same rules as the POST: not leased, lease mismatch, or another user's job.",
+        "operationId": "read_job_usage_jobs__job_id__usage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lease_expires_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lease Expires At"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Job Usage"
+      },
+      "post": {
+        "description": "Add spend to the owner's row for today (UTC) for a job the caller leased.\n\n404 when the job is not leased, the lease does not match, or a user caller does not own the job.",
+        "operationId": "record_job_usage_jobs__job_id__usage_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lease_expires_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lease Expires At"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobUsageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Job Usage"
       }
     },
     "/jokes/next": {
