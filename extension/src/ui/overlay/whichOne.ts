@@ -2,6 +2,7 @@ import type { CoreClient } from "../../coreClient";
 import type { ScanConceptCandidate } from "../../coreClientTypes";
 import { el } from "../dom";
 import { HL_WHICH_ONE_TEXT } from "../strings";
+import { userMessage } from "../userMessage";
 
 export interface WhichOneOptions {
   topicId: number;
@@ -32,7 +33,7 @@ export function renderWhichOne(opts: WhichOneOptions): HTMLElement {
       new Promise<void>((resolve) => resolve(opts.client.chooseConcept(opts.topicId, opts.word, candidate.conceptId)))
         .then(() => opts.onPick(candidate))
         .catch((err: unknown) => {
-          note.textContent = err instanceof Error ? err.message : String(err);
+          note.textContent = userMessage(err);
         });
     });
     item.append(button);

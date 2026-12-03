@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelRow, type PanelState } from "../src/sidepanel";
+import { MOUNTED_SETTINGS_PAGES } from "../src/ui/panel/settingsHome";
 import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_ERRORS, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
@@ -28,6 +29,37 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
 function row(id: number, category: string, label: string, known: boolean | null): PanelRow {
   return { blockId: `b${id}`, topic: { id, category, label }, known };
 }
+
+describe("settings tab rows", () => {
+  it("opens a page on the screen for every row the home shows", () => {
+    const root = document.createElement("main");
+    document.body.append(root);
+    try {
+      const state: PanelState = { session, rows: [], status: { kind: "idle" }, tab: "settings", ignored: [] };
+      const redraw = (): void => renderPanel(root, state, panelHandlers);
+      const panelHandlers = handlers({
+        onOpenSettingsPage: (page) => {
+          state.settingsPage = page;
+          redraw();
+        },
+        ignoredList: { onRestore: vi.fn(), onUndo: vi.fn() },
+      });
+      redraw();
+      expect(root.querySelectorAll("li.settings-row")).toHaveLength(MOUNTED_SETTINGS_PAGES.length);
+      for (const page of MOUNTED_SETTINGS_PAGES) {
+        state.settingsPage = null;
+        redraw();
+        const row = root.querySelector<HTMLButtonElement>(`li.settings-row button.open-${page}`);
+        if (row === null) throw new Error(`no row for ${page}`);
+        row.click();
+        expect(root.querySelector(".settings-home"), page).toBeNull();
+        expect(root.querySelector(".settings-tab > section"), page).not.toBeNull();
+      }
+    } finally {
+      root.remove();
+    }
+  });
+});
 
 describe("renderPanel", () => {
   let root: HTMLElement;
@@ -582,6 +614,34 @@ describe("renderPanel", () => {
       await vi.waitFor(() => expect(modelButton("modelhost-start").disabled).toBe(false));
     });
 
+    it.each([
+      ["modelhost-start", "Start"],
+      ["modelhost-measure", "Measure"],
+      ["modelhost-status", "Status"],
+      ["modelhost-use", "Use engine"],
+    ])("shows the mapped copy when the %s button (%s) rejects", async (className) => {
+      const h = handlers({ onModelhost: vi.fn(async () => Promise.reject(new Error("Failed to fetch"))) });
+      draw(h);
+      modelButton(className).click();
+      await vi.waitFor(() => expect(modelText()).toBe(TEXT_ERRORS.offline));
+    });
+
+    it("shows no raw error text when a modelhost request rejects with another error", async () => {
+      const h = handlers({ onModelhost: vi.fn(async () => Promise.reject(new Error("worker pid 4411 crashed"))) });
+      draw(h);
+      modelButton("modelhost-start").click();
+      await vi.waitFor(() => expect(modelText()).toBe(TEXT_ERRORS.other));
+    });
+
+    it("sends nothing for an engine value outside the list", () => {
+      const h = handlers();
+      draw(h);
+      const engine = root.querySelector<HTMLSelectElement>("section.local-model select")!;
+      engine.value = "";
+      modelButton("modelhost-use").click();
+      expect(h.onModelhost).not.toHaveBeenCalled();
+    });
+
     it("shows the waiting text when the job is still pending after the timeout", async () => {
       const h = handlers({ onModelhost: vi.fn(async () => "pending" as const) });
       draw(h);
@@ -613,7 +673,7 @@ describe("renderPanel", () => {
       const h = handlers({ onModelhost: vi.fn(async () => Promise.reject(new Error("modelhost job 7 failed"))) });
       draw(h);
       modelButton("modelhost-status").click();
-      await vi.waitFor(() => expect(modelText()).toBe("modelhost job 7 failed"));
+      await vi.waitFor(() => expect(modelText()).toBe(TEXT_ERRORS.other));
       expect(modelButton("modelhost-status").disabled).toBe(false);
     });
 

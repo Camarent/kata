@@ -126,6 +126,11 @@ function statusText(status: PanelStatus): string {
 /** Engines the "Use engine" choice offers, in menu order. */
 const MODELHOST_ENGINES: ModelhostEngine[] = ["ollama", "strata", "none"];
 
+/** True only for an engine name the modelhost accepts; a select value outside the list is refused. */
+function isModelhostEngine(value: string): value is ModelhostEngine {
+  return MODELHOST_ENGINES.some((choice) => choice === value);
+}
+
 /** Text for one fit figure: yes, no, or unknown when the figure is null or absent. */
 function fitText(figure: unknown): string {
   if (figure === true) return "fits";
@@ -175,23 +180,25 @@ function renderLocalModel(handlers: PanelHandlers): HTMLElement {
         models.replaceChildren(renderModelFits(result.capabilities));
       }
     } catch (err) {
-      text.textContent = err instanceof Error ? err.message : String(err);
+      text.textContent = userMessage(err);
       models.replaceChildren();
     } finally {
       for (const button of actions) button.disabled = false;
     }
   };
-  const button = (label: string, className: string, request: () => ModelhostRequest): HTMLButtonElement => {
+  const button = (label: string, className: string, request: () => ModelhostRequest | null): HTMLButtonElement => {
     const node = el("button", label, `btn ${className}`);
     node.type = "button";
-    node.addEventListener("click", () => void run(request()));
+    node.addEventListener("click", () => {
+      const built = request();
+      if (built !== null) void run(built);
+    });
     actions.push(node);
     return node;
   };
-  const useEngine = button("Use engine", "modelhost-use", () => ({
-    action: "use",
-    engine: engine.value as ModelhostEngine,
-  }));
+  const useEngine = button("Use engine", "modelhost-use", () =>
+    isModelhostEngine(engine.value) ? { action: "use", engine: engine.value } : null,
+  );
   section.append(
     button("Start", "modelhost-start", () => ({ action: "start" })),
     button("Measure", "modelhost-measure", () => ({ action: "measure" })),

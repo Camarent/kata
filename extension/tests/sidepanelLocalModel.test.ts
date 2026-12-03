@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, probeModel, type LocalModelSettings } from "../src/localModel";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
+import { TEXT_ERRORS } from "../src/ui/strings";
 import {
   UNENCRYPTED_HOST_WARNING,
   jobFailureText,
@@ -69,6 +70,14 @@ describe("localModelStatusText", () => {
 });
 
 describe("localModelHandlers save", () => {
+  it("shows the fixed other copy when the write fails, never the raw error text", async () => {
+    const state = panelState();
+    const area: StorageArea = { ...memoryArea(), set: () => Promise.reject(new Error("quota exceeded for user 42")) };
+    const handlers = localModelHandlers({ area, fetchFn: offlineFetch, permissions: permissionsApi(true), state, draw: () => {} });
+    await handlers.onSave({ scheme: "http", host: "localhost", port: 8080, modelName: "phi", useLocalModel: false });
+    expect(state.localModel?.notice).toBe(TEXT_ERRORS.other);
+  });
+
   it("refuses a host with credentials, shows the message and keeps the stored settings", async () => {
     const state = panelState();
     const draw = vi.fn();

@@ -3,7 +3,7 @@ import { attachHlHover, renderHlMenu } from "../src/ui/overlay/hlMenu";
 import type { HlMenuOptions } from "../src/ui/overlay/hlMenu";
 import type { ScanConceptItem } from "../src/coreClientTypes";
 import type { ReviewState } from "../src/messages";
-import { TEXT_HL_HOVER_MENU, TEXT_HL_WHICH_ONE } from "../src/ui/strings";
+import { TEXT_ERRORS, TEXT_HL_HOVER_MENU, TEXT_HL_WHICH_ONE } from "../src/ui/strings";
 
 function item(over: Partial<ScanConceptItem> = {}): ScanConceptItem {
   return {
@@ -140,7 +140,7 @@ describe("renderHlMenu", () => {
     shown[0].querySelector<HTMLButtonElement>("button.candidate")?.click();
     await settle();
     expect(client.reassignConcept).not.toHaveBeenCalled();
-    expect(shown[0].querySelector(".note")?.textContent).toBe("choose failed");
+    expect(shown[0].querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
   });
 
   it("a failed reassignConcept shows its error", async () => {
@@ -155,7 +155,7 @@ describe("renderHlMenu", () => {
     root.querySelector<HTMLButtonElement>(".not-this-meaning")?.click();
     shown[0].querySelector<HTMLButtonElement>("button.candidate")?.click();
     await settle();
-    expect(shown[0].querySelector(".note")?.textContent).toBe("reassign failed");
+    expect(shown[0].querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
   });
 
   it("a word with replace patterns is shown literally in the Which one? list", () => {

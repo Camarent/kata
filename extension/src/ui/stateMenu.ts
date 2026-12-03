@@ -1,5 +1,6 @@
 import type { ReviewState } from "../messages";
 import { el } from "./dom";
+import { userMessage } from "./userMessage";
 
 /** Menu order: New, Learning, Known. */
 export const STATE_ORDER: readonly ReviewState[] = ["new", "learning", "known"];
@@ -33,7 +34,7 @@ export function renderStateMenu(
       // A later click supersedes an earlier one, so only the latest click may write the note.
       new Promise<void>((resolve) => resolve(onChoose(state))).catch((err: unknown) => {
         if (click !== clicks) return;
-        note.textContent = err instanceof Error ? err.message : String(err);
+        note.textContent = userMessage(err);
       });
     });
     menu.append(button);

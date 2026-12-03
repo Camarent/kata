@@ -3,6 +3,7 @@
 import { el } from "../dom";
 import { STATE_ORDER, renderStateMenu } from "../stateMenu";
 import { REVIEW_PENDING_COPY, REVIEW_TEXT } from "../strings";
+import { userMessage } from "../userMessage";
 import type { ReviewRow, ReviewState } from "../../messages";
 import type { ReviewHandlers } from "../../types";
 
@@ -166,7 +167,7 @@ function renderRow(row: ReviewRow, state: ReviewState | null, handlers: ReviewHa
       event.preventDefault();
       choose(state).catch((err: unknown) => {
         const note = item.querySelector(".note");
-        if (note) note.textContent = err instanceof Error ? err.message : String(err);
+        if (note) note.textContent = userMessage(err);
       });
     }
   });

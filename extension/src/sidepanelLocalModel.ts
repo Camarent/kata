@@ -7,6 +7,7 @@
 import type { PanelState } from "./sidepanel";
 import {
   DEFAULT_LOCAL_MODEL_SETTINGS,
+  LocalModelSettingsError,
   loadLocalModelSettings,
   localModelUrl,
   probeModel,
@@ -18,6 +19,7 @@ import { needsUnencryptedWarning as isClearTextHttp } from "./loopbackHost";
 import { requestHostPermission, type LoopbackPermissionsApi } from "./localModelPermission";
 import type { StorageArea } from "./tokenStore";
 import { button, el } from "./ui/dom";
+import { userMessage } from "./ui/userMessage";
 
 /** Notice shown after a save succeeded. */
 export const LOCAL_MODEL_SAVED_NOTICE = "Saved.";
@@ -123,7 +125,7 @@ export function localModelHandlers(deps: {
           saved: true,
         };
       } catch (err) {
-        state.localModel = { ...current(), notice: err instanceof Error ? err.message : String(err) };
+        state.localModel = { ...current(), notice: err instanceof LocalModelSettingsError ? err.message : userMessage(err) };
       }
       draw();
       if (state.localModel !== undefined) state.localModel.saved = false;

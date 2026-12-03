@@ -730,6 +730,9 @@ export const TEXT_SETTINGS_ALLOWLIST = [
   "Back",
 ] as const;
 
+/** Name attribute of the add-domain input in the allowed sources form; a form field name, not visible copy. */
+export const SETTINGS_DOMAIN_FIELD_NAME = "domain";
+
 export const TEXT_IGNORED_LIST = [
   "Ignored words and topics",
   "Ignored words and topics are hidden from scans and highlights.",

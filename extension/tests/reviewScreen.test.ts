@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderReview } from "../src/ui/panel/review";
 import type { ReviewHandlers } from "../src/types";
 import type { ReviewRow } from "../src/messages";
+import { TEXT_ERRORS } from "../src/ui/strings";
 
 function handlers(overrides: Partial<ReviewHandlers> = {}): ReviewHandlers {
   return { onSet: vi.fn(async () => undefined), ...overrides };
@@ -79,11 +80,11 @@ describe("renderReview", () => {
   });
 
   it("shows the error, keeps state and re-enables buttons", async () => {
-    const h = handlers({ onSet: vi.fn(async () => Promise.reject(new Error("x"))) });
+    const h = handlers({ onSet: vi.fn(async () => Promise.reject(new Error("Failed to fetch"))) });
     renderReview(root, [row(1, "a", "known")], h);
     rowButtons(root)[0].click();
     await flush();
-    expect(root.querySelector(".state-menu .note")?.textContent).toBe("x");
+    expect(root.querySelector(".state-menu .note")?.textContent).toBe(TEXT_ERRORS.offline);
     expect(pressed(root)).toEqual(["false", "false", "true"]);
     expect(rowButtons(root).every((b) => !b.disabled)).toBe(true);
   });
@@ -204,13 +205,13 @@ describe("renderReview", () => {
 
   it("a failed keyboard save shows the error in the row note and reverts", async () => {
     const onSet = vi.fn(async () => {
-      throw new Error("save failed");
+      throw new Error("Failed to fetch");
     });
     renderReview(root, [row(1, "a", "new")], handlers({ onSet }));
     const item = root.querySelector("li") as Element;
     key(item, "1");
     await flush();
-    expect(item.querySelector(".note")?.textContent).toBe("save failed");
+    expect(item.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.offline);
     expect(pressed(item)).toEqual(["true", "false", "false"]);
   });
 
