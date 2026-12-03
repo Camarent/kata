@@ -13,8 +13,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from kata_core.config import Config, load_config
+from kata_core.config import Config
 
+from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError, DocumentUnavailable
 from kata_worker.providers.base import reason_code
 from kata_worker.providers.router import RouteExhausted
@@ -147,7 +148,7 @@ def _reason(exc: Exception) -> str:
 
 def handle(job: Job, router: Router, client: CoreClient) -> None:
     """Run one document through the reader spool; post its pages, or fail the job. Spool files are removed on every path."""
-    settings = settings_from(load_config())
+    settings = settings_from(worker_config())
     request_id = NEW_ID()
     try:
         _run(job, router, client, settings, request_id)

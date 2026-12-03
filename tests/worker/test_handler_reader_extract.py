@@ -110,7 +110,7 @@ def _setup(
     monkeypatch: MonkeyPatch, spool: Path, sleep: Any, clock: Any = None, **reader: Any
 ) -> None:
     cfg = _cfg(spool, **reader)
-    monkeypatch.setattr(handler, "load_config", lambda: cfg)
+    monkeypatch.setattr(handler, "worker_config", lambda: cfg)
     monkeypatch.setattr(handler, "NEW_ID", lambda: DOC_ID)
     monkeypatch.setattr(handler, "SLEEP", sleep)
     monkeypatch.setattr(handler, "CLOCK", clock or (lambda: 0.0))

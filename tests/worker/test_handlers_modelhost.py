@@ -55,7 +55,9 @@ class FakeRunner:
     raises: BaseException | None = None
     argvs: list[list[str]] = field(default_factory=list)
 
-    def __call__(self, argv: list[str], cwd: str, timeout: int, max_bytes: int) -> subprocess.CompletedProcess[bytes]:
+    def __call__(
+        self, argv: list[str], cwd: str, timeout: int, max_bytes: int
+    ) -> subprocess.CompletedProcess[bytes]:
         self.argvs.append(argv)
         if self.raises is not None:
             raise self.raises
@@ -78,8 +80,10 @@ def fake_runner(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeRunner:
         }
     )
     runner = FakeRunner()
-    monkeypatch.setattr(modelhost_common, "load_config", lambda: cfg)
-    monkeypatch.setattr(modelhost_common, "default_runner", lambda: ControlRunner(cfg, runner=runner))
+    monkeypatch.setattr(modelhost_common, "worker_config", lambda: cfg)
+    monkeypatch.setattr(
+        modelhost_common, "default_runner", lambda: ControlRunner(cfg, runner=runner)
+    )
     return runner
 
 
@@ -131,8 +135,12 @@ def test_runner_error_posts_ok_false_and_does_not_raise(fake_runner: FakeRunner)
     assert client.outputs == [(9, {"ok": False, "text": "modelctl timed out after 5s"})]
 
 
-@pytest.mark.parametrize("payload", ['{"engine": "nope"}', "not json", '{"engine": "ollama", "x": 1}'])
-def test_bad_use_payload_posts_ok_false_and_runs_nothing(fake_runner: FakeRunner, payload: str) -> None:
+@pytest.mark.parametrize(
+    "payload", ['{"engine": "nope"}', "not json", '{"engine": "ollama", "x": 1}']
+)
+def test_bad_use_payload_posts_ok_false_and_runs_nothing(
+    fake_runner: FakeRunner, payload: str
+) -> None:
     client = _handle(modelhost_use.handle, _job(USE_KIND, payload))
     assert fake_runner.argvs == []
     assert client.outputs[0][0] == 9
@@ -149,7 +157,9 @@ def test_bad_up_payload_posts_ok_false(fake_runner: FakeRunner) -> None:
 def test_status_attaches_capabilities(
     fake_runner: FakeRunner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(modelhost_common, "fetch", lambda url, timeout: capabilities.parse(CAPABILITIES_BODY))
+    monkeypatch.setattr(
+        modelhost_common, "fetch", lambda url, timeout: capabilities.parse(CAPABILITIES_BODY)
+    )
     client = _handle(modelhost_status.handle, _job(STATUS_KIND))
     assert fake_runner.argvs == [[MODELCTL, "status"]]
     assert client.outputs == [
@@ -179,7 +189,9 @@ def test_status_without_capabilities_posts_text_only(
     assert client.outputs == [(9, {"ok": True, "text": "done"})]
 
 
-def test_status_runner_error_still_posts_ok_false(fake_runner: FakeRunner, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_status_runner_error_still_posts_ok_false(
+    fake_runner: FakeRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
     fake_runner.raises = OSError("no such file")
     monkeypatch.setattr(modelhost_common, "fetch", lambda url, timeout: capabilities.UNKNOWN)
     client = _handle(modelhost_status.handle, _job(STATUS_KIND))

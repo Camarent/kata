@@ -10,8 +10,10 @@ import signal
 import threading
 from types import FrameType
 
-from kata_core.config import ConfigError, load_config
+from kata_core.config import ConfigError
+from kata_core.learn.credentials import TokenError
 
+from kata_worker.config import worker_config
 from kata_worker.loop import run_forever
 
 log = logging.getLogger(__name__)
@@ -28,13 +30,17 @@ def _stop_on_signal(stop_event: threading.Event) -> None:
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
     try:
-        cfg = load_config()
+        cfg = worker_config()
     except ConfigError as exc:
         log.error("config: %s", exc)
         return 1
     stop_event = threading.Event()
     _stop_on_signal(stop_event)
-    run_forever(cfg, stop_event)
+    try:
+        run_forever(cfg, stop_event)
+    except TokenError as exc:
+        log.error("worker credentials: %s", exc)
+        return 1
     return 0
 
 

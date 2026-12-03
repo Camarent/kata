@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
+import signal
 import socket
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
@@ -15,6 +18,8 @@ from fakes.fake_model import FakeModel
 from fakes.fake_provider import FakeProvider
 from fakes.fake_token import StaticToken
 from kata_core.config import Config, load_config
+from kata_worker import __main__ as worker_main
+from kata_worker import config as worker_config_module
 from kata_worker import core_client
 from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem, Job
 from kata_worker.handlers import course as course_handler
@@ -418,3 +423,54 @@ def test_run_once_takes_job_when_lane_is_empty(
 
     posts = [(r.path, json.loads(r.body)) for r in fake_core.requests if r.method == "POST"]
     assert posts == [("/jobs/7/result", {"category": "food", "topic": "pasta"})]
+
+
+@pytest.fixture
+def fresh_worker_config() -> Iterator[None]:
+    worker_config_module.worker_config.cache_clear()
+    yield
+    worker_config_module.worker_config.cache_clear()
+
+
+@pytest.fixture
+def restored_signals() -> Iterator[None]:
+    saved = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    yield
+    for sig, handler in saved.items():
+        signal.signal(sig, handler)
+
+
+def test_worker_config_parses_toml_once(
+    monkeypatch: pytest.MonkeyPatch, fresh_worker_config: None
+) -> None:
+    parses: list[None] = []
+
+    def counting_load_config(path: object = None, env: object = None) -> Config:
+        parses.append(None)
+        return load_config(path=EXAMPLE_CONFIG, env={})
+
+    monkeypatch.setattr(worker_config_module, "load_config", counting_load_config)
+
+    first = worker_config_module.worker_config()
+    second = worker_config_module.worker_config()
+
+    assert len(parses) == 1
+    assert first is second
+
+
+def test_main_missing_worker_secret_exits_1_without_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    fresh_worker_config: None,
+    restored_signals: None,
+) -> None:
+    monkeypatch.setenv("KATA_CONFIG", str(EXAMPLE_CONFIG))
+    monkeypatch.delenv("KATA_WORKER_CLIENT_SECRET", raising=False)
+    caplog.set_level(logging.INFO)
+
+    code = worker_main.main()
+
+    assert code == 1
+    assert "worker credentials" in caplog.text
+    assert "Traceback" not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
