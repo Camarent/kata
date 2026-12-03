@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, probeModel, type LocalModelSettings } from "../src/localModel";
-import type { PanelState } from "../src/sidepanel";
+import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
 import {
   UNENCRYPTED_HOST_WARNING,
@@ -100,6 +100,69 @@ describe("localModelHandlers save", () => {
     await handlers.onSave(wanted);
     expect(state.localModel?.settings).toEqual(wanted);
     expect(state.localModel?.notice).toBe("Saved.");
+  });
+});
+
+/** Panel handlers that do nothing: the save test only needs the settings tab drawn. */
+function stubPanelHandlers(): PanelHandlers {
+  return {
+    onTab: vi.fn(),
+    onSignIn: vi.fn(),
+    onDisconnect: vi.fn(),
+    onChangeServer: vi.fn(),
+    onCancelChange: vi.fn(),
+    onKnown: vi.fn(async () => "saved" as const),
+    onScan: vi.fn(async () => {}),
+    onReview: vi.fn(async () => {}),
+    onSetConcept: vi.fn(async () => {}),
+    onCloseReview: vi.fn(),
+    onOpenCourse: vi.fn(async () => {}),
+    onDeleteCourse: vi.fn(async () => {}),
+    onCreateCourse: vi.fn(async () => {}),
+    onRegenerateCourse: vi.fn(async () => {}),
+    onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),
+    localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}), onAllow: vi.fn() },
+  };
+}
+
+describe("localModelHandlers save through the panel draw", () => {
+  it("clears the saved flag after its draw and keeps a host typed after the save", async () => {
+    const root = document.createElement("main");
+    document.body.append(root);
+    try {
+      const state: PanelState = {
+        session: { baseUrl: "http://localhost:8000", token: "t" },
+        rows: [],
+        status: { kind: "idle" },
+        tab: "settings",
+        localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },
+      };
+      const handlers = localModelHandlers({
+        area: memoryArea(),
+        fetchFn: offlineFetch,
+        permissions: permissionsApi(true),
+        state,
+        draw: () => renderPanel(root, state, stubPanelHandlers()),
+      });
+      renderPanel(root, state, stubPanelHandlers());
+
+      await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "localhost", port: 8080 });
+      expect(state.localModel?.saved).toBe(false);
+      // onSave's own draw shows the stored value before anything is typed.
+      expect(root.querySelector<HTMLInputElement>("input[aria-label='Host']")?.value).toBe("localhost");
+
+      renderPanel(root, state, stubPanelHandlers());
+      expect(root.querySelector<HTMLInputElement>("input[aria-label='Host']")?.value).toBe("localhost");
+
+      const host = root.querySelector<HTMLInputElement>("input[aria-label='Host']");
+      if (host === null) throw new Error("host input missing");
+      host.value = "10.0.0.5";
+      renderPanel(root, state, stubPanelHandlers());
+
+      expect(root.querySelector<HTMLInputElement>("input[aria-label='Host']")?.value).toBe("10.0.0.5");
+    } finally {
+      root.remove();
+    }
   });
 });
 

@@ -399,10 +399,20 @@ interface InputSnapshot {
   selection: [number, number] | null;
 }
 
-/** The panel's text inputs by aria-label (each field names itself uniquely), read before a redraw. */
+/** The local model sections: the modelhost section and the settings form. Only their inputs keep typed values across a redraw. */
+const LOCAL_MODEL_SECTIONS = "section.local-model, section.local-model-settings";
+
+/** The labelled inputs inside the local model sections of root. */
+function localModelInputs(root: HTMLElement): HTMLInputElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(LOCAL_MODEL_SECTIONS)).flatMap((section) =>
+    Array.from(section.querySelectorAll<HTMLInputElement>("input[aria-label]")),
+  );
+}
+
+/** The local model inputs by aria-label (each field names itself uniquely), read before a redraw. */
 function snapshotInputs(root: HTMLElement): Map<string, InputSnapshot> {
   const snapshot = new Map<string, InputSnapshot>();
-  root.querySelectorAll<HTMLInputElement>("input[aria-label]").forEach((input) => {
+  localModelInputs(root).forEach((input) => {
     const { selectionStart, selectionEnd } = input;
     snapshot.set(input.getAttribute("aria-label") ?? "", {
       value: input.value,
@@ -415,7 +425,7 @@ function snapshotInputs(root: HTMLElement): Map<string, InputSnapshot> {
 
 /** Puts the typed values, focus and caret back into the rebuilt inputs; an input with no snapshot is left alone. */
 function restoreInputs(root: HTMLElement, snapshot: Map<string, InputSnapshot>): void {
-  root.querySelectorAll<HTMLInputElement>("input[aria-label]").forEach((input) => {
+  localModelInputs(root).forEach((input) => {
     const saved = snapshot.get(input.getAttribute("aria-label") ?? "");
     if (saved === undefined) return;
     input.value = saved.value;
@@ -429,11 +439,9 @@ function restoreInputs(root: HTMLElement, snapshot: Map<string, InputSnapshot>):
 export function renderPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers): void {
   const typed = snapshotInputs(root);
   drawPanel(root, state, handlers);
-  // A successful save wins on the one draw right after it: its stored values replace what was typed before the save.
-  // The flag is read once and cleared, so later draws keep the typed values.
-  const saved = state.localModel?.saved === true;
-  if (saved && state.localModel !== undefined) state.localModel.saved = false;
-  if (!saved) restoreInputs(root, typed);
+  // A successful save wins on the draw while state.localModel.saved is set: its stored values replace what was typed.
+  // The save handler clears the flag after that draw, so later draws keep the typed values.
+  if (state.localModel?.saved !== true) restoreInputs(root, typed);
 }
 
 function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers): void {

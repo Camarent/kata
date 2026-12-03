@@ -24,7 +24,7 @@ export const LOCAL_MODEL_SAVED_NOTICE = "Saved.";
 
 /**
  * What the local model section shows: the stored settings, the last probe, and the last notice.
- * saved is set by a successful save; the next panel draw reads it once (the stored values win that draw) and clears it.
+ * saved is set by a successful save; the panel draw while it is set shows the stored values. onSave clears it after that draw.
  */
 export interface LocalModelView {
   settings: LocalModelSettings;
@@ -126,6 +126,7 @@ export function localModelHandlers(deps: {
         state.localModel = { ...current(), notice: err instanceof Error ? err.message : String(err) };
       }
       draw();
+      if (state.localModel !== undefined) state.localModel.saved = false;
     },
 
     async onCheck() {
