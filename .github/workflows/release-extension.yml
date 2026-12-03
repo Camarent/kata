@@ -1,6 +1,7 @@
 name: release-extension
 
-# A version tag (v*) builds both extension zips and publishes them as a GitHub release.
+# A version tag (v*) builds both extension zips and attaches them to the GitHub release.
+# The pipeline creates that release after the squash-merge; this workflow only uploads files to it.
 # workflow_dispatch runs the tests only: every step that builds a release or touches the release is gated on a push.
 on:
   push:
@@ -50,9 +51,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release/* --clobber
-          else
-            gh release create "$TAG" release/* --title "$TAG"
-          fi
+        run: gh release upload "$TAG" release/* --clobber
