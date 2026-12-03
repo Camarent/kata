@@ -96,13 +96,13 @@ function renderSources(sources: string[]): HTMLElement {
 
 function renderActions(handlers: TrackDetailHandlers): HTMLElement {
   const bar = el("div", undefined, "actions");
-  const back = el("button", BACK, "back");
+  const back = el("button", BACK, "btn back");
   back.type = "button";
   back.addEventListener("click", () => handlers.onBack());
-  const addSource = el("button", ADD_SOURCE, "add-source");
+  const addSource = el("button", ADD_SOURCE, "btn add-source");
   addSource.type = "button";
   addSource.addEventListener("click", () => handlers.onAddSource());
-  const quiz = el("button", QUIZ, "quiz");
+  const quiz = el("button", QUIZ, "btn quiz");
   quiz.type = "button";
   quiz.addEventListener("click", () => handlers.onQuiz());
   bar.append(back, addSource, quiz);

@@ -348,7 +348,7 @@ describe("bootPanel", () => {
     it("draws the five tab buttons of the bar in order", async () => {
       const { api } = fakeChrome({ ok: true }, signedIn);
       await bootPanel(mountPoint(), api);
-      expect([...root.querySelectorAll("nav.tabs button")].map((b) => b.className.split(" ")[1])).toEqual([
+      expect([...root.querySelectorAll("nav.tabs button")].map((b) => [...b.classList].find((c) => c.startsWith("tab-")))).toEqual([
         "tab-scan",
         "tab-review",
         "tab-courses",

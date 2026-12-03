@@ -30,7 +30,7 @@ export function renderSummaryPanel(props: SummaryPanelProps): HTMLElement {
   const screen = el("section", undefined, "summary-panel");
   screen.append(el("h2", TITLE));
   if (props.onBack) {
-    const back = el("button", BACK, "back");
+    const back = el("button", BACK, "btn back");
     back.type = "button";
     back.addEventListener("click", () => props.onBack?.());
     screen.append(back);
@@ -51,7 +51,7 @@ export function renderSummaryPanel(props: SummaryPanelProps): HTMLElement {
       const item = el("li", undefined, "rrow");
       item.append(el("span", topic.name, "nm clamp2"), el("span", String(topic.conceptCount), "cnt"));
       if (props.onAddTopic) {
-        const add = el("button", ADD_TOPIC, "add-topic");
+        const add = el("button", ADD_TOPIC, "btn add-topic");
         add.type = "button";
         add.addEventListener("click", () => props.onAddTopic?.(topic.name));
         item.append(add);

@@ -63,7 +63,7 @@ const BADGE: Record<ScanResultState, string> = { new: NEW, learning: LEARNING, k
 export function renderScanResults(props: ScanResultsProps, handlers: PanelHandlers): HTMLElement {
   const screen = el("section", undefined, "scan-results");
   screen.append(el("h2", TITLE));
-  const scan = el("button", SCAN_PAGE, "scan-page");
+  const scan = el("button", SCAN_PAGE, "btn scan-page");
   scan.type = "button";
   scan.addEventListener("click", () => void handlers.onScan());
   screen.append(scan);

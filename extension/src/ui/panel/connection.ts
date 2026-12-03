@@ -15,10 +15,10 @@ export interface ConnectionDetailProps {
 export function renderConnection(session: Session, handlers: PanelHandlers): HTMLElement {
   const box = el("div", undefined, "connection");
   box.append(el("p", session.baseUrl, "origin"));
-  const change = el("button", "Change server", "change-server");
+  const change = el("button", "Change server", "btn change-server");
   change.type = "button";
   change.addEventListener("click", () => handlers.onChangeServer());
-  const disconnect = el("button", "Disconnect", "disconnect");
+  const disconnect = el("button", "Disconnect", "btn disconnect");
   disconnect.type = "button";
   disconnect.addEventListener("click", () => void handlers.onDisconnect());
   box.append(change, disconnect);
@@ -42,13 +42,13 @@ export function renderConnectionDetail(props: ConnectionDetailProps, handlers: P
     box.append(el("p", SCAN_OFF, "conn-note"));
   }
   if (!props.serverUp && handlers.onRetry) {
-    const retry = el("button", RETRY_NOW, "retry-now");
+    const retry = el("button", RETRY_NOW, "btn retry-now");
     retry.type = "button";
     retry.addEventListener("click", () => void handlers.onRetry?.());
     box.append(retry);
   }
   if (props.unsynced > 0 && handlers.onShowQueue) {
-    const show = el("button", SHOW_UNSYNCED, "show-queue");
+    const show = el("button", SHOW_UNSYNCED, "btn show-queue");
     show.type = "button";
     show.addEventListener("click", () => handlers.onShowQueue?.());
     box.append(show);

@@ -30,10 +30,10 @@ export function renderCoursePage(props: CoursePageProps): HTMLElement {
     page.append(list);
   }
   // Start exam has no core route yet (task-14 rework item 3): shown disabled.
-  const startExam = el("button", START_EXAM);
+  const startExam = el("button", START_EXAM, "btn");
   startExam.type = "button";
   startExam.disabled = true;
-  const back = el("button", BACK);
+  const back = el("button", BACK, "btn");
   back.type = "button";
   back.addEventListener("click", () => props.onBack());
   page.append(startExam, back);

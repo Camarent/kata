@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
+import { button } from "../src/ui/dom";
 import { routeScreen } from "../src/ui/panel/router";
 import { SCREENS } from "../src/ui/panel/screens";
 import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
@@ -41,6 +42,18 @@ function buttonNamed(root: HTMLElement, text: string): HTMLButtonElement {
 function textsOf(root: HTMLElement, selector: string): (string | null)[] {
   return [...root.querySelectorAll(selector)].map((node) => node.textContent);
 }
+
+describe("button helper always carries the btn class", () => {
+  it("button('x') has classes btn and x", () => {
+    const node = button("label", () => {}, "x");
+    expect(node.classList.contains("btn")).toBe(true);
+    expect(node.classList.contains("x")).toBe(true);
+  });
+
+  it("button without a class still has btn", () => {
+    expect(button("y", () => {}).className).toBe("btn");
+  });
+});
 
 describe("panel shell screens, one test per inventory state", () => {
   let root: HTMLElement;

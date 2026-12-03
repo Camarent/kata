@@ -46,14 +46,14 @@ export function renderQuizEnd(props: QuizEndProps, actions: QuizEndActions): HTM
       [MARK_NEW, "new"],
       [MARK_KNOWN, "known"],
     ] as const) {
-      const choice = el("button", text, "mark");
+      const choice = el("button", text, "btn mark");
       choice.type = "button";
       choice.addEventListener("click", () => {
         actions.onSet(concept.id, state).then(clearNotSynced, showNotSynced);
       });
       row.append(choice);
     }
-    const add = el("button", ADD_TO_LIST, "add-to-list");
+    const add = el("button", ADD_TO_LIST, "btn add-to-list");
     add.type = "button";
     add.addEventListener("click", () => actions.onAddToList(concept.id));
     row.append(add);
@@ -61,11 +61,11 @@ export function renderQuizEnd(props: QuizEndProps, actions: QuizEndActions): HTM
     list.append(row);
   }
   screen.append(list);
-  const summary = el("button", SUMMARY, "summary");
+  const summary = el("button", SUMMARY, "btn summary");
   summary.type = "button";
   summary.addEventListener("click", () => actions.onSummary());
   screen.append(summary);
-  const done = el("button", DONE, "done");
+  const done = el("button", DONE, "btn done");
   done.type = "button";
   done.addEventListener("click", () => actions.onDone());
   screen.append(done);

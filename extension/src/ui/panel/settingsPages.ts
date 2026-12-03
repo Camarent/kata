@@ -181,7 +181,7 @@ export function renderSettingsAllowlist(
   const form = el("form", undefined, "add-domain");
   const input = el("input");
   input.type = "text";
-  const add = el("button", ADD_DOMAIN, "add-domain-button");
+  const add = el("button", ADD_DOMAIN, "btn add-domain-button");
   add.type = "submit";
   form.addEventListener("submit", (event) => {
     event.preventDefault();

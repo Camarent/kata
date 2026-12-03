@@ -47,10 +47,10 @@ export function renderCourseGenerate(handlers: PanelHandlers, props: CourseGener
   title.name = "title";
   title.type = "text";
   title.setAttribute("aria-label", HEADING);
-  const submit = el("button", SUBMIT);
+  const submit = el("button", SUBMIT, "btn");
   submit.type = "submit";
   submit.disabled = props.serverDown;
-  const cancel = el("button", CANCEL);
+  const cancel = el("button", CANCEL, "btn");
   cancel.type = "button";
   cancel.addEventListener("click", () => props.onCancel());
   const error = el("p", undefined, "error");

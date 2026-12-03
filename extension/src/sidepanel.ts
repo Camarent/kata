@@ -133,7 +133,7 @@ function renderRow(row: PanelRow, handlers: PanelHandlers): HTMLElement {
   const topic = row.topic;
   item.append(el("span", topic.label, "label"));
   item.append(el("span", row.known === true ? "known" : "new", "badge"));
-  const button = el("button", "I know this");
+  const button = el("button", "I know this", "btn");
   button.hidden = row.known === true;
   const note = el("span", undefined, "note");
   button.addEventListener("click", async () => {
@@ -236,7 +236,7 @@ function renderLocalModel(handlers: PanelHandlers): HTMLElement {
     }
   };
   const button = (label: string, className: string, request: () => ModelhostRequest): HTMLButtonElement => {
-    const node = el("button", label, className);
+    const node = el("button", label, `btn ${className}`);
     node.type = "button";
     node.addEventListener("click", () => void run(request()));
     actions.push(node);
