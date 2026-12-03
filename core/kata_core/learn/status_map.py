@@ -11,11 +11,10 @@ LEARNING = "learning"
 KNOWN = "known"
 
 
-def map_group(total: int, unseen: int, learning: int, mature: int) -> str:
+def map_group(total: int, unseen: int, mature: int) -> str:
     """Return 'new', 'learning' or 'known' for a group of `total` items.
 
-    `learning` is accepted with the other counts for the caller's bookkeeping; the status only
-    depends on `total`, `unseen` and `mature`.
+    The status depends on `total`, `unseen` and `mature` only.
     """
     if total == 0 or unseen == total:
         return NEW

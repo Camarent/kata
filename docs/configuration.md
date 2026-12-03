@@ -125,6 +125,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `provider_anthropic.model_name` | "claude-model" | `KATA_PROVIDER_ANTHROPIC_MODEL_NAME` |
 | `provider_anthropic.api_key_env` | "KATA_ANTHROPIC_API_KEY" | `KATA_PROVIDER_ANTHROPIC_API_KEY_ENV` |
 | `provider_anthropic.timeout_seconds` | 60 | `KATA_PROVIDER_ANTHROPIC_TIMEOUT_SECONDS` |
+| `provider_anthropic.max_tokens` | 4096 | `KATA_PROVIDER_ANTHROPIC_MAX_TOKENS` |
 | `provider_anthropic.cache_system` | false | `KATA_PROVIDER_ANTHROPIC_CACHE_SYSTEM` |
 | `provider_anthropic.vision` | true | `KATA_PROVIDER_ANTHROPIC_VISION` |
 | `provider_openai.task_classes` | "" | `KATA_PROVIDER_OPENAI_TASK_CLASSES` |
@@ -132,6 +133,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `provider_openai.model_name` | "" | `KATA_PROVIDER_OPENAI_MODEL_NAME` |
 | `provider_openai.api_key_env` | "KATA_OPENAI_API_KEY" | `KATA_PROVIDER_OPENAI_API_KEY_ENV` |
 | `provider_openai.timeout_seconds` | 60 | `KATA_PROVIDER_OPENAI_TIMEOUT_SECONDS` |
+| `provider_openai.max_tokens` | 4096 | `KATA_PROVIDER_OPENAI_MAX_TOKENS` |
 | `provider_openai.vision` | false | `KATA_PROVIDER_OPENAI_VISION` |
 | `provider_relay.task_classes` | "tag" | `KATA_PROVIDER_RELAY_TASK_CLASSES` |
 | `provider_relay.vision` | false | `KATA_PROVIDER_RELAY_VISION` |

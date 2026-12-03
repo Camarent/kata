@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
+import httpx
 from kata_core.config import Config
 from kata_core.jobs.failure import FailureCode
 
@@ -86,6 +87,39 @@ def usage_count(usage: dict[str, object], key: str) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return None
     return value
+
+
+FINISH_LENGTH = "length"
+
+
+def finish_reason(response: httpx.Response) -> object:
+    """The first choice's finish_reason of a chat reply; None when the body does not carry one."""
+    try:
+        return response.json()["choices"][0].get("finish_reason")
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return None
+
+
+def raise_if_cut_off(
+    text: str,
+    reason: object,
+    *,
+    provider: str,
+    field: str,
+    cut_value: str,
+    advice: str,
+    empty_only: bool = False,
+) -> None:
+    """Raise ProviderError when a reply stopped at the token limit (`reason` equals `cut_value`).
+
+    A cut-off reply raises even with text, so a partial answer never reaches the caller as whole.
+    `empty_only=True` lets a partial reply through and raises for an empty one only.
+    `advice` names the config key to raise and goes into the message.
+    """
+    if reason != cut_value or (empty_only and text.strip()):
+        return
+    state = "is empty" if not text.strip() else "was cut short"
+    raise ProviderError(f"{provider} reply {state} and {field} is {cut_value}: {advice}")
 
 
 @runtime_checkable

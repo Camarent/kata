@@ -19,6 +19,7 @@ from kata_worker.providers.base import (
     Provider,
     ProviderError,
     TokenUsage,
+    raise_if_cut_off,
     usage_count,
     vision_flag,
 )
@@ -28,19 +29,20 @@ from kata_worker.providers.guard import AuditSink, guarded
 SECTION = "provider_anthropic"
 MESSAGES_PATH = "/v1/messages"
 API_VERSION = "2023-06-01"
-MAX_TOKENS = 1024
+MAX_TOKENS_KEY = "max_tokens"
 TEXT_BLOCK = "text"
 IMAGE_BLOCK = "image"
 BASE64_SOURCE = "base64"
 CACHE_CREATION_FIELD = "cache_creation_input_tokens"
 CACHE_READ_FIELD = "cache_read_input_tokens"
 CACHE_CONTROL_TYPE = "ephemeral"
+STOP_REASON_FIELD = "stop_reason"
 STOP_MAX_TOKENS = "max_tokens"
-EMPTY_MAX_TOKENS_MESSAGE = "anthropic reply is empty and stop_reason is max_tokens: raise max_tokens"
+MAX_TOKENS_ADVICE = "raise [provider_anthropic] max_tokens"
 
 
 def _reply_text(response: httpx.Response) -> str:
-    """Join the text blocks of a Messages reply; raise ProviderError when unreadable or empty at max_tokens."""
+    """Join the text blocks of a Messages reply; raise ProviderError when unreadable or cut at max_tokens."""
     try:
         body = response.json()
         blocks = body["content"]
@@ -56,8 +58,14 @@ def _reply_text(response: httpx.Response) -> str:
                 raise ProviderError("anthropic reply text block is not a string")
             texts.append(text)
     reply = "".join(texts)
-    if not reply.strip() and isinstance(body, dict) and body.get("stop_reason") == STOP_MAX_TOKENS:
-        raise ProviderError(EMPTY_MAX_TOKENS_MESSAGE)
+    raise_if_cut_off(
+        reply,
+        body.get(STOP_REASON_FIELD),
+        provider="anthropic",
+        field=STOP_REASON_FIELD,
+        cut_value=STOP_MAX_TOKENS,
+        advice=MAX_TOKENS_ADVICE,
+    )
     if not texts:
         raise ProviderError("anthropic reply has no text block")
     return reply
@@ -110,6 +118,7 @@ class AnthropicProvider:
         self.vision = vision_flag(config, SECTION, self._model_name)
         self.model_name = self._model_name
         self._timeout = float(config.get(SECTION, "timeout_seconds"))
+        self._max_tokens = int(config.get(SECTION, MAX_TOKENS_KEY))
         self._cache_system = bool(config.get(SECTION, "cache_system"))
         key_env = str(config.get(SECTION, "api_key_env"))
         api_key = env.get(key_env, "")
@@ -152,7 +161,7 @@ class AnthropicProvider:
         """POST one Messages request and read the reply; raise ProviderError on transport, status or reply failure."""
         payload = {
             "model": self._model_name,
-            "max_tokens": MAX_TOKENS,
+            "max_tokens": self._max_tokens,
             "system": self._system_field(system),
             "messages": [{"role": "user", "content": user_content}],
         }

@@ -169,6 +169,7 @@ def test_example_has_required_sections() -> None:
         "model_name",
         "api_key_env",
         "timeout_seconds",
+        "max_tokens",
         "cache_system",
         "vision",
     }
@@ -178,6 +179,7 @@ def test_example_has_required_sections() -> None:
         "model_name",
         "api_key_env",
         "timeout_seconds",
+        "max_tokens",
         "vision",
     }
     assert set(data["models"]) == {"cloud", "local"}

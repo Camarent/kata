@@ -206,6 +206,8 @@ base_url = "https://api.anthropic.com"
 model_name = "claude-model"
 api_key_env = "KATA_ANTHROPIC_API_KEY"
 timeout_seconds = 60
+# Output token cap per reply; a reply cut at this limit raises an error instead of returning partial text.
+max_tokens = 4096
 cache_system = false
 vision = true
 
@@ -217,6 +219,8 @@ base_url = ""
 model_name = ""
 api_key_env = "KATA_OPENAI_API_KEY"
 timeout_seconds = 60
+# Output token cap per reply; a reply cut at this limit raises an error instead of returning partial text.
+max_tokens = 4096
 vision = false
 
 # Relay provider: answers a call through the add-on's local model. A task class routes to it only

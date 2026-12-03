@@ -14,26 +14,20 @@ from kata_core.config import Config
 
 from kata_worker.model import CHAT_PATH, ModelError, reply_content
 from kata_worker.providers.base import (
+    FINISH_LENGTH,
     Completion,
     ImageInput,
     ProviderError,
     ProviderUnreachable,
+    finish_reason,
+    raise_if_cut_off,
     vision_flag,
 )
 
 SECTION = "provider_local"
 REASONING_KEY = "reasoning_effort"
 OLLAMA_IMAGES_KEY = "images"
-FINISH_LENGTH = "length"
-EMPTY_LENGTH_MESSAGE = "model reply is empty and finish_reason is length: raise max_tokens or set [model] reasoning_effort"
-
-
-def _finish_reason(response: httpx.Response) -> object:
-    """The first choice's finish_reason; None when the body does not carry one."""
-    try:
-        return response.json()["choices"][0].get("finish_reason")
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-        return None
+REASONING_ADVICE = "set [model] reasoning_effort"
 
 
 class LocalProvider:
@@ -90,6 +84,13 @@ class LocalProvider:
             reply = reply_content(response)
         except ModelError as exc:
             raise ProviderError(str(exc)) from exc
-        if not reply.strip() and _finish_reason(response) == FINISH_LENGTH:
-            raise ProviderError(EMPTY_LENGTH_MESSAGE)
+        raise_if_cut_off(
+            reply,
+            finish_reason(response),
+            provider="model",
+            field="finish_reason",
+            cut_value=FINISH_LENGTH,
+            advice=REASONING_ADVICE,
+            empty_only=True,
+        )
         return reply

@@ -56,8 +56,8 @@ def _groups(payload: Any) -> dict[str, str]:
         counts = [_count(items, key) for key in COUNT_KEYS]
         if any(c is None for c in counts):
             raise HTTPException(status_code=502, detail="learn topic stats group has no counts")
-        total, unseen, learning, mature = (int(c) for c in counts if c is not None)
-        statuses[str(name)] = map_group(total, unseen, learning, mature)
+        total, unseen, _learning, mature = (int(c) for c in counts if c is not None)
+        statuses[str(name)] = map_group(total, unseen, mature)
     return statuses
 
 
