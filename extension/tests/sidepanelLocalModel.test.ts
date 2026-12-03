@@ -7,6 +7,7 @@ import {
   jobFailureText,
   localModelHandlers,
   localModelStatusText,
+  needsUnencryptedWarning,
   renderLocalModelSettings,
   turnOnRefusal,
 } from "../src/sidepanelLocalModel";
@@ -299,6 +300,18 @@ describe("renderLocalModelSettings local model switch and warning", () => {
     use.checked = true;
     section.querySelector<HTMLFormElement>(".local-model-form")?.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(handlers.onSave).toHaveBeenCalledWith(expect.objectContaining({ useLocalModel: true }));
+  });
+
+  it("needsUnencryptedWarning is true for http to a non-loopback host", () => {
+    expect(needsUnencryptedWarning({ ...DEFAULT_LOCAL_MODEL_SETTINGS, scheme: "http", host: "nas.lan" })).toBe(true);
+  });
+
+  it("needsUnencryptedWarning is false for http to a loopback host", () => {
+    expect(needsUnencryptedWarning({ ...DEFAULT_LOCAL_MODEL_SETTINGS, scheme: "http", host: "127.0.0.1" })).toBe(false);
+  });
+
+  it("needsUnencryptedWarning is false for https to a non-loopback host", () => {
+    expect(needsUnencryptedWarning({ ...DEFAULT_LOCAL_MODEL_SETTINGS, scheme: "https", host: "nas.lan" })).toBe(false);
   });
 
   it("shows the unencrypted warning for a plain http host off this machine", () => {

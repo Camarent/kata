@@ -7,7 +7,6 @@
 import type { PanelState } from "./sidepanel";
 import {
   DEFAULT_LOCAL_MODEL_SETTINGS,
-  isLoopbackHost,
   loadLocalModelSettings,
   localModelUrl,
   probeModel,
@@ -15,6 +14,7 @@ import {
   type LocalModelSettings,
   type ProbeResult,
 } from "./localModel";
+import { needsUnencryptedWarning as isClearTextHttp } from "./loopbackHost";
 import { requestHostPermission, type LoopbackPermissionsApi } from "./localModelPermission";
 import type { StorageArea } from "./tokenStore";
 import { button, el } from "./ui/dom";
@@ -65,13 +65,13 @@ export function turnOnRefusal(settings: LocalModelSettings, view: LocalModelView
   return probed && view.probe?.ok === true ? null : NEEDS_CHECK_NOTICE;
 }
 
-/** Warning under the form: page text sent to a plain http host outside this machine is not encrypted. */
+/** Warning under the form: page text sent to a plain http host outside this machine goes in clear text. */
 export const UNENCRYPTED_HOST_WARNING =
-  "Page text travels unencrypted to this host. Use https for a host on another machine.";
+  "Page text travels in clear text: anyone on the network path can read or change it. Use https for a host on another machine.";
 
 /** True when the settings send page text in clear over a non-loopback host. */
 export function needsUnencryptedWarning(settings: LocalModelSettings): boolean {
-  return settings.scheme === "http" && !isLoopbackHost(settings.host);
+  return isClearTextHttp(settings.scheme, settings.host);
 }
 
 /** Text for each failure code the core stores on a failed modelhost job. */
