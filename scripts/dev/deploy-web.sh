@@ -4,7 +4,7 @@
 #   scripts/dev/deploy-web.sh [--force] [--auto] [--skip-ci-check]
 #
 #   (none)            fetch origin/master; skip when it is the commit already recorded as deployed;
-#                     otherwise require the latest master CI run green, refuse when the VM's
+#                     otherwise require the master CI run for that commit green, refuse when the VM's
 #                     kata.host.toml lacks a template key, run deploy/ship.sh from a
 #                     temporary detached worktree of that commit, check the core answers 200 on
 #                     /v1/oidc/extension-settings, and record the commit
@@ -132,9 +132,18 @@ if [ "$new_sha" = "$last_sha" ] && [ "$force" -eq 0 ]; then
 fi
 
 if [ "$skip_ci" -eq 0 ]; then
-  ci_state="$(gh run list --branch master --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')" \
+  # --commit filters the list; headSha is checked again so a gh that ignores --commit cannot pass an older run.
+  ci_line="$(gh run list --branch master --commit "$new_sha" --limit 1 --json headSha,status,conclusion --jq 'if length == 0 then "no run" else "\(.[0].headSha) \(.[0].status) \(.[0].conclusion)" end')" \
     || die "cannot read the master CI run with gh"
-  [ "$ci_state" = "completed success" ] || die "latest master CI run is not green ($ci_state); refusing to deploy"
+  if [ "$ci_line" = "no run" ]; then
+    die "no master CI run for ${new_sha:0:12}; refusing to deploy"
+  fi
+  read -r run_sha run_status run_conclusion <<< "$ci_line"
+  [ "$run_sha" = "$new_sha" ] || die "master CI run is for ${run_sha:0:12}, not ${new_sha:0:12}; refusing to deploy"
+  case "$run_status $run_conclusion" in
+    "completed success") ;;
+    *) die "master CI run for ${new_sha:0:12} is not green ($run_status $run_conclusion); refusing to deploy" ;;
+  esac
 fi
 
 WORKTREE="$(mktemp -d)/deploy"

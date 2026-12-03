@@ -60,7 +60,17 @@ url = "vm-only-value"
 """
 
 FAKE_GH = """echo "gh $*" >> "$FAKE_LOG"
-echo "$FAKE_CI_STATE"
+commit=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = --commit ]; then commit="$2"; fi
+  shift
+done
+# FAKE_GH_IGNORE_COMMIT=1 models a gh that drops the --commit filter and returns the newest run.
+if [ -n "$commit" ] && [ -z "$FAKE_GH_IGNORE_COMMIT" ] && [ "$commit" != "$FAKE_CI_COMMIT" ]; then
+  echo "no run"
+else
+  echo "$FAKE_RUN_SHA $FAKE_CI_STATE"
+fi
 """
 
 FAKE_CURL = """echo "curl $*" >> "$FAKE_LOG"
@@ -145,6 +155,9 @@ def sandbox() -> Iterator[Sandbox]:
             "FAKE_LOG": str(log),
             "FAKE_MASTER_SHA": MASTER_SHA,
             "FAKE_CI_STATE": "completed success",
+            "FAKE_CI_COMMIT": MASTER_SHA,
+            "FAKE_RUN_SHA": MASTER_SHA,
+            "FAKE_GH_IGNORE_COMMIT": "",
             "FAKE_CURL_CODE": "200",
             "FAKE_PGREP_RC": "1",
             "FAKE_FLOCK_RC": "0",
@@ -206,6 +219,47 @@ def test_refuses_when_master_ci_is_red(sandbox: Sandbox) -> None:
 
     assert result.returncode != 0
     assert "not green" in result.stderr
+    assert "ship cwd=" not in sandbox.log_text()
+    assert not sandbox.state_file.exists()
+
+
+def test_asks_gh_for_the_run_of_the_deployed_commit(sandbox: Sandbox) -> None:
+    result = sandbox.run()
+
+    assert result.returncode == 0, result.stderr
+    assert f"--commit {MASTER_SHA} --limit 1" in sandbox.log_text()
+
+
+def test_refuses_when_no_master_run_exists_for_the_commit(sandbox: Sandbox) -> None:
+    sandbox.env["FAKE_CI_COMMIT"] = OLD_SHA
+
+    result = sandbox.run()
+
+    assert result.returncode != 0
+    assert "no master CI run" in result.stderr
+    assert "ship cwd=" not in sandbox.log_text()
+    assert not sandbox.state_file.exists()
+
+
+def test_refuses_when_the_run_for_the_commit_is_in_progress(sandbox: Sandbox) -> None:
+    sandbox.env["FAKE_CI_STATE"] = "in_progress None"
+
+    result = sandbox.run()
+
+    assert result.returncode != 0
+    assert "not green" in result.stderr
+    assert "ship cwd=" not in sandbox.log_text()
+
+
+def test_green_run_for_another_commit_does_not_pass(sandbox: Sandbox) -> None:
+    # gh ignores --commit and serves the newest green run, which is for OLD_SHA.
+    sandbox.env["FAKE_GH_IGNORE_COMMIT"] = "1"
+    sandbox.env["FAKE_RUN_SHA"] = OLD_SHA
+
+    result = sandbox.run()
+
+    assert result.returncode != 0
+    assert "is for fedcba987654" in result.stderr
     assert "ship cwd=" not in sandbox.log_text()
     assert not sandbox.state_file.exists()
 
