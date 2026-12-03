@@ -2,7 +2,7 @@ import type { PanelHandlers } from "../../types";
 import { el } from "../dom";
 import { TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
 
-const [HEADING, SERVER_LABEL, SUBMIT, , SIGNING_IN, FAILED] = TEXT_SIGNIN;
+const [HEADING, SERVER_LABEL, SUBMIT, SIGNING_IN, FAILED] = TEXT_SIGNIN;
 const [SIGNED_OUT, SIGN_IN_BUTTON, NEEDS_DEVICE] = TEXT_SIGNED_OUT;
 
 /** Props of the sign-in screen: the URL to prefill and whether Cancel shows (change server). */

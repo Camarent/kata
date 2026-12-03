@@ -3,7 +3,7 @@ import { TEXT_CONN_DETAIL, TEXT_SUMMARY_PANEL } from "../strings";
 
 const [TITLE, PAGE_SUMMARY, TOPICS, PER_TOPIC, EMPTY, LOADING, ERROR, BACK, ADD_TOPIC] = TEXT_SUMMARY_PANEL;
 /** Offline text: the summary has no offline line of its own, so it reuses the connection line. */
-const [, , SERVER_DOWN] = TEXT_CONN_DETAIL;
+const [, SERVER_DOWN] = TEXT_CONN_DETAIL;
 
 /** Screen state: empty (page not scanned), loading, error, offline, or ready with topics. */
 export type SummaryPanelStatus = "empty" | "loading" | "error" | "offline" | "ready";

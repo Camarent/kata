@@ -141,7 +141,7 @@ describe("summary panel screen", () => {
 
   it("summary panel offline shows the server-down text in the warn banner", () => {
     root.append(renderSummaryPanel({ status: "offline", topics: [] }));
-    expect(root.querySelector(".banner.warn")?.textContent).toBe(TEXT_CONN_DETAIL[2]);
+    expect(root.querySelector(".banner.warn")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
   });
 
   it("ready lists each topic with its concept count and the long name clamped", () => {

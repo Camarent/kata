@@ -4,7 +4,6 @@ export const TEXT_SIGNIN = [
   "Sign in to kata",
   "Server URL",
   "Sign in",
-  "Where do I get a code?",
   "Signing in...",
   "Could not sign in. Check the Server URL.",
   "Server not reachable.",
@@ -18,11 +17,9 @@ export const TEXT_SIGNED_OUT = [
 
 export const TEXT_CONN_DETAIL = [
   "Connected",
-  "Server down, 3 not synced",
   "Server down",
   "Retry now",
   "Show unsynced marks",
-  "Open settings",
   "Scan, Quiz and Generate course are off until the server answers.",
 ] as const;
 
@@ -337,6 +334,37 @@ export const REVIEW_TEXT = {
 export const REVIEW_PENDING_COPY = {
   otherArea: "Other concepts",
   noConceptsToReview: "No concepts to review",
+} as const;
+
+/**
+ * Error copy for userMessage (not in the approved inventory yet, kept apart like REVIEW_PENDING_COPY).
+ * Owner to approve the wording.
+ */
+export const TEXT_ERRORS = {
+  offline: "Server not reachable.",
+  timeout: "The server took too long to answer. Try again.",
+  auth: "You are signed out. Sign in again.",
+  other: "Something went wrong. Try again.",
+} as const;
+
+/**
+ * Inline copy of the connection, sign-in, course, known-row and add-domain screens that is not in the
+ * approved inventory yet. Panels read these keys and never hold their own literal.
+ */
+export const INLINE_PENDING_COPY = {
+  changeServer: "Change server",
+  disconnect: "Disconnect",
+  serverDownUnsynced: "Server down, {n} not synced",
+  cancel: "Cancel",
+  enterServerUrl: "Enter the server URL",
+  serverUrlPlaceholder: "https://kata.example.com",
+  courseCounter: "{done} of {total}",
+  knownSaved: "Saved",
+  knownQueuedOffline: "Queued offline",
+  knownFailed: "Failed to save",
+  knownIKnowThis: "I know this",
+  localModel: "Local model",
+  addDomain: "Add area",
 } as const;
 
 export const TEXT_COURSES_TAB = [
@@ -765,7 +793,7 @@ export const COURSE_REGENERATE_TEXT = {
 } as const;
 
 export const SIGNIN_TEXT = {
-  unreachable: TEXT_SIGNIN[6],
+  unreachable: TEXT_SIGNIN[5],
 } as const;
 
 export const TRACK_DETAIL_TEXT = {

@@ -1,9 +1,9 @@
 import type { Session } from "../../types";
 import type { PanelHandlers } from "../../types";
 import { el } from "../dom";
-import { TEXT_CONN_DETAIL } from "../strings";
+import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL } from "../strings";
 
-const [CONNECTED, , SERVER_DOWN, RETRY_NOW, SHOW_UNSYNCED, , SCAN_OFF] = TEXT_CONN_DETAIL;
+const [CONNECTED, SERVER_DOWN, RETRY_NOW, SHOW_UNSYNCED, SCAN_OFF] = TEXT_CONN_DETAIL;
 
 /** Link state of the connection screen: whether the server answers and how many marks wait to sync. */
 export interface ConnectionDetailProps {
@@ -35,7 +35,7 @@ export function renderConnectionDetail(props: ConnectionDetailProps, handlers: P
   if (props.serverUp) {
     box.append(el("p", CONNECTED, "conn-state"));
   } else if (props.unsynced > 0) {
-    box.append(el("p", `Server down, ${props.unsynced} not synced`, "conn-state"));
+    box.append(el("p", INLINE_PENDING_COPY.serverDownUnsynced.replace("{n}", String(props.unsynced)), "conn-state"));
     box.append(el("p", SCAN_OFF, "conn-note"));
   } else {
     box.append(el("p", SERVER_DOWN, "conn-state"));

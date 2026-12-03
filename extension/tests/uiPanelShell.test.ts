@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import { routeScreen } from "../src/ui/panel/router";
 import { SCREENS } from "../src/ui/panel/screens";
-import { TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
+import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
 
@@ -65,7 +65,7 @@ describe("panel shell screens, one test per inventory state", () => {
       root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       const submit = root.querySelector<HTMLButtonElement>("button[type='submit']")!;
-      expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[4]);
+      expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[3]);
       expect(submit.disabled).toBe(true);
       finish();
       await pending;
@@ -79,7 +79,7 @@ describe("panel shell screens, one test per inventory state", () => {
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
       root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[4]));
     });
 
     it("error: after a rejected onSignIn the submit is enabled again and the FAILED text stays on the form", async () => {
@@ -89,7 +89,7 @@ describe("panel shell screens, one test per inventory state", () => {
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       const submit = root.querySelector<HTMLButtonElement>("button[type='submit']")!;
       await vi.waitFor(() => expect(submit.disabled).toBe(false));
-      expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]);
+      expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[4]);
     });
 
 
@@ -130,17 +130,19 @@ describe("panel shell screens, one test per inventory state", () => {
     it("offline: shows Server down with the unsynced count, the scan note, Retry now and Show unsynced marks", () => {
       const h = handlers();
       renderPanel(root, connected({ serverUp: false, unsynced: 3 }), h);
-      expect(root.querySelector("div.conn-detail p.conn-state")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
-      expect(root.querySelector("div.conn-detail p.conn-note")?.textContent).toBe(TEXT_CONN_DETAIL[6]);
-      buttonNamed(root, TEXT_CONN_DETAIL[3]).click();
+      expect(root.querySelector("div.conn-detail p.conn-state")?.textContent).toBe(
+        INLINE_PENDING_COPY.serverDownUnsynced.replace("{n}", "3"),
+      );
+      expect(root.querySelector("div.conn-detail p.conn-note")?.textContent).toBe(TEXT_CONN_DETAIL[4]);
+      buttonNamed(root, TEXT_CONN_DETAIL[2]).click();
       expect(h.onRetry).toHaveBeenCalledTimes(1);
-      buttonNamed(root, TEXT_CONN_DETAIL[4]).click();
+      buttonNamed(root, TEXT_CONN_DETAIL[3]).click();
       expect(h.onShowQueue).toHaveBeenCalledTimes(1);
     });
 
     it("error: shows plain Server down when no marks wait", () => {
       renderPanel(root, connected({ serverUp: false, unsynced: 0 }), handlers());
-      expect(root.querySelector("div.conn-detail p.conn-state")?.textContent).toBe(TEXT_CONN_DETAIL[2]);
+      expect(root.querySelector("div.conn-detail p.conn-state")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
       expect(root.querySelector("button.show-queue")).toBeNull();
     });
   });
