@@ -4,10 +4,13 @@ import {
   DEFAULT_LOCAL_MODEL_SETTINGS,
   isLoopbackHost,
   loadLocalModelSettings,
+  localModelUrl,
+  parseHostInput,
   probeModel,
   saveLocalModelSettings,
   type LocalModelSettings,
 } from "../src/localModel";
+import { needsUnencryptedWarning } from "../src/loopbackHost";
 import type { StorageArea } from "../src/tokenStore";
 
 /** In-memory storage area for the tests; holds whatever is written. */
@@ -71,13 +74,58 @@ describe("isLoopbackHost", () => {
 describe("loadLocalModelSettings", () => {
   it("returns the defaults 127.0.0.1:11434 when nothing is stored", async () => {
     const settings = await loadLocalModelSettings(memoryArea());
-    expect(settings).toEqual({ host: "127.0.0.1", port: 11434, modelName: "" });
+    expect(settings).toEqual({
+      scheme: "http",
+      host: "127.0.0.1",
+      port: 11434,
+      modelName: "",
+      useLocalModel: false,
+    });
     expect(settings).toEqual(DEFAULT_LOCAL_MODEL_SETTINGS);
   });
 
-  it("returns the defaults when the stored host is not loopback", async () => {
+  it("keeps a non-loopback host and fills scheme and useLocalModel when neither is stored", async () => {
     const area = memoryArea({
       "kata.localModel": { host: "192.168.1.10", port: 9000, modelName: "m" },
+    });
+    expect(await loadLocalModelSettings(area)).toEqual({
+      scheme: "http",
+      host: "192.168.1.10",
+      port: 9000,
+      modelName: "m",
+      useLocalModel: false,
+    });
+  });
+
+  it("keeps a stored https scheme and useLocalModel flag", async () => {
+    const area = memoryArea({
+      "kata.localModel": {
+        scheme: "https",
+        host: "nas.lan",
+        port: 443,
+        modelName: "",
+        useLocalModel: true,
+      },
+    });
+    expect(await loadLocalModelSettings(area)).toEqual({
+      scheme: "https",
+      host: "nas.lan",
+      port: 443,
+      modelName: "",
+      useLocalModel: true,
+    });
+  });
+
+  it("falls back to http when the stored scheme is not http or https", async () => {
+    const area = memoryArea({
+      "kata.localModel": { scheme: "ftp", host: "nas.lan", port: 21 },
+    });
+    expect((await loadLocalModelSettings(area)).scheme).toBe("http");
+  });
+
+  it("returns the defaults when the stored host carries credentials", async () => {
+    const area = memoryArea({
+      "kata.localModel": { host: "user@nas.lan", port: 9000, modelName: "m" },
     });
     expect(await loadLocalModelSettings(area)).toEqual(
       DEFAULT_LOCAL_MODEL_SETTINGS,
@@ -96,23 +144,55 @@ describe("saveLocalModelSettings", () => {
   it("round-trips valid settings through storage", async () => {
     const area = memoryArea();
     const settings: LocalModelSettings = {
+      scheme: "http",
       host: "localhost",
       port: 8080,
       modelName: "llama",
+      useLocalModel: false,
     };
     await saveLocalModelSettings(area, settings);
     expect(await loadLocalModelSettings(area)).toEqual(settings);
   });
 
-  it("refuses a non-loopback host and stores nothing", async () => {
+  it("stores a remote host with a scheme and the useLocalModel flag", async () => {
+    const area = memoryArea();
+    const settings: LocalModelSettings = {
+      scheme: "https",
+      host: "nas.lan",
+      port: 8443,
+      modelName: "",
+      useLocalModel: true,
+    };
+    await saveLocalModelSettings(area, settings);
+    expect(await loadLocalModelSettings(area)).toEqual(settings);
+  });
+
+  it("refuses an empty host and stores nothing", async () => {
     const area = memoryArea();
     await expect(
       saveLocalModelSettings(area, {
-        host: "localhost.evil.test",
+        scheme: "http",
+        host: "",
         port: 11434,
         modelName: "",
+        useLocalModel: false,
       }),
-    ).rejects.toThrow(/loopback/);
+    ).rejects.toThrow(/must not be empty/);
+    expect(area.data).toEqual({});
+  });
+
+  it("refuses credentials, a path and an unknown scheme, and stores nothing", async () => {
+    const area = memoryArea();
+    const bad: LocalModelSettings[] = [
+      { scheme: "http", host: "user@nas.lan", port: 11434, modelName: "", useLocalModel: false },
+      { scheme: "http", host: "nas.lan/v1", port: 11434, modelName: "", useLocalModel: false },
+      // @ts-expect-error a scheme outside the union must be refused at runtime
+      { scheme: "ftp", host: "nas.lan", port: 11434, modelName: "", useLocalModel: false },
+      { scheme: "http", host: "[::1", port: 11434, modelName: "", useLocalModel: false },
+    ];
+    for (const settings of bad) {
+      await expect(saveLocalModelSettings(area, settings)).rejects.toThrow();
+    }
     expect(area.data).toEqual({});
   });
 
@@ -121,9 +201,11 @@ describe("saveLocalModelSettings", () => {
     for (const port of [0, 65536, 1.5]) {
       await expect(
         saveLocalModelSettings(area, {
+          scheme: "http",
           host: "127.0.0.1",
           port,
           modelName: "",
+          useLocalModel: false,
         }),
       ).rejects.toThrow(/port/);
     }
@@ -137,7 +219,7 @@ describe("probeModel", () => {
       data: [{ id: "llama3" }, { id: "other" }],
     });
     const result = await probeModel(
-      { host: "127.0.0.1", port: 11434, modelName: "" },
+      { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
       fetchFn,
     );
     expect(result).toEqual({ ok: true, model: "llama3" });
@@ -146,47 +228,134 @@ describe("probeModel", () => {
 
   it("brackets an IPv6 host in the request URL", async () => {
     const { fetchFn, urls } = fakeFetch({ data: [{ id: "m" }] });
-    await probeModel({ host: "::1", port: 8080, modelName: "" }, fetchFn);
+    await probeModel(
+      { scheme: "http", host: "::1", port: 8080, modelName: "", useLocalModel: false },
+      fetchFn,
+    );
     expect(urls).toEqual(["http://[::1]:8080/v1/models"]);
   });
 
   it("brackets an IPv6 host given with brackets exactly once", async () => {
     const { fetchFn, urls } = fakeFetch({ data: [{ id: "m" }] });
-    await probeModel({ host: "[::1]", port: 8080, modelName: "" }, fetchFn);
+    await probeModel(
+      { scheme: "http", host: "[::1]", port: 8080, modelName: "", useLocalModel: false },
+      fetchFn,
+    );
     expect(urls).toEqual(["http://[::1]:8080/v1/models"]);
   });
 
   it("refuses the unbalanced host [::1 without sending a request", async () => {
     const { fetchFn, urls } = fakeFetch({ data: [{ id: "m" }] });
     const result = await probeModel(
-      { host: "[::1", port: 8080, modelName: "" },
+      { scheme: "http", host: "[::1", port: 8080, modelName: "", useLocalModel: false },
       fetchFn,
     );
     expect(result).toEqual({
       ok: false,
-      errorText: "local model host is not a loopback host",
+      errorText: "local model settings are invalid",
     });
     expect(urls).toEqual([]);
   });
 
-  it("refuses a non-loopback host without sending a request", async () => {
+  it("probes a remote host over the stored scheme", async () => {
     const { fetchFn, urls } = fakeFetch({ data: [{ id: "m" }] });
     const result = await probeModel(
-      { host: "192.168.1.10", port: 11434, modelName: "" },
+      { scheme: "https", host: "nas.lan", port: 8443, modelName: "", useLocalModel: false },
+      fetchFn,
+    );
+    expect(result).toEqual({ ok: true, model: "m" });
+    expect(urls).toEqual(["https://nas.lan:8443/v1/models"]);
+  });
+
+  it("reports a host that cannot be found, with no host in the text", async () => {
+    const fetchFn = (() =>
+      Promise.reject(
+        new TypeError("fetch failed", {
+          cause: Object.assign(new Error("getaddrinfo ENOTFOUND nas.lan"), {
+            code: "ENOTFOUND",
+          }),
+        }),
+      )) as typeof fetch;
+    const result = await probeModel(
+      { scheme: "http", host: "nas.lan", port: 11434, modelName: "", useLocalModel: false },
       fetchFn,
     );
     expect(result).toEqual({
       ok: false,
-      errorText: "local model host is not a loopback host",
+      errorText: "local model host could not be found",
     });
-    expect(urls).toEqual([]);
+  });
+
+  it("reports a refused connection with its own errorText", async () => {
+    const fetchFn = (() =>
+      Promise.reject(
+        new TypeError("fetch failed", {
+          cause: Object.assign(new Error("connect ECONNREFUSED"), {
+            code: "ECONNREFUSED",
+          }),
+        }),
+      )) as typeof fetch;
+    const result = await probeModel(
+      { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
+      fetchFn,
+    );
+    expect(result).toEqual({
+      ok: false,
+      errorText: "local model server refused the connection",
+    });
+  });
+
+  it("reports a model that the server does not list", async () => {
+    const { fetchFn } = fakeFetch({ data: [{ id: "llama3" }] });
+    const result = await probeModel(
+      { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "mistral", useLocalModel: false },
+      fetchFn,
+    );
+    expect(result).toEqual({
+      ok: false,
+      errorText: "local model was not found on the server",
+    });
+  });
+
+  it("returns the chosen model when the server lists it", async () => {
+    const { fetchFn } = fakeFetch({ data: [{ id: "llama3" }, { id: "mistral" }] });
+    const result = await probeModel(
+      { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "mistral", useLocalModel: false },
+      fetchFn,
+    );
+    expect(result).toEqual({ ok: true, model: "mistral" });
+  });
+
+  it("builds the URL with the stored scheme", () => {
+    expect(
+      localModelUrl(
+        { scheme: "https", host: "nas.lan", port: 443, modelName: "", useLocalModel: false },
+        "/v1/models",
+      ),
+    ).toBe("https://nas.lan:443/v1/models");
+  });
+
+  it("parses a typed scheme prefix into scheme and host", () => {
+    expect(parseHostInput("https://nas.lan")).toEqual({ scheme: "https", host: "nas.lan" });
+    expect(parseHostInput(" HTTP://10.0.0.5 ")).toEqual({ scheme: "http", host: "10.0.0.5" });
+    expect(parseHostInput("nas.lan")).toEqual({ scheme: null, host: "nas.lan" });
+  });
+
+  it("refuses a typed scheme other than http or https", () => {
+    expect(() => parseHostInput("ftp://nas.lan")).toThrow(/http or https/);
+  });
+
+  it("warns only for plain http to a non-loopback host", () => {
+    expect(needsUnencryptedWarning("http", "192.168.1.10")).toBe(true);
+    expect(needsUnencryptedWarning("http", "127.0.0.1")).toBe(false);
+    expect(needsUnencryptedWarning("https", "nas.lan")).toBe(false);
   });
 
   it("returns a fixed errorText when the server is offline, with no host in it", async () => {
     const fetchFn = (() =>
       Promise.reject(new TypeError("fetch failed"))) as typeof fetch;
     const result = await probeModel(
-      { host: "127.0.0.1", port: 11434, modelName: "" },
+      { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
       fetchFn,
     );
     expect(result).toEqual({
@@ -203,7 +372,7 @@ describe("probeModel", () => {
       return Promise.reject(new TypeError("fetch failed"));
     }) as typeof fetch;
     const result = await probeModel(
-      { host: "127.0.0.1", port: 11434, modelName: "" },
+      { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
       fetchFn,
     );
     expect(inits).toEqual([
@@ -234,7 +403,7 @@ describe("probeModel", () => {
           new Response(stalledBody, { status: 200 }),
         )) as typeof fetch;
       const result = await probeModel(
-        { host: "127.0.0.1", port: 11434, modelName: "" },
+        { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
         fetchFn,
       );
       expect(timeout).toHaveBeenCalledWith(REQUEST_TIMEOUT_MS);
@@ -260,7 +429,7 @@ describe("probeModel", () => {
         );
       }) as typeof fetch;
       const result = await probeModel(
-        { host: "127.0.0.1", port: 11434, modelName: "" },
+        { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
         fetchFn,
       );
       expect(timeout).toHaveBeenCalledWith(REQUEST_TIMEOUT_MS);
@@ -276,7 +445,7 @@ describe("probeModel", () => {
   it("returns a fixed errorText for an HTTP error status", async () => {
     const { fetchFn } = fakeFetch({}, 500);
     const result = await probeModel(
-      { host: "127.0.0.1", port: 11434, modelName: "" },
+      { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
       fetchFn,
     );
     expect(result).toEqual({
@@ -288,7 +457,7 @@ describe("probeModel", () => {
   it("reports no model loaded when the list is empty", async () => {
     const { fetchFn } = fakeFetch({ data: [] });
     const result = await probeModel(
-      { host: "127.0.0.1", port: 11434, modelName: "" },
+      { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
       fetchFn,
     );
     expect(result).toEqual({

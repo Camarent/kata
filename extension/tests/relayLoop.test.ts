@@ -10,7 +10,7 @@ import type { Session } from "../src/types";
 
 const CORE = "http://core.test";
 const MODEL = "http://127.0.0.1:11434";
-const SETTINGS: LocalModelSettings = { host: "127.0.0.1", port: 11434, modelName: "m" };
+const SETTINGS: LocalModelSettings = { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "m", useLocalModel: false };
 const SESSION: Session = { baseUrl: CORE };
 const CORE_ORIGIN = new URL(CORE).origin;
 const MODEL_ORIGIN = new URL(MODEL).origin;
@@ -146,7 +146,7 @@ describe("relayPass answers a leased call", () => {
 
   it("refuses a non-loopback saved host: no model request, refused posted", async () => {
     const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
-    await relayPass(depsOver(net, { settings: { host: "192.168.1.5", port: 11434, modelName: "m" } }));
+    await relayPass(depsOver(net, { settings: { scheme: "http", host: "192.168.1.5", port: 11434, modelName: "m", useLocalModel: false } }));
     expect(net.sent.some((s) => hostOf(s.url) === "192.168.1.5")).toBe(false);
     expect(net.sent.some((s) => originOf(s.url) === MODEL_ORIGIN)).toBe(false);
     const [failure] = postsTo(net.sent, "/relay/7/fail");
