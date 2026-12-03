@@ -161,7 +161,13 @@ if (typeof chrome !== "undefined" && chrome.action) {
   wireBridgeRegistration(chrome.runtime, chrome.scripting, chrome.permissions, new TokenStore(chrome.storage.local));
   // The relay loop runs while signed in. It ends at sign-out; a storage change (sign-in) starts it again when it has ended.
   const startRelayIfIdle = (): void => {
-    if (entryRelay === undefined || !entryRelay.isRunning()) entryRelay = startLocalRelay(chrome.storage.local, coreAuth);
+    if (entryRelay === undefined || !entryRelay.isRunning()) {
+      const permissions = {
+        request: (request: { origins: string[] }) => chrome.permissions.request(request),
+        contains: (request: { origins: string[] }) => chrome.permissions.contains(request),
+      };
+      entryRelay = startLocalRelay(chrome.storage.local, coreAuth, permissions);
+    }
   };
   startRelayIfIdle();
   chrome.storage.onChanged.addListener(startRelayIfIdle);

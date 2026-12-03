@@ -10,7 +10,8 @@ import type { Session } from "../src/types";
 
 const CORE = "http://core.test";
 const MODEL = "http://127.0.0.1:11434";
-const SETTINGS: LocalModelSettings = { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "m", useLocalModel: false };
+const SETTINGS: LocalModelSettings = { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "m", useLocalModel: true };
+const REMOTE: LocalModelSettings = { scheme: "https", host: "models.example.test", port: 443, modelName: "m", useLocalModel: true };
 const SESSION: Session = { baseUrl: CORE };
 const CORE_ORIGIN = new URL(CORE).origin;
 const MODEL_ORIGIN = new URL(MODEL).origin;
@@ -39,12 +40,14 @@ interface Sent {
   method: string;
   auth: string | null;
   body: string | undefined;
+  redirect: RequestRedirect | undefined;
 }
 
 /**
- * Fake network for the core and the local model, routed by URL. `next` is the queue of GET /relay/next
- * answers (a body, or null for 204). `model` is the local model's reply, "down" for a refused
- * connection, or "hang" for an answer that never arrives before the request signal aborts.
+ * Fake network for the core and the local model, routed by URL: the core origin is the core, any other
+ * origin is the local model. `next` is the queue of GET /relay/next answers (a body, or null for 204).
+ * `model` is the model's reply, "down" for a refused connection, or "hang" for an answer that never
+ * arrives before the request signal aborts.
  */
 function fakeNetwork(script: { next?: unknown[]; model?: Response | "down" | "hang"; resultStatus?: number }) {
   const sent: Sent[] = [];
@@ -57,8 +60,9 @@ function fakeNetwork(script: { next?: unknown[]; model?: Response | "down" | "ha
       method,
       auth: new Headers(init?.headers).get("Authorization"),
       body: typeof init?.body === "string" ? init.body : undefined,
+      redirect: init?.redirect,
     });
-    if (originOf(url) === MODEL_ORIGIN) {
+    if (originOf(url) !== CORE_ORIGIN) {
       if (script.model === undefined || script.model === "down") throw new TypeError("fetch failed");
       if (script.model === "hang") {
         return new Promise<Response>((_resolve, reject) => {
@@ -82,7 +86,7 @@ function fakeNetwork(script: { next?: unknown[]; model?: Response | "down" | "ha
 /** Relay deps over the fake network: the session, the settings and the fetch are the given ones. */
 function depsOver(
   net: ReturnType<typeof fakeNetwork>,
-  options: { session?: Session | null; settings?: LocalModelSettings } = {},
+  options: { session?: Session | null; settings?: LocalModelSettings; hostGranted?: boolean } = {},
 ): RelayDeps {
   const auth = { accessToken: async () => "tok-user", refresh: async () => null };
   return {
@@ -90,6 +94,7 @@ function depsOver(
     relayFor: (baseUrl) => relayApi(new CoreClient({ baseUrl, auth, timeoutMs: 1000, fetchImpl: net.fn })),
     localModel: async () => options.settings ?? SETTINGS,
     fetchFn: net.fn,
+    permissions: { request: async () => false, contains: async () => options.hostGranted ?? false },
   };
 }
 
@@ -144,13 +149,52 @@ describe("relayPass answers a leased call", () => {
     expect(net.sent.some((s) => s.url === `${MODEL}/v1/chat/completions`)).toBe(true);
   });
 
-  it("refuses a non-loopback saved host: no model request, refused posted", async () => {
+  it("sends the model request with redirect error", async () => {
     const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
-    await relayPass(depsOver(net, { settings: { scheme: "http", host: "192.168.1.5", port: 11434, modelName: "m", useLocalModel: false } }));
-    expect(net.sent.some((s) => hostOf(s.url) === "192.168.1.5")).toBe(false);
-    expect(net.sent.some((s) => originOf(s.url) === MODEL_ORIGIN)).toBe(false);
+    await relayPass(depsOver(net));
+    const [model] = net.sent.filter((s) => originOf(s.url) === MODEL_ORIGIN);
+    expect(model?.redirect).toBe("error");
+  });
+
+  it("answers a remote https host when the host permission is granted", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("remote answer", { status: 200 }) });
+    const outcome = await relayPass(depsOver(net, { settings: REMOTE, hostGranted: true }));
+    expect(outcome).toBe("served");
+    expect(net.sent.some((s) => hostOf(s.url) === "models.example.test")).toBe(true);
+    const [result] = postsTo(net.sent, "/relay/7/result");
+    expect(JSON.parse(result?.body ?? "null")).toEqual({ answer: "remote answer" });
+  });
+
+  it("refuses a remote host without the host permission: no model request, refused posted", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
+    await relayPass(depsOver(net, { settings: REMOTE, hostGranted: false }));
+    expect(net.sent.some((s) => hostOf(s.url) === "models.example.test")).toBe(false);
     const [failure] = postsTo(net.sent, "/relay/7/fail");
     expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "refused" });
+  });
+});
+
+describe("relayPass with the local model off", () => {
+  it("returns off with no core call and no model request", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
+    const outcome = await relayPass(depsOver(net, { settings: { ...SETTINGS, useLocalModel: false } }));
+    expect(outcome).toBe("off");
+    expect(net.fn).not.toHaveBeenCalled();
+  });
+});
+
+describe("startRelayLoop follows the local model flag", () => {
+  it("starts polling once the local model is turned on, without a restart", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
+    let on = false;
+    const base = depsOver(net);
+    const deps = { ...base, localModel: async () => ({ ...SETTINGS, useLocalModel: on }) };
+    const loop = startRelayLoop(deps, 1, () => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(net.fn).not.toHaveBeenCalled();
+    on = true;
+    await vi.waitFor(() => expect(postsTo(net.sent, "/relay/7/result")).toHaveLength(1));
+    loop.stop();
   });
 });
 
@@ -302,6 +346,7 @@ describe("startLocalRelay on the background entry", () => {
   it("the background entry starts a relay loop that takes calls with the user token", async () => {
     const store: Record<string, unknown> = {
       "kata.session": { baseUrl: CORE },
+      "kata.localModel": { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "m", useLocalModel: true },
       "kata.oidc": { accessToken: "tok-user", refreshToken: "r", expiresAt: Date.now() + 3_600_000 },
     };
     const local = {
@@ -337,6 +382,7 @@ describe("startLocalRelay on the background entry", () => {
   it("the popup backend and the relay share one OIDC refresh", async () => {
     const store: Record<string, unknown> = {
       "kata.session": { baseUrl: CORE },
+      "kata.localModel": { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "m", useLocalModel: true },
       "kata.oidc": { accessToken: "old", refreshToken: "r1", expiresAt: 0, issuer: "https://pocket-id.test", clientId: "kata-ext" },
     };
     const local = {
