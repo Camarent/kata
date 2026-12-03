@@ -28,6 +28,7 @@ MACHINE_ONLY_WORKER_ROUTES = frozenset(
     {
         ("POST", "/relay/calls"),
         ("GET", "/relay/calls/{job_id}"),
+        ("GET", "/relay/presence"),
     }
 )
 
@@ -47,6 +48,7 @@ CALLS: dict[str, tuple[Any, ...]] = {
     "document_file": (),
     "enqueue_relay_call": (1, "r"),
     "poll_relay_call": (1, 1),
+    "relay_presence": (1,),
 }
 
 

@@ -15,7 +15,7 @@ from typing import Protocol
 from kata_core.config import Config
 
 from kata_worker.core_client import CoreError, RelayCallState
-from kata_worker.providers.base import ProviderError
+from kata_worker.providers.base import ProviderError, ProviderUnreachable
 from kata_worker.user_context import get_job_user
 
 RELAY_SECTION = "relay"
@@ -50,6 +50,8 @@ class RelayClient(Protocol):
 
     def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState: ...
 
+    def relay_presence(self, user_id: int) -> bool: ...
+
 
 def _answer_or_none(state: RelayCallState) -> str | None:
     """The answer once the call is done; None while it is still waiting. Raises on a failed call."""
@@ -82,6 +84,13 @@ class RelayProvider:
         self._clock = clock
         self._sleep = sleep
 
+    def is_available(self) -> bool:
+        """False when no job user is set or the add-on of that user has not polled recently."""
+        user_id = get_job_user()
+        if user_id is None:
+            return False
+        return self._client.relay_presence(user_id)
+
     def complete(self, system: str, user: str) -> str:
         """Return the add-on answer for one system and one user message; raise ProviderError on failure."""
         user_id = get_job_user()
@@ -96,7 +105,7 @@ class RelayProvider:
                 if answer is not None:
                     return _message_text(answer)
                 if self._clock() >= deadline:
-                    raise ProviderError(TIMEOUT_MESSAGE, code="relay_timeout")
+                    raise ProviderUnreachable(TIMEOUT_MESSAGE, code="relay_timeout")
                 self._sleep(POLL_INTERVAL_SECONDS)
         except CoreError as exc:
-            raise ProviderError(UNREACHABLE_MESSAGE, code="relay_offline") from exc
+            raise ProviderUnreachable(UNREACHABLE_MESSAGE, code="relay_offline") from exc

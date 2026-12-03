@@ -380,3 +380,19 @@ class CoreClient:
             )
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise CoreError(f"GET /relay/calls/{job_id}: unreadable call body") from exc
+
+    def relay_presence(self, user_id: int) -> bool:
+        """Whether the add-on of `user_id` polled the core within its presence window.
+
+        A CoreError (core refused the call, unreadable body, core unreachable) answers False: the
+        caller then skips the relay instead of queueing a call no add-on will take.
+        """
+        path = f"/relay/presence?{urlencode({'user_id': user_id})}"
+        try:
+            status, raw = self._call("GET", path)
+            if status != OK:
+                return False
+            polled = json.loads(raw)["polled_recently"]
+        except (CoreError, ValueError, KeyError, TypeError):
+            return False
+        return polled is True
