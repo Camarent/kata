@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelRow, type PanelState } from "../src/sidepanel";
-import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_ERRORS, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
 
@@ -114,20 +114,18 @@ describe("renderPanel", () => {
     expect(root.querySelector("p.status")?.textContent).toBe("core is unreachable");
   });
 
-  it("groups results by category", () => {
+  it("shows each result once: N results give N rows and no category groups", () => {
     const state: PanelState = {
       session,
       rows: [row(1, "greetings", "hola", false), row(2, "food", "pan", false), row(3, "greetings", "adios", true)],
       status: { kind: "idle" },
     };
     renderPanel(root, state, handlers());
-    const headings = [...root.querySelectorAll("section.group h2")].map((h) => h.textContent);
-    expect(headings).toEqual(["greetings", "food"]);
-    const greetings = root.querySelectorAll("section.group")[0];
-    expect([...greetings.querySelectorAll("span.label")].map((s) => s.textContent)).toEqual(["hola", "adios"]);
+    expect(root.querySelectorAll("li.rrow")).toHaveLength(3);
+    expect(root.querySelector("section.group")).toBeNull();
   });
 
-  it("hides the button for known topics", () => {
+  it("shows the I know this button only on unknown tagged rows", () => {
     const state: PanelState = {
       session,
       rows: [row(1, "c", "known one", true), row(2, "c", "new one", false)],
@@ -135,21 +133,33 @@ describe("renderPanel", () => {
     };
     renderPanel(root, state, handlers());
     const buttons = [...root.querySelectorAll<HTMLButtonElement>("button")].filter(
-      (b) => b.textContent === "I know this",
+      (b) => b.textContent === INLINE_PENDING_COPY.knownIKnowThis,
     );
-    expect(buttons.map((b) => b.hidden)).toEqual([true, false]);
+    expect(buttons).toHaveLength(1);
+    expect(root.querySelectorAll("li.rrow")[0]?.querySelector("button")).toBeNull();
   });
 
-  it("shows the status line for scanning, partial and error", () => {
+  it("shows the status line for scanning and partial", () => {
     const status = (s: PanelState["status"]) => {
       renderPanel(root, { session, rows: [], status: s }, handlers());
       return root.querySelector("p.status")?.textContent;
     };
     expect(status({ kind: "scanning" })).toBe("scanning");
     expect(status({ kind: "partial", done: 2, total: 5 })).toBe("partial: 2 of 5");
-    expect(status({ kind: "error", reason: "timeout" })).toBe("Core did not answer in time");
-    expect(status({ kind: "error", reason: "auth" })).toBe("Sign-in failed or expired");
-    expect(status({ kind: "error", reason: "failed" })).toBe("Something went wrong");
+  });
+
+  it("a timed-out scan shows the offline banner and no raw status line", () => {
+    renderPanel(root, { session, rows: [], status: { kind: "error", reason: "timeout" } }, handlers());
+    expect(root.querySelector(".banner.warn")?.textContent).toBe(TEXT_ERRORS.timeout);
+    expect(root.querySelector("p.status")).toBeNull();
+    expect(root.textContent).not.toContain("Core did not answer in time");
+  });
+
+  it("a failed or auth scan shows the error banner and no raw status line", () => {
+    renderPanel(root, { session, rows: [], status: { kind: "error", reason: "auth" } }, handlers());
+    expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.auth);
+    expect(root.querySelector("p.status")).toBeNull();
+    expect(root.textContent).not.toContain("Sign-in failed or expired");
   });
 
   it("does not sign in with a blank server URL and shows one alert in the form", () => {
@@ -199,7 +209,7 @@ describe("renderPanel", () => {
   it("signed in with one row does not show the empty state", () => {
     renderPanel(root, { session, rows: [row(1, "c", "pan", false)], status: { kind: "idle" } }, handlers());
     expect(root.querySelector("p.empty")).toBeNull();
-    expect(root.querySelectorAll("section.group")).toHaveLength(1);
+    expect(root.querySelectorAll("li.rrow")).toHaveLength(1);
   });
 
   it("the scan screen lists both scan rows by label", () => {
@@ -213,12 +223,23 @@ describe("renderPanel", () => {
     const h = handlers({ onKnown: vi.fn(async () => "queued" as const) });
     renderPanel(root, { session, rows: [row(7, "c", "pan", false)], status: { kind: "idle" } }, h);
     const button = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
-      (b) => b.textContent === "I know this",
+      (b) => b.textContent === INLINE_PENDING_COPY.knownIKnowThis,
     )!;
     button.click();
-    await vi.waitFor(() => expect(root.querySelector("span.note")?.textContent).toBe("queued (offline)"));
+    await vi.waitFor(() => expect(root.querySelector("span.note")?.textContent).toBe(INLINE_PENDING_COPY.knownQueuedOffline));
     expect(h.onKnown).toHaveBeenCalledTimes(1);
     expect(h.onKnown).toHaveBeenCalledWith(7);
+  });
+
+  it("a successful I know this re-renders the row: badge known, button gone", async () => {
+    const h = handlers({ onKnown: vi.fn(async () => "saved" as const) });
+    renderPanel(root, { session, rows: [row(7, "c", "pan", false)], status: { kind: "idle" } }, h);
+    const item = root.querySelector("li.rrow")!;
+    expect(item.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[17]);
+    item.querySelector<HTMLButtonElement>("button")!.click();
+    await vi.waitFor(() => expect(item.querySelector("span.note")?.textContent).toBe(INLINE_PENDING_COPY.knownSaved));
+    expect(item.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[15]);
+    expect(item.querySelector("button")).toBeNull();
   });
 
   it("renders a hostile topic label as text (decoy)", () => {
@@ -228,7 +249,7 @@ describe("renderPanel", () => {
       { session, rows: [row(9, "c", hostile, false)], status: { kind: "idle" } },
       handlers(),
     );
-    const label = root.querySelector("span.label")!;
+    const label = root.querySelector("span.nm")!;
     expect(label.textContent).toBe(hostile);
     expect(root.querySelector("img")).toBeNull();
   });

@@ -7,8 +7,7 @@ import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike }
 import type { PanelMessage, PanelReply } from "../src/messages";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
-import { ERROR_TEXT } from "../src/ui/panel/statusText";
-import { COURSE_VERSION_LABEL, TEXT_COURSE_PAGE, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { COURSE_VERSION_LABEL, TEXT_COURSE_PAGE, TEXT_ERRORS, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 
 /** The handlers bootPanel hands to renderPanel; the courses regenerate action has no other DOM entry point yet. */
 const captured = vi.hoisted(() => ({ handlers: undefined as PanelHandlers | undefined }));
@@ -530,30 +529,31 @@ describe("bootPanel", () => {
       const { api, sendMessage } = fakeChrome({ ok: true, data: scanRows }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector("li.row")).not.toBeNull());
+      await vi.waitFor(() => expect(root.querySelector("li.rrow")).not.toBeNull());
       expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scan" });
       expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:scan")).toHaveLength(1);
-      expect(Array.from(root.querySelectorAll("li.row span.badge"), (badge) => badge.textContent)).toEqual(["known", "new"]);
-      expect(Array.from(root.querySelectorAll<HTMLButtonElement>("li.row button"), (button) => button.hidden)).toEqual([
-        true,
-        false,
+      expect(Array.from(root.querySelectorAll("li.rrow span.badge"), (badge) => badge.textContent)).toEqual([
+        TEXT_SCAN_RESULTS[15],
+        TEXT_SCAN_RESULTS[17],
       ]);
+      expect(root.querySelectorAll("li.rrow button")).toHaveLength(1);
       expect(root.querySelector("p.status")?.textContent).toBe("");
     });
 
-    it("a refused scan shows the failed text", async () => {
+    it("a refused scan shows the mapped failure copy in the banner, no raw status line", async () => {
       const { api } = fakeChrome({ ok: false, error: "core down" }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe(ERROR_TEXT.failed));
-      expect(root.querySelector("li.row")).toBeNull();
+      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.other));
+      expect(root.querySelector("p.status")).toBeNull();
+      expect(root.querySelector("li.rrow")).toBeNull();
     });
 
-    it("a refused scan with HTTP 401 shows the sign-in text", async () => {
+    it("a refused scan with HTTP 401 shows the sign-in copy in the banner", async () => {
       const { api } = fakeChrome({ ok: false, error: "expired", status: 401 }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe(ERROR_TEXT.auth));
+      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.auth));
     });
 
     it("a second click while the scan is in flight sends one message", async () => {
@@ -585,7 +585,7 @@ describe("bootPanel", () => {
     const { api } = fakeChrome({ ok: false, error: "core down" }, signedIn);
     await bootPanel(mountPoint(), api);
     openTab("review");
-    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe(ERROR_TEXT.failed));
+    await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.other));
     expect(root.querySelector("li.review-row")).toBeNull();
     expect(root.querySelector("button.scan-page")).not.toBeNull();
   });
