@@ -69,16 +69,13 @@ def test_release_steps_build_zips_checksums_and_publish():
     assert "kata-extension-${KATA_EXTENSION_VERSION}-firefox.zip" in runs
     assert "kata-extension-${KATA_EXTENSION_VERSION}-chrome.zip" in runs
     assert "SHA256SUMS" in runs
-    assert "gh release create" in runs
     assert "gh release upload" in runs
     assert "--clobber" in runs
 
 
 def test_only_the_token_of_the_run_is_passed_to_gh():
     _, doc = _workflow()
-    tokens = [
-        s["env"]["GH_TOKEN"] for s in _steps(doc) if "GH_TOKEN" in (s.get("env") or {})
-    ]
+    tokens = [s["env"]["GH_TOKEN"] for s in _steps(doc) if "GH_TOKEN" in (s.get("env") or {})]
     assert tokens == ["${{ github.token }}"]
 
 
@@ -90,38 +87,44 @@ def test_dispatch_runs_no_release_step():
             assert "github.event_name == 'push'" in str(step.get("if", "")), step.get("name")
 
 
-# The publish step branches on `gh release view`: upload with --clobber when the release
-# exists, create it otherwise. The two branches are checked as one unit.
-PUBLISH_BRANCHES = re.compile(
-    r'if gh release view "\$TAG" >/dev/null 2>&1; then\n\s*(?P<then>.*?)\n\s*else\n\s*(?P<els>.*?)\n\s*fi',
-    re.DOTALL,
-)
+PUBLISH_UPLOAD = re.compile(r'^\s*gh release upload "\$TAG" release/\* --clobber\s*$', re.MULTILINE)
 
 
 def _publish_run(doc: dict[str, Any]) -> str:
-    runs = [str(s.get("run", "")) for s in _steps(doc) if "gh release view" in str(s.get("run", ""))]
-    assert len(runs) == 1, "exactly one publish step must branch on gh release view"
+    runs = [str(s.get("run", "")) for s in _steps(doc) if "gh release" in str(s.get("run", ""))]
+    assert len(runs) == 1, "exactly one step may touch the release"
     return runs[0]
 
 
-def _assert_publish_branches(run: str) -> None:
-    match = PUBLISH_BRANCHES.search(run)
-    assert match, "publish step must branch on gh release view"
-    then, els = match.group("then"), match.group("els")
-    assert "gh release upload" in then and "--clobber" in then
-    assert "gh release create" in els
-    assert "gh release create" not in then and "gh release upload" not in els
+def _assert_attach_only(run: str) -> None:
+    assert "gh release create" not in run
+    assert "gh release view" not in run
+    assert PUBLISH_UPLOAD.search(run), "publish step must upload release/* with --clobber"
 
 
-def test_publish_uploads_with_clobber_when_release_exists_else_creates():
+def test_publish_only_attaches_files_to_the_release():
     _, doc = _workflow()
-    _assert_publish_branches(_publish_run(doc))
+    _assert_attach_only(_publish_run(doc))
+
+
+def test_no_step_creates_a_release():
+    _, doc = _workflow()
+    for step in _steps(doc):
+        assert "gh release create" not in str(step.get("run", "")), step.get("name")
 
 
 def test_publish_check_rejects_upload_without_clobber():
-    # Mutation: drop --clobber from the upload branch; the same check must go red.
+    # Mutation: drop --clobber from the upload; the same check must go red.
     _, doc = _workflow()
     mutated = _publish_run(doc).replace(" --clobber", "")
     assert mutated != _publish_run(doc)
     with pytest.raises(AssertionError):
-        _assert_publish_branches(mutated)
+        _assert_attach_only(mutated)
+
+
+def test_publish_check_rejects_injected_release_create():
+    # Mutation: add a gh release create line; the same check must go red.
+    _, doc = _workflow()
+    mutated = _publish_run(doc) + '\ngh release create "$TAG" release/* --title "$TAG"'
+    with pytest.raises(AssertionError):
+        _assert_attach_only(mutated)
