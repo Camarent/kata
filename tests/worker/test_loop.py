@@ -21,6 +21,7 @@ from kata_core.config import Config, load_config
 from kata_worker import __main__ as worker_main
 from kata_worker import config as worker_config_module
 from kata_worker import core_client
+from kata_worker import loop as loop_module
 from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem, Job
 from kata_worker.handlers import course as course_handler
 from kata_worker.handlers import exam_mode_analyse
@@ -163,10 +164,25 @@ def test_run_once_returns_false_when_idle_and_does_not_report(
 
     assert run_once(client, router) is False
 
-    # the lane is polled first (its route is absent on the fake core, so empty), then the job route
+    # an idle pass polls one route only, so it costs one HTTP request
     assert [(r.method, urlsplit(r.path).path) for r in fake_core.requests] == [
-        ("GET", "/exam-mode/analysis/next"),
-        ("GET", "/jobs/next"),
+        ("GET", "/jobs/next")
+    ]
+    assert fake_model.requests == []
+
+
+def test_lane_pass_when_idle_makes_one_request(
+    fake_core: FakeCore, fake_model: FakeModel, core_token: str
+) -> None:
+    cfg = _config(fake_core.url, fake_model.url)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
+    router = _local_router(cfg)
+
+    assert run_once(client, router, poll_lane=True) is False
+
+    # the lane route is absent on the fake core (404 counts as empty), and the job route is not polled
+    assert [(r.method, urlsplit(r.path).path) for r in fake_core.requests] == [
+        ("GET", "/exam-mode/analysis/next")
     ]
     assert fake_model.requests == []
 
@@ -246,7 +262,7 @@ def test_job_of_kind_without_handler_is_failed_not_run(
     assert fake_model.requests == []
 
 
-def test_handler_registry_discovers_tag_course_and_syllabus_handlers() -> None:
+def test_handler_registry_discovers_every_kind() -> None:
     assert load_handlers() == {
         tag_handler.KIND: tag_handler.handle,
         course_handler.KIND: course_handler.handle,
@@ -305,31 +321,71 @@ def test_run_forever_waits_on_event_not_sleep(fake_core: FakeCore, fake_model: F
 
 
 @pytest.mark.usefixtures("core_token")
-def test_run_forever_survives_unreachable_core(fake_model: FakeModel) -> None:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        dead_url = f"http://127.0.0.1:{sock.getsockname()[1]}"
-    cfg = _config(dead_url, fake_model.url, poll_seconds=1)
+def test_run_forever_retries_after_core_error(
+    fake_core: FakeCore, fake_model: FakeModel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    attempts: list[int] = []
+    second_attempt = threading.Event()
+
+    def failing_run_once(
+        client: CoreClient, router: Router, handlers: object = None, poll_lane: bool = False
+    ) -> bool:
+        attempts.append(1)
+        if len(attempts) >= 2:
+            second_attempt.set()
+        raise CoreError("core down")
+
+    monkeypatch.setattr(loop_module, "run_once", failing_run_once)
+    # The poll setting is an int; the retry waits one poll on the stop event, not a time.sleep.
+    cfg = _config(fake_core.url, fake_model.url, poll_seconds=1)
     stop = threading.Event()
     worker = threading.Thread(target=run_forever, args=(cfg, stop), daemon=True)
     worker.start()
     try:
-        time.sleep(1.5)  # spans at least one retry after the failed call
-        assert worker.is_alive()
+        assert second_attempt.wait(timeout=2)
+        assert len(attempts) >= 2
     finally:
         stop.set()
         worker.join(timeout=2)
     assert not worker.is_alive()
 
 
-def test_run_once_handles_lane_item_before_any_job(
+@pytest.mark.usefixtures("core_token")
+def test_run_forever_polls_the_lane_only_after_an_empty_job_route(
+    fake_core: FakeCore, fake_model: FakeModel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    passes: list[bool] = []
+    third_pass = threading.Event()
+
+    def idle_run_once(
+        client: CoreClient, router: Router, handlers: object = None, poll_lane: bool = False
+    ) -> bool:
+        passes.append(poll_lane)
+        if len(passes) >= 3:
+            third_pass.set()
+        return False
+
+    monkeypatch.setattr(loop_module, "run_once", idle_run_once)
+    cfg = _config(fake_core.url, fake_model.url, poll_seconds=1)
+    stop = threading.Event()
+    worker = threading.Thread(target=run_forever, args=(cfg, stop), daemon=True)
+    worker.start()
+    try:
+        assert third_pass.wait(timeout=5)
+    finally:
+        stop.set()
+        worker.join(timeout=2)
+    # job pass idle -> lane pass -> job pass: each idle pass polls one route
+    assert passes == [False, True, False]
+
+
+def test_run_once_handles_lane_item_on_a_lane_pass(
     fake_core: FakeCore,
     fake_model: FakeModel,
     core_token: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cfg = _config(fake_core.url, fake_model.url)
-    fake_core.enqueue({"id": 7, "payload": "pasta recipe text"})
     item = ExamAnalysisItem(
         ticket=5, session_id=2, position=3, question="q?", choices=("a", "b"), picked=0
     )
@@ -351,10 +407,41 @@ def test_run_once_handles_lane_item_before_any_job(
     )
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
-    assert run_once(client, lane_router) is True
+    assert run_once(client, lane_router, poll_lane=True) is True
 
     assert reported == [(5, "T", ["c"], "unsure")]
     assert not [r for r in fake_core.requests if r.path.startswith("/jobs/")]
+
+
+def test_run_once_polls_the_lane_only_when_the_job_route_is_empty(
+    fake_core: FakeCore,
+    fake_model: FakeModel,
+    core_token: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cfg = _config(fake_core.url, fake_model.url)
+    fake_core.enqueue({"id": 7, "payload": "pasta recipe text"})
+    lane_polls: list[int] = []
+
+    def lane_item(self: CoreClient) -> ExamAnalysisItem:
+        lane_polls.append(1)
+        return ExamAnalysisItem(
+            ticket=5, session_id=2, position=3, question="q?", choices=("a", "b"), picked=0
+        )
+
+    monkeypatch.setattr(CoreClient, "next_exam_analysis", lane_item)
+    fake_model.add_reply(_tag_reply("food", "pasta"))
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
+
+    assert run_once(client, _local_router(cfg)) is True
+
+    # the job was handled, so the lane was not polled: one request for the whole pass
+    assert lane_polls == []
+    assert [urlsplit(r.path).path for r in fake_core.requests if r.method == "GET"] == [
+        "/jobs/next"
+    ]
+    posts = [(r.path, json.loads(r.body)) for r in fake_core.requests if r.method == "POST"]
+    assert posts == [("/jobs/7/result", {"category": "food", "topic": "pasta"})]
 
 
 def test_lane_item_spend_is_recorded_on_its_ticket(
@@ -377,7 +464,7 @@ def test_lane_item_spend_is_recorded_on_its_ticket(
     monkeypatch.setattr(exam_mode_analyse, "handle_item", analyse)
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
-    assert run_once(client, _local_router(cfg)) is True
+    assert run_once(client, _local_router(cfg), poll_lane=True) is True
 
     assert seen == [42]
     assert fake_core.exam_usage_total(5) == 42
@@ -401,24 +488,8 @@ def test_broken_lane_poll_does_not_starve_the_job_path(
     fake_model.add_reply(_tag_reply("food", "pasta"))
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
-    assert run_once(client, _local_router(cfg)) is True
-
-    posts = [(r.path, json.loads(r.body)) for r in fake_core.requests if r.method == "POST"]
-    assert posts == [("/jobs/7/result", {"category": "food", "topic": "pasta"})]
-
-
-def test_run_once_takes_job_when_lane_is_empty(
-    fake_core: FakeCore,
-    fake_model: FakeModel,
-    core_token: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
-    fake_core.enqueue({"id": 7, "payload": "pasta recipe text"})
-    monkeypatch.setattr(CoreClient, "next_exam_analysis", lambda self: None)
-    fake_model.add_reply(_tag_reply("food", "pasta"))
-    client = CoreClient(cfg, token_source=StaticToken(core_token))
-
+    # the broken lane pass reports idle; the next (job) pass still handles the queued job
+    assert run_once(client, _local_router(cfg), poll_lane=True) is False
     assert run_once(client, _local_router(cfg)) is True
 
     posts = [(r.path, json.loads(r.body)) for r in fake_core.requests if r.method == "POST"]

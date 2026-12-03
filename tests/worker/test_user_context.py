@@ -115,7 +115,7 @@ def test_exam_lane_item_exposes_its_user_inside_the_analysis_only(
 
     monkeypatch.setattr(exam_mode_analyse, "handle_item", fake_handle_item)
 
-    assert run_once(client, router, {}) is True
+    assert run_once(client, router, {}, poll_lane=True) is True
 
     assert seen == [JOB_USER_ID]
     assert get_job_user() is None
