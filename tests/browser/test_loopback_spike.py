@@ -30,6 +30,10 @@ from browser.conftest import FIREFOX_EXTENSION_UUID
 from browser.panel_page import panel_url
 
 CDP_TIMEOUT_SECONDS = 20
+# Under gate load (parallel xdist workers, npm builds, pytest) the service worker can take far longer
+# than one CDP timeout to register as a target after Extensions.loadUnpacked, so worker startup gets
+# its own, longer deadline.
+WORKER_START_TIMEOUT_SECONDS = 90
 CDP_ATTEMPTS = 3
 WORKER_POLL_SECONDS = 0.5
 MODEL_ID = "spike-model"
@@ -224,7 +228,7 @@ def _chrome_worker_socket(driver: Any) -> str:
     """The DevTools socket of the running extension service worker; fails the test when none starts."""
     debugger = driver.capabilities["goog:chromeOptions"]["debuggerAddress"]
     waiter = threading.Event()
-    deadline = time.monotonic() + CDP_TIMEOUT_SECONDS
+    deadline = time.monotonic() + WORKER_START_TIMEOUT_SECONDS
     ws_url = _worker_socket_url(debugger)
     while ws_url is None and time.monotonic() < deadline:
         waiter.wait(WORKER_POLL_SECONDS)
@@ -270,7 +274,7 @@ def _grant_state(driver: Any, browser_name: str) -> Any:
             f"Promise.resolve({PERMISSION_CHECK_JS}).then(done, (err) => done({{ error: String(err) }}));"
         )
     # The worker target can list before its chrome API exists: retry the probe until it answers, bounded.
-    deadline = time.monotonic() + CDP_TIMEOUT_SECONDS
+    deadline = time.monotonic() + WORKER_START_TIMEOUT_SECONDS
     reply: dict[str, Any] = {}
     while time.monotonic() < deadline:
         cdp = _Cdp(_chrome_worker_socket(driver))
