@@ -1,6 +1,8 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PANEL_CSS } from "../src/ui/panelCss";
-import { CARD_CSS } from "../src/ui/cardCss";
+import { CARD_CSS, OVERLAY_ROOTS, PAGE_ELEMENT_CLASSES, TOKEN_ONLY_ROOTS } from "../src/ui/cardCss";
 
 interface CssRule {
   selectors: string[];
@@ -24,10 +26,15 @@ function parseRules(css: string): CssRule[] {
   return rules;
 }
 
-const RULES = [...parseRules(PANEL_CSS), ...parseRules(CARD_CSS)];
+const CARD_RULES = parseRules(CARD_CSS);
+const RULES = [...parseRules(PANEL_CSS), ...CARD_RULES];
+
+/** Source folders are resolved from this test file, so the test does not depend on the working directory. */
+const CARD_DIR = join(__dirname, "../src/ui/card");
+const OVERLAY_DIR = join(__dirname, "../src/ui/overlay");
 
 /** Selectors that are controls: a rule naming one may not set a min size below 36px. */
-const INTERACTIVE = /\.(btn|tab|chip-btn|connind|pinbtn|drag|x|choice|thead|rname|imgpin)(?![\w-])|(^|[\s>+~])(input|select|textarea)(?![\w-])/;
+const INTERACTIVE = /\.(btn|tab|connind|pinbtn|drag|x|choice|thead|rname|kata-image-pin)(?![\w-])|(^|[\s>+~])(input|select|textarea)(?![\w-])/;
 
 /** The compound a selector styles: `.thead .tn` styles `.tn`, `.rrow .rname` styles `.rname`. */
 function lastCompound(selector: string): string {
@@ -38,10 +45,50 @@ function lastCompound(selector: string): string {
 const SIZE_PROPS = ["width", "height", "min-width", "min-height"];
 
 /** Bare control selectors that must carry a 36px minimum height and width. */
-const REQUIRED_TARGETS = [".btn", ".tab", ".chip-btn", ".connind", ".pinbtn", ".drag", ".x", ".choice", ".thead", ".rrow .rname", ".imgpin"];
+const REQUIRED_TARGETS = [".btn", ".tab", ".connind", ".pinbtn", ".drag", ".x", ".choice", ".thead", ".rrow .rname", ".kata-image-pin"];
 
 /** Class names of the approved prototype stylesheet, minus the dev bar, drawer and sample page. */
-const PROTOTYPE_CLASSES = ("abar alert badge banner bar bicon block btn card card-item check chev chip-btn choice cloud cnt confirm connind count counts crow crow2 danger def dot down drag err field fig flash float full genblock hl ib ibgroup ibrow ico imgpin indent known l1 l2 learning ln mc mcs menu menu-list mixed modal modal-back muted name new nm note ok on open panel-body panel-head path pick pinbtn pincount pinwrap popover primary quizpin right rname row rows rrow rvbar rvsearch s-known s-learning s-new sec seg sel selwrap sg shell sico skip small sortrow space spinner sr st-known st-learning st-mixed st-new stack sub sync tab tabs tag tbar thead title tn tnode toast topic tree up warn wrong x").split(" ").filter((n) => n !== "shell");
+const PROTOTYPE_CLASSES = ("alert badge banner bar bicon block btn card card-item check chev choice cloud cnt confirm connind count counts danger def dot down drag err field fig flash hl ib ibgroup ibrow ico indent known learning ln mc mcs mixed muted new nm note ok on open panel-head path pinbtn pincount pinwrap primary right rname row rows rrow rvsearch s-known s-learning s-new seg sel selwrap sg shell sico small space st-known st-learning st-mixed st-new stack sync tab tabs tag thead title tn tnode topic tree up warn wrong x").split(" ").filter((n) => n !== "shell");
+
+/**
+ * The class argument of `el(tag, text, "classes")`, `button(label, onClick, "classes")`,
+ * `menuButton(doc, label, "classes")`, a `.className = "classes"` assignment, a `.classList.add("classes")`
+ * or `.setAttribute("class", "classes")` call. Quoted or template text, one literal per call.
+ */
+const CLASS_ARG = /\b(?:el|button|menuButton)\(\s*(?:[^,\n;]*,\s*){2}(?:"([^"\n]*)"|`([^`\n]*)`)|\.(?:className\s*=|classList\.(?:add|toggle)\(|setAttribute\(\s*"class",)\s*(?:"([^"\n]*)"|`([^`\n]*)`)/g;
+
+/** Class names the card and overlay sources write. Dynamic parts (`${kind}`) are not visible here. */
+function classesWrittenIn(dir: string): Set<string> {
+  const out = new Set<string>();
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith(".ts")) continue;
+    const text = readFileSync(join(dir, file), "utf-8");
+    for (const m of text.matchAll(CLASS_ARG)) {
+      const raw = m[1] ?? m[2] ?? m[3] ?? m[4] ?? "";
+      for (const token of raw.replace(/\$\{[^}]*\}/g, " ").split(/\s+/)) {
+        if (/^[a-z][a-z0-9-]*$/.test(token)) out.add(token);
+      }
+    }
+  }
+  return out;
+}
+
+/** True when a selector's subject is this class: `.name` or a descendant ending in `.name`, never `.name.other` or `.name:hover`. */
+function selectorStylesClass(selector: string, name: string): boolean {
+  return selector === `.${name}` || selector.endsWith(` .${name}`);
+}
+
+/**
+ * Classes the card and overlay sources write that have no rule of their own in CARD_CSS. Each is a JS-only hook:
+ * a button action name (the button carries the shared `.btn` base), a modifier on a `.card`, or an element whose
+ * writer sets its style inline (`kata-exam-unreadable`, `pin-exam-dot`). Content and container classes have their
+ * own rules, so they are not listed here.
+ */
+const JS_ONLY_CLASSES: readonly string[] = [
+  "back", "cancel", "concept-delete", "concept-ignore", "concept-undo", "focus-confirm",
+  "kata-exam-unreadable", "list-picker-cancel", "pin-exam-dot", "list-picker-new", "open-in-panel", "open-panel", "page-changed",
+  "quiz", "scan", "scan-again", "show-in-panel", "summary", "turn-off", "turn-on",
+];
 
 /** Properties a hover rule may not change, because the layout would shift. */
 const LAYOUT_PROPS = /^(width|height|min-width|min-height|max-width|max-height|margin(-[a-z]+)?|border|border-width|border-(top|right|bottom|left)(-width)?)$/;
@@ -103,9 +150,22 @@ describe("panel and card stylesheets", () => {
     expect(css).not.toMatch(/\.dev\b|\.drawer|\.browser|#pageHost|\.stage\b/);
   });
 
+  it("gives every class the card and overlay sources write a rule in CARD_CSS, unless it is listed as JS-only", () => {
+    // Each folder must yield classes, so a scanner regression cannot pass by finding nothing.
+    const perFolder = [CARD_DIR, OVERLAY_DIR].map((dir) => classesWrittenIn(dir));
+    for (const found of perFolder) expect(found.size).toBeGreaterThan(0);
+    const written = new Set(perFolder.flatMap((found) => [...found]));
+    const unstyled = [...written]
+      .filter((name) => !CARD_RULES.some((r) => r.selectors.some((s) => selectorStylesClass(s, name))))
+      .sort();
+    expect(unstyled).toEqual([...JS_ONLY_CLASSES].sort());
+  });
+
   it("sets 36px minimum height and width on every interactive control", () => {
     for (const target of REQUIRED_TARGETS) {
-      const rule = RULES.find((r) => r.selectors.includes(target));
+      // Card rules are scoped to the overlay roots, so a target matches bare or as a scoped descendant.
+      // The root rule of a scoped `*` also names the target; the sized rule is the one that declares min-height.
+      const rule = RULES.find((r) => r.decls.has("min-height") && r.selectors.some((s) => s === target || s.endsWith(` ${target}`)));
       expect(rule, target).toBeDefined();
       expect(rule?.decls.get("min-height"), target).toBe("36px");
       expect(rule?.decls.get("min-width"), target).toBe("36px");
@@ -144,5 +204,43 @@ describe("panel and card stylesheets", () => {
         expect(contrast(a ?? "", b ?? ""), `${theme} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+});
+
+describe("CARD_CSS host isolation", () => {
+  it("leaves no bare *, :root, .btn or .row selector that would reach host page elements", () => {
+    const selectors = CARD_RULES.flatMap((rule) => rule.selectors);
+    for (const bare of ["*", ":root", ".btn", ".row", ".note", ".muted", ".error"]) {
+      expect(selectors, bare).not.toContain(bare);
+    }
+  });
+
+  it("gives every overlay root a kata- prefix so no host page class of the same name matches it", () => {
+    for (const root of OVERLAY_ROOTS) {
+      expect(root, root).toMatch(/^\.kata-[a-z][a-z0-9-]*$/);
+    }
+  });
+
+  it("scopes the base rules to the card and to the overlays appended to the page body", () => {
+    const selectors = CARD_RULES.flatMap((rule) => rule.selectors);
+    for (const root of OVERLAY_ROOTS) {
+      expect(selectors, root).toContain(`${root} .btn`);
+      expect(selectors, root).toContain(`${root} *`);
+    }
+  });
+
+  it("leaves no selector unscoped outside the page-element allow-list", () => {
+    const rootClasses = [...OVERLAY_ROOTS, ...TOKEN_ONLY_ROOTS].map((root) => root.slice(1));
+    const offenders: string[] = [];
+    for (const rule of CARD_RULES) {
+      for (const selector of rule.selectors) {
+        if (/^[0-9%]/.test(selector)) continue; // @keyframes step, not a selector
+        const first = selector.split(/[\s>+~]+/)[0];
+        const cls = first.match(/^\.([a-z][a-z0-9-]*)/);
+        if (cls && (rootClasses.includes(cls[1]) || PAGE_ELEMENT_CLASSES.includes(cls[1]))) continue;
+        offenders.push(selector);
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 });

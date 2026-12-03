@@ -31,7 +31,7 @@ WAIT_SECONDS = 10
 # Longer than the harness undo window (3 s) so a commit that was not undone has run.
 COMMIT_WAIT_SECONDS = 8
 SAMPLE_PATH = "/sample.html"
-PIN = "#h .float"
+PIN = "#h .kata-float"
 STORAGE_KEY = "harness.storage"
 POSITION_KEY = "kata.pinPosition"
 DRAG_OFFSET = (-120, -80)
@@ -95,7 +95,7 @@ def _actions(driver: Any) -> Any:
 
 def test_component_hover_menu_opens_without_shift_and_changes_state(driver: Any, sample_site: str) -> None:
     _open(driver, sample_site)
-    popover = "body > .popover:has(.hl-hover-menu)"
+    popover = "body > .kata-popover:has(.hl-hover-menu)"
     assert not _find(driver, popover).is_displayed()
     _actions(driver).move_to_element(_find(driver, "#word")).perform()
     _wait(driver, f"document.querySelector('{popover}').getClientRects().length > 0")
@@ -161,7 +161,7 @@ def test_component_escape_closes_the_pin_menu(driver: Any, sample_site: str) -> 
     from selenium.webdriver.common.keys import Keys
 
     _open(driver, sample_site)
-    menu = f"{PIN} .popover"
+    menu = f"{PIN} .kata-popover"
     _find(driver, f"{PIN} .pinwrap .pinbtn").click()
     _wait(driver, f"document.querySelector('{menu}').getClientRects().length > 0")
     _actions(driver).send_keys(Keys.ESCAPE).perform()

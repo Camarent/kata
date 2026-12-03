@@ -19,11 +19,11 @@ from browser.stub_core import stub_core
 
 SAMPLE_PATH = "/hover.html"
 WAIT_SECONDS = 10
-PIN_BUTTON_SELECTOR = ".float .pinbtn"
-SCAN_BUTTON_SELECTOR = ".card-host button.scan"
+PIN_BUTTON_SELECTOR = ".kata-float .pinbtn"
+SCAN_BUTTON_SELECTOR = ".kata-card-host button.scan"
 HL_SELECTOR = "span.hl"
-QUIZ_PIN_SELECTOR = ".quiz-pin"
-QUIZ_PIN_BUTTON_SELECTOR = ".quiz-pin button"
+QUIZ_PIN_SELECTOR = ".kata-quiz-pin"
+QUIZ_PIN_BUTTON_SELECTOR = ".kata-quiz-pin button"
 QUIZ_PIN_LABEL = "Quiz this section"
 MINI_QUIZ_REQUEST = "GET /quiz/mini"
 CONCEPT_ID = 7

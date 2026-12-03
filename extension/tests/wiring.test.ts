@@ -1226,7 +1226,7 @@ describe("content script floating UI mount", () => {
       expect(document.head.querySelectorAll("style")).toHaveLength(styleCount + 1);
       expect(Array.from(document.head.querySelectorAll("style")).at(-1)?.textContent).toContain(".pinwrap");
       expect(document.body.contains(ui.pin.element)).toBe(true);
-      expect(ui.pin.element.classList.contains("float")).toBe(true);
+      expect(ui.pin.element.classList.contains("kata-float")).toBe(true);
 
       // The expanded mascot only opens its undo menu; the collapsed icon opens the main card.
       expect(document.querySelector(".card-main")).toBeNull();
@@ -1259,7 +1259,7 @@ describe("content script floating UI mount", () => {
         });
       }
     }
-    expect(document.querySelector(".card-host")).toBeNull();
+    expect(document.querySelector(".kata-card-host")).toBeNull();
   });
 
   it("summary button sends the page text to the background and shows the summary", async () => {
@@ -1300,7 +1300,7 @@ describe("content script floating UI mount", () => {
     } finally {
       ui.dispose();
     }
-    expect(document.querySelector(".card-host")).toBeNull();
+    expect(document.querySelector(".kata-card-host")).toBeNull();
   });
 
   /** Mounts a card with a finished scan, so the summary button is enabled. */
@@ -1347,7 +1347,7 @@ describe("content script floating UI mount", () => {
       document.querySelector<HTMLButtonElement>(".card-main .summary")?.click();
       await vi.waitFor(() => expect(document.querySelector(".card-summary .loading")).not.toBeNull());
       ui.cards.close();
-      expect(document.querySelector(".card-host .card")).toBeNull();
+      expect(document.querySelector(".kata-card-host .card")).toBeNull();
       release();
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(document.querySelector(".card-summary")).toBeNull();

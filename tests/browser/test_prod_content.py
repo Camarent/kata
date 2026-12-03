@@ -11,8 +11,8 @@ from __future__ import annotations
 from typing import Any
 
 SAMPLE_PATH = "/sample.html"
-# Root of the floating pin that content.js mounts (extension/src/ui/card/pin.ts: el("div", ..., "float")).
-PIN_ROOT = ".float[data-screen]"
+# Root of the floating pin that content.js mounts (extension/src/ui/card/pin.ts: el("div", ..., "kata-float")).
+PIN_ROOT = ".kata-float[data-screen]"
 WAIT_SECONDS = 10
 
 

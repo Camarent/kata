@@ -7,8 +7,8 @@ import { BLOCK_ATTR } from "../src/scanner";
 import { TEXT_IMAGE_PIN_MENU } from "../src/ui/strings";
 
 const MENU = ".hl-hover-menu";
-const IMAGE_PIN = ".image-pin";
-const IMAGE_MENU = ".image-pin-menu";
+const IMAGE_PIN = ".kata-image-pin";
+const IMAGE_MENU = ".kata-image-pin-menu";
 
 function item(over: Partial<ScanConceptItem> = {}): ScanConceptItem {
   return {
@@ -61,19 +61,19 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtime);
     pageWithHighlight();
     overlay.attach(document, [sectionResult()]);
-    const start = document.querySelector<HTMLButtonElement>(".quiz-pin button");
+    const start = document.querySelector<HTMLButtonElement>(".kata-quiz-pin button");
     expect(start?.disabled).toBe(false);
     start?.click();
     expect(runtime.sendMessage).toHaveBeenCalledWith({ type: "panel:miniQuiz" });
     overlay.clear();
-    expect(document.querySelector(".quiz-pin")).toBeNull();
+    expect(document.querySelector(".kata-quiz-pin")).toBeNull();
   });
 
   it("hides the section quiz pin in focus mode", () => {
     const overlay = createOverlayHost(runtimeFake(), () => ({ focusOn: true, offline: false }));
     pageWithHighlight();
     overlay.attach(document, [sectionResult()]);
-    expect(document.querySelector(".quiz-pin")).toBeNull();
+    expect(document.querySelector(".kata-quiz-pin")).toBeNull();
     overlay.clear();
   });
 
@@ -81,7 +81,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtimeFake(), () => ({ focusOn: false, offline: true }));
     pageWithHighlight();
     overlay.attach(document, [sectionResult()]);
-    expect(document.querySelector<HTMLButtonElement>(".quiz-pin button")?.disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>(".kata-quiz-pin button")?.disabled).toBe(true);
     overlay.clear();
   });
 
@@ -89,7 +89,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtimeFake());
     pageWithHighlight();
     overlay.attach(document, [sectionResult([item({ state: "known" })])]);
-    expect(document.querySelector(".quiz-pin")).toBeNull();
+    expect(document.querySelector(".kata-quiz-pin")).toBeNull();
     overlay.clear();
   });
 

@@ -19,12 +19,12 @@ from browser.stub_core import stub_core
 
 SAMPLE_PATH = "/hover.html"
 WAIT_SECONDS = 10
-PIN_BUTTON_SELECTOR = ".float .pinbtn"
-SCAN_BUTTON_SELECTOR = ".card-host button.scan"
+PIN_BUTTON_SELECTOR = ".kata-float .pinbtn"
+SCAN_BUTTON_SELECTOR = ".kata-card-host button.scan"
 HL_SELECTOR = "span.hl"
 BLOCK_SELECTOR = "[data-kata-block]"
-ADD_ALL_SELECTOR = ".block-menu .block-add-list"
-PICKER_SELECTOR = ".block-menu .list-picker"
+ADD_ALL_SELECTOR = ".kata-block-menu .block-add-list"
+PICKER_SELECTOR = ".kata-block-menu .list-picker"
 PICKER_BUTTON_SELECTOR = ".list-picker button"
 CONCEPT_ID = 7
 LIST_ID = 1

@@ -31,7 +31,7 @@ export interface QuizPinActions {
 export function renderQuizPin(doc: Document, props: QuizPinProps, actions: QuizPinActions): HTMLElement | null {
   if (props.blocked || props.focus || props.newConceptCount <= 0) return null;
   const card = doc.createElement("div");
-  card.className = "quiz-pin";
+  card.className = "kata-quiz-pin";
   const start = menuButton(doc, LABEL, "btn", () => actions.onStart(), props.offline);
   const count = doc.createElement("p");
   count.className = "quiz-pin-count";

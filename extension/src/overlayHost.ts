@@ -265,7 +265,7 @@ function attachImageMenu(doc: Document, runtime: RuntimeLike, img: HTMLImageElem
     if (pin !== null || menu !== null) return;
     const button = doc.createElement("button");
     button.type = "button";
-    button.className = "image-pin";
+    button.className = "kata-image-pin";
     button.title = IMAGE_PIN_MENU_TEXT.header;
     button.setAttribute("aria-label", IMAGE_PIN_MENU_TEXT.header);
     const rect = img.getBoundingClientRect();

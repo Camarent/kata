@@ -40,7 +40,7 @@ export interface Pin {
 
 /** Places the pin in parent at its stored position (clamped), then returns it ready to use. */
 export async function mountPin(parent: HTMLElement, store: PinPositionStore, actions: PinActions): Promise<Pin> {
-  const root = el("div", undefined, "float");
+  const root = el("div", undefined, "kata-float");
   const expanded = el("div", undefined, "pinwrap");
 
   const grip = el("span", GRIP_GLYPH, "drag");

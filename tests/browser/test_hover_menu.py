@@ -19,8 +19,8 @@ from browser.stub_core import stub_core
 # under a heading, and the scanner gives the heading the block id, so the word would not be wrapped.
 SAMPLE_PATH = "/hover.html"
 WAIT_SECONDS = 10
-PIN_BUTTON_SELECTOR = ".float .pinbtn"
-SCAN_BUTTON_SELECTOR = ".card-host button.scan"
+PIN_BUTTON_SELECTOR = ".kata-float .pinbtn"
+SCAN_BUTTON_SELECTOR = ".kata-card-host button.scan"
 HL_SELECTOR = "span.hl"
 MENU_SELECTOR = ".hl-hover-menu"
 CONCEPT_LABEL = "Kata"
