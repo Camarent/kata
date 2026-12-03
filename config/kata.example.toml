@@ -217,6 +217,12 @@ api_key_env = "KATA_OPENAI_API_KEY"
 timeout_seconds = 60
 vision = false
 
+# Relay provider: answers a call through the add-on's local model. A task class routes to it only
+# when [routing] lists "relay" in that class's chain.
+[provider_relay]
+task_classes = "tag"
+vision = false
+
 # [model_vision]: per model, whether it takes page images. Keys are literal model names (quote names
 # with dots, e.g. "qwen2.5-vl" = true). A listed model overrides its provider's vision key; an
 # unlisted one uses that key. Empty here: no model is listed by default.
@@ -380,6 +386,18 @@ max_joke_chars = 300
 cache_size = 50
 # Seconds between two refills of the joke cache.
 refill_interval_seconds = 7200
+
+[relay]
+# Seconds one relay call may stay leased to a worker before it returns to the queue.
+lease_seconds = 120
+# Leases one relay call may use before it is marked failed (a worker that always dies stops here).
+max_attempts = 3
+# Cap on the bytes of one relay request.
+max_request_bytes = 8192
+# Cap on the bytes of one relay answer.
+max_answer_bytes = 65536
+# Seconds a relay caller waits for an answer before it gives up.
+timeout_seconds = 60
 
 [exam_mode]
 # Seconds an exam session may sit idle before it ends on its own.

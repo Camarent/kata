@@ -36,6 +36,7 @@ Cfg = Annotated[Config, Depends(get_cfg)]
 
 class NextOut(BaseModel):
     ticket: int
+    user_id: int
     session_id: int
     position: int
     question: str
@@ -57,6 +58,7 @@ def next_item(ctx: NextCaller, conn: Conn, lane: Lane) -> NextOut | Response:
         return Response(status_code=204)
     return NextOut(
         ticket=item.ticket,
+        user_id=item.user_id,
         session_id=item.session_id,
         position=item.position,
         question=item.text,

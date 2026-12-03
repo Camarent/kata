@@ -44,6 +44,8 @@ class Job:
     kind: str = DEFAULT_KIND
     # The lease the core granted; the client sends it back on result, output and fail.
     lease_expires_at: str | None = None
+    # The job's owner; None when the core did not send one (an older core).
+    user_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,17 @@ class ExamAnalysisItem:
     question: str = field(repr=False)
     choices: tuple[str, ...] = field(repr=False)
     picked: int | None
+    # The question's owner; None when the core did not send one (an older core).
+    user_id: int | None = None
+
+
+@dataclass(frozen=True)
+class RelayCallState:
+    """The state of one relay call. The answer is left out of repr: never log it."""
+
+    state: str
+    answer: str | None = field(default=None, repr=False)
+    reason: str | None = None
 
 
 def _loopback_base(core_url: str, core_hosts: Sequence[str]) -> SplitResult:
@@ -190,11 +203,13 @@ class CoreClient:
         try:
             data = json.loads(raw)
             lease = data.get("lease_expires_at")
+            owner = data.get("user_id")
             job = Job(
                 id=int(data["id"]),
                 payload=str(data["payload"]),
                 kind=str(data.get("kind", DEFAULT_KIND)),
                 lease_expires_at=None if lease is None else str(lease),
+                user_id=None if owner is None else int(owner),
             )
             if job.lease_expires_at is not None:
                 self._leases[job.id] = job.lease_expires_at
@@ -218,9 +233,10 @@ class CoreClient:
         if status != NO_CONTENT:
             raise CoreError(f"POST /jobs/{job_id}/output -> {status}")
 
-    def fail(self, job_id: int) -> None:
-        """Mark a leased job as failed."""
-        status, _ = self._call("POST", self._leased_path(job_id, "fail"))
+    def fail(self, job_id: int, error: str | None = None) -> None:
+        """Mark a leased job as failed; `error` is a fixed reason code the core stores as the job output."""
+        body = None if error is None else {"error": error}
+        status, _ = self._call("POST", self._leased_path(job_id, "fail"), body)
         self._leases.pop(job_id, None)
         if status != NO_CONTENT:
             raise CoreError(f"POST /jobs/{job_id}/fail -> {status}")
@@ -239,6 +255,7 @@ class CoreClient:
             if not isinstance(choices, list):
                 raise TypeError("choices is not a list")
             picked = data["picked"]
+            owner = data.get("user_id")
             return ExamAnalysisItem(
                 ticket=int(data["ticket"]),
                 session_id=int(data["session_id"]),
@@ -246,6 +263,7 @@ class CoreClient:
                 question=str(data["question"]),
                 choices=tuple(str(choice) for choice in choices),
                 picked=None if picked is None else int(picked),
+                user_id=None if owner is None else int(owner),
             )
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise CoreError(f"GET {path}: unreadable exam analysis body") from exc
@@ -282,3 +300,33 @@ class CoreClient:
             return int(json.loads(raw)["micro_usd"])
         except (ValueError, KeyError, TypeError) as exc:
             raise CoreError("GET /usage: unreadable usage body") from exc
+
+    def enqueue_relay_call(self, user_id: int, request: str) -> int:
+        """Queue `request` as a relay call of `user_id` on the core; returns the call id."""
+        path = "/relay/calls"
+        status, raw = self._call("POST", path, {"user_id": user_id, "request": request})
+        if status != OK:
+            raise CoreError(f"POST {path} -> {status}")
+        try:
+            return int(json.loads(raw)["id"])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise CoreError(f"POST {path}: unreadable call body") from exc
+
+    def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState:
+        """State of relay call `job_id` of `user_id`: its answer once done, its reason once failed."""
+        path = f"/relay/calls/{job_id}?{urlencode({'user_id': user_id})}"
+        status, raw = self._call("GET", path)
+        if status != OK:
+            raise CoreError(f"GET /relay/calls/{job_id} -> {status}")
+        try:
+            data = json.loads(raw)
+            output = data.get("output") or {}
+            answer = output.get("answer")
+            reason = output.get("reason")
+            return RelayCallState(
+                state=str(data["status"]),
+                answer=None if answer is None else str(answer),
+                reason=None if reason is None else str(reason),
+            )
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise CoreError(f"GET /relay/calls/{job_id}: unreadable call body") from exc

@@ -49,7 +49,7 @@ class FakeClient:
     def output(self, job_id: int, obj: dict[str, Any]) -> None:
         self.outputs.append((job_id, obj))
 
-    def fail(self, job_id: int) -> None:
+    def fail(self, job_id: int, error: str | None = None) -> None:
         self.failed.append(job_id)
 
 
@@ -187,7 +187,9 @@ def test_fenced_or_plain_reply_posts_blocks(reply: str) -> None:
         json.dumps({"blocks": [{"id": 1, "concepts": [_concept(definition=["x"])]}]}),
         json.dumps({"blocks": [{"id": 1, "concepts": [_concept(candidates="Bridge")]}]}),
         json.dumps({"blocks": [{"id": 1, "concepts": [_concept(candidates=[3])]}]}),
-        json.dumps({"blocks": [{"id": 1, "concepts": [{"word": "x", "name": "y", "definition": "z"}]}]}),
+        json.dumps(
+            {"blocks": [{"id": 1, "concepts": [{"word": "x", "name": "y", "definition": "z"}]}]}
+        ),
     ],
 )
 def test_bad_shape_fails_job(reply: str) -> None:

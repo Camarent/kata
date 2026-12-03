@@ -3,7 +3,7 @@ import type { ScriptingLike } from "./bridgeRegister";
 import type { HighlightResult } from "./highlight";
 import type { ServerSignIn } from "./backgroundBackend";
 import type { IdentityArea } from "./oidcAuth";
-import type { ModelhostEngine, ModelhostOutput } from "./coreClient";
+import type { ModelhostEngine, ModelhostFailure, ModelhostOutput } from "./coreClient";
 import type { ConceptMark, PointIn, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
 import type { StorageChangeSource } from "./examMode";
@@ -102,8 +102,8 @@ export type ModelhostRequest =
   | { action: "start" | "measure" | "status" }
   | { action: "use"; engine: ModelhostEngine };
 
-/** Finished output of a modelhost job, or "pending" when the PC worker has not answered in time. */
-export type ModelhostResult = ModelhostOutput | "pending";
+/** Finished output of a modelhost job, its failure, or "pending" when the PC worker has not answered in time. */
+export type ModelhostResult = ModelhostOutput | ModelhostFailure | "pending";
 
 /** Messages the side panel page sends to the background script. */
 export type PanelMessage =

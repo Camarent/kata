@@ -195,6 +195,22 @@ describe("bootPanel", () => {
     expect(root.querySelector("form.signin")).not.toBeNull();
   });
 
+  it("a rejected permission request shows the denied text, stores nothing and sends no sign-in", async () => {
+    const rejecting = {
+      ...fakePermissions(),
+      request: vi.fn(async (_request: OriginsRequest) => {
+        throw new Error("origin pattern is not listed in the manifest");
+      }),
+    };
+    const { api, sendMessage } = fakeChrome({ ok: true }, null, rejecting);
+    await bootPanel(mountPoint(), api);
+    submitSignIn(root, "https://kata.example.org");
+    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toMatch(/not granted/));
+    expect(rejecting.request).toHaveBeenCalledTimes(1);
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(root.querySelector("form.signin")).not.toBeNull();
+  });
+
   it("an invalid URL shows its reason and asks for no permission", async () => {
     const { api, sendMessage, permissions } = fakeChrome();
     await bootPanel(mountPoint(), api);

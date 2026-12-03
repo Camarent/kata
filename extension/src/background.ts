@@ -1,6 +1,6 @@
 import type { BridgeMessage } from "./bridge";
 import { openPanel } from "./browser";
-import { type Backend, createBackend } from "./backgroundBackend";
+import { type Backend, createBackend, createCoreAuth } from "./backgroundBackend";
 import { wireBridgeRegistration } from "./bridgeRegister";
 import { ExamModeFlag } from "./examMode";
 import { failClosedFlag, gateBackend } from "./examModeGate";
@@ -10,6 +10,7 @@ import type { ProgressDoc } from "./coreClient";
 import type { ChromeLike, ExamReadingMessage, PageMutatedMessage, PanelReply } from "./messages";
 import { createExamModeQueue, type ExamModeQueue, type ExamModeSend } from "./examModeQueue";
 import type { ProgressBridge } from "./progressBridge";
+import { type RelayLoop, startLocalRelay } from "./relayLoop";
 
 export type { ChromeLike, PanelReply } from "./messages";
 export type { Backend, ServerSignIn } from "./backgroundBackend";
@@ -129,6 +130,20 @@ export function wireBackground(api: ChromeLike, backend: Backend, exam?: ExamRea
   });
 }
 
+// The entry's backend and relay loop; undefined until the entry runs. Read through the getters below.
+let entryBackend: Backend | undefined;
+let entryRelay: RelayLoop | undefined;
+
+/** The backend the service worker entry built (before the exam gate); undefined until the entry runs. */
+export function backgroundBackend(): Backend | undefined {
+  return entryBackend;
+}
+
+/** The relay loop of the service worker entry; undefined until the entry starts it. */
+export function backgroundRelay(): RelayLoop | undefined {
+  return entryRelay;
+}
+
 // Service worker entry: runs only where the extension runtime exists (not under tests).
 if (typeof chrome !== "undefined" && chrome.action) {
   // The flag is read once here; the gate checks its cache on every call, so it stays in step with storage.
@@ -136,6 +151,18 @@ if (typeof chrome !== "undefined" && chrome.action) {
   const rawFlag = new ExamModeFlag(chrome.storage.local, chrome.storage.onChanged);
   const examFlag = failClosedFlag(rawFlag);
   examFlag.load().catch((err: unknown) => console.error(err));
-  wireBackground(chrome, gateBackend(createBackend(chrome, chrome.storage.local), examFlag), { flag: rawFlag });
+  // One core auth for the popup backend and the relay: one OIDC session, one refresh at a time.
+  const coreAuth = createCoreAuth(chrome, chrome.storage.local);
+  const backend = createBackend(chrome, chrome.storage.local, undefined, coreAuth);
+  entryBackend = backend;
+  wireBackground(chrome, gateBackend(backend, examFlag), {
+    flag: rawFlag,
+  });
   wireBridgeRegistration(chrome.runtime, chrome.scripting, chrome.permissions, new TokenStore(chrome.storage.local));
+  // The relay loop runs while signed in. It ends at sign-out; a storage change (sign-in) starts it again when it has ended.
+  const startRelayIfIdle = (): void => {
+    if (entryRelay === undefined || !entryRelay.isRunning()) entryRelay = startLocalRelay(chrome.storage.local, coreAuth);
+  };
+  startRelayIfIdle();
+  chrome.storage.onChanged.addListener(startRelayIfIdle);
 }

@@ -28,6 +28,15 @@ USER_ONLY_WORKER_ROUTES = frozenset(
     }
 )
 
+# Worker relay routes: `machine_only`, so they take a machine token on every route and need no
+# `oidc.machine_routes` entry.
+MACHINE_ONLY_WORKER_ROUTES = frozenset(
+    {
+        ("POST", "/relay/calls"),
+        ("GET", "/relay/calls/{job_id}"),
+    }
+)
+
 # One call per public CoreClient method, with sample arguments.
 CALLS: dict[str, tuple[Any, ...]] = {
     "next_job": (),
@@ -40,6 +49,8 @@ CALLS: dict[str, tuple[Any, ...]] = {
     "record_usage": (1,),
     "usage_today": (),
     "document_file": (1,),
+    "enqueue_relay_call": (1, "r"),
+    "poll_relay_call": (1, 1),
 }
 
 
@@ -55,7 +66,9 @@ def _worker_calls(cfg: Config) -> set[tuple[str, str]]:
     seen: set[tuple[str, str]] = set()
     client = CoreClient(cfg, token_source=_Tokens())  # type: ignore[arg-type]  # reason: stub token source
 
-    def record(method: str, path: str, body: Any = None, read_limit: Any = None) -> tuple[int, str, bytes]:
+    def record(
+        method: str, path: str, body: Any = None, read_limit: Any = None
+    ) -> tuple[int, str, bytes]:
         seen.add((method, path.split("?", 1)[0]))
         return 204, "", b""
 
@@ -76,6 +89,17 @@ def _route_name(route: APIRoute) -> str | None:
             return str(inspect.getclosurevars(call).nonlocals["route_name"])
         stack.extend(dep.dependencies)
     return None
+
+
+def _is_machine_only(route: APIRoute) -> bool:
+    stack = list(route.dependant.dependencies)
+    while stack:
+        dep = stack.pop()
+        call = dep.call
+        if call is not None and call.__qualname__.startswith("machine_only."):
+            return True
+        stack.extend(dep.dependencies)
+    return False
 
 
 def _all_routes() -> list[APIRoute]:
@@ -112,6 +136,10 @@ def test_worker_routes_are_machine_routes(toml_path: Path) -> None:
     user_only: set[tuple[str, str]] = set()
     for method, path in sorted(calls):
         route = _resolve(method, path)
+        if (method, route.path) in MACHINE_ONLY_WORKER_ROUTES:
+            assert _is_machine_only(route), f"{method} {route.path} must take machine_only()"
+            assert _route_name(route) is None, f"{method} {route.path} must not take a route name"
+            continue
         name = _route_name(route)
         if name is None:
             user_only.add((method, route.path))

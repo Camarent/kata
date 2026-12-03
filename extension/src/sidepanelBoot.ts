@@ -6,6 +6,8 @@ import { examModeWiring } from "./sidepanelExamMode";
 import { originPattern } from "./sidepanelSignIn";
 import { buildPanelHandlers, clearPanelSession, panelSend } from "./sidepanelHandlers";
 import { loadPanelCourses } from "./sidepanelCourse";
+import { loadLocalModelSettings } from "./localModel";
+import { localModelHandlers } from "./sidepanelLocalModel";
 import { PANEL_CSS } from "./ui/panelCss";
 
 export { localDateIso } from "./sidepanelExamMode";
@@ -42,6 +44,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     review: null,
     tab: "scan",
     courses: [],
+    localModel: { settings: await loadLocalModelSettings(api.storage.local), probe: null },
   };
   const draw = (): void => renderPanel(root, state, handlers);
   const send = <T>(message: PanelMessage): Promise<T> => panelSend<T>(api, message);
@@ -56,7 +59,8 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     await examMode.loadExamMode();
   }
 
-  const handlers = buildPanelHandlers({ api, state, tokens, draw, send, examMode });
+  const localModel = localModelHandlers({ area: api.storage.local, fetchFn: fetch, permissions: api.permissions, state, draw });
+  const handlers = buildPanelHandlers({ api, state, tokens, draw, send, examMode, localModel });
 
   // Exam mode changed in another tab or the background: re-read it so the switch follows.
   api.storage.onChanged?.addListener((changes) => {

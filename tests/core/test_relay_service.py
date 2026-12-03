@@ -1,0 +1,174 @@
+"""Relay calls on the jobs queue against a real Postgres: ownership, leases, caps, answers."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import psycopg
+import pytest
+from kata_core.config import Config
+from kata_core.jobs.queue import Job
+from kata_core.relay import service as relay_service
+from kata_core.relay.service import (
+    FailureReason,
+    RelayRefused,
+    enqueue_call,
+    poll,
+    post_failure,
+    post_result,
+    take_next,
+)
+from support.scratch_db import ScratchDatabase
+
+T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+LEASE_SECONDS = 60
+MAX_ATTEMPTS = 3
+MAX_REQUEST_BYTES = 10
+MAX_ANSWER_BYTES = 12
+CFG = Config(
+    sections={
+        "relay": {
+            "lease_seconds": LEASE_SECONDS,
+            "max_attempts": MAX_ATTEMPTS,
+            "max_request_bytes": MAX_REQUEST_BYTES,
+            "max_answer_bytes": MAX_ANSWER_BYTES,
+            "timeout_seconds": 60,
+        }
+    }
+)
+
+
+def _user(conn: psycopg.Connection[Any], name: str) -> int:
+    row = conn.execute("INSERT INTO users (name) VALUES (%s) RETURNING id", (name,)).fetchone()
+    assert row is not None
+    user_id: int = row[0]
+    return user_id
+
+
+def _lease(job: Job | None) -> datetime:
+    assert job is not None
+    assert job.lease_expires_at is not None
+    return job.lease_expires_at
+
+
+def test_other_user_never_takes_or_answers_a_call(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        bob = _user(conn, "bob")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG)
+
+        assert take_next(conn, bob, T0, cfg=CFG) is None
+        leased = take_next(conn, alice, T0, cfg=CFG)
+        assert leased is not None
+        assert leased.id == job_id
+        assert poll(conn, job_id, bob) is None
+        assert post_result(conn, job_id, bob, "mine", _lease(leased), cfg=CFG) is False
+        assert post_failure(conn, job_id, bob, FailureReason.TIMEOUT, _lease(leased)) is False
+
+
+def test_expired_lease_is_taken_again_and_old_lease_cannot_answer(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG)
+        first = take_next(conn, alice, T0, cfg=CFG)
+        assert first is not None
+        later = T0 + timedelta(seconds=LEASE_SECONDS + 1)
+
+        second = take_next(conn, alice, later, cfg=CFG)
+
+        assert second is not None
+        assert second.id == job_id
+        assert _lease(second) != _lease(first)
+        assert post_result(conn, job_id, alice, "stale", _lease(first), cfg=CFG) is False
+        assert post_result(conn, job_id, alice, "fresh", _lease(second), cfg=CFG) is True
+
+
+def test_call_that_used_max_attempts_leases_is_failed_not_leased_again(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG)
+        lease_gap = timedelta(seconds=LEASE_SECONDS + 1)
+        for attempt in range(MAX_ATTEMPTS):
+            assert take_next(conn, alice, T0 + attempt * lease_gap, cfg=CFG) is not None
+
+        assert take_next(conn, alice, T0 + MAX_ATTEMPTS * lease_gap, cfg=CFG) is None
+        job = poll(conn, job_id, alice)
+        assert job is not None
+        assert job.status == "failed"
+
+
+def test_answer_is_not_kept_when_the_call_is_not_completed(
+    db: ScratchDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(relay_service, "complete", lambda *args, **kwargs: False)
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG)
+        leased = take_next(conn, alice, T0, cfg=CFG)
+
+        assert post_result(conn, job_id, alice, "one", _lease(leased), cfg=CFG) is False
+
+        job = poll(conn, job_id, alice)
+        assert job is not None
+        assert job.status == "leased"
+        assert job.output is None
+
+
+def test_second_answer_is_refused(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG)
+        leased = take_next(conn, alice, T0, cfg=CFG)
+        assert leased is not None
+        assert post_result(conn, job_id, alice, "one", _lease(leased), cfg=CFG) is True
+
+        assert post_result(conn, job_id, alice, "two", _lease(leased), cfg=CFG) is False
+        assert post_failure(conn, job_id, alice, FailureReason.MODEL_ERROR, _lease(leased)) is False
+        job = poll(conn, job_id, alice)
+        assert job is not None
+        assert job.status == "done"
+        assert job.output == {"answer": "one"}
+
+
+def test_failure_stores_only_the_reason_code(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG)
+        leased = take_next(conn, alice, T0, cfg=CFG)
+        assert leased is not None
+
+        assert post_failure(conn, job_id, alice, FailureReason.TIMEOUT, _lease(leased)) is True
+
+        job = poll(conn, job_id, alice)
+        assert job is not None
+        assert job.status == "failed"
+        assert job.output == {"reason": "timeout"}
+
+
+def test_request_at_cap_is_queued_and_one_byte_over_is_refused(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+
+        enqueue_call(conn, alice, "x" * MAX_REQUEST_BYTES, cfg=CFG)
+        with pytest.raises(RelayRefused):
+            enqueue_call(conn, alice, "x" * (MAX_REQUEST_BYTES + 1), cfg=CFG)
+
+
+def test_answer_at_cap_is_stored_and_one_byte_over_is_refused(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG)
+        leased = take_next(conn, alice, T0, cfg=CFG)
+        assert leased is not None
+
+        with pytest.raises(RelayRefused):
+            post_result(conn, job_id, alice, "y" * (MAX_ANSWER_BYTES + 1), _lease(leased), cfg=CFG)
+        job = poll(conn, job_id, alice)
+        assert job is not None
+        assert job.status == "leased"
+
+        assert (
+            post_result(conn, job_id, alice, "y" * MAX_ANSWER_BYTES, _lease(leased), cfg=CFG)
+            is True
+        )

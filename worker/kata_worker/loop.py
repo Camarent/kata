@@ -20,6 +20,7 @@ from kata_worker.handlers import Handler, exam_mode_analyse, load_handlers
 from kata_worker.providers.guard import AuditEvent
 from kata_worker.providers.router import Router, build_router
 from kata_worker.providers.scheduled import MODELHOST_SECTION
+from kata_worker.user_context import current_job_user
 
 HANDLERS: Mapping[str, Handler] = load_handlers()
 
@@ -39,7 +40,9 @@ def claimable_handlers(cfg: Config) -> Mapping[str, Handler]:
     return {kind: handle for kind, handle in HANDLERS.items() if kind not in MODELHOST_KINDS}
 
 
-def run_once(client: CoreClient, router: Router, handlers: Mapping[str, Handler] = HANDLERS) -> bool:
+def run_once(
+    client: CoreClient, router: Router, handlers: Mapping[str, Handler] = HANDLERS
+) -> bool:
     """Handle one exam question from the lane, else one queued job; True when one was handled, False when idle."""
     try:
         item = client.next_exam_analysis()
@@ -48,7 +51,8 @@ def run_once(client: CoreClient, router: Router, handlers: Mapping[str, Handler]
         log.warning("exam analysis lane poll failed: %s", exc)
         item = None
     if item is not None:
-        exam_mode_analyse.handle_item(item, router, client)
+        with current_job_user(item.user_id):
+            exam_mode_analyse.handle_item(item, router, client)
         return True
     job = client.next_job(tuple(sorted(handlers)))
     if job is None:
@@ -58,7 +62,8 @@ def run_once(client: CoreClient, router: Router, handlers: Mapping[str, Handler]
         log.warning("job %s has kind %r with no handler: failing it", job.id, job.kind)
         client.fail(job.id)
         return True
-    handler(job, router, client)
+    with current_job_user(job.user_id):
+        handler(job, router, client)
     return True
 
 
@@ -70,7 +75,7 @@ def _audit_blocked(event: AuditEvent) -> None:
 def run_forever(cfg: Config, stop_event: threading.Event) -> None:
     """Pull and tag jobs until stop_event is set; wait the poll interval only when idle."""
     client = CoreClient(cfg)
-    router = build_router(cfg, client, os.environ, _audit_blocked, log.info)
+    router = build_router(cfg, client, os.environ, _audit_blocked, log.info, relay=client)
     poll_interval = float(cfg.get("worker", "poll_interval_seconds"))
     handlers = claimable_handlers(cfg)
     while not stop_event.is_set():

@@ -310,6 +310,22 @@ describe("renderPanel", () => {
     expect(root.querySelector("button.scan-page")).toBeNull();
   });
 
+  it("mounts the local model settings form on the Settings tab when a handler is given", () => {
+    const localModel = {
+      settings: { host: "127.0.0.1", port: 11434, modelName: "" },
+      probe: null,
+    };
+    const h = handlers({
+      localModel: {
+        onSave: vi.fn(async () => {}),
+        onCheck: vi.fn(async () => {}),
+        onAllow: vi.fn(),
+      },
+    });
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "settings", localModel }, h);
+    expect(root.querySelector("form.local-model-form")).not.toBeNull();
+  });
+
   const courses = [
     { id: 4, title: "Algebra" },
     { id: 9, title: "Biology" },
@@ -429,6 +445,14 @@ describe("renderPanel", () => {
       modelButton("modelhost-status").click();
       await vi.waitFor(() => expect(modelText()).toBe("modelhost job 7 failed"));
       expect(modelButton("modelhost-status").disabled).toBe(false);
+    });
+
+    it("shows the reason text when the job failed with a core error code", async () => {
+      const h = handlers({ onModelhost: vi.fn(async () => ({ failed: true as const, reason: "relay_offline" })) });
+      draw(h);
+      modelButton("modelhost-start").click();
+      await vi.waitFor(() => expect(modelText()).toBe("The PC worker is offline. Start it and try again."));
+      expect(modelRows()).toEqual([]);
     });
   });
 

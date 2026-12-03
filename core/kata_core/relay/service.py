@@ -1,0 +1,155 @@
+"""Relay calls on the jobs queue: a user queues a request, a worker leases and answers it.
+
+Every function runs on the caller's connection and leaves the transaction open: the caller
+commits. Limits and the lease length come from the `[relay]` section of the passed config.
+Answers and failures are pinned to the lease the worker took (`lease_expires_at` from `take_next`),
+so a worker whose lease expired cannot answer a call another worker now holds.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+import psycopg
+
+from kata_core.config import Config
+from kata_core.jobs.queue import Job, claim_next, complete, enqueue, fail, get_job, store_output
+
+RELAY_KIND = "relay.chat"
+
+
+class RelayRefused(Exception):
+    """A relay request or answer was refused: it is over its configured byte cap."""
+
+
+class _NotLeased(Exception):
+    """Internal: the lease no longer matches, so the store is rolled back."""
+
+
+class FailureReason(StrEnum):
+    """Fixed reason codes a worker may report for a failed relay call."""
+
+    MODEL_ERROR = "model_error"
+    TIMEOUT = "timeout"
+    REFUSED = "refused"
+
+
+def enqueue_call(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    request: str,
+    *,
+    cfg: Config,
+) -> int:
+    """Queue `request` as a relay call of `user_id`. Returns the job id.
+
+    Raises RelayRefused when the request is over `[relay] max_request_bytes` (in UTF-8 bytes).
+    """
+    _refuse_over(request, cfg.get("relay", "max_request_bytes"), "request")
+    return enqueue(conn, user_id, request, kind=RELAY_KIND)
+
+
+def take_next(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    now: datetime,
+    *,
+    cfg: Config,
+) -> Job | None:
+    """Lease the oldest relay call of `user_id` for a worker. Returns None when none is waiting.
+
+    The lease lasts `[relay] lease_seconds`; an expired lease is taken again by the next call,
+    until a call has used `[relay] max_attempts` leases: then it is marked failed, not leased.
+    """
+    return claim_next(
+        conn,
+        user_id=user_id,
+        now=now,
+        lease_seconds=cfg.get("relay", "lease_seconds"),
+        kinds=(RELAY_KIND,),
+        max_attempts=cfg.get("relay", "max_attempts"),
+    )
+
+
+def post_result(
+    conn: psycopg.Connection[Any],
+    job_id: int,
+    user_id: int,
+    answer: str,
+    lease_expires_at: datetime,
+    *,
+    cfg: Config,
+) -> bool:
+    """Store `answer` as the result of a leased relay call and mark it done.
+
+    Raises RelayRefused when the answer is over `[relay] max_answer_bytes` (in UTF-8 bytes).
+    Returns False when the call is not leased by `user_id` under `lease_expires_at`: another
+    owner, not leased, or already answered.
+    """
+    _refuse_over(answer, cfg.get("relay", "max_answer_bytes"), "answer")
+    return _store_and_finish(
+        conn,
+        job_id,
+        user_id,
+        {"answer": answer},
+        lease_expires_at,
+        lambda: complete(conn, job_id, user_id, None, lease_expires_at),
+    )
+
+
+def post_failure(
+    conn: psycopg.Connection[Any],
+    job_id: int,
+    user_id: int,
+    reason: FailureReason,
+    lease_expires_at: datetime,
+) -> bool:
+    """Record `reason` as the failure of a leased relay call and mark it failed.
+
+    Returns False when the call is not leased by `user_id` under `lease_expires_at`.
+    """
+    return _store_and_finish(
+        conn,
+        job_id,
+        user_id,
+        {"reason": FailureReason(reason).value},
+        lease_expires_at,
+        lambda: fail(conn, job_id, user_id, lease_expires_at),
+    )
+
+
+def poll(conn: psycopg.Connection[Any], job_id: int, user_id: int) -> Job | None:
+    """Return the relay call `job_id` of `user_id`; None for another user's or a missing call."""
+    return get_job(conn, job_id, user_id)
+
+
+def _store_and_finish(
+    conn: psycopg.Connection[Any],
+    job_id: int,
+    user_id: int,
+    output: dict[str, Any],
+    lease_expires_at: datetime,
+    finish: Callable[[], bool],
+) -> bool:
+    """Store `output` on the leased call, then run `finish`: both happen or neither does.
+
+    The savepoint undoes the store when `finish` returns False: a call that is not done keeps no answer.
+    """
+    try:
+        with conn.transaction():
+            if store_output(conn, job_id, user_id, output, lease_expires_at) is None:
+                raise _NotLeased
+            if not finish():
+                raise _NotLeased
+    except _NotLeased:
+        return False
+    return True
+
+
+def _refuse_over(text: str, cap: int, what: str) -> None:
+    size = len(text.encode("utf-8"))
+    if size > cap:
+        raise RelayRefused(f"relay {what} is {size} bytes, over the cap of {cap} bytes")

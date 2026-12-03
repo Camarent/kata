@@ -13,9 +13,11 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from kata_core.config import Config
+from kata_core.jobs.failure import FailureCode
 
 from kata_worker.providers import anthropic
 from kata_worker.providers.base import (
+    PROVIDER_UNAVAILABLE,
     TASK_CLASSES,
     ImageInput,
     Provider,
@@ -27,6 +29,7 @@ from kata_worker.providers.cost import Ledger, LogSink
 from kata_worker.providers.guard import AuditSink
 from kata_worker.providers.models import RoutingError, resolve_entry
 from kata_worker.providers.openai import build_openai
+from kata_worker.providers.relay import RelayClient, RelayProvider
 from kata_worker.providers.policy import PROVIDER_NAMES, Policy, PolicyError
 from kata_worker.providers.scheduled import build_local
 
@@ -45,9 +48,14 @@ class RouteExhausted(ProviderError):
     """
 
     def __init__(
-        self, message: str, *, no_vision: bool = False, skipped_models: tuple[str, ...] = ()
+        self,
+        message: str,
+        *,
+        no_vision: bool = False,
+        skipped_models: tuple[str, ...] = (),
+        code: FailureCode = PROVIDER_UNAVAILABLE,
     ) -> None:
-        super().__init__(message)
+        super().__init__(message, code=code)
         self.no_vision = no_vision
         self.skipped_models = skipped_models
 
@@ -126,6 +134,8 @@ class Router:
         # Each outcome: (text for the message, True when the provider was skipped for lacking vision).
         outcomes: list[tuple[str, bool]] = []
         refused_models: list[str] = []
+        # The reason code of the first provider that failed; the chain's first failure names the job's reason.
+        failure_codes: list[FailureCode] = []
         for name in self._chains.get(task_class, ()):
             provider = self._providers.get(name)
             if provider is None or not self._policy.allows(provider, task_class):
@@ -140,6 +150,7 @@ class Router:
                 reply = call(provider)
             except ProviderError as exc:
                 kind = type(exc).__name__
+                failure_codes.append(exc.code)
                 outcomes.append((f"{name}={kind}", False))
                 self._log(f"route {task_class}: provider {name} failed: {kind}")
                 continue
@@ -150,11 +161,17 @@ class Router:
             f"route exhausted for {task_class}: {', '.join(text for text, _ in outcomes)}",
             no_vision=no_vision,
             skipped_models=tuple(refused_models),
+            code=failure_codes[0] if failure_codes else PROVIDER_UNAVAILABLE,
         )
 
 
 def _build_providers(
-    cfg: Config, ledger: Ledger, env: Mapping[str, str], audit: AuditSink, log: LogSink
+    cfg: Config,
+    ledger: Ledger,
+    env: Mapping[str, str],
+    audit: AuditSink,
+    log: LogSink,
+    relay: RelayClient | None,
 ) -> dict[str, Provider]:
     providers: dict[str, Provider] = {"local": build_local(cfg, log)}
     cloud = anthropic.build_cloud(cfg, ledger, env, audit, log)
@@ -164,13 +181,25 @@ def _build_providers(
     openai = build_openai(cfg, ledger, env, audit, log)
     if openai is not None:
         providers[openai.name] = openai
+    # No core client (no relay wired): the relay provider is absent, so the router skips it.
+    if relay is not None:
+        providers[RelayProvider.name] = RelayProvider(cfg, relay)
     return providers
 
 
 def build_router(
-    cfg: Config, ledger: Ledger, env: Mapping[str, str], audit: AuditSink, log: LogSink
+    cfg: Config,
+    ledger: Ledger,
+    env: Mapping[str, str],
+    audit: AuditSink,
+    log: LogSink,
+    *,
+    relay: RelayClient | None = None,
 ) -> Router:
-    """Build the Router from [routing], the providers and the policy. Cloud calls are guarded."""
+    """Build the Router from [routing], the providers and the policy. Cloud calls are guarded.
+
+    `relay` is the core client the relay provider calls; without it the relay provider is absent.
+    """
     routing = cfg.sections.get(ROUTING_SECTION)
     if routing is None:
         raise RoutingError(f"no [{ROUTING_SECTION}] section in config")
@@ -185,4 +214,4 @@ def build_router(
         for task_class in routing
     }
     policy = Policy.from_config(cfg, env)
-    return Router(chains, _build_providers(cfg, ledger, env, audit, log), policy, log)
+    return Router(chains, _build_providers(cfg, ledger, env, audit, log, relay), policy, log)

@@ -38,6 +38,8 @@ from kata_core.modelhost import spec as modelhost_spec
 from kata_core.planning.job_kinds import SYLLABUS_EXTRACT_KIND
 from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND, QUIZ_GENERATE_KIND
 from kata_core.reader.job_kinds import READER_EXTRACT_KIND
+from kata_core.relay.service import RELAY_KIND
+from kata_core.jobs.failure import FailureCode
 from kata_core.storage.marks import is_known
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.trainer.job_kinds import COURSE_GENERATE_KIND, COURSE_PUBLISH_KIND
@@ -54,6 +56,7 @@ WORKER_ONLY_KINDS = frozenset(
         QUIZ_FETCH_KIND,
         QUIZ_GENERATE_KIND,
         READER_EXTRACT_KIND,
+        RELAY_KIND,
         SYLLABUS_EXTRACT_KIND,
     }
 )
@@ -79,6 +82,8 @@ class EnqueueResponse(BaseModel):
 
 class ClaimResponse(BaseModel):
     id: int
+    # The job's owner: a worker runs the job on this user's behalf (see the worker's user_context).
+    user_id: int
     payload: str
     kind: str
     # Echo it on /result, /output and /fail to pin the call to this lease.
@@ -92,6 +97,11 @@ class ResultRequest(BaseModel):
 
 class OutputRequest(BaseModel):
     output: dict[str, Any]
+
+
+class JobFailRequest(BaseModel):
+    # the reason code stored as the job output; None stores nothing
+    error: FailureCode | None = None
 
 
 class TopicRef(BaseModel):
@@ -146,10 +156,16 @@ def next_job(
     cfg: Annotated[Config, Depends(get_cfg)],
     kind: Annotated[list[str] | None, Query()] = None,
 ) -> ClaimResponse | Response:
-    """Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none."""
+    """Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.
+
+    relay.chat calls are leased by /relay/next only: they are left out here.
+    """
     lease_seconds = int(cfg.get("jobs", "lease_seconds"))
     max_attempts = int(cfg.get("jobs", "max_attempts"))
-    kinds = tuple(kind) if kind else (DEFAULT_KIND,)
+    requested = tuple(kind) if kind else (DEFAULT_KIND,)
+    kinds = tuple(k for k in requested if k != RELAY_KIND)
+    if not kinds:
+        return Response(status_code=204)
     job = claim_next(conn, ctx.user_id, datetime.now(UTC), lease_seconds, kinds, max_attempts)
     # Commit the lease before the response starts: the worker may call /result at once,
     # and a commit that runs after the response can leave that call seeing no lease (404).
@@ -158,6 +174,7 @@ def next_job(
         return Response(status_code=204)
     return ClaimResponse(
         id=job.id,
+        user_id=job.user_id,
         payload=job.payload,
         kind=job.kind,
         lease_expires_at=job.lease_expires_at,
@@ -220,9 +237,23 @@ def report_output(
 
 
 @router.post("/{job_id}/fail", status_code=204)
-def report_failure(job_id: int, ctx: FailCaller, conn: Conn, lease: LeaseQuery = None) -> Response:
-    """Mark a job the caller leased as failed. 404 when the job is not the caller's or not leased."""
+def report_failure(
+    job_id: int,
+    ctx: FailCaller,
+    conn: Conn,
+    body: JobFailRequest | None = None,
+    lease: LeaseQuery = None,
+) -> Response:
+    """Mark a job the caller leased as failed; a `error` code is stored first as the output `{"error": code}`.
+
+    404 when the job is not the caller's or not leased. 422 for a code outside the fixed set.
+    """
+    if body is not None and body.error is not None:
+        if store_output(conn, job_id, ctx.user_id, {"error": body.error}, lease) is None:
+            conn.rollback()
+            raise HTTPException(status_code=404, detail="job not found or not leased")
     if not fail(conn, job_id, ctx.user_id, lease):
+        conn.rollback()
         raise HTTPException(status_code=404, detail="job not found or not leased")
     return Response(status_code=204)
 

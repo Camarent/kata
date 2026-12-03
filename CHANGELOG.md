@@ -5,6 +5,29 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.2.0] - 2026-12-03
+
+### Added
+
+- list https origins as optional host permissions
+- relay provider in the router chain
+- core relay routes with worker and add-on token boundaries
+
+### Fixed
+
+- test failure reason codes, revert reflow churn, rename job fail model
+- cap model answer read at core limit, share backend OIDC refresh in test
+- reject-safe origin request in panel sign-in
+- probe timeout covers body read; redirect test asserts errorText
+- post_failure validates the reason code
+- retry Chrome spike evaluate on CDP socket timeout
+
+### Changed
+
+- local model optional host permission is loopback only
+- mark relay browser test browser-opt-in, backlog doc missing
+- keep relay rows in routes table
+
 ## [Unreleased]
 
 ### Added

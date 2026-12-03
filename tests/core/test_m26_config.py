@@ -78,7 +78,12 @@ def test_model_vision_non_bool_value_raises(tmp_path: Path) -> None:
 def test_provider_vision_env_override_per_provider() -> None:
     base = load_config(EXAMPLE_PATH, env={})
     providers = [name for name in base.sections if name.startswith("provider_")]
-    assert sorted(providers) == ["provider_anthropic", "provider_local", "provider_openai"]
+    assert sorted(providers) == [
+        "provider_anthropic",
+        "provider_local",
+        "provider_openai",
+        "provider_relay",
+    ]
     for section in providers:
         env_name = f"{ENV_PREFIX}_{section}_vision".upper()
         default = base.get(section, "vision")

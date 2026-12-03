@@ -8,7 +8,7 @@ summary: Browser extension (WebExtension MV3, TypeScript) - manifest, npm packag
 Client for the lesson flow: a Manifest V3 browser extension that scans the open lesson page, shows topic marks in a side panel, and offers a review screen to set the user's concept marks. Sources in `extension/src/`; the build ([extension/build/build.mjs](../../extension/build/build.mjs)) bundles [background.ts](../../extension/src/background.ts) (ESM), [content.ts](../../extension/src/content.ts) (IIFE), [bridge.ts](../../extension/src/bridge.ts) (IIFE) and [sidepanelBoot.ts](../../extension/src/sidepanelBoot.ts) (ESM) into `dist/<browser>/` for `chrome` and `firefox`. The e2e test bundles the same modules through [tests/e2e/driver.ts](../../tests/e2e/driver.ts).
 
 ## Public surface
-- [extension/manifest.base.json](../../extension/manifest.base.json) name `kata`; shared permissions `storage`, `activeTab`, `scripting`, `permissions`, `identity` (kept on both browsers; `browser.identity` drives the sign-in redirect); optional host permissions `http://*/*`, `https://*/*` (the saved server's origin is granted at sign-in, never at build time); content script match `http://*/*`, `https://*/*`; content script `content.js`.
+- [extension/manifest.base.json](../../extension/manifest.base.json) name `kata`; shared permissions `storage`, `activeTab`, `scripting`, `permissions`, `identity` (kept on both browsers; `browser.identity` drives the sign-in redirect); optional host permissions `http://127.0.0.1/*`, `http://localhost/*`, `http://[::1]/*` (the local model's loopback origin, requested when the user turns the local model on; the saved server's origin is granted at sign-in, never at build time); content script match `http://*/*`, `https://*/*`; content script `content.js`.
 - [extension/build/manifest.mjs](../../extension/build/manifest.mjs) Chrome adds permission `sidePanel` and `side_panel`, service worker `background.js`; Firefox `sidebar_action`, background `scripts`, `gecko` id `kata@kata.invalid`, min version `128.0`.
 - [extension/build/build.mjs](../../extension/build/build.mjs) `composeManifest` output and bundles written per browser to `dist/<browser>/`.
 - [extension/src/browser.ts](../../extension/src/browser.ts) `openPanel` (`sidePanel` on Chrome, `sidebarAction` on Firefox).
@@ -86,6 +86,17 @@ Client for the lesson flow: a Manifest V3 browser extension that scans the open 
     and the form shows "Could not save the result." A refused Done keeps the result screen with
     "Could not confirm the result." and Done can be pressed again.
     Wiring the rest is open work.
+
+## Local model relay
+
+The add-on answers relay calls from the core with a model on the user's own machine. Settings are stored in the extension's local storage and hold a loopback host only (`127.0.0.1`, `localhost` or `::1`), a port and a model name; a non-loopback host is refused before any request.
+
+- [extension/src/localModel.ts](../../extension/src/localModel.ts): settings, defaults and the loopback check. Probe results carry a fixed reason text, never a URL.
+- [extension/src/relayLoop.ts](../../extension/src/relayLoop.ts): the background loop. It takes a call from the core, calls the loopback model, and posts the answer or a fixed failure reason. The loop caps the answer it reads.
+- [extension/src/coreClientRelay.ts](../../extension/src/coreClientRelay.ts): the relay routes of the core client.
+- The optional loopback host permission is in the manifest and requested only when the user turns the local model on.
+
+Invariant: the core never sends a URL to the add-on; the add-on calls only the loopback address it stores.
 
 ## Exam mode (recorder)
 

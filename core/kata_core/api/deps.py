@@ -165,3 +165,20 @@ def machine_or_user(route_name: str) -> Callable[..., AuthContext]:
         return ctx
 
     return _dependency
+
+
+def machine_only() -> Callable[..., AuthContext]:
+    """Dependency: only a machine token passes. An interactive user token gets 403."""
+
+    def _dependency(
+        conn: Conn,
+        cfg: Annotated[Config, Depends(get_cfg)],
+        validator: Annotated[OidcValidator, Depends(get_validator)],
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> AuthContext:
+        ctx = _caller(conn, cfg, _bearer_claims(authorization, validator))
+        if not ctx.machine:
+            raise HTTPException(status_code=403, detail="interactive token not allowed here")
+        return ctx
+
+    return _dependency

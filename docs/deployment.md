@@ -91,6 +91,17 @@ Rollback: an image that was built on dev and is still there can be shipped again
 
 To stop the stack on the VM: `cd /opt/kata/deploy && docker compose --env-file env/vm.env -f compose.yaml down` (keeps the volumes).
 
+## Local model for the add-on
+
+The add-on can answer relay calls with a model on the same machine as the browser. Start the model host on that machine, then point the add-on's local model settings at its loopback port.
+
+1. Start model-host. Its compose file publishes the model server on `127.0.0.1` by default (`OLLAMA_BIND` and `STRATA_BIND` override the bind).
+2. Allow the add-on's origin on the model server. The spike did not test this on a real server: from the Ollama documentation, requests with an `Origin` header are checked against `OLLAMA_ORIGINS`. If the add-on's calls get a 403, set `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*` on the Ollama service and restart it.
+3. In the add-on's local model settings, enter a loopback host (`127.0.0.1`), the port, and the model name. A non-loopback host is refused.
+4. Allow the loopback host permission when the add-on panel asks. The add-on then polls the core for relay calls while it runs.
+
+Strata needs an `API_KEY` bearer token and an `OPTIONS` answer for the preflight; the spike did not test that case, so use Ollama for the add-on until it is tested. The spike details are in [docs/research/addon-local-model-spike.md](research/addon-local-model-spike.md).
+
 ## Extension for the VM
 
 The extension has no core URL in its build. One build serves the laptop and the VM, so nothing about the VM goes into the extension. Install the extension from the release zips or from a local build (README, "Install the extension"). In the side panel, type the server URL `https://<name>` (origin only) in the sign-in form and click Connect. The browser asks for permission to reach that origin; accept it. The browser must be on the private network to reach the core. Real-browser checks of this step are not automated (see [docs/decisions.md](decisions.md), "Extension has no build-time server config").

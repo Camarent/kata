@@ -19,6 +19,7 @@ import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
 import { drawScreen } from "./ui/panel/screens";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
 import { ERROR_TEXT, SCANNING_TEXT, partialText } from "./ui/panel/statusText";
+import { jobFailureText, renderLocalModelSettings, type LocalModelView } from "./sidepanelLocalModel";
 
 /** Panel-only exam texts: the Settings button that opens the entry form, and the score line label. */
 const EXAM_ENTRY_OPEN = "Enter exam result";
@@ -99,6 +100,8 @@ export interface PanelState {
   ignored?: IgnoredRowView[];
   /** Exam mode is on; the settings tab draws its switch in this state. */
   examMode?: boolean;
+  /** Local model settings, last probe and notice; the settings tab draws its section from this. */
+  localModel?: LocalModelView;
 }
 
 import type { PanelHandlers, PanelTab, ServerFormInput, SignInInput } from "./types";
@@ -217,6 +220,9 @@ function renderLocalModel(handlers: PanelHandlers): HTMLElement {
       const result = await handlers.onModelhost(request);
       if (result === "pending") {
         text.textContent = "waiting for the PC worker";
+        models.replaceChildren();
+      } else if ("failed" in result) {
+        text.textContent = jobFailureText(result.reason);
         models.replaceChildren();
       } else {
         text.textContent = result.text;
@@ -375,6 +381,7 @@ function renderSettingsView(state: PanelState, handlers: PanelHandlers): HTMLEle
     tab.append(el("p", statusText(status), "status"));
   }
   tab.append(renderLocalModel(handlers));
+  if (handlers.localModel !== undefined) tab.append(renderLocalModelSettings(state.localModel, handlers.localModel));
   const onOpenExamEntry = handlers.onOpenExamEntry;
   if (onOpenExamEntry !== undefined) tab.append(button(EXAM_ENTRY_OPEN, () => onOpenExamEntry(), "open-exam-entry"));
   return tab;

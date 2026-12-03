@@ -1,0 +1,391 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { REQUEST_TIMEOUT_MS, RELAY_MAX_ANSWER_BYTES } from "../src/config";
+import { createCoreAuth } from "../src/backgroundBackend";
+import { CoreClient } from "../src/coreClient";
+import { relayApi } from "../src/coreClientRelay";
+import { type RelayDeps, relayPass, startRelayLoop } from "../src/relayLoop";
+import type { LocalModelSettings } from "../src/localModel";
+import type { ChromeLike } from "../src/messages";
+import type { Session } from "../src/types";
+
+const CORE = "http://core.test";
+const MODEL = "http://127.0.0.1:11434";
+const SETTINGS: LocalModelSettings = { host: "127.0.0.1", port: 11434, modelName: "m" };
+const SESSION: Session = { baseUrl: CORE };
+const CORE_ORIGIN = new URL(CORE).origin;
+const MODEL_ORIGIN = new URL(MODEL).origin;
+
+/** Origin (scheme, host, port) of a URL, or null when it does not parse. Tests compare origins, never prefixes. */
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** Host name of a URL, or null when it does not parse. */
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
+
+/** One request the fake network received. */
+interface Sent {
+  url: string;
+  method: string;
+  auth: string | null;
+  body: string | undefined;
+}
+
+/**
+ * Fake network for the core and the local model, routed by URL. `next` is the queue of GET /relay/next
+ * answers (a body, or null for 204). `model` is the local model's reply, "down" for a refused
+ * connection, or "hang" for an answer that never arrives before the request signal aborts.
+ */
+function fakeNetwork(script: { next?: unknown[]; model?: Response | "down" | "hang"; resultStatus?: number }) {
+  const sent: Sent[] = [];
+  const queue = [...(script.next ?? [])];
+  const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    sent.push({
+      url,
+      method,
+      auth: new Headers(init?.headers).get("Authorization"),
+      body: typeof init?.body === "string" ? init.body : undefined,
+    });
+    if (originOf(url) === MODEL_ORIGIN) {
+      if (script.model === undefined || script.model === "down") throw new TypeError("fetch failed");
+      if (script.model === "hang") {
+        return new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          if (signal?.aborted) reject(signal.reason);
+          else signal?.addEventListener("abort", () => reject(signal.reason));
+        });
+      }
+      return script.model;
+    }
+    if (url === `${CORE}/relay/next`) {
+      const body = queue.shift() ?? null;
+      return body === null ? new Response(null, { status: 204 }) : Response.json(body);
+    }
+    const isResult = url.includes("/relay/") && url.includes("/result");
+    return new Response(null, { status: isResult ? (script.resultStatus ?? 204) : 204 });
+  });
+  return { fn, sent };
+}
+
+/** Relay deps over the fake network: the session, the settings and the fetch are the given ones. */
+function depsOver(
+  net: ReturnType<typeof fakeNetwork>,
+  options: { session?: Session | null; settings?: LocalModelSettings } = {},
+): RelayDeps {
+  const auth = { accessToken: async () => "tok-user", refresh: async () => null };
+  return {
+    signedInSession: async () => (options.session === undefined ? SESSION : options.session),
+    relayFor: (baseUrl) => relayApi(new CoreClient({ baseUrl, auth, timeoutMs: 1000, fetchImpl: net.fn })),
+    localModel: async () => options.settings ?? SETTINGS,
+    fetchFn: net.fn,
+  };
+}
+
+/** A leased call as the core sends it on GET /relay/next. */
+function leased(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return { id: 7, lease_expires_at: "2026-12-02T10:00:00+00:00", request: '{"prompt":"hi"}', ...extra };
+}
+
+/** The core result or failure posts the network saw, by path suffix. */
+function postsTo(sent: Sent[], suffix: string): Sent[] {
+  return sent.filter((s) => s.method === "POST" && s.url.includes(suffix));
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("relayPass answers a leased call", () => {
+  it("posts the model's raw answer for the lease", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("raw answer", { status: 200 }) });
+    const outcome = await relayPass(depsOver(net));
+    expect(outcome).toBe("served");
+    const [result] = postsTo(net.sent, "/relay/7/result");
+    expect(result?.url).toBe(`${CORE}/relay/7/result?lease_expires_at=2026-12-02T10%3A00%3A00%2B00%3A00`);
+    expect(JSON.parse(result?.body ?? "null")).toEqual({ answer: "raw answer" });
+  });
+
+  it("sends the call body to the local chat endpoint as is", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
+    await relayPass(depsOver(net));
+    const [model] = net.sent.filter((s) => originOf(s.url) === MODEL_ORIGIN);
+    expect(model?.url).toBe(`${MODEL}/v1/chat/completions`);
+    expect(model?.body).toBe('{"prompt":"hi"}');
+  });
+
+  it("sends the user token on core calls and no credential to the model", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
+    await relayPass(depsOver(net));
+    const core = net.sent.filter((s) => originOf(s.url) === CORE_ORIGIN);
+    expect(core.length).toBeGreaterThan(0);
+    for (const call of core) expect(call.auth).toBe("Bearer tok-user");
+    const [model] = net.sent.filter((s) => originOf(s.url) === MODEL_ORIGIN);
+    expect(model?.auth).toBeNull();
+  });
+
+  it("never sends to a URL the core answer carries", async () => {
+    const evil = "http://203.0.113.9:9/v1/chat/completions";
+    const net = fakeNetwork({ next: [leased({ url: evil, host: "203.0.113.9" })], model: new Response("ok", { status: 200 }) });
+    await relayPass(depsOver(net));
+    const sentToEvil = net.sent.filter((s) => hostOf(s.url) === "203.0.113.9");
+    expect(sentToEvil).toEqual([]);
+    expect(net.sent.some((s) => s.url === `${MODEL}/v1/chat/completions`)).toBe(true);
+  });
+
+  it("refuses a non-loopback saved host: no model request, refused posted", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
+    await relayPass(depsOver(net, { settings: { host: "192.168.1.5", port: 11434, modelName: "m" } }));
+    expect(net.sent.some((s) => hostOf(s.url) === "192.168.1.5")).toBe(false);
+    expect(net.sent.some((s) => originOf(s.url) === MODEL_ORIGIN)).toBe(false);
+    const [failure] = postsTo(net.sent, "/relay/7/fail");
+    expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "refused" });
+  });
+});
+
+describe("relayPass posts a failure reason", () => {
+  it("model_error when the model server is down", async () => {
+    const net = fakeNetwork({ next: [leased()], model: "down" });
+    await relayPass(depsOver(net));
+    const [failure] = postsTo(net.sent, "/relay/7/fail");
+    expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "model_error" });
+    expect(postsTo(net.sent, "/relay/7/result")).toEqual([]);
+  });
+
+  it("timeout when the model does not answer in time", async () => {
+    vi.useFakeTimers();
+    try {
+      const net = fakeNetwork({ next: [leased()], model: "hang" });
+      const pass = relayPass(depsOver(net));
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
+      expect(await pass).toBe("served");
+      const [failure] = postsTo(net.sent, "/relay/7/fail");
+      expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "timeout" });
+      expect(postsTo(net.sent, "/relay/7/result")).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 20000);
+
+  it("model_error when the model answers a non-2xx status", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("boom", { status: 500 }) });
+    await relayPass(depsOver(net));
+    const [failure] = postsTo(net.sent, "/relay/7/fail");
+    expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "model_error" });
+  });
+
+  it("refused when the core refuses the answer as over its cap", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("long", { status: 200 }), resultStatus: 413 });
+    await relayPass(depsOver(net));
+    const [failure] = postsTo(net.sent, "/relay/7/fail");
+    expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "refused" });
+  });
+
+  it("refused when the model answer is over the cap, and the body stops being read at the cap", async () => {
+    // 1000 chunks of 1 KiB: far past the cap. The reader must stop near the cap, not drain the body.
+    const chunk = new Uint8Array(1024);
+    let pulls = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        if (pulls > 1000) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const net = fakeNetwork({ next: [leased()], model: new Response(endless, { status: 200 }) });
+    await relayPass(depsOver(net));
+    const [failure] = postsTo(net.sent, "/relay/7/fail");
+    expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "refused" });
+    expect(postsTo(net.sent, "/relay/7/result")).toEqual([]);
+    expect(pulls).toBeLessThan(RELAY_MAX_ANSWER_BYTES / chunk.byteLength + 4);
+  });
+
+  it("posts an answer of exactly the cap as the answer", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("a".repeat(RELAY_MAX_ANSWER_BYTES), { status: 200 }) });
+    await relayPass(depsOver(net));
+    const [result] = postsTo(net.sent, "/relay/7/result");
+    expect(JSON.parse(result?.body ?? "null")).toEqual({ answer: "a".repeat(RELAY_MAX_ANSWER_BYTES) });
+  });
+
+  it("rejects a core call with a non-integer id: no model request", async () => {
+    const net = fakeNetwork({ next: [leased({ id: "7" })], model: new Response("ok", { status: 200 }) });
+    await expect(relayPass(depsOver(net))).rejects.toThrow("relay call id is not an integer");
+    expect(net.sent.some((s) => originOf(s.url) === MODEL_ORIGIN)).toBe(false);
+  });
+});
+
+describe("relayPass sign-out and idle", () => {
+  it("makes no core call and reports signed-out when signed out", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
+    const outcome = await relayPass(depsOver(net, { session: null }));
+    expect(outcome).toBe("signed-out");
+    expect(net.sent).toEqual([]);
+  });
+
+  it("reports idle and posts nothing when no call waits", async () => {
+    const net = fakeNetwork({ next: [] });
+    const outcome = await relayPass(depsOver(net));
+    expect(outcome).toBe("idle");
+    expect(net.sent.map((s) => s.url)).toEqual([`${CORE}/relay/next`]);
+  });
+});
+
+describe("startRelayLoop", () => {
+  it("reports the failure of a pass to onError, then ends at sign-out", async () => {
+    const net = fakeNetwork({ next: [] });
+    const failure = new Error("storage read failed");
+    let passes = 0;
+    const base = depsOver(net);
+    const signedInSession = async (): Promise<Session | null> => {
+      passes += 1;
+      if (passes === 1) throw failure;
+      return null;
+    };
+    const errors: unknown[] = [];
+    const loop = startRelayLoop({ ...base, signedInSession }, 1, (err) => errors.push(err));
+    await vi.waitFor(() => expect(loop.isRunning()).toBe(false));
+    expect(errors).toEqual([failure]);
+    expect(net.sent).toEqual([]);
+  });
+
+  it("ends at sign-out without an error", async () => {
+    const net = fakeNetwork({ next: [] });
+    let signedIn = true;
+    const base = depsOver(net);
+    const errors: unknown[] = [];
+    const loop = startRelayLoop({ ...base, signedInSession: async () => (signedIn ? SESSION : null) }, 1, (err) => errors.push(err));
+    signedIn = false;
+    await vi.waitFor(() => expect(loop.isRunning()).toBe(false));
+    expect(errors).toEqual([]);
+  });
+});
+
+describe("the backend's OIDC session serves the relay", () => {
+  it("two concurrent refreshes make one refresh request", async () => {
+    const store: Record<string, unknown> = {
+      "kata.oidc": { accessToken: "old", refreshToken: "r1", expiresAt: 0, issuer: "https://pocket-id.test", clientId: "kata-ext" },
+    };
+    const area = {
+      get: async (key: string) => (key in store ? { [key]: store[key] } : {}),
+      set: async (items: Record<string, unknown>) => {
+        Object.assign(store, items);
+      },
+      remove: async (key: string) => {
+        delete store[key];
+      },
+    };
+    const refreshFetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
+      return Response.json({ access_token: "new", expires_in: 3600, refresh_token: "r2" });
+    });
+    // The refresh path never reads chrome.identity, so the api needs no identity area here.
+    const api = {} as unknown as ChromeLike;
+    const core = createCoreAuth(api, area, refreshFetch as unknown as typeof fetch);
+    const [first, second] = await Promise.all([core.auth.refresh(), core.auth.refresh()]);
+    expect(refreshFetch).toHaveBeenCalledTimes(1);
+    expect(first).toBe("new");
+    expect(second).toBe("new");
+  });
+});
+
+describe("startLocalRelay on the background entry", () => {
+  it("the background entry starts a relay loop that takes calls with the user token", async () => {
+    const store: Record<string, unknown> = {
+      "kata.session": { baseUrl: CORE },
+      "kata.oidc": { accessToken: "tok-user", refreshToken: "r", expiresAt: Date.now() + 3_600_000 },
+    };
+    const local = {
+      get: async (key: string) => (key in store ? { [key]: store[key] } : {}),
+      set: async (items: Record<string, unknown>) => {
+        Object.assign(store, items);
+      },
+      remove: async (key: string) => {
+        delete store[key];
+      },
+    };
+    const listener = () => undefined;
+    vi.stubGlobal("chrome", {
+      action: { onClicked: { addListener: listener } },
+      tabs: { onUpdated: { addListener: listener } },
+      runtime: { onMessage: { addListener: listener }, onInstalled: { addListener: listener }, onStartup: { addListener: listener } },
+      scripting: {},
+      storage: { local, onChanged: { addListener: listener } },
+    });
+    const net = fakeNetwork({ next: [] });
+    vi.stubGlobal("fetch", net.fn);
+
+    // The entry runs at import time, so the import comes after the chrome stub.
+    const entry = await import("../src/background");
+    await vi.waitFor(() => expect(net.sent.some((s) => s.url === `${CORE}/relay/next`)).toBe(true));
+    const next = net.sent.find((s) => s.url === `${CORE}/relay/next`);
+    expect(next?.auth).toBe("Bearer tok-user");
+    const started = entry.backgroundRelay();
+    started?.stop();
+    expect(started?.isRunning()).toBe(false);
+  });
+
+  it("the popup backend and the relay share one OIDC refresh", async () => {
+    const store: Record<string, unknown> = {
+      "kata.session": { baseUrl: CORE },
+      "kata.oidc": { accessToken: "old", refreshToken: "r1", expiresAt: 0, issuer: "https://pocket-id.test", clientId: "kata-ext" },
+    };
+    const local = {
+      get: async (key: string) => (key in store ? { [key]: store[key] } : {}),
+      set: async (items: Record<string, unknown>) => {
+        Object.assign(store, items);
+      },
+      remove: async (key: string) => {
+        delete store[key];
+      },
+    };
+    const listener = () => undefined;
+    vi.stubGlobal("chrome", {
+      action: { onClicked: { addListener: listener } },
+      tabs: { onUpdated: { addListener: listener } },
+      runtime: { onMessage: { addListener: listener }, onInstalled: { addListener: listener }, onStartup: { addListener: listener } },
+      scripting: {},
+      storage: { local, onChanged: { addListener: listener } },
+    });
+    // The token endpoint holds its answer until released, so the two refreshes overlap.
+    let tokenCalls = 0;
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const net = fakeNetwork({ next: [] });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        if (String(input).includes("/api/oidc/token")) {
+          tokenCalls += 1;
+          await released;
+          return Response.json({ access_token: "new", expires_in: 3600, refresh_token: "r2" });
+        }
+        return net.fn(input, init);
+      }),
+    );
+
+    // The entry runs at import time: the relay's first pass refreshes the expired token and holds the refresh.
+    // resetModules: the earlier test already loaded the entry, and a cached module would not run it again.
+    vi.resetModules();
+    const entry = await import("../src/background");
+    await vi.waitFor(() => expect(tokenCalls).toBe(1));
+    // The popup backend's call joins that same refresh: it must not start a second one.
+    const popup = entry.backgroundBackend()?.progress.load(1).catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    await popup;
+    expect(tokenCalls).toBe(1);
+    entry.backgroundRelay()?.stop();
+  });
+});

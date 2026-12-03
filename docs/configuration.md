@@ -132,6 +132,8 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `provider_openai.api_key_env` | "KATA_OPENAI_API_KEY" | `KATA_PROVIDER_OPENAI_API_KEY_ENV` |
 | `provider_openai.timeout_seconds` | 60 | `KATA_PROVIDER_OPENAI_TIMEOUT_SECONDS` |
 | `provider_openai.vision` | false | `KATA_PROVIDER_OPENAI_VISION` |
+| `provider_relay.task_classes` | "tag" | `KATA_PROVIDER_RELAY_TASK_CLASSES` |
+| `provider_relay.vision` | false | `KATA_PROVIDER_RELAY_VISION` |
 | `policy.quiet_mark_enabled` | true | `KATA_POLICY_QUIET_MARK_ENABLED` |
 | `policy.quiet_mark_idle_seconds` | 600 | `KATA_POLICY_QUIET_MARK_IDLE_SECONDS` |
 | `policy.nudge_enabled` | true | `KATA_POLICY_NUDGE_ENABLED` |
@@ -208,6 +210,11 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `jokes.max_joke_chars` | 300 | `KATA_JOKES_MAX_JOKE_CHARS` |
 | `jokes.cache_size` | 50 | `KATA_JOKES_CACHE_SIZE` |
 | `jokes.refill_interval_seconds` | 7200 | `KATA_JOKES_REFILL_INTERVAL_SECONDS` |
+| `relay.lease_seconds` | 120 | `KATA_RELAY_LEASE_SECONDS` |
+| `relay.max_attempts` | 3 | `KATA_RELAY_MAX_ATTEMPTS` |
+| `relay.max_request_bytes` | 8192 | `KATA_RELAY_MAX_REQUEST_BYTES` |
+| `relay.max_answer_bytes` | 65536 | `KATA_RELAY_MAX_ANSWER_BYTES` |
+| `relay.timeout_seconds` | 60 | `KATA_RELAY_TIMEOUT_SECONDS` |
 | `exam_mode.idle_timeout_seconds` | 10800 | `KATA_EXAM_MODE_IDLE_TIMEOUT_SECONDS` |
 | `exam_mode.analysis_lease_seconds` | 120 | `KATA_EXAM_MODE_ANALYSIS_LEASE_SECONDS` |
 | `exam_mode.lane_max_items` | 200 | `KATA_EXAM_MODE_LANE_MAX_ITEMS` |
@@ -237,7 +244,7 @@ Pocket ID OIDC is the only sign-in method. Config holds names and ids only; a cl
 
 1. a literal `model_name` of a provider section (`[model]` for local, `[provider_<name>]` for the rest);
 2. the generic names `cloud` and `local`, through `[models]`;
-3. a provider name.
+3. a provider name: `local`, `anthropic`, `openai` or `relay`.
 
 Any other entry is a config error. The literal wins, so an explicit model name beats a generic name.
 The literal check only looks at each provider's configured `model_name`; an arbitrary string is not a
@@ -270,6 +277,8 @@ names do not apply there.
 - Each task class tries its `[routing]` chain in order. The default chain is `local,anthropic`: local models first, then the cloud.
 - The cloud is on when its token is set (`provider_anthropic.api_key_env`, default `KATA_ANTHROPIC_API_KEY`). Without a token, a job that needs the cloud is refused with HTTP 409 `needs_cloud` before it is queued.
 - One worker program runs on the GPU machine next to Ollama. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and an OAuth bearer token fetched with `worker.client_id` and the secret from the env var `worker.client_secret_env` or the file `worker.client_secret_file` (token source: `kata_core.learn.credentials`). `worker.token_env` is no longer read by the worker.
+- The `relay` provider sends a chat call to the user's add-on instead of a local server. It is on for a task class only when `relay` is in that class's `[routing]` chain and `provider_relay.task_classes` lists the class. The worker waits at most `relay.timeout_seconds` for the answer; a timeout, an offline add-on or a failed call falls through to the next provider in the chain.
+- `relay.lease_seconds` and `relay.max_attempts` bound one relay call's lease and re-leases. `relay.max_request_bytes` and `relay.max_answer_bytes` cap the chat request and the answer; a call over a cap is refused with HTTP 413.
 - The worker runs as the owning user, never as root. It accepts only a fixed allow-list of subcommands.
 - The control jobs `modelhost.up`, `modelhost.use`, `modelhost.measure` and `modelhost.status` go through the same job queue as the other jobs.
 - `cost.cap_micro_usd` caps each user's daily spend in micro-USD, and `cost.warn_micro_usd` sets the level at which a warning is raised.

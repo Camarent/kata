@@ -17,7 +17,7 @@ from kata_core.jobs.needs_cloud import CLOUD_ONLY, LOCAL_CAPABILITY_SECTION, PRO
 
 from kata_worker.providers.base import TASK_CLASSES, Provider
 
-PROVIDER_NAMES = ("local", "anthropic", "openai")
+PROVIDER_NAMES = ("local", "anthropic", "openai", "relay")
 API_KEY_ENV_KEY = "api_key_env"
 
 
@@ -39,7 +39,9 @@ def _check_class(task_class: str) -> None:
 
 
 def _cloud_only_classes(verdicts: Mapping[str, Any]) -> frozenset[str]:
-    return frozenset(task_class for task_class, verdict in verdicts.items() if verdict == CLOUD_ONLY)
+    return frozenset(
+        task_class for task_class, verdict in verdicts.items() if verdict == CLOUD_ONLY
+    )
 
 
 @dataclass(frozen=True)

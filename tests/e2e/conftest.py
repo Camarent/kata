@@ -64,6 +64,22 @@ cfg = _core_conftest.cfg
 db = _core_conftest.db
 no_leaked_test_databases = _core_conftest.no_leaked_test_databases
 
+# The browser harness fixtures for the browser e2e cases, loaded by path like the core conftest.
+# A pytest_plugins entry in the test module would load the same file a second time under another name.
+_browser_spec = importlib.util.spec_from_file_location(
+    "kata_e2e_browser_conftest", TESTS_DIR / "browser" / "conftest.py"
+)
+assert _browser_spec is not None and _browser_spec.loader is not None
+_browser_conftest = importlib.util.module_from_spec(_browser_spec)
+sys.modules[_browser_spec.name] = _browser_conftest
+_browser_spec.loader.exec_module(_browser_conftest)
+
+browser_name = _browser_conftest.browser_name
+color_scheme = _browser_conftest.color_scheme
+driver = _browser_conftest.driver
+loopback_grant = _browser_conftest.loopback_grant
+page_server = _browser_conftest.page_server
+
 
 @pytest.fixture
 def live_core(cfg: Config, db: _core_conftest.ScratchDatabase) -> Iterator[str]:

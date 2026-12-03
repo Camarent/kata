@@ -276,6 +276,16 @@ Env names: `KATA_URL` (core base URL), `KATA_USER_SUB` (owner subject; the beare
 - Stdlib only (no `kata_core` import). Talks to `POST /v1/events`.
 - Tests: `tests/term/`.
 
+## Relay
+
+Purpose: the queue for local-model calls that a client's add-on answers. The worker queues a chat request, the add-on leases it and posts the answer; core never calls a client.
+
+- [core/kata_core/relay/service.py](../../core/kata_core/relay/service.py): queues a call as a jobs row of kind `relay.chat` owned by the user, enforces `max_request_bytes` and `max_answer_bytes`, and stores the answer or a failure reason code on the job. Reuses the jobs claim, lease and complete paths with lease pinning.
+- [core/kata_core/api/routes/relay.py](../../core/kata_core/api/routes/relay.py): the routes. Worker routes take only the machine token; add-on routes take only the user token. See [api](../api.md).
+- [core/kata_core/jobs/failure.py](../../core/kata_core/jobs/failure.py): the fixed failure reason codes. A code never carries a host or URL.
+
+Invariants: `relay.chat` is never claimed by `GET /jobs/next` and never enqueued by `POST /jobs`. An answer or failure lands only on the lease the add-on holds (`lease_expires_at`). Config keys are in [configuration](../configuration.md) under `[relay]`.
+
 ## Modelhost
 
 `core/kata_core/modelhost/` holds the job kinds that control the GPU-PC model host: `modelhost.up`, `modelhost.use`, `modelhost.measure`, `modelhost.status`. The core validates and stores them; it runs none of them. The GPU-PC worker runs `modelctl` (see [worker](worker.md)).

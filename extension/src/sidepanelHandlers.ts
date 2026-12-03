@@ -7,6 +7,7 @@
 
 import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewRow, ReviewState } from "./messages";
 import type { PanelHandlers, PanelState, PanelTab } from "./sidepanel";
+import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -40,6 +41,7 @@ export interface PanelHandlerDeps {
   draw: () => void;
   send: <T>(message: PanelMessage) => Promise<T>;
   examMode: ExamModeWiring;
+  localModel?: LocalModelHandlers;
 }
 
 /** Sends one panel message and returns its data; a core refusal keeps its status and code. */
@@ -71,7 +73,7 @@ export function clearPanelSession(state: PanelState): void {
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
-  const { api, state, tokens, draw, send, examMode } = deps;
+  const { api, state, tokens, draw, send, examMode, localModel } = deps;
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -99,6 +101,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   };
 
   const handlers: PanelHandlers = {
+    localModel,
     ...examMode.handlers,
     ...signInHandlers({
       api,
