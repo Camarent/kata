@@ -4,7 +4,8 @@
 #   scripts/dev/deploy-web.sh [--force] [--auto] [--skip-ci-check]
 #
 #   (none)            fetch origin/master; skip when it is the commit already recorded as deployed;
-#                     otherwise require the latest master CI run green, run deploy/ship.sh from a
+#                     otherwise require the latest master CI run green, refuse when the VM's
+#                     kata.host.toml lacks a template key, run deploy/ship.sh from a
 #                     temporary detached worktree of that commit, check the core answers 200 on
 #                     /v1/oidc/extension-settings, and record the commit
 #   --force           deploy even when origin/master is the recorded commit
@@ -24,6 +25,7 @@ ENV_FILE="${KATA_DEPLOY_ENV_FILE:-$HOME/.config/kata/deploy.env}"
 KATA_DEPLOY_STATE_FILE="${KATA_DEPLOY_STATE_FILE:-$HOME/.local/state/kata/deploy-web.sha}"
 KATA_DEPLOY_LOCK_FILE="${KATA_DEPLOY_LOCK_FILE:-$HOME/.local/state/kata/deploy-web.lock}"
 WORKTREE=""
+VM_CONFIG_DIR=""
 
 die() {
   echo "deploy-web: $*" >&2
@@ -35,6 +37,10 @@ cleanup() {
   if [ -n "$WORKTREE" ]; then
     git -C "$REPO_ROOT" worktree remove --force "$WORKTREE" >/dev/null 2>&1 || true
     rm -rf "$(dirname "$WORKTREE")"
+  fi
+  # The VM config copy holds token values: remove its directory on every exit, signals included.
+  if [ -n "$VM_CONFIG_DIR" ]; then
+    rm -rf "$VM_CONFIG_DIR"
   fi
 }
 trap cleanup EXIT
@@ -58,6 +64,37 @@ require_settings() {
   for name in KATA_SHIP_TARGET KATA_SHIP_DIR KATA_CORE_URL; do
     [ -n "${!name:-}" ] || die "$name is empty in $ENV_FILE"
   done
+}
+
+# Refuse to ship when the VM's kata.host.toml lacks a key the template has. A missing VM file passes:
+# ship copies the template. An ssh failure refuses, because the VM state is then unknown. Only key
+# names are printed (by host_config_keys.py); no host name or value reaches the output.
+check_host_config() {
+  local template="$WORKTREE/deploy/kata.host.toml"
+  local comparer="$WORKTREE/scripts/deploy/host_config_keys.py"
+  local remote vm_copy rc=0
+  remote="$(printf '%q' "$KATA_SHIP_DIR/kata.host.toml")"
+  ssh -- "$KATA_SHIP_TARGET" "test -e $remote" 2>/dev/null || rc=$?
+  case "$rc" in
+    0) ;;
+    1) return 0 ;;
+    *) die "cannot check the VM host config over ssh (exit $rc); refusing to deploy" ;;
+  esac
+  # The copy lives in a private dir that cleanup() removes, so a signal cannot leave it behind.
+  VM_CONFIG_DIR="$(mktemp -d)"
+  vm_copy="$VM_CONFIG_DIR/kata.host.toml"
+  if ! ssh -- "$KATA_SHIP_TARGET" "cat $remote" >"$vm_copy" 2>/dev/null; then
+    die "cannot read the VM host config over ssh; refusing to deploy"
+  fi
+  rc=0
+  python3 -I "$comparer" "$template" "$vm_copy" || rc=$?
+  rm -rf "$VM_CONFIG_DIR"
+  VM_CONFIG_DIR=""
+  case "$rc" in
+    0) ;;
+    1) die "the VM host config lacks template keys (names above); refusing to deploy" ;;
+    *) die "host config key check failed (exit $rc); refusing to deploy" ;;
+  esac
 }
 
 force=0
@@ -103,6 +140,8 @@ fi
 WORKTREE="$(mktemp -d)/deploy"
 git -C "$REPO_ROOT" worktree add --detach "$WORKTREE" "$new_sha" >/dev/null \
   || die "git worktree add failed for ${new_sha:0:12}"
+
+check_host_config
 
 export KATA_SHIP_TARGET KATA_SHIP_DIR
 if [ -n "${KATA_SHIP_ENV_FILE:-}" ]; then export KATA_SHIP_ENV_FILE; fi

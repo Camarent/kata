@@ -1,9 +1,10 @@
 """scripts/dev/deploy-web.sh: skip when unchanged, refuse on red CI, fail clearly on a missing env
 file, remove the worktree when ship fails, quiet exit under a held lock, stay out of a running
-cs-wave, and record the commit only after the core answers 200.
+cs-wave, refuse when the VM host config lacks a template key, and record the commit only after the
+core answers 200.
 
-Each test runs the script with fake git, gh, curl, pgrep, flock and ship first on PATH, in a temp
-dir that is removed when the test ends. No network, no ssh, no real home directory.
+Each test runs the script with fake git, gh, curl, pgrep, flock, ssh and ship first on PATH, in a
+temp dir that is removed when the test ends. No network, no real ssh, no real home directory.
 """
 
 from __future__ import annotations
@@ -26,10 +27,36 @@ FAKE_GIT = """echo "git $*" >> "$FAKE_LOG"
 if [ "$1" = -C ]; then shift 2; fi
 case "$1 $2" in
   "rev-parse origin/master") echo "$FAKE_MASTER_SHA" ;;
-  "worktree add") mkdir -p "$4" ;;
+  "worktree add")
+    mkdir -p "$4/deploy" "$4/scripts/deploy"
+    cp "$FAKE_TEMPLATE" "$4/deploy/kata.host.toml"
+    cp "$FAKE_COMPARER" "$4/scripts/deploy/host_config_keys.py"
+    ;;
   "worktree remove") rm -rf "$4" ;;
 esac
 exit 0
+"""
+
+FAKE_SSH = """echo "ssh $*" >> "$FAKE_LOG"
+case "$*" in
+  *"test -e"*) exit "$FAKE_SSH_TEST_RC" ;;
+  *"cat "*) cat "$FAKE_VM_FILE" ;;
+esac
+exit 0
+"""
+
+VM_TEMPLATE = """[core]
+url = "template-url"
+token = "template-token"
+"""
+
+VM_MATCHING = """[core]
+url = "vm-only-value"
+token = "vm-token"
+"""
+
+VM_MISSING_KEY = """[core]
+url = "vm-only-value"
 """
 
 FAKE_GH = """echo "gh $*" >> "$FAKE_LOG"
@@ -96,7 +123,12 @@ def sandbox() -> Iterator[Sandbox]:
             ("flock", FAKE_FLOCK),
         ):
             _write_fake(bin_dir, fake_name, body)
+        _write_fake(bin_dir, "ssh", FAKE_SSH)
         ship = _write_fake(bin_dir, "fake-ship", FAKE_SHIP)
+        template = root / "template.toml"
+        template.write_text(VM_TEMPLATE)
+        vm_file = root / "vm-matching.toml"
+        vm_file.write_text(VM_MATCHING)
         state_dir = root / "state"
         env_file = root / "deploy.env"
         env_file.write_text(
@@ -117,6 +149,10 @@ def sandbox() -> Iterator[Sandbox]:
             "FAKE_PGREP_RC": "1",
             "FAKE_FLOCK_RC": "0",
             "FAKE_SHIP_RC": "0",
+            "FAKE_SSH_TEST_RC": "0",
+            "FAKE_VM_FILE": str(vm_file),
+            "FAKE_TEMPLATE": str(template),
+            "FAKE_COMPARER": str(REPO_ROOT / "scripts" / "deploy" / "host_config_keys.py"),
             "KATA_DEPLOY_ENV_FILE": str(env_file),
             "KATA_DEPLOY_SHIP": str(ship),
         }
@@ -228,3 +264,47 @@ def test_refuses_when_core_does_not_answer_200(sandbox: Sandbox) -> None:
     assert result.returncode != 0
     assert "returned 503, expected 200" in result.stderr
     assert not sandbox.state_file.exists()
+
+
+def test_refuses_when_vm_host_config_lacks_a_template_key(sandbox: Sandbox) -> None:
+    short = sandbox.root / "vm-short.toml"
+    short.write_text(VM_MISSING_KEY)
+    sandbox.env["FAKE_VM_FILE"] = str(short)
+
+    result = sandbox.run()
+
+    assert result.returncode != 0
+    assert "core.token" in result.stdout
+    assert "ship cwd=" not in sandbox.log_text()
+    assert not sandbox.state_file.exists()
+    combined = result.stdout + result.stderr
+    assert "vm-only-value" not in combined
+    assert "deploy@vm.invalid" not in combined
+
+
+def test_deploys_when_vm_host_config_has_every_template_key(sandbox: Sandbox) -> None:
+    result = sandbox.run()
+
+    assert result.returncode == 0, result.stderr
+    assert "ship cwd=" in sandbox.log_text()
+    assert sandbox.state_file.read_text() == MASTER_SHA + "\n"
+
+
+def test_missing_vm_host_config_passes_so_ship_copies_the_template(sandbox: Sandbox) -> None:
+    sandbox.env["FAKE_SSH_TEST_RC"] = "1"
+
+    result = sandbox.run()
+
+    assert result.returncode == 0, result.stderr
+    assert "ship cwd=" in sandbox.log_text()
+
+
+def test_refuses_when_ssh_to_the_vm_fails(sandbox: Sandbox) -> None:
+    sandbox.env["FAKE_SSH_TEST_RC"] = "255"
+
+    result = sandbox.run()
+
+    assert result.returncode != 0
+    assert "cannot check the VM host config over ssh" in result.stderr
+    assert "ship cwd=" not in sandbox.log_text()
+    assert "deploy@vm.invalid" not in result.stdout + result.stderr
