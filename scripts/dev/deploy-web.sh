@@ -24,6 +24,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ENV_FILE="${KATA_DEPLOY_ENV_FILE:-$HOME/.config/kata/deploy.env}"
 KATA_DEPLOY_STATE_FILE="${KATA_DEPLOY_STATE_FILE:-$HOME/.local/state/kata/deploy-web.sha}"
 KATA_DEPLOY_LOCK_FILE="${KATA_DEPLOY_LOCK_FILE:-$HOME/.local/state/kata/deploy-web.lock}"
+KATA_DEPLOY_CI_WORKFLOW="${KATA_DEPLOY_CI_WORKFLOW:-ci}"
 WORKTREE=""
 VM_CONFIG_DIR=""
 
@@ -132,8 +133,8 @@ if [ "$new_sha" = "$last_sha" ] && [ "$force" -eq 0 ]; then
 fi
 
 if [ "$skip_ci" -eq 0 ]; then
-  # --commit filters the list; headSha is checked again so a gh that ignores --commit cannot pass an older run.
-  ci_line="$(gh run list --branch master --commit "$new_sha" --limit 1 --json headSha,status,conclusion --jq 'if length == 0 then "no run" else "\(.[0].headSha) \(.[0].status) \(.[0].conclusion)" end')" \
+  # --commit and --workflow filter the list; headSha is checked again so a gh that ignores --commit cannot pass an older run.
+  ci_line="$(gh run list --branch master --commit "$new_sha" --limit 1 --workflow "$KATA_DEPLOY_CI_WORKFLOW" --json headSha,status,conclusion --jq 'if length == 0 then "no run" else "\(.[0].headSha) \(.[0].status) \(.[0].conclusion)" end')" \
     || die "cannot read the master CI run with gh"
   if [ "$ci_line" = "no run" ]; then
     die "no master CI run for ${new_sha:0:12}; refusing to deploy"

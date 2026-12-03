@@ -61,13 +61,18 @@ url = "vm-only-value"
 
 FAKE_GH = """echo "gh $*" >> "$FAKE_LOG"
 commit=""
+workflow=""
 while [ $# -gt 0 ]; do
   if [ "$1" = --commit ]; then commit="$2"; fi
+  if [ "$1" = --workflow ]; then workflow="$2"; fi
   shift
 done
 # FAKE_GH_IGNORE_COMMIT=1 models a gh that drops the --commit filter and returns the newest run.
+# FAKE_OTHER_STATE is a newer run of another workflow for the same commit: gh returns it unless --workflow names FAKE_CI_WORKFLOW.
 if [ -n "$commit" ] && [ -z "$FAKE_GH_IGNORE_COMMIT" ] && [ "$commit" != "$FAKE_CI_COMMIT" ]; then
   echo "no run"
+elif [ -n "$FAKE_OTHER_STATE" ] && [ "$workflow" != "$FAKE_CI_WORKFLOW" ]; then
+  echo "$FAKE_RUN_SHA $FAKE_OTHER_STATE"
 else
   echo "$FAKE_RUN_SHA $FAKE_CI_STATE"
 fi
@@ -156,6 +161,8 @@ def sandbox() -> Iterator[Sandbox]:
             "FAKE_MASTER_SHA": MASTER_SHA,
             "FAKE_CI_STATE": "completed success",
             "FAKE_CI_COMMIT": MASTER_SHA,
+            "FAKE_CI_WORKFLOW": "ci",
+            "FAKE_OTHER_STATE": "",
             "FAKE_RUN_SHA": MASTER_SHA,
             "FAKE_GH_IGNORE_COMMIT": "",
             "FAKE_CURL_CODE": "200",
@@ -228,6 +235,18 @@ def test_asks_gh_for_the_run_of_the_deployed_commit(sandbox: Sandbox) -> None:
 
     assert result.returncode == 0, result.stderr
     assert f"--commit {MASTER_SHA} --limit 1" in sandbox.log_text()
+
+
+def test_refuses_when_only_another_workflow_is_green_for_the_commit(sandbox: Sandbox) -> None:
+    sandbox.env["FAKE_CI_STATE"] = "completed failure"
+    sandbox.env["FAKE_OTHER_STATE"] = "completed success"
+
+    result = sandbox.run()
+
+    assert result.returncode != 0
+    assert "not green" in result.stderr
+    assert "ship cwd=" not in sandbox.log_text()
+    assert not sandbox.state_file.exists()
 
 
 def test_refuses_when_no_master_run_exists_for_the_commit(sandbox: Sandbox) -> None:
