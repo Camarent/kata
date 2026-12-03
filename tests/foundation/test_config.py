@@ -54,6 +54,7 @@ def test_example_has_required_sections() -> None:
         "provider_anthropic",
         "provider_openai",
         "provider_relay",
+        "provider_breaker",
         "model_vision",
         "models",
         "policy",
@@ -146,7 +147,13 @@ def test_example_has_required_sections() -> None:
         "min_block_chars",
         "max_blocks_per_job",
     }
-    assert set(data["model"]) == {"base_url", "model_name", "timeout_seconds", "reasoning_effort"}
+    assert set(data["model"]) == {
+        "base_url",
+        "model_name",
+        "timeout_seconds",
+        "connect_timeout_seconds",
+        "reasoning_effort",
+    }
     assert set(data["retrieval"]) == {
         "embedder",
         "model_name",

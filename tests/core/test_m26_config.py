@@ -21,6 +21,9 @@ NEW_KEYS = {
     },
     "provider_anthropic": {"vision"},
     "provider_local": {"vision"},
+    "model": {"connect_timeout_seconds"},
+    "provider_breaker": {"cooldown_seconds"},
+    "relay": {"timeout_seconds", "presence_window_seconds"},
 }
 
 
@@ -77,7 +80,10 @@ def test_model_vision_non_bool_value_raises(tmp_path: Path) -> None:
 
 def test_provider_vision_env_override_per_provider() -> None:
     base = load_config(EXAMPLE_PATH, env={})
-    providers = [name for name in base.sections if name.startswith("provider_")]
+    # provider_breaker holds breaker settings, not a provider: it has no vision key.
+    providers = [
+        name for name in base.sections if name.startswith("provider_") and name != "provider_breaker"
+    ]
     assert sorted(providers) == [
         "provider_anthropic",
         "provider_local",
