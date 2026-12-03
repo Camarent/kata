@@ -20,6 +20,10 @@ from kata_core.jobs.queue import Job, claim_next, complete, enqueue, fail, get_j
 
 RELAY_KIND = "relay.chat"
 
+# user_id -> time of that user's last poll of /relay/next. Process memory only: a core restart
+# forgets every poll, so presence reads False until the next poll (fail safe: the cloud is used).
+_last_poll: dict[int, datetime] = {}
+
 
 class RelayRefused(Exception):
     """A relay request or answer was refused: it is over its configured byte cap."""
@@ -124,6 +128,28 @@ def post_failure(
 def poll(conn: psycopg.Connection[Any], job_id: int, user_id: int) -> Job | None:
     """Return the relay call `job_id` of `user_id`; None for another user's or a missing call."""
     return get_job(conn, job_id, user_id)
+
+
+def record_poll(user_id: int, now: datetime) -> None:
+    """Remember that the add-on of `user_id` polled for relay work at `now`.
+
+    Every GET /relay/next calls it, 204 included. Process memory only: a core restart forgets it,
+    and presence then reads False until the next poll.
+    """
+    _last_poll[user_id] = now
+
+
+def polled_recently(user_id: int, now: datetime, *, cfg: Config) -> bool:
+    """True when the add-on of `user_id` last polled no more than `[relay] presence_window_seconds` before `now`.
+
+    False when it never polled since this process started. Presence is only a hint for routing:
+    a False answer sends the call to the cloud.
+    """
+    last = _last_poll.get(user_id)
+    if last is None:
+        return False
+    window: float = cfg.get("relay", "presence_window_seconds")
+    return (now - last).total_seconds() <= window
 
 
 def _store_and_finish(

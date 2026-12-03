@@ -22,8 +22,10 @@ from kata_core.relay.service import (
     RelayRefused,
     enqueue_call,
     poll,
+    polled_recently,
     post_failure,
     post_result,
+    record_poll,
     take_next,
 )
 
@@ -54,6 +56,10 @@ class NextResponse(BaseModel):
     # Echo it on /relay/{id}/result and /relay/{id}/fail to pin the answer to this lease.
     lease_expires_at: datetime | None
     request: str
+
+
+class PresenceResponse(BaseModel):
+    polled_recently: bool
 
 
 class AnswerRequest(BaseModel):
@@ -93,12 +99,25 @@ def next_call(
     ctx: AddonCaller, conn: Conn, cfg: Annotated[Config, Depends(get_cfg)]
 ) -> NextResponse | Response:
     """Lease the oldest relay call of the caller for the add-on. 204 when none is waiting."""
-    job = take_next(conn, ctx.user_id, datetime.now(UTC), cfg=cfg)
+    now = datetime.now(UTC)
+    record_poll(ctx.user_id, now)
+    job = take_next(conn, ctx.user_id, now, cfg=cfg)
     # Commit the lease before the response starts, as /jobs/next does: the add-on may answer at once.
     conn.commit()
     if job is None:
         return Response(status_code=204)
     return NextResponse(id=job.id, lease_expires_at=job.lease_expires_at, request=job.payload)
+
+
+@router.get("/presence", response_model=PresenceResponse)
+def presence(
+    user_id: Annotated[int, Query()], ctx: WorkerCaller, cfg: Annotated[Config, Depends(get_cfg)]
+) -> PresenceResponse:
+    """Whether the add-on of `user_id` polled /relay/next within `[relay] presence_window_seconds`.
+    The poll times live in process memory: after a core restart this reads false until the next poll."""
+    return PresenceResponse(
+        polled_recently=polled_recently(user_id, datetime.now(UTC), cfg=cfg)
+    )
 
 
 @router.post("/{job_id}/result", status_code=204)
