@@ -200,6 +200,12 @@ api_key_env = "KATA_OPENAI_API_KEY"
 timeout_seconds = 60
 vision = false
 
+# Relay provider: answers a call through the add-on's local model. A task class routes to it only
+# when [routing] lists "relay" in that class's chain.
+[provider_relay]
+task_classes = "tag"
+vision = false
+
 # [model_vision]: per model, whether it takes page images. Keys are literal model names (quote names
 # with dots, e.g. "qwen2.5-vl" = true). A listed model overrides its provider's vision key; an
 # unlisted one uses that key. Empty here: no model is listed by default.

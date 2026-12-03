@@ -7,6 +7,7 @@ with a fixed message: no host, no URL and no reply text.
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from typing import Protocol
@@ -27,6 +28,19 @@ UNREACHABLE_MESSAGE = "relay add-on unreachable: the core did not take or report
 FAILED_MESSAGE = "relay add-on reported a failure for the call"
 NO_ANSWER_MESSAGE = "relay call is done but carries no answer"
 TIMEOUT_MESSAGE = "relay add-on did not answer within the [relay] timeout_seconds"
+
+
+def _message_text(answer: str) -> str:
+    """The reply text of a chat-completions answer body; any other answer text comes back unchanged.
+
+    The add-on posts the model server's raw answer body, so a real model's reply sits in
+    choices[0].message.content.
+    """
+    try:
+        content = json.loads(answer)["choices"][0]["message"]["content"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return answer
+    return content if isinstance(content, str) else answer
 
 
 class RelayClient(Protocol):
@@ -80,7 +94,7 @@ class RelayProvider:
             while True:
                 answer = _answer_or_none(self._client.poll_relay_call(job_id, user_id))
                 if answer is not None:
-                    return answer
+                    return _message_text(answer)
                 if self._clock() >= deadline:
                     raise ProviderError(TIMEOUT_MESSAGE, code="relay_timeout")
                 self._sleep(POLL_INTERVAL_SECONDS)

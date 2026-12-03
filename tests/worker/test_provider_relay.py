@@ -92,6 +92,16 @@ def test_answer_returned_for_the_job_user_after_waiting() -> None:
     assert client.enqueued == [(JOB_USER, f"{SYSTEM}\n\n{USER}")]
 
 
+def test_chat_completion_answer_body_yields_its_message_text() -> None:
+    body = '{"choices": [{"message": {"role": "assistant", "content": "the reply"}}]}'
+    client = FakeRelayClient([RelayCallState(state="done", answer=body)])
+
+    with current_job_user(JOB_USER):
+        reply = _provider(client, FakeClock()).complete(SYSTEM, USER)
+
+    assert reply == "the reply"
+
+
 def test_timeout_raises_when_the_add_on_never_answers() -> None:
     clock = FakeClock()
     provider = _provider(FakeRelayClient([PENDING]), clock)
