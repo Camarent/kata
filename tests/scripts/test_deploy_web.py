@@ -1,0 +1,230 @@
+"""scripts/dev/deploy-web.sh: skip when unchanged, refuse on red CI, fail clearly on a missing env
+file, remove the worktree when ship fails, quiet exit under a held lock, stay out of a running
+cs-wave, and record the commit only after the core answers 200.
+
+Each test runs the script with fake git, gh, curl, pgrep, flock and ship first on PATH, in a temp
+dir that is removed when the test ends. No network, no ssh, no real home directory.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).parents[2]
+DEPLOY_WEB = REPO_ROOT / "scripts" / "dev" / "deploy-web.sh"
+MASTER_SHA = "0123456789abcdef0123456789abcdef01234567"
+OLD_SHA = "fedcba9876543210fedcba9876543210fedcba98"
+
+FAKE_GIT = """echo "git $*" >> "$FAKE_LOG"
+if [ "$1" = -C ]; then shift 2; fi
+case "$1 $2" in
+  "rev-parse origin/master") echo "$FAKE_MASTER_SHA" ;;
+  "worktree add") mkdir -p "$4" ;;
+  "worktree remove") rm -rf "$4" ;;
+esac
+exit 0
+"""
+
+FAKE_GH = """echo "gh $*" >> "$FAKE_LOG"
+echo "$FAKE_CI_STATE"
+"""
+
+FAKE_CURL = """echo "curl $*" >> "$FAKE_LOG"
+echo "$FAKE_CURL_CODE"
+"""
+
+FAKE_PGREP = """echo "pgrep $*" >> "$FAKE_LOG"
+exit "$FAKE_PGREP_RC"
+"""
+
+FAKE_FLOCK = """echo "flock $*" >> "$FAKE_LOG"
+exit "$FAKE_FLOCK_RC"
+"""
+
+FAKE_SHIP = """echo "ship cwd=$(pwd) target=$KATA_SHIP_TARGET dir=$KATA_SHIP_DIR" >> "$FAKE_LOG"
+exit "$FAKE_SHIP_RC"
+"""
+
+
+@dataclass
+class Sandbox:
+    root: Path
+    bin_dir: Path
+    env_file: Path
+    state_file: Path
+    log: Path
+    env: dict[str, str] = field(default_factory=dict)
+
+    def run(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", str(DEPLOY_WEB), *args],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def log_text(self) -> str:
+        return self.log.read_text() if self.log.exists() else ""
+
+
+def _write_fake(bin_dir: Path, name: str, body: str) -> Path:
+    path = bin_dir / name
+    path.write_text("#!/usr/bin/env bash\n" + body)
+    path.chmod(0o755)
+    return path
+
+
+@pytest.fixture
+def sandbox() -> Iterator[Sandbox]:
+    with tempfile.TemporaryDirectory(prefix="kata-deploy-web-test-") as name:
+        root = Path(name)
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        for fake_name, body in (
+            ("git", FAKE_GIT),
+            ("gh", FAKE_GH),
+            ("curl", FAKE_CURL),
+            ("pgrep", FAKE_PGREP),
+            ("flock", FAKE_FLOCK),
+        ):
+            _write_fake(bin_dir, fake_name, body)
+        ship = _write_fake(bin_dir, "fake-ship", FAKE_SHIP)
+        state_dir = root / "state"
+        env_file = root / "deploy.env"
+        env_file.write_text(
+            "KATA_SHIP_TARGET=deploy@vm.invalid\n"
+            "KATA_SHIP_DIR=/srv/kata\n"
+            "KATA_CORE_URL=https://core.invalid\n"
+            f"KATA_DEPLOY_STATE_FILE={state_dir / 'deployed.sha'}\n"
+            f"KATA_DEPLOY_LOCK_FILE={state_dir / 'deploy.lock'}\n"
+        )
+        log = root / "calls.log"
+        env = {
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+            "HOME": str(root / "home"),
+            "FAKE_LOG": str(log),
+            "FAKE_MASTER_SHA": MASTER_SHA,
+            "FAKE_CI_STATE": "completed success",
+            "FAKE_CURL_CODE": "200",
+            "FAKE_PGREP_RC": "1",
+            "FAKE_FLOCK_RC": "0",
+            "FAKE_SHIP_RC": "0",
+            "KATA_DEPLOY_ENV_FILE": str(env_file),
+            "KATA_DEPLOY_SHIP": str(ship),
+        }
+        yield Sandbox(
+            root=root,
+            bin_dir=bin_dir,
+            env_file=env_file,
+            state_file=state_dir / "deployed.sha",
+            log=log,
+            env=env,
+        )
+
+
+def test_skips_when_master_is_already_recorded(sandbox: Sandbox) -> None:
+    sandbox.state_file.parent.mkdir(parents=True)
+    sandbox.state_file.write_text(MASTER_SHA + "\n")
+
+    result = sandbox.run()
+
+    assert result.returncode == 0
+    assert "already deployed; skipping" in result.stdout
+    assert "ship cwd=" not in sandbox.log_text()
+
+
+def test_force_deploys_an_unchanged_master(sandbox: Sandbox) -> None:
+    sandbox.state_file.parent.mkdir(parents=True)
+    sandbox.state_file.write_text(MASTER_SHA + "\n")
+
+    result = sandbox.run("--force")
+
+    assert result.returncode == 0, result.stderr
+    assert "ship cwd=" in sandbox.log_text()
+
+
+def test_records_the_commit_after_ship_and_core_check(sandbox: Sandbox) -> None:
+    sandbox.state_file.parent.mkdir(parents=True)
+    sandbox.state_file.write_text(OLD_SHA + "\n")
+
+    result = sandbox.run()
+
+    assert result.returncode == 0, result.stderr
+    assert sandbox.state_file.read_text() == MASTER_SHA + "\n"
+    assert "/v1/oidc/extension-settings" in sandbox.log_text()
+    assert "target=deploy@vm.invalid dir=/srv/kata" in sandbox.log_text()
+
+
+def test_refuses_when_master_ci_is_red(sandbox: Sandbox) -> None:
+    sandbox.env["FAKE_CI_STATE"] = "completed failure"
+
+    result = sandbox.run()
+
+    assert result.returncode != 0
+    assert "not green" in result.stderr
+    assert "ship cwd=" not in sandbox.log_text()
+    assert not sandbox.state_file.exists()
+
+
+def test_missing_env_file_fails_clearly(sandbox: Sandbox) -> None:
+    sandbox.env["KATA_DEPLOY_ENV_FILE"] = str(sandbox.root / "absent.env")
+
+    result = sandbox.run()
+
+    assert result.returncode != 0
+    assert "env file" in result.stderr
+    assert "is missing" in result.stderr
+    assert sandbox.log_text() == ""
+
+
+def test_removes_worktree_when_ship_fails(sandbox: Sandbox) -> None:
+    sandbox.env["FAKE_SHIP_RC"] = "1"
+
+    result = sandbox.run()
+
+    assert result.returncode != 0
+    ship_line = next(
+        line for line in sandbox.log_text().splitlines() if line.startswith("ship cwd=")
+    )
+    worktree = Path(ship_line.split(" target=")[0].removeprefix("ship cwd="))
+    assert not worktree.exists()
+    assert "worktree remove --force" in sandbox.log_text()
+    assert not sandbox.state_file.exists()
+
+
+def test_second_run_exits_quietly_while_lock_is_held(sandbox: Sandbox) -> None:
+    sandbox.env["FAKE_FLOCK_RC"] = "1"
+
+    result = sandbox.run()
+
+    assert result.returncode == 0
+    assert result.stdout == ""
+    assert "ship cwd=" not in sandbox.log_text()
+
+
+def test_auto_stays_out_of_a_running_cs_wave(sandbox: Sandbox) -> None:
+    sandbox.env["FAKE_PGREP_RC"] = "0"
+
+    result = sandbox.run("--auto")
+
+    assert result.returncode == 0
+    assert "pgrep -x cs-wave" in sandbox.log_text()
+    assert "git " not in sandbox.log_text()
+
+
+def test_refuses_when_core_does_not_answer_200(sandbox: Sandbox) -> None:
+    sandbox.env["FAKE_CURL_CODE"] = "503"
+
+    result = sandbox.run()
+
+    assert result.returncode != 0
+    assert "returned 503, expected 200" in result.stderr
+    assert not sandbox.state_file.exists()
