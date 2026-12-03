@@ -64,7 +64,7 @@ const PAGE_RULES_CSS = `
 .badge.learning { background: var(--color-learning-tint); border-color: var(--color-learning); }
 .badge.new { background: var(--color-new-tint); border-color: var(--color-new); }
 .badge.mixed { border-style: dashed; border-color: var(--color-accent); }
-.kata-image-pin { position: absolute; top: 4px; right: 4px; min-height: 36px; min-width: 36px; }
+.kata-image-pin { position: absolute; min-height: 36px; min-width: 36px; }
 .fig { position: relative; }
 .fig:hover .kata-image-pin, .fig:focus-within .kata-image-pin { visibility: visible; }
 .fig svg { display: block; width: 100%; max-width: 560px; height: auto; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); }

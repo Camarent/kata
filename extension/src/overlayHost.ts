@@ -271,8 +271,10 @@ function attachImageMenu(doc: Document, runtime: RuntimeLike, img: HTMLImageElem
     const rect = img.getBoundingClientRect();
     const view = doc.defaultView;
     button.style.position = "absolute";
+    // Top-right corner of the image: a pointer entering from the top-left does not cross the pin.
     button.style.top = `${rect.top + (view?.scrollY ?? 0)}px`;
-    button.style.left = `${rect.left + (view?.scrollX ?? 0)}px`;
+    button.style.left = `${rect.right + (view?.scrollX ?? 0)}px`;
+    button.style.transform = "translateX(-100%)";
     // Hovering the pin opens the menu; a press does too.
     button.addEventListener("mouseenter", openMenu);
     button.addEventListener("click", openMenu);
