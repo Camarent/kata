@@ -1,0 +1,164 @@
+"""Browser proof of the add-on local model: panel status, settings checks, the relay and a failed job row.
+
+Runs once per browser (browser_name param, see conftest.py). A missing browser, driver or selenium
+skips that case; nothing here reaches beyond 127.0.0.1 (the stub core, the fake model, extension pages).
+"""
+
+from __future__ import annotations
+
+import socket
+from typing import Any
+
+import pytest
+
+from browser.fake_local_model import ANSWER_TEXT, MODEL_NAME, fake_local_model
+from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
+from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
+from browser.stub_core import relay_routes, stub_core
+
+LOOPBACK = "127.0.0.1"
+# Storage key of the local model settings (extension/src/localModel.ts LOCAL_MODEL_KEY).
+LOCAL_MODEL_KEY = "kata.localModel"
+TABS_SELECTOR = "nav.tabs"
+SETTINGS_TAB_SELECTOR = ".tab-settings"
+ADDRESS_SELECTOR = ".local-model-address"
+PORT_SELECTOR = ".local-model-port"
+NAME_SELECTOR = ".local-model-name"
+STATUS_SELECTOR = ".local-model-status"
+CHECK_SELECTOR = ".local-model-check"
+HOST_INPUT_SELECTOR = ".local-model-host-input"
+SAVE_SELECTOR = ".local-model-save"
+NOTICE_SELECTOR = ".local-model-notice"
+MODELHOST_STATUS_SELECTOR = ".modelhost-status"
+MODELHOST_TEXT_SELECTOR = ".modelhost-text"
+# Relay polls the core every few seconds (RELAY_POLL_MS); the wait covers a couple of polls.
+RELAY_WAIT_SECONDS = 30
+RELAY_CALL_ID = 1
+RELAY_LEASE = "2026-12-31T00:00:00Z"
+RELAY_REQUEST = '{"model":"fake-model","messages":[{"role":"user","content":"hi"}]}'
+# A job the core fails with the relay_offline reason (extension/src/localModel.ts JOB_FAILURE_TEXT map).
+FAILED_JOB_ID = 7
+OFFLINE_JOB_TEXT = "The PC worker is offline. Start it and try again."
+OFFLINE_PROBE_TEXT = "Answers: no. local model server is offline"
+BAD_HOST = "example.com"
+HOST_REFUSED_TEXT = "local model host must be a loopback host"
+
+
+def _closed_port() -> int:
+    """A loopback port with nothing listening: bind, read the port, close before the test uses it."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((LOOPBACK, 0))
+        return int(sock.getsockname()[1])
+
+
+def _seed_local_model(driver: Any, port: int) -> None:
+    settings = {"host": LOOPBACK, "port": port, "modelName": MODEL_NAME}
+    reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
+    assert reply == {"ok": True}, reply
+
+
+def _port_of(base: str) -> int:
+    return int(base.rsplit(":", 1)[1])
+
+
+def _open_signed_in_panel(
+    driver: Any,
+    browser_name: str,
+    core_base: str,
+    granted: list[str],
+    local_port: int | None = None,
+) -> None:
+    """Load the panel, seed the local model settings and the signed-in session, grant the origins, then open the panel."""
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    open_panel(driver, browser_name)
+    if local_port is not None:
+        _seed_local_model(driver, local_port)
+    seed_session(driver, core_base)
+    for base in [core_base, *granted]:
+        grant_host_permission(driver, base)
+    driver.get(panel_url(browser_name))
+    wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+    wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{TABS_SELECTOR}')"))
+
+
+def _open_settings_tab(driver: Any) -> None:
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    driver.find_element("css selector", SETTINGS_TAB_SELECTOR).click()
+    wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+    wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{ADDRESS_SELECTOR}')"))
+
+
+def _text(driver: Any, selector: str) -> str:
+    # Read in the page, not through a WebElement: the panel redraws the section, which makes a held element stale.
+    return str(
+        driver.execute_script(
+            f"return (document.querySelector('{selector}') || {{}}).textContent || ''"
+        )
+    )
+
+
+def _wait_text(driver: Any, selector: str, expected: str) -> None:
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+    wait.until(lambda _d: expected in _text(driver, selector))
+
+
+def test_panel_shows_address_port_model_and_answer(browser_name: str, driver: Any) -> None:
+    with fake_local_model() as model_base, stub_core({}) as core_base:
+        _open_signed_in_panel(driver, browser_name, core_base, [model_base], _port_of(model_base))
+        _open_settings_tab(driver)
+        assert LOOPBACK in _text(driver, ADDRESS_SELECTOR)
+        assert str(_port_of(model_base)) in _text(driver, PORT_SELECTOR)
+        assert MODEL_NAME in _text(driver, NAME_SELECTOR)
+        driver.find_element("css selector", CHECK_SELECTOR).click()
+        _wait_text(driver, STATUS_SELECTOR, f"Answers: yes (model {MODEL_NAME})")
+
+
+def test_queued_call_is_relayed_and_answer_posted(browser_name: str, driver: Any) -> None:
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    received: list[str] = []
+    bodies: list[str] = []
+    call = {"id": RELAY_CALL_ID, "lease_expires_at": RELAY_LEASE, "request": RELAY_REQUEST}
+    with (
+        fake_local_model() as model_base,
+        stub_core(relay_routes(call), received, bodies) as core_base,
+    ):
+        _open_signed_in_panel(driver, browser_name, core_base, [model_base], _port_of(model_base))
+        wait = webdriver_support.WebDriverWait(driver, RELAY_WAIT_SECONDS)
+        wait.until(lambda _d: any(ANSWER_TEXT in body for body in bodies))
+    assert f"POST /relay/{RELAY_CALL_ID}/result" in received, received
+
+
+def test_stopped_model_shows_offline_text(browser_name: str, driver: Any) -> None:
+    port = _closed_port()
+    with stub_core({}) as core_base:
+        _open_signed_in_panel(driver, browser_name, core_base, [f"http://{LOOPBACK}:{port}"], port)
+        _open_settings_tab(driver)
+        driver.find_element("css selector", CHECK_SELECTOR).click()
+        _wait_text(driver, STATUS_SELECTOR, OFFLINE_PROBE_TEXT)
+        assert OFFLINE_PROBE_TEXT in _text(driver, STATUS_SELECTOR)
+
+
+def test_non_loopback_host_is_refused(browser_name: str, driver: Any) -> None:
+    with stub_core({}) as core_base:
+        _open_signed_in_panel(driver, browser_name, core_base, [])
+        _open_settings_tab(driver)
+        host = driver.find_element("css selector", HOST_INPUT_SELECTOR)
+        host.clear()
+        host.send_keys(BAD_HOST)
+        driver.find_element("css selector", SAVE_SELECTOR).click()
+        _wait_text(driver, NOTICE_SELECTOR, HOST_REFUSED_TEXT)
+        assert HOST_REFUSED_TEXT in _text(driver, NOTICE_SELECTOR)
+
+
+def test_failed_job_row_shows_reason(browser_name: str, driver: Any) -> None:
+    routes = {
+        "/jobs": {"id": FAILED_JOB_ID},
+        f"/jobs/{FAILED_JOB_ID}": {"status": "failed", "output": {"error": "relay_offline"}},
+    }
+    with stub_core(routes) as core_base:
+        _open_signed_in_panel(driver, browser_name, core_base, [])
+        _open_settings_tab(driver)
+        driver.find_element("css selector", MODELHOST_STATUS_SELECTOR).click()
+        _wait_text(driver, MODELHOST_TEXT_SELECTOR, OFFLINE_JOB_TEXT)
+        assert OFFLINE_JOB_TEXT in _text(driver, MODELHOST_TEXT_SELECTOR)
