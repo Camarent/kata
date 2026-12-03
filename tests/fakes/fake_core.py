@@ -48,6 +48,8 @@ class FakeCore:
     documents: dict[int, tuple[str, bytes]] = field(default_factory=dict)
     # Document id by job id: GET /jobs/{id}/document/file serves the document of that job.
     job_documents: dict[int, int] = field(default_factory=dict)
+    # When set, every document GET answers this status and serves no body (a refused or failing core).
+    document_status: int | None = None
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _server: HTTPServer | None = None
     _thread: threading.Thread | None = None
@@ -233,6 +235,9 @@ def _make_handler(core: FakeCore) -> type[BaseHTTPRequestHandler]:
             self._send(404, {"error": "not found"})
 
         def _document(self, raw_id: str, part: str) -> None:
+            if core.document_status is not None:
+                self._send(core.document_status, {"error": "refused"})
+                return
             found = core.documents.get(int(raw_id)) if raw_id.isdigit() else None
             if found is None or part != "file":
                 self._send(404, {"error": "not found"})

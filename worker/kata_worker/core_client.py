@@ -38,6 +38,13 @@ class CoreError(Exception):
     """The core answered with an unexpected status or an unreadable body."""
 
 
+class DocumentUnavailable(CoreError):
+    """The job's document is permanently unusable: missing (404), over max_file_bytes or without a Content-Type.
+
+    Retrying cannot fix it, so the handler fails the job instead of leaving it to re-lease.
+    """
+
+
 @dataclass(frozen=True)
 class Job:
     id: int
@@ -213,21 +220,27 @@ class CoreClient:
     def document_file(self) -> tuple[str, bytes]:
         """The stored media type and raw bytes of the document of the bound job.
 
-        CoreError when no job is bound. A body over `[reader] max_file_bytes`, a non-200 answer or a
-        missing Content-Type is a CoreError.
+        CoreError when no job is bound or the core cannot be reached (a socket error or timeout is
+        retried, never a DocumentUnavailable). A 404, a body over `[reader] max_file_bytes` or a
+        missing Content-Type is a DocumentUnavailable; any other non-200 answer is a plain CoreError.
         """
         if self._bound_document is None:
             raise CoreError("no job bound: the reader needs a leased job's document")
         path = self._bound_document
         limit = int(self._cfg.get("reader", "max_file_bytes"))
-        status, content_type, raw = self._fetch(path, limit)
+        try:
+            status, content_type, raw = self._fetch(path, limit)
+        except (OSError, http.client.HTTPException) as exc:
+            raise CoreError(f"GET job document: core unreachable: {exc}") from exc
+        if status == NOT_FOUND:
+            raise DocumentUnavailable("GET job document -> 404")
         if status != OK:
             raise CoreError(f"GET job document -> {status}")
         if len(raw) > limit:
-            raise CoreError("GET job document: body over max_file_bytes")
+            raise DocumentUnavailable("GET job document: body over max_file_bytes")
         media_type = content_type.split(";", 1)[0].strip()
         if not media_type:
-            raise CoreError("GET job document: no Content-Type")
+            raise DocumentUnavailable("GET job document: no Content-Type")
         return media_type, raw
 
     def next_job(self, kinds: Sequence[str] = ()) -> Job | None:

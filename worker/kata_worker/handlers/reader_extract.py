@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from kata_core.config import Config, load_config
 
-from kata_worker.core_client import CoreError
+from kata_worker.core_client import CoreError, DocumentUnavailable
 from kata_worker.providers.base import reason_code
 from kata_worker.providers.router import RouteExhausted
 from kata_worker.reader_spool import (
@@ -151,6 +151,9 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     request_id = NEW_ID()
     try:
         _run(job, router, client, settings, request_id)
+    except DocumentUnavailable as exc:
+        log.warning("job %s failed: document unusable: %s", job.id, exc)
+        client.fail(job.id, _reason(exc))
     except CoreError:
         raise  # a core call failed: run_forever logs it and goes on
     except NoVisionModel as exc:

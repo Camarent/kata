@@ -8,7 +8,13 @@ import pytest
 from fakes.fake_core import FakeCore
 from fakes.fake_token import StaticToken
 from kata_core.config import Config
-from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem, Job
+from kata_worker.core_client import (
+    CoreClient,
+    CoreError,
+    DocumentUnavailable,
+    ExamAnalysisItem,
+    Job,
+)
 from kata_worker.providers.cost import Ledger
 
 
@@ -307,15 +313,51 @@ def test_document_file_unknown_job_is_core_error(fake_core: FakeCore) -> None:
         client.document_file()
 
 
-def test_document_file_over_max_file_bytes_is_core_error(fake_core: FakeCore) -> None:
+def test_document_file_over_max_file_bytes_is_document_unavailable(fake_core: FakeCore) -> None:
     fake_core.documents[8] = ("image/png", b"x" * 11)
     fake_core.job_documents[4] = 8
     client = CoreClient(
         _cfg_with_reader(fake_core.url, max_file_bytes=10),
         token_source=StaticToken(fake_core.token),
     )
-    with client.serving(4, None), pytest.raises(CoreError):
+    with client.serving(4, None), pytest.raises(DocumentUnavailable, match="max_file_bytes"):
         client.document_file()
+
+
+def test_document_file_missing_document_is_document_unavailable(fake_core: FakeCore) -> None:
+    fake_core.job_documents[5] = 999  # no document 999 on the core: GET answers 404
+    client = CoreClient(_cfg_with_reader(fake_core.url), token_source=StaticToken(fake_core.token))
+    with client.serving(5, None), pytest.raises(DocumentUnavailable, match="404"):
+        client.document_file()
+
+
+def test_document_file_without_content_type_is_document_unavailable(fake_core: FakeCore) -> None:
+    fake_core.documents[10] = ("", b"%PDF-1.4 body")
+    fake_core.job_documents[6] = 10
+    client = CoreClient(_cfg_with_reader(fake_core.url), token_source=StaticToken(fake_core.token))
+    with client.serving(6, None), pytest.raises(DocumentUnavailable, match="Content-Type"):
+        client.document_file()
+
+
+def test_document_file_server_error_is_plain_core_error(fake_core: FakeCore) -> None:
+    fake_core.documents[11] = ("application/pdf", b"%PDF-1.4 body")
+    fake_core.job_documents[7] = 11
+    fake_core.document_status = 500
+    client = CoreClient(_cfg_with_reader(fake_core.url), token_source=StaticToken(fake_core.token))
+    with client.serving(7, None), pytest.raises(CoreError, match="500") as raised:
+        client.document_file()
+    assert not isinstance(raised.value, DocumentUnavailable)
+
+
+def test_document_file_unreachable_core_is_plain_core_error(fake_core: FakeCore) -> None:
+    """A refused connection is retryable: CoreError, never DocumentUnavailable."""
+    client = CoreClient(
+        _cfg_with_reader("http://127.0.0.1:1"), token_source=StaticToken(fake_core.token)
+    )
+    with client.serving(9, None), pytest.raises(CoreError, match="unreachable") as raised:
+        client.document_file()
+    assert not isinstance(raised.value, DocumentUnavailable)
+    assert fake_core.requests == []
 
 
 LANE_QUESTION = "SENTINEL-LANE-Q-41"

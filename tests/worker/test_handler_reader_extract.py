@@ -12,12 +12,14 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from fakes.fake_core import FakeCore
 from fakes.fake_provider import FakeProvider
+from fakes.fake_token import StaticToken
 from kata_core.config import EXAMPLE_PATH, Config, load_config
 from kata_reader.extract import extract
 from kata_reader.limits import Limits
 from kata_reader.spool import process_once
-from kata_worker.core_client import CoreClient, CoreError, Job
+from kata_worker.core_client import CoreClient, CoreError, DocumentUnavailable, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import reader_extract as handler
 from kata_worker.providers.base import ProviderError, vision_flag
@@ -53,6 +55,11 @@ class FakeClient:
 class CoreErrorClient(FakeClient):
     def document_file(self) -> tuple[str, bytes]:
         raise CoreError("core down")
+
+
+class DocumentUnavailableClient(FakeClient):
+    def document_file(self) -> tuple[str, bytes]:
+        raise DocumentUnavailable("GET job document -> 404")
 
 
 def _png(width: int, height: int, pad: int = 0) -> bytes:
@@ -381,4 +388,74 @@ def test_core_error_propagates_and_empties_spool(tmp_path: Path, monkeypatch: Mo
     with pytest.raises(CoreError):
         _run(client, router)
     assert client.failed == []
+    assert _spool_empty(spool)
+
+
+def test_unusable_document_fails_job_and_empties_spool(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    spool = tmp_path / "spool"
+    _setup(monkeypatch, spool, lambda _s: None)
+    router, _provider = _router([])
+    client = DocumentUnavailableClient()
+    _run(client, router)
+    assert client.failed == [5]
+    assert client.outputs == []
+    assert _spool_empty(spool)
+
+
+def _real_client(core_url: str, token: str, max_file_bytes: int = 1024) -> CoreClient:
+    """A real CoreClient: the document GET and the fail POST go over HTTP to the given core."""
+    worker = {
+        "core_url": core_url,
+        "core_hosts": [],
+        "request_timeout_seconds": 5,
+        "poll_interval_seconds": 1,
+    }
+    cfg = Config(sections={"worker": worker, "reader": {"max_file_bytes": max_file_bytes}})
+    return CoreClient(cfg, token_source=StaticToken(token))
+
+
+@pytest.mark.parametrize(
+    ("document", "max_file_bytes"),
+    [
+        pytest.param(None, 1024, id="404"),
+        pytest.param((DOC_PNG, b"x" * 11), 10, id="oversize"),
+        pytest.param(("", b"%PDF-1.4 body"), 1024, id="no-content-type"),
+    ],
+)
+def test_real_core_unusable_document_fails_job_and_empties_spool(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+    fake_core: FakeCore,
+    document: tuple[str, bytes] | None,
+    max_file_bytes: int,
+) -> None:
+    spool = tmp_path / "spool"
+    _setup(monkeypatch, spool, lambda _s: None)
+    if document is None:
+        fake_core.job_documents[5] = 999  # no document 999 on the core: the GET answers 404
+    else:
+        fake_core.documents[8] = document
+        fake_core.job_documents[5] = 8
+    router, provider = _router([])
+    client = _real_client(fake_core.url, fake_core.token, max_file_bytes)
+    with client.serving(5, None):
+        handler.handle(Job(id=5, payload=PAYLOAD, kind=handler.KIND), router, client)
+    assert [(r.method, r.path) for r in fake_core.requests if r.method == "POST"] == [
+        ("POST", "/jobs/5/fail")
+    ]
+    assert provider.vision_calls == []
+    assert _spool_empty(spool)
+
+
+def test_unreachable_core_during_document_get_is_retried_not_failed(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    spool = tmp_path / "spool"
+    _setup(monkeypatch, spool, lambda _s: None)
+    router, _provider = _router([])
+    client = _real_client("http://127.0.0.1:1", "unused-token")
+    with client.serving(5, None), pytest.raises(CoreError, match="unreachable"):
+        handler.handle(Job(id=5, payload=PAYLOAD, kind=handler.KIND), router, client)
     assert _spool_empty(spool)
