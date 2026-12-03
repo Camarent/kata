@@ -6,8 +6,11 @@ import inspect
 from typing import Any
 
 import pytest
+from fakes.fake_core import FakeCore
 from fakes.fake_provider import FakeProvider
+from fakes.fake_token import StaticToken
 from kata_core.config import Config
+from kata_worker.core_client import CoreClient, CoreError
 from kata_worker.providers import ProviderError
 from kata_worker.providers.base import TokenUsage
 from kata_worker.providers.cost import (
@@ -15,6 +18,7 @@ from kata_worker.providers.cost import (
     CappedProvider,
     CapReached,
     Ledger,
+    LedgerAfterCallError,
     PricingError,
     capped,
     cost_from_usage,
@@ -346,3 +350,102 @@ def test_cap_checks_spend_including_reported_usage() -> None:
     with pytest.raises(CapReached):
         capped(_cloud(), ledger, HAIKU, _config(), lambda _line: None).complete(SYSTEM, USER)
     assert ledger.recorded == [5777]
+
+
+def _worker_config(core_url: str) -> Config:
+    worker = {
+        "core_url": core_url,
+        "core_hosts": [],
+        "request_timeout_seconds": 5,
+        "poll_interval_seconds": 1,
+    }
+    return Config(sections={"worker": worker})
+
+
+def test_cloud_call_records_spend_on_job_route_and_respects_cap(fake_core: FakeCore) -> None:
+    client = CoreClient(_worker_config(fake_core.url), token_source=StaticToken(fake_core.token))
+    fake_core.add_job_usage(7, 1_000_000)
+    inner = _cloud()
+
+    with client.serving(7, "lease-a"):
+        reply = capped(inner, client, MODEL, _config(), lambda _line: None).complete(SYSTEM, USER)
+
+    assert reply == REPLY
+    assert fake_core.job_usage_total(7) == 1_000_000 + _cost()
+
+
+def test_cloud_call_at_cap_on_job_route_is_refused_before_cloud_call(fake_core: FakeCore) -> None:
+    client = CoreClient(_worker_config(fake_core.url), token_source=StaticToken(fake_core.token))
+    fake_core.add_job_usage(7, 2_000_000)
+    inner = _cloud()
+
+    with client.serving(7, "lease-a"), pytest.raises(CapReached):
+        capped(inner, client, MODEL, _config(), lambda _line: None).complete(SYSTEM, USER)
+
+    assert inner.calls == []
+    assert fake_core.job_usage_total(7) == 2_000_000
+
+
+def test_ledger_403_before_cloud_call_is_provider_error_and_no_cloud_call(
+    fake_core: FakeCore,
+) -> None:
+    client = CoreClient(_worker_config(fake_core.url), token_source=StaticToken(fake_core.token))
+    fake_core.job_usage_status = 403
+    inner = _cloud()
+
+    with (
+        client.serving(7, "lease-a"),
+        pytest.raises(ProviderError, match="cost ledger unavailable"),
+    ):
+        capped(inner, client, MODEL, _config(), lambda _line: None).complete(SYSTEM, USER)
+
+    assert inner.calls == []
+
+
+def test_ledger_write_refused_after_cloud_call_is_not_provider_error() -> None:
+    class RefusedWriteLedger(FakeLedger):
+        def record_usage(self, micro_usd: int) -> None:
+            raise CoreError("POST /jobs/7/usage -> 403")
+
+    inner = _cloud()
+    ledger = RefusedWriteLedger(spent=0)
+
+    with pytest.raises(
+        LedgerAfterCallError,
+        match="cost ledger failed after a cloud call: POST /jobs/7/usage -> 403",
+    ):
+        capped(inner, ledger, MODEL, _config(), lambda _line: None).complete(SYSTEM, USER)
+
+    assert len(inner.calls) == 1
+
+
+def test_ledger_socket_error_after_cloud_call_is_not_provider_error() -> None:
+    class DroppedWriteLedger(FakeLedger):
+        def record_usage(self, micro_usd: int) -> None:
+            raise ConnectionRefusedError("core dropped the connection")
+
+    inner = _cloud()
+    ledger = DroppedWriteLedger(spent=0)
+
+    with pytest.raises(LedgerAfterCallError, match="cost ledger failed after a cloud call"):
+        capped(inner, ledger, MODEL, _config(), lambda _line: None).complete(SYSTEM, USER)
+
+    assert len(inner.calls) == 1
+
+
+def test_usage_read_refused_after_spend_recorded_keeps_paid_reply() -> None:
+    class ReadRefusedLedger(FakeLedger):
+        def usage_today(self) -> int:
+            if self.recorded:
+                raise CoreError("GET /jobs/7/usage -> 503")
+            return self.spent
+
+    inner = _cloud()
+    ledger = ReadRefusedLedger(spent=0)
+    lines, log = _log_sink()
+
+    reply = capped(inner, ledger, MODEL, _config(), log).complete(SYSTEM, USER)
+
+    assert reply == REPLY
+    assert ledger.recorded == [_cost()]
+    assert any(line.startswith("cost warn check skipped: ") for line in lines)

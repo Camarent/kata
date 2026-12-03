@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import http.client
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from urllib.parse import SplitResult, urlencode, urlsplit
@@ -112,6 +113,42 @@ class CoreClient:
         self._cfg = cfg
         # job id -> lease_expires_at of the lease this client holds, so a late call on a re-leased job is refused.
         self._leases: dict[int, str] = {}
+        # Usage route of the job or exam question `serving` / `serving_exam` binds; None outside one.
+        self._bound: str | None = None
+
+    @contextmanager
+    def serving(self, job_id: int, lease_expires_at: str | None) -> Iterator[None]:
+        """Bind a leased job for the block: the ledger calls made inside charge its owner.
+
+        The binding is restored on exit to the one before the block, even when the block raises,
+        so a nested `serving` does not unbind the outer job.
+        """
+        path = f"/jobs/{job_id}/usage"
+        if lease_expires_at is not None:
+            path = f"{path}?{urlencode({'lease_expires_at': lease_expires_at})}"
+        with self._bind(path):
+            yield
+
+    @contextmanager
+    def serving_exam(self, ticket: int) -> Iterator[None]:
+        """Bind a leased exam question for the block: the ledger calls made inside charge its owner."""
+        with self._bind(f"{EXAM_ANALYSIS_PATH}/{ticket}/usage"):
+            yield
+
+    @contextmanager
+    def _bind(self, usage_path: str) -> Iterator[None]:
+        previous = self._bound
+        self._bound = usage_path
+        try:
+            yield
+        finally:
+            self._bound = previous
+
+    def _usage_path(self) -> str:
+        """The usage route of the bound job or question; CoreError when nothing is bound."""
+        if self._bound is None:
+            raise CoreError("no job bound: the cost ledger needs a leased job or exam question")
+        return self._bound
 
     def _leased_path(self, job_id: int, action: str) -> str:
         path = f"/jobs/{job_id}/{action}"
@@ -286,20 +323,28 @@ class CoreClient:
             raise CoreError(f"POST {path} -> {status}")
 
     def record_usage(self, micro_usd: int) -> None:
-        """Add spend in micro-USD to today's total on the core."""
-        status, _ = self._call("POST", "/usage", {"micro_usd": micro_usd})
+        """Add spend in micro-USD to the bound job's owner for today on the core.
+
+        Raises CoreError when no job is bound (see `serving`) or the core refuses the call.
+        """
+        path = self._usage_path()
+        status, _ = self._call("POST", path, {"micro_usd": micro_usd})
         if status != NO_CONTENT:
-            raise CoreError(f"POST /usage -> {status}")
+            raise CoreError(f"POST {path} -> {status}")
 
     def usage_today(self) -> int:
-        """Today's spend in micro-USD as the core counts it."""
-        status, raw = self._call("GET", "/usage")
-        if status != 200:
-            raise CoreError(f"GET /usage -> {status}")
+        """Today's spend in micro-USD of the bound job's owner, as the core counts it.
+
+        Raises CoreError when no job is bound (see `serving`) or the core refuses the call.
+        """
+        path = self._usage_path()
+        status, raw = self._call("GET", path)
+        if status != OK:
+            raise CoreError(f"GET {path} -> {status}")
         try:
             return int(json.loads(raw)["micro_usd"])
         except (ValueError, KeyError, TypeError) as exc:
-            raise CoreError("GET /usage: unreadable usage body") from exc
+            raise CoreError(f"GET {path}: unreadable usage body") from exc
 
     def enqueue_relay_call(self, user_id: int, request: str) -> int:
         """Queue `request` as a relay call of `user_id` on the core; returns the call id."""

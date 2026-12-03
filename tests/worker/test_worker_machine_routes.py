@@ -22,8 +22,6 @@ HOST_PATH = Path(__file__).resolve().parents[2] / "deploy" / "kata.host.toml"
 # `current_user` routes (owner decision pending, see .notes/later.md).
 USER_ONLY_WORKER_ROUTES = frozenset(
     {
-        ("GET", "/usage"),
-        ("POST", "/usage"),
         ("GET", "/reader/documents/{document_id}/file"),
     }
 )
@@ -46,6 +44,8 @@ CALLS: dict[str, tuple[Any, ...]] = {
     "next_exam_analysis": (),
     "report_exam_analysis": (1, None, [], "unknown"),
     "fail_exam_analysis": (1,),
+    "serving": (1, None),
+    "serving_exam": (1,),
     "record_usage": (1,),
     "usage_today": (),
     "document_file": (1,),
@@ -73,10 +73,13 @@ def _worker_calls(cfg: Config) -> set[tuple[str, str]]:
         return 204, "", b""
 
     client._exchange = record  # type: ignore[method-assign]  # reason: record calls, no network
-    for name, args in CALLS.items():
-        # The stub answer may be an error; only the recorded call matters.
-        with contextlib.suppress(Exception):
-            getattr(client, name)(*args)
+    # The ledger calls need a bound job or exam question, as the loop binds one around every handler.
+    for binding in (client.serving(1, "lease-a"), client.serving_exam(1)):
+        with binding:
+            for name, args in CALLS.items():
+                # The stub answer may be an error; only the recorded call matters.
+                with contextlib.suppress(Exception):
+                    getattr(client, name)(*args)
     return seen
 
 

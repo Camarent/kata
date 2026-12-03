@@ -18,10 +18,14 @@ from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, get_cfg, machine_or_user
 from kata_core.api.routes.exam_mode import Lane, mark_dropped
+from kata_core.api.routes.job_usage import JobUsageIn
+from kata_core.api.routes.usage import UsageOut
 from kata_core.auth.service import AuthContext
 from kata_core.config import Config
+from kata_core.exam_mode.lane import LaneItem
 from kata_core.exam_mode.matching import ExamAnalysisError, match_analysis, parse_analysis
 from kata_core.storage.exam_mode import mark_signal
+from kata_core.storage.usage import add_usage, get_usage
 
 router = APIRouter(prefix="/exam-mode/analysis")
 
@@ -119,4 +123,45 @@ def post_fail(ticket: int, ctx: FailCaller, conn: Conn, lane: Lane) -> Response:
         return JSONResponse(status_code=404, content={"detail": "ticket not found"})
     lane.fail(ticket, now.timestamp())
     mark_dropped(conn, lane.take_dropped())
+    return Response(status_code=204)
+
+
+def _leased_item(conn: Conn, lane: Lane, ticket: int, ctx: AuthContext) -> LaneItem | None:
+    """The item leased under `ticket` for the caller, or None. Expired drops are marked failed first."""
+    item = lane.leased_item(ticket, _now().timestamp(), ctx.user_id)
+    mark_dropped(conn, lane.take_dropped())
+    return item
+
+
+def _ticket_not_found() -> JSONResponse:
+    # Returned, not raised: the connection commits on success only, and the drops above must stick.
+    return JSONResponse(status_code=404, content={"detail": "ticket not found"})
+
+
+@router.get(
+    "/{ticket}/usage", response_model=UsageOut, responses={404: {"description": "ticket not leased"}}
+)
+def read_exam_usage(
+    ticket: int, ctx: OutputCaller, conn: Conn, lane: Lane
+) -> UsageOut | JSONResponse:
+    """The question owner's spend and call count for today (UTC), for a question the caller leased."""
+    item = _leased_item(conn, lane, ticket, ctx)
+    if item is None:
+        return _ticket_not_found()
+    today = _now().date()
+    micro_usd, calls = get_usage(conn, item.user_id, today)
+    return UsageOut(day=today.isoformat(), micro_usd=micro_usd, calls=calls)
+
+
+@router.post(
+    "/{ticket}/usage", status_code=204, responses={404: {"description": "ticket not leased"}}
+)
+def record_exam_usage(
+    ticket: int, body: JobUsageIn, ctx: OutputCaller, conn: Conn, lane: Lane
+) -> Response:
+    """Add spend to the question owner's row for today (UTC), for a question the caller leased."""
+    item = _leased_item(conn, lane, ticket, ctx)
+    if item is None:
+        return _ticket_not_found()
+    add_usage(conn, item.user_id, _now().date(), body.micro_usd)
     return Response(status_code=204)

@@ -17,7 +17,8 @@ from kata_core.api.routes import exam_mode as exam_routes
 from kata_core.api.routes import exam_mode_analysis as analysis_routes
 from kata_core.config import Config
 from kata_core.exam_mode.lane import AnalysisLane
-from support.oidc import FAKE_PREFIX, FakeOidcValidator, bearer_for
+from kata_core.storage.usage import get_usage
+from support.oidc import FAKE_PREFIX, FakeOidcValidator, bearer_and_user, bearer_for
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
@@ -104,3 +105,76 @@ def test_machine_token_refused_when_route_not_listed(
     for http in _build_client(db, narrowed, lane):
         resp = http.get("/exam-mode/analysis/next", headers=_machine(narrowed))
         assert resp.status_code == 403
+
+
+def _usage_of(db: ScratchDatabase, user_id: int) -> tuple[int, int]:
+    with db.connect() as conn:
+        return get_usage(conn, user_id, T0.date())
+
+
+def test_machine_usage_on_leased_question_lands_on_question_owner(
+    client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, Any]
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    bo_id, _ = bearer_and_user(db, "bo")
+    _queue_question(client, ana)
+    machine = _machine(cfg)
+    ticket = client.get("/exam-mode/analysis/next", headers=machine).json()["ticket"]
+
+    posted = client.post(
+        f"/exam-mode/analysis/{ticket}/usage", json={"micro_usd": 700}, headers=machine
+    )
+    read = client.get(f"/exam-mode/analysis/{ticket}/usage", headers=machine)
+
+    assert posted.status_code == 204
+    assert read.status_code == 200
+    assert read.json() == {"day": T0.date().isoformat(), "micro_usd": 700, "calls": 1}
+    assert _usage_of(db, ana_id) == (700, 1)
+    assert _usage_of(db, bo_id) == (0, 0)
+
+
+def test_other_user_token_on_leased_question_is_404(
+    client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, Any]
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    _, bo = bearer_and_user(db, "bo")
+    _queue_question(client, ana)
+    ticket = client.get("/exam-mode/analysis/next", headers=_machine(cfg)).json()["ticket"]
+
+    posted = client.post(
+        f"/exam-mode/analysis/{ticket}/usage", json={"micro_usd": 300}, headers=bo
+    )
+    read = client.get(f"/exam-mode/analysis/{ticket}/usage", headers=bo)
+
+    assert posted.status_code == 404
+    assert read.status_code == 404
+    assert _usage_of(db, ana_id) == (0, 0)
+
+
+def test_owner_token_on_own_leased_question_is_accepted(
+    client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, Any]
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    _queue_question(client, ana)
+    ticket = client.get("/exam-mode/analysis/next", headers=_machine(cfg)).json()["ticket"]
+
+    posted = client.post(
+        f"/exam-mode/analysis/{ticket}/usage", json={"micro_usd": 300}, headers=ana
+    )
+
+    assert posted.status_code == 204
+    assert _usage_of(db, ana_id) == (300, 1)
+
+
+def test_unleased_question_usage_is_404(
+    client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, Any]
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    _queue_question(client, ana)
+
+    posted = client.post(
+        "/exam-mode/analysis/999/usage", json={"micro_usd": 300}, headers=_machine(cfg)
+    )
+
+    assert posted.status_code == 404
+    assert _usage_of(db, ana_id) == (0, 0)
