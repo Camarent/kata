@@ -2221,6 +2221,19 @@
         "title": "PointOut",
         "type": "object"
       },
+      "PresenceResponse": {
+        "properties": {
+          "polled_recently": {
+            "title": "Polled Recently",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "polled_recently"
+        ],
+        "title": "PresenceResponse",
+        "type": "object"
+      },
       "ProposalOut": {
         "properties": {
           "concept_id": {
@@ -6664,6 +6677,62 @@
           }
         },
         "summary": "Next Call"
+      }
+    },
+    "/relay/presence": {
+      "get": {
+        "description": "Whether the add-on of `user_id` polled /relay/next within `[relay] presence_window_seconds`.\nThe poll times live in process memory: after a core restart this reads false until the next poll.",
+        "operationId": "presence_relay_presence_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresenceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Presence"
       }
     },
     "/relay/{job_id}/fail": {

@@ -286,6 +286,9 @@ Purpose: the queue for local-model calls that a client's add-on answers. The wor
 - [core/kata_core/api/routes/relay.py](../../core/kata_core/api/routes/relay.py): the routes. Worker routes take only the machine token; add-on routes take only the user token. See [api](../api.md).
 - [core/kata_core/jobs/failure.py](../../core/kata_core/jobs/failure.py): the fixed failure reason codes. A code never carries a host or URL.
 
+- Presence: `GET /relay/presence` reports whether the user's add-on polled `/relay/next` within `relay.presence_window_seconds`. Poll times live in process memory, so a core restart reads false until the next poll. Presence lives in core process memory in core/kata_core/relay/service.py. It is right only with one core process. With several workers a false negative sends the call to the cloud, which is the safe fallback.
+- Breaker: `provider_breaker.cooldown_seconds` sets how long an unreachable provider is skipped; relay keeps its breaker per user. The breaker is in the worker; the core only holds presence.
+
 Invariants: `relay.chat` is never claimed by `GET /jobs/next` and never enqueued by `POST /jobs`. An answer or failure lands only on the lease the add-on holds (`lease_expires_at`). Config keys are in [configuration](../configuration.md) under `[relay]`.
 
 ## Modelhost

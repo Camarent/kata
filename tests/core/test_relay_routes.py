@@ -164,6 +164,42 @@ def test_worker_jobs_next_never_leases_a_relay_call(
     assert resp.status_code == 204
 
 
+def _presence(client: TestClient, headers: dict[str, str], user_id: int) -> Any:
+    return client.get("/relay/presence", params={"user_id": user_id}, headers=headers)
+
+
+def test_presence_is_false_before_the_add_on_ever_polled(
+    client: TestClient, db: ScratchDatabase, cfg: Config, no_polls: None
+) -> None:
+    ana_id, _ = bearer_and_user(db, "ana")
+
+    resp = _presence(client, _worker(cfg), ana_id)
+
+    assert resp.status_code == 200
+    assert resp.json() == {"polled_recently": False}
+
+
+def test_presence_is_true_after_a_poll_with_no_call_waiting(
+    client: TestClient, db: ScratchDatabase, cfg: Config, no_polls: None
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+
+    assert _next(client, ana).status_code == 204
+    resp = _presence(client, _worker(cfg), ana_id)
+
+    assert resp.json() == {"polled_recently": True}
+
+
+def test_add_on_token_is_refused_on_presence(
+    client: TestClient, db: ScratchDatabase, cfg: Config, no_polls: None
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+
+    resp = _presence(client, ana, ana_id)
+
+    assert resp.status_code == 403
+
+
 def test_oversize_request_is_413_and_queues_nothing(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:

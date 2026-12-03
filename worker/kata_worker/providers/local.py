@@ -13,15 +13,19 @@ import httpx
 from kata_core.config import Config
 
 from kata_worker.model import CHAT_PATH, ModelError, reply_content
-from kata_worker.providers.base import Completion, ImageInput, ProviderError, vision_flag
+from kata_worker.providers.base import (
+    Completion,
+    ImageInput,
+    ProviderError,
+    ProviderUnreachable,
+    vision_flag,
+)
 
 SECTION = "provider_local"
 REASONING_KEY = "reasoning_effort"
 OLLAMA_IMAGES_KEY = "images"
 FINISH_LENGTH = "length"
-EMPTY_LENGTH_MESSAGE = (
-    "model reply is empty and finish_reason is length: raise max_tokens or set [model] reasoning_effort"
-)
+EMPTY_LENGTH_MESSAGE = "model reply is empty and finish_reason is length: raise max_tokens or set [model] reasoning_effort"
 
 
 def _finish_reason(response: httpx.Response) -> object:
@@ -44,6 +48,7 @@ class LocalProvider:
         self.vision = vision_flag(config, SECTION, self._model_name)
         self.model_name = self._model_name
         self._timeout = float(config.get("model", "timeout_seconds"))
+        self._connect_timeout = float(config.get("model", "connect_timeout_seconds"))
         self._reasoning_effort = str(config.get("model", REASONING_KEY))
         self._transport = transport
 
@@ -69,11 +74,14 @@ class LocalProvider:
         if self._reasoning_effort:
             payload[REASONING_KEY] = self._reasoning_effort
         url = f"{self._base_url.rstrip('/')}{CHAT_PATH}"
+        timeout = httpx.Timeout(self._timeout, connect=self._connect_timeout)
         try:
-            with httpx.Client(timeout=self._timeout, transport=self._transport) as client:
+            with httpx.Client(timeout=timeout, transport=self._transport) as client:
                 response = client.post(url, json=payload)
         except httpx.TimeoutException as exc:
-            raise ProviderError(f"model timed out after {self._timeout}s") from exc
+            raise ProviderUnreachable(f"model timed out after {self._timeout}s") from exc
+        except httpx.ConnectError as exc:
+            raise ProviderUnreachable(f"model not reachable at {self._base_url}: {exc}") from exc
         except httpx.HTTPError as exc:
             raise ProviderError(f"model request failed: {exc}") from exc
         if response.status_code != httpx.codes.OK:

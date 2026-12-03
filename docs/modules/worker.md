@@ -144,6 +144,8 @@ Runs the pull loop. Takes one job from `GET /jobs/next` for each kind that has a
 
 Invariant: a relay call runs only for the user that queued it. Without a user context the provider refuses the call.
 
+Presence and breaker: the provider asks the core whether the user's add-on polled recently (`GET /relay/presence`, window `relay.presence_window_seconds`). An offline add-on raises `ProviderError` at once, with no wait for `relay.timeout_seconds`. An unreachable provider trips the router's circuit breaker: it is skipped for `provider_breaker.cooldown_seconds`, and the next provider in the chain answers.
+
 ## Smoke settings and prices
 - `PRICES` has `claude-haiku-5-5` at `(1_000_000, 5_000_000)` micro-USD per 1M tokens ([worker/kata_worker/providers/cost.py](../../worker/kata_worker/providers/cost.py)); an unpriced model is refused.
 - The real-model smoke ([scripts/smoke/real_model.py](../../scripts/smoke/real_model.py)) uses this worker code. Its settings are the `[smoke]` section: `allowed_models = "claude-haiku-5-5"` and `budget_micro_usd = 500000` ([config/kata.example.toml](../../config/kata.example.toml)). The run is opt-in and never part of check-all or CI; see [scripts](scripts.md).

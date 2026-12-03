@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, probeModel, type LocalModelSettings } from "../src/localModel";
-import type { PanelState } from "../src/sidepanel";
+import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
 import {
+  UNENCRYPTED_HOST_WARNING,
   jobFailureText,
   localModelHandlers,
   localModelStatusText,
+  needsUnencryptedWarning,
   renderLocalModelSettings,
+  turnOnRefusal,
 } from "../src/sidepanelLocalModel";
 
 /** In-memory storage area: holds whatever is written, nothing leaves the test. */
@@ -66,7 +69,7 @@ describe("localModelStatusText", () => {
 });
 
 describe("localModelHandlers save", () => {
-  it("refuses a non-loopback host with the message and keeps the stored settings", async () => {
+  it("refuses a host with credentials, shows the message and keeps the stored settings", async () => {
     const state = panelState();
     const draw = vi.fn();
     const handlers = localModelHandlers({
@@ -76,9 +79,9 @@ describe("localModelHandlers save", () => {
       state,
       draw,
     });
-    await handlers.onSave({ host: "192.168.1.20", port: 11434, modelName: "" });
+    await handlers.onSave({ scheme: "http", host: "user@nas.lan", port: 11434, modelName: "", useLocalModel: false });
     expect(state.localModel?.notice).toBe(
-      "local model host must be a loopback host (127.0.0.1, localhost or ::1)",
+      "local model host must not contain credentials",
     );
     expect(state.localModel?.settings.host).toBe("127.0.0.1");
     expect(draw).toHaveBeenCalled();
@@ -93,10 +96,73 @@ describe("localModelHandlers save", () => {
       state,
       draw: () => {},
     });
-    const wanted: LocalModelSettings = { host: "localhost", port: 8080, modelName: "phi" };
+    const wanted: LocalModelSettings = { scheme: "http", host: "localhost", port: 8080, modelName: "phi", useLocalModel: false };
     await handlers.onSave(wanted);
     expect(state.localModel?.settings).toEqual(wanted);
     expect(state.localModel?.notice).toBe("Saved.");
+  });
+});
+
+/** Panel handlers that do nothing: the save test only needs the settings tab drawn. */
+function stubPanelHandlers(): PanelHandlers {
+  return {
+    onTab: vi.fn(),
+    onSignIn: vi.fn(),
+    onDisconnect: vi.fn(),
+    onChangeServer: vi.fn(),
+    onCancelChange: vi.fn(),
+    onKnown: vi.fn(async () => "saved" as const),
+    onScan: vi.fn(async () => {}),
+    onReview: vi.fn(async () => {}),
+    onSetConcept: vi.fn(async () => {}),
+    onCloseReview: vi.fn(),
+    onOpenCourse: vi.fn(async () => {}),
+    onDeleteCourse: vi.fn(async () => {}),
+    onCreateCourse: vi.fn(async () => {}),
+    onRegenerateCourse: vi.fn(async () => {}),
+    onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),
+    localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}), onAllow: vi.fn() },
+  };
+}
+
+describe("localModelHandlers save through the panel draw", () => {
+  it("clears the saved flag after its draw and keeps a host typed after the save", async () => {
+    const root = document.createElement("main");
+    document.body.append(root);
+    try {
+      const state: PanelState = {
+        session: { baseUrl: "http://localhost:8000", token: "t" },
+        rows: [],
+        status: { kind: "idle" },
+        tab: "settings",
+        localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },
+      };
+      const handlers = localModelHandlers({
+        area: memoryArea(),
+        fetchFn: offlineFetch,
+        permissions: permissionsApi(true),
+        state,
+        draw: () => renderPanel(root, state, stubPanelHandlers()),
+      });
+      renderPanel(root, state, stubPanelHandlers());
+
+      await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "localhost", port: 8080 });
+      expect(state.localModel?.saved).toBe(false);
+      // onSave's own draw shows the stored value before anything is typed.
+      expect(root.querySelector<HTMLInputElement>("input[aria-label='Host']")?.value).toBe("localhost");
+
+      renderPanel(root, state, stubPanelHandlers());
+      expect(root.querySelector<HTMLInputElement>("input[aria-label='Host']")?.value).toBe("localhost");
+
+      const host = root.querySelector<HTMLInputElement>("input[aria-label='Host']");
+      if (host === null) throw new Error("host input missing");
+      host.value = "10.0.0.5";
+      renderPanel(root, state, stubPanelHandlers());
+
+      expect(root.querySelector<HTMLInputElement>("input[aria-label='Host']")?.value).toBe("10.0.0.5");
+    } finally {
+      root.remove();
+    }
   });
 });
 
@@ -105,15 +171,269 @@ describe("localModelHandlers permission", () => {
     const state = panelState();
     const permissions = permissionsApi(true);
     const handlers = localModelHandlers({ area: memoryArea(), fetchFn: offlineFetch, permissions, state, draw: () => {} });
-    handlers.onAllow();
+    handlers.onAllow("127.0.0.1");
     expect(permissions.request).toHaveBeenCalledWith({ origins: ["http://127.0.0.1/*"] });
+  });
+
+  it("asks for the typed host, not the stored one, and says it was granted", async () => {
+    const state = panelState();
+    const permissions = permissionsApi(true);
+    const handlers = localModelHandlers({ area: memoryArea(), fetchFn: offlineFetch, permissions, state, draw: () => {} });
+    handlers.onAllow("nas.lan");
+    await vi.waitFor(() => expect(state.localModel?.notice).toBe("Access granted."));
+    expect(permissions.request).toHaveBeenCalledWith({ origins: ["http://nas.lan/*"] });
+  });
+
+  it("says access not granted when the browser refuses the host", async () => {
+    const state = panelState();
+    const handlers = localModelHandlers({
+      area: memoryArea(),
+      fetchFn: offlineFetch,
+      permissions: permissionsApi(false),
+      state,
+      draw: () => {},
+    });
+    handlers.onAllow("nas.lan");
+    await vi.waitFor(() => expect(state.localModel?.notice).toBe("Access not granted."));
+  });
+});
+
+describe("localModelHandlers check", () => {
+  it("puts the server's refusal reason in the notice", async () => {
+    const state = panelState();
+    const refused = (() => Promise.reject(new TypeError("refused"))) as typeof fetch;
+    const handlers = localModelHandlers({ area: memoryArea(), fetchFn: refused, permissions: permissionsApi(true), state, draw: () => {} });
+    await handlers.onCheck();
+    expect(state.localModel?.notice).toBe("local model server is offline");
+  });
+
+  it("puts the host-refused reason in the notice when the connection is refused", async () => {
+    const state = panelState();
+    const refusedConnection = (() => Promise.reject(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }))) as typeof fetch;
+    const handlers = localModelHandlers({ area: memoryArea(), fetchFn: refusedConnection, permissions: permissionsApi(true), state, draw: () => {} });
+    await handlers.onCheck();
+    expect(state.localModel?.notice).toBe("local model server refused the connection");
+  });
+
+  it("puts the missing-model reason in the notice", async () => {
+    const state = panelState();
+    const handlers = localModelHandlers({
+      area: memoryArea(),
+      fetchFn: answering({ data: [{ id: "llama3" }] }),
+      permissions: permissionsApi(true),
+      state,
+      draw: () => {},
+    });
+    state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi" }, probe: null };
+    await handlers.onCheck();
+    expect(state.localModel?.notice).toBe("local model was not found on the server");
+  });
+
+  it("clears the notice when the check passes", async () => {
+    const state = panelState();
+    state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null, notice: "old" };
+    const handlers = localModelHandlers({
+      area: memoryArea(),
+      fetchFn: answering({ data: [{ id: "llama3" }] }),
+      permissions: permissionsApi(true),
+      state,
+      draw: () => {},
+    });
+    await handlers.onCheck();
+    expect(state.localModel?.notice).toBeUndefined();
+  });
+});
+
+describe("turnOnRefusal", () => {
+  const off = { ...DEFAULT_LOCAL_MODEL_SETTINGS };
+  const probedNamed = { ...off, modelName: "phi" };
+  const passed = { settings: probedNamed, probe: { ok: true as const, model: "phi" } };
+  const named = { ...off, modelName: "phi", useLocalModel: true };
+
+  it("allows turning on after a passed check of the same server and model", () => {
+    expect(turnOnRefusal(named, passed)).toBeNull();
+  });
+
+  it("refuses turning on when the passed check was for a different host", () => {
+    expect(turnOnRefusal({ ...named, host: "nas.lan" }, passed)).toBe("Check the model before you turn on the local model.");
+  });
+
+  it("refuses turning on when the passed check was for a different model", () => {
+    expect(turnOnRefusal({ ...named, modelName: "llama3" }, passed)).toBe("Check the model before you turn on the local model.");
+  });
+
+  it("refuses turning on with no model name", () => {
+    expect(turnOnRefusal({ ...named, modelName: "" }, passed)).toBe("Pick a model name before you turn on the local model.");
+  });
+
+  it("refuses turning on without a passed check", () => {
+    expect(turnOnRefusal(named, { settings: off, probe: null })).toBe("Check the model before you turn on the local model.");
+  });
+
+  it("does not refuse a save that keeps the local model on for the stored settings or leaves it off", () => {
+    const keptOn = { settings: { ...named, useLocalModel: true }, probe: null };
+    expect(turnOnRefusal(named, keptOn)).toBeNull();
+    expect(turnOnRefusal(off, { settings: off, probe: null })).toBeNull();
+  });
+
+  it("refuses a save that keeps the local model on for a changed host without a check", () => {
+    const keptOn = { settings: { ...named, useLocalModel: true }, probe: null };
+    expect(turnOnRefusal({ ...named, host: "nas.lan" }, keptOn)).toBe("Check the model before you turn on the local model.");
+  });
+});
+
+describe("localModelHandlers save with the local model switch", () => {
+  it("saves the local model off and shows the reason when turning on has no model name", async () => {
+    const state = panelState();
+    const handlers = localModelHandlers({
+      area: memoryArea(),
+      fetchFn: offlineFetch,
+      permissions: permissionsApi(true),
+      state,
+      draw: () => {},
+    });
+    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, useLocalModel: true });
+    expect(state.localModel?.notice).toBe("Pick a model name before you turn on the local model.");
+    expect(state.localModel?.settings.useLocalModel).toBe(false);
+  });
+
+  it("saves the local model on after a passed check of the stored settings", async () => {
+    const state = panelState();
+    const handlers = localModelHandlers({
+      area: memoryArea(),
+      fetchFn: answering({ data: [{ id: "phi" }] }),
+      permissions: permissionsApi(true),
+      state,
+      draw: () => {},
+    });
+    state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi" }, probe: null };
+    await handlers.onCheck();
+    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi", useLocalModel: true });
+    expect(state.localModel?.settings.useLocalModel).toBe(true);
+    expect(state.localModel?.notice).toBe("Saved.");
+  });
+
+  it("saves the local model off with the check reason when a passed check was for another host", async () => {
+    const state = panelState();
+    const handlers = localModelHandlers({
+      area: memoryArea(),
+      fetchFn: answering({ data: [{ id: "phi" }] }),
+      permissions: permissionsApi(true),
+      state,
+      draw: () => {},
+    });
+    state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi" }, probe: null };
+    await handlers.onCheck();
+    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "nas.lan", modelName: "phi", useLocalModel: true });
+    expect(state.localModel?.notice).toBe("Check the model before you turn on the local model.");
+    expect(state.localModel?.settings.useLocalModel).toBe(false);
+  });
+
+  it("saves the local model off with the model-name reason when a stored-on model name is blanked", async () => {
+    const state = panelState();
+    const handlers = localModelHandlers({
+      area: memoryArea(),
+      fetchFn: answering({ data: [{ id: "phi" }] }),
+      permissions: permissionsApi(true),
+      state,
+      draw: () => {},
+    });
+    state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi", useLocalModel: true }, probe: null };
+    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "", useLocalModel: true });
+    expect(state.localModel?.notice).toBe("Pick a model name before you turn on the local model.");
+    expect(state.localModel?.settings.useLocalModel).toBe(false);
+  });
+});
+
+describe("renderLocalModelSettings local model switch and warning", () => {
+  const handlersStub = () => ({ onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() });
+
+  it("shows the use checkbox off by default", () => {
+    const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null };
+    const section = renderLocalModelSettings(view, handlersStub());
+    expect(section.querySelector<HTMLInputElement>(".local-model-use-input")?.checked).toBe(false);
+  });
+
+  it("saves the checkbox value with the form", () => {
+    const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi" }, probe: null };
+    const handlers = handlersStub();
+    const section = renderLocalModelSettings(view, handlers);
+    const use = section.querySelector<HTMLInputElement>(".local-model-use-input");
+    if (use === null) throw new Error("use checkbox is missing");
+    use.checked = true;
+    section.querySelector<HTMLFormElement>(".local-model-form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(handlers.onSave).toHaveBeenCalledWith(expect.objectContaining({ useLocalModel: true }));
+  });
+
+  it("needsUnencryptedWarning is true for http to a non-loopback host", () => {
+    expect(needsUnencryptedWarning({ ...DEFAULT_LOCAL_MODEL_SETTINGS, scheme: "http", host: "nas.lan" })).toBe(true);
+  });
+
+  it("needsUnencryptedWarning is false for http to a loopback host", () => {
+    expect(needsUnencryptedWarning({ ...DEFAULT_LOCAL_MODEL_SETTINGS, scheme: "http", host: "127.0.0.1" })).toBe(false);
+  });
+
+  it("needsUnencryptedWarning is false for https to a non-loopback host", () => {
+    expect(needsUnencryptedWarning({ ...DEFAULT_LOCAL_MODEL_SETTINGS, scheme: "https", host: "nas.lan" })).toBe(false);
+  });
+
+  it("shows the unencrypted warning for a plain http host off this machine", () => {
+    const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "nas.lan" }, probe: null };
+    const section = renderLocalModelSettings(view, handlersStub());
+    expect(section.querySelector(".local-model-warning")?.textContent).toBe(UNENCRYPTED_HOST_WARNING);
+  });
+
+  it("hides the warning for a loopback host", () => {
+    const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null };
+    const section = renderLocalModelSettings(view, handlersStub());
+    expect(section.querySelector(".local-model-warning")).toBeNull();
+  });
+
+  it("hides the warning for an https host off this machine", () => {
+    const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, scheme: "https" as const, host: "nas.lan" }, probe: null };
+    const section = renderLocalModelSettings(view, handlersStub());
+    expect(section.querySelector(".local-model-warning")).toBeNull();
+  });
+
+  it("shows the warning when a typed remote host replaces a stored loopback http host", () => {
+    const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null };
+    const section = renderLocalModelSettings(view, handlersStub());
+    const hostInput = section.querySelector<HTMLInputElement>(".local-model-host-input");
+    if (hostInput === null) throw new Error("host input is missing");
+    expect(section.querySelector(".local-model-warning")).toBeNull();
+    hostInput.value = "nas.lan";
+    hostInput.dispatchEvent(new Event("input"));
+    expect(section.querySelector(".local-model-warning")?.textContent).toBe(UNENCRYPTED_HOST_WARNING);
+  });
+
+  it("hides the warning again when the typed host is loopback", () => {
+    const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "nas.lan" }, probe: null };
+    const section = renderLocalModelSettings(view, handlersStub());
+    const hostInput = section.querySelector<HTMLInputElement>(".local-model-host-input");
+    if (hostInput === null) throw new Error("host input is missing");
+    hostInput.value = "127.0.0.1";
+    hostInput.dispatchEvent(new Event("input"));
+    expect(section.querySelector(".local-model-warning")).toBeNull();
+  });
+
+  it("names the allow button for the host and passes the typed host", () => {
+    const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null };
+    const handlers = handlersStub();
+    const section = renderLocalModelSettings(view, handlers);
+    const allow = section.querySelector<HTMLButtonElement>(".local-model-allow");
+    expect(allow?.textContent).toBe("Allow access to this host");
+    const hostInput = section.querySelector<HTMLInputElement>(".local-model-host-input");
+    if (hostInput === null) throw new Error("host input is missing");
+    hostInput.value = " nas.lan ";
+    allow?.click();
+    expect(handlers.onAllow).toHaveBeenCalledWith("nas.lan");
   });
 });
 
 describe("renderLocalModelSettings", () => {
   it("shows the address, port, model name and the answer line", () => {
     const view = {
-      settings: { host: "127.0.0.1", port: 11434, modelName: "llama3" },
+      settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "llama3", useLocalModel: false },
       probe: { ok: true as const, model: "llama3" },
     };
     const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() };
@@ -126,7 +446,7 @@ describe("renderLocalModelSettings", () => {
 
   it("submits the form with the host and model name trimmed", async () => {
     const view = {
-      settings: { host: "127.0.0.1", port: 11434, modelName: "" },
+      settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
       probe: null,
     };
     const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() };
@@ -142,12 +462,12 @@ describe("renderLocalModelSettings", () => {
     portInput.value = "8080";
     modelInput.value = " phi ";
     form.dispatchEvent(new Event("submit", { cancelable: true }));
-    expect(handlers.onSave).toHaveBeenCalledWith({ host: "localhost", port: 8080, modelName: "phi" });
+    expect(handlers.onSave).toHaveBeenCalledWith({ scheme: "http", host: "localhost", port: 8080, modelName: "phi", useLocalModel: false });
   });
 
-  it("calls onAllow when the Allow local access button is clicked", () => {
+  it("calls onAllow when the Allow access to this host button is clicked", () => {
     const view = {
-      settings: { host: "127.0.0.1", port: 11434, modelName: "" },
+      settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },
       probe: null,
     };
     const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() };

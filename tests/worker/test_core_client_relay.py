@@ -118,3 +118,27 @@ def test_poll_relay_call_unknown_is_core_error(monkeypatch: pytest.MonkeyPatch) 
 
     with pytest.raises(CoreError, match="404"):
         client.poll_relay_call(99, user_id=3)
+
+
+def test_relay_presence_reads_polled_recently_of_the_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, conn = _client(monkeypatch, [FakeResponse(200, {"polled_recently": True})])
+
+    present = client.relay_presence(user_id=3)
+
+    assert present is True
+    method, path, body, _ = conn.sent[0]
+    assert (method, path, body) == ("GET", "/relay/presence?user_id=3", None)
+
+
+def test_relay_presence_is_false_when_the_add_on_is_not_polling(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = _client(monkeypatch, [FakeResponse(200, {"polled_recently": False})])
+
+    assert client.relay_presence(user_id=3) is False
+
+
+def test_relay_presence_is_false_when_the_core_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = _client(monkeypatch, [FakeResponse(500, {"detail": "boom"})])
+
+    assert client.relay_presence(user_id=3) is False

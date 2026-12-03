@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
 from kata_core.api.deps import get_conn, get_validator
 from kata_core.config import Config, load_config, process_config
+from kata_core.relay import service as relay_service
 from kata_core.storage.provision import connect, create_database, drop_database, migrate
 
 TESTS_DIR = Path(__file__).resolve().parents[1]
@@ -22,6 +23,12 @@ if str(TESTS_DIR) not in sys.path:
 
 from support.oidc import FakeOidcValidator  # noqa: E402 - sys.path set above
 from support.scratch_db import CREATED_DB_NAMES, ScratchDatabase  # noqa: E402 - sys.path set above
+
+
+@pytest.fixture
+def no_polls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Empty the add-on poll memory, so each presence test starts with no recorded poll."""
+    monkeypatch.setattr(relay_service, "_last_poll", {})
 
 
 @pytest.fixture(scope="session")

@@ -113,6 +113,8 @@ max_blocks_per_job = 40
 base_url = "http://127.0.0.1:11434/v1"
 model_name = "local-model"
 timeout_seconds = 60
+# Seconds to wait for the TCP connection; a local model that is down fails fast and falls to the next provider.
+connect_timeout_seconds = 3
 # Reasoning effort sent with each request; empty omits the field.
 reasoning_effort = ""
 
@@ -222,6 +224,11 @@ vision = false
 [provider_relay]
 task_classes = "tag"
 vision = false
+
+# Circuit breaker, per provider (relay also per user). After a provider is unreachable it is skipped
+# for this many seconds, so the next provider in the chain answers without waiting.
+[provider_breaker]
+cooldown_seconds = 120
 
 # [model_vision]: per model, whether it takes page images. Keys are literal model names (quote names
 # with dots, e.g. "qwen2.5-vl" = true). A listed model overrides its provider's vision key; an
@@ -396,8 +403,10 @@ max_attempts = 3
 max_request_bytes = 8192
 # Cap on the bytes of one relay answer.
 max_answer_bytes = 65536
-# Seconds a relay caller waits for an answer before it gives up.
-timeout_seconds = 60
+# Seconds a relay caller waits for an answer before it gives up; the cloud fallback starts after it.
+timeout_seconds = 15
+# Seconds since the add-on last polled for relay work that still count as online; an offline add-on is skipped.
+presence_window_seconds = 20
 
 [exam_mode]
 # Seconds an exam session may sit idle before it ends on its own.

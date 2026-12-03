@@ -326,6 +326,130 @@ describe("renderPanel", () => {
     expect(root.querySelector("form.local-model-form")).not.toBeNull();
   });
 
+  it("keeps a typed host value and its focus when the panel is drawn again", () => {
+    const localModel = {
+      settings: { host: "127.0.0.1", port: 11434, modelName: "" },
+      probe: null,
+    };
+    const h = handlers({
+      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}), onAllow: vi.fn() },
+    });
+    const state: PanelState = { session, rows: [], status: { kind: "idle" }, tab: "settings", localModel };
+    renderPanel(root, state, h);
+    const host = root.querySelector<HTMLInputElement>("input[aria-label='Host']");
+    if (host === null) throw new Error("host input missing");
+    host.focus();
+    host.value = "10.0.0.5";
+    host.setSelectionRange(2, 2);
+
+    renderPanel(root, { ...state, status: { kind: "scanning" } }, h);
+
+    const again = root.querySelector<HTMLInputElement>("input[aria-label='Host']");
+    expect(again?.value).toBe("10.0.0.5");
+    expect(again).toBe(document.activeElement);
+    expect(again?.selectionStart).toBe(2);
+  });
+
+  it("a successful save wins over the typed host value on the draw right after it", () => {
+    const stored = { host: "127.0.0.1", port: 11434, modelName: "" };
+    const h = handlers({
+      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}), onAllow: vi.fn() },
+    });
+    const state: PanelState = {
+      session,
+      rows: [],
+      status: { kind: "idle" },
+      tab: "settings",
+      localModel: { settings: stored, probe: null },
+    };
+    renderPanel(root, state, h);
+    const host = root.querySelector<HTMLInputElement>("input[aria-label='Host']");
+    if (host === null) throw new Error("host input missing");
+    host.value = "10.0.0.5";
+
+    // onSave stores the view with the saved flag, then draws.
+    state.localModel = { settings: stored, probe: null, notice: "Saved.", saved: true };
+    renderPanel(root, state, h);
+
+    expect(root.querySelector<HTMLInputElement>("input[aria-label='Host']")?.value).toBe("127.0.0.1");
+  });
+
+  it("keeps a host typed after a save when the panel is drawn again", () => {
+    const stored = { host: "127.0.0.1", port: 11434, modelName: "" };
+    const h = handlers({
+      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}), onAllow: vi.fn() },
+    });
+    const state: PanelState = {
+      session,
+      rows: [],
+      status: { kind: "idle" },
+      tab: "settings",
+      localModel: { settings: stored, probe: null, notice: "Saved.", saved: true },
+    };
+    renderPanel(root, state, h);
+    // The save handler clears the flag after its draw.
+    if (state.localModel !== undefined) state.localModel.saved = false;
+    const host = root.querySelector<HTMLInputElement>("input[aria-label='Host']");
+    if (host === null) throw new Error("host input missing");
+    host.value = "10.0.0.5";
+
+    renderPanel(root, { ...state, status: { kind: "scanning" } }, h);
+
+    expect(root.querySelector<HTMLInputElement>("input[aria-label='Host']")?.value).toBe("10.0.0.5");
+  });
+
+  it("shows a new pendingUrl prefill over text typed in the sign-in base URL field", () => {
+    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, pendingUrl: "https://first.example" };
+    renderPanel(root, state, handlers());
+    const server = root.querySelector<HTMLInputElement>('input[name="baseUrl"]');
+    if (server === null) throw new Error("base URL input missing");
+    server.value = "https://typed.example";
+
+    state.pendingUrl = "https://new.example";
+    renderPanel(root, state, handlers());
+
+    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')?.value).toBe("https://new.example");
+  });
+
+  it("shows the saved values on both draws of one save", () => {
+    const stored = { host: "127.0.0.1", port: 11434, modelName: "" };
+    const h = handlers({
+      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}), onAllow: vi.fn() },
+    });
+    const state: PanelState = {
+      session,
+      rows: [],
+      status: { kind: "idle" },
+      tab: "settings",
+      localModel: { settings: stored, probe: null, notice: "Saved.", saved: true },
+    };
+    renderPanel(root, state, h);
+    const host = root.querySelector<HTMLInputElement>("input[aria-label='Host']");
+    if (host === null) throw new Error("host input missing");
+    host.value = "10.0.0.5";
+
+    renderPanel(root, state, h);
+
+    expect(root.querySelector<HTMLInputElement>("input[aria-label='Host']")?.value).toBe("127.0.0.1");
+  });
+
+  it("does not restore typed text into a labelled input outside the local model sections", () => {
+    const state: PanelState = {
+      session,
+      rows: [],
+      status: { kind: "idle" },
+      review: [{ conceptId: 5, label: "ser", state: null, evidence: "" }],
+    };
+    renderPanel(root, state, handlers());
+    const search = root.querySelector<HTMLInputElement>("input.review-search");
+    if (search === null) throw new Error("review search input missing");
+    search.value = "ser";
+
+    renderPanel(root, state, handlers());
+
+    expect(root.querySelector<HTMLInputElement>("input.review-search")?.value).toBe("");
+  });
+
   const courses = [
     { id: 4, title: "Algebra" },
     { id: 9, title: "Biology" },

@@ -232,12 +232,14 @@ def _chrome_worker_socket(driver: Any) -> str:
     ws_url = _worker_socket_url(debugger)
     if ws_url is None:
         # An idle MV3 service worker is not a listed target: opening an extension page wakes it.
-        # The panel must stay closed for the test, so leave the page at once.
+        # Leaving the page at once can cancel the start under full-gate load, so stay on the panel
+        # until the worker is listed, then leave: the panel must be closed for the model calls.
         driver.get(panel_url("chrome"))
-        driver.get("about:blank")
     while ws_url is None and time.monotonic() < deadline:
         waiter.wait(WORKER_POLL_SECONDS)
         ws_url = _worker_socket_url(debugger)
+    if driver.current_url != "about:blank":
+        driver.get("about:blank")
     if ws_url is None:
         pytest.fail("no extension service worker within the deadline: the background did not start")
     return ws_url

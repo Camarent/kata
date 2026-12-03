@@ -10,29 +10,63 @@ const LOCAL_MODEL_KEY = "kata.localModel";
 /** Port of the default local model server (Ollama). */
 const DEFAULT_PORT = 11434;
 
-/** Local model server settings. host is always a loopback host; modelName is "" until one is picked. */
+/** Schemes the local model server may be reached with. */
+export const LOCAL_MODEL_SCHEMES = ["http", "https"] as const;
+
+/** One scheme from LOCAL_MODEL_SCHEMES. */
+export type LocalModelScheme = (typeof LOCAL_MODEL_SCHEMES)[number];
+
+/** Local model server settings. host is any hostname or IP; modelName is "" until one is picked. */
 export interface LocalModelSettings {
+  scheme: LocalModelScheme;
   host: string;
   port: number;
   modelName: string;
+  useLocalModel: boolean;
 }
 
 /** Settings used when none are stored or the stored value is malformed. */
 export const DEFAULT_LOCAL_MODEL_SETTINGS: LocalModelSettings = {
+  scheme: "http",
   host: "127.0.0.1",
   port: DEFAULT_PORT,
   modelName: "",
+  useLocalModel: false,
 };
 
 /** Result of probing the local model server. errorText is a fixed reason, never a URL or host. */
 export type ProbeResult =
   { ok: true; model: string } | { ok: false; errorText: string };
 
+/** Result of splitting a typed host box value: scheme is null when the input had no scheme. */
+export interface HostInput {
+  scheme: LocalModelScheme | null;
+  host: string;
+}
+
 /** Probe errorText when the server accepts no answer within REQUEST_TIMEOUT_MS. */
 const PROBE_TIMEOUT_TEXT = "local model server did not answer in time";
 
 /** Probe errorText when the request fails before any answer (nothing listens, or the connection drops). */
 const PROBE_OFFLINE_TEXT = "local model server is offline";
+
+/** Probe errorText when the host name cannot be resolved. */
+const PROBE_HOST_NOT_FOUND_TEXT = "local model host could not be found";
+
+/** Probe errorText when the host actively refuses the connection. */
+const PROBE_REFUSED_TEXT = "local model server refused the connection";
+
+/** Probe errorText when the settings fail validation; no request is sent. */
+const PROBE_INVALID_TEXT = "local model settings are invalid";
+
+/** Probe errorText when the server answers but does not list the chosen model. */
+const PROBE_MODEL_NOT_FOUND_TEXT = "local model was not found on the server";
+
+/** Probe errorText when the server answers with an empty model list. */
+const PROBE_NO_MODEL_TEXT = "local model server has no model loaded";
+
+/** Matches a typed "scheme://" prefix. */
+const SCHEME_PREFIX = /^([a-z][a-z0-9+.-]*):\/\//i;
 
 /** True when port is an integer TCP port from 1 to 65535. */
 function isValidPort(port: unknown): port is number {
@@ -44,13 +78,52 @@ function isValidPort(port: unknown): port is number {
   );
 }
 
-/** Throws when settings would send requests to a non-loopback host or to an invalid port. */
-function assertSettings(settings: LocalModelSettings): void {
-  if (!isLoopbackHost(settings.host)) {
-    throw new Error(
-      "local model host must be a loopback host (127.0.0.1, localhost or ::1)",
-    );
+/** True when scheme is one of LOCAL_MODEL_SCHEMES. */
+function isLocalModelScheme(scheme: unknown): scheme is LocalModelScheme {
+  return (LOCAL_MODEL_SCHEMES as readonly unknown[]).includes(scheme);
+}
+
+/**
+ * Splits a typed host box value such as "https://nas.lan" into scheme and host.
+ * A bare host gives scheme null. Throws when the typed scheme is not http or https.
+ */
+export function parseHostInput(input: string): HostInput {
+  const trimmed = input.trim();
+  const match = SCHEME_PREFIX.exec(trimmed);
+  if (match === null) return { scheme: null, host: trimmed };
+  const scheme = (match[1] ?? "").toLowerCase();
+  if (!isLocalModelScheme(scheme)) {
+    throw new Error("local model scheme must be http or https");
   }
+  return { scheme, host: trimmed.slice(match[0].length) };
+}
+
+/** Throws when host is empty, carries credentials or carries a path, query or fragment. */
+function assertHost(host: string): void {
+  if (host === "") {
+    throw new Error("local model host must not be empty");
+  }
+  if (host.includes("@")) {
+    throw new Error("local model host must not contain credentials");
+  }
+  if (/[/?#]/.test(host)) {
+    throw new Error("local model host must not contain a path");
+  }
+  if (host.includes("[") !== host.includes("]")) {
+    throw new Error("local model host has unbalanced brackets");
+  }
+  // A wildcard would make the origin request cover every site, not one server.
+  if (host.includes("*")) {
+    throw new Error("local model host must not contain a wildcard");
+  }
+}
+
+/** Throws when settings would send requests to a bad scheme, host or port. */
+function assertSettings(settings: LocalModelSettings): void {
+  if (!isLocalModelScheme(settings.scheme)) {
+    throw new Error("local model scheme must be http or https");
+  }
+  assertHost(settings.host);
   if (!isValidPort(settings.port)) {
     throw new Error("local model port must be an integer from 1 to 65535");
   }
@@ -66,10 +139,17 @@ export async function loadLocalModelSettings(
     return { ...DEFAULT_LOCAL_MODEL_SETTINGS };
   const v = value as Record<string, unknown>;
   const settings: LocalModelSettings = {
+    scheme: isLocalModelScheme(v.scheme)
+      ? v.scheme
+      : DEFAULT_LOCAL_MODEL_SETTINGS.scheme,
     host:
       typeof v.host === "string" ? v.host : DEFAULT_LOCAL_MODEL_SETTINGS.host,
     port: isValidPort(v.port) ? v.port : DEFAULT_PORT,
     modelName: typeof v.modelName === "string" ? v.modelName : "",
+    useLocalModel:
+      typeof v.useLocalModel === "boolean"
+        ? v.useLocalModel
+        : DEFAULT_LOCAL_MODEL_SETTINGS.useLocalModel,
   };
   try {
     assertSettings(settings);
@@ -79,7 +159,7 @@ export async function loadLocalModelSettings(
   return settings;
 }
 
-/** Validates and writes the settings, replacing any earlier ones. Throws on a non-loopback host or bad port. */
+/** Validates and writes the settings, replacing any earlier ones. Throws on a bad scheme, host or port. */
 export async function saveLocalModelSettings(
   area: StorageArea,
   settings: LocalModelSettings,
@@ -87,9 +167,11 @@ export async function saveLocalModelSettings(
   assertSettings(settings);
   await area.set({
     [LOCAL_MODEL_KEY]: {
+      scheme: settings.scheme,
       host: settings.host,
       port: settings.port,
       modelName: settings.modelName,
+      useLocalModel: settings.useLocalModel,
     },
   });
 }
@@ -99,7 +181,7 @@ export function localModelUrl(settings: LocalModelSettings, path: string): strin
   const host = settings.host.includes(":")
     ? `[${settings.host.replace(/^\[|\]$/g, "")}]`
     : settings.host;
-  return `http://${host}:${settings.port}${path}`;
+  return `${settings.scheme}://${host}:${settings.port}${path}`;
 }
 
 /** Builds the GET /v1/models URL. */
@@ -107,42 +189,69 @@ function modelsUrl(settings: LocalModelSettings): string {
   return localModelUrl(settings, "/v1/models");
 }
 
-/** True when value has the OpenAI-style list shape: { data: [{ id: string }] }. */
-function firstModelId(value: unknown): string | null {
+/** Model ids from the OpenAI-style list shape { data: [{ id: string }] }; entries without an id are skipped. */
+function modelIds(value: unknown): string[] | null {
   if (typeof value !== "object" || value === null || !("data" in value))
     return null;
   const data: unknown = value.data;
   if (!Array.isArray(data)) return null;
-  const first: unknown = data[0];
-  if (typeof first !== "object" || first === null || !("id" in first))
+  const ids: string[] = [];
+  for (const entry of data) {
+    if (typeof entry !== "object" || entry === null || !("id" in entry))
+      continue;
+    if (typeof entry.id === "string" && entry.id !== "") ids.push(entry.id);
+  }
+  return ids;
+}
+
+/** Error code of a fetch failure's cause (for example ENOTFOUND or ECONNREFUSED), or null. */
+function causeCode(error: unknown): string | null {
+  if (typeof error !== "object" || error === null || !("cause" in error))
     return null;
-  return typeof first.id === "string" && first.id !== "" ? first.id : null;
+  const cause: unknown = error.cause;
+  if (typeof cause !== "object" || cause === null || !("code" in cause))
+    return null;
+  return typeof cause.code === "string" ? cause.code : null;
+}
+
+/** Fixed errorText for a request that failed before any answer. */
+function connectFailureText(error: unknown): string {
+  const code = causeCode(error);
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
+    return PROBE_HOST_NOT_FOUND_TEXT;
+  }
+  if (code === "ECONNREFUSED") return PROBE_REFUSED_TEXT;
+  return PROBE_OFFLINE_TEXT;
 }
 
 /**
- * Asks the loopback local model server for its model list. Refuses non-loopback hosts without a request.
+ * Asks the local model server for its model list. Sends no request for invalid settings.
  * Returns a fixed errorText on any failure, so no host or URL reaches the panel.
  */
 export async function probeModel(
   settings: LocalModelSettings,
   fetchFn: typeof fetch,
 ): Promise<ProbeResult> {
-  if (!isLoopbackHost(settings.host)) {
-    return { ok: false, errorText: "local model host is not a loopback host" };
+  try {
+    assertSettings(settings);
+  } catch {
+    return { ok: false, errorText: PROBE_INVALID_TEXT };
   }
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   let response: Response;
   try {
-    // redirect "error": a loopback server must not bounce the probe to another host.
+    // redirect "error": the probe must not be bounced to another host.
     response = await fetchFn(modelsUrl(settings), {
       method: "GET",
       redirect: "error",
       signal,
     });
-  } catch {
+  } catch (error: unknown) {
     return {
       ok: false,
-      errorText: signal.aborted ? PROBE_TIMEOUT_TEXT : PROBE_OFFLINE_TEXT,
+      errorText: signal.aborted
+        ? PROBE_TIMEOUT_TEXT
+        : connectFailureText(error),
     };
   }
   if (!response.ok) {
@@ -160,9 +269,13 @@ export async function probeModel(
         : "local model server sent an invalid response",
     };
   }
-  const model = firstModelId(body);
-  if (model === null) {
-    return { ok: false, errorText: "local model server has no model loaded" };
+  const ids = modelIds(body);
+  if (ids === null || ids.length === 0) {
+    return { ok: false, errorText: PROBE_NO_MODEL_TEXT };
   }
-  return { ok: true, model };
+  if (settings.modelName === "") return { ok: true, model: ids[0] ?? "" };
+  if (!ids.includes(settings.modelName)) {
+    return { ok: false, errorText: PROBE_MODEL_NOT_FOUND_TEXT };
+  }
+  return { ok: true, model: settings.modelName };
 }

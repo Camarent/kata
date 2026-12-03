@@ -42,6 +42,21 @@ class ProviderError(Exception):
         self.code = code
 
 
+class ProviderUnreachable(ProviderError):
+    """The provider could not be reached: connect error, timeout, or relay offline or timed out.
+
+    The router trips the provider's circuit breaker on this error only; a plain ProviderError
+    (bad status, unreadable reply, cost cap) leaves the breaker alone.
+    """
+
+
+@runtime_checkable
+class AvailableProvider(Protocol):
+    """A provider that can say it is not usable right now. False makes the router skip it silently."""
+
+    def is_available(self) -> bool: ...
+
+
 def reason_code(exc: BaseException) -> FailureCode | None:
     """The reason code to store for a failed job: the code of a ProviderError, None for any other error."""
     return exc.code if isinstance(exc, ProviderError) else None
@@ -103,7 +118,9 @@ class VisionProvider(Protocol):
     # The configured model name, named in the route message when the model takes no images.
     model_name: str
 
-    def complete_vision(self, system: str, user: str, images: Sequence[ImageInput]) -> Completion: ...
+    def complete_vision(
+        self, system: str, user: str, images: Sequence[ImageInput]
+    ) -> Completion: ...
 
 
 def require_vision(provider: Provider) -> VisionProvider:

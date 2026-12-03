@@ -46,6 +46,7 @@ def test_manifest_base_is_mv3_with_expected_fields():
         "http://localhost/*",
         "http://[::1]/*",
         "https://*/*",
+        "http://*/*",
     ]
     assert manifest["action"] == {}
 

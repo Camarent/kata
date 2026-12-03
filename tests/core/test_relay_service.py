@@ -26,6 +26,7 @@ LEASE_SECONDS = 60
 MAX_ATTEMPTS = 3
 MAX_REQUEST_BYTES = 10
 MAX_ANSWER_BYTES = 12
+PRESENCE_WINDOW_SECONDS = 20
 CFG = Config(
     sections={
         "relay": {
@@ -34,6 +35,7 @@ CFG = Config(
             "max_request_bytes": MAX_REQUEST_BYTES,
             "max_answer_bytes": MAX_ANSWER_BYTES,
             "timeout_seconds": 60,
+            "presence_window_seconds": PRESENCE_WINDOW_SECONDS,
         }
     }
 )
@@ -172,3 +174,33 @@ def test_answer_at_cap_is_stored_and_one_byte_over_is_refused(db: ScratchDatabas
             post_result(conn, job_id, alice, "y" * MAX_ANSWER_BYTES, _lease(leased), cfg=CFG)
             is True
         )
+
+
+def test_user_who_never_polled_is_not_present(no_polls: None) -> None:
+    assert relay_service.polled_recently(7, T0, cfg=CFG) is False
+
+
+def test_poll_just_now_is_present(no_polls: None) -> None:
+    relay_service.record_poll(7, T0)
+
+    assert relay_service.polled_recently(7, T0, cfg=CFG) is True
+
+
+def test_poll_exactly_at_window_edge_is_present(no_polls: None) -> None:
+    relay_service.record_poll(7, T0)
+    edge = T0 + timedelta(seconds=PRESENCE_WINDOW_SECONDS)
+
+    assert relay_service.polled_recently(7, edge, cfg=CFG) is True
+
+
+def test_poll_older_than_window_is_not_present(no_polls: None) -> None:
+    relay_service.record_poll(7, T0)
+    late = T0 + timedelta(seconds=PRESENCE_WINDOW_SECONDS + 1)
+
+    assert relay_service.polled_recently(7, late, cfg=CFG) is False
+
+
+def test_presence_of_one_user_never_comes_from_another(no_polls: None) -> None:
+    relay_service.record_poll(7, T0)
+
+    assert relay_service.polled_recently(8, T0, cfg=CFG) is False

@@ -17,6 +17,15 @@ worker routes; the add-on's user token passes only the add-on routes. Failures a
 codes stored on the job, so no host, URL or model output in an error reaches the panel. Size caps
 and lease seconds come from configuration. The add-on keeps its model settings loopback-only.
 
+## Local model relay: opt-in, remote host with consent, breaker
+
+- The first design allowed loopback hosts only. That loopback rule is dropped: the model may run on another machine the user reaches. The user consents per host, and the add-on asks the browser for a runtime host permission for that one origin.
+- The SSRF guard stays in another form: the server never sends a URL to the add-on, and the add-on calls only the host and port the user stored. Redirects are refused.
+- Plain http: the host permission for an http:// host lets the user choose a plain-http host. Page text then travels in clear to that host. The panel warning is advisory; it does not block the choice. Redirects stay refused. The user accepts this risk by choosing the host.
+- The relay is opt-in. Cloud is the default route.
+- Presence: the core reports an add-on online when it polled `/relay/next` within `relay.presence_window_seconds`. An offline add-on is skipped, so the caller does not wait for the relay timeout. Poll times live in memory; after a core restart presence reads false until the next poll.
+- Breaker: a provider that is unreachable is skipped for `provider_breaker.cooldown_seconds`; relay also keeps one breaker per user. The next provider in the chain answers at once.
+
 ## Initial review is by imported list file
 
 The first review of a lesson set uses a list file that the user imports. The tool does not

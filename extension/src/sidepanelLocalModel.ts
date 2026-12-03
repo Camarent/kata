@@ -14,22 +14,64 @@ import {
   type LocalModelSettings,
   type ProbeResult,
 } from "./localModel";
-import { requestLoopbackPermission, type LoopbackPermissionsApi } from "./localModelPermission";
+import { needsUnencryptedWarning as isClearTextHttp } from "./loopbackHost";
+import { requestHostPermission, type LoopbackPermissionsApi } from "./localModelPermission";
 import type { StorageArea } from "./tokenStore";
 import { button, el } from "./ui/dom";
 
-/** What the local model section shows: the stored settings, the last probe, and the last notice. */
+/** Notice shown after a save succeeded. */
+export const LOCAL_MODEL_SAVED_NOTICE = "Saved.";
+
+/**
+ * What the local model section shows: the stored settings, the last probe, and the last notice.
+ * saved is set by a successful save; the panel draw while it is set shows the stored values. onSave clears it after that draw.
+ */
 export interface LocalModelView {
   settings: LocalModelSettings;
   probe: ProbeResult | null;
   notice?: string;
+  saved?: boolean;
 }
 
 /** The section's actions. onSave resolves when the save finished or was refused (the notice says which). */
 export interface LocalModelHandlers {
   onSave: (settings: LocalModelSettings) => Promise<void>;
   onCheck: () => Promise<void>;
-  onAllow: () => void;
+  /** Asks for access to the typed host; the notice says whether it was granted. */
+  onAllow: (host: string) => void;
+}
+
+/** Notice shown when the form turns the local model on without a model name. */
+const NEEDS_MODEL_NAME_NOTICE = "Pick a model name before you turn on the local model.";
+
+/** Notice shown when the form turns the local model on without a passed check of the stored server. */
+const NEEDS_CHECK_NOTICE = "Check the model before you turn on the local model.";
+
+/** True when the form names the same server and model as the stored settings that were probed. */
+function sameProbedSettings(form: LocalModelSettings, probed: LocalModelSettings): boolean {
+  return form.scheme === probed.scheme && form.host === probed.host && form.port === probed.port && form.modelName === probed.modelName;
+}
+
+/**
+ * Reason the form may not turn the local model on, or null when it may. A save that leaves the local
+ * model off is never refused. A save that keeps it on for the probed settings is allowed; any other
+ * save with it on needs a model name and a passed check of exactly the form's server and model.
+ */
+export function turnOnRefusal(settings: LocalModelSettings, view: LocalModelView): string | null {
+  if (!settings.useLocalModel) return null;
+  if (settings.modelName === "") return NEEDS_MODEL_NAME_NOTICE;
+  const probed = sameProbedSettings(settings, view.settings);
+  if (view.settings.useLocalModel && probed) return null;
+  return probed && view.probe?.ok === true ? null : NEEDS_CHECK_NOTICE;
+}
+
+/** Warning under the form: page text sent to a plain http host outside this machine goes in clear text. */
+export const UNENCRYPTED_HOST_WARNING =
+  "Page text travels in clear text: anyone on the network path can read or change it. Use https for a host on another machine.";
+
+/** True when the settings send page text in clear over a non-loopback host. */
+export function needsUnencryptedWarning(settings: LocalModelSettings): boolean {
+  return isClearTextHttp(settings.scheme, settings.host);
 }
 
 /** Text for each failure code the core stores on a failed modelhost job. */
@@ -69,26 +111,35 @@ export function localModelHandlers(deps: {
 
   return {
     async onSave(settings) {
+      const refusal = turnOnRefusal(settings, current());
+      // A refused turn-on saves the rest of the form with the local model off.
+      const toSave = refusal === null ? settings : { ...settings, useLocalModel: false };
       try {
-        await saveLocalModelSettings(area, settings);
-        state.localModel = { settings: await loadLocalModelSettings(area), probe: null, notice: "Saved." };
+        await saveLocalModelSettings(area, toSave);
+        state.localModel = {
+          settings: await loadLocalModelSettings(area),
+          probe: null,
+          notice: refusal ?? LOCAL_MODEL_SAVED_NOTICE,
+          saved: true,
+        };
       } catch (err) {
         state.localModel = { ...current(), notice: err instanceof Error ? err.message : String(err) };
       }
       draw();
+      if (state.localModel !== undefined) state.localModel.saved = false;
     },
 
     async onCheck() {
       const view = current();
       const probe = await probeModel(view.settings, fetchFn);
-      state.localModel = { ...view, probe, notice: undefined };
+      state.localModel = { ...view, probe, notice: probe.ok ? undefined : probe.errorText };
       draw();
     },
 
-    onAllow() {
+    onAllow(host) {
       const view = current();
-      // requestLoopbackPermission calls the browser before any await: the click gesture stays valid.
-      void requestLoopbackPermission(permissions, view.settings.host).then(
+      // requestHostPermission calls the browser before any await: the click gesture stays valid.
+      void requestHostPermission(permissions, { ...view.settings, host }).then(
         (granted) => {
           state.localModel = { ...current(), notice: granted ? "Access granted." : "Access not granted." };
           draw();
@@ -133,10 +184,17 @@ export function renderLocalModelSettings(view: LocalModelView | undefined, handl
   const host = field("Host", "text", settings.host, "local-model-host-input");
   const port = field("Port number", "number", String(settings.port), "local-model-port-input");
   const modelName = field("Model name", "text", settings.modelName, "local-model-model-input");
+  const use = document.createElement("input");
+  use.type = "checkbox";
+  use.checked = settings.useLocalModel;
+  use.setAttribute("aria-label", "Use my local model");
+  use.className = "local-model-use-input";
+  const useRow = el("label", "Use my local model", "local-model-use-field");
+  useRow.append(use);
   const form = el("form", undefined, "local-model-form");
   const save = el("button", "Save settings", "local-model-save");
   save.type = "submit";
-  form.append(host, port, modelName, save);
+  form.append(host, port, modelName, useRow, save);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const hostInput = host.querySelector("input");
@@ -144,15 +202,28 @@ export function renderLocalModelSettings(view: LocalModelView | undefined, handl
     const modelInput = modelName.querySelector("input");
     if (hostInput === null || portInput === null || modelInput === null) return;
     void handlers.onSave({
+      scheme: settings.scheme,
       host: hostInput.value.trim(),
       port: Number(portInput.value),
       modelName: modelInput.value.trim(),
+      useLocalModel: use.checked,
     });
   });
 
+  const typedHost = (): string => host.querySelector("input")?.value.trim() ?? settings.host;
+  // The warning follows the typed host, not the stored one, so it shows before the form is saved.
+  const warningSlot = el("div", undefined, "local-model-warning-slot");
+  const showWarning = (typed: string): void => {
+    if (needsUnencryptedWarning({ ...settings, host: typed }))
+      warningSlot.replaceChildren(el("p", UNENCRYPTED_HOST_WARNING, "local-model-warning"));
+    else warningSlot.replaceChildren();
+  };
+  showWarning(settings.host);
+  host.querySelector("input")?.addEventListener("input", () => showWarning(typedHost()));
   section.append(
+    warningSlot,
     form,
-    button("Allow local access", () => handlers.onAllow(), "local-model-allow"),
+    button("Allow access to this host", () => handlers.onAllow(typedHost()), "local-model-allow"),
     el("p", view?.notice ?? "", "local-model-notice"),
   );
   return section;

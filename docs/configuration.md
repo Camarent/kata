@@ -74,6 +74,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `model.base_url` | "http://127.0.0.1:11434/v1" | `KATA_MODEL_BASE_URL` |
 | `model.model_name` | "local-model" | `KATA_MODEL_MODEL_NAME` |
 | `model.timeout_seconds` | 60 | `KATA_MODEL_TIMEOUT_SECONDS` |
+| `model.connect_timeout_seconds` | 3 | `KATA_MODEL_CONNECT_TIMEOUT_SECONDS` |
 | `model.reasoning_effort` | "" | `KATA_MODEL_REASONING_EFFORT` |
 | `retrieval.embedder` | "fake" | `KATA_RETRIEVAL_EMBEDDER` |
 | `retrieval.model_name` | "" | `KATA_RETRIEVAL_MODEL_NAME` |
@@ -134,6 +135,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `provider_openai.vision` | false | `KATA_PROVIDER_OPENAI_VISION` |
 | `provider_relay.task_classes` | "tag" | `KATA_PROVIDER_RELAY_TASK_CLASSES` |
 | `provider_relay.vision` | false | `KATA_PROVIDER_RELAY_VISION` |
+| `provider_breaker.cooldown_seconds` | 120 | `KATA_PROVIDER_BREAKER_COOLDOWN_SECONDS` |
 | `policy.quiet_mark_enabled` | true | `KATA_POLICY_QUIET_MARK_ENABLED` |
 | `policy.quiet_mark_idle_seconds` | 600 | `KATA_POLICY_QUIET_MARK_IDLE_SECONDS` |
 | `policy.nudge_enabled` | true | `KATA_POLICY_NUDGE_ENABLED` |
@@ -214,7 +216,8 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `relay.max_attempts` | 3 | `KATA_RELAY_MAX_ATTEMPTS` |
 | `relay.max_request_bytes` | 8192 | `KATA_RELAY_MAX_REQUEST_BYTES` |
 | `relay.max_answer_bytes` | 65536 | `KATA_RELAY_MAX_ANSWER_BYTES` |
-| `relay.timeout_seconds` | 60 | `KATA_RELAY_TIMEOUT_SECONDS` |
+| `relay.timeout_seconds` | 15 | `KATA_RELAY_TIMEOUT_SECONDS` |
+| `relay.presence_window_seconds` | 20 | `KATA_RELAY_PRESENCE_WINDOW_SECONDS` |
 | `exam_mode.idle_timeout_seconds` | 10800 | `KATA_EXAM_MODE_IDLE_TIMEOUT_SECONDS` |
 | `exam_mode.analysis_lease_seconds` | 120 | `KATA_EXAM_MODE_ANALYSIS_LEASE_SECONDS` |
 | `exam_mode.lane_max_items` | 200 | `KATA_EXAM_MODE_LANE_MAX_ITEMS` |

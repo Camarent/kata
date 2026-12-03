@@ -40,8 +40,9 @@ RELAY_REQUEST = '{"model":"fake-model","messages":[{"role":"user","content":"hi"
 FAILED_JOB_ID = 7
 OFFLINE_JOB_TEXT = "The PC worker is offline. Start it and try again."
 OFFLINE_PROBE_TEXT = "Answers: no. local model server is offline"
-BAD_HOST = "example.com"
-HOST_REFUSED_TEXT = "local model host must be a loopback host"
+BAD_HOST = "user@nas.lan"
+TYPED_HOST = "10.1.2.3"
+HOST_REFUSED_TEXT = "local model host must not contain credentials"
 
 
 def _closed_port() -> int:
@@ -51,8 +52,8 @@ def _closed_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def _seed_local_model(driver: Any, port: int) -> None:
-    settings = {"host": LOOPBACK, "port": port, "modelName": MODEL_NAME}
+def _seed_local_model(driver: Any, port: int, enabled: bool = False) -> None:
+    settings = {"scheme": "http", "host": LOOPBACK, "port": port, "modelName": MODEL_NAME, "useLocalModel": enabled}
     reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
     assert reply == {"ok": True}, reply
 
@@ -67,12 +68,13 @@ def _open_signed_in_panel(
     core_base: str,
     granted: list[str],
     local_port: int | None = None,
+    enabled: bool = False,
 ) -> None:
     """Load the panel, seed the local model settings and the signed-in session, grant the origins, then open the panel."""
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     open_panel(driver, browser_name)
     if local_port is not None:
-        _seed_local_model(driver, local_port)
+        _seed_local_model(driver, local_port, enabled)
     seed_session(driver, core_base)
     for base in [core_base, *granted]:
         grant_host_permission(driver, base)
@@ -123,7 +125,7 @@ def test_queued_call_is_relayed_and_answer_posted(browser_name: str, driver: Any
         fake_local_model() as model_base,
         stub_core(relay_routes(call), received, bodies) as core_base,
     ):
-        _open_signed_in_panel(driver, browser_name, core_base, [model_base], _port_of(model_base))
+        _open_signed_in_panel(driver, browser_name, core_base, [model_base], _port_of(model_base), enabled=True)
         wait = webdriver_support.WebDriverWait(driver, RELAY_WAIT_SECONDS)
         wait.until(lambda _d: any(ANSWER_TEXT in body for body in bodies))
     assert f"POST /relay/{RELAY_CALL_ID}/result" in received, received
@@ -139,7 +141,7 @@ def test_stopped_model_shows_offline_text(browser_name: str, driver: Any) -> Non
         assert OFFLINE_PROBE_TEXT in _text(driver, STATUS_SELECTOR)
 
 
-def test_non_loopback_host_is_refused(browser_name: str, driver: Any) -> None:
+def test_host_with_credentials_is_refused(browser_name: str, driver: Any) -> None:
     with stub_core({}) as core_base:
         _open_signed_in_panel(driver, browser_name, core_base, [])
         _open_settings_tab(driver)
@@ -149,6 +151,22 @@ def test_non_loopback_host_is_refused(browser_name: str, driver: Any) -> None:
         driver.find_element("css selector", SAVE_SELECTOR).click()
         _wait_text(driver, NOTICE_SELECTOR, HOST_REFUSED_TEXT)
         assert HOST_REFUSED_TEXT in _text(driver, NOTICE_SELECTOR)
+
+
+def test_typed_host_survives_a_redraw(browser_name: str, driver: Any) -> None:
+    with stub_core({}) as core_base:
+        _open_signed_in_panel(driver, browser_name, core_base, [])
+        _open_settings_tab(driver)
+        host = driver.find_element("css selector", HOST_INPUT_SELECTOR)
+        host.clear()
+        host.send_keys(TYPED_HOST)
+        # The check button redraws the panel (a state change); the typed host must stay in the field.
+        driver.find_element("css selector", CHECK_SELECTOR).click()
+        _wait_text(driver, STATUS_SELECTOR, "Answers:")
+        assert (
+            driver.find_element("css selector", HOST_INPUT_SELECTOR).get_attribute("value")
+            == TYPED_HOST
+        )
 
 
 def test_failed_job_row_shows_reason(browser_name: str, driver: Any) -> None:

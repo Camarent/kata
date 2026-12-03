@@ -32,6 +32,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 | GET | `/jobs/{job_id}` | bearer | none | 200 `{"status": str, "topic": {"id", "category", "label"} or null, "known": bool or null, "output": object or null}` | 404 job not found |
 | POST | `/relay/calls` | machine token only | `{"user_id": int, "request": str}` | 200 `{"id": int}` | 413 request over `[relay] max_request_bytes`; the worker's token only |
 | GET | `/relay/calls/{job_id}?user_id=N` | machine token only | query: `user_id` | 200 `{"status": str, "output": object or null}` | 404 call not found for that user; the worker's token only |
+| GET | `/relay/presence?user_id=N` | machine token only | query: `user_id` | 200 `{"polled_recently": bool}` | |
 | GET | `/relay/next` | user token only | none | 200 `{"id": int, "lease_expires_at": datetime or null, "request": str}` | 204 no relay call waiting for the caller; the add-on's token only |
 | POST | `/relay/{job_id}/result?lease_expires_at=T` | user token only | `{"answer": str}` | 204 | 413 answer over `[relay] max_answer_bytes`; 409 call not leased to the caller under that lease, or already answered |
 | POST | `/relay/{job_id}/fail?lease_expires_at=T` | user token only | `{"reason": str}` (one of `relay_offline`, `relay_timeout`, `model_error`, `provider_unavailable`) | 204 | 409 call not leased to the caller under that lease |
