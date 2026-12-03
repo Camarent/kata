@@ -40,6 +40,7 @@ def _client(cfg: Config) -> LearnClient:
     """The learn client for this app's config; 404 while the learn integration is off."""
     client = learn_client(cfg)
     if client.disabled():
+        client.close()
         raise HTTPException(status_code=404, detail="feature disabled: learn_api")
     return client
 
@@ -79,12 +80,12 @@ def _upstream_error(exc: LearnError) -> HTTPException:
 def topic_stats(
     course: str, ctx: Caller, conn: Conn, cfg: Annotated[Config, Depends(get_cfg)]
 ) -> dict[str, dict[str, str]]:
-    client = _client(cfg)
-    sub = get_sub(conn, ctx.user_id)
-    if sub is None:
-        raise HTTPException(status_code=404, detail="user has no learn identity")
-    try:
-        payload = client.topic_stats(course, sub)
-    except LearnError as exc:
-        raise _upstream_error(exc) from exc
-    return {"groups": _groups(payload)}
+    with _client(cfg) as client:
+        sub = get_sub(conn, ctx.user_id)
+        if sub is None:
+            raise HTTPException(status_code=404, detail="user has no learn identity")
+        try:
+            payload = client.topic_stats(course, sub)
+        except LearnError as exc:
+            raise _upstream_error(exc) from exc
+        return {"groups": _groups(payload)}

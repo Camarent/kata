@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -475,7 +476,11 @@ def _learn_on(
     """Turn the learn integration on against `fake`; the cfg change lives on this test's app only."""
     learn = {**cfg.sections["learn_api"], "base_url": "https://learn.test"}
     client.app.state.cfg = Config(sections={**cfg.sections, "learn_api": learn})
-    monkeypatch.setattr(learn_client.httpx, "request", fake.request)
+    monkeypatch.setattr(
+        learn_client.httpx,
+        "Client",
+        lambda *args, **kwargs: SimpleNamespace(request=fake.request, close=lambda: None),
+    )
     monkeypatch.setattr(learn_client, "TokenSource", _FakeToken)
 
 
@@ -669,7 +674,11 @@ def test_delete_without_learn_base_url_makes_no_upstream_call(
         client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
     )
     fake = _FakeLearn()
-    monkeypatch.setattr(learn_client.httpx, "request", fake.request)
+    monkeypatch.setattr(
+        learn_client.httpx,
+        "Client",
+        lambda *args, **kwargs: SimpleNamespace(request=fake.request, close=lambda: None),
+    )
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
     assert fake.seen == []

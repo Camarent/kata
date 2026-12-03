@@ -10,6 +10,7 @@ import json
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -85,6 +86,9 @@ class FakeTokenSource:
     def get(self) -> str:
         return "tok"
 
+    def forget(self) -> None:
+        return None
+
 
 @pytest.fixture(autouse=True)
 def _clear_process_config() -> Iterator[None]:
@@ -102,7 +106,11 @@ def conn(db: ScratchDatabase) -> Iterator[psycopg.Connection[Any]]:
 @pytest.fixture
 def learn(monkeypatch: pytest.MonkeyPatch) -> FakeLearn:
     fake = FakeLearn()
-    monkeypatch.setattr(learn_client.httpx, "request", fake.request)
+    monkeypatch.setattr(
+        learn_client.httpx,
+        "Client",
+        lambda *args, **kwargs: SimpleNamespace(request=fake.request, close=lambda: None),
+    )
     monkeypatch.setattr(learn_client, "TokenSource", FakeTokenSource)
     return fake
 
@@ -302,7 +310,11 @@ def _respond(monkeypatch: pytest.MonkeyPatch, status: int, body: Any) -> list[st
         seen.append(method)
         return httpx.Response(status, json=body)
 
-    monkeypatch.setattr(learn_client.httpx, "request", answer)
+    monkeypatch.setattr(
+        learn_client.httpx,
+        "Client",
+        lambda *args, **kwargs: SimpleNamespace(request=answer, close=lambda: None),
+    )
     monkeypatch.setattr(learn_client, "TokenSource", FakeTokenSource)
     return seen
 
@@ -472,7 +484,11 @@ def test_put_failure_marks_course_failed(
     def refuse(method: str, url: str, **kwargs: Any) -> httpx.Response:
         return httpx.Response(401, json={"error": "no"})
 
-    monkeypatch.setattr(learn_client.httpx, "request", refuse)
+    monkeypatch.setattr(
+        learn_client.httpx,
+        "Client",
+        lambda *args, **kwargs: SimpleNamespace(request=refuse, close=lambda: None),
+    )
     monkeypatch.setattr(learn_client, "TokenSource", FakeTokenSource)
     _use_config(monkeypatch, _config("https://learn.test"))
     user_id, course_id = _owner_course(conn)

@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
+import httpx
 import pytest
 from kata_core.config import Config
 from kata_core.learn.client import (
@@ -36,6 +37,8 @@ class StubPlatform:
     """Routes the stub learn platform answers from, and what it saw."""
 
     replies: dict[tuple[str, str], tuple[int, Any]] = field(default_factory=dict)
+    # Answers used first, in order, before `replies`: one per request on that method and path.
+    queued: dict[tuple[str, str], list[tuple[int, Any]]] = field(default_factory=dict)
     seen: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -79,8 +82,13 @@ def _handler(stub_platform: StubPlatform) -> type[BaseHTTPRequestHandler]:
             if path == "/token":
                 status, payload = 200, {"access_token": TOKEN, "expires_in": 3600}
             else:
+                queued = stub_platform.queued.get((self.command, path))
                 status, payload = _contract_refusal(self.command, path, query, raw) or (
-                    stub_platform.replies.get((self.command, path), (404, {"error": "not_found"}))
+                    queued.pop(0)
+                    if queued
+                    else stub_platform.replies.get(
+                        (self.command, path), (404, {"error": "not_found"})
+                    )
                 )
             data = b"" if payload is None else json.dumps(payload).encode()
             self.send_response(status)
@@ -186,6 +194,38 @@ def test_topic_stats_sends_bearer_and_scope_token(
     call = state.seen[-1]
     assert call["path"] == "/api/v1/courses/pre-algebra/topic-stats?user=alice"
     assert call["auth"] == f"Bearer {TOKEN}"
+
+
+def test_401_forgets_token_and_retries_once(
+    stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state, base = stub_platform
+    state.queued[("GET", "/api/v1/courses/pre-algebra/topic-stats")] = [
+        (401, {"error": "token_expired"}),
+        (200, {"known": 3}),
+    ]
+    state.replies[("GET", "/api/v1/courses/pre-algebra/topic-stats")] = (200, {"known": 3})
+    client = _client(_config(base), monkeypatch)
+    assert client.topic_stats("algebra", "alice") == {"known": 3}
+    token_requests = [call for call in state.seen if call["path"] == "/token"]
+    stat_requests = [call for call in state.seen if "topic-stats" in call["path"]]
+    assert len(stat_requests) == 2
+    assert len(token_requests) == 2
+
+
+def test_second_401_raises_misconfigured_without_a_third_try(
+    stub_platform: tuple[StubPlatform, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state, base = stub_platform
+    state.queued[("GET", "/api/v1/courses/pre-algebra/topic-stats")] = [
+        (401, {"error": "token_expired"}),
+        (401, {"error": "token_expired"}),
+    ]
+    client = _client(_config(base), monkeypatch)
+    with pytest.raises(Misconfigured, match="HTTP 401"):
+        client.topic_stats("algebra", "alice")
+    stat_requests = [call for call in state.seen if "topic-stats" in call["path"]]
+    assert len(stat_requests) == 2
 
 
 def test_put_source_returns_build_id(
@@ -411,3 +451,21 @@ def test_learn_client_reuses_one_token_source_per_scope(
     client.topic_stats("algebra", "alice")
     client.topic_stats("algebra", "alice")
     assert len(_token_forms(state)) == 1
+
+
+def test_with_block_closes_the_shared_http_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened: list[httpx.Client] = []
+    real_client = httpx.Client
+
+    def recording_client(*args: Any, **kwargs: Any) -> httpx.Client:
+        made = real_client(*args, **kwargs)
+        opened.append(made)
+        return made
+
+    monkeypatch.setattr(httpx, "Client", recording_client)
+    with _client(_config("http://learn.example"), monkeypatch):
+        assert opened and not opened[0].is_closed
+    assert len(opened) == 1
+    assert opened[0].is_closed is True
