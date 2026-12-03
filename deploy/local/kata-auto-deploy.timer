@@ -1,0 +1,11 @@
+[Unit]
+Description=Check origin/master for a new commit every few minutes
+
+[Timer]
+OnBootSec=2min
+# Interval between the end of one run and the start of the next.
+OnUnitActiveSec=5min
+Unit=kata-auto-deploy.service
+
+[Install]
+WantedBy=timers.target
