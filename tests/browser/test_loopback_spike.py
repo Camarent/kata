@@ -230,6 +230,11 @@ def _chrome_worker_socket(driver: Any) -> str:
     waiter = threading.Event()
     deadline = time.monotonic() + WORKER_START_TIMEOUT_SECONDS
     ws_url = _worker_socket_url(debugger)
+    if ws_url is None:
+        # An idle MV3 service worker is not a listed target: opening an extension page wakes it.
+        # The panel must stay closed for the test, so leave the page at once.
+        driver.get(panel_url("chrome"))
+        driver.get("about:blank")
     while ws_url is None and time.monotonic() < deadline:
         waiter.wait(WORKER_POLL_SECONDS)
         ws_url = _worker_socket_url(debugger)
