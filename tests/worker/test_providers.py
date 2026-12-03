@@ -222,7 +222,7 @@ def test_anthropic_request_shape_carries_key_and_version() -> None:
     assert request.headers["x-api-key"] == ANTHROPIC_KEY
     assert request.headers["anthropic-version"] == "2023-06-01"
     body = json.loads(request.content)
-    assert body["model"] == "claude-model"
+    assert body["model"] == "claude-haiku-5-5"
     assert body["max_tokens"] > 0
     assert body["system"] == SYSTEM
     assert body["messages"] == [{"role": "user", "content": USER}]

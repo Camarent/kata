@@ -10,10 +10,9 @@ def test_example_defines_lease_as_positive_int() -> None:
     assert isinstance(lease, int) and lease > 0
 
 
-def test_example_defines_worker_core_url_and_token_env() -> None:
+def test_example_defines_worker_core_url() -> None:
     cfg = load_config(EXAMPLE_PATH, env={})
     assert cfg.get("worker", "core_url") == "http://127.0.0.1:8080"
-    assert cfg.get("worker", "token_env") == "KATA_WORKER_TOKEN"
 
 
 def test_env_overrides_worker_core_url() -> None:

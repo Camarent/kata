@@ -102,7 +102,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `routing.quiz_generate` | "local,anthropic" | `KATA_ROUTING_QUIZ_GENERATE` |
 | `routing.extract_syllabus` | "local,anthropic" | `KATA_ROUTING_EXTRACT_SYLLABUS` |
 | `routing.scan_classify` | "local,anthropic" | `KATA_ROUTING_SCAN_CLASSIFY` |
-| `routing.exam_analyse` | "local" | `KATA_ROUTING_EXAM_ANALYSE` |
+| `routing.exam_analyse` | "local,anthropic" | `KATA_ROUTING_EXAM_ANALYSE` |
 | `routing.scan_extract` | "local,anthropic" | `KATA_ROUTING_SCAN_EXTRACT` |
 | `routing.vision` | "local,anthropic" | `KATA_ROUTING_VISION` |
 | `local_capability.tag` | "kata-l" | `KATA_LOCAL_CAPABILITY_TAG` |
@@ -120,9 +120,9 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `models.local` | "local" | `KATA_MODELS_LOCAL` |
 | `provider_local.task_classes` | "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse" | `KATA_PROVIDER_LOCAL_TASK_CLASSES` |
 | `provider_local.vision` | false | `KATA_PROVIDER_LOCAL_VISION` |
-| `provider_anthropic.task_classes` | "explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision" | `KATA_PROVIDER_ANTHROPIC_TASK_CLASSES` |
+| `provider_anthropic.task_classes` | "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse" | `KATA_PROVIDER_ANTHROPIC_TASK_CLASSES` |
 | `provider_anthropic.base_url` | "https://api.anthropic.com" | `KATA_PROVIDER_ANTHROPIC_BASE_URL` |
-| `provider_anthropic.model_name` | "claude-model" | `KATA_PROVIDER_ANTHROPIC_MODEL_NAME` |
+| `provider_anthropic.model_name` | "claude-haiku-5-5" | `KATA_PROVIDER_ANTHROPIC_MODEL_NAME` |
 | `provider_anthropic.api_key_env` | "KATA_ANTHROPIC_API_KEY" | `KATA_PROVIDER_ANTHROPIC_API_KEY_ENV` |
 | `provider_anthropic.timeout_seconds` | 60 | `KATA_PROVIDER_ANTHROPIC_TIMEOUT_SECONDS` |
 | `provider_anthropic.max_tokens` | 4096 | `KATA_PROVIDER_ANTHROPIC_MAX_TOKENS` |

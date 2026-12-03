@@ -112,5 +112,5 @@ def test_default_example_config_denies_anthropic_without_token() -> None:
 def test_default_example_config_allows_anthropic_listed_class_with_token() -> None:
     policy = Policy.from_config(load_config(EXAMPLE_PATH, env={}), TOKEN)
     assert policy.allows(_anthropic(), "explain") is True
-    assert policy.allows(_anthropic(), "tag") is False
+    assert policy.allows(_anthropic(), "tag") is True
     assert policy.allows(_local(), "tag") is True

@@ -373,7 +373,10 @@ def test_build_router_openai_without_token_is_skipped(monkeypatch: pytest.Monkey
     cfg = _openai_config(f"{OPENAI_MODEL},local")
     router = build_router(cfg, FakeLedger(), {}, lambda _: None, log.append)
     assert router.route(EXPLAIN, SYSTEM, USER) == Routed(reply=LOCAL_REPLY, provider="local")
-    assert log == ["route explain: answered by local"]
+    assert log == [
+        "route explain: openai=skipped (not configured)",
+        "route explain: answered by local",
+    ]
 
 
 class _RefusedWriteLedger:
@@ -497,3 +500,24 @@ def test_provider_reporting_unavailable_is_skipped_silently_without_call() -> No
     assert router.route(EXPLAIN, SYSTEM, USER) == Routed(reply=CLOUD_REPLY, provider="anthropic")
     assert local.calls == []
     assert log == ["route explain: answered by anthropic"]
+
+
+def test_provider_missing_from_providers_is_logged_as_not_configured() -> None:
+    log: list[str] = []
+    router = _router({EXPLAIN: ("anthropic", "local")}, {"local": _local()}, log=log)
+    assert router.route(EXPLAIN, SYSTEM, USER).provider == "local"
+    assert "route explain: anthropic=skipped (not configured)" in log
+
+
+def test_provider_refused_by_policy_is_logged_as_class_not_allowed() -> None:
+    cloud = _cloud()
+    log: list[str] = []
+    router = _router(
+        {EXPLAIN: ("anthropic", "local")},
+        {"local": _local(), "anthropic": cloud},
+        cloud=False,
+        log=log,
+    )
+    assert router.route(EXPLAIN, SYSTEM, USER).provider == "local"
+    assert "route explain: anthropic=skipped (class not allowed)" in log
+    assert cloud.calls == []

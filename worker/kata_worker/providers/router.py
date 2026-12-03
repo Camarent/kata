@@ -165,8 +165,13 @@ class Router:
         failure_codes: list[FailureCode] = []
         for name in self._chains.get(task_class, ()):
             provider = self._providers.get(name)
-            if provider is None or not self._policy.allows(provider, task_class):
+            if provider is None:
                 outcomes.append((f"{name}={SKIPPED}", False))
+                self._log(f"route {task_class}: {name}={SKIPPED} (not configured)")
+                continue
+            if not self._policy.allows(provider, task_class):
+                outcomes.append((f"{name}={SKIPPED}", False))
+                self._log(f"route {task_class}: {name}={SKIPPED} (class not allowed)")
                 continue
             if self._is_skipped_silently(provider):
                 outcomes.append((f"{name}={SKIPPED}", False))

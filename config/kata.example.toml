@@ -71,7 +71,6 @@ bundle_max_total_bytes = 8388608
 poll_interval_seconds = 5
 request_timeout_seconds = 30
 core_url = "http://127.0.0.1:8080"
-token_env = "KATA_WORKER_TOKEN"
 # Extra core hosts the worker may use besides loopback (whole names; empty = loopback only).
 core_hosts = []
 # OAuth client credentials of the worker (machine caller). The secret itself is never in this file.
@@ -173,7 +172,7 @@ generate_course = "local,anthropic"
 extract_syllabus = "local,anthropic"
 scan_classify = "local,anthropic"
 scan_extract = "local,anthropic"
-exam_analyse = "local"
+exam_analyse = "local,anthropic"
 # Model for quiz questions: the routing chain of task class quiz_generate.
 quiz_generate = "local,anthropic"
 # Model for page images: the routing chain of task class vision.
@@ -201,9 +200,9 @@ task_classes = "tag,explain,summary,batch,generate_course,extract_syllabus,scan_
 vision = false
 
 [provider_anthropic]
-task_classes = "explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision"
+task_classes = "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse"
 base_url = "https://api.anthropic.com"
-model_name = "claude-model"
+model_name = "claude-haiku-5-5"
 api_key_env = "KATA_ANTHROPIC_API_KEY"
 timeout_seconds = 60
 # Output token cap per reply; a reply cut at this limit raises an error instead of returning partial text.

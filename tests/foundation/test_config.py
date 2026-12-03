@@ -115,9 +115,8 @@ def test_example_has_required_sections() -> None:
     }
     assert set(data["routing"]) == task_classes
     assert set(data["local_capability"]) == task_classes
-    for name in task_classes - {"exam_analyse"}:
+    for name in task_classes:
         assert data["routing"][name] == "local,anthropic"
-    assert data["routing"]["exam_analyse"] == "local"
     for name in task_classes - {"vision"}:
         assert data["local_capability"][name] == "kata-l"
     assert data["local_capability"]["vision"] == "cloud-only"
@@ -128,7 +127,6 @@ def test_example_has_required_sections() -> None:
         "request_timeout_seconds",
         "core_url",
         "core_hosts",
-        "token_env",
         "client_id",
         "scope",
         "resource",
