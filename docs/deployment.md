@@ -63,6 +63,27 @@ Run the VM steps on the VM as a user with sudo. Run the dev steps on the dev mac
 11. Give the worker its token. `secrets/worker_token` holds the learn client secret (the same value as `learn_api_client_secret`, see the learn platform steps below); no other client is created. `[worker] client_id` in the host config is the learn client id (see the learn platform steps below). The random value from step 4 only lets the stack start; the worker fails to fetch its token until `worker_token` holds the learn secret. The worker takes no device token: it fetches its own bearer token from Pocket ID with that client secret. In `/opt/kata/deploy`, run `dc="docker compose --env-file env/vm.env -f compose.yaml"`, then `$dc restart worker`. Check the worker log: it must show the token fetch succeeding, not a 401. The learn client's subject must start with `[oidc] machine_sub_prefix`. Extension users sign in with Pocket ID; no per-device code exists. The worker has no health check: the image check probes the core port, so compose disables it.
 12. Install the nightly dump (see Backup below).
 
+## Local auto-deploy from the dev machine
+
+[scripts/dev/deploy-web.sh](../scripts/dev/deploy-web.sh) deploys `origin/master` to the VM from the dev machine. A run does this: it fetches `origin/master` and skips when that commit is already the recorded deployed one. Otherwise it requires the latest `master` CI run to be green, checks the VM host config, ships from a temporary worktree of that commit with [deploy/ship.sh](../deploy/ship.sh), checks that the core answers on `/v1/oidc/extension-settings`, and records the commit. Run it by hand with `scripts/dev/deploy-web.sh`. Flags: `--force` deploys even when the commit is already recorded, `--skip-ci-check` skips the CI gate, `--auto` exits quietly while a `cs-wave` run is active.
+
+A systemd user timer runs `deploy-web.sh --auto` every few minutes. Install it with `scripts/dev/install-auto-deploy.sh`, which copies the units, reloads the user systemd and enables the timer. Stop it with `scripts/dev/install-auto-deploy.sh --uninstall`, which disables the timer and removes the units.
+
+Settings live in an env file outside the repo, `~/.config/kata/deploy.env` by default; `KATA_DEPLOY_ENV_FILE` picks another path. The file holds `KEY=VALUE` lines and is parsed, never sourced. Keys:
+
+| Key | Meaning |
+|---|---|
+| `KATA_SHIP_TARGET` | SSH target of the VM (required). |
+| `KATA_SHIP_DIR` | Deploy directory on the VM (required). |
+| `KATA_CORE_URL` | Core origin for the answer check (required). |
+| `KATA_SHIP_ENV_FILE` | VM env file, relative to `KATA_SHIP_DIR` (optional; ship's default applies when unset). |
+| `KATA_DEPLOY_STATE_FILE` | File that records the deployed commit (optional). |
+| `KATA_DEPLOY_LOCK_FILE` | Lock file that stops two runs at once (optional). |
+
+If the VM's `kata.host.toml` lacks a key that the template [deploy/kata.host.toml](../deploy/kata.host.toml) has, the run refuses to deploy and prints only the missing key names. Fix: add those keys to the VM's `kata.host.toml` by hand, with the values from the template, then run again. Ship keeps an existing VM copy, so the keys must be added there; a missing VM file passes, because ship copies the template.
+
+The owner can also install a release or a CI zip of the extension by hand. The VM does not use these zips (see Extension for the VM). Check the zip against its line in `SHA256SUMS` with `sha256sum -c SHA256SUMS`. A zip without a matching line is not installed. Then follow "Install the extension" in the README.
+
 ## Profiles
 
 Two env files set the container limits, read by compose as `${KATA_MEM_*}` and `${KATA_CPU_*}`:
