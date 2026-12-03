@@ -33,7 +33,7 @@ def _leased_owner(conn: Conn, job_id: int, lease: LeaseQuery) -> int | None:
     return None if row is None else int(row[0])
 
 
-def _caller_owner_or_404(conn: Conn, job_id: int, ctx: OutputCaller, lease: LeaseQuery) -> int:
+def caller_owner_or_404(conn: Conn, job_id: int, ctx: OutputCaller, lease: LeaseQuery) -> int:
     """The owner of the leased job the caller may act on; 404 otherwise."""
     owner = _leased_owner(conn, job_id, lease)
     if owner is None or (ctx.user_id is not None and ctx.user_id != owner):
@@ -49,7 +49,7 @@ def read_job_usage(
 
     404 under the same rules as the POST: not leased, lease mismatch, or another user's job.
     """
-    owner = _caller_owner_or_404(conn, job_id, ctx, lease)
+    owner = caller_owner_or_404(conn, job_id, ctx, lease)
     today = datetime.now(UTC).date()
     micro_usd, calls = get_usage(conn, owner, today)
     return UsageOut(day=today.isoformat(), micro_usd=micro_usd, calls=calls)
@@ -63,6 +63,6 @@ def record_job_usage(
 
     404 when the job is not leased, the lease does not match, or a user caller does not own the job.
     """
-    owner = _caller_owner_or_404(conn, job_id, ctx, lease)
+    owner = caller_owner_or_404(conn, job_id, ctx, lease)
     add_usage(conn, owner, datetime.now(UTC).date(), body.micro_usd)
     return Response(status_code=204)

@@ -5339,6 +5339,77 @@
         "summary": "Job Status"
       }
     },
+    "/jobs/{job_id}/document/file": {
+      "get": {
+        "description": "The raw bytes of the document of a job the caller leased, with its stored media type.\n\n404 under the same rules as the usage route, and when the job's document is gone.",
+        "operationId": "read_job_document_file_jobs__job_id__document_file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lease_expires_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lease Expires At"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Job Document File"
+      }
+    },
     "/jobs/{job_id}/fail": {
       "post": {
         "description": "Mark a job the caller leased as failed; a `error` code is stored first as the output `{\"error\": code}`.\n\n404 when the job is not the caller's or not leased. 422 for a code outside the fixed set.",

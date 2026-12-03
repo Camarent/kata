@@ -20,11 +20,7 @@ HOST_PATH = Path(__file__).resolve().parents[2] / "deploy" / "kata.host.toml"
 
 # Worker routes that need a user id. A machine token has no user id there, so these stay
 # `current_user` routes (owner decision pending, see .notes/later.md).
-USER_ONLY_WORKER_ROUTES = frozenset(
-    {
-        ("GET", "/reader/documents/{document_id}/file"),
-    }
-)
+USER_ONLY_WORKER_ROUTES: frozenset[tuple[str, str]] = frozenset()
 
 # Worker relay routes: `machine_only`, so they take a machine token on every route and need no
 # `oidc.machine_routes` entry.
@@ -48,7 +44,7 @@ CALLS: dict[str, tuple[Any, ...]] = {
     "serving_exam": (1,),
     "record_usage": (1,),
     "usage_today": (),
-    "document_file": (1,),
+    "document_file": (),
     "enqueue_relay_call": (1, "r"),
     "poll_relay_call": (1, 1),
 }

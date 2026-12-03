@@ -6,7 +6,6 @@ A broken result, a timeout or a failed model call fails the job and posts nothin
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import time
@@ -88,15 +87,6 @@ def settings_from(cfg: Config) -> Settings:
     )
 
 
-def read_document_id(payload: str) -> int:
-    """Read `{"document_id": n}` from the payload; raise TypeError when it is not an integer."""
-    data = json.loads(payload)
-    document_id = data.get("document_id") if isinstance(data, dict) else None
-    if not isinstance(document_id, int) or isinstance(document_id, bool):
-        raise TypeError("reader payload lacks an integer document_id")
-    return document_id
-
-
 def _clean(reply: str, limit: int) -> str:
     return CONTROL_CHARS.sub("", reply)[:limit]
 
@@ -131,8 +121,7 @@ def _read_pages(
 
 
 def _run(job: Job, router: Router, client: CoreClient, settings: Settings, request_id: str) -> None:
-    document_id = read_document_id(job.payload)
-    media_type, data = client.document_file(document_id)
+    media_type, data = client.document_file()
     submit(settings.spool_in, media_type, data, id_factory=lambda: request_id)
     result = wait_result(
         settings.spool_out,

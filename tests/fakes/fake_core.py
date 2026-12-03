@@ -46,6 +46,8 @@ class FakeCore:
     exam_usage: dict[int, int] = field(default_factory=dict)
     # Reader documents by id: (media type, raw bytes), served by GET /reader/documents/{id}/file.
     documents: dict[int, tuple[str, bytes]] = field(default_factory=dict)
+    # Document id by job id: GET /jobs/{id}/document/file serves the document of that job.
+    job_documents: dict[int, int] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _server: HTTPServer | None = None
     _thread: threading.Thread | None = None
@@ -195,6 +197,16 @@ def _make_handler(core: FakeCore) -> type[BaseHTTPRequestHandler]:
                 return
             if method == "GET" and len(parts) == 4 and parts[:2] == ["reader", "documents"]:
                 self._document(parts[2], parts[3])
+                return
+            if (
+                method == "GET"
+                and len(parts) == 4
+                and parts[0] == "jobs"
+                and parts[1].isdigit()
+                and parts[2:] == ["document", "file"]
+            ):
+                document_id = core.job_documents.get(int(parts[1]))
+                self._document(str(document_id), "file")
                 return
             if (
                 len(parts) == 3

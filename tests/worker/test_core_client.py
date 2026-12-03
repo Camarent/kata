@@ -287,25 +287,35 @@ def _cfg_with_reader(core_url: str, max_file_bytes: int = 1024) -> Config:
 
 def test_document_file_returns_media_type_and_bytes(fake_core: FakeCore) -> None:
     fake_core.documents[7] = ("application/pdf; charset=binary", b"%PDF-1.4 body")
+    fake_core.job_documents[3] = 7
     client = CoreClient(_cfg_with_reader(fake_core.url), token_source=StaticToken(fake_core.token))
-    assert client.document_file(7) == ("application/pdf", b"%PDF-1.4 body")
-    assert fake_core.requests[-1].path == "/reader/documents/7/file"
+    with client.serving(3, None):
+        assert client.document_file() == ("application/pdf", b"%PDF-1.4 body")
+    assert fake_core.requests[-1].path == "/jobs/3/document/file"
 
 
-def test_document_file_unknown_id_is_core_error(fake_core: FakeCore) -> None:
+def test_document_file_without_bound_job_is_core_error(fake_core: FakeCore) -> None:
     client = CoreClient(_cfg_with_reader(fake_core.url), token_source=StaticToken(fake_core.token))
     with pytest.raises(CoreError):
-        client.document_file(99)
+        client.document_file()
+    assert fake_core.requests == []
+
+
+def test_document_file_unknown_job_is_core_error(fake_core: FakeCore) -> None:
+    client = CoreClient(_cfg_with_reader(fake_core.url), token_source=StaticToken(fake_core.token))
+    with client.serving(99, None), pytest.raises(CoreError):
+        client.document_file()
 
 
 def test_document_file_over_max_file_bytes_is_core_error(fake_core: FakeCore) -> None:
     fake_core.documents[8] = ("image/png", b"x" * 11)
+    fake_core.job_documents[4] = 8
     client = CoreClient(
         _cfg_with_reader(fake_core.url, max_file_bytes=10),
         token_source=StaticToken(fake_core.token),
     )
-    with pytest.raises(CoreError):
-        client.document_file(8)
+    with client.serving(4, None), pytest.raises(CoreError):
+        client.document_file()
 
 
 LANE_QUESTION = "SENTINEL-LANE-Q-41"

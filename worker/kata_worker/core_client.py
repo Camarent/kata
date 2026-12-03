@@ -115,6 +115,8 @@ class CoreClient:
         self._leases: dict[int, str] = {}
         # Usage route of the job or exam question `serving` / `serving_exam` binds; None outside one.
         self._bound: str | None = None
+        # Document route of the job `serving` binds; None outside a leased job.
+        self._bound_document: str | None = None
 
     @contextmanager
     def serving(self, job_id: int, lease_expires_at: str | None) -> Iterator[None]:
@@ -123,26 +125,26 @@ class CoreClient:
         The binding is restored on exit to the one before the block, even when the block raises,
         so a nested `serving` does not unbind the outer job.
         """
-        path = f"/jobs/{job_id}/usage"
+        suffix = ""
         if lease_expires_at is not None:
-            path = f"{path}?{urlencode({'lease_expires_at': lease_expires_at})}"
-        with self._bind(path):
+            suffix = f"?{urlencode({'lease_expires_at': lease_expires_at})}"
+        with self._bind(f"/jobs/{job_id}/usage{suffix}", f"/jobs/{job_id}/document/file{suffix}"):
             yield
 
     @contextmanager
     def serving_exam(self, ticket: int) -> Iterator[None]:
         """Bind a leased exam question for the block: the ledger calls made inside charge its owner."""
-        with self._bind(f"{EXAM_ANALYSIS_PATH}/{ticket}/usage"):
+        with self._bind(f"{EXAM_ANALYSIS_PATH}/{ticket}/usage", None):
             yield
 
     @contextmanager
-    def _bind(self, usage_path: str) -> Iterator[None]:
-        previous = self._bound
-        self._bound = usage_path
+    def _bind(self, usage_path: str, document_path: str | None) -> Iterator[None]:
+        previous = (self._bound, self._bound_document)
+        self._bound, self._bound_document = usage_path, document_path
         try:
             yield
         finally:
-            self._bound = previous
+            self._bound, self._bound_document = previous
 
     def _usage_path(self) -> str:
         """The usage route of the bound job or question; CoreError when nothing is bound."""
@@ -208,21 +210,24 @@ class CoreClient:
         """GET one raw body: its status, its Content-Type and at most limit + 1 bytes of it."""
         return self._exchange("GET", path, read_limit=limit)
 
-    def document_file(self, document_id: int) -> tuple[str, bytes]:
-        """The stored media type and raw bytes of one reader document.
+    def document_file(self) -> tuple[str, bytes]:
+        """The stored media type and raw bytes of the document of the bound job.
 
-        A body over `[reader] max_file_bytes`, a non-200 answer or a missing Content-Type is a CoreError.
+        CoreError when no job is bound. A body over `[reader] max_file_bytes`, a non-200 answer or a
+        missing Content-Type is a CoreError.
         """
-        path = f"/reader/documents/{document_id}/file"
+        if self._bound_document is None:
+            raise CoreError("no job bound: the reader needs a leased job's document")
+        path = self._bound_document
         limit = int(self._cfg.get("reader", "max_file_bytes"))
         status, content_type, raw = self._fetch(path, limit)
         if status != OK:
-            raise CoreError(f"GET {path} -> {status}")
+            raise CoreError(f"GET job document -> {status}")
         if len(raw) > limit:
-            raise CoreError(f"GET {path}: body over max_file_bytes")
+            raise CoreError("GET job document: body over max_file_bytes")
         media_type = content_type.split(";", 1)[0].strip()
         if not media_type:
-            raise CoreError(f"GET {path}: no Content-Type")
+            raise CoreError("GET job document: no Content-Type")
         return media_type, raw
 
     def next_job(self, kinds: Sequence[str] = ()) -> Job | None:

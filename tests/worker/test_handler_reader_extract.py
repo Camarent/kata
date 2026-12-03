@@ -39,10 +39,8 @@ class FakeClient:
     document: tuple[str, bytes] = (DOC_PNG, b"")
     outputs: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
-    fetched: list[int] = field(default_factory=list)
 
-    def document_file(self, document_id: int) -> tuple[str, bytes]:
-        self.fetched.append(document_id)
+    def document_file(self) -> tuple[str, bytes]:
         return self.document
 
     def output(self, job_id: int, obj: dict[str, Any]) -> None:
@@ -53,7 +51,7 @@ class FakeClient:
 
 
 class CoreErrorClient(FakeClient):
-    def document_file(self, document_id: int) -> tuple[str, bytes]:
+    def document_file(self) -> tuple[str, bytes]:
         raise CoreError("core down")
 
 
@@ -163,7 +161,6 @@ def test_scan_page_image_goes_to_vision_as_png(tmp_path: Path, monkeypatch: Monk
     router, provider = _router(["Scanned words"])
     client = FakeClient(document=(DOC_PNG, _scan_png()))
     _run(client, router)
-    assert client.fetched == [7]
     assert client.failed == []
     assert client.outputs == [(5, {"pages": [{"n": 1, "text": "Scanned words"}]})]
     assert len(provider.vision_calls) == 1
