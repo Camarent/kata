@@ -1,0 +1,9 @@
+[Unit]
+Description=Deploy origin/master when it moves
+
+[Service]
+Type=oneshot
+# @REPO_DIR@ is filled in by the installer at install time.
+ExecStart="@REPO_DIR@/scripts/dev/deploy-web.sh" --auto
+StandardOutput=journal
+StandardError=journal

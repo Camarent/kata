@@ -5,6 +5,24 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.0] - 2026-12-03
+
+### Added
+
+- systemd user timer and installer for local auto-deploy
+- add local deploy-web.sh with CI gate, worktree ship and core check
+
+### Fixed
+
+- filter master CI gate on the CI workflow
+- gate checks the CI run headSha equals the deployed commit
+- remove VM config copy on signal exit
+- host config key check returns 2 on undecodable template
+
+### Changed
+
+- describe local auto-deploy and extension zip install
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

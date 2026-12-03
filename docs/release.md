@@ -51,7 +51,7 @@ The VM runs the core from a container image built on dev. It does not use the ex
 3. Ship from dev: `KATA_SHIP_TARGET=<user>@<host> KATA_SHIP_DIR=/opt/kata/deploy KATA_SHIP_ENV_FILE=env/vm.env deploy/ship.sh`. The ship rebuilds the image, restarts the stack and runs the deep health check.
 4. Reload the extension and check that it connects to the new core.
 
-The full steps, rollback and the variables are in [docs/deployment.md](deployment.md).
+The full steps, rollback and the variables are in [docs/deployment.md](deployment.md). Deploys are local: [scripts/dev/deploy-web.sh](../scripts/dev/deploy-web.sh) ships `origin/master` from the dev machine and is not tied to releases, so a tag does not start a deploy.
 
 ## Checks before a tag
 
