@@ -4,9 +4,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Tracked public docs: README, CHANGELOG, SECURITY, every docs/**/*.md, and the release script.
+# Tracked public docs: README, CHANGELOG, SECURITY, every docs/**/*.md, and the release scripts.
 PUBLIC_DOC_GLOBS = ("README.md", "CHANGELOG.md", "SECURITY.md", "docs/**/*.md")
-PUBLIC_EXTRA_FILES = ("scripts/release/bump_version.sh",)
+PUBLIC_EXTRA_FILES = ("scripts/release/make_zip.py", "scripts/release/check_bundle.py")
 
 def _literal(*words: str) -> tuple[str, ...]:
     """Escape plain words so each becomes a regex matching that exact text."""
