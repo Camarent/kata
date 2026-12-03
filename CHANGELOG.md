@@ -5,6 +5,34 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.3.0] - 2026-12-03
+
+### Added
+
+- presence skip, unreachable errors, presence client call
+- opt-in flag, host permission check, any host
+- local provider short connect timeout and ProviderUnreachable
+- router circuit breaker and silent skip for unreachable providers
+- task-10 typed host survives redraw
+- allow any http(s) model host with scheme and useLocalModel settings
+- add breaker, presence and connect settings, relay timeout 15, relay routing
+- allow any http(s) model host with scheme and useLocalModel settings
+
+### Fixed
+
+- reuse loopback clear-text predicate for the local model warning
+- keep the panel open until the chrome service worker is listed
+- warning follows the typed host, host-refused reason test
+- relay browser test opts in to local model
+- keep presence note out of next_call docstring; share no_polls fixture
+- refuse wildcard local model host
+
+### Changed
+
+- record plain-http risk and single-process presence
+- remote model host, opt-in relay, breaker, presence and unverified list
+- job/addon-model-host-task-6 into stage
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
