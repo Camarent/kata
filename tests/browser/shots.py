@@ -1,0 +1,50 @@
+"""Screenshot helper for browser tests: one PNG per screen, written only when a directory is configured.
+
+The directory comes from the environment variable named by SHOTS_DIR_ENV. When it is unset or empty,
+shoot() writes nothing and returns None, so a normal browser run leaves no files behind.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+SHOTS_DIR_ENV = "KATA_BROWSER_SHOTS_DIR"
+SHOT_PLAN_PATH = Path(__file__).resolve().parent / "shot_screens.json"
+
+
+@dataclass(frozen=True, slots=True)
+class ShotPlan:
+    """The shot plan read from shot_screens.json: screen ids, browser names, (width, height) sizes, colour schemes."""
+
+    screens: list[str]
+    browsers: list[str]
+    sizes: list[tuple[int, int]]
+    schemes: list[str]
+
+
+def load_shot_plan() -> ShotPlan:
+    """Read shot_screens.json beside this module. Raises KeyError or ValueError when a key or size is malformed."""
+    data = json.loads(SHOT_PLAN_PATH.read_text(encoding="utf-8"))
+    return ShotPlan(
+        screens=list(data["screens"]),
+        browsers=list(data["browsers"]),
+        sizes=[(int(width), int(height)) for width, height in data["sizes"]],
+        schemes=list(data["schemes"]),
+    )
+
+
+def shoot(driver: Any, screen: str, browser_name: str, width: int) -> Path | None:
+    """Save the driver's current page as <screen>-<browser>-<width>.png and return its path.
+
+    Returns None without touching the driver when SHOTS_DIR_ENV is unset or empty.
+    """
+    directory = os.environ.get(SHOTS_DIR_ENV)
+    if not directory:
+        return None
+    path = Path(directory) / f"{screen}-{browser_name}-{width}.png"
+    driver.save_screenshot(str(path))
+    return path

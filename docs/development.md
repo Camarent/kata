@@ -155,6 +155,27 @@ The browser pytest step caps its workers at 2 (`BROWSER_MAX_WORKERS` in [scripts
 
 Rule: every mounted screen or overlay has a `tests/browser` test that does the real user action (a click, a hover, a key press), not only a render check. Browser tests run at the merge and full levels in parallel with the other jobs (`--merge` and the full run start them as concurrent jobs), so a screen with no browser test is a gap in both.
 
+### Screenshots for a stage audit
+
+The browser tests save a PNG per screen, per browser, per colour scheme and per width when the
+env var named by `SHOTS_DIR_ENV` (in `tests/browser/shots.py`, currently `KATA_BROWSER_SHOTS_DIR`) is
+set to a folder. Unset or empty, they save nothing. The screen list, sizes and schemes come from
+`tests/browser/shot_screens.json`.
+
+```
+KATA_BROWSER_SHOTS_DIR=<stage audit folder> scripts/dev/check-all.sh --browser
+.venv/bin/python scripts/dev/shots-report.py <stage audit folder>
+```
+
+`shots-report.py` prints each PNG it finds and exits 1 when an expected shot is missing (each missing
+name goes to stderr). Shot names are `<screen>-<scheme>-<browser>-<width>.png`.
+
+Task flow `Type: webtest` (for a UI stage task, `UI: yes`): the task names the screen ids it changes
+from `tests/browser/shot_screens.json`, runs the two commands above into the stage audit folder, and
+checks all listed screens. The screen ids are `signin`, `home`, `scan-running`, `scan-done`,
+`scan-failed`, `results`, `settings`, `local-model-ok`, `local-model-failed`, `local-model-off`,
+`courses`, `course-detail`, `tracks`, `track-detail`, `exam`, `float-closed`, `float-open`.
+
 ## Postgres for tests
 
 ```

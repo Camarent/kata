@@ -34,6 +34,8 @@
 #   scripts/dev/check-all.sh --setup  create .venv and extension/node_modules when missing, run nothing
 #                                     (the pipeline's worktree_setup uses it, so a new worktree starts ready)
 #   Mode flags exclude each other: a combination exits 2.
+#   scripts/dev/check-all.sh --py tests/scripts/test_x.py  --py also takes test paths (tests/*.py or
+#                                     tests/*/*.py); they select the pytest run. Other modes exit 2 on them.
 #   Smoke tests (-m smoke) live in tests/e2e/test_fixtures.py (2 today). An empty selection is red.
 #
 # Isolation between concurrent runs:
@@ -60,6 +62,7 @@ QRUN="${KATA_QRUN:-}"
 BROWSER_MAX_WORKERS=2
 
 MODE_FLAG=""
+PYTEST_TARGETS=()
 for arg in "$@"; do
   case "$arg" in
     --unit|--py|--merge|--ext|--editor|--setup|--browser)
@@ -69,9 +72,14 @@ for arg in "$@"; do
       fi
       MODE_FLAG="$arg"
       ;;
+    tests/*.py|tests/*/*.py) PYTEST_TARGETS+=("$arg") ;;
     *) echo "check-all: unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
+if [ "${#PYTEST_TARGETS[@]}" -gt 0 ] && [ "$MODE_FLAG" != "--py" ]; then
+  echo "check-all: test paths need --py: ${PYTEST_TARGETS[*]}" >&2
+  exit 2
+fi
 MODE="${MODE_FLAG#--}"
 MODE="${MODE:-full}"
 
@@ -158,7 +166,11 @@ run_lint() {
 # pytest with coverage, one xdist worker per core (-n auto). Each test owns its TMPDIR and scratch
 # database, so workers do not share state. Extra arguments select tests, for example -m 'not flaky'.
 run_tests() {
-  step pytest .venv/bin/python -m pytest tests -n auto --cov=core --cov=worker --cov-report=term "$@"
+  if [ "${#PYTEST_TARGETS[@]}" -gt 0 ]; then
+    step pytest .venv/bin/python -m pytest "${PYTEST_TARGETS[@]}" -n auto --cov=core --cov=worker --cov-report=term "$@"
+  else
+    step pytest .venv/bin/python -m pytest tests -n auto --cov=core --cov=worker --cov-report=term "$@"
+  fi
 }
 
 run_python() {

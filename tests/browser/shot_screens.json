@@ -1,0 +1,24 @@
+{
+  "screens": [
+    "signin",
+    "home",
+    "scan-running",
+    "scan-done",
+    "scan-failed",
+    "results",
+    "settings",
+    "local-model-ok",
+    "local-model-failed",
+    "local-model-off",
+    "courses",
+    "course-detail",
+    "tracks",
+    "track-detail",
+    "exam",
+    "float-closed",
+    "float-open"
+  ],
+  "browsers": ["firefox", "chrome"],
+  "sizes": [[390, 844], [1280, 800]],
+  "schemes": ["light", "dark"]
+}
