@@ -8,7 +8,8 @@ from typing import Any, cast
 
 import pytest
 from fakes.fake_provider import FakeProvider
-from kata_core.config import EXAMPLE_PATH, load_config
+from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_worker.chunk import request_bytes
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import scan_classify as scan_handler
@@ -143,3 +144,36 @@ def test_core_error_from_router_is_reraised_not_failed() -> None:
 
     assert client.failed == []
     assert client.outputs == []
+
+
+@pytest.fixture(autouse=True)
+def example_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = load_config(EXAMPLE_PATH, env={})
+    monkeypatch.setattr(scan_handler, "worker_config", lambda: cfg)
+
+
+def test_page_text_over_the_cap_is_cut_to_its_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    cap = 2048
+    cfg = load_config(EXAMPLE_PATH, env={})
+    capped = Config(
+        sections={**cfg.sections, "relay": {**cfg.sections["relay"], "max_chunk_bytes": cap}}
+    )
+    monkeypatch.setattr(scan_handler, "worker_config", lambda: capped)
+    long_text = "z" * 5000
+    payload = json.dumps({"page_key": "p-13", "text": long_text, "taxonomy": []})
+    local = FakeProvider(name="local", script=[json.dumps(CLASSIFICATION)])
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=11, payload=payload, kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert len(local.calls) == 1
+    system, user = local.calls[0]
+    assert request_bytes(system, user) <= cap
+    sent = json.loads(user)["text"]
+    assert 0 < len(sent) < len(long_text)
+    assert long_text.startswith(sent)
+    assert client.outputs == [(11, CLASSIFICATION)]
