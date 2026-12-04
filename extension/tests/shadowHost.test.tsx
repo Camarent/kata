@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { OVERLAY_HOST_ID, createShadowHost, overlayRoot, type ShadowHost } from "../src/ui/overlay/shadowHost";
 import { hideExamUnreadable, showExamUnreadable } from "../src/ui/overlay/examModeUnreadable";
-import { Hello } from "../src/ui/jsx/Hello";
 import { queryAllDeep, queryDeep } from "./helpers/shadow";
 
 describe("createShadowHost", () => {
@@ -14,7 +13,7 @@ describe("createShadowHost", () => {
 
   it("renders the Preact text inside the shadow root, not in the page DOM", () => {
     overlay = createShadowHost(document, "kata-shadow-test");
-    overlay.mount(<Hello name="Kata" />);
+    overlay.mount(<p>Hello, Kata</p>);
     expect(overlay.shadow.textContent).toBe("Hello, Kata");
     expect(document.querySelector("p")).toBeNull();
     expect(queryDeep(document, "p")?.textContent).toBe("Hello, Kata");
@@ -22,7 +21,7 @@ describe("createShadowHost", () => {
 
   it("finds rendered elements through queryAllDeep and misses them with document.querySelector", () => {
     overlay = createShadowHost(document, "kata-shadow-test");
-    overlay.mount(<Hello name="Kata" />);
+    overlay.mount(<p>Hello, Kata</p>);
     expect(queryAllDeep(document, "p")).toHaveLength(1);
     expect(document.querySelector("#kata-shadow-test p")).toBeNull();
   });

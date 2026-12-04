@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PANEL_CSS } from "../src/ui/panelCss";
-import { CARD_CSS, OVERLAY_ROOTS, PAGE_ELEMENT_CLASSES, TOKEN_ONLY_ROOTS } from "../src/ui/cardCss";
+import { OVERLAY_CSS } from "../src/ui/overlayCss";
+import { PAGE_RULES_CSS } from "../src/ui/cardCss";
 import { TOKENS_CSS } from "../src/ui/tokens";
 
 interface CssRule {
@@ -27,8 +28,8 @@ function parseRules(css: string): CssRule[] {
   return rules;
 }
 
-const CARD_RULES = parseRules(CARD_CSS);
-const RULES = [...parseRules(PANEL_CSS), ...CARD_RULES];
+const OVERLAY_RULES = parseRules(OVERLAY_CSS);
+const RULES = [...parseRules(PANEL_CSS), ...OVERLAY_RULES, ...parseRules(PAGE_RULES_CSS)];
 
 /** Source folders are resolved from this test file, so the test does not depend on the working directory. */
 const CARD_DIR = join(__dirname, "../src/ui/card");
@@ -80,16 +81,23 @@ function selectorStylesClass(selector: string, name: string): boolean {
 }
 
 /**
- * Classes the card and overlay sources write that have no rule of their own in CARD_CSS. Each is a JS-only hook:
+ * Classes the card and overlay sources write that have no rule of their own in OVERLAY_CSS. Each is a JS-only hook:
  * a button action name (the button carries the shared `.btn` base), a modifier on a `.card`, or an element whose
  * writer sets its style inline (`kata-exam-unreadable`, `pin-exam-dot`). Content and container classes have their
  * own rules, so they are not listed here.
  */
 const JS_ONLY_CLASSES: readonly string[] = [
-  "back", "cancel", "concept-delete", "concept-ignore", "concept-undo", "focus-confirm",
+  "back", "cancel","concept-delete", "concept-ignore", "concept-undo", "focus-confirm",
   "kata-exam-unreadable", "list-picker-cancel", "pin-exam-dot", "list-picker-new", "open-in-panel", "open-panel", "page-changed",
   "quiz", "scan", "scan-again", "show-in-panel", "summary", "turn-off", "turn-on",
 ];
+
+/**
+ * Container roots the overlay writers set on their wrapper element. Each is a root with no rule of its own in
+ * OVERLAY_CSS: its children carry the styling. They are kept apart from JS_ONLY_CLASSES so the unstyled-class check
+ * still flags every other class that lacks a rule.
+ */
+const ROOT_CLASSES: readonly string[] = ["kata-block-menu", "kata-image-pin-menu", "kata-quiz-pin"];
 
 /** Properties a hover rule may not change, because the layout would shift. */
 const LAYOUT_PROPS = /^(width|height|min-width|min-height|max-width|max-height|margin(-[a-z]+)?|border|border-width|border-(top|right|bottom|left)(-width)?)$/;
@@ -151,6 +159,11 @@ describe("shared design tokens", () => {
     for (const group of groups) expect(TOKENS_CSS, group.source).toMatch(group);
   });
 
+  it("gives the panel and the overlay one TOKENS_CSS, the overlay with :host in place of :root", () => {
+    expect(PANEL_CSS.startsWith(TOKENS_CSS), "PANEL_CSS").toBe(true);
+    expect(OVERLAY_CSS.startsWith(TOKENS_CSS.replaceAll(":root", ":host")), "OVERLAY_CSS").toBe(true);
+  });
+
   it("keeps every colour token defined in tokens.ts, not in a stylesheet that imports it", () => {
     for (const source of TOKEN_CONSUMER_SOURCES) {
       expect(readFileSync(source, "utf-8"), source).not.toMatch(/--(color|space|radius|z)-[a-z0-9-]*\s*:/);
@@ -160,28 +173,28 @@ describe("shared design tokens", () => {
 
 describe("panel and card stylesheets", () => {
   it("export the prototype class rules without the dev bar or sample page", () => {
-    const css = PANEL_CSS + CARD_CSS;
+    const css = PANEL_CSS + OVERLAY_CSS + PAGE_RULES_CSS;
     for (const name of PROTOTYPE_CLASSES) {
       expect(css, `.${name}`).toMatch(new RegExp(`\\.${name}(?![\\w-])`));
     }
     expect(css).not.toMatch(/\.dev\b|\.drawer|\.browser|#pageHost|\.stage\b/);
   });
 
-  it("gives every class the card and overlay sources write a rule in CARD_CSS, unless it is listed as JS-only", () => {
+  it("gives every class the card and overlay sources write a rule in OVERLAY_CSS, unless it is listed as JS-only", () => {
     // Each folder must yield classes, so a scanner regression cannot pass by finding nothing.
     const perFolder = [CARD_DIR, OVERLAY_DIR].map((dir) => classesWrittenIn(dir));
     for (const found of perFolder) expect(found.size).toBeGreaterThan(0);
     const written = new Set(perFolder.flatMap((found) => [...found]));
     const unstyled = [...written]
-      .filter((name) => !CARD_RULES.some((r) => r.selectors.some((s) => selectorStylesClass(s, name))))
+      .filter((name) => !ROOT_CLASSES.includes(name))
+      .filter((name) => !OVERLAY_RULES.some((r) => r.selectors.some((s) => selectorStylesClass(s, name))))
       .sort();
     expect(unstyled).toEqual([...JS_ONLY_CLASSES].sort());
   });
 
   it("sets 36px minimum height and width on every interactive control", () => {
     for (const target of REQUIRED_TARGETS) {
-      // Card rules are scoped to the overlay roots, so a target matches bare or as a scoped descendant.
-      // The root rule of a scoped `*` also names the target; the sized rule is the one that declares min-height.
+      // A target matches bare or as the last compound of a descendant selector.
       const rule = RULES.find((r) => r.decls.has("min-height") && r.selectors.some((s) => s === target || s.endsWith(` ${target}`)));
       expect(rule, target).toBeDefined();
       expect(rule?.decls.get("min-height"), target).toBe("36px");
@@ -221,43 +234,5 @@ describe("panel and card stylesheets", () => {
         expect(contrast(a ?? "", b ?? ""), `${theme} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
       }
     }
-  });
-});
-
-describe("CARD_CSS host isolation", () => {
-  it("leaves no bare *, :root, .btn or .row selector that would reach host page elements", () => {
-    const selectors = CARD_RULES.flatMap((rule) => rule.selectors);
-    for (const bare of ["*", ":root", ".btn", ".row", ".note", ".muted", ".error"]) {
-      expect(selectors, bare).not.toContain(bare);
-    }
-  });
-
-  it("gives every overlay root a kata- prefix so no host page class of the same name matches it", () => {
-    for (const root of OVERLAY_ROOTS) {
-      expect(root, root).toMatch(/^\.kata-[a-z][a-z0-9-]*$/);
-    }
-  });
-
-  it("scopes the base rules to the card and to the overlays appended to the page body", () => {
-    const selectors = CARD_RULES.flatMap((rule) => rule.selectors);
-    for (const root of OVERLAY_ROOTS) {
-      expect(selectors, root).toContain(`${root} .btn`);
-      expect(selectors, root).toContain(`${root} *`);
-    }
-  });
-
-  it("leaves no selector unscoped outside the page-element allow-list", () => {
-    const rootClasses = [...OVERLAY_ROOTS, ...TOKEN_ONLY_ROOTS].map((root) => root.slice(1));
-    const offenders: string[] = [];
-    for (const rule of CARD_RULES) {
-      for (const selector of rule.selectors) {
-        if (/^[0-9%]/.test(selector)) continue; // @keyframes step, not a selector
-        const first = selector.split(/[\s>+~]+/)[0];
-        const cls = first.match(/^\.([a-z][a-z0-9-]*)/);
-        if (cls && (rootClasses.includes(cls[1]) || PAGE_ELEMENT_CLASSES.includes(cls[1]))) continue;
-        offenders.push(selector);
-      }
-    }
-    expect(offenders).toEqual([]);
   });
 });

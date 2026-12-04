@@ -4,7 +4,10 @@
 import { renderReview } from "../../../extension/src/ui/panel/review";
 import type { ReviewRow } from "../../../extension/src/messages";
 import type { StorageArea } from "../../../extension/src/tokenStore";
-import { CARD_CSS } from "../../../extension/src/ui/cardCss";
+import { CARD_RULES_CSS, PAGE_RULES_CSS } from "../../../extension/src/ui/cardCss";
+import { STATUS_RULES_CSS } from "../../../extension/src/ui/panelCss";
+import { SHARED_RULES_CSS } from "../../../extension/src/ui/sharedCss";
+import { TOKENS_CSS } from "../../../extension/src/ui/tokens";
 import { mountPin } from "../../../extension/src/ui/card/pin";
 import { PinPositionStore } from "../../../extension/src/ui/card/pinPosition";
 import { createShadowHost } from "../../../extension/src/ui/overlay/shadowHost";
@@ -48,7 +51,7 @@ const root = document.getElementById("h") as HTMLElement;
 // The hover menu and the concept actions are still light-DOM pieces and take their rules from the page head;
 // the pin lives in the shadow root below and carries its own stylesheet.
 const style = document.createElement("style");
-style.textContent = CARD_CSS;
+style.textContent = TOKENS_CSS + SHARED_RULES_CSS + STATUS_RULES_CSS + CARD_RULES_CSS + PAGE_RULES_CSS;
 document.head.append(style);
 
 attachHlHover(document.getElementById("word") as HTMLElement, {
