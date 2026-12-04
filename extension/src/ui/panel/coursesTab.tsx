@@ -1,7 +1,9 @@
+import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
 import type { CourseSummary } from "../../coreClient";
 import { askConfirm } from "../confirm";
-import { el } from "../dom";
+import { mountPreactRoot } from "../jsx/mount";
 import { COURSE_VERSION_LABEL, COURSES_TAB_TEXT } from "../strings";
 import { userMessage } from "../userMessage";
 
@@ -21,15 +23,15 @@ async function confirmDelete(
   handlers: PanelHandlers,
   row: HTMLElement,
   courseId: number,
-  error: HTMLElement,
+  setError: (text: string) => void,
 ): Promise<void> {
-  error.textContent = "";
+  setError("");
   const ok = await askConfirm(row, { message: DELETE_ASK, confirmLabel: DELETE_YES });
   if (!ok) return;
   try {
     await handlers.onDeleteCourse(courseId);
   } catch {
-    error.textContent = DELETE_FAILED;
+    setError(DELETE_FAILED);
   }
 }
 
@@ -38,14 +40,14 @@ async function openCourse(
   handlers: PanelHandlers,
   button: HTMLButtonElement,
   courseId: number,
-  error: HTMLElement,
+  setError: (text: string) => void,
 ): Promise<void> {
-  error.textContent = "";
+  setError("");
   button.disabled = true;
   try {
     await handlers.onOpenCourse(courseId);
   } catch (err) {
-    error.textContent = userMessage(err);
+    setError(userMessage(err));
   } finally {
     button.disabled = false;
   }
@@ -66,49 +68,74 @@ export interface CoursesTabProps {
   onGenerate: () => void;
 }
 
+type CoursesTabViewProps = CoursesTabProps & { readonly handlers: PanelHandlers };
+
+/** Courses tab markup: Generate course, the limit, the notices, then one wa-card per course. */
+function CoursesTab(props: CoursesTabViewProps): JSX.Element {
+  const [error, setError] = useState("");
+  const { handlers } = props;
+  const total = props.courseTotal ?? props.courses.length;
+  let body: JSX.Element;
+  if (props.loadFailed) {
+    body = <p class="error">{LOAD_FAILED}</p>;
+  } else if (props.courses.length === 0) {
+    body = <p class="empty">{NO_COURSES}</p>;
+  } else {
+    body = (
+      <>
+        <ul class="course-list">
+          {props.courses.map((course) => (
+            <li key={course.id}>
+              <wa-card class="course-card">
+                <span>{course.title}</span>
+                <span class="course-version">{`${COURSE_VERSION_LABEL} ${course.version}`}</span>
+                <button
+                  type="button"
+                  class="btn"
+                  disabled={props.serverDown}
+                  onClick={(event) => void openCourse(handlers, event.currentTarget, course.id, setError)}
+                >
+                  {OPEN_COURSE}
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  disabled={props.serverDown}
+                  onClick={(event) => {
+                    const row = event.currentTarget.closest("li");
+                    if (row) void confirmDelete(handlers, row, course.id, setError);
+                  }}
+                >
+                  {DELETE}
+                </button>
+              </wa-card>
+            </li>
+          ))}
+        </ul>
+        <p class="error" role="alert">
+          {error}
+        </p>
+      </>
+    );
+  }
+  return (
+    <section class="courses-tab">
+      <h2>{COURSES}</h2>
+      <button type="button" class="btn" disabled={props.serverDown} onClick={() => props.onGenerate()}>
+        {GENERATE}
+      </button>
+      {(props.courseLimit ?? 0) > 0 && <p class="course-limit">{`${total} of ${props.courseLimit}`}</p>}
+      {props.serverDown && <p class="notice">{SERVER_DOWN}</p>}
+      {body}
+    </section>
+  );
+}
+
 /**
  * Courses tab: the ready courses, each with Open course (handlers.onOpenCourse) and Delete (confirmed,
  * then handlers.onDeleteCourse), and Generate course.
  * With no courses the tab shows the empty text; with a failed load it shows the could-not-load text.
  */
 export function renderCoursesTab(handlers: PanelHandlers, props: CoursesTabProps): HTMLElement {
-  const tab = el("section", undefined, "courses-tab");
-  tab.append(el("h2", COURSES));
-  const generate = el("button", GENERATE, "btn");
-  generate.type = "button";
-  generate.disabled = props.serverDown;
-  generate.addEventListener("click", () => props.onGenerate());
-  tab.append(generate);
-  if ((props.courseLimit ?? 0) > 0) {
-    const total = props.courseTotal ?? props.courses.length;
-    tab.append(el("p", `${total} of ${props.courseLimit}`, "course-limit"));
-  }
-  if (props.serverDown) tab.append(el("p", SERVER_DOWN, "notice"));
-  if (props.loadFailed) {
-    tab.append(el("p", LOAD_FAILED, "error"));
-    return tab;
-  }
-  if (props.courses.length === 0) {
-    tab.append(el("p", NO_COURSES, "empty"));
-    return tab;
-  }
-  const list = el("ul", undefined, "course-list");
-  const error = el("p", undefined, "error");
-  error.setAttribute("role", "alert");
-  for (const course of props.courses) {
-    const item = el("li");
-    item.append(el("span", course.title), el("span", `${COURSE_VERSION_LABEL} ${course.version}`, "course-version"));
-    const open = el("button", OPEN_COURSE, "btn");
-    open.type = "button";
-    open.disabled = props.serverDown;
-    open.addEventListener("click", () => void openCourse(handlers, open, course.id, error));
-    const remove = el("button", DELETE, "btn");
-    remove.type = "button";
-    remove.disabled = props.serverDown;
-    remove.addEventListener("click", () => void confirmDelete(handlers, item, course.id, error));
-    item.append(open, remove);
-    list.append(item);
-  }
-  tab.append(list, error);
-  return tab;
+  return mountPreactRoot(CoursesTab,{ ...props, handlers });
 }

@@ -35,3 +35,13 @@ export function mountPreact<TProps extends object>(component: ComponentType<TPro
   render(h(component, props), host);
   return host;
 }
+
+/**
+ * Like mountPreact, but returns the component's single root element (the section or form it renders)
+ * instead of the host. The root stays a child of the host until the caller moves it.
+ */
+export function mountPreactRoot<TProps extends object>(component: ComponentType<TProps>, props: TProps): HTMLElement {
+  const root = mountPreact(component, props).firstElementChild;
+  if (!(root instanceof HTMLElement)) throw new Error("mountPreactRoot: the component must render one HTML element");
+  return root;
+}

@@ -11,6 +11,17 @@ import "@awesome.me/webawesome/dist/components/badge/badge.js";
 import "@awesome.me/webawesome/dist/components/progress-bar/progress-bar.js";
 import "@awesome.me/webawesome/dist/components/dialog/dialog.js";
 import "@awesome.me/webawesome/dist/components/drawer/drawer.js";
+import type { HTMLAttributes } from "preact";
+
+// Preact types for the Web Awesome custom elements the panel screens use (wa-tab-group and wa-tab are typed in TabBar).
+declare module "preact" {
+  namespace JSX {
+    interface IntrinsicElements {
+      "wa-card": HTMLAttributes<HTMLElement>;
+      "wa-badge": HTMLAttributes<HTMLElement>;
+    }
+  }
+}
 
 /**
  * Folder under the add-on root holding the Web Awesome files build.mjs copies (WEB_AWESOME_DIR there).

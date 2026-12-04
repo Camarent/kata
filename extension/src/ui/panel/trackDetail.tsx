@@ -1,0 +1,129 @@
+import type { JSX } from "preact";
+import { mountPreactRoot } from "../jsx/mount";
+import { SIGNIN_TEXT, TRACK_DETAIL_TEXT } from "../strings";
+import type { TrackScreenState } from "./tracksTab";
+
+// The sort and exam labels of TRACK_DETAIL_TEXT are not used on this screen.
+const {
+  title: TITLE,
+  goal: GOAL_LABEL,
+  deadline: DEADLINE_LABEL,
+  progress: PROGRESS_LABEL,
+  velocity: VELOCITY_LABEL,
+  finishEarly: FINISH_EARLY,
+  tooSlow: TOO_SLOW,
+  dropReason: DROP_REASON,
+  sources: SOURCES,
+  addSource: ADD_SOURCE,
+  quiz: QUIZ,
+  back: BACK,
+  noSources: NO_SOURCES,
+  loadFailed: LOAD_FAILED,
+} = TRACK_DETAIL_TEXT;
+const UNREACHABLE = SIGNIN_TEXT.unreachable;
+
+/** The track as the detail screen shows it. Progress and velocity are display text from the core. */
+export interface TrackDetailView {
+  name: string;
+  goal: string;
+  deadline: string;
+  progress: string;
+  velocity: string;
+  finishEarly: boolean;
+  tooSlow: boolean;
+  /** Why progress dropped after a source was added; null when it did not drop. */
+  dropReason: string | null;
+  sources: string[];
+}
+
+/** Props of the detail screen: its state and the track (ready only). */
+export interface TrackDetailProps {
+  state: TrackScreenState;
+  track: TrackDetailView | null;
+}
+
+/** Handlers of the detail screen: go back, add a source, start a quiz. */
+export interface TrackDetailHandlers {
+  onBack: () => void;
+  onAddSource: () => void;
+  onQuiz: () => void;
+}
+
+/** The track's facts in one wa-card: name, goal, deadline, progress, velocity and the notes. */
+function TrackFacts({ track }: { track: TrackDetailView }): JSX.Element {
+  return (
+    <wa-card>
+      <h3 class="name">{track.name}</h3>
+      <p class="goal">{`${GOAL_LABEL}: ${track.goal}`}</p>
+      <p class="deadline">{`${DEADLINE_LABEL}: ${track.deadline}`}</p>
+      <p class="progress">{`${PROGRESS_LABEL}: ${track.progress}`}</p>
+      <p class="velocity">{`${VELOCITY_LABEL}: ${track.velocity}`}</p>
+      {track.finishEarly && <p class="finish-early">{FINISH_EARLY}</p>}
+      {track.tooSlow && <wa-badge class="too-slow">{TOO_SLOW}</wa-badge>}
+      {track.dropReason !== null && <p class="drop-reason">{DROP_REASON}</p>}
+    </wa-card>
+  );
+}
+
+/** Sources box: the heading, then the source list or the no-sources text. */
+function Sources({ sources }: { sources: string[] }): JSX.Element {
+  return (
+    <div class="sources">
+      <h3>{SOURCES}</h3>
+      {sources.length === 0 ? (
+        <p class="empty">{NO_SOURCES}</p>
+      ) : (
+        <ul>
+          {sources.map((source, index) => (
+            <li key={index}>{source}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+type TrackDetailViewProps = TrackDetailProps & { readonly handlers: TrackDetailHandlers };
+
+/** Track detail markup: the state message or the track facts and sources, then the action buttons. */
+function TrackDetail({ state, track, handlers }: TrackDetailViewProps): JSX.Element {
+  let body: JSX.Element = <></>;
+  if (state === "error") {
+    body = <p class="error">{LOAD_FAILED}</p>;
+  } else if (state === "offline") {
+    body = <p class="offline">{UNREACHABLE}</p>;
+  } else if (track !== null && state !== "loading") {
+    body = (
+      <>
+        <TrackFacts track={track} />
+        <Sources sources={track.sources} />
+      </>
+    );
+  }
+  return (
+    <section class="track-detail" data-state={state} aria-busy={state === "loading" ? "true" : undefined}>
+      <h2>{TITLE}</h2>
+      {body}
+      <div class="actions">
+        <button type="button" class="btn back" onClick={() => handlers.onBack()}>
+          {BACK}
+        </button>
+        <button type="button" class="btn add-source" onClick={() => handlers.onAddSource()}>
+          {ADD_SOURCE}
+        </button>
+        <button type="button" class="btn quiz" onClick={() => handlers.onQuiz()}>
+          {QUIZ}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Track detail: goal, deadline, progress and velocity, the finish-early and too-slow notes, the drop
+ * reason, and the sources with "This track has no sources yet." when there are none. Error and
+ * offline states show their message in place of the track. Back, Add source and Quiz always show.
+ */
+export function renderTrackDetail(props: TrackDetailProps, handlers: TrackDetailHandlers): HTMLElement {
+  return mountPreactRoot(TrackDetail,{ ...props, handlers });
+}
