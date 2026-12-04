@@ -10,7 +10,6 @@ import {
   localModelStatusText,
   needsUnencryptedWarning,
   renderLocalModelSettings,
-  turnOnRefusal,
 } from "../src/sidepanelLocalModel";
 
 /** In-memory storage area: holds whatever is written, nothing leaves the test. */
@@ -253,44 +252,6 @@ describe("localModelHandlers check", () => {
   });
 });
 
-describe("turnOnRefusal", () => {
-  const off = { ...DEFAULT_LOCAL_MODEL_SETTINGS };
-  const probedNamed = { ...off, modelName: "phi" };
-  const passed = { settings: probedNamed, probe: { ok: true as const, model: "phi" } };
-  const named = { ...off, modelName: "phi", useLocalModel: true };
-
-  it("allows turning on after a passed check of the same server and model", () => {
-    expect(turnOnRefusal(named, passed)).toBeNull();
-  });
-
-  it("refuses turning on when the passed check was for a different host", () => {
-    expect(turnOnRefusal({ ...named, host: "nas.lan" }, passed)).toBe("Check the model before you turn on the local model.");
-  });
-
-  it("refuses turning on when the passed check was for a different model", () => {
-    expect(turnOnRefusal({ ...named, modelName: "llama3" }, passed)).toBe("Check the model before you turn on the local model.");
-  });
-
-  it("refuses turning on with no model name", () => {
-    expect(turnOnRefusal({ ...named, modelName: "" }, passed)).toBe("Pick a model name before you turn on the local model.");
-  });
-
-  it("refuses turning on without a passed check", () => {
-    expect(turnOnRefusal(named, { settings: off, probe: null })).toBe("Check the model before you turn on the local model.");
-  });
-
-  it("does not refuse a save that keeps the local model on for the stored settings or leaves it off", () => {
-    const keptOn = { settings: { ...named, useLocalModel: true }, probe: null };
-    expect(turnOnRefusal(named, keptOn)).toBeNull();
-    expect(turnOnRefusal(off, { settings: off, probe: null })).toBeNull();
-  });
-
-  it("refuses a save that keeps the local model on for a changed host without a check", () => {
-    const keptOn = { settings: { ...named, useLocalModel: true }, probe: null };
-    expect(turnOnRefusal({ ...named, host: "nas.lan" }, keptOn)).toBe("Check the model before you turn on the local model.");
-  });
-});
-
 describe("localModelHandlers save with the local model switch", () => {
   it("saves the local model off and shows the reason when turning on has no model name", async () => {
     const state = panelState();
@@ -306,7 +267,7 @@ describe("localModelHandlers save with the local model switch", () => {
     expect(state.localModel?.settings.useLocalModel).toBe(false);
   });
 
-  it("saves the local model on after a passed check of the stored settings", async () => {
+  it("keeps the local model on when the probe of the form passes", async () => {
     const state = panelState();
     const handlers = localModelHandlers({
       area: memoryArea(),
@@ -315,27 +276,61 @@ describe("localModelHandlers save with the local model switch", () => {
       state,
       draw: () => {},
     });
-    state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi" }, probe: null };
-    await handlers.onCheck();
     await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi", useLocalModel: true });
     expect(state.localModel?.settings.useLocalModel).toBe(true);
     expect(state.localModel?.notice).toBe("Saved.");
   });
 
-  it("saves the local model off with the check reason when a passed check was for another host", async () => {
+  it("saves the local model off with the probe error when the probe of the form fails", async () => {
     const state = panelState();
     const handlers = localModelHandlers({
       area: memoryArea(),
-      fetchFn: answering({ data: [{ id: "phi" }] }),
+      fetchFn: offlineFetch,
       permissions: permissionsApi(true),
       state,
       draw: () => {},
     });
-    state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi" }, probe: null };
-    await handlers.onCheck();
-    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "nas.lan", modelName: "phi", useLocalModel: true });
-    expect(state.localModel?.notice).toBe("Check the model before you turn on the local model.");
+    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi", useLocalModel: true });
     expect(state.localModel?.settings.useLocalModel).toBe(false);
+    expect(state.localModel?.notice).toBe("local model server is offline");
+  });
+
+  it("saves with the tick off and makes no probe", async () => {
+    const state = panelState();
+    const fetchSpy = vi.fn(offlineFetch);
+    const handlers = localModelHandlers({
+      area: memoryArea(),
+      fetchFn: fetchSpy as typeof fetch,
+      permissions: permissionsApi(true),
+      state,
+      draw: () => {},
+    });
+    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi", useLocalModel: false });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(state.localModel?.settings.useLocalModel).toBe(false);
+    expect(state.localModel?.notice).toBe("Saved.");
+  });
+
+  it("probes the host typed in the form, not the stored host", async () => {
+    const state = panelState();
+    const urls: string[] = [];
+    const recording = ((input: RequestInfo | URL) => {
+      urls.push(String(input));
+      return Promise.resolve(new Response(JSON.stringify({ data: [{ id: "phi" }] }), { status: 200 }));
+    }) as typeof fetch;
+    const handlers = localModelHandlers({
+      area: memoryArea(),
+      fetchFn: recording,
+      permissions: permissionsApi(true),
+      state,
+      draw: () => {},
+    });
+    state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "127.0.0.1" }, probe: null };
+    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "localhost", modelName: "phi", useLocalModel: true });
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain("localhost");
+    expect(urls[0]).not.toContain("127.0.0.1");
+    expect(state.localModel?.settings.useLocalModel).toBe(true);
   });
 
   it("saves the local model off with the model-name reason when a stored-on model name is blanked", async () => {
