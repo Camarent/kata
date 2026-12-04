@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from selenium.common.exceptions import StaleElementReferenceException
 
 from browser.conftest import CHROME_LOADED_PATH_ENV, EXTENSION_DIST, FIREFOX_EXTENSION_UUID
 
@@ -66,7 +67,11 @@ def deep_find_all(driver: Any, css: str) -> list[Any]:
     Firefox hides a shadow root made by a content script from page scripts, so when the page script
     finds nothing, the overlay host's root is searched through WebDriver (`shadow_root`) instead.
     """
-    found = list(driver.execute_script(_DEEP_FIND_ALL_JS, css) or [])
+    try:
+        found = list(driver.execute_script(_DEEP_FIND_ALL_JS, css) or [])
+    except StaleElementReferenceException:
+        # A Preact re-render staled a match while Firefox cloned it: report none, the caller's wait polls again.
+        return []
     if found:
         return found
     for host in driver.find_elements("css selector", OVERLAY_HOST_SELECTOR):
