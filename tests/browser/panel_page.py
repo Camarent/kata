@@ -40,6 +40,34 @@ def open_panel(driver: Any, browser_name: str) -> None:
     )
 
 
+# Walks the light DOM and every open shadow root, collecting elements that match the CSS selector
+# passed as the first script argument. Runs through the driver's execute_script; no page gets the script.
+_DEEP_FIND_ALL_JS = """
+const css = arguments[0];
+const found = [];
+const pending = [document];
+while (pending.length > 0) {
+  const root = pending.shift();
+  found.push(...root.querySelectorAll(css));
+  for (const el of root.querySelectorAll("*")) {
+    if (el.shadowRoot) pending.push(el.shadowRoot);
+  }
+}
+return found;
+"""
+
+
+def deep_find_all(driver: Any, css: str) -> list[Any]:
+    """Every element matching css, in the light DOM and inside open shadow roots."""
+    return list(driver.execute_script(_DEEP_FIND_ALL_JS, css) or [])
+
+
+def deep_find(driver: Any, css: str) -> Any | None:
+    """First element matching css, piercing open shadow roots, or None when there is none."""
+    found = deep_find_all(driver, css)
+    return found[0] if found else None
+
+
 def force_scheme(driver: Any, browser_name: str, scheme: str) -> None:
     """Make the page report prefers-color-scheme: <scheme> (light or dark) for every page opened next.
 

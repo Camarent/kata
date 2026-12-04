@@ -8,7 +8,7 @@ import { STATUS_RULES_CSS } from "./panelCss";
 import { SHARED_RULES_CSS } from "./sharedCss";
 import { TOKENS_CSS } from "./tokens";
 
-const CARD_RULES_CSS = `
+export const CARD_RULES_CSS = `
 .kata-float { position: absolute; z-index: var(--z-float); right: 20px; bottom: 20px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.4; }
 .pinwrap { display: flex; align-items: center; gap: var(--space-2); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 28px; padding: 4px 10px 4px 4px; box-shadow: var(--shadow); }
 .pinbtn { min-height: 36px; min-width: 36px; background: none; border: 0; padding: 2px; border-radius: 50%; cursor: pointer; color: var(--color-text); display: flex; }
