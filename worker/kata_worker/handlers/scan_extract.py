@@ -87,16 +87,24 @@ def _split_payload(payload: str, cap: int) -> list[str]:
     def body(blocks: list[dict[str, Any]]) -> str:
         return json.dumps({**data, "blocks": blocks})
 
-    if request_bytes(SCAN_SYSTEM_PROMPT, body([])) > cap:
+    base = request_bytes(SCAN_SYSTEM_PROMPT, body([]))
+    if base > cap:
         raise ValueError("the scan.extract request without blocks is over the relay cap")
+    # Running request size: the empty-list request plus each block's JSON, with ", " between blocks.
     groups: list[list[dict[str, Any]]] = []
     current: list[dict[str, Any]] = []
+    size = base
     for block in data["blocks"]:
         fitted = _fit_block(data, block, cap)
-        if current and request_bytes(SCAN_SYSTEM_PROMPT, body([*current, fitted])) > cap:
+        item = len(json.dumps(fitted).encode())
+        grown = size + item + (2 if current else 0)
+        if current and grown > cap:
             groups.append(current)
-            current = []
-        current = [*current, fitted]
+            current = [fitted]
+            size = base + item
+        else:
+            current.append(fitted)
+            size = grown
     if current:
         groups.append(current)
     return [body(group) for group in groups]
