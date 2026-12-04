@@ -35,8 +35,8 @@ async function settle(): Promise<void> {
 }
 
 /** The button with this label inside root, or throws. */
-function buttonLabelled(root: HTMLElement, label: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll("button")].find((b) => b.textContent === label);
+function buttonLabelled(root: HTMLElement, label: string): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>("wa-button")].find((b) => b.textContent === label);
   if (!found) throw new Error(`no button "${label}"`);
   return found;
 }
@@ -69,7 +69,7 @@ describe("list detail", () => {
 
   it("ready: Generate course is enabled", () => {
     const screen = mount(renderListDetail(readyProps, { onGenerate: vi.fn() }));
-    expect(buttonLabelled(screen, TEXT_LIST_DETAIL[6]).disabled).toBe(false);
+    expect(buttonLabelled(screen, TEXT_LIST_DETAIL[6]).hasAttribute("disabled")).toBe(false);
   });
 
   it("empty: shows the empty line, no concept rows, Generate course off", () => {
@@ -78,7 +78,7 @@ describe("list detail", () => {
     );
     expect(screen.querySelector(".empty")?.textContent).toBe(TEXT_LIST_DETAIL[8]);
     expect(screen.querySelector("ul.concepts")).toBeNull();
-    expect(buttonLabelled(screen, TEXT_LIST_DETAIL[6]).disabled).toBe(true);
+    expect(buttonLabelled(screen, TEXT_LIST_DETAIL[6]).hasAttribute("disabled")).toBe(true);
   });
 
   it("error: shows the load error line and no concept rows", () => {
@@ -89,7 +89,7 @@ describe("list detail", () => {
 
   it("hides every action whose handler is absent", () => {
     const screen = mount(renderListDetail(readyProps, {}));
-    const labels = [...screen.querySelectorAll("button")].map((b) => b.textContent);
+    const labels = [...screen.querySelectorAll("wa-button")].map((b) => b.textContent);
     expect(labels).toEqual([]);
   });
 
@@ -130,14 +130,14 @@ describe("list edit", () => {
 
   it("starts with the current name in the field", () => {
     const screen = mount(renderListEdit({ name: "Week 1", error: null }, { onSave: vi.fn(), onCancel: vi.fn() }));
-    expect((screen.querySelector("input") as HTMLInputElement).value).toBe("Week 1");
+    expect(screen.querySelector("wa-input")?.getAttribute("value")).toBe("Week 1");
   });
 
   it("Save passes the typed name trimmed; Cancel calls onCancel", () => {
     const onSave = vi.fn();
     const onCancel = vi.fn();
     const screen = mount(renderListEdit({ name: "Week 1", error: null }, { onSave, onCancel }));
-    (screen.querySelector("input") as HTMLInputElement).value = "  Week 2  ";
+    (screen.querySelector("wa-input") as HTMLInputElement).value = "  Week 2  ";
     buttonLabelled(screen, TEXT_LIST_EDIT[1]).click();
     buttonLabelled(screen, TEXT_LIST_EDIT[2]).click();
     expect(onSave).toHaveBeenCalledWith("Week 2");
@@ -181,6 +181,7 @@ describe("list delete", () => {
     expect(screen.querySelectorAll(".undo")).toHaveLength(1);
     expect(screen.querySelector(".undo")?.textContent).toBe(UNDO);
     clock.fire();
+    await settle();
     expect(onDelete).toHaveBeenCalledOnce();
     expect(screen.querySelector(".undo")).toBeNull();
   });
@@ -193,6 +194,7 @@ describe("list delete", () => {
     (screen.querySelector(".confirm-yes") as HTMLButtonElement).click();
     await settle();
     (screen.querySelector(".undo") as HTMLButtonElement).click();
+    await settle();
     expect(screen.querySelector(".undo")).toBeNull();
     clock.fire();
     expect(onDelete).not.toHaveBeenCalled();
@@ -220,6 +222,7 @@ describe("list delete", () => {
     await settle();
     expect(screen.querySelectorAll(".undo")).toHaveLength(1);
     clock.fire();
+    await settle();
     expect(onDelete).toHaveBeenCalledOnce();
     expect(screen.querySelector(".undo")).toBeNull();
   });

@@ -719,7 +719,7 @@ describe("bootPanel", () => {
       (b) => b.textContent === TEXT_COURSES_TAB[25],
     )!;
     remove.click();
-    // wa-button.click() reads its shadow button, which jsdom does not render: dispatch the event.
+    // Dispatches a click event on the wa-button host.
     root.querySelector<HTMLElement>(".confirm-yes")!.dispatchEvent(new MouseEvent("click"));
     await vi.waitFor(() => expect(root.querySelector("section.courses-tab li")).toBeNull());
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:deleteCourse", courseId: 4 });
@@ -1145,7 +1145,8 @@ describe("bootPanel Tracks tab and settings home", () => {
     root.querySelector<HTMLButtonElement>("section.track-detail button.add-source")!.click();
     expect(root.querySelector("section.source-add")).not.toBeNull();
     expect(root.querySelector("section.track-detail")).toBeNull();
-    root.querySelector<HTMLButtonElement>("section.source-add button.cancel")!.click();
+    // Dispatches a click event on the wa-button host.
+    root.querySelector<HTMLElement>("section.source-add wa-button.cancel")!.dispatchEvent(new MouseEvent("click"));
     expect(root.querySelector("section.track-detail")).not.toBeNull();
     expect(root.querySelector("section.source-add")).toBeNull();
     root.querySelector<HTMLButtonElement>("section.track-detail button.quiz")!.click();

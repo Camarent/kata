@@ -57,9 +57,9 @@ def test_panel_track_detail_add_source_and_quiz(browser_name: str, driver: Any) 
         wait.until(present("section.track-detail button.add-source"))
 
         _click(driver, "section.track-detail button.add-source")
-        wait.until(present("section.source-add button.add-source"))
+        wait.until(present("section.source-add wa-button.add-source"))
         assert not driver.execute_script("return !!document.querySelector('section.track-detail')")
-        _click(driver, "section.source-add button.cancel")
+        _click(driver, "section.source-add wa-button.cancel")
         wait.until(present("section.track-detail button.quiz"))
 
         _click(driver, "section.track-detail button.quiz")

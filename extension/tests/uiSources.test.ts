@@ -7,7 +7,7 @@ import { TEXT_EXAM_RESULT_ENTRY, TEXT_EXAM_RESULT_PROPOSALS, TEXT_SOURCE_ADD, TE
 
 /** Button with the given visible text inside root; fails the test when there is none. */
 function buttonNamed(root: HTMLElement, text: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === text);
+  const found = [...root.querySelectorAll<HTMLButtonElement>("button, wa-button")].find((b) => b.textContent === text);
   if (found === undefined) throw new Error(`no button "${text}"`);
   return found;
 }
@@ -43,7 +43,7 @@ describe("source and exam screens, one test per inventory state", () => {
     it("idle: title, the four ways to give a source, Add source and Cancel", () => {
       root.append(renderSourceAdd({ status: "idle" }, handlers()));
       expect(textsOf(root, "h2")).toEqual([TITLE]);
-      expect(textsOf(root, "button")).toEqual([PASTE, CHOOSE_FILE, USE_PAGE, USE_COURSE, SUBMIT, CANCEL]);
+      expect(textsOf(root, "wa-button")).toEqual([PASTE, CHOOSE_FILE, USE_PAGE, USE_COURSE, SUBMIT, CANCEL]);
       expect(root.querySelector(".status")).toBeNull();
     });
 
@@ -67,9 +67,9 @@ describe("source and exam screens, one test per inventory state", () => {
     it("reading: shows Reading the source... and disables the options and submit", () => {
       root.append(renderSourceAdd({ status: "reading" }, handlers()));
       expect(textsOf(root, ".status")).toEqual([READING]);
-      expect(buttonNamed(root, SUBMIT).disabled).toBe(true);
-      expect(buttonNamed(root, PASTE).disabled).toBe(true);
-      expect(buttonNamed(root, CANCEL).disabled).toBe(false);
+      expect(buttonNamed(root, SUBMIT).hasAttribute("disabled")).toBe(true);
+      expect(buttonNamed(root, PASTE).hasAttribute("disabled")).toBe(true);
+      expect(buttonNamed(root, CANCEL).hasAttribute("disabled")).toBe(false);
     });
 
     it("failed: shows Could not read this source.", () => {
@@ -90,7 +90,7 @@ describe("source and exam screens, one test per inventory state", () => {
       root.append(renderSourceConfirm({ topics: ["Ratios", "Rates"], failed: false }, { onRemove: vi.fn(), onAddToTrack: vi.fn(), onCancel: vi.fn() }));
       expect(textsOf(root, "h2")).toEqual([TITLE]);
       expect(textsOf(root, ".label")).toEqual(["Ratios", "Rates"]);
-      expect(textsOf(root, "button")).toEqual([REMOVE, REMOVE, ADD, CANCEL]);
+      expect(textsOf(root, "wa-button")).toEqual([REMOVE, REMOVE, ADD, CANCEL]);
       expect(textsOf(root, ".note")).toEqual([NOTE]);
     });
 
@@ -108,14 +108,14 @@ describe("source and exam screens, one test per inventory state", () => {
 
     it("no topics left: Add to track is disabled", () => {
       root.append(renderSourceConfirm({ topics: [], failed: false }, { onRemove: vi.fn(), onAddToTrack: vi.fn(), onCancel: vi.fn() }));
-      expect(buttonNamed(root, ADD).disabled).toBe(true);
+      expect(buttonNamed(root, ADD).hasAttribute("disabled")).toBe(true);
     });
 
     it("failed: shows Could not read this source. and no topic list", () => {
       root.append(renderSourceConfirm({ topics: ["Ratios"], failed: true }, { onRemove: vi.fn(), onAddToTrack: vi.fn(), onCancel: vi.fn() }));
       expect(textsOf(root, ".error")).toEqual([FAILED]);
       expect(root.querySelector("ul")).toBeNull();
-      expect(buttonNamed(root, ADD).disabled).toBe(true);
+      expect(buttonNamed(root, ADD).hasAttribute("disabled")).toBe(true);
     });
   });
 
