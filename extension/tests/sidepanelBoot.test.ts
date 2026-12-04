@@ -34,6 +34,11 @@ function parsedPage(): Document {
   return new DOMParser().parseFromString(html, "text/html");
 }
 
+/** Clicks a wa-button host by dispatching a click event on it; the tests call this instead of click(). Throws on null, as the `!` calls did. */
+function clickHost(host: Element | null): void {
+  host!.dispatchEvent(new MouseEvent("click"));
+}
+
 /** In-memory storage area with the StorageArea shape. */
 function memoryArea(initial: Record<string, unknown> = {}): StorageArea {
   const items = new Map<string, unknown>(Object.entries(initial));
@@ -721,8 +726,7 @@ describe("bootPanel", () => {
       (b) => b.textContent === TEXT_COURSES_TAB[25],
     )!;
     remove.click();
-    // Dispatches a click event on the wa-button host.
-    root.querySelector<HTMLElement>(".confirm-yes")!.dispatchEvent(new MouseEvent("click"));
+    clickHost(root.querySelector(".confirm-yes"));
     await vi.waitFor(() => expect(root.querySelector("section.courses-tab li")).toBeNull());
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:deleteCourse", courseId: 4 });
     expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:courses")).toHaveLength(2);
@@ -930,14 +934,14 @@ describe("bootPanel Tracks tab and settings home", () => {
     const entry = root.querySelector("section.exam-entry")!;
     entry.querySelector<HTMLInputElement>('input[name="date"]')!.value = "2026-01-01";
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "85";
-    entry.querySelector<HTMLButtonElement>("button.save-result")!.click();
+    clickHost(entry.querySelector("wa-button.save-result"));
     await vi.waitFor(() => expect(root.querySelector("section.exam-result")).not.toBeNull());
     expect(root.querySelector("p.exam-score")?.textContent).toContain("85%");
     const sent = sendMessage.mock.calls.map((c) => c[0]).find((m) => m.type === "panel:importExamResult") as {
       payload: string;
     };
     expect(JSON.parse(sent.payload)).toMatchObject({ score: 0.85, taken_at: "2026-01-01T00:00:00Z" });
-    root.querySelector<HTMLButtonElement>("button.exam-done")!.click();
+    clickHost(root.querySelector("wa-button.exam-done"));
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:confirmExamResult", resultId: 5, conceptIds: [] });
   });
@@ -959,7 +963,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     for (const score of ["", "   ", "101", "-1", "abc"]) {
       const { entry, sendMessage } = await openFilledEntry({ "panel:importExamResult": { ok: true, data: {} } });
       entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = score;
-      entry.querySelector<HTMLButtonElement>("button.save-result")!.click();
+      clickHost(entry.querySelector("wa-button.save-result"));
       await vi.waitFor(() => expect(entry.querySelector("p.error")?.textContent).toBe(TEXT_EXAM_RESULT_ENTRY[9]));
       expect(sendMessage.mock.calls.some((c) => c[0].type === "panel:importExamResult")).toBe(false);
       expect(root.querySelector("section.exam-entry")).not.toBeNull();
@@ -975,7 +979,7 @@ describe("bootPanel Tracks tab and settings home", () => {
         "panel:importExamResult": { ok: true, data: { id: 6, score: sent, concepts: [] } },
       });
       entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = typed;
-      entry.querySelector<HTMLButtonElement>("button.save-result")!.click();
+      clickHost(entry.querySelector("wa-button.save-result"));
       await vi.waitFor(() => expect(root.querySelector("section.exam-result")).not.toBeNull());
       const imported = sendMessage.mock.calls.map((c) => c[0]).find((m) => m.type === "panel:importExamResult") as {
         payload: string;
@@ -991,13 +995,13 @@ describe("bootPanel Tracks tab and settings home", () => {
       "panel:confirmExamResult": { ok: false, error: "gone" },
     });
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "90";
-    entry.querySelector<HTMLButtonElement>("button.save-result")!.click();
+    clickHost(entry.querySelector("wa-button.save-result"));
     await vi.waitFor(() => expect(root.querySelector("section.exam-result")).not.toBeNull());
-    root.querySelector<HTMLButtonElement>("button.exam-done")!.click();
+    clickHost(root.querySelector("wa-button.exam-done"));
     await vi.waitFor(() => expect(root.querySelector("p.exam-confirm-error")?.textContent).toBe("Could not confirm the result. Press Done to try again."));
     expect(root.querySelector("section.exam-result")).not.toBeNull();
     expect(root.querySelector("section.settings-home")).toBeNull();
-    root.querySelector<HTMLButtonElement>("button.exam-done")!.click();
+    clickHost(root.querySelector("wa-button.exam-done"));
     await vi.waitFor(() =>
       expect(sendMessage.mock.calls.filter((c) => c[0].type === "panel:confirmExamResult")).toHaveLength(2),
     );
@@ -1015,10 +1019,10 @@ describe("bootPanel Tracks tab and settings home", () => {
     };
     const { entry } = await openFilledEntry({ "panel:importExamResult": { ok: true, data: stored } });
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "40";
-    entry.querySelector<HTMLButtonElement>("button.save-result")!.click();
+    clickHost(entry.querySelector("wa-button.save-result"));
     await vi.waitFor(() => expect(root.querySelector("section.exam-result")).not.toBeNull());
     expect(root.querySelector(".exam-needs")).not.toBeNull();
-    expect(root.querySelector("button.exam-open-items")).toBeNull();
+    expect(root.querySelector("wa-button.exam-open-items")).toBeNull();
   });
 
   it("a refused panel:ignored keeps the settings home drawn", async () => {
@@ -1147,14 +1151,13 @@ describe("bootPanel Tracks tab and settings home", () => {
     root.querySelector<HTMLButtonElement>("section.track-detail button.add-source")!.click();
     expect(root.querySelector("section.source-add")).not.toBeNull();
     expect(root.querySelector("section.track-detail")).toBeNull();
-    // Dispatches a click event on the wa-button host.
-    root.querySelector<HTMLElement>("section.source-add wa-button.cancel")!.dispatchEvent(new MouseEvent("click"));
+    clickHost(root.querySelector("section.source-add wa-button.cancel"));
     expect(root.querySelector("section.track-detail")).not.toBeNull();
     expect(root.querySelector("section.source-add")).toBeNull();
     root.querySelector<HTMLButtonElement>("section.track-detail button.quiz")!.click();
     expect(root.querySelector("section.quiz-run")).not.toBeNull();
     expect(root.querySelector("section.track-detail")).toBeNull();
-    root.querySelector<HTMLButtonElement>("section.quiz-run button.stop")!.click();
+    clickHost(root.querySelector("section.quiz-run wa-button.stop"));
     expect(root.querySelector("section.track-detail")).not.toBeNull();
     expect(root.querySelector("section.quiz-run")).toBeNull();
   });

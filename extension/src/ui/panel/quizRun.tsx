@@ -1,4 +1,6 @@
-import { el } from "../dom";
+import type { JSX } from "preact";
+import { mountPreact } from "../jsx/mount";
+import "../jsx/webAwesomeTags";
 import { TEXT_QUIZ_RUN } from "../strings";
 
 const [COUNTER, NEXT, FINISH, STOP, SOURCE, TIER, GENERAL, ERROR, OFFLINE, LOADING] = TEXT_QUIZ_RUN;
@@ -51,36 +53,60 @@ function statusLine(state: QuizRunState): string | null {
   }
 }
 
+/** The question part of the run: counter, question text, choices, source line, quote and Next or Finish. */
+function QuizQuestionView({
+  question,
+  props,
+  actions,
+}: {
+  question: QuizQuestion;
+  props: QuizRunProps;
+  actions: QuizRunActions;
+}): JSX.Element {
+  const last = props.index >= props.total;
+  return (
+    <>
+      <h2 class="counter">{counterLine(props.index, props.total)}</h2>
+      <p class="question">{question.text}</p>
+      <ul class="choices">
+        {question.choices.map((choice, i) => (
+          <li key={i} class="choice">
+            {choice}
+          </li>
+        ))}
+      </ul>
+      <p class="source">{`${SOURCE} ${props.sourceLabel ?? GENERAL} · ${TIER}`}</p>
+      <blockquote class="quote">{question.quote}</blockquote>
+      <wa-button class="btn advance" type="button" onClick={() => (last ? actions.onFinish() : actions.onNext())}>
+        {last ? FINISH : NEXT}
+      </wa-button>
+    </>
+  );
+}
+
+/** Quiz run screen: the question or one status line, then Stop quiz. */
+function QuizRunScreen({ props, actions }: { props: QuizRunProps; actions: QuizRunActions }): JSX.Element {
+  const status = statusLine(props.state);
+  const question = status === null ? props.question : undefined;
+  return (
+    <section class="quiz-run">
+      {question === undefined ? (
+        <p class="status">{status ?? LOADING}</p>
+      ) : (
+        <QuizQuestionView question={question} props={props} actions={actions} />
+      )}
+      <wa-button class="btn stop" type="button" onClick={() => actions.onStop()}>
+        {STOP}
+      </wa-button>
+    </section>
+  );
+}
+
 /**
  * Quiz run: "Question i of n" with the question, its choices and the source line. Next moves on;
  * on the last question Next becomes Finish. Stop quiz always shows. Loading, error and offline
  * show one status line and no question.
  */
 export function renderQuizRun(props: QuizRunProps, actions: QuizRunActions): HTMLElement {
-  const screen = el("section", undefined, "quiz-run");
-  const status = statusLine(props.state);
-  if (status !== null || props.question === undefined) {
-    screen.append(el("p", status ?? LOADING, "status"));
-  } else {
-    const question = props.question;
-    screen.append(el("h2", counterLine(props.index, props.total), "counter"));
-    screen.append(el("p", question.text, "question"));
-    const list = el("ul", undefined, "choices");
-    for (const choice of question.choices) {
-      list.append(el("li", choice, "choice"));
-    }
-    screen.append(list);
-    screen.append(el("p", `${SOURCE} ${props.sourceLabel ?? GENERAL} · ${TIER}`, "source"));
-    screen.append(el("blockquote", question.quote, "quote"));
-    const last = props.index >= props.total;
-    const advance = el("button", last ? FINISH : NEXT, "btn advance");
-    advance.type = "button";
-    advance.addEventListener("click", () => (last ? actions.onFinish() : actions.onNext()));
-    screen.append(advance);
-  }
-  const stop = el("button", STOP, "btn stop");
-  stop.type = "button";
-  stop.addEventListener("click", () => actions.onStop());
-  screen.append(stop);
-  return screen;
+  return mountPreact(QuizRunScreen, { props, actions });
 }

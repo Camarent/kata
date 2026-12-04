@@ -13,8 +13,8 @@ const QUESTION: QuizQuestion = {
 const ACTIONS = { onNext: vi.fn(), onFinish: vi.fn(), onStop: vi.fn() };
 
 /** Button with the given visible text inside root; fails the test when there is none. */
-function buttonNamed(root: HTMLElement, text: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === text);
+function buttonNamed(root: HTMLElement, text: string): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>("wa-button")].find((b) => b.textContent === text);
   if (found === undefined) throw new Error(`no button "${text}"`);
   return found;
 }

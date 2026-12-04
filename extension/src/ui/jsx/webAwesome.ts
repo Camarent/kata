@@ -18,7 +18,6 @@ declare module "preact" {
   namespace JSX {
     interface IntrinsicElements {
       "wa-card": HTMLAttributes<HTMLElement>;
-      "wa-badge": HTMLAttributes<HTMLElement>;
     }
   }
 }

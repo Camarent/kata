@@ -2,4 +2,4 @@
 # The gate fails on any unused file not listed here. Remove a line when its module is mounted or deleted.
 # Each entry below is an unmounted module the owner keeps pending a decision: not deleted, not dead code to remove now.
 # panel module, unmounted (A1), kept pending owner decision
-src/ui/panel/examRun.ts
+src/ui/panel/examRun.tsx

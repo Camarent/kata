@@ -27,7 +27,7 @@ FILL_ENTRY = """
 const entry = document.querySelector('section.exam-entry');
 entry.querySelector('input[name="date"]').value = '2026-01-01';
 entry.querySelector('input[name="score"]').value = '85';
-entry.querySelector('button.save-result').click();
+entry.querySelector('wa-button.save-result').click();
 """
 
 

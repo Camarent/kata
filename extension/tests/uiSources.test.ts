@@ -6,8 +6,8 @@ import { renderSourceConfirm } from "../src/ui/panel/sourceConfirm";
 import { TEXT_EXAM_RESULT_ENTRY, TEXT_EXAM_RESULT_PROPOSALS, TEXT_SOURCE_ADD, TEXT_SOURCE_CONFIRM_TREE } from "../src/ui/strings";
 
 /** Button with the given visible text inside root; fails the test when there is none. */
-function buttonNamed(root: HTMLElement, text: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll<HTMLButtonElement>("button, wa-button")].find((b) => b.textContent === text);
+function buttonNamed(root: HTMLElement, text: string): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === text);
   if (found === undefined) throw new Error(`no button "${text}"`);
   return found;
 }
@@ -127,7 +127,7 @@ describe("source and exam screens, one test per inventory state", () => {
       expect(textsOf(root, "h2")).toEqual([TITLE]);
       expect(textsOf(root, "label")).toEqual([DATE, PASSED, NOT_PASSED, SCORE]);
       expect(textsOf(root, ".domains-label")).toEqual([DOMAINS_LABEL]);
-      expect(textsOf(root, "button")).toEqual([ADD_DOMAIN, SAVE, CANCEL]);
+      expect(textsOf(root, "wa-button")).toEqual([ADD_DOMAIN, SAVE, CANCEL]);
       expect(root.querySelector(".error")?.textContent).toBe("");
     });
 
@@ -157,7 +157,7 @@ describe("source and exam screens, one test per inventory state", () => {
       root.append(renderExamEntry({ failed: false }, { onSave, onCancel: vi.fn() }));
       buttonNamed(root, SAVE).click();
       await vi.waitFor(() => expect(root.querySelector(".error")?.textContent).toBe(FAILED));
-      expect(buttonNamed(root, SAVE).disabled).toBe(false);
+      expect(buttonNamed(root, SAVE).hasAttribute("disabled")).toBe(false);
       expect(root.querySelectorAll("input")).toHaveLength(4);
     });
 
@@ -179,7 +179,7 @@ describe("source and exam screens, one test per inventory state", () => {
       expect(textsOf(root, "h2")).toEqual([TITLE]);
       expect(textsOf(root, ".note")).toEqual([NOTE]);
       expect(textsOf(root, ".label")).toEqual(["Ratio", "Rate"]);
-      expect(textsOf(root, "button")).toEqual([MOVE, KEEP, MOVE, KEEP, DONE, PICK_BY_HAND]);
+      expect(textsOf(root, "wa-button")).toEqual([MOVE, KEEP, MOVE, KEEP, DONE, PICK_BY_HAND]);
     });
 
     it("no mark is applied until Done: choosing Move does not call onDone", () => {
