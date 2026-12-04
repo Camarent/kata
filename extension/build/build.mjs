@@ -24,8 +24,22 @@ const LICENSES_FILE = "THIRD_PARTY_LICENSES";
 /** Folder under `dist/<browser>/` for Web Awesome files; equal to WEB_AWESOME_DIR in ui/jsx/webAwesome.ts. */
 const WEB_AWESOME_DIR = "webawesome";
 const WEB_AWESOME_STYLES_SOURCE = join(EXTENSION_DIR, "node_modules", "@awesome.me", "webawesome", "dist", "styles");
-/** Theme files the panel imports (themes/default.css and the layer and palette files it imports). */
-const WEB_AWESOME_STYLES = ["layers.css", "themes/default.css", "color/palettes/default.css"];
+/**
+ * Theme files the panel imports (themes/default.css and every file it imports, down to the palette
+ * base and the colour variants: a missing one leaves the --wa-color-* tokens unset, so a button has no fill).
+ */
+const WEB_AWESOME_STYLES = [
+  "layers.css",
+  "themes/default.css",
+  "color/palettes/default.css",
+  "color/palettes/base.css",
+  "color/variants.css",
+  "color/variants/brand.css",
+  "color/variants/neutral.css",
+  "color/variants/success.css",
+  "color/variants/warning.css",
+  "color/variants/danger.css",
+];
 const VERSION_ENV = "KATA_EXTENSION_VERSION";
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 /** JSX in every bundled script uses Preact's automatic runtime (no `h` import needed). */

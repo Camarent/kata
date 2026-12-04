@@ -26,6 +26,9 @@ const OUTPUT_FILES = [
   "webawesome/styles/layers.css",
   "webawesome/styles/themes/default.css",
   "webawesome/styles/color/palettes/default.css",
+  "webawesome/styles/color/palettes/base.css",
+  "webawesome/styles/color/variants.css",
+  "webawesome/styles/color/variants/neutral.css",
 ];
 
 function distPath(browser: string, file: string): string {
