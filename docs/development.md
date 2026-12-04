@@ -72,7 +72,7 @@ Which [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) flag runs which ti
 - `--ext`: extension build and tests, then editor build and tests.
 - `--editor`: editor build and tests only.
 - `--browser`: the `browser` tier only, through selenium. It needs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh);
-  without it the step prints a skip line and exits 0. See "Browser tests" in [docs/modules/tests.md](modules/tests.md) (a11y, contrast and layout checks; the layout test probes the page body, no `.panel` host). The tier runs under pytest-xdist: `-n auto`, at most 4 workers (`BROWSER_MAX_WORKERS`).
+  without it the step prints a skip line and exits 0. See "Browser tests" in [docs/modules/tests.md](modules/tests.md) (a11y, contrast and layout checks; the layout test probes the page body, no `.panel` host). The tier runs under pytest-xdist: `-n auto`, capped by `BROWSER_MAX_WORKERS` in [scripts/dev/check-all.sh](../scripts/dev/check-all.sh).
 
 [tools/gates.json](../tools/gates.json) lists the same gates as the full chain (ruff, mypy, smoke, pytest with
 `-m 'not flaky'`, extension build, extension test), each as a plain command. On a clean clone, run [scripts/dev/check-all.sh](../scripts/dev/check-all.sh).
@@ -97,8 +97,7 @@ extension's typescript 7). Each check goes through [extension/tools-js/baseline-
 - Baseline files take one entry per line. Lines starting with `#` are comments and are ignored.
 - madge baseline: zero cycles. Cycles found without `skipTypeImports` are all closed by
   type-only imports.
-- knip baseline: unmounted modules kept pending an owner decision ([src/ui/panel/examRun.ts](../extension/src/ui/panel/examRun.ts) today).
-  Remove a line when its module is mounted or deleted.
+- knip baseline: the unmounted modules kept pending an owner decision, the entries listed in [extension/tools-js/knip-baseline.txt](../extension/tools-js/knip-baseline.txt). Remove a line when its module is mounted or deleted.
 - [tests/foundation/test_js_audit_baselines.py](../tests/foundation/test_js_audit_baselines.py) checks that [check-all.sh](../scripts/dev/check-all.sh) names both gates, that
   every knip baseline entry is an existing file, and that the madge
   baseline is empty with `skipTypeImports` on.
