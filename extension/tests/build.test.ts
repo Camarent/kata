@@ -77,6 +77,18 @@ describe("built extension", () => {
     ).toThrow();
   }, BUILD_TIMEOUT_MS);
 
+  it("firefox manifest sets the extension page CSP without upgrade-insecure-requests", () => {
+    const manifest = readManifest("firefox");
+    expect(manifest.content_security_policy).toEqual({
+      extension_pages: "script-src 'self';",
+    });
+  });
+
+  it("chrome manifest sets no content_security_policy", () => {
+    const manifest = readManifest("chrome");
+    expect(manifest.content_security_policy).toBeUndefined();
+  });
+
   it("chrome manifest uses side_panel, not sidebar_action", () => {
     const manifest = readManifest("chrome");
     expect(manifest.side_panel).toBeDefined();

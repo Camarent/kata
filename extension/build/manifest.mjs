@@ -23,6 +23,12 @@ const PANEL_PAGE = "sidepanel.html";
 const BACKGROUND_SCRIPT = "background.js";
 
 /**
+ * Extension page CSP for the Firefox build. It omits `upgrade-insecure-requests`, which Firefox
+ * rejects for extension pages, so the manifest loads there.
+ */
+const GECKO_EXTENSION_PAGES_CSP = "script-src 'self';";
+
+/**
  * Returns the manifest for one browser.
  * @param {object} base Parsed `manifest.base.json`; not modified.
  * @param {"chrome" | "firefox"} browser Target browser.
@@ -46,6 +52,7 @@ export function composeManifest(base, browser, version) {
     manifest.browser_specific_settings = {
       gecko: { id: GECKO_ID, strict_min_version: GECKO_MIN_VERSION },
     };
+    manifest.content_security_policy = { extension_pages: GECKO_EXTENSION_PAGES_CSP };
     return manifest;
   }
   throw new Error(`unknown browser: ${browser}`);
