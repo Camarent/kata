@@ -140,6 +140,15 @@ To load Chrome: open `chrome://extensions`, turn on Developer mode, choose "Load
 
 Firefox loads the add-on under the id `kata@kata.invalid` and needs version 128.0 or later (see [docs/decisions.md](decisions.md)). The build has no core URL: in the side panel, type the URL of your core (for a local core, `http://127.0.0.1:8080` with the default port) in the sign-in form and connect. The core must be running at that URL for the panel to show marks.
 
+## UI libraries and bundle size
+- Preact `11.2.0` and `@awesome.me/webawesome` `3.15.0` are pinned exactly in `extension/package.json`. Both are MIT. Only the `latest` dist-tag is used; no beta or rc. Web Awesome is used for the side panel only; page overlays use Preact and plain CSS (see the UI layers section of the extension module doc).
+- `npm --prefix extension run build` writes `THIRD_PARTY_LICENSES` into each `dist/<browser>/` folder. The release zip packs the whole dist folder, so the licence text ships in the zip too.
+- To bump a library: check the new version with `npm view <pkg> version license dist-tags` and use the `latest` tag only. Change the exact version in `extension/package.json`, run `npm --prefix extension install`, then check that every component import still resolves and that the list of Web Awesome style files the build copies still matches the package. Run the build, then the browser tests.
+- Bundle size, bytes of the build output files, measured with `npm --prefix extension run build` and `find extension/dist/<browser> -type f -printf '%s %p\n'`:
+  - Before this stage (baseline from the ui-foundation research): Chrome 362516 in total, Firefox 362700 in total. Files: `content.js` 102527, `sidepanelBoot.js` 144050, `background.js` 104623, `bridge.js` 10442, `sidepanel.html` 220, `manifest.json` 654 (Chrome) or 838 (Firefox).
+  - After this stage: Chrome 919133 in total, Firefox 919317 in total. Files: `content.js` 127558, `sidepanelBoot.js` 590393, `background.js` 104623, `bridge.js` 10442, `sidepanel.html` 220, `manifest.json` 654 (Chrome) or 838 (Firefox), `THIRD_PARTY_LICENSES` 20867, and the Web Awesome style files under `webawesome/styles/` 64376 in total.
+  - The two browsers differ only in `manifest.json`.
+
 ## Browser tests
 
 The real-browser tests need a user-level Firefox and geckodriver, installed once:
