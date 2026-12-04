@@ -146,6 +146,15 @@ Invariant: a relay call runs only for the user that queued it. Without a user co
 
 Presence and breaker: the provider asks the core whether the user's add-on polled recently (`GET /relay/presence`, window `relay.presence_window_seconds`). An offline add-on raises `ProviderError` at once, with no wait for `relay.timeout_seconds`. An unreachable provider trips the router's circuit breaker: it is skipped for `provider_breaker.cooldown_seconds`, and the next provider in the chain answers.
 
+## Scan request size cap
+
+`[relay] max_chunk_bytes` (6144 bytes by default) caps one request a scan handler sends through the router. The size is the UTF-8 bytes of the system prompt plus the user message ([chunk.py](../../worker/kata_worker/chunk.py) `request_bytes`).
+
+- `scan.extract` (`handle` in [scan_extract.py](../../worker/kata_worker/handlers/scan_extract.py)): a payload that fits goes out as one request. A larger one is split: blocks are packed in input order into requests that each fit. A block too long alone has its text cut to the longest prefix that fits (`longest_fit` in [chunk.py](../../worker/kata_worker/chunk.py)). The blocks of the replies are joined in input order and posted as one output. One failed request fails the whole job. A system prompt alone over the cap fails the job.
+- `scan.classify` (`handle` in [scan_classify.py](../../worker/kata_worker/handlers/scan_classify.py)): the page text is cut to the longest prefix that fits. The page start carries the classification, so the text is cut, never split across requests.
+
+The cap lives in these two handlers, not in the relay provider: the relay's own `relay.max_request_bytes` still refuses a call over its cap with HTTP 413.
+
 ## Smoke settings and prices
 - `PRICES` has `claude-haiku-5-5` at `(1_000_000, 5_000_000)` micro-USD per 1M tokens ([worker/kata_worker/providers/cost.py](../../worker/kata_worker/providers/cost.py)); an unpriced model is refused.
 - The real-model smoke ([scripts/smoke/real_model.py](../../scripts/smoke/real_model.py)) uses this worker code. Its settings are the `[smoke]` section: `allowed_models = "claude-haiku-5-5"` and `budget_micro_usd = 500000` ([config/kata.example.toml](../../config/kata.example.toml)). The run is opt-in and never part of check-all or CI; see [scripts](scripts.md).

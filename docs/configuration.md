@@ -216,6 +216,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `relay.lease_seconds` | 120 | `KATA_RELAY_LEASE_SECONDS` |
 | `relay.max_attempts` | 3 | `KATA_RELAY_MAX_ATTEMPTS` |
 | `relay.max_request_bytes` | 8192 | `KATA_RELAY_MAX_REQUEST_BYTES` |
+| `relay.max_chunk_bytes` | 6144 | `KATA_RELAY_MAX_CHUNK_BYTES` |
 | `relay.max_answer_bytes` | 65536 | `KATA_RELAY_MAX_ANSWER_BYTES` |
 | `relay.timeout_seconds` | 15 | `KATA_RELAY_TIMEOUT_SECONDS` |
 | `relay.presence_window_seconds` | 20 | `KATA_RELAY_PRESENCE_WINDOW_SECONDS` |
@@ -283,7 +284,7 @@ names do not apply there.
 - The cloud is on when its token is set (`provider_anthropic.api_key_env`, default `KATA_ANTHROPIC_API_KEY`). Without a token, a job that needs the cloud is refused with HTTP 409 `needs_cloud` before it is queued.
 - One worker program runs on the GPU machine next to Ollama. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and an OAuth bearer token fetched with `worker.client_id` and the secret from the env var `worker.client_secret_env` or the file `worker.client_secret_file` (token source: `kata_core.learn.credentials`).
 - The `relay` provider sends a chat call to the user's add-on instead of a local server. It is on for a task class only when `relay` is in that class's `[routing]` chain and `provider_relay.task_classes` lists the class. The worker waits at most `relay.timeout_seconds` for the answer; a timeout, an offline add-on or a failed call falls through to the next provider in the chain.
-- `relay.lease_seconds` and `relay.max_attempts` bound one relay call's lease and re-leases. `relay.max_request_bytes` and `relay.max_answer_bytes` cap the chat request and the answer; a call over a cap is refused with HTTP 413.
+- `relay.lease_seconds` and `relay.max_attempts` bound one relay call's lease and re-leases. `relay.max_request_bytes` and `relay.max_answer_bytes` cap the chat request and the answer; a call over a cap is refused with HTTP 413. `relay.max_chunk_bytes` is the worker's own cap on one request of a scan job: the `scan.extract` and `scan.classify` handlers split or cut a larger payload to fit it (the blocks of a split `scan.extract` are joined in input order; one failed request fails the job). It is not the relay's 413 cap.
 - The worker runs as the owning user, never as root. It accepts only a fixed allow-list of subcommands.
 - The control jobs `modelhost.up`, `modelhost.use`, `modelhost.measure` and `modelhost.status` go through the same job queue as the other jobs.
 - `cost.cap_micro_usd` caps each user's daily spend in micro-USD, and `cost.warn_micro_usd` sets the level at which a warning is raised.

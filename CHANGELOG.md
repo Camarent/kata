@@ -5,6 +5,21 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.2] - 2026-12-04
+
+### Fixed
+
+- cap and split scan.extract relay requests
+- failed scan blocks counted in a failure line, not listed as rows
+- drop stale knip baseline entry for userMessage
+- probe matches model name with or without :latest
+- Firefox manifest CSP without upgrade-insecure-requests
+
+### Changed
+
+- pack scan_extract blocks with a running request size
+- document local model fixes, scan size cap and CSP
+
 ## [0.4.1] - 2026-12-04
 
 ### Added

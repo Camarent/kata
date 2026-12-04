@@ -34,6 +34,8 @@ const [
   SCANNING,
   ERROR,
   OFFLINE,
+  ,
+  FAILED,
 ] = TEXT_SCAN_RESULTS;
 
 /** Concept state shown as a badge on a scan-result row. */
@@ -54,12 +56,14 @@ export type ScanResultsStatus = "empty" | "loading" | "error" | "offline" | "rea
 
 /**
  * Props of the scan-results screen. `message` is the banner copy for the error and offline states
- * (mapped from the failure by the caller); unset shows the scan's own failure copy.
+ * (mapped from the failure by the caller); unset shows the scan's own failure copy. `failedCount`
+ * is the number of blocks that failed to scan; unset or 0 shows no failure line.
  */
 export interface ScanResultsProps {
   status: ScanResultsStatus;
   rows: ScanResultRow[];
   message?: string;
+  failedCount?: number;
 }
 
 const BADGE: Record<ScanResultState, string> = { new: NEW, learning: LEARNING, known: KNOWN };
@@ -117,5 +121,7 @@ export function renderScanResults(props: ScanResultsProps, handlers: PanelHandle
     for (const row of props.rows) list.append(renderScanRow(row, handlers));
     screen.append(list);
   }
+  const failedCount = props.failedCount ?? 0;
+  if (failedCount > 0) screen.append(el("p", `${FAILED} ${failedCount}`, "failed"));
   return screen;
 }

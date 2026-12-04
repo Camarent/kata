@@ -246,6 +246,7 @@ export const TEXT_SCAN_RESULTS = [
   "Could not scan this page.",
   "Server down. Scan is off.",
   "Focus mode is on. Results show only here.",
+  "Concepts that could not be read:",
 ] as const;
 
 /** Named scan-tab strings: read these by key, not by TEXT_SCAN_RESULTS position. Each value is one TEXT_SCAN_RESULTS entry. */

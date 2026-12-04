@@ -251,6 +251,27 @@ describe("renderPanel", () => {
     expect(labels).toEqual(["pan", "whisk"]);
   });
 
+  it("a failed block is not a row: the list omits it and one failure line counts it", () => {
+    const rows: PanelRow[] = [row(1, "c", "pan", false), { blockId: "b9", topic: null, known: null, reason: "timed out" }];
+    renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
+    const labels = [...root.querySelectorAll("section.scan-results li.rrow span.nm")].map((node) => node.textContent);
+    expect(labels).toEqual(["pan"]);
+    expect(root.querySelector("p.failed")?.textContent).toBe(`${TEXT_SCAN_RESULTS[32]} 1`);
+  });
+
+  it("every block failed shows the error banner and no row list", () => {
+    const rows: PanelRow[] = [{ blockId: "b9", topic: null, known: null, reason: "job failed" }];
+    renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
+    expect(root.querySelector(".banner.err")).not.toBeNull();
+    expect(root.querySelectorAll("li.rrow")).toHaveLength(0);
+    expect(root.querySelector("p.failed")?.textContent).toBe(`${TEXT_SCAN_RESULTS[32]} 1`);
+  });
+
+  it("a scan with no failed block shows no failure line", () => {
+    renderPanel(root, { session, rows: [row(1, "c", "pan", false)], status: { kind: "idle" } }, handlers());
+    expect(root.querySelector("p.failed")).toBeNull();
+  });
+
   it("calls onKnown once on click and shows queued text when offline", async () => {
     const h = handlers({ onKnown: vi.fn(async () => "queued" as const) });
     renderPanel(root, { session, rows: [row(7, "c", "pan", false)], status: { kind: "idle" } }, h);

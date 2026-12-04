@@ -46,26 +46,6 @@ export interface LocalModelHandlers {
 /** Notice shown when the form turns the local model on without a model name. */
 const NEEDS_MODEL_NAME_NOTICE = "Pick a model name before you turn on the local model.";
 
-/** Notice shown when the form turns the local model on without a passed check of the stored server. */
-const NEEDS_CHECK_NOTICE = "Check the model before you turn on the local model.";
-
-/** True when the form names the same server and model as the stored settings that were probed. */
-function sameProbedSettings(form: LocalModelSettings, probed: LocalModelSettings): boolean {
-  return form.scheme === probed.scheme && form.host === probed.host && form.port === probed.port && form.modelName === probed.modelName;
-}
-
-/**
- * Reason the form may not turn the local model on, or null when it may. A save that leaves the local
- * model off is never refused. A save that keeps it on for the probed settings is allowed; any other
- * save with it on needs a model name and a passed check of exactly the form's server and model.
- */
-export function turnOnRefusal(settings: LocalModelSettings, view: LocalModelView): string | null {
-  if (!settings.useLocalModel) return null;
-  if (settings.modelName === "") return NEEDS_MODEL_NAME_NOTICE;
-  const probed = sameProbedSettings(settings, view.settings);
-  if (view.settings.useLocalModel && probed) return null;
-  return probed && view.probe?.ok === true ? null : NEEDS_CHECK_NOTICE;
-}
 
 /** Warning under the form: page text sent to a plain http host outside this machine goes in clear text. */
 export const UNENCRYPTED_HOST_WARNING =
@@ -99,6 +79,20 @@ export function localModelStatusText(probe: ProbeResult | null): string {
   return probe.ok ? `Answers: yes (model ${probe.model})` : `Answers: no. ${probe.errorText}`;
 }
 
+/**
+ * Turn-on check for a save. A save that leaves the local model off makes no probe. A save with it on
+ * needs a model name, then a probe of the form's own server and model; the probe is returned for the view.
+ */
+async function checkTurnOn(
+  settings: LocalModelSettings,
+  fetchFn: typeof fetch,
+): Promise<{ probe: ProbeResult | null; refusal: string | null }> {
+  if (!settings.useLocalModel) return { probe: null, refusal: null };
+  if (settings.modelName === "") return { probe: null, refusal: NEEDS_MODEL_NAME_NOTICE };
+  const probe = await probeModel(settings, fetchFn);
+  return { probe, refusal: probe.ok ? null : probe.errorText };
+}
+
 /** Builds the section's handlers over the stored settings, the probe, the permission API and the panel state. */
 export function localModelHandlers(deps: {
   area: StorageArea;
@@ -113,14 +107,14 @@ export function localModelHandlers(deps: {
 
   return {
     async onSave(settings) {
-      const refusal = turnOnRefusal(settings, current());
+      const { probe, refusal } = await checkTurnOn(settings, fetchFn);
       // A refused turn-on saves the rest of the form with the local model off.
       const toSave = refusal === null ? settings : { ...settings, useLocalModel: false };
       try {
         await saveLocalModelSettings(area, toSave);
         state.localModel = {
           settings: await loadLocalModelSettings(area),
-          probe: null,
+          probe,
           notice: refusal ?? LOCAL_MODEL_SAVED_NOTICE,
           saved: true,
         };

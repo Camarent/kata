@@ -6,6 +6,8 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
+from kata_worker.chunk import longest_fit, request_bytes
+from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError
 from kata_worker.model import strip_fence
 from kata_worker.providers.base import reason_code
@@ -29,7 +31,11 @@ log = logging.getLogger(__name__)
 
 
 def _is_pair(value: Any) -> bool:
-    return isinstance(value, dict) and isinstance(value.get("area"), str) and isinstance(value.get("topic"), str)
+    return (
+        isinstance(value, dict)
+        and isinstance(value.get("area"), str)
+        and isinstance(value.get("topic"), str)
+    )
 
 
 def parse_classification(reply: str) -> dict[str, Any]:
@@ -49,10 +55,30 @@ def parse_classification(reply: str) -> dict[str, Any]:
     return {"area": data["area"], "topic": data["topic"], "candidates": candidates}
 
 
+def _fit_payload(payload: str, cap: int) -> str:
+    """The payload as it is when one request holds it, else with its page text cut to the longest prefix that fits.
+
+    The page start carries the classification, so the text is cut, never split across requests.
+    """
+    if request_bytes(SCAN_SYSTEM_PROMPT, payload) <= cap:
+        return payload
+    data = json.loads(payload)
+    text = data["text"]
+
+    def fits(length: int) -> bool:
+        return request_bytes(SCAN_SYSTEM_PROMPT, json.dumps({**data, "text": text[:length]})) <= cap
+
+    return json.dumps({**data, "text": text[: longest_fit(len(text), fits)]})
+
+
 def handle(job: Job, router: Router, client: CoreClient) -> None:
-    """Classify one leased scan page; post the classification as its output, or fail the job."""
+    """Classify one leased scan page; post the classification as its output, or fail the job.
+
+    A payload over `[relay] max_chunk_bytes` has its page text cut to fit the cap.
+    """
+    cap = int(worker_config().get("relay", "max_chunk_bytes"))
     try:
-        routed = router.route(SCAN_CLASS, SCAN_SYSTEM_PROMPT, job.payload)
+        routed = router.route(SCAN_CLASS, SCAN_SYSTEM_PROMPT, _fit_payload(job.payload, cap))
         result = parse_classification(routed.reply)
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on

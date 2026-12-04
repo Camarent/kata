@@ -8,7 +8,8 @@ from typing import Any, cast
 
 import pytest
 from fakes.fake_provider import FakeProvider
-from kata_core.config import EXAMPLE_PATH, load_config
+from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_worker.chunk import request_bytes
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import scan_extract as scan_handler
@@ -220,3 +221,181 @@ def test_ledger_error_propagates_to_run_forever() -> None:
 
     assert client.failed == []
     assert client.outputs == []
+
+
+@pytest.fixture(autouse=True)
+def example_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = load_config(EXAMPLE_PATH, env={})
+    monkeypatch.setattr(scan_handler, "worker_config", lambda: cfg)
+
+
+def _cap_relay_chunks(monkeypatch: pytest.MonkeyPatch, cap: int) -> None:
+    cfg = load_config(EXAMPLE_PATH, env={})
+    relay = {**cfg.sections["relay"], "max_chunk_bytes": cap}
+    capped = Config(sections={**cfg.sections, "relay": relay})
+    monkeypatch.setattr(scan_handler, "worker_config", lambda: capped)
+
+
+@dataclass
+class EchoProvider(FakeProvider):
+    """Answers each request with one empty concept list per block; the block `bad_block` makes it unreadable."""
+
+    bad_block: int | None = None
+
+    def complete(self, system: str, user: str) -> str:
+        self.calls.append((system, user))
+        blocks = json.loads(user)["blocks"]
+        if any(block["id"] == self.bad_block for block in blocks):
+            return "not json"
+        return _reply([{"id": block["id"], "concepts": []} for block in blocks])
+
+
+def _payload(blocks: list[dict[str, Any]]) -> str:
+    return json.dumps(
+        {"area": "networking", "topic": "TCP", "blocks": blocks, "known": ["Three-way handshake"]}
+    )
+
+
+def _blocks(count: int, size: int) -> list[dict[str, Any]]:
+    return [{"id": block_id, "text": "x" * size} for block_id in range(1, count + 1)]
+
+
+def test_long_payload_splits_into_requests_under_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    cap = 2048
+    _cap_relay_chunks(monkeypatch, cap)
+    blocks = _blocks(6, 500)
+    local = EchoProvider(name="local")
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(blocks), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert len(local.calls) > 1
+    assert all(request_bytes(system, user) <= cap for system, user in local.calls)
+    merged = [{"id": block["id"], "concepts": []} for block in blocks]
+    assert client.outputs == [(12, {"blocks": merged})]
+    assert client.failed == []
+
+
+def test_short_payload_is_one_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    _cap_relay_chunks(monkeypatch, 2048)
+    local = EchoProvider(name="local")
+    client = FakeClient()
+
+    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+
+    assert local.calls == [(scan_handler.SCAN_SYSTEM_PROMPT, PAYLOAD)]
+    assert client.outputs == [(12, {"blocks": [{"id": 1, "concepts": []}]})]
+
+
+def test_one_failed_request_fails_the_whole_job(monkeypatch: pytest.MonkeyPatch) -> None:
+    _cap_relay_chunks(monkeypatch, 2048)
+    local = EchoProvider(name="local", bad_block=6)
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(_blocks(6, 500)), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert len(local.calls) > 1
+    assert client.failed == [12]
+    assert client.outputs == []
+
+
+def test_block_longer_than_the_cap_is_cut_to_fit(monkeypatch: pytest.MonkeyPatch) -> None:
+    cap = 2048
+    _cap_relay_chunks(monkeypatch, cap)
+    long_text = "y" * 5000
+    local = EchoProvider(name="local")
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload([{"id": 1, "text": long_text}]), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert len(local.calls) == 1
+    system, user = local.calls[0]
+    assert request_bytes(system, user) <= cap
+    sent = json.loads(user)["blocks"][0]["text"]
+    assert 0 < len(sent) < len(long_text)
+    assert long_text.startswith(sent)
+    assert client.outputs == [(12, {"blocks": [{"id": 1, "concepts": []}]})]
+
+
+def _request_block_ids(local: EchoProvider) -> list[list[int]]:
+    return [[block["id"] for block in json.loads(user)["blocks"]] for _, user in local.calls]
+
+
+def test_many_small_blocks_pack_greedily_under_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    cap = request_bytes(scan_handler.SCAN_SYSTEM_PROMPT, _payload([])) + 400
+    _cap_relay_chunks(monkeypatch, cap)
+    blocks = [{"id": block_id, "text": "z" * (block_id % 23)} for block_id in range(1, 241)]
+    by_id = {block["id"]: block for block in blocks}
+    local = EchoProvider(name="local")
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(blocks), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    groups = _request_block_ids(local)
+    assert len(groups) > 10
+    assert all(request_bytes(system, user) <= cap for system, user in local.calls)
+    assert [block_id for group in groups for block_id in group] == list(by_id)
+    for group, following in zip(groups, groups[1:]):
+        grown = _payload([by_id[block_id] for block_id in [*group, following[0]]])
+        assert request_bytes(scan_handler.SCAN_SYSTEM_PROMPT, grown) > cap
+    merged = [{"id": block["id"], "concepts": []} for block in blocks]
+    assert client.outputs == [(12, {"blocks": merged})]
+
+
+def test_block_that_exactly_fills_the_cap_stays_in_its_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = {"id": 1, "text": "a" * 20}
+    second = {"id": 2, "text": "b" * 20}
+    third = {"id": 3, "text": "c"}
+    cap = request_bytes(scan_handler.SCAN_SYSTEM_PROMPT, _payload([first, second]))
+    assert request_bytes(scan_handler.SCAN_SYSTEM_PROMPT, _payload([first, second, third])) > cap
+    _cap_relay_chunks(monkeypatch, cap)
+    local = EchoProvider(name="local")
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload([first, second, third]), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert _request_block_ids(local) == [[1, 2], [3]]
+    assert all(request_bytes(system, user) <= cap for system, user in local.calls)
+    merged = [{"id": block_id, "concepts": []} for block_id in (1, 2, 3)]
+    assert client.outputs == [(12, {"blocks": merged})]
+
+
+def test_group_one_byte_over_the_cap_is_split(monkeypatch: pytest.MonkeyPatch) -> None:
+    blocks = [{"id": 1, "text": "a" * 20}, {"id": 2, "text": "b" * 20}, {"id": 3, "text": "c"}]
+    cap = request_bytes(scan_handler.SCAN_SYSTEM_PROMPT, _payload(blocks)) - 1
+    _cap_relay_chunks(monkeypatch, cap)
+    local = EchoProvider(name="local")
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(blocks), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert _request_block_ids(local) == [[1, 2], [3]]
+    assert all(request_bytes(system, user) <= cap for system, user in local.calls)
+    merged = [{"id": block_id, "concepts": []} for block_id in (1, 2, 3)]
+    assert client.outputs == [(12, {"blocks": merged})]

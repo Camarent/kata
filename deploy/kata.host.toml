@@ -387,6 +387,8 @@ refill_interval_seconds = 7200
 lease_seconds = 120
 max_attempts = 3
 max_request_bytes = 8192
+# Cap on the bytes one worker request sends to the relay: a longer scan.extract payload is split into several requests.
+max_chunk_bytes = 6144
 max_answer_bytes = 65536
 # Seconds one relay request may wait for the add-on's answer; the cloud fallback starts after it.
 timeout_seconds = 15

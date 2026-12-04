@@ -404,6 +404,8 @@ lease_seconds = 120
 max_attempts = 3
 # Cap on the bytes of one relay request.
 max_request_bytes = 8192
+# Cap on the bytes one worker request sends to the relay: a longer scan.extract payload is split into several requests.
+max_chunk_bytes = 6144
 # Cap on the bytes of one relay answer.
 max_answer_bytes = 65536
 # Seconds a relay caller waits for an answer before it gives up; the cloud fallback starts after it.

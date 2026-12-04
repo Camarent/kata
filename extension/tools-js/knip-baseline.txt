@@ -1,7 +1,5 @@
 # knip --production unused files, known debt (A1 unmounted modules). One path per line, relative to extension/.
 # The gate fails on any unused file not listed here. Remove a line when its module is mounted or deleted.
 # Each entry below is an unmounted module the owner keeps pending a decision: not deleted, not dead code to remove now.
-# userMessage helper, imported by tests only until a panel mounts it
-src/ui/userMessage.ts
 # panel module, unmounted (A1), kept pending owner decision
 src/ui/panel/examRun.ts

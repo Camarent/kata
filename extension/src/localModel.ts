@@ -68,6 +68,24 @@ const PROBE_NO_MODEL_TEXT = "local model server has no model loaded";
 /** Matches a typed "scheme://" prefix. */
 const SCHEME_PREFIX = /^([a-z][a-z0-9+.-]*):\/\//i;
 
+/** Default tag a server adds to a model name when none was typed. */
+const LATEST_TAG = ":latest";
+
+/**
+ * Returns the server id the typed name stands for, or null. A typed name matches an id equal to
+ * it, to it plus LATEST_TAG, or to it with a trailing LATEST_TAG removed.
+ */
+function matchModelId(ids: readonly string[], typedName: string): string | null {
+  const bare = typedName.endsWith(LATEST_TAG)
+    ? typedName.slice(0, -LATEST_TAG.length)
+    : typedName;
+  const candidates = [typedName, typedName + LATEST_TAG, bare];
+  for (const candidate of candidates) {
+    if (ids.includes(candidate)) return candidate;
+  }
+  return null;
+}
+
 /** True when port is an integer TCP port from 1 to 65535. */
 function isValidPort(port: unknown): port is number {
   return (
@@ -280,8 +298,9 @@ export async function probeModel(
     return { ok: false, errorText: PROBE_NO_MODEL_TEXT };
   }
   if (settings.modelName === "") return { ok: true, model: ids[0] ?? "" };
-  if (!ids.includes(settings.modelName)) {
+  const matched = matchModelId(ids, settings.modelName);
+  if (matched === null) {
     return { ok: false, errorText: PROBE_MODEL_NOT_FOUND_TEXT };
   }
-  return { ok: true, model: settings.modelName };
+  return { ok: true, model: matched };
 }

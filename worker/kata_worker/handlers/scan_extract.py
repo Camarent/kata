@@ -10,6 +10,8 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
+from kata_worker.chunk import longest_fit, request_bytes
+from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError
 from kata_worker.model import strip_fence
 from kata_worker.providers.base import reason_code
@@ -65,16 +67,73 @@ def parse_extraction(reply: str) -> list[dict[str, Any]]:
     return blocks
 
 
+def _fit_block(data: dict[str, Any], block: dict[str, Any], cap: int) -> dict[str, Any]:
+    """The block as it is when one request holds it, else with its text cut to the longest prefix that fits."""
+    text = block["text"]
+
+    def fits(length: int) -> bool:
+        cut = {**block, "text": text[:length]}
+        return request_bytes(SCAN_SYSTEM_PROMPT, json.dumps({**data, "blocks": [cut]})) <= cap
+
+    if fits(len(text)):
+        return block
+    return {**block, "text": text[: longest_fit(len(text), fits)]}
+
+
+def _split_payload(payload: str, cap: int) -> list[str]:
+    """Payloads that each fit the cap: the blocks packed in input order, a block too long alone cut short."""
+    data = json.loads(payload)
+
+    def body(blocks: list[dict[str, Any]]) -> str:
+        return json.dumps({**data, "blocks": blocks})
+
+    base = request_bytes(SCAN_SYSTEM_PROMPT, body([]))
+    if base > cap:
+        raise ValueError("the scan.extract request without blocks is over the relay cap")
+    # Running request size: the empty-list request plus each block's JSON, with ", " between blocks.
+    groups: list[list[dict[str, Any]]] = []
+    current: list[dict[str, Any]] = []
+    size = base
+    for block in data["blocks"]:
+        fitted = _fit_block(data, block, cap)
+        item = len(json.dumps(fitted).encode())
+        grown = size + item + (2 if current else 0)
+        if current and grown > cap:
+            groups.append(current)
+            current = [fitted]
+            size = base + item
+        else:
+            current.append(fitted)
+            size = grown
+    if current:
+        groups.append(current)
+    return [body(group) for group in groups]
+
+
+def _payloads(payload: str, cap: int) -> list[str]:
+    """The payload as one request when it fits the cap, else as several requests that each fit."""
+    if request_bytes(SCAN_SYSTEM_PROMPT, payload) <= cap:
+        return [payload]
+    return _split_payload(payload, cap)
+
+
 def handle(job: Job, router: Router, client: CoreClient) -> None:
-    """Extract the concepts of the blocks of one leased job; post them as its output, or fail the job."""
+    """Extract the concepts of the blocks of one leased job; post them as its output, or fail the job.
+
+    A payload over `[relay] max_chunk_bytes` goes out as several requests; the blocks of their replies
+    are joined in input order. One failed request fails the whole job.
+    """
+    cap = int(worker_config().get("relay", "max_chunk_bytes"))
     try:
-        routed = router.route(SCAN_CLASS, SCAN_SYSTEM_PROMPT, job.payload)
-        blocks = parse_extraction(routed.reply)
+        blocks: list[dict[str, Any]] = []
+        for payload in _payloads(job.payload, cap):
+            routed = router.route(SCAN_CLASS, SCAN_SYSTEM_PROMPT, payload)
+            blocks.extend(parse_extraction(routed.reply))
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or parse failure must fail this job, not stop the worker
         log.warning("job %s failed while extracting concepts: %s", job.id, exc)
         client.fail(job.id, reason_code(exc))
         return
-    log.info("job %s extracted concepts of %d blocks by provider %s", job.id, len(blocks), routed.provider)
+    log.info("job %s extracted concepts of %d blocks", job.id, len(blocks))
     client.output(job.id, {"blocks": blocks})
