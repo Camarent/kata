@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { REQUEST_TIMEOUT_MS, RELAY_MAX_ANSWER_BYTES } from "../src/config";
+import { LOCAL_MODEL_TIMEOUT_MS, REQUEST_TIMEOUT_MS, RELAY_MAX_ANSWER_BYTES } from "../src/config";
 import { createCoreAuth } from "../src/backgroundBackend";
 import { CoreClient } from "../src/coreClient";
 import { relayApi } from "../src/coreClientRelay";
@@ -95,6 +95,28 @@ function depsOver(
     localModel: async () => options.settings ?? SETTINGS,
     fetchFn: net.fn,
     permissions: { request: async () => false, contains: async () => options.hostGranted ?? false },
+  };
+}
+
+/**
+ * Relay deps where the core goes to the fake network and the model answers `reply` after `answerAfterMs`.
+ * The model request still aborts on its signal, as a real fetch does.
+ */
+function slowModelDeps(net: ReturnType<typeof fakeNetwork>, answerAfterMs: number, reply: Response): RelayDeps {
+  const deps = depsOver(net);
+  return {
+    ...deps,
+    fetchFn: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      if (originOf(String(input)) === CORE_ORIGIN) return net.fn(input, init);
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, answerAfterMs);
+        init?.signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(init.signal?.reason);
+        });
+      });
+      return reply;
+    },
   };
 }
 
@@ -209,18 +231,57 @@ describe("relayPass posts a failure reason", () => {
 
   it("timeout when the model does not answer in time", async () => {
     vi.useFakeTimers();
+    // AbortSignal.timeout runs on a native timer fake timers do not move, so the timeout is built on setTimeout.
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("The operation timed out.", "TimeoutError")), ms);
+      return controller.signal;
+    });
     try {
       const net = fakeNetwork({ next: [leased()], model: "hang" });
       const pass = relayPass(depsOver(net));
-      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
+      await vi.advanceTimersByTimeAsync(LOCAL_MODEL_TIMEOUT_MS + 1);
       expect(await pass).toBe("served");
       const [failure] = postsTo(net.sent, "/relay/7/fail");
       expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "timeout" });
       expect(postsTo(net.sent, "/relay/7/result")).toEqual([]);
     } finally {
+      timeoutSpy.mockRestore();
       vi.useRealTimers();
     }
-  }, 20000);
+  });
+
+  it("a model that answers after the core request timeout still succeeds", async () => {
+    vi.useFakeTimers();
+    // The signal must fire on fake time too, so a model request timed out at REQUEST_TIMEOUT_MS would abort here.
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("The operation timed out.", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    try {
+      const net = fakeNetwork({ next: [leased()] });
+      const pass = relayPass(slowModelDeps(net, REQUEST_TIMEOUT_MS + 1, new Response("slow answer", { status: 200 })));
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
+      expect(await pass).toBe("served");
+      expect(postsTo(net.sent, "/relay/7/fail")).toEqual([]);
+      expect(postsTo(net.sent, "/relay/7/result")).toHaveLength(1);
+    } finally {
+      timeoutSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("the model request aborts after LOCAL_MODEL_TIMEOUT_MS", async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    try {
+      const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
+      await relayPass(depsOver(net));
+      expect(timeoutSpy).toHaveBeenCalledWith(LOCAL_MODEL_TIMEOUT_MS);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
 
   it("model_error when the model answers a non-2xx status", async () => {
     const net = fakeNetwork({ next: [leased()], model: new Response("boom", { status: 500 }) });

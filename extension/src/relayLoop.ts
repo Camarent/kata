@@ -4,7 +4,7 @@
  * The model address comes from the saved local model settings only, never from a core answer.
  */
 
-import { REQUEST_TIMEOUT_MS, RELAY_MAX_ANSWER_BYTES } from "./config";
+import { LOCAL_MODEL_TIMEOUT_MS, REQUEST_TIMEOUT_MS, RELAY_MAX_ANSWER_BYTES } from "./config";
 import { CoreClient, CoreHttpError } from "./coreClient";
 import { type RelayApi, type RelayCall, type RelayFailureReason, relayApi } from "./coreClientRelay";
 import type { CoreAuth } from "./backgroundBackend";
@@ -66,7 +66,7 @@ async function askModel(
   request: string,
 ): Promise<ModelOutcome> {
   if (!(await hasHostPermission(deps.permissions, settings))) return { kind: "failed", reason: "refused" };
-  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const signal = AbortSignal.timeout(LOCAL_MODEL_TIMEOUT_MS);
   let res: Response;
   try {
     // redirect "error": a model server must not bounce the call to another host.
