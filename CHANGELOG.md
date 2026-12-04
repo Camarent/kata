@@ -5,6 +5,43 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.3] - 2026-12-04
+
+### Added
+
+- panel course and track screens as Preact components
+- panel sign-in, connection, offline queue and settings screens as Preact components
+- overlay shadow host, overlay stylesheet and deep query helpers
+
+### Fixed
+
+- render overlays into a container div so the fallback style survives mount
+- retry float pin collapse click until collapsed
+- deep_find_all reports no match when a Preact re-render stales the JS result
+- deep_find_all tolerates a shadow root made stale by a Preact re-render
+- container roots kept out of JS-only class list
+- point ARCHITECTURE.md examModeResult link at the .tsx file
+- oidc sign-in test types into the real input inside wa-input
+- edge and touch-target browser tests measure wa-button and wa-input hosts
+- sign-in browser tests look up wa-button by tag and read the control inside the shadow root
+- copy the Web Awesome palette base and colour variant files so button fills resolve
+- scan label class lookup follows the Preact h() call
+- keyboard state errors show in the menu note
+- pin shows exam dot after async flag load; panel tab and browser test fixes
+- browser block menu and list picker tests import deep_find; drop unused hover imports
+- popover outside-click reads composedPath so shadow-root clicks keep it open; list-picker waits tolerate stale buttons
+- track-detail browser selectors and test cleanups for wa-button
+- tab bar opens on Enter and Space; browser specs select wa-tab
+- define Web Awesome constants above the version block in build.mjs
+- name the shipped nanoid copy in THIRD_PARTY_LICENSES
+
+### Changed
+
+- note Firefox style element fallback for highlights
+- repoint .ts doc links to the .tsx sources
+- answer tab paths, base path, icon fetch and licences
+- move design tokens to tokens.ts with z-index and Web Awesome vars
+
 ## [0.4.2] - 2026-12-04
 
 ### Fixed
