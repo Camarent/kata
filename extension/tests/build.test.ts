@@ -1,8 +1,13 @@
+// @vitest-environment node
+// The build tests run esbuild, which needs the Node realm; jsdom breaks its TextEncoder check.
 import { execSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Script } from "node:vm";
 import { beforeAll, describe, expect, it } from "vitest";
+import { BUNDLED_PACKAGES, licenseText } from "../build/licenses.mjs";
+import { SCRIPTS, scriptBuildOptions } from "../build/build.mjs";
 
 /** `npm --prefix extension test` runs with the extension folder as cwd. */
 const EXTENSION_DIR = process.cwd();
@@ -10,7 +15,15 @@ const EXTENSION_DIR = process.cwd();
 const BUILD_TIMEOUT_MS = 120_000;
 const BROWSERS = ["firefox", "chrome"] as const;
 /** Files every browser output folder must contain. */
-const OUTPUT_FILES = ["manifest.json", "background.js", "content.js", "bridge.js", "sidepanelBoot.js", "sidepanel.html"];
+const OUTPUT_FILES = [
+  "manifest.json",
+  "background.js",
+  "content.js",
+  "bridge.js",
+  "sidepanelBoot.js",
+  "sidepanel.html",
+  "THIRD_PARTY_LICENSES",
+];
 
 function distPath(browser: string, file: string): string {
   return join(EXTENSION_DIR, "dist", browser, file);
@@ -105,6 +118,46 @@ describe("built extension", () => {
       "https://*/*",
       "http://*/*",
     ]);
+  });
+
+  it.each(BROWSERS)("dist/%s/THIRD_PARTY_LICENSES names preact and webawesome", (browser) => {
+    const text = readFileSync(distPath(browser, "THIRD_PARTY_LICENSES"), "utf8");
+    expect(text).toContain("=== preact ");
+    expect(text).toContain("=== @awesome.me/webawesome ");
+  });
+});
+
+describe("bundle JSX and licence options", () => {
+  it.each(SCRIPTS)("$out is bundled with the Preact automatic JSX runtime", (script) => {
+    const options = scriptBuildOptions(script, "unused");
+    expect(options.jsx).toBe("automatic");
+    expect(options.jsxImportSource).toBe("preact");
+  });
+
+  it("THIRD_PARTY_LICENSES names the version the lock installs for every bundled package", async () => {
+    const lock = JSON.parse(readFileSync(join(EXTENSION_DIR, "package-lock.json"), "utf8")) as {
+      packages: Record<string, { version: string; dev?: boolean }>;
+    };
+    const text = await licenseText(join(EXTENSION_DIR, "node_modules"));
+    for (const name of BUNDLED_PACKAGES) {
+      const entry = lock.packages[`node_modules/${name}`];
+      expect(entry, `${name} is in the lock`).toBeDefined();
+      // A dev-only entry is not shipped; naming it would list the wrong copy.
+      expect(entry.dev, `${name} is not dev-only`).not.toBe(true);
+      expect(text).toContain(`=== ${name} ${entry.version} (`);
+    }
+  });
+
+  it("licenseText throws when a bundled package has no licence file", async () => {
+    const root = mkdtempSync(join(tmpdir(), "kata-licence-"));
+    try {
+      const packageDir = join(root, "bare-pkg");
+      mkdirSync(packageDir);
+      writeFileSync(join(packageDir, "package.json"), JSON.stringify({ name: "bare-pkg", version: "1.0.0", license: "MIT" }));
+      await expect(licenseText(root, ["bare-pkg"])).rejects.toThrow("bare-pkg has no licence file");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
