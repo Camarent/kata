@@ -20,7 +20,7 @@ function byText(scope: Element, text: string): HTMLButtonElement {
 }
 
 function rowButtons(item: Element): HTMLButtonElement[] {
-  return [...item.querySelectorAll(".state-menu button")] as HTMLButtonElement[];
+  return [...item.querySelectorAll(".state-menu wa-button")] as HTMLButtonElement[];
 }
 
 function labels(): (string | null | undefined)[] {
@@ -30,7 +30,7 @@ function labels(): (string | null | undefined)[] {
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 function buttons(item: Element): HTMLButtonElement[] {
-  return [...item.querySelectorAll("button")];
+  return [...item.querySelectorAll("button, wa-button")];
 }
 
 function pressed(item: Element): (string | null)[] {
@@ -92,11 +92,13 @@ describe("renderReview", () => {
   it("moves focus between rows with ArrowDown and ArrowUp", () => {
     renderReview(root, [row(1, "a"), row(2, "b")], handlers());
     const items = [...root.querySelectorAll("li")];
-    rowButtons(items[0])[1].focus();
+    // jsdom does not move focus into a Web Awesome wa-button, so the focus call itself is the check.
+    const nextFocus = vi.spyOn(rowButtons(items[1])[0], "focus");
     key(rowButtons(items[0])[1], "ArrowDown");
-    expect(document.activeElement).toBe(rowButtons(items[1])[0]);
+    expect(nextFocus).toHaveBeenCalledTimes(1);
+    const prevFocus = vi.spyOn(rowButtons(items[0])[0], "focus");
     key(rowButtons(items[1])[0], "ArrowUp");
-    expect(document.activeElement).toBe(rowButtons(items[0])[0]);
+    expect(prevFocus).toHaveBeenCalledTimes(1);
   });
 
   it("sets known, learning, new with keys 1, 2, 3", async () => {
@@ -153,19 +155,22 @@ describe("renderReview", () => {
     expect(areas[0].querySelector("summary")?.textContent).toBe("Math (2) New 1, Learning 0, Known 1");
   });
 
-  it("Expand all and Collapse all toggle every area", () => {
+  it("Expand all and Collapse all toggle every area", async () => {
     renderReview(root, [row(1, "a", null, { area: "Math" }), row(2, "b", null, { area: "Art" })], handlers());
     byText(root, "Expand all").click();
+    await flush();
     expect([...root.querySelectorAll("details")].every((d) => d.open)).toBe(true);
     byText(root, "Collapse all").click();
+    await flush();
     expect([...root.querySelectorAll("details")].some((d) => d.open)).toBe(false);
   });
 
-  it("search narrows the rows", () => {
+  it("search narrows the rows", async () => {
     renderReview(root, [row(1, "Alpha"), row(2, "Beta")], handlers());
     const input = root.querySelector("input[type=search]") as HTMLInputElement;
     input.value = "bet";
     input.dispatchEvent(new Event("input"));
+    await flush();
     expect(labels()).toEqual(["Beta"]);
     expect(root.querySelector(".review-total")?.textContent).toBe("1 of 2 concepts");
   });
@@ -174,10 +179,11 @@ describe("renderReview", () => {
     ["New", ["n"]],
     ["Learning", ["l"]],
     ["Known", ["k"]],
-  ])("state filter %s narrows the rows", (name, expected) => {
+  ])("state filter %s narrows the rows", async (name, expected) => {
     renderReview(root, [row(1, "n", "new"), row(2, "l", "learning"), row(3, "k", "known")], handlers());
     const filterButton = byText(root.querySelector(".review-toolbar") as Element, name);
     filterButton.click();
+    await flush();
     expect(filterButton.getAttribute("aria-pressed")).toBe("true");
     expect(labels()).toEqual(expected);
   });
@@ -215,11 +221,42 @@ describe("renderReview", () => {
     expect(pressed(item)).toEqual(["true", "false", "false"]);
   });
 
-  it("Only this page keeps rows of the page", () => {
+  it("a later rejected button click replaces a keyboard error note", async () => {
+    let calls = 0;
+    const onSet = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("Failed to fetch");
+      throw new Error("boom");
+    });
+    renderReview(root, [row(1, "a", "new")], handlers({ onSet }));
+    const item = root.querySelector("li") as Element;
+    key(item, "1");
+    await flush();
+    expect(item.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.offline);
+    (item.querySelector(".state-new") as HTMLElement).click();
+    await flush();
+    expect(item.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
+  });
+
+  it("Only this page keeps rows of the page", async () => {
     renderReview(root, [row(1, "on", null, { onPage: true }), row(2, "off", null, { onPage: false })], handlers());
     const box = root.querySelector(".only-page input") as HTMLInputElement;
     box.checked = true;
     box.dispatchEvent(new Event("change"));
+    await flush();
     expect(labels()).toEqual(["on"]);
+  });
+
+  it("keeps a row saved under a state filter until the next filter change", async () => {
+    renderReview(root, [row(1, "a", "known"), row(2, "b", "new")], handlers());
+    byText(root.querySelector(".review-toolbar") as Element, "Known").click();
+    await flush();
+    expect(labels()).toEqual(["a"]);
+    key(root.querySelector("li") as Element, "2");
+    await flush();
+    expect(labels()).toEqual(["a"]);
+    byText(root.querySelector(".review-toolbar") as Element, "New").click();
+    await flush();
+    expect(labels()).toEqual(["b"]);
   });
 });

@@ -53,7 +53,7 @@ describe("settings tab rows", () => {
         if (row === null) throw new Error(`no row for ${page}`);
         row.click();
         expect(root.querySelector(".settings-home"), page).toBeNull();
-        expect(root.querySelector(".settings-tab > section"), page).not.toBeNull();
+        expect(root.querySelector(".settings-tab > div > section"), page).not.toBeNull();
       }
     } finally {
       root.remove();
@@ -164,11 +164,11 @@ describe("renderPanel", () => {
       status: { kind: "idle" },
     };
     renderPanel(root, state, handlers());
-    const buttons = [...root.querySelectorAll<HTMLButtonElement>("button")].filter(
+    const buttons = [...root.querySelectorAll<HTMLElement>("wa-button")].filter(
       (b) => b.textContent === INLINE_PENDING_COPY.knownIKnowThis,
     );
     expect(buttons).toHaveLength(1);
-    expect(root.querySelectorAll("li.rrow")[0]?.querySelector("button")).toBeNull();
+    expect(root.querySelectorAll("li.rrow")[0]?.querySelector("wa-button")).toBeNull();
   });
 
   it("shows the status line for scanning and partial", () => {
@@ -275,7 +275,7 @@ describe("renderPanel", () => {
   it("calls onKnown once on click and shows queued text when offline", async () => {
     const h = handlers({ onKnown: vi.fn(async () => "queued" as const) });
     renderPanel(root, { session, rows: [row(7, "c", "pan", false)], status: { kind: "idle" } }, h);
-    const button = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+    const button = [...root.querySelectorAll<HTMLElement>("wa-button")].find(
       (b) => b.textContent === INLINE_PENDING_COPY.knownIKnowThis,
     )!;
     button.click();
@@ -289,10 +289,10 @@ describe("renderPanel", () => {
     renderPanel(root, { session, rows: [row(7, "c", "pan", false)], status: { kind: "idle" } }, h);
     const item = root.querySelector("li.rrow")!;
     expect(item.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[17]);
-    item.querySelector<HTMLButtonElement>("button")!.click();
+    item.querySelector<HTMLElement>("wa-button")!.click();
     await vi.waitFor(() => expect(item.querySelector("span.note")?.textContent).toBe(INLINE_PENDING_COPY.knownSaved));
     expect(item.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[15]);
-    expect(item.querySelector("button")).toBeNull();
+    expect(item.querySelector("wa-button")).toBeNull();
   });
 
   it("renders a hostile topic label as text (decoy)", () => {
@@ -376,7 +376,7 @@ describe("renderPanel", () => {
       review: [{ conceptId: 5, label: "ser", state: null, evidence: "" }],
     };
     renderPanel(root, state, h);
-    const learning = [...root.querySelectorAll<HTMLButtonElement>("button.state-button")].find(
+    const learning = [...root.querySelectorAll<HTMLElement>("wa-button.state-button")].find(
       (b) => b.textContent === "Learning",
     )!;
     learning.click();

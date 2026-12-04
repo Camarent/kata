@@ -9,9 +9,13 @@ export const STATE_ORDER: readonly ReviewState[] = ["new", "learning", "known"];
 
 const STATE_LABEL: Record<ReviewState, string> = { new: "New", learning: "Learning", known: "Known" };
 
+/** Element of each state button: a native button (the page overlay) or a Web Awesome wa-button (the panel). */
+export type StateButtonTag = "button" | "wa-button";
+
 interface StateMenuProps {
   readonly current: ReviewState | null;
   readonly onChoose: (state: ReviewState) => void | Promise<void>;
+  readonly tag: StateButtonTag;
 }
 
 /** The state buttons and the note line; the note holds the message of a rejected choice. */
@@ -21,7 +25,7 @@ function StateMenu(props: StateMenuProps): JSX.Element {
   const buttons = STATE_ORDER.map((state) => {
     const label = STATE_LABEL[state];
     return h(
-      "button",
+      props.tag,
       {
         key: state,
         type: "button",
@@ -49,13 +53,15 @@ function StateMenu(props: StateMenuProps): JSX.Element {
 
 /**
  * Row of icon-style state buttons in STATE_ORDER. The current state button has aria-pressed="true",
- * the others "false"; a null current marks none. Click calls onChoose with that state.
+ * the others "false"; a null current marks none. Click calls onChoose with that state. The tag picks the
+ * button element; the default is the native button used by the page overlay.
  */
 export function renderStateMenu(
   current: ReviewState | null,
   onChoose: (state: ReviewState) => void | Promise<void>,
+  tag: StateButtonTag = "button",
 ): HTMLElement {
-  const menu = mountPreact(StateMenu, { current, onChoose });
+  const menu = mountPreact(StateMenu, { current, onChoose, tag });
   menu.className = "state-menu";
   menu.setAttribute("role", "group");
   return menu;

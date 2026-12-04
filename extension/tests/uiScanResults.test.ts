@@ -3,7 +3,13 @@ import type { PanelHandlers } from "../src/sidepanel";
 import { renderScanResults, type ScanResultRow } from "../src/ui/panel/scanResults";
 import { renderSummaryPanel, type SummaryTopicView } from "../src/ui/panel/summaryPanel";
 import { PANEL_CSS } from "../src/ui/panelCss";
-import { TEXT_CONN_DETAIL, TEXT_ERRORS, TEXT_SCAN_RESULTS, TEXT_SUMMARY_PANEL } from "../src/ui/strings";
+import {
+  INLINE_PENDING_COPY,
+  TEXT_CONN_DETAIL,
+  TEXT_ERRORS,
+  TEXT_SCAN_RESULTS,
+  TEXT_SUMMARY_PANEL,
+} from "../src/ui/strings";
 
 const LONG_LABEL =
   "Transmission control protocol three-way handshake with synchronise and acknowledge packets, retransmission timers and congestion window growth";
@@ -39,9 +45,9 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
   };
 }
 
-/** Button with the given visible text inside root; fails the test when there is none. */
-function buttonNamed(root: HTMLElement, text: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === text);
+/** Button (native or wa-button) with the given visible text inside root; fails the test when there is none. */
+function buttonNamed(root: HTMLElement, text: string): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === text);
   if (found === undefined) throw new Error(`no button "${text}"`);
   return found;
 }
@@ -96,6 +102,20 @@ describe("scan results screen", () => {
     expect(rows[0]?.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[15]);
     expect(rows[1]?.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[16]);
     expect(rows[2]?.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[17]);
+  });
+
+  it("I know this on a tagged row calls onKnown with its topic id, then shows the badge known and no button", async () => {
+    const h = handlers();
+    root.append(
+      renderScanResults({ status: "ready", rows: [{ label: "Subnet mask", state: "new", topicId: 7 }] }, h),
+    );
+    const button = root.querySelector<HTMLElement>("li.rrow wa-button");
+    expect(button?.textContent).toBe(INLINE_PENDING_COPY.knownIKnowThis);
+    button?.click();
+    await vi.waitFor(() => expect(root.querySelector(".note")?.textContent).toBe(INLINE_PENDING_COPY.knownSaved));
+    expect(h.onKnown).toHaveBeenCalledWith(7);
+    expect(root.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[15]);
+    expect(root.querySelector("li.rrow wa-button")).toBeNull();
   });
 
   it("failedCount above 0 shows one failure line with the count", () => {

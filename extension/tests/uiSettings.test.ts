@@ -22,8 +22,8 @@ import {
 } from "../src/ui/strings";
 
 /** Button with the given visible text inside root; fails the test when there is none. */
-function buttonNamed(root: HTMLElement, text: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === text);
+function buttonNamed(root: HTMLElement, text: string): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === text);
   if (found === undefined) throw new Error(`no button "${text}"`);
   return found;
 }
@@ -234,6 +234,17 @@ describe("ignored list", () => {
     expect(allText(after)).toContain(`${TEXT_IGNORED_LIST[7]} decimals`);
     buttonNamed(after, "Undo").click();
     expect(onUndo).toHaveBeenCalledWith(4);
+  });
+
+  it("a click on the wa-button Restore of a row calls onRestore with its concept id", () => {
+    const onRestore = vi.fn();
+    const row = { conceptId: 9, label: "fractions", kind: "topic" as const };
+    const screen = renderIgnoredList({ rows: [row] }, { onRestore, onUndo: vi.fn() });
+    const restore = screen.querySelector<HTMLElement>("li.ignored-row wa-button.restore");
+    if (restore === null) throw new Error("no wa-button.restore in the ignored row");
+    restore.click();
+    expect(onRestore).toHaveBeenCalledTimes(1);
+    expect(onRestore).toHaveBeenCalledWith(9);
   });
 
   it("reaches the core client: Restore unignores, Undo ignores again", async () => {

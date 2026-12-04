@@ -540,11 +540,11 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(root.querySelector("li.rrow")).not.toBeNull());
       expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scan" });
       expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:scan")).toHaveLength(1);
-      expect(Array.from(root.querySelectorAll("li.rrow span.badge"), (badge) => badge.textContent)).toEqual([
+      expect(Array.from(root.querySelectorAll("li.rrow .badge"), (badge) => badge.textContent)).toEqual([
         TEXT_SCAN_RESULTS[15],
         TEXT_SCAN_RESULTS[17],
       ]);
-      expect(root.querySelectorAll("li.rrow button")).toHaveLength(1);
+      expect(root.querySelectorAll("li.rrow wa-button")).toHaveLength(1);
       expect(root.querySelector("p.status")?.textContent).toBe("");
     });
 
@@ -603,7 +603,7 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     openTab("review");
     await vi.waitFor(() => expect(root.querySelector("li.review-row")).not.toBeNull());
-    const known = [...root.querySelectorAll<HTMLButtonElement>("button.state-button")].find(
+    const known = [...root.querySelectorAll<HTMLElement>("wa-button.state-button")].find(
       (b) => b.textContent === "Known",
     )!;
     known.click();
