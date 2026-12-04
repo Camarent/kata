@@ -8,23 +8,20 @@ the shoot call writes nothing. Nothing here reaches beyond 127.0.0.1 (the stub c
 
 from __future__ import annotations
 
-import json
 import os
 import socket
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from browser.fake_local_model import MODEL_NAME, fake_local_model
 from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, panel_url
-from browser.shots import SHOTS_DIR_ENV, shoot
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
 from browser.stub_core import stub_core
+from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, shoot
 
-SHOT_PLAN_PATH = Path(__file__).resolve().parent / "shot_screens.json"
 LOOPBACK = "127.0.0.1"
 LESSON_PATH = "/lesson.html"
 # Storage key of the local model settings (extension/src/localModel.ts LOCAL_MODEL_KEY).
@@ -72,11 +69,6 @@ const lessonPath = arguments[0];
   return true;
 })().then(() => done({ ok: true }), (err) => done({ error: String(err) }));
 """
-
-
-def _plan() -> dict[str, Any]:
-    plan: dict[str, Any] = json.loads(SHOT_PLAN_PATH.read_text(encoding="utf-8"))
-    return plan
 
 
 def _closed_port() -> int:
@@ -282,14 +274,12 @@ SCREEN_SETUPS: dict[str, Callable[[Any, str, str], AbstractContextManager[None]]
     "local-model-failed": _local_model_failed,
     "local-model-off": _local_model_off,
 }
-SHOT_PLAN = _plan()
-PANEL_SCREENS = [screen for screen in SHOT_PLAN["screens"] if screen in SCREEN_SETUPS]
-SIZES = [tuple(size) for size in SHOT_PLAN["sizes"]]
-SCHEMES = list(SHOT_PLAN["schemes"])
+SHOT_PLAN = load_shot_plan()
+PANEL_SCREENS = [screen for screen in SHOT_PLAN.screens if screen in SCREEN_SETUPS]
 
 
-@pytest.mark.parametrize("color_scheme", SCHEMES, indirect=True)
-@pytest.mark.parametrize("size", SIZES, ids=lambda size: f"{size[0]}x{size[1]}")
+@pytest.mark.parametrize("color_scheme", SHOT_PLAN.schemes, indirect=True)
+@pytest.mark.parametrize("size", SHOT_PLAN.sizes, ids=lambda size: f"{size[0]}x{size[1]}")
 @pytest.mark.parametrize("screen", PANEL_SCREENS)
 def test_panel_screen_shot(
     browser_name: str,

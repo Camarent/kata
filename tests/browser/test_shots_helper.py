@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests.browser.shots import SHOTS_DIR_ENV, shoot
+from tests.browser.shots import SHOT_PLAN_PATH, SHOTS_DIR_ENV, load_shot_plan, shoot
 
 
 class FakeDriver:
@@ -49,3 +50,15 @@ def test_shoot_writes_nothing_when_env_empty(monkeypatch: pytest.MonkeyPatch) ->
     result = shoot(driver, "panel", "firefox", 1280)
     assert result is None
     assert driver.saved == []
+
+
+def test_load_shot_plan_sizes_are_int_tuples_matching_json() -> None:
+    raw = json.loads(SHOT_PLAN_PATH.read_text(encoding="utf-8"))
+    plan = load_shot_plan()
+    assert all(
+        isinstance(size, tuple) and all(isinstance(v, int) for v in size) for size in plan.sizes
+    )
+    assert plan.sizes == [(width, height) for width, height in raw["sizes"]]
+    assert plan.schemes == raw["schemes"]
+    assert plan.schemes
+    assert plan.screens == raw["screens"]

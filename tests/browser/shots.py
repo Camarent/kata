@@ -6,11 +6,33 @@ shoot() writes nothing and returns None, so a normal browser run leaves no files
 
 from __future__ import annotations
 
+import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 SHOTS_DIR_ENV = "KATA_BROWSER_SHOTS_DIR"
+SHOT_PLAN_PATH = Path(__file__).resolve().parent / "shot_screens.json"
+
+
+@dataclass(frozen=True, slots=True)
+class ShotPlan:
+    """The shot plan read from shot_screens.json: screen ids, (width, height) sizes, colour schemes."""
+
+    screens: list[str]
+    sizes: list[tuple[int, int]]
+    schemes: list[str]
+
+
+def load_shot_plan() -> ShotPlan:
+    """Read shot_screens.json beside this module. Raises KeyError or ValueError when a key or size is malformed."""
+    data = json.loads(SHOT_PLAN_PATH.read_text(encoding="utf-8"))
+    return ShotPlan(
+        screens=list(data["screens"]),
+        sizes=[(int(width), int(height)) for width, height in data["sizes"]],
+        schemes=list(data["schemes"]),
+    )
 
 
 def shoot(driver: Any, screen: str, browser_name: str, width: int) -> Path | None:

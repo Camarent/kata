@@ -9,16 +9,13 @@ its rect moved and stays inside the window. Runs once per browser (browser_name 
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests.browser.shots import shoot
+from tests.browser.shots import load_shot_plan, shoot
 
-SHOT_PLAN_PATH = Path(__file__).resolve().parent / "shot_screens.json"
-SCHEMES = list(json.loads(SHOT_PLAN_PATH.read_text(encoding="utf-8"))["schemes"])
+PLAN = load_shot_plan()
 FLOAT_PATH = "/float.html"
 PIN_ROOT_SELECTOR = ".kata-float"
 PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
@@ -30,7 +27,6 @@ RECT_SCRIPT = "const r = document.querySelector(arguments[0]).getBoundingClientR
 WAIT_SECONDS = 10
 DRAG_DX = -40
 DRAG_DY = -40
-SHOT_VIEWPORTS = [(390, 844), (1280, 800)]
 DRAG_VIEWPORT = (1280, 800)
 
 
@@ -40,8 +36,8 @@ def _wait_for_pin(driver: Any, wait: Any, selector: str) -> None:
     )
 
 
-@pytest.mark.parametrize("color_scheme", SCHEMES, indirect=True)
-@pytest.mark.parametrize("width,height", SHOT_VIEWPORTS)
+@pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
+@pytest.mark.parametrize("width,height", PLAN.sizes)
 def test_float_shots(
     driver: Any, page_server: str, browser_name: str, color_scheme: str, width: int, height: int
 ) -> None:

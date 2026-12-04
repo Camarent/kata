@@ -7,24 +7,18 @@ Screen list, sizes and schemes come from shot_screens.json; the stub routes are 
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, panel_url
-from browser.shots import SHOTS_DIR_ENV, shoot
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
+from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, shoot
 
-PLAN = json.loads(
-    (Path(__file__).resolve().parent / "shot_screens.json").read_text(encoding="utf-8")
-)
-SIZES = [(int(width), int(height)) for width, height in PLAN["sizes"]]
-SCHEMES = PLAN["schemes"]
+PLAN = load_shot_plan()
 
 COURSE_ID = 4
 STUB_LIST = {
@@ -113,10 +107,10 @@ _NAVIGATE: dict[str, Callable[[Any, Any], None]] = {
     "track-detail": _open_track_detail,
     "exam": _open_exam,
 }
-_MISSING_SCREENS = sorted(set(_NAVIGATE) - set(PLAN["screens"]))
+_MISSING_SCREENS = sorted(set(_NAVIGATE) - set(PLAN.screens))
 # A learn screen dropped from shot_screens.json must fail here, not vanish from the run (shots-report expects it too).
 assert not _MISSING_SCREENS, f"shot_screens.json lacks learn screens: {', '.join(_MISSING_SCREENS)}"
-SCREENS = [screen for screen in PLAN["screens"] if screen in _NAVIGATE]
+SCREENS = [screen for screen in PLAN.screens if screen in _NAVIGATE]
 
 
 def _close_new_windows(driver: Any, panel_window: str, opened_before: set[str]) -> None:
@@ -127,7 +121,7 @@ def _close_new_windows(driver: Any, panel_window: str, opened_before: set[str]) 
     driver.switch_to.window(panel_window)
 
 
-@pytest.mark.parametrize("color_scheme", SCHEMES, indirect=True)
+@pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
 @pytest.mark.parametrize("screen", SCREENS)
 def test_panel_learn_shots(browser_name: str, color_scheme: str, screen: str, driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
@@ -145,7 +139,7 @@ def test_panel_learn_shots(browser_name: str, color_scheme: str, screen: str, dr
         seed_session(driver, base_url)
         grant_host_permission(driver, base_url)
         wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-        for width, height in SIZES:
+        for width, height in PLAN.sizes:
             driver.set_window_size(width, height)
             driver.get(panel_url(browser_name))
             _wait_present(wait, "nav.tabs")
