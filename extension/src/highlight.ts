@@ -48,14 +48,19 @@ export function highlightItem(span: HTMLElement): ScanConceptItem | undefined {
  */
 function ensureStyle(doc: Document): void {
   if (supportsAdoptedSheets(doc)) {
-    let sheet = sheetByDoc.get(doc);
-    if (sheet === undefined) {
-      sheet = new CSSStyleSheet();
-      sheet.replaceSync(HIGHLIGHT_CSS);
-      sheetByDoc.set(doc, sheet);
+    try {
+      let sheet = sheetByDoc.get(doc);
+      if (sheet === undefined) {
+        sheet = new CSSStyleSheet();
+        sheet.replaceSync(HIGHLIGHT_CSS);
+        sheetByDoc.set(doc, sheet);
+      }
+      if (!doc.adoptedStyleSheets.includes(sheet)) doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+      return;
+    } catch {
+      // Firefox refuses a content script's constructed sheet on the page document: use a style element.
+      sheetByDoc.delete(doc);
     }
-    if (!doc.adoptedStyleSheets.includes(sheet)) doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
-    return;
   }
   if (doc.getElementById(STYLE_ID)) return;
   const style = doc.createElement("style");

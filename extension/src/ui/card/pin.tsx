@@ -205,6 +205,11 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     state.examOn = exam.isOn();
     draw();
   });
+  // The flag may have finished loading while the position was read: draw what it holds now.
+  if (exam.isOn() !== state.examOn) {
+    state.examOn = exam.isOn();
+    draw();
+  }
 
   const pin: Pin = {
     get element() {

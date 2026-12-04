@@ -44,6 +44,9 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .panel-head .title { flex: 1; font-weight: 600; display: flex; align-items: center; gap: 6px; }
 .connind { font: inherit; font-size: 12px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; padding: 2px 8px; min-height: 36px; min-width: 36px; cursor: pointer; color: var(--color-text); display: inline-flex; align-items: center; gap: 4px; }
 .tabs { display: flex; border-bottom: 1px solid var(--color-border); }
+.tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
+.tabs wa-tab { flex: 1 1 0; min-width: 0; }
+.tabs wa-tab::part(base) { padding: 8px 0; font-size: 12px; width: 100%; justify-content: center; }
 .tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: 8px 4px; font-size: 13px; }
 .tabs .tab[aria-pressed="true"], .tabs .tab[aria-selected="true"] { background: none; color: var(--color-text); border-bottom-color: var(--color-accent); font-weight: 600; }
 .banner { border-radius: var(--radius); padding: 8px 10px; font-size: 13px; margin-bottom: var(--space-3); border: 1px solid var(--color-border); background: var(--color-surface); }

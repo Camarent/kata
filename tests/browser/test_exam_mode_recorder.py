@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from browser.panel_page import open_panel, panel_url
+from browser.panel_page import deep_exists, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
@@ -101,7 +101,8 @@ def test_exam_mode_recorder_pin_signal_and_end(
 
         # On a content page the pin dot shows while exam mode is on, and no highlight mark exists.
         driver.get(f"{page_server}{SAMPLE_PATH}")
-        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, PIN_DOT_SELECTOR))
+        # The dot sits in the card host's shadow root, so it is found with deep_exists.
+        wait.until(lambda d: deep_exists(d, PIN_DOT_SELECTOR))
         assert not driver.execute_script(EXISTS_SCRIPT, HIGHLIGHT_SELECTOR)
 
         # A radio question on the page is read and posts exactly one signal to the stub.
@@ -122,4 +123,4 @@ def test_exam_mode_recorder_pin_signal_and_end(
 
         # Back on the content page the pin dot is gone once exam mode is read as off.
         driver.get(f"{page_server}{SAMPLE_PATH}")
-        wait.until(lambda d: not d.execute_script(EXISTS_SCRIPT, PIN_DOT_SELECTOR))
+        wait.until(lambda d: not deep_exists(d, PIN_DOT_SELECTOR))

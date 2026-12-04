@@ -120,8 +120,9 @@ def test_component_hover_menu_opens_without_shift_and_changes_state(
     driver: Any, sample_site: str
 ) -> None:
     _open(driver, sample_site)
-    # The popover lives in the overlay shadow root, so it is found with deep_find.
-    popover = ".kata-popover:has(.hl-hover-menu)"
+    # The menu body has its own shadow root inside the popover (hlMenu.ts), so a selector cannot
+    # join the popover to it; the body is found with deep_find and is hidden while the popover is.
+    popover = ".hl-hover-menu"
     shown = deep_find(driver, popover)
     assert shown is not None
     assert not shown.is_displayed()

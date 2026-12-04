@@ -31,7 +31,8 @@ SCAN_BUTTON_SELECTOR = "button.scan"
 HL_SELECTOR = "span.hl"
 BLOCK_SELECTOR = "[data-kata-block]"
 ADD_ALL_SELECTOR = ".kata-block-menu .block-add-list"
-PICKER_SELECTOR = ".kata-block-menu .list-picker"
+# The picker has its own shadow root (listPicker.ts), apart from the block menu's: no ancestor in the selector.
+PICKER_SELECTOR = ".list-picker"
 PICKER_BUTTON_SELECTOR = ".list-picker button"
 CONCEPT_ID = 7
 LIST_ID = 1
