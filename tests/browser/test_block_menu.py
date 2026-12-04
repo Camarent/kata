@@ -99,7 +99,8 @@ def test_block_menu_opens_on_hover_and_ignore_sends_request(
             lambda d: d.execute_script("return !!document.querySelector(arguments[0])", HL_SELECTOR)
         )
 
-        block = driver.find_element("css selector", BLOCK_SELECTOR)
+        block = deep_find(driver, BLOCK_SELECTOR)
+        assert block is not None
         ActionChains(driver).move_to_element(block).perform()
         # The block menu lives in the overlay shadow root, so it is found with the deep scripts.
         wait.until(lambda d: deep_exists(d, MENU_SELECTOR))

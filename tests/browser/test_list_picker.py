@@ -17,6 +17,7 @@ from browser.panel_page import (
     deep_click,
     deep_click_collapsed_icon,
     deep_exists,
+    deep_find,
     deep_find_all,
     open_panel,
 )
@@ -138,7 +139,8 @@ def test_list_picker_opens_from_block_menu_and_pick_sends_add(
             lambda d: d.execute_script("return !!document.querySelector(arguments[0])", HL_SELECTOR)
         )
 
-        block = driver.find_element("css selector", BLOCK_SELECTOR)
+        block = deep_find(driver, BLOCK_SELECTOR)
+        assert block is not None
         ActionChains(driver).move_to_element(block).perform()
         # The block menu and the picker live in the overlay shadow root, so they are found piercing it.
         wait.until(lambda d: deep_exists(d, ADD_ALL_SELECTOR))

@@ -53,10 +53,10 @@ const PROTOTYPE_CLASSES = ("alert badge banner bar bicon block btn card card-ite
 
 /**
  * The class argument of `el(tag, text, "classes")`, `button(label, onClick, "classes")`,
- * `menuButton(doc, label, "classes")`, a `.className = "classes"` assignment, a `.classList.add("classes")`
+ * `menuButton(doc, label, "classes")`, a `.className = "classes"` assignment a Preact `className: "classes"` prop or `class="classes"` attribute, a `.classList.add("classes")`
  * or `.setAttribute("class", "classes")` call. Quoted or template text, one literal per call.
  */
-const CLASS_ARG = /\b(?:el|button|menuButton)\(\s*(?:[^,\n;]*,\s*){2}(?:"([^"\n]*)"|`([^`\n]*)`)|\.(?:className\s*=|classList\.(?:add|toggle)\(|setAttribute\(\s*"class",)\s*(?:"([^"\n]*)"|`([^`\n]*)`)|\b(?:class|cls)=(?:"([^"\n]*)"|\{`([^`\n]*)`\})/g;
+const CLASS_ARG = /\b(?:el|button|menuButton)\(\s*(?:[^,\n;]*,\s*){2}(?:"([^"\n]*)"|`([^`\n]*)`)|(?:\.(?:className\s*=|classList\.(?:add|toggle)\(|setAttribute\(\s*"class",)|\bclassName:)\s*(?:"([^"\n]*)"|`([^`\n]*)`)|\b(?:class|cls)=(?:"([^"\n]*)"|\{`([^`\n]*)`\})/g;
 
 /** Class names the card and overlay sources write. Dynamic parts (`${kind}`) are not visible here. */
 function classesWrittenIn(dir: string): Set<string> {

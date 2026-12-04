@@ -97,7 +97,8 @@ def test_hover_menu_opens_on_highlighted_word(
             lambda d: d.execute_script("return !!document.querySelector(arguments[0])", HL_SELECTOR)
         )
 
-        word = driver.find_element("css selector", HL_SELECTOR)
+        word = deep_find(driver, HL_SELECTOR)
+        assert word is not None
         ActionChains(driver).move_to_element(word).perform()
         # The menu lives in the overlay shadow root, so it is found with deep_find.
         wait.until(lambda d: deep_find(d, MENU_SELECTOR))

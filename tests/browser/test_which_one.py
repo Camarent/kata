@@ -27,6 +27,7 @@ from browser.test_hover_menu import (
 
 NOT_THIS_MEANING_SELECTOR = ".hl-hover-menu .not-this-meaning"
 WHICH_ONE_SELECTOR = ".hl-which-one"
+CANDIDATE_SELECTOR = ".hl-which-one .candidate"
 CANDIDATES = [{"conceptId": 8, "label": "Form"}, {"conceptId": 9, "label": "Exercise"}]
 PICKED = CANDIDATES[0]
 CHOOSE_PATH = "/scan/choice"
@@ -93,7 +94,8 @@ def test_which_one_lists_candidates_and_reassigns(
             lambda d: d.execute_script("return !!document.querySelector(arguments[0])", HL_SELECTOR)
         )
 
-        word = driver.find_element("css selector", HL_SELECTOR)
+        word = deep_find(driver, HL_SELECTOR)
+        assert word is not None
         ActionChains(driver).move_to_element(word).perform()
         # The menu and the which-one list live in the overlay shadow root, so they are found piercing it.
         wait.until(lambda d: deep_exists(d, MENU_SELECTOR))

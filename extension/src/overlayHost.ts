@@ -7,6 +7,7 @@ import type { NamedList, ScanConceptItem } from "./coreClientTypes";
 import {
   type ConceptAction,
   menuButton,
+  blockMenuBody,
   renderBlockMenu,
   renderConceptActions,
   type OverlayState,
@@ -87,7 +88,7 @@ function placeBelow(menu: HTMLElement, block: HTMLElement): void {
 function openListPicker(
   doc: Document,
   runtime: RuntimeLike,
-  menu: HTMLElement,
+  body: HTMLElement,
   conceptIds: number[],
   close: () => void,
 ): void {
@@ -96,19 +97,19 @@ function openListPicker(
     onPick: (listName) => {
       // A failed add shows the error state of the picker (the lists are not reloaded).
       panelData(runtime, { type: "panel:addToList", listName, conceptIds }).then(close, () => {
-        menu.replaceChildren(renderListPicker(doc, "error", [], actions));
+        body.replaceChildren(renderListPicker(doc, "error", [], actions));
       });
     },
     onCancel: close,
   };
-  menu.replaceChildren(renderListPicker(doc, "loading", [], actions));
+  body.replaceChildren(renderListPicker(doc, "loading", [], actions));
   const listsOf = async (): Promise<string[]> => {
     const lists = (await panelData(runtime, { type: "panel:lists" })) as NamedList[];
     return lists.map((list) => list.name);
   };
   void listsOf().then(
-    (names) => menu.replaceChildren(renderListPicker(doc, names.length > 0 ? "ready" : "empty", names, actions)),
-    () => menu.replaceChildren(renderListPicker(doc, "error", [], actions)),
+    (names) => body.replaceChildren(renderListPicker(doc, names.length > 0 ? "ready" : "empty", names, actions)),
+    () => body.replaceChildren(renderListPicker(doc, "error", [], actions)),
   );
 }
 
@@ -116,6 +117,7 @@ function openListPicker(
 function blockMenuCard(doc: Document, runtime: RuntimeLike, result: HighlightResult, close: () => void): HTMLElement {
   // Bulk actions are not wired yet, so the card omits the bulk buttons (renderBlockMenu without onBulk).
   const menu = renderBlockMenu(doc, blockState(result), {});
+  const body = blockMenuBody(menu);
   for (const item of result.concepts ?? []) {
     if (item.conceptId === null) continue;
     const conceptId = item.conceptId;
@@ -130,15 +132,15 @@ function blockMenuCard(doc: Document, runtime: RuntimeLike, result: HighlightRes
       sendPanel(runtime, message).catch(() => undefined);
     };
     row.append(label, renderConceptActions(doc, { windowMs: CONCEPT_UNDO_WINDOW_MS, onCommit }));
-    menu.append(row);
+    body.append(row);
   }
   // "Add all to list" adds every concept of the block to one list, picked in the list picker.
   const conceptIds = (result.concepts ?? []).flatMap((item) => (item.conceptId === null ? [] : [item.conceptId]));
   if (conceptIds.length > 0) {
     const addAll = menuButton(doc, BLOCK_MENU_TEXT.addAll, "btn block-add-list", () =>
-      openListPicker(doc, runtime, menu, conceptIds, close),
+      openListPicker(doc, runtime, body, conceptIds, close),
     );
-    menu.append(addAll);
+    body.append(addAll);
   }
   return menu;
 }

@@ -1,8 +1,8 @@
+import { queryAllDeep, queryDeep } from "./helpers/shadow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { attachHlHover, renderHlMenu } from "../src/ui/overlay/hlMenu";
 import type { HlMenuOptions } from "../src/ui/overlay/hlMenu";
 import type { ScanConceptItem } from "../src/coreClientTypes";
-import { queryDeep } from "./helpers/shadow";
 import type { ReviewState } from "../src/messages";
 import { TEXT_ERRORS, TEXT_HL_HOVER_MENU, TEXT_HL_WHICH_ONE } from "../src/ui/strings";
 
@@ -31,7 +31,7 @@ function optsOf(over: Partial<HlMenuOptions> = {}): HlMenuOptions {
 }
 
 function pressed(root: HTMLElement): string | undefined {
-  return root.querySelector<HTMLButtonElement>('button.state-button[aria-pressed="true"]')?.textContent ?? undefined;
+  return queryDeep<HTMLButtonElement>(root, 'button.state-button[aria-pressed="true"]')?.textContent ?? undefined;
 }
 
 /** Lets the promise chains of button clicks settle. */
@@ -47,36 +47,36 @@ describe("renderHlMenu", () => {
   ] as [ReviewState, string][])("state %s shows the %s button pressed", (state, label) => {
     const root = renderHlMenu(optsOf({ item: item({ state }) }), vi.fn());
     expect(pressed(root)).toBe(label);
-    const labels = [...root.querySelectorAll("button.state-button")].map((b) => b.textContent);
+    const labels = [...queryAllDeep(root, "button.state-button")].map((b) => b.textContent);
     expect(labels).toEqual(["New", "Learning", "Known"]);
   });
 
   it("shows the concept name and the one-line definition", () => {
     const root = renderHlMenu(optsOf(), vi.fn());
-    expect(root.querySelector(".concept")?.textContent).toBe("SYN");
-    expect(root.querySelector(".definition")?.textContent).toBe("first step of the TCP handshake");
+    expect(queryDeep(root, ".concept")?.textContent).toBe("SYN");
+    expect(queryDeep(root, ".definition")?.textContent).toBe("first step of the TCP handshake");
   });
 
   it("offline shows the Not synced note", () => {
     const root = renderHlMenu(optsOf({ offline: true }), vi.fn());
-    expect(root.querySelector(".offline")?.textContent).toBe(TEXT_HL_HOVER_MENU[6]);
+    expect(queryDeep(root, ".offline")?.textContent).toBe(TEXT_HL_HOVER_MENU[6]);
   });
 
   it("online shows no Not synced note", () => {
     const root = renderHlMenu(optsOf({ offline: false }), vi.fn());
-    expect(root.querySelector(".offline")).toBeNull();
+    expect(queryDeep(root, ".offline")).toBeNull();
   });
 
   it("with no other meaning known shows the note and no Not this meaning button", () => {
     const root = renderHlMenu(optsOf({ item: item({ candidates: [] }) }), vi.fn());
-    expect(root.querySelector(".not-this-meaning")).toBeNull();
-    expect(root.querySelector(".no-meaning")?.textContent).toBe(TEXT_HL_HOVER_MENU[5]);
+    expect(queryDeep(root, ".not-this-meaning")).toBeNull();
+    expect(queryDeep(root, ".no-meaning")?.textContent).toBe(TEXT_HL_HOVER_MENU[5]);
   });
 
   it("a state button calls onState with that state", () => {
     const onState = vi.fn();
     const root = renderHlMenu(optsOf({ onState }), vi.fn());
-    root.querySelector<HTMLButtonElement>("button.state-known")?.click();
+    queryDeep<HTMLButtonElement>(root, "button.state-known")?.click();
     expect(onState).toHaveBeenCalledWith("known");
   });
 
@@ -84,11 +84,11 @@ describe("renderHlMenu", () => {
     const client = { chooseConcept: vi.fn(async () => {}), reassignConcept: vi.fn(async () => {}) };
     const shown: HTMLElement[] = [];
     const root = renderHlMenu(optsOf({ client }), (content) => shown.push(content));
-    root.querySelector<HTMLButtonElement>(".not-this-meaning")?.click();
+    queryDeep<HTMLButtonElement>(root, ".not-this-meaning")?.click();
     expect(shown).toHaveLength(1);
     const which = shown[0];
-    expect(which.querySelector(".title")?.textContent).toBe(TEXT_HL_WHICH_ONE[0]);
-    which.querySelector<HTMLButtonElement>("button.candidate")?.click();
+    expect(queryDeep(which, ".title")?.textContent).toBe(TEXT_HL_WHICH_ONE[0]);
+    queryDeep<HTMLButtonElement>(which, "button.candidate")?.click();
     await settle();
     expect(client.chooseConcept).toHaveBeenCalledWith(3, "SYN", 8);
     expect(client.reassignConcept).toHaveBeenCalledWith(3, "SYN", 7, 8);
@@ -104,8 +104,8 @@ describe("renderHlMenu", () => {
       ],
     });
     const root = renderHlMenu(optsOf({ client, item: two }), (content) => shown.push(content));
-    root.querySelector<HTMLButtonElement>(".not-this-meaning")?.click();
-    const buttons = shown[0].querySelectorAll<HTMLButtonElement>("button.candidate");
+    queryDeep<HTMLButtonElement>(root, ".not-this-meaning")?.click();
+    const buttons = queryAllDeep<HTMLButtonElement>(shown[0], "button.candidate");
     buttons[0].click();
     await settle();
     buttons[1].click();
@@ -121,8 +121,8 @@ describe("renderHlMenu", () => {
     const client = { chooseConcept: vi.fn(async () => {}), reassignConcept: vi.fn(async () => {}) };
     const shown: HTMLElement[] = [];
     const root = renderHlMenu(optsOf({ client, item: it2 }), (content) => shown.push(content));
-    root.querySelector<HTMLButtonElement>(".not-this-meaning")?.click();
-    shown[0].querySelector<HTMLButtonElement>("button.candidate")?.click();
+    queryDeep<HTMLButtonElement>(root, ".not-this-meaning")?.click();
+    queryDeep<HTMLButtonElement>(shown[0], "button.candidate")?.click();
     await settle();
     expect(client.chooseConcept).toHaveBeenCalledWith(3, "SYN", 8);
     expect(client.reassignConcept).not.toHaveBeenCalled();
@@ -137,11 +137,11 @@ describe("renderHlMenu", () => {
     };
     const shown: HTMLElement[] = [];
     const root = renderHlMenu(optsOf({ client }), (content) => shown.push(content));
-    root.querySelector<HTMLButtonElement>(".not-this-meaning")?.click();
-    shown[0].querySelector<HTMLButtonElement>("button.candidate")?.click();
+    queryDeep<HTMLButtonElement>(root, ".not-this-meaning")?.click();
+    queryDeep<HTMLButtonElement>(shown[0], "button.candidate")?.click();
     await settle();
     expect(client.reassignConcept).not.toHaveBeenCalled();
-    expect(shown[0].querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
+    expect(queryDeep(shown[0], ".note")?.textContent).toBe(TEXT_ERRORS.other);
   });
 
   it("a failed reassignConcept shows its error", async () => {
@@ -153,17 +153,17 @@ describe("renderHlMenu", () => {
     };
     const shown: HTMLElement[] = [];
     const root = renderHlMenu(optsOf({ client }), (content) => shown.push(content));
-    root.querySelector<HTMLButtonElement>(".not-this-meaning")?.click();
-    shown[0].querySelector<HTMLButtonElement>("button.candidate")?.click();
+    queryDeep<HTMLButtonElement>(root, ".not-this-meaning")?.click();
+    queryDeep<HTMLButtonElement>(shown[0], "button.candidate")?.click();
     await settle();
-    expect(shown[0].querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
+    expect(queryDeep(shown[0], ".note")?.textContent).toBe(TEXT_ERRORS.other);
   });
 
   it("a word with replace patterns is shown literally in the Which one? list", () => {
     const shown: HTMLElement[] = [];
     const root = renderHlMenu(optsOf({ word: "a$&b$'c" }), (content) => shown.push(content));
-    root.querySelector<HTMLButtonElement>(".not-this-meaning")?.click();
-    expect(shown[0].querySelector(".word")?.textContent).toBe("Word on the page: a$&b$'c");
+    queryDeep<HTMLButtonElement>(root, ".not-this-meaning")?.click();
+    expect(queryDeep(shown[0], ".word")?.textContent).toBe("Word on the page: a$&b$'c");
   });
 });
 
@@ -190,10 +190,10 @@ describe("attachHlHover", () => {
     const styleBefore = host.getAttribute("style");
     const classBefore = host.className;
     host.dispatchEvent(new MouseEvent("mouseenter"));
-    const popover = queryDeep(document, ".kata-popover") as HTMLElement | null;
+    const popover = queryDeep<HTMLElement>(document, ".kata-popover");
     expect(popover?.hidden).toBe(false);
     expect(popover?.style.position).toBe("absolute");
-    expect(popover?.querySelector(".hl-hover-menu")).not.toBeNull();
+    expect(popover === null ? null : queryDeep(popover, ".hl-hover-menu")).not.toBeNull();
     expect(host.getAttribute("style")).toBe(styleBefore);
     expect(host.className).toBe(classBefore);
   });
@@ -202,7 +202,7 @@ describe("attachHlHover", () => {
     const host = hostWord();
     cleanups.push(attachHlHover(host, optsOf()));
     host.dispatchEvent(new FocusEvent("focus"));
-    const popover = queryDeep(document, ".kata-popover") as HTMLElement | null;
+    const popover = queryDeep<HTMLElement>(document, ".kata-popover");
     expect(popover?.hidden).toBe(false);
     host.dispatchEvent(new FocusEvent("focusout", { relatedTarget: popover }));
     expect(popover?.hidden).toBe(false);
@@ -213,7 +213,7 @@ describe("attachHlHover", () => {
   it("the cleanup removes the popover and its listeners", () => {
     const host = hostWord();
     const off = attachHlHover(host, optsOf());
-    const pop = queryDeep(document, ".kata-popover") as HTMLElement | null;
+    const pop = queryDeep<HTMLElement>(document, ".kata-popover");
     off();
     const docListen = vi.spyOn(document, "addEventListener");
     cleanups.push(() => docListen.mockRestore());
@@ -222,5 +222,38 @@ describe("attachHlHover", () => {
     // A leaked openAt would reopen the detached popover and add document listeners.
     expect(pop?.hidden).toBe(true);
     expect(docListen).not.toHaveBeenCalled();
+  });
+});
+
+describe("hover menu sheet", () => {
+  it("shares one adopted overlay sheet across the hover menus of a document", () => {
+    const made: object[] = [];
+    class FakeSheet {
+      constructor() {
+        made.push(this);
+      }
+      replaceSync(): void {}
+    }
+    const adopted: unknown[][] = [];
+    vi.stubGlobal("CSSStyleSheet", FakeSheet);
+    Object.defineProperty(ShadowRoot.prototype, "adoptedStyleSheets", {
+      configurable: true,
+      get: (): unknown[] => [],
+      set: (value: unknown[]): void => {
+        adopted.push(value);
+      },
+    });
+    try {
+      renderHlMenu(optsOf(), vi.fn());
+      renderHlMenu(optsOf(), vi.fn());
+      // The document's sheet may already exist from an earlier test in this file, so at most one is built here.
+      expect(made.length).toBeLessThanOrEqual(1);
+      expect(adopted).toHaveLength(2);
+      expect(adopted[0]?.[0]).toBeDefined();
+      expect(adopted[1]?.[0]).toBe(adopted[0]?.[0]);
+    } finally {
+      Reflect.deleteProperty(ShadowRoot.prototype, "adoptedStyleSheets");
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -108,6 +108,23 @@ describe("overlay host", () => {
     overlay.clear();
   });
 
+  it("puts the block menu rows and Add all in its shadow root, and Add all swaps the card for the list picker", () => {
+    const overlay = createOverlayHost(runtimeFake());
+    const block = pageWithHighlight();
+    overlay.attach(document, [sectionResult([item(), item({ conceptId: 8, label: "ACK" })])]);
+    block.dispatchEvent(new MouseEvent("mouseenter"));
+    // Direct shadow-root queries, not queryDeep: the rows must not sit in the page's light DOM.
+    const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
+    if (!shadow) throw new Error("block menu has no shadow root");
+    expect(shadow.querySelectorAll(".concept-row")).toHaveLength(2);
+    shadow.querySelector<HTMLButtonElement>(".block-add-list")?.click();
+    expect(shadow.querySelector(".concept-row")).toBeNull();
+    expect(shadow.querySelector(".block-add-list")).toBeNull();
+    expect(shadow.querySelector("h2")).toBeNull();
+    // The body holds only the list picker host, which carries its own shadow root.
+    expect(shadow.querySelector(".kata-block-body")?.children).toHaveLength(1);
+  });
+
   it("attaches one hover menu per highlighted word and removes it on clear", () => {
     const runtime = runtimeFake();
     const overlay = createOverlayHost(runtime);

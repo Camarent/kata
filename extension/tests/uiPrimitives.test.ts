@@ -1,3 +1,4 @@
+import { queryAllDeep, queryDeep } from "./helpers/shadow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askConfirm, askOverlayConfirm } from "../src/ui/confirm";
 import { el } from "../src/ui/dom";
@@ -41,7 +42,7 @@ describe("el", () => {
   it("sets text and class without parsing markup", () => {
     const node = el("span", "<b>x</b>", "cls");
     expect(node.textContent).toBe("<b>x</b>");
-    expect(node.querySelector("b")).toBeNull();
+    expect(queryDeep(node, "b")).toBeNull();
     expect(node.className).toBe("cls");
   });
 });
@@ -57,23 +58,23 @@ describe("renderWhichOne", () => {
 
   it("shows the mapped copy when the choice rejects with a network error", async () => {
     const root = renderWhichOne(options(() => Promise.reject(new Error("Failed to fetch"))));
-    root.querySelector<HTMLButtonElement>("button.candidate")?.click();
+    queryDeep<HTMLButtonElement>(root, "button.candidate")?.click();
     await flush();
-    expect(root.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.offline);
+    expect(queryDeep(root, ".note")?.textContent).toBe(TEXT_ERRORS.offline);
   });
 
   it("shows no raw error text when the choice rejects with another error", async () => {
     const root = renderWhichOne(options(() => Promise.reject(new Error("constraint 7 failed"))));
-    root.querySelector<HTMLButtonElement>("button.candidate")?.click();
+    queryDeep<HTMLButtonElement>(root, "button.candidate")?.click();
     await flush();
-    expect(root.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
+    expect(queryDeep(root, ".note")?.textContent).toBe(TEXT_ERRORS.other);
   });
 });
 
 describe("renderStateMenu", () => {
   it("renders New, Learning, Known in order and marks the current state", () => {
     const menu = renderStateMenu("learning", vi.fn());
-    const buttons = [...menu.querySelectorAll("button")];
+    const buttons = [...queryAllDeep(menu, "button")];
     expect(buttons.map((b) => b.textContent)).toEqual(["New", "Learning", "Known"]);
     expect(buttons.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true", "false"]);
   });
@@ -81,7 +82,7 @@ describe("renderStateMenu", () => {
   it("marks no state when current is null and passes the chosen state on click", () => {
     const onChoose = vi.fn();
     const menu = renderStateMenu(null, onChoose);
-    const buttons = [...menu.querySelectorAll("button")];
+    const buttons = [...queryAllDeep(menu, "button")];
     expect(buttons.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "false", "false"]);
     buttons[2].click();
     expect(onChoose).toHaveBeenCalledWith("known");
@@ -90,16 +91,16 @@ describe("renderStateMenu", () => {
   it("shows the message when the chosen state rejects", async () => {
     const onChoose = vi.fn(() => Promise.reject(new Error("Failed to fetch")));
     const menu = renderStateMenu(null, onChoose);
-    menu.querySelector<HTMLButtonElement>("button")?.click();
+    queryDeep<HTMLButtonElement>(menu, "button")?.click();
     await flush();
-    expect(menu.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.offline);
+    expect(queryDeep(menu, ".note")?.textContent).toBe(TEXT_ERRORS.offline);
   });
 
   it("shows no raw error text when the chosen state rejects with another error", async () => {
     const menu = renderStateMenu(null, () => Promise.reject(new Error("db row 42 locked")));
-    menu.querySelector<HTMLButtonElement>("button")?.click();
+    queryDeep<HTMLButtonElement>(menu, "button")?.click();
     await flush();
-    expect(menu.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
+    expect(queryDeep(menu, ".note")?.textContent).toBe(TEXT_ERRORS.other);
   });
 
   it("ignores the error of a click that a later click superseded", async () => {
@@ -112,13 +113,13 @@ describe("renderStateMenu", () => {
         : Promise.resolve(),
     );
     const menu = renderStateMenu(null, onChoose);
-    const buttons = [...menu.querySelectorAll<HTMLButtonElement>("button")];
+    const buttons = [...queryAllDeep<HTMLButtonElement>(menu, "button")];
     buttons[2].click();
     buttons[0].click();
     await flush();
     rejectSlow(new Error("save failed"));
     await flush();
-    expect(menu.querySelector(".note")?.textContent).toBe("");
+    expect(queryDeep(menu, ".note")?.textContent).toBe("");
   });
 });
 
@@ -136,17 +137,17 @@ describe("askConfirm", () => {
 
   it("resolves true on confirm and removes its box", async () => {
     const result = askConfirm(host, { message: "Delete course?", confirmLabel: "Delete" });
-    host.querySelector<HTMLButtonElement>(".confirm-yes")?.click();
+    queryDeep<HTMLButtonElement>(host, ".confirm-yes")?.click();
     await expect(result).resolves.toBe(true);
-    expect(host.querySelector(".confirm")).toBeNull();
+    expect(queryDeep(host, ".confirm")).toBeNull();
   });
 
   it("resolves false on cancel and removes its box", async () => {
     const result = askConfirm(host, { message: "Ignore concept?", confirmLabel: "Ignore" });
-    expect(host.querySelector(".confirm-message")?.textContent).toBe("Ignore concept?");
-    host.querySelector<HTMLButtonElement>(".confirm-no")?.click();
+    expect(queryDeep(host, ".confirm-message")?.textContent).toBe("Ignore concept?");
+    queryDeep<HTMLButtonElement>(host, ".confirm-no")?.click();
     await expect(result).resolves.toBe(false);
-    expect(host.querySelector(".confirm")).toBeNull();
+    expect(queryDeep(host, ".confirm")).toBeNull();
   });
 
   it("renders a Web Awesome dialog with wa-button confirm and cancel", () => {
@@ -158,12 +159,12 @@ describe("askConfirm", () => {
 
   it("labels the default cancel button from INLINE_PENDING_COPY.cancel", () => {
     void askConfirm(host, { message: "Delete course?", confirmLabel: "Delete" });
-    expect(host.querySelector(".confirm-no")?.textContent).toBe(INLINE_PENDING_COPY.cancel);
+    expect(queryDeep(host, ".confirm-no")?.textContent).toBe(INLINE_PENDING_COPY.cancel);
   });
 
   it("labels the cancel button with the given cancelLabel", () => {
     void askConfirm(host, { message: "Delete course?", confirmLabel: "Delete", cancelLabel: "Keep" });
-    expect(host.querySelector(".confirm-no")?.textContent).toBe("Keep");
+    expect(queryDeep(host, ".confirm-no")?.textContent).toBe("Keep");
   });
 
   it("resolves false and removes its box when the dialog hides", async () => {
@@ -281,7 +282,7 @@ describe("createPopover", () => {
     const popover = createPopover(anchor, el("p", "details"));
     document.body.append(popover.element);
     popover.open();
-    popover.element.querySelector("p")?.click();
+    queryDeep(popover.element, "p")?.click();
     anchor.click();
     expect(popover.isOpen).toBe(true);
     popover.close();

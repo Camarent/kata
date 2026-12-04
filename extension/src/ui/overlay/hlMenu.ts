@@ -1,12 +1,45 @@
+import { h, type ComponentChild } from "preact";
 import type { CoreClient } from "../../coreClient";
 import type { ScanConceptItem } from "../../coreClientTypes";
 import type { ReviewState } from "../../messages";
-import { el } from "../dom";
 import { createPopover } from "../popover";
 import { renderStateMenu } from "../stateMenu";
 import { HL_HOVER_MENU_TEXT } from "../strings";
+import { createShadowHost } from "./shadowHost";
 import { renderWhichOne } from "./whichOne";
 import { overlayRoot } from "./shadowHost";
+
+/** Id of the host element that carries the concept menu's shadow root. */
+const HL_MENU_HOST_ID = "kata-hl-menu-host";
+
+/** Props of the concept menu body: the state menu is a DOM element built by renderStateMenu. */
+interface HlMenuBodyProps {
+  item: ScanConceptItem;
+  offline: boolean;
+  stateMenu: HTMLElement;
+  /** Opens the "Which one?" list; absent when the word has no candidate meaning. */
+  onNotThisMeaning?: (() => void) | undefined;
+}
+
+/** Concept menu body as a Preact component: concept name, definition, state buttons, "Not this meaning". */
+function HlMenuBody({ item, offline, stateMenu, onNotThisMeaning }: HlMenuBodyProps): ComponentChild {
+  return h(
+    "div",
+    { className: "hl-hover-menu" },
+    h("h2", { className: "concept" }, item.label),
+    item.definition !== "" && h("p", { className: "definition" }, item.definition),
+    // The state menu keeps its own DOM and events; it is placed into this slot once.
+    h("div", { ref: (slot: HTMLElement | null) => slot?.replaceChildren(stateMenu) }),
+    offline && h("p", { className: "offline" }, HL_HOVER_MENU_TEXT.offline),
+    onNotThisMeaning === undefined
+      ? h("p", { className: "no-meaning" }, HL_HOVER_MENU_TEXT.noMeaning)
+      : h(
+          "button",
+          { type: "button", className: "not-this-meaning", onClick: () => onNotThisMeaning() },
+          HL_HOVER_MENU_TEXT.notThisMeaning,
+        ),
+  );
+}
 
 export interface HlMenuOptions {
   topicId: number;
@@ -26,37 +59,36 @@ export interface HlMenuOptions {
 export function renderHlMenu(opts: HlMenuOptions, showPanel: (content: HTMLElement) => void): HTMLElement {
   const { item } = opts;
   let current = item.conceptId;
-  const root = el("div", undefined, "hl-hover-menu");
-  root.append(el("h2", item.label, "concept"));
-  if (item.definition !== "") root.append(el("p", item.definition, "definition"));
-  root.append(renderStateMenu(item.state, opts.onState));
-  if (opts.offline) root.append(el("p", HL_HOVER_MENU_TEXT.offline, "offline"));
-
-  if (item.candidates.length === 0) {
-    root.append(el("p", HL_HOVER_MENU_TEXT.noMeaning, "no-meaning"));
-  } else {
-    const notThis = el("button", HL_HOVER_MENU_TEXT.notThisMeaning, "not-this-meaning");
-    notThis.type = "button";
-    notThis.addEventListener("click", () => {
-      showPanel(
-        renderWhichOne({
-          topicId: opts.topicId,
-          word: opts.word,
-          candidates: item.candidates,
-          client: opts.client,
-          onPick: async (candidate) => {
-            // Move this highlight only when it has a concept now and the pick is another one.
-            if (current === null || current === candidate.conceptId) return;
-            await opts.client.reassignConcept(opts.topicId, opts.word, current, candidate.conceptId);
-            // A later pick in the same menu moves from this concept, not the original one.
-            current = candidate.conceptId;
-          },
-        }),
-      );
-    });
-    root.append(notThis);
-  }
-  return root;
+  const onNotThisMeaning =
+    item.candidates.length === 0
+      ? undefined
+      : (): void => {
+          showPanel(
+            renderWhichOne({
+              topicId: opts.topicId,
+              word: opts.word,
+              candidates: item.candidates,
+              client: opts.client,
+              onPick: async (candidate) => {
+                // Move this highlight only when it has a concept now and the pick is another one.
+                if (current === null || current === candidate.conceptId) return;
+                await opts.client.reassignConcept(opts.topicId, opts.word, current, candidate.conceptId);
+                // A later pick in the same menu moves from this concept, not the original one.
+                current = candidate.conceptId;
+              },
+            }),
+          );
+        };
+  const overlay = createShadowHost(document, HL_MENU_HOST_ID);
+  overlay.mount(
+    h(HlMenuBody, {
+      item,
+      offline: opts.offline,
+      stateMenu: renderStateMenu(item.state, opts.onState),
+      onNotThisMeaning,
+    }),
+  );
+  return overlay.host;
 }
 
 /**

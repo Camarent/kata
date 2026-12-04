@@ -28,12 +28,22 @@ export function createShadowHost(doc: Document, id: string): ShadowHost {
   };
 }
 
+/** The overlay sheet per document: one adopted sheet is shared by every shadow root of that document. */
+const sheetByDoc = new WeakMap<Document, CSSStyleSheet>();
+
+function overlaySheet(doc: Document): CSSStyleSheet {
+  const cached = sheetByDoc.get(doc);
+  if (cached !== undefined) return cached;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(OVERLAY_CSS);
+  sheetByDoc.set(doc, sheet);
+  return sheet;
+}
+
 function applyOverlayStyle(doc: Document, shadow: ShadowRoot): void {
   if (typeof CSSStyleSheet === "function" && "adoptedStyleSheets" in shadow) {
     try {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(OVERLAY_CSS);
-      shadow.adoptedStyleSheets = [sheet];
+      shadow.adoptedStyleSheets = [overlaySheet(doc)];
       return;
     } catch {
       // Firefox refuses a content script's constructed sheet on a page's shadow root: use a style element.
