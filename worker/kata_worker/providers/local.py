@@ -27,7 +27,7 @@ from kata_worker.providers.base import (
 SECTION = "provider_local"
 REASONING_KEY = "reasoning_effort"
 OLLAMA_IMAGES_KEY = "images"
-REASONING_ADVICE = "set [model] reasoning_effort"
+REASONING_ADVICE = "raise max_tokens or set [model] reasoning_effort"
 
 
 class LocalProvider:

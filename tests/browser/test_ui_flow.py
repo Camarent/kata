@@ -35,6 +35,8 @@ PIN = "#h .kata-float"
 STORAGE_KEY = "harness.storage"
 POSITION_KEY = "kata.pinPosition"
 DRAG_OFFSET = (-120, -80)
+# Pointer start for the drag, relative to body: above the word and clear of the pin.
+APPROACH_OFFSET = (300, 20)
 POSITION_TOLERANCE = 2
 
 
@@ -47,7 +49,13 @@ def sample_site() -> Iterator[str]:
         site = Path(tmp)
         shutil.copy(PAGES_DIR / "sample.html", site / "sample.html")
         subprocess.run(
-            [str(ESBUILD), str(HARNESS_ENTRY), "--bundle", "--format=iife", f"--outfile={site / 'harness.js'}"],
+            [
+                str(ESBUILD),
+                str(HARNESS_ENTRY),
+                "--bundle",
+                "--format=iife",
+                f"--outfile={site / 'harness.js'}",
+            ],
             check=True,
             capture_output=True,
             timeout=BUILD_TIMEOUT_SECONDS,
@@ -66,7 +74,9 @@ def sample_site() -> Iterator[str]:
 
 def _wait(driver: Any, condition: str, seconds: float = WAIT_SECONDS) -> None:
     support = pytest.importorskip("selenium.webdriver.support.ui")
-    support.WebDriverWait(driver, seconds).until(lambda d: d.execute_script(f"return !!({condition})"))
+    support.WebDriverWait(driver, seconds).until(
+        lambda d: d.execute_script(f"return !!({condition})")
+    )
 
 
 def _open(driver: Any, base: str) -> None:
@@ -93,7 +103,9 @@ def _actions(driver: Any) -> Any:
     return ActionChains(driver)
 
 
-def test_component_hover_menu_opens_without_shift_and_changes_state(driver: Any, sample_site: str) -> None:
+def test_component_hover_menu_opens_without_shift_and_changes_state(
+    driver: Any, sample_site: str
+) -> None:
     _open(driver, sample_site)
     popover = "body > .kata-popover:has(.hl-hover-menu)"
     assert not _find(driver, popover).is_displayed()
@@ -124,7 +136,16 @@ def test_component_pin_drag_is_kept_after_reload(driver: Any, sample_site: str) 
     _open(driver, sample_site)
     before = _pin_box(driver)
     grip = _find(driver, f"{PIN} .drag")
-    _actions(driver).click_and_hold(grip).move_by_offset(*DRAG_OFFSET).release().perform()
+    # Approach from above the word: a straight path from the page origin crosses #word, which opens the
+    # hover menu over the pin grip and the press lands on the menu instead.
+    (
+        _actions(driver)
+        .move_to_element_with_offset(_find(driver, "body"), *APPROACH_OFFSET)
+        .click_and_hold(grip)
+        .move_by_offset(*DRAG_OFFSET)
+        .release()
+        .perform()
+    )
     moved = _pin_box(driver)
     assert moved["left"] < before["left"] and moved["top"] < before["top"]
     _wait(driver, f"localStorage.getItem('{STORAGE_KEY}')")
@@ -138,7 +159,9 @@ def test_component_pin_drag_is_kept_after_reload(driver: Any, sample_site: str) 
 def test_component_pin_position_is_clamped_to_the_viewport(driver: Any, sample_site: str) -> None:
     _open(driver, sample_site)
     far = {POSITION_KEY: {"x": 99999, "y": 99999}}
-    driver.execute_script("localStorage.setItem(arguments[0], arguments[1])", STORAGE_KEY, json.dumps(far))
+    driver.execute_script(
+        "localStorage.setItem(arguments[0], arguments[1])", STORAGE_KEY, json.dumps(far)
+    )
     driver.refresh()
     _wait(driver, "document.querySelector('#h[data-ready]')")
     box = _pin_box(driver)
@@ -166,11 +189,21 @@ def test_component_escape_closes_the_pin_menu(driver: Any, sample_site: str) -> 
     _wait(driver, f"document.querySelector('{menu}').getClientRects().length > 0")
     _actions(driver).send_keys(Keys.ESCAPE).perform()
     _wait(driver, f"document.querySelector('{menu}').getClientRects().length === 0")
-    assert driver.execute_script(f"return document.querySelector('{menu}').getClientRects().length") == 0
+    assert (
+        driver.execute_script(f"return document.querySelector('{menu}').getClientRects().length")
+        == 0
+    )
 
 
 def test_component_review_tree_is_collapsed_by_default(driver: Any, sample_site: str) -> None:
     _open(driver, sample_site)
-    areas = driver.execute_script("return document.querySelectorAll('#review details.review-area').length")
+    areas = driver.execute_script(
+        "return document.querySelectorAll('#review details.review-area').length"
+    )
     assert areas > 0
-    assert driver.execute_script("return document.querySelectorAll('#review details.review-area[open]').length") == 0
+    assert (
+        driver.execute_script(
+            "return document.querySelectorAll('#review details.review-area[open]').length"
+        )
+        == 0
+    )

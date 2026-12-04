@@ -422,6 +422,13 @@ def test_local_empty_reply_at_length_raises_provider_error() -> None:
         _local_with_env(handler, {}).complete(SYSTEM, USER)
 
 
+def test_local_empty_reply_at_length_names_max_tokens() -> None:
+    handler = _local_choice_handler([], {"message": {"content": ""}, "finish_reason": "length"})
+
+    with pytest.raises(ProviderError, match="is empty and finish_reason is length: raise max_tokens"):
+        _local_with_env(handler, {}).complete(SYSTEM, USER)
+
+
 def test_local_empty_reply_at_stop_is_returned_as_is() -> None:
     handler = _local_choice_handler([], {"message": {"content": ""}, "finish_reason": "stop"})
 
