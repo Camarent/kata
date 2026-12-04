@@ -5,10 +5,16 @@ import type { RuntimeLike } from "../src/messages";
 import type { ScanConceptItem } from "../src/coreClientTypes";
 import { BLOCK_ATTR } from "../src/scanner";
 import { TEXT_IMAGE_PIN_MENU } from "../src/ui/strings";
+import { queryAllDeep, queryDeep } from "./helpers/shadow";
 
 const MENU = ".hl-hover-menu";
 const IMAGE_PIN = ".kata-image-pin";
 const IMAGE_MENU = ".kata-image-pin-menu";
+
+/** First match of `selector` in the page or any shadow root, typed; null when none. */
+function deep<T extends Element = HTMLElement>(selector: string): T | null {
+  return queryDeep(document, selector) as T | null;
+}
 
 function item(over: Partial<ScanConceptItem> = {}): ScanConceptItem {
   return {
@@ -61,19 +67,19 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtime);
     pageWithHighlight();
     overlay.attach(document, [sectionResult()]);
-    const start = document.querySelector<HTMLButtonElement>(".kata-quiz-pin button");
+    const start = deep<HTMLButtonElement>(".kata-quiz-pin button");
     expect(start?.disabled).toBe(false);
     start?.click();
     expect(runtime.sendMessage).toHaveBeenCalledWith({ type: "panel:miniQuiz" });
     overlay.clear();
-    expect(document.querySelector(".kata-quiz-pin")).toBeNull();
+    expect(deep(".kata-quiz-pin")).toBeNull();
   });
 
   it("hides the section quiz pin in focus mode", () => {
     const overlay = createOverlayHost(runtimeFake(), () => ({ focusOn: true, offline: false }));
     pageWithHighlight();
     overlay.attach(document, [sectionResult()]);
-    expect(document.querySelector(".kata-quiz-pin")).toBeNull();
+    expect(deep(".kata-quiz-pin")).toBeNull();
     overlay.clear();
   });
 
@@ -81,7 +87,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtimeFake(), () => ({ focusOn: false, offline: true }));
     pageWithHighlight();
     overlay.attach(document, [sectionResult()]);
-    expect(document.querySelector<HTMLButtonElement>(".kata-quiz-pin button")?.disabled).toBe(true);
+    expect(deep<HTMLButtonElement>(".kata-quiz-pin button")?.disabled).toBe(true);
     overlay.clear();
   });
 
@@ -89,7 +95,16 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtimeFake());
     pageWithHighlight();
     overlay.attach(document, [sectionResult([item({ state: "known" })])]);
+    expect(deep(".kata-quiz-pin")).toBeNull();
+    overlay.clear();
+  });
+
+  it("keeps the overlays out of the page DOM: the page holds only the overlay host", () => {
+    const overlay = createOverlayHost(runtimeFake());
+    pageWithHighlight();
+    overlay.attach(document, [sectionResult()]);
     expect(document.querySelector(".kata-quiz-pin")).toBeNull();
+    expect(document.getElementById("kata-overlay-host")?.shadowRoot).not.toBeNull();
     overlay.clear();
   });
 
@@ -98,10 +113,10 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtime);
     pageWithHighlight();
     overlay.attach(document, [{ blockId: "b1", topic: { id: 3, category: "net", label: "tcp" }, known: false, concepts: [item()] }]);
-    expect(document.querySelectorAll(MENU)).toHaveLength(1);
-    expect(document.querySelector(MENU)?.textContent).toContain("SYN");
+    expect(queryAllDeep(document, MENU)).toHaveLength(1);
+    expect(deep(MENU)?.textContent).toContain("SYN");
     overlay.clear();
-    expect(document.querySelectorAll(MENU)).toHaveLength(0);
+    expect(queryAllDeep(document, MENU)).toHaveLength(0);
   });
 
   it("does not stack menus when attached twice", () => {
@@ -110,7 +125,7 @@ describe("overlay host", () => {
     const results = [{ blockId: "b1", topic: { id: 3, category: "net", label: "tcp" }, known: false, concepts: [item()] }];
     overlay.attach(document, results);
     overlay.attach(document, results);
-    expect(document.querySelectorAll(MENU)).toHaveLength(1);
+    expect(queryAllDeep(document, MENU)).toHaveLength(1);
   });
 
   it("sends the state button press to the background as a panel message", async () => {
@@ -118,7 +133,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtime);
     pageWithHighlight();
     overlay.attach(document, [{ blockId: "b1", topic: { id: 3, category: "net", label: "tcp" }, known: false, concepts: [item()] }]);
-    const button = document.querySelector<HTMLButtonElement>(`${MENU} button`);
+    const button = deep<HTMLButtonElement>(`${MENU} button`);
     if (!button) throw new Error("no state button");
     button.click();
     await vi.waitFor(() => expect(runtime.sendMessage).toHaveBeenCalled());
@@ -132,12 +147,12 @@ describe("overlay host", () => {
     if (!img) throw new Error("image missing");
     detachImages = attachImageMenus(document, runtime);
     img.dispatchEvent(new MouseEvent("mouseenter"));
-    const pin = document.querySelector<HTMLButtonElement>(IMAGE_PIN);
+    const pin = deep<HTMLButtonElement>(IMAGE_PIN);
     if (!pin) throw new Error("no image pin");
-    expect(document.querySelector(IMAGE_MENU)).toBeNull();
+    expect(deep(IMAGE_MENU)).toBeNull();
     pin.dispatchEvent(new MouseEvent("mouseenter"));
-    expect(document.querySelector(IMAGE_MENU)).not.toBeNull();
-    const action = document.querySelector<HTMLButtonElement>(`${IMAGE_MENU} .btn`);
+    expect(deep(IMAGE_MENU)).not.toBeNull();
+    const action = deep<HTMLButtonElement>(`${IMAGE_MENU} .btn`);
     action?.click();
     await vi.waitFor(() => expect(runtime.sendMessage).toHaveBeenCalled());
     expect(runtime.sendMessage.mock.calls[0]?.[0]).toEqual({ type: "panel:imageAction", label: TEXT_IMAGE_PIN_MENU[0] });
@@ -151,7 +166,7 @@ describe("overlay host", () => {
     // The observer attaches on a microtask, so the hover is retried until the pin listens to it.
     await vi.waitFor(() => {
       img.dispatchEvent(new MouseEvent("mouseenter"));
-      expect(document.querySelector(IMAGE_PIN)).not.toBeNull();
+      expect(deep(IMAGE_PIN)).not.toBeNull();
     });
   });
 
@@ -161,8 +176,8 @@ describe("overlay host", () => {
     if (!img) throw new Error("image missing");
     const detach = attachImageMenus(document, runtimeFake());
     img.dispatchEvent(new MouseEvent("mouseenter"));
-    expect(document.querySelector(IMAGE_PIN)).not.toBeNull();
+    expect(deep(IMAGE_PIN)).not.toBeNull();
     detach();
-    expect(document.querySelector(IMAGE_PIN)).toBeNull();
+    expect(deep(IMAGE_PIN)).toBeNull();
   });
 });

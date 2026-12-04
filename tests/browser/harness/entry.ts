@@ -10,6 +10,7 @@ import { PinPositionStore } from "../../../extension/src/ui/card/pinPosition";
 import { createShadowHost } from "../../../extension/src/ui/overlay/shadowHost";
 import { attachHlHover } from "../../../extension/src/ui/overlay/hlMenu";
 import { renderConceptActions } from "../../../extension/src/ui/overlay/blockMenu";
+import { renderPageChanged } from "../../../extension/src/ui/overlay/pageChanged";
 
 const UNDO_WINDOW_MS = 3000;
 const STORAGE_KEY = "harness.storage";
@@ -74,6 +75,15 @@ attachHlHover(document.getElementById("word") as HTMLElement, {
 );
 
 renderReview(document.getElementById("review") as HTMLElement, ROWS, { onSet: async () => undefined });
+
+// The page-changed prompt, mounted only when the page asks for it (?prompt=1) so the layout test
+// can check its box; every other test runs without it.
+if (new URLSearchParams(window.location.search).has("prompt")) {
+  renderPageChanged(document, {
+    onAction: () => log.commits.push("rescan"),
+    onBack: () => log.commits.push("back"),
+  });
+}
 
 // The content script mounts its own pin at the bottom right; start this one at the top left so they do not overlap.
 if (localStorage.getItem(STORAGE_KEY) === null) {

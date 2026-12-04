@@ -12,14 +12,20 @@ from __future__ import annotations
 
 from typing import Any
 
-from browser.panel_page import open_panel
+from browser.panel_page import (
+    deep_click,
+    deep_click_collapsed_icon,
+    deep_exists,
+    deep_find,
+    open_panel,
+)
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
 SAMPLE_PATH = "/hover.html"
 WAIT_SECONDS = 10
 PIN_BUTTON_SELECTOR = ".kata-float .pinbtn"
-SCAN_BUTTON_SELECTOR = ".kata-card-host button.scan"
+SCAN_BUTTON_SELECTOR = "button.scan"
 HL_SELECTOR = "span.hl"
 BLOCK_SELECTOR = "[data-kata-block]"
 MENU_SELECTOR = ".kata-block-menu"
@@ -31,26 +37,13 @@ CONCEPT_ID = 7
 IGNORE_REQUEST = f"PUT /concepts/{CONCEPT_ID}/ignore"
 BLOCK_IDS = ["b0"]
 # Only the collapsed pin icon opens the main card (content.ts); the expanded mascot (in .pinwrap) opens
-# the undo mini-menu. The first matching button that is not in .pinwrap is the collapsed icon.
-CLICK_COLLAPSED_PIN_SCRIPT = """
-const button = [...document.querySelectorAll(arguments[0])].find((el) => !el.closest(".pinwrap"));
-if (!button) return false;
-button.click();
-return true;
-"""
-CLICK_SCRIPT = """
-const button = document.querySelector(arguments[0]);
-if (!button) return false;
-button.click();
-return true;
-"""
-EXISTS_SCRIPT = "return !!document.querySelector(arguments[0])"
+# the undo mini-menu. deep_click_collapsed_icon clicks the first match that is not in .pinwrap.
 
 
 def open_card(driver: Any, pin_selector: str) -> bool:
     """Click the collapsed pin icon, then report whether the card's Scan button is there."""
-    driver.execute_script(CLICK_COLLAPSED_PIN_SCRIPT, pin_selector)
-    return bool(driver.execute_script(EXISTS_SCRIPT, SCAN_BUTTON_SELECTOR))
+    deep_click_collapsed_icon(driver, pin_selector)
+    return deep_exists(driver, SCAN_BUTTON_SELECTOR)
 
 
 def _concept() -> dict[str, Any]:
@@ -70,14 +63,22 @@ def _stub_routes() -> dict[str, Any]:
     # The concept calls use unprefixed paths (coreClientConcepts.ts, coreClient.ts enqueue/jobStatus)
     # and the core answers snake_case JSON (getClassification reads area_id and topic_id).
     return {
-        "/scan/classification": {"area_id": 2, "topic_id": 3, "area": "net", "topic": "tcp", "candidates": []},
+        "/scan/classification": {
+            "area_id": 2,
+            "topic_id": 3,
+            "area": "net",
+            "topic": "tcp",
+            "candidates": [],
+        },
         "/jobs": {"id": 1},
         "/jobs/1": {**done, "output": {"blocks": blocks}},
         f"/concepts/{CONCEPT_ID}/ignore": {},
     }
 
 
-def test_block_menu_opens_on_hover_and_ignore_sends_request(browser_name: str, driver: Any, page_server: str) -> None:
+def test_block_menu_opens_on_hover_and_ignore_sends_request(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
     # The driver fixture skips first when selenium is missing, so these imports are reached only with it.
     from selenium.webdriver.common.action_chains import ActionChains
     from selenium.webdriver.support.ui import WebDriverWait
@@ -93,17 +94,21 @@ def test_block_menu_opens_on_hover_and_ignore_sends_request(browser_name: str, d
         wait = WebDriverWait(driver, WAIT_SECONDS)
         # The collapsed pin icon opens the main card (content.ts), then its Scan button starts the scan.
         wait.until(lambda d: open_card(d, PIN_BUTTON_SELECTOR))
-        wait.until(lambda d: d.execute_script(CLICK_SCRIPT, SCAN_BUTTON_SELECTOR))
-        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, HL_SELECTOR))
+        wait.until(lambda d: deep_click(d, SCAN_BUTTON_SELECTOR))
+        wait.until(
+            lambda d: d.execute_script("return !!document.querySelector(arguments[0])", HL_SELECTOR)
+        )
 
         block = driver.find_element("css selector", BLOCK_SELECTOR)
         ActionChains(driver).move_to_element(block).perform()
-        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, MENU_SELECTOR))
-        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, CONCEPT_ROW_SELECTOR))
-        row_text = driver.find_element("css selector", CONCEPT_ROW_SELECTOR).text
-        assert CONCEPT_LABEL in row_text
+        # The block menu lives in the overlay shadow root, so it is found with the deep scripts.
+        wait.until(lambda d: deep_exists(d, MENU_SELECTOR))
+        wait.until(lambda d: deep_exists(d, CONCEPT_ROW_SELECTOR))
+        row = deep_find(driver, CONCEPT_ROW_SELECTOR)
+        assert row is not None
+        assert CONCEPT_LABEL in row.text
 
         # Ignore asks for confirmation; the confirm button sends the request after the undo window.
-        wait.until(lambda d: d.execute_script(CLICK_SCRIPT, IGNORE_SELECTOR))
-        wait.until(lambda d: d.execute_script(CLICK_SCRIPT, CONFIRM_SELECTOR))
+        wait.until(lambda d: deep_click(d, IGNORE_SELECTOR))
+        wait.until(lambda d: deep_click(d, CONFIRM_SELECTOR))
         wait.until(lambda d: IGNORE_REQUEST in received)

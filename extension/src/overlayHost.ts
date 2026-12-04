@@ -11,8 +11,9 @@ import {
   renderConceptActions,
   type OverlayState,
 } from "./ui/overlay/blockMenu";
-import { renderImageMenu } from "./ui/overlay/imageMenu";
+import { renderImageMenu, renderImagePin } from "./ui/overlay/imageMenu";
 import { renderQuizPin } from "./ui/overlay/quizPin";
+import { overlayRoot } from "./ui/overlay/shadowHost";
 import type { PageState } from "./cardHost";
 import { type ListPickerActions, renderListPicker } from "./ui/overlay/listPicker";
 import { BLOCK_MENU_TEXT, IMAGE_PIN_MENU_TEXT } from "./ui/strings";
@@ -164,7 +165,7 @@ function attachBlockMenu(doc: Document, runtime: RuntimeLike, block: HTMLElement
     menu.addEventListener("mouseleave", leave);
     menu.addEventListener("focusout", leave);
     placeBelow(menu, block);
-    doc.body.append(menu);
+    overlayRoot(doc).shadow.append(menu);
   };
   block.addEventListener("mouseenter", open);
   block.addEventListener("focusin", open);
@@ -217,7 +218,6 @@ function attachQuizPin(
     card.style.position = "absolute";
     placeBelow(card, block);
     pin = card;
-    doc.body.append(card);
   };
   view?.addEventListener("scroll", update);
   update();
@@ -233,7 +233,7 @@ function attachQuizPin(
  * its empty state and its actions reach the background as `panel:imageAction`.
  */
 function attachImageMenu(doc: Document, runtime: RuntimeLike, img: HTMLImageElement): () => void {
-  let pin: HTMLButtonElement | null = null;
+  let pin: HTMLElement | null = null;
   let menu: HTMLElement | null = null;
   const hidePin = (): void => {
     pin?.remove();
@@ -259,31 +259,23 @@ function attachImageMenu(doc: Document, runtime: RuntimeLike, img: HTMLImageElem
       closeMenu();
     });
     placeBelow(menu, img);
-    doc.body.append(menu);
   };
   const showPin = (): void => {
     if (pin !== null || menu !== null) return;
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.className = "kata-image-pin";
-    button.title = IMAGE_PIN_MENU_TEXT.header;
-    button.setAttribute("aria-label", IMAGE_PIN_MENU_TEXT.header);
+    const container = renderImagePin(doc, IMAGE_PIN_MENU_TEXT.header, {
+      onOpen: openMenu,
+      onLeave: (next) => {
+        if (!(next instanceof Node && img.contains(next))) hidePin();
+      },
+    });
     const rect = img.getBoundingClientRect();
     const view = doc.defaultView;
-    button.style.position = "absolute";
+    container.style.position = "absolute";
     // Top-right corner of the image: a pointer entering from the top-left does not cross the pin.
-    button.style.top = `${rect.top + (view?.scrollY ?? 0)}px`;
-    button.style.left = `${rect.right + (view?.scrollX ?? 0)}px`;
-    button.style.transform = "translateX(-100%)";
-    // Hovering the pin opens the menu; a press does too.
-    button.addEventListener("mouseenter", openMenu);
-    button.addEventListener("click", openMenu);
-    button.addEventListener("mouseleave", (event) => {
-      const next = (event as MouseEvent).relatedTarget;
-      if (!(next instanceof Node && img.contains(next))) hidePin();
-    });
-    pin = button;
-    doc.body.append(button);
+    container.style.top = `${rect.top + (view?.scrollY ?? 0)}px`;
+    container.style.left = `${rect.right + (view?.scrollX ?? 0)}px`;
+    container.style.transform = "translateX(-100%)";
+    pin = container;
   };
   const leaveImage = (event: Event): void => {
     const next = (event as MouseEvent).relatedTarget;

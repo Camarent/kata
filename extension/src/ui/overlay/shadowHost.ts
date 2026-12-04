@@ -30,12 +30,41 @@ export function createShadowHost(doc: Document, id: string): ShadowHost {
 
 function applyOverlayStyle(doc: Document, shadow: ShadowRoot): void {
   if (typeof CSSStyleSheet === "function" && "adoptedStyleSheets" in shadow) {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(OVERLAY_CSS);
-    shadow.adoptedStyleSheets = [sheet];
-    return;
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(OVERLAY_CSS);
+      shadow.adoptedStyleSheets = [sheet];
+      return;
+    } catch {
+      // Firefox refuses a content script's constructed sheet on a page's shadow root: use a style element.
+    }
   }
   const style = doc.createElement("style");
   style.textContent = OVERLAY_CSS;
   shadow.append(style);
+}
+
+/** Id of the one overlay host element a page carries; the page DOM holds only this element. */
+export const OVERLAY_HOST_ID = "kata-overlay-host";
+
+/**
+ * The page's overlay shadow host: the element with OVERLAY_HOST_ID when the page has one, else a
+ * new one created and appended to the body (an element with the id and no shadow root is replaced). Every overlay of the page renders inside this root.
+ */
+export function overlayRoot(doc: Document): ShadowHost {
+  const existing = doc.getElementById(OVERLAY_HOST_ID);
+  if (existing !== null && existing.shadowRoot !== null) {
+    const shadow = existing.shadowRoot;
+    return { host: existing, shadow, mount: (vnode) => render(vnode, shadow) };
+  }
+  // An element with the id but no shadow root cannot be reused: replace it, never duplicate the id.
+  existing?.remove();
+  return createShadowHost(doc, OVERLAY_HOST_ID);
+}
+
+/** A fresh mount container appended to the page's overlay shadow root; Preact renders into it. */
+export function overlayMount(doc: Document): HTMLElement {
+  const container = doc.createElement("div");
+  overlayRoot(doc).shadow.append(container);
+  return container;
 }

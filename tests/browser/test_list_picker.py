@@ -13,14 +13,20 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from browser.panel_page import open_panel
+from browser.panel_page import (
+    deep_click,
+    deep_click_collapsed_icon,
+    deep_exists,
+    deep_find_all,
+    open_panel,
+)
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
 SAMPLE_PATH = "/hover.html"
 WAIT_SECONDS = 10
 PIN_BUTTON_SELECTOR = ".kata-float .pinbtn"
-SCAN_BUTTON_SELECTOR = ".kata-card-host button.scan"
+SCAN_BUTTON_SELECTOR = "button.scan"
 HL_SELECTOR = "span.hl"
 BLOCK_SELECTOR = "[data-kata-block]"
 ADD_ALL_SELECTOR = ".kata-block-menu .block-add-list"
@@ -31,32 +37,48 @@ LIST_ID = 1
 LIST_NAMES = ["Networking basics", "Reading"]
 ADD_REQUEST = f"POST /v1/lists/{LIST_ID}/concepts"
 # The collapsed pin icon opens the main card (content.ts); the expanded mascot is inside .pinwrap.
-CLICK_COLLAPSED_PIN_SCRIPT = """
-const button = [...document.querySelectorAll(arguments[0])].find((el) => !el.closest(".pinwrap"));
-if (!button) return false;
-button.click();
-return true;
-"""
-CLICK_SCRIPT = """
-const button = [...document.querySelectorAll(arguments[0])].find((el) => el.textContent === arguments[1]);
-if (!button) return false;
-button.click();
-return true;
-"""
-CLICK_FIRST_SCRIPT = """
-const button = document.querySelector(arguments[0]);
-if (!button) return false;
-button.click();
-return true;
-"""
-PICKER_TEXTS_SCRIPT = "return [...document.querySelectorAll(arguments[0])].map((el) => el.textContent)"
-EXISTS_SCRIPT = "return !!document.querySelector(arguments[0])"
+# deep_click_collapsed_icon clicks the first match that is not in .pinwrap.
+
+
+def _picker_texts(driver: Any) -> list[str]:
+    """Text of every list picker button, in the overlay shadow root.
+
+    The picker re-renders while the lists load, so a found button can go stale before its text is
+    read; a stale hit yields no texts and the caller's wait re-finds fresh buttons.
+    """
+    from selenium.common.exceptions import StaleElementReferenceException
+
+    try:
+        return [
+            driver.execute_script("return arguments[0].textContent", el) or ""
+            for el in deep_find_all(driver, PICKER_BUTTON_SELECTOR)
+        ]
+    except StaleElementReferenceException:
+        return []
+
+
+def _click_picker_button(driver: Any, name: str) -> bool:
+    """Click the picker button whose text is name; False when there is none.
+
+    The picker re-renders on every state change, so a button found here can go stale before the
+    click; a stale hit returns False and the caller's wait re-finds fresh buttons.
+    """
+    from selenium.common.exceptions import StaleElementReferenceException
+
+    try:
+        for button in deep_find_all(driver, PICKER_BUTTON_SELECTOR):
+            if driver.execute_script("return arguments[0].textContent", button) == name:
+                driver.execute_script("arguments[0].click()", button)
+                return True
+    except StaleElementReferenceException:
+        return False
+    return False
 
 
 def open_card(driver: Any, pin_selector: str) -> bool:
     """Click the collapsed pin icon, then report whether the card's Scan button is there."""
-    driver.execute_script(CLICK_COLLAPSED_PIN_SCRIPT, pin_selector)
-    return bool(driver.execute_script(EXISTS_SCRIPT, SCAN_BUTTON_SELECTOR))
+    deep_click_collapsed_icon(driver, pin_selector)
+    return deep_exists(driver, SCAN_BUTTON_SELECTOR)
 
 
 def _concept() -> dict[str, Any]:
@@ -79,7 +101,13 @@ def _stub_routes() -> dict[str, Any]:
     ]
     # The concept calls use unprefixed paths and the core answers snake_case JSON (see test_block_menu.py).
     return {
-        "/scan/classification": {"area_id": 2, "topic_id": 3, "area": "net", "topic": "tcp", "candidates": []},
+        "/scan/classification": {
+            "area_id": 2,
+            "topic_id": 3,
+            "area": "net",
+            "topic": "tcp",
+            "candidates": [],
+        },
         "/jobs": {"id": 1},
         "/jobs/1": {**done, "output": {"blocks": blocks}},
         "/v1/lists": lists,
@@ -87,7 +115,9 @@ def _stub_routes() -> dict[str, Any]:
     }
 
 
-def test_list_picker_opens_from_block_menu_and_pick_sends_add(browser_name: str, driver: Any, page_server: str) -> None:
+def test_list_picker_opens_from_block_menu_and_pick_sends_add(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
     # The driver fixture skips first when selenium is missing, so these imports are reached only with it.
     from selenium.webdriver.common.action_chains import ActionChains
     from selenium.webdriver.support.ui import WebDriverWait
@@ -103,22 +133,23 @@ def test_list_picker_opens_from_block_menu_and_pick_sends_add(browser_name: str,
         driver.get(f"{page_server}{SAMPLE_PATH}")
         wait = WebDriverWait(driver, WAIT_SECONDS)
         wait.until(lambda d: open_card(d, PIN_BUTTON_SELECTOR))
-        wait.until(lambda d: d.execute_script(CLICK_FIRST_SCRIPT, SCAN_BUTTON_SELECTOR))
-        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, HL_SELECTOR))
+        wait.until(lambda d: deep_click(d, SCAN_BUTTON_SELECTOR))
+        wait.until(
+            lambda d: d.execute_script("return !!document.querySelector(arguments[0])", HL_SELECTOR)
+        )
 
         block = driver.find_element("css selector", BLOCK_SELECTOR)
         ActionChains(driver).move_to_element(block).perform()
-        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, ADD_ALL_SELECTOR))
+        # The block menu and the picker live in the overlay shadow root, so they are found piercing it.
+        wait.until(lambda d: deep_exists(d, ADD_ALL_SELECTOR))
 
         # The button opens the picker; both lists from the stub show as buttons.
-        wait.until(lambda d: d.execute_script(CLICK_FIRST_SCRIPT, ADD_ALL_SELECTOR))
-        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, PICKER_SELECTOR))
-        wait.until(
-            lambda d: all(name in d.execute_script(PICKER_TEXTS_SCRIPT, PICKER_BUTTON_SELECTOR) for name in LIST_NAMES)
-        )
+        wait.until(lambda d: deep_click(d, ADD_ALL_SELECTOR))
+        wait.until(lambda d: deep_exists(d, PICKER_SELECTOR))
+        wait.until(lambda d: all(name in _picker_texts(d) for name in LIST_NAMES))
 
         # Picking the first list sends the add to that list's id.
-        wait.until(lambda d: d.execute_script(CLICK_SCRIPT, PICKER_BUTTON_SELECTOR, LIST_NAMES[0]))
+        wait.until(lambda d: _click_picker_button(d, LIST_NAMES[0]))
         wait.until(lambda _: ADD_REQUEST in received)
         assert ADD_REQUEST in received
         # The body carries the block's concept id.

@@ -39,9 +39,11 @@ export function createPopover(anchor: HTMLElement, content: HTMLElement): Popove
     if (event.key === "Escape") popover.close();
   };
   const onOutside = (event: Event): void => {
-    const target = event.target;
-    if (!(target instanceof Node)) return;
-    if (element.contains(target) || anchor.contains(target)) return;
+    // composedPath keeps the real target inside an open shadow root; event.target alone is
+    // retargeted to the shadow host, which would read as an outside click and close the popover
+    // before the click reaches a button inside it.
+    const path = event.composedPath();
+    if (path.includes(element) || path.includes(anchor)) return;
     popover.close();
   };
 

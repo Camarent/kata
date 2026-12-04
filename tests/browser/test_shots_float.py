@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from browser.panel_page import deep_exists, deep_find, deep_find_all
 from tests.browser.shots import load_shot_plan, shoot
 
 PLAN = load_shot_plan()
@@ -23,7 +24,7 @@ PIN_COLLAPSED_SELECTOR = ".kata-float[data-screen='pin-collapsed']"
 COLLAPSE_BUTTON_SELECTOR = ".kata-float .x"
 # The drag grip span (pin.ts, class "drag"): the only element whose pointerdown starts a drag.
 DRAG_HANDLE_SELECTOR = ".kata-float .drag"
-RECT_SCRIPT = "const r = document.querySelector(arguments[0]).getBoundingClientRect();return {left: r.left, top: r.top, right: r.right, bottom: r.bottom};"
+RECT_SCRIPT = "const r = arguments[0].getBoundingClientRect();return {left: r.left, top: r.top, right: r.right, bottom: r.bottom};"
 WAIT_SECONDS = 10
 DRAG_DX = -40
 DRAG_DY = -40
@@ -31,9 +32,12 @@ DRAG_VIEWPORT = (1280, 800)
 
 
 def _wait_for_pin(driver: Any, wait: Any, selector: str) -> None:
-    wait.until(
-        lambda d: d.execute_script("return !!document.querySelector(arguments[0])", selector)
-    )
+    wait.until(lambda d: deep_exists(d, selector))
+
+
+def _rect(driver: Any, selector: str) -> Any:
+    # The float pin lives in the overlay shadow root, so its rect is read from the deep-found element.
+    return driver.execute_script(RECT_SCRIPT, deep_find(driver, selector))
 
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
@@ -48,14 +52,14 @@ def test_float_shots(
     driver.get(f"{page_server}{FLOAT_PATH}")
     wait = WebDriverWait(driver, WAIT_SECONDS)
     _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
-    assert len(driver.find_elements("css selector", PIN_EXPANDED_SELECTOR)) == 1
-    assert driver.find_elements("css selector", PIN_COLLAPSED_SELECTOR) == []
+    assert len(deep_find_all(driver, PIN_EXPANDED_SELECTOR)) == 1
+    assert deep_find_all(driver, PIN_COLLAPSED_SELECTOR) == []
     shoot(driver, f"float-open-{color_scheme}", browser_name, width)
 
-    driver.find_element("css selector", COLLAPSE_BUTTON_SELECTOR).click()
+    deep_find(driver, COLLAPSE_BUTTON_SELECTOR).click()
     _wait_for_pin(driver, wait, PIN_COLLAPSED_SELECTOR)
-    assert len(driver.find_elements("css selector", PIN_COLLAPSED_SELECTOR)) == 1
-    assert driver.find_elements("css selector", PIN_EXPANDED_SELECTOR) == []
+    assert len(deep_find_all(driver, PIN_COLLAPSED_SELECTOR)) == 1
+    assert deep_find_all(driver, PIN_EXPANDED_SELECTOR) == []
     shoot(driver, f"float-closed-{color_scheme}", browser_name, width)
 
 
@@ -70,12 +74,12 @@ def test_float_drag_moves_inside_window(driver: Any, page_server: str) -> None:
     wait = WebDriverWait(driver, WAIT_SECONDS)
     _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
 
-    before = driver.execute_script(RECT_SCRIPT, PIN_ROOT_SELECTOR)
-    grip = driver.find_element("css selector", DRAG_HANDLE_SELECTOR)
+    before = _rect(driver, PIN_ROOT_SELECTOR)
+    grip = deep_find(driver, DRAG_HANDLE_SELECTOR)
     ActionChains(driver).move_to_element(grip).click_and_hold().move_by_offset(
         DRAG_DX, DRAG_DY
     ).release().perform()
-    after = driver.execute_script(RECT_SCRIPT, PIN_ROOT_SELECTOR)
+    after = _rect(driver, PIN_ROOT_SELECTOR)
     inner_width = driver.execute_script("return window.innerWidth")
     inner_height = driver.execute_script("return window.innerHeight")
 

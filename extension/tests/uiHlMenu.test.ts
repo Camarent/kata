@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { attachHlHover, renderHlMenu } from "../src/ui/overlay/hlMenu";
 import type { HlMenuOptions } from "../src/ui/overlay/hlMenu";
 import type { ScanConceptItem } from "../src/coreClientTypes";
+import { queryDeep } from "./helpers/shadow";
 import type { ReviewState } from "../src/messages";
 import { TEXT_ERRORS, TEXT_HL_HOVER_MENU, TEXT_HL_WHICH_ONE } from "../src/ui/strings";
 
@@ -189,7 +190,7 @@ describe("attachHlHover", () => {
     const styleBefore = host.getAttribute("style");
     const classBefore = host.className;
     host.dispatchEvent(new MouseEvent("mouseenter"));
-    const popover = document.querySelector<HTMLElement>(".kata-popover");
+    const popover = queryDeep(document, ".kata-popover") as HTMLElement | null;
     expect(popover?.hidden).toBe(false);
     expect(popover?.style.position).toBe("absolute");
     expect(popover?.querySelector(".hl-hover-menu")).not.toBeNull();
@@ -201,7 +202,7 @@ describe("attachHlHover", () => {
     const host = hostWord();
     cleanups.push(attachHlHover(host, optsOf()));
     host.dispatchEvent(new FocusEvent("focus"));
-    const popover = document.querySelector<HTMLElement>(".kata-popover");
+    const popover = queryDeep(document, ".kata-popover") as HTMLElement | null;
     expect(popover?.hidden).toBe(false);
     host.dispatchEvent(new FocusEvent("focusout", { relatedTarget: popover }));
     expect(popover?.hidden).toBe(false);
@@ -212,12 +213,12 @@ describe("attachHlHover", () => {
   it("the cleanup removes the popover and its listeners", () => {
     const host = hostWord();
     const off = attachHlHover(host, optsOf());
-    const pop = document.querySelector<HTMLElement>(".kata-popover");
+    const pop = queryDeep(document, ".kata-popover") as HTMLElement | null;
     off();
     const docListen = vi.spyOn(document, "addEventListener");
     cleanups.push(() => docListen.mockRestore());
     host.dispatchEvent(new MouseEvent("mouseenter"));
-    expect(document.querySelector(".kata-popover")).toBeNull();
+    expect(queryDeep(document, ".kata-popover")).toBeNull();
     // A leaked openAt would reopen the detached popover and add document listeners.
     expect(pop?.hidden).toBe(true);
     expect(docListen).not.toHaveBeenCalled();

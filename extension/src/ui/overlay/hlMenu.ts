@@ -6,6 +6,7 @@ import { createPopover } from "../popover";
 import { renderStateMenu } from "../stateMenu";
 import { HL_HOVER_MENU_TEXT } from "../strings";
 import { renderWhichOne } from "./whichOne";
+import { overlayRoot } from "./shadowHost";
 
 export interface HlMenuOptions {
   topicId: number;
@@ -60,14 +61,18 @@ export function renderHlMenu(opts: HlMenuOptions, showPanel: (content: HTMLEleme
 
 /**
  * Hover menu for one highlighted word. Hover or focus on `host` opens an absolutely positioned
- * popover at the host's box; the host's own markup and style are never touched, so no layout shifts.
- * Returns a cleanup that removes every listener and the popover.
+ * popover at the host's box; the popover renders inside the page's overlay shadow root, so the
+ * page DOM holds only the shadow host element. The host's own markup and style are never touched,
+ * so no layout shifts. Returns a cleanup that removes every listener and the popover.
  */
 export function attachHlHover(host: HTMLElement, opts: HlMenuOptions): () => void {
   const doc = host.ownerDocument;
   const menu = renderHlMenu(opts, (content) => popover.element.replaceChildren(content));
   const popover = createPopover(host, menu);
-  doc.body.append(popover.element);
+  const overlay = overlayRoot(doc);
+  overlay.shadow.append(popover.element);
+  // A listener outside the shadow root sees a target inside it retargeted to the shadow host.
+  const inMenu = (next: Node): boolean => popover.element.contains(next) || next === overlay.host;
 
   const openAt = (): void => {
     const rect = host.getBoundingClientRect();
@@ -78,13 +83,13 @@ export function attachHlHover(host: HTMLElement, opts: HlMenuOptions): () => voi
     popover.open();
   };
   // Moving the pointer from the word into the menu keeps it open.
-  const leave = (event: MouseEvent, other: HTMLElement): void => {
+  const leave = (event: MouseEvent, isOther: (next: Node) => boolean): void => {
     const next = event.relatedTarget;
-    if (next instanceof Node && other.contains(next)) return;
+    if (next instanceof Node && isOther(next)) return;
     popover.close();
   };
-  const onHostLeave = (event: MouseEvent): void => leave(event, popover.element);
-  const onMenuLeave = (event: MouseEvent): void => leave(event, host);
+  const onHostLeave = (event: MouseEvent): void => leave(event, inMenu);
+  const onMenuLeave = (event: MouseEvent): void => leave(event, (next) => host.contains(next));
 
   host.addEventListener("mouseenter", openAt);
   host.addEventListener("focus", openAt);
@@ -93,7 +98,7 @@ export function attachHlHover(host: HTMLElement, opts: HlMenuOptions): () => voi
   // Tabbing away closes the menu unless focus moves between the word and the menu.
   const onFocusOut = (event: FocusEvent): void => {
     const next = event.relatedTarget;
-    if (next instanceof Node && (host.contains(next) || popover.element.contains(next))) return;
+    if (next instanceof Node && (host.contains(next) || inMenu(next))) return;
     popover.close();
   };
   host.addEventListener("focusout", onFocusOut);

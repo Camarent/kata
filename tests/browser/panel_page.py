@@ -42,7 +42,7 @@ def open_panel(driver: Any, browser_name: str) -> None:
 
 # Walks the light DOM and every open shadow root, collecting elements that match the CSS selector
 # passed as the first script argument. Runs through the driver's execute_script; no page gets the script.
-_DEEP_FIND_ALL_JS = """
+_DEEP_COLLECT_JS = """
 const css = arguments[0];
 const found = [];
 const pending = [document];
@@ -53,19 +53,61 @@ while (pending.length > 0) {
     if (el.shadowRoot) pending.push(el.shadowRoot);
   }
 }
-return found;
 """
+_DEEP_FIND_ALL_JS = _DEEP_COLLECT_JS + "return found;"
+# Ids of the extension's shadow hosts: the overlay host (shadowHost.ts OVERLAY_HOST_ID) and the card host
+# (cardHost.tsx CARD_HOST_ID). The pin and the card live in the card host's shadow root.
+OVERLAY_HOST_SELECTOR = "#kata-overlay-host, #kata-card-host"
 
 
 def deep_find_all(driver: Any, css: str) -> list[Any]:
-    """Every element matching css, in the light DOM and inside open shadow roots."""
-    return list(driver.execute_script(_DEEP_FIND_ALL_JS, css) or [])
+    """Every element matching css, in the light DOM and inside open shadow roots.
+
+    Firefox hides a shadow root made by a content script from page scripts, so when the page script
+    finds nothing, the overlay host's root is searched through WebDriver (`shadow_root`) instead.
+    """
+    found = list(driver.execute_script(_DEEP_FIND_ALL_JS, css) or [])
+    if found:
+        return found
+    for host in driver.find_elements("css selector", OVERLAY_HOST_SELECTOR):
+        try:
+            root = host.shadow_root
+        except Exception:  # noqa: BLE001 - no shadow root on this host (yet): nothing to search
+            continue
+        found.extend(root.find_elements("css selector", css))
+    return found
 
 
 def deep_find(driver: Any, css: str) -> Any | None:
     """First element matching css, piercing open shadow roots, or None when there is none."""
     found = deep_find_all(driver, css)
     return found[0] if found else None
+
+
+def deep_exists(driver: Any, css: str) -> bool:
+    """True when an element matches css, in the light DOM or inside an open shadow root."""
+    return deep_find(driver, css) is not None
+
+
+def deep_click_collapsed_icon(driver: Any, css: str) -> bool:
+    """Click the collapsed pin icon: the first match of css that is not in .pinwrap (content.ts).
+
+    The icon sits in the card host's shadow root, so it is found with deep_find_all. False when none.
+    """
+    for button in deep_find_all(driver, css):
+        if driver.execute_script("return !arguments[0].closest('.pinwrap')", button):
+            driver.execute_script("arguments[0].click()", button)
+            return True
+    return False
+
+
+def deep_click(driver: Any, css: str) -> bool:
+    """Click the first element matching css (a script click); False when none matches."""
+    element = deep_find(driver, css)
+    if element is None:
+        return False
+    driver.execute_script("arguments[0].click()", element)
+    return True
 
 
 def force_scheme(driver: Any, browser_name: str, scheme: str) -> None:

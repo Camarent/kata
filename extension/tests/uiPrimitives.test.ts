@@ -288,6 +288,31 @@ describe("createPopover", () => {
     popover.element.remove();
   });
 
+  it("stays open on a click inside the popover when the popover lives in a shadow root", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const shadow = host.attachShadow({ mode: "open" });
+    const popover = createPopover(anchor, el("p", "details"));
+    shadow.append(popover.element);
+    popover.open();
+    popover.element.querySelector("p")?.click();
+    expect(popover.isOpen).toBe(true);
+    popover.close();
+    host.remove();
+  });
+
+  it("closes on a click outside when the popover lives in a shadow root", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const shadow = host.attachShadow({ mode: "open" });
+    const popover = createPopover(anchor, el("p", "details"));
+    shadow.append(popover.element);
+    popover.open();
+    outside.click();
+    expect(popover.isOpen).toBe(false);
+    host.remove();
+  });
+
   it("removes its document listeners on close", () => {
     const popover = createPopover(anchor, el("p", "details"));
     const add = vi.spyOn(document, "addEventListener");

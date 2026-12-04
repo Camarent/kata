@@ -3,6 +3,7 @@
  * Its action rescans the page; Back dismisses the prompt. Text comes from the
  * approved strings so the card reads the same as the inventory.
  */
+import { render } from "preact";
 import type { JSX } from "preact";
 import { TEXT_PAGE_CHANGED } from "../strings";
 
@@ -30,4 +31,16 @@ export function PageChanged({ actions }: { actions: PageChangedActions }): JSX.E
       </button>
     </div>
   );
+}
+
+/**
+ * Mounts the prompt into a fixed bottom-right box appended to doc's body (the harness page shows it
+ * there) and returns the card element.
+ */
+export function renderPageChanged(doc: Document, actions: PageChangedActions): HTMLElement {
+  const box = doc.createElement("div");
+  box.style.cssText = "position: fixed; right: 20px; bottom: 20px;";
+  doc.body.append(box);
+  render(<PageChanged actions={actions} />, box);
+  return box.firstElementChild as HTMLElement;
 }

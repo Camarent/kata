@@ -120,13 +120,45 @@ def test_component_hover_menu_opens_without_shift_and_changes_state(
     driver: Any, sample_site: str
 ) -> None:
     _open(driver, sample_site)
-    popover = "body > .kata-popover:has(.hl-hover-menu)"
-    assert not _find(driver, popover).is_displayed()
+    # The popover lives in the overlay shadow root, so it is found with deep_find.
+    popover = ".kata-popover:has(.hl-hover-menu)"
+    shown = deep_find(driver, popover)
+    assert shown is not None
+    assert not shown.is_displayed()
     _actions(driver).move_to_element(_find(driver, "#word")).perform()
-    _wait(driver, f"document.querySelector('{popover}').getClientRects().length > 0")
-    _find(driver, f"{popover} .state-learning").click()
+    support = pytest.importorskip("selenium.webdriver.support.ui")
+    support.WebDriverWait(driver, WAIT_SECONDS).until(
+        lambda d: (deep_find(d, popover) or shown).is_displayed()
+    )
+    learning = deep_find(driver, f"{popover} .state-learning")
+    assert learning is not None
+    learning.click()
     _wait(driver, "window.harnessLog.states.length === 1")
     assert driver.execute_script("return window.harnessLog.states") == ["learning"]
+
+
+def test_component_page_changed_prompt_floats_bottom_right(driver: Any, sample_site: str) -> None:
+    # The harness mounts the page-changed prompt only on ?prompt=1 pages.
+    driver.get(f"{sample_site}{SAMPLE_PATH}?prompt=1")
+    _wait(driver, "document.querySelector('#h[data-ready]')")
+    prompt = deep_find(driver, ".page-changed")
+    assert prompt is not None
+    box = driver.execute_script(
+        "const card = arguments[0]; const cs = getComputedStyle(card.parentElement);"
+        "const r = card.getBoundingClientRect();"
+        "return {position: cs.position, right: cs.right, bottom: cs.bottom,"
+        " left: r.left, top: r.top, rightEdge: r.right, bottomEdge: r.bottom, width: r.width, height: r.height,"
+        " innerWidth: window.innerWidth, innerHeight: window.innerHeight};",
+        prompt,
+    )
+    assert box["position"] == "fixed", box
+    assert box["right"] == "20px" and box["bottom"] == "20px", box
+    assert box["width"] > 0 and box["height"] > 0, box
+    # The box sits in the bottom right of the viewport, not in the page flow.
+    assert (
+        box["rightEdge"] > box["innerWidth"] / 2 and box["bottomEdge"] > box["innerHeight"] / 2
+    ), box
+    assert box["rightEdge"] <= box["innerWidth"] and box["bottomEdge"] <= box["innerHeight"], box
 
 
 def test_component_delete_confirm_then_undo_then_commit(driver: Any, sample_site: str) -> None:
