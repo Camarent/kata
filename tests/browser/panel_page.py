@@ -72,9 +72,9 @@ def deep_find_all(driver: Any, css: str) -> list[Any]:
     for host in driver.find_elements("css selector", OVERLAY_HOST_SELECTOR):
         try:
             root = host.shadow_root
-        except Exception:  # noqa: BLE001 - no shadow root on this host (yet): nothing to search
+            found.extend(root.find_elements("css selector", css))
+        except Exception:  # noqa: BLE001 - no shadow root yet, or a re-render made it stale: the caller's wait polls again
             continue
-        found.extend(root.find_elements("css selector", css))
     return found
 
 
