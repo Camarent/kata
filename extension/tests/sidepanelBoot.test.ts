@@ -719,7 +719,8 @@ describe("bootPanel", () => {
       (b) => b.textContent === TEXT_COURSES_TAB[25],
     )!;
     remove.click();
-    root.querySelector<HTMLButtonElement>("button.confirm-yes")!.click();
+    // wa-button.click() reads its shadow button, which jsdom does not render: dispatch the event.
+    root.querySelector<HTMLElement>(".confirm-yes")!.dispatchEvent(new MouseEvent("click"));
     await vi.waitFor(() => expect(root.querySelector("section.courses-tab li")).toBeNull());
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:deleteCourse", courseId: 4 });
     expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:courses")).toHaveLength(2);
@@ -733,7 +734,7 @@ describe("bootPanel", () => {
       (b) => b.textContent === TEXT_COURSES_TAB[25],
     )!;
     remove.click();
-    root.querySelector<HTMLButtonElement>("button.confirm-yes")!.click();
+    root.querySelector<HTMLElement>(".confirm-yes")!.dispatchEvent(new MouseEvent("click"));
     await vi.waitFor(() =>
       expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_COURSES_TAB[28]),
     );

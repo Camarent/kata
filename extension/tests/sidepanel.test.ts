@@ -727,11 +727,11 @@ describe("renderPanel", () => {
     renderPanel(root, coursesState(), h);
     tabButton("Algebra", TEXT_COURSES_TAB[25]).click();
     expect(h.onDeleteCourse).not.toHaveBeenCalled();
-    root.querySelector<HTMLButtonElement>("button.confirm-no")!.click();
+    root.querySelector<HTMLElement>(".confirm-no")!.click();
     await Promise.resolve();
     expect(h.onDeleteCourse).not.toHaveBeenCalled();
     tabButton("Algebra", TEXT_COURSES_TAB[25]).click();
-    root.querySelector<HTMLButtonElement>("button.confirm-yes")!.click();
+    root.querySelector<HTMLElement>(".confirm-yes")!.click();
     await vi.waitFor(() => expect(h.onDeleteCourse).toHaveBeenCalledTimes(1));
     expect(h.onDeleteCourse).toHaveBeenCalledWith(4);
   });
@@ -740,7 +740,7 @@ describe("renderPanel", () => {
     const h = handlers({ onDeleteCourse: vi.fn(async () => Promise.reject(new Error("delete refused"))) });
     renderPanel(root, coursesState(), h);
     tabButton("Biology", TEXT_COURSES_TAB[25]).click();
-    root.querySelector<HTMLButtonElement>("button.confirm-yes")!.click();
+    root.querySelector<HTMLElement>(".confirm-yes")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_COURSES_TAB[28]));
   });
 });

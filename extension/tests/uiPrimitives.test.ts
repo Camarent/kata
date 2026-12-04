@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { askConfirm } from "../src/ui/confirm";
+import { askConfirm, askOverlayConfirm } from "../src/ui/confirm";
 import { el } from "../src/ui/dom";
 import { createPopover } from "../src/ui/popover";
 import { renderWhichOne } from "../src/ui/overlay/whichOne";
@@ -149,6 +149,13 @@ describe("askConfirm", () => {
     expect(host.querySelector(".confirm")).toBeNull();
   });
 
+  it("renders a Web Awesome dialog with wa-button confirm and cancel", () => {
+    void askConfirm(host, { message: "Delete course?", confirmLabel: "Delete" });
+    expect(host.querySelector("wa-dialog")).not.toBeNull();
+    expect(host.querySelector("wa-button.confirm-yes")?.textContent).toBe("Delete");
+    expect(host.querySelector("wa-button.confirm-no")?.textContent).toBe(INLINE_PENDING_COPY.cancel);
+  });
+
   it("labels the default cancel button from INLINE_PENDING_COPY.cancel", () => {
     void askConfirm(host, { message: "Delete course?", confirmLabel: "Delete" });
     expect(host.querySelector(".confirm-no")?.textContent).toBe(INLINE_PENDING_COPY.cancel);
@@ -157,6 +164,39 @@ describe("askConfirm", () => {
   it("labels the cancel button with the given cancelLabel", () => {
     void askConfirm(host, { message: "Delete course?", confirmLabel: "Delete", cancelLabel: "Keep" });
     expect(host.querySelector(".confirm-no")?.textContent).toBe("Keep");
+  });
+
+  it("resolves false and removes its box when the dialog hides", async () => {
+    const result = askConfirm(host, { message: "Delete course?", confirmLabel: "Delete" });
+    host.querySelector("wa-dialog")?.dispatchEvent(new Event("wa-hide"));
+    await expect(result).resolves.toBe(false);
+    expect(host.querySelector(".confirm")).toBeNull();
+  });
+});
+
+describe("askOverlayConfirm", () => {
+  let host: HTMLElement;
+
+  beforeEach(() => {
+    host = document.createElement("div");
+    document.body.append(host);
+  });
+
+  afterEach(() => {
+    host.remove();
+  });
+
+  it("renders plain buttons with no wa-* element on the page overlay", () => {
+    void askOverlayConfirm(host, { message: "Delete course?", confirmLabel: "Delete" });
+    expect(host.querySelector("button.confirm-yes")?.textContent).toBe("Delete");
+    expect(host.querySelector("[class*='wa-'], wa-dialog, wa-button")).toBeNull();
+  });
+
+  it("resolves true on confirm and removes its box", async () => {
+    const result = askOverlayConfirm(host, { message: "Delete course?", confirmLabel: "Delete" });
+    host.querySelector<HTMLButtonElement>(".confirm-yes")?.click();
+    await expect(result).resolves.toBe(true);
+    expect(host.querySelector(".confirm")).toBeNull();
   });
 });
 

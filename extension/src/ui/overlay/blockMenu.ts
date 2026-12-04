@@ -3,7 +3,7 @@
  * Delete / Ignore actions for a concept. Text comes from the approved strings.
  * Delete and Ignore ask for confirmation, then offer one Undo before the change is committed.
  */
-import { askConfirm } from "../confirm";
+import { askOverlayConfirm } from "../confirm";
 import { BLOCK_MENU_TEXT, PIN_TEXT, REVIEW_TEXT } from "../strings";
 import { type Clock, deferCommit, type DeferredCommit } from "../undo";
 
@@ -124,7 +124,7 @@ export function renderConceptActions(doc: Document, options: ConceptActionOption
 
   const request = async (action: ConceptAction, message: string, confirmLabel: string): Promise<void> => {
     if (pending?.pending) return;
-    const ok = await askConfirm(box, { message, confirmLabel, cancelLabel: CANCEL });
+    const ok = await askOverlayConfirm(box, { message, confirmLabel, cancelLabel: CANCEL });
     if (!ok) return;
     const undoButton = menuButton(doc, UNDO, "btn concept-undo", () => {
       if (commit.undo()) undoButton.remove();
