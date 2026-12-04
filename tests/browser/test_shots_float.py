@@ -40,6 +40,25 @@ def _rect(driver: Any, selector: str) -> Any:
     return driver.execute_script(RECT_SCRIPT, deep_find(driver, selector))
 
 
+def _collapse_pin(driver: Any, wait: Any) -> None:
+    # onCollapse (pin.tsx) is a no-op once collapsed, so a re-click inside one wait is safe.
+    # A click can land before the pin is wired, so the click is retried until the collapsed pin exists.
+    from selenium.common.exceptions import StaleElementReferenceException
+
+    def collapsed_or_clicked(d: Any) -> bool:
+        if deep_exists(d, PIN_COLLAPSED_SELECTOR):
+            return True
+        button = deep_find(d, COLLAPSE_BUTTON_SELECTOR)
+        if button is not None:
+            try:
+                button.click()
+            except StaleElementReferenceException:
+                return False
+        return deep_exists(d, PIN_COLLAPSED_SELECTOR)
+
+    wait.until(collapsed_or_clicked)
+
+
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
 @pytest.mark.parametrize("width,height", PLAN.sizes)
 def test_float_shots(
@@ -56,8 +75,7 @@ def test_float_shots(
     assert deep_find_all(driver, PIN_COLLAPSED_SELECTOR) == []
     shoot(driver, f"float-open-{color_scheme}", browser_name, width)
 
-    deep_find(driver, COLLAPSE_BUTTON_SELECTOR).click()
-    _wait_for_pin(driver, wait, PIN_COLLAPSED_SELECTOR)
+    _collapse_pin(driver, wait)
     assert len(deep_find_all(driver, PIN_COLLAPSED_SELECTOR)) == 1
     assert deep_find_all(driver, PIN_EXPANDED_SELECTOR) == []
     shoot(driver, f"float-closed-{color_scheme}", browser_name, width)
