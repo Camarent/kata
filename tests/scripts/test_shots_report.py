@@ -58,7 +58,7 @@ def _run(shot_dir: Path) -> subprocess.CompletedProcess[str]:
 
 def _write_all(shot_dir: Path, names: list[str]) -> None:
     for name in names:
-        (shot_dir / name).write_bytes(b"")
+        (shot_dir / name).write_bytes(b"png")
 
 
 def test_screen_list_names_every_screen() -> None:
@@ -98,6 +98,17 @@ def test_every_missing_shot_is_listed(tmp_path: Path) -> None:
     assert result.returncode == 1
     for name in gone:
         assert f"missing {name}" in result.stderr
+
+
+def test_zero_byte_shot_is_reported_missing(tmp_path: Path) -> None:
+    names = _expected_pngs()
+    empty = "home-light-firefox-390.png"
+    _write_all(tmp_path, names)
+    (tmp_path / empty).write_bytes(b"")
+    result = _run(tmp_path)
+    assert result.returncode == 1
+    assert f"missing {empty}" in result.stderr
+    assert f"found {empty}" not in result.stdout
 
 
 def test_no_argument_exits_2() -> None:

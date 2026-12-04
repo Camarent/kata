@@ -18,9 +18,10 @@ SHOT_PLAN_PATH = Path(__file__).resolve().parent / "shot_screens.json"
 
 @dataclass(frozen=True, slots=True)
 class ShotPlan:
-    """The shot plan read from shot_screens.json: screen ids, (width, height) sizes, colour schemes."""
+    """The shot plan read from shot_screens.json: screen ids, browser names, (width, height) sizes, colour schemes."""
 
     screens: list[str]
+    browsers: list[str]
     sizes: list[tuple[int, int]]
     schemes: list[str]
 
@@ -30,6 +31,7 @@ def load_shot_plan() -> ShotPlan:
     data = json.loads(SHOT_PLAN_PATH.read_text(encoding="utf-8"))
     return ShotPlan(
         screens=list(data["screens"]),
+        browsers=list(data["browsers"]),
         sizes=[(int(width), int(height)) for width, height in data["sizes"]],
         schemes=list(data["schemes"]),
     )

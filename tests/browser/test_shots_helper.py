@@ -62,3 +62,4 @@ def test_load_shot_plan_sizes_are_int_tuples_matching_json() -> None:
     assert plan.schemes == raw["schemes"]
     assert plan.schemes
     assert plan.screens == raw["screens"]
+    assert plan.browsers == ["firefox", "chrome"]
