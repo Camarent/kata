@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as strings from "../src/ui/strings";
+import { signInFailureText } from "../src/ui/panel/signin";
 import { userMessage } from "../src/ui/userMessage";
 
 /** `npm --prefix extension test` runs with the extension folder as cwd. */
@@ -313,5 +314,17 @@ describe("userMessage", () => {
     expect(userMessage(auth)).toBe(strings.TEXT_ERRORS.auth);
     expect(userMessage(new Error(secret))).toBe(strings.TEXT_ERRORS.other);
     expect(userMessage("plain")).toBe(strings.TEXT_ERRORS.other);
+  });
+
+  it("maps a plain Error saying the core is unreachable to the offline copy", () => {
+    expect(userMessage(new Error("core is unreachable"))).toBe(strings.TEXT_ERRORS.offline);
+  });
+});
+
+describe("signInFailureText", () => {
+  it("shows the unreachable sign-in copy for a plain Error saying the core is unreachable", () => {
+    const unreachable = strings.TEXT_SIGNIN[5];
+    expect(signInFailureText(new Error("core is unreachable"))).toBe(unreachable);
+    expect(signInFailureText(new Error("something else"))).toBe(strings.TEXT_SIGNIN[4]);
   });
 });

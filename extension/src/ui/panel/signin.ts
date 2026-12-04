@@ -2,6 +2,7 @@ import { OidcSettingsError } from "../../oidcSettings";
 import type { PanelHandlers } from "../../types";
 import { el } from "../dom";
 import { TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
+import { isOfflineError, isTimeoutError } from "../userMessage";
 
 const [HEADING, SERVER_LABEL, SUBMIT, SIGNING_IN, FAILED, UNREACHABLE] = TEXT_SIGNIN;
 const [SIGNED_OUT, SIGN_IN_BUTTON, NEEDS_DEVICE] = TEXT_SIGNED_OUT;
@@ -12,11 +13,8 @@ const [SIGNED_OUT, SIGN_IN_BUTTON, NEEDS_DEVICE] = TEXT_SIGNED_OUT;
  */
 export function signInFailureText(err: unknown): string {
   if (err instanceof OidcSettingsError) return err.message;
-  if (err instanceof TypeError) return UNREACHABLE;
-  // Match the message, not only the name: Chrome may drop the name of an error passed through sendMessage.
-  if (err instanceof Error && (/failed to fetch|core is unreachable/i.test(err.message) || err.name === "TimeoutError" || err.name === "AbortError")) {
-    return UNREACHABLE;
-  }
+  // isOfflineError matches the message, not only the name: Chrome may drop the name of an error passed through sendMessage.
+  if (isOfflineError(err) || isTimeoutError(err)) return UNREACHABLE;
   return FAILED;
 }
 
