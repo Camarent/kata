@@ -23,6 +23,7 @@ from typing import Any
 import pytest
 
 from browser.conftest import PAGES_DIR, REPO, TESTS_BROWSER, _QuietHandler
+from browser.panel_page import deep_find
 
 ESBUILD = REPO / "extension" / "node_modules" / ".bin" / "esbuild"
 HARNESS_ENTRY = TESTS_BROWSER / "harness" / "entry.ts"
@@ -31,7 +32,8 @@ WAIT_SECONDS = 10
 # Longer than the harness undo window (3 s) so a commit that was not undone has run.
 COMMIT_WAIT_SECONDS = 8
 SAMPLE_PATH = "/sample.html"
-PIN = "#h .kata-float"
+# The pin sits in a shadow root (createShadowHost), so every pin selector goes through deep_find.
+PIN = ".kata-float"
 STORAGE_KEY = "harness.storage"
 POSITION_KEY = "kata.pinPosition"
 DRAG_OFFSET = (-120, -80)
@@ -85,14 +87,25 @@ def _open(driver: Any, base: str) -> None:
 
 
 def _find(driver: Any, selector: str) -> Any:
-    return driver.find_element("css selector", selector)
+    """First element matching selector in the page or in an open shadow root; raise when there is none."""
+    found = deep_find(driver, selector)
+    if found is None:
+        raise AssertionError(f"no element matches {selector}")
+    return found
+
+
+def _menu_shown(driver: Any, selector: str) -> bool:
+    """True while the element is rendered (has a layout box)."""
+    return bool(
+        driver.execute_script("return arguments[0].getClientRects().length > 0", _find(driver, selector))
+    )
 
 
 def _pin_box(driver: Any) -> dict[str, float]:
     box: dict[str, float] = driver.execute_script(
-        "const r = document.querySelector(arguments[0]).getBoundingClientRect();"
+        "const r = arguments[0].getBoundingClientRect();"
         "return {left: r.left, top: r.top, width: r.width, height: r.height};",
-        PIN,
+        _find(driver, PIN),
     )
     return box
 
@@ -186,13 +199,11 @@ def test_component_escape_closes_the_pin_menu(driver: Any, sample_site: str) -> 
     _open(driver, sample_site)
     menu = f"{PIN} .kata-popover"
     _find(driver, f"{PIN} .pinwrap .pinbtn").click()
-    _wait(driver, f"document.querySelector('{menu}').getClientRects().length > 0")
+    support = pytest.importorskip("selenium.webdriver.support.ui")
+    support.WebDriverWait(driver, WAIT_SECONDS).until(lambda d: _menu_shown(d, menu))
     _actions(driver).send_keys(Keys.ESCAPE).perform()
-    _wait(driver, f"document.querySelector('{menu}').getClientRects().length === 0")
-    assert (
-        driver.execute_script(f"return document.querySelector('{menu}').getClientRects().length")
-        == 0
-    )
+    support.WebDriverWait(driver, WAIT_SECONDS).until(lambda d: not _menu_shown(d, menu))
+    assert not _menu_shown(driver, menu)
 
 
 def test_component_review_tree_is_collapsed_by_default(driver: Any, sample_site: str) -> None:

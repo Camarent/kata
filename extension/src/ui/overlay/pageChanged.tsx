@@ -1,0 +1,33 @@
+/**
+ * Page changed prompt: the floating card shown after the page changed in the DOM.
+ * Its action rescans the page; Back dismisses the prompt. Text comes from the
+ * approved strings so the card reads the same as the inventory.
+ */
+import type { JSX } from "preact";
+import { TEXT_PAGE_CHANGED } from "../strings";
+
+/** Callbacks of the prompt: `onAction` rescans the page, `onBack` closes the prompt. */
+export interface PageChangedActions {
+  onAction(): void;
+  onBack(): void;
+}
+
+const [TITLE, , BODY, , , ACTION_LABEL, BACK_LABEL] = TEXT_PAGE_CHANGED;
+
+/** The page changed card as a Preact component. */
+export function PageChanged({ actions }: { actions: PageChangedActions }): JSX.Element {
+  return (
+    <div class="card page-changed">
+      <header>
+        <h2>{TITLE}</h2>
+      </header>
+      <p>{BODY}</p>
+      <button type="button" class="page-changed-action" onClick={() => actions.onAction()}>
+        {ACTION_LABEL}
+      </button>
+      <button type="button" class="x" onClick={() => actions.onBack()}>
+        {BACK_LABEL}
+      </button>
+    </div>
+  );
+}

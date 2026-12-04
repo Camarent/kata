@@ -56,16 +56,16 @@ const PROTOTYPE_CLASSES = ("alert badge banner bar bicon block btn card card-ite
  * `menuButton(doc, label, "classes")`, a `.className = "classes"` assignment, a `.classList.add("classes")`
  * or `.setAttribute("class", "classes")` call. Quoted or template text, one literal per call.
  */
-const CLASS_ARG = /\b(?:el|button|menuButton)\(\s*(?:[^,\n;]*,\s*){2}(?:"([^"\n]*)"|`([^`\n]*)`)|\.(?:className\s*=|classList\.(?:add|toggle)\(|setAttribute\(\s*"class",)\s*(?:"([^"\n]*)"|`([^`\n]*)`)/g;
+const CLASS_ARG = /\b(?:el|button|menuButton)\(\s*(?:[^,\n;]*,\s*){2}(?:"([^"\n]*)"|`([^`\n]*)`)|\.(?:className\s*=|classList\.(?:add|toggle)\(|setAttribute\(\s*"class",)\s*(?:"([^"\n]*)"|`([^`\n]*)`)|\b(?:class|cls)=(?:"([^"\n]*)"|\{`([^`\n]*)`\})/g;
 
 /** Class names the card and overlay sources write. Dynamic parts (`${kind}`) are not visible here. */
 function classesWrittenIn(dir: string): Set<string> {
   const out = new Set<string>();
   for (const file of readdirSync(dir)) {
-    if (!file.endsWith(".ts")) continue;
+    if (!file.endsWith(".ts") && !file.endsWith(".tsx")) continue;
     const text = readFileSync(join(dir, file), "utf-8");
     for (const m of text.matchAll(CLASS_ARG)) {
-      const raw = m[1] ?? m[2] ?? m[3] ?? m[4] ?? "";
+      const raw = m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? m[6] ?? "";
       for (const token of raw.replace(/\$\{[^}]*\}/g, " ").split(/\s+/)) {
         if (/^[a-z][a-z0-9-]*$/.test(token)) out.add(token);
       }

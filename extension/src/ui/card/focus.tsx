@@ -4,7 +4,8 @@
  * Text comes from the approved strings (TEXT_FOCUS_CONFIRM).
  */
 import { TEXT_FOCUS_CONFIRM } from "../strings";
-import { button, el } from "../dom";
+import type { JSX } from "preact";
+import { Btn } from "../jsx/Btn";
 
 /** Returns the current time in epoch milliseconds. */
 export type Clock = () => number;
@@ -46,23 +47,31 @@ function endsAtLine(endsAt: number): string {
   return ENDS_AT.replace(/\d{2}:\d{2}/, formatEndsAt(endsAt));
 }
 
-/** Builds the focus confirm card; the caller attaches it to the page. */
-export function renderFocusConfirm(
-  endsAt: number | null,
-  clock: Clock,
-  actions: FocusActions,
-): HTMLElement {
-  const card = el("div", undefined, "card focus-confirm");
-  card.append(el("h2", TITLE));
-  card.append(el("p", ENDS_AFTER, "ends-after"));
-  card.append(el("p", DURATION, "duration"));
-  card.append(el("p", WARNING));
-  if (endsAt !== null && isFocusOn(endsAt, clock)) {
-    card.append(el("p", endsAtLine(endsAt), "ends-at"));
-    card.append(button(TURN_OFF, actions.onTurnOff, "turn-off"));
-  } else {
-    card.append(button(TURN_ON, () => actions.onTurnOn(focusEndsAt(clock)), "turn-on"));
-  }
-  card.append(button(CANCEL, actions.onCancel, "cancel"));
-  return card;
+/** The focus confirm card as a Preact component. */
+export function FocusConfirm({
+  endsAt,
+  clock,
+  actions,
+}: {
+  endsAt: number | null;
+  clock: Clock;
+  actions: FocusActions;
+}): JSX.Element {
+  return (
+    <div class="card focus-confirm">
+      <h2>{TITLE}</h2>
+      <p class="ends-after">{ENDS_AFTER}</p>
+      <p class="duration">{DURATION}</p>
+      <p>{WARNING}</p>
+      {endsAt !== null && isFocusOn(endsAt, clock) ? (
+        <>
+          <p class="ends-at">{endsAtLine(endsAt)}</p>
+          <Btn label={TURN_OFF} onClick={actions.onTurnOff} cls="turn-off" />
+        </>
+      ) : (
+        <Btn label={TURN_ON} onClick={() => actions.onTurnOn(focusEndsAt(clock))} cls="turn-on" />
+      )}
+      <Btn label={CANCEL} onClick={actions.onCancel} cls="cancel" />
+    </div>
+  );
 }

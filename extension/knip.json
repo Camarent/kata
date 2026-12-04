@@ -12,6 +12,7 @@
     "src/ui/jsx/Hello.tsx",
     "src/ui/overlay/shadowHost.ts",
     "src/ui/overlayCss.ts",
+    "tests/helpers/preact.ts",
     "tests/helpers/shadow.ts"
   ]
 }

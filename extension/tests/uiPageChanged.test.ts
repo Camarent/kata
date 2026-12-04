@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { renderPageChanged } from "../src/ui/overlay/pageChanged";
+import { PageChanged, type PageChangedActions } from "../src/ui/overlay/pageChanged";
+import { h, renderCard } from "./helpers/preact";
+
+const renderPageChanged = (_doc: Document, actions: PageChangedActions): HTMLElement =>
+  renderCard(h(PageChanged, { actions }));
 import { TEXT_PAGE_CHANGED } from "../src/ui/strings";
 
 describe("page changed prompt", () => {

@@ -7,6 +7,7 @@ import type { StorageArea } from "../../../extension/src/tokenStore";
 import { CARD_CSS } from "../../../extension/src/ui/cardCss";
 import { mountPin } from "../../../extension/src/ui/card/pin";
 import { PinPositionStore } from "../../../extension/src/ui/card/pinPosition";
+import { createShadowHost } from "../../../extension/src/ui/overlay/shadowHost";
 import { attachHlHover } from "../../../extension/src/ui/overlay/hlMenu";
 import { renderConceptActions } from "../../../extension/src/ui/overlay/blockMenu";
 
@@ -43,6 +44,8 @@ const log: { states: string[]; commits: string[] } = { states: [], commits: [] }
 (window as unknown as { harnessLog: typeof log }).harnessLog = log;
 
 const root = document.getElementById("h") as HTMLElement;
+// The hover menu and the concept actions are still light-DOM pieces and take their rules from the page head;
+// the pin lives in the shadow root below and carries its own stylesheet.
 const style = document.createElement("style");
 style.textContent = CARD_CSS;
 document.head.append(style);
@@ -77,6 +80,7 @@ if (localStorage.getItem(STORAGE_KEY) === null) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ "kata.pinPosition": { x: START_X, y: START_Y } }));
 }
 
-void mountPin(root, new PinPositionStore(storage), { canUndo: () => false, onUndo: () => undefined }).then(() => {
+const pinHost = createShadowHost(document, "h-pin");
+void mountPin(pinHost.shadow, new PinPositionStore(storage), { canUndo: () => false, onUndo: () => undefined }).then(() => {
   root.dataset.ready = "1";
 });

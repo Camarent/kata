@@ -3,7 +3,8 @@
  * panel while focus mode is on. Text comes from TEXT_CARD_SCAN.
  */
 import { TEXT_CARD_SCAN } from "../strings";
-import { button, el } from "../dom";
+import type { JSX } from "preact";
+import { Btn } from "../jsx/Btn";
 import type { PageCounts } from "./cardMain";
 
 const [
@@ -63,17 +64,17 @@ function statusText(status: ScanStatus): string {
   }
 }
 
-/** Builds the scan card in the page; the caller attaches it. */
-export function renderCardScan(state: CardScanState, actions: CardScanActions): HTMLElement {
-  const card = el("div", undefined, "card card-scan");
-  card.append(el("p", statusText(state.status), `status ${state.status.kind}`));
-  if (state.focusOn) card.append(el("p", FOCUS_ON, "focus-note"));
-  card.append(button(SHOW_IN_PANEL, actions.onShowInPanel, "show-in-panel"));
+/** The scan card as a Preact component. */
+export function CardScan({ state, actions }: { state: CardScanState; actions: CardScanActions }): JSX.Element {
   const scanning = state.status.kind === "scanning";
   const serverDown = state.status.kind === "serverDown";
-  if (!scanning) {
-    card.append(button(SCAN_AGAIN, actions.onScanAgain, "scan-again", serverDown));
-  }
-  card.append(button(BACK, actions.onBack, "back"));
-  return card;
+  return (
+    <div class="card card-scan">
+      <p class={`status ${state.status.kind}`}>{statusText(state.status)}</p>
+      {state.focusOn && <p class="focus-note">{FOCUS_ON}</p>}
+      <Btn label={SHOW_IN_PANEL} onClick={actions.onShowInPanel} cls="show-in-panel" />
+      {!scanning && <Btn label={SCAN_AGAIN} onClick={actions.onScanAgain} cls="scan-again" disabled={serverDown} />}
+      <Btn label={BACK} onClick={actions.onBack} cls="back" />
+    </div>
+  );
 }

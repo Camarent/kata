@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleContentMessage, type ContentGate } from "../src/content";
 import { contentGate } from "../src/examModeGate";
 import { mountCardHost, type CardRuntime } from "../src/cardHost";
+import { queryDeep } from "./helpers/shadow";
 import type { HighlightResult } from "../src/highlight";
 import type { OverlayHost } from "../src/overlayHost";
 import { renderQuizPin } from "../src/ui/overlay/quizPin";
@@ -71,11 +72,9 @@ describe("exam-mode content gate: joke", () => {
       return { ok: true, data: null };
     });
     const runtime: CardRuntime = { sendMessage };
-    const host = document.createElement("div");
-    document.body.append(host);
-    const cards = mountCardHost(document, host, runtime, { jokeAllowed: () => jokeAllowed });
+    const cards = mountCardHost(document, runtime, { jokeAllowed: () => jokeAllowed });
     cards.open();
-    const scan = host.querySelector<HTMLButtonElement>("button.scan");
+    const scan = queryDeep(document, "button.scan") as HTMLButtonElement | null;
     scan?.click();
     return sendMessage;
   }

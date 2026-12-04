@@ -1,9 +1,11 @@
-import { renderCardMain, type PageCounts } from "./ui/card/cardMain";
-import { renderCardScan, type ScanStatus } from "./ui/card/cardScan";
-import { renderCardSummary, type SummaryStatus } from "./ui/card/cardSummary";
-import { renderFocusConfirm, isFocusOn } from "./ui/card/focus";
-import { renderJokeCloud } from "./ui/card/jokeCloud";
-import { renderPageChanged } from "./ui/overlay/pageChanged";
+import { render, type ComponentChild } from "preact";
+import { CardMain, type PageCounts } from "./ui/card/cardMain";
+import { CardScan, type ScanStatus } from "./ui/card/cardScan";
+import { CardSummary, type SummaryStatus } from "./ui/card/cardSummary";
+import { FocusConfirm, isFocusOn } from "./ui/card/focus";
+import { JokeCloud } from "./ui/card/jokeCloud";
+import { PageChanged } from "./ui/overlay/pageChanged";
+import { createShadowHost } from "./ui/overlay/shadowHost";
 import { scanBlocks } from "./scanner";
 import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
 import type { Joke, SummaryReply } from "./coreClientTypes";
@@ -33,8 +35,10 @@ export interface PageState {
 }
 
 export interface CardHost {
-  /** Container the cards and the page-changed prompt are drawn into. */
+  /** Host element of the shadow root the cards, the page-changed prompt and the pin are drawn into. */
   readonly element: HTMLElement;
+  /** The shadow root itself; the pin mounts into it too. */
+  readonly shadow: ShadowRoot;
   /** Focus mode and core state as the cards last saw them; the section quiz pin reads it. */
   pageState(): PageState;
   /** Shows the main card. */
@@ -91,19 +95,19 @@ export async function requestSummary(runtime: CardRuntime, url: string, text: st
   return { kind: "ready", text: data.summary, topics: [] };
 }
 
+/** Id of the host element of the card shadow root. */
+const CARD_HOST_ID = "kata-card-host";
+
 /**
- * Mounts the page cards (main, scan, summary) and the page-changed prompt into `parent`.
+ * Mounts the page cards (main, scan, summary) and the page-changed prompt into one shadow root on
+ * the page body (createShadowHost); the card stylesheet is that shadow root's overlay stylesheet.
  * Scan data comes from the background script (`panel:scanConcepts`); the cards redraw on each step.
  */
-export function mountCardHost(
-  doc: Document,
-  parent: HTMLElement,
-  runtime: CardRuntime,
-  options: CardHostOptions = {},
-): CardHost {
-  const root = doc.createElement("div");
-  root.className = "kata-card-host";
-  parent.append(root);
+export function mountCardHost(doc: Document, runtime: CardRuntime, options: CardHostOptions = {}): CardHost {
+  const shadowHost = createShadowHost(doc, CARD_HOST_ID);
+  shadowHost.host.className = "kata-card-host";
+  const container = doc.createElement("div");
+  shadowHost.shadow.append(container);
   const onOpenPanel = options.onOpenPanel ?? ((): void => undefined);
   const onQuiz = options.onQuiz ?? ((): void => undefined);
 
@@ -111,76 +115,101 @@ export function mountCardHost(
   let serverDown = false;
   /** End time of focus mode (epoch ms), null when focus was never turned on. */
   let focusEnds: number | null = null;
-  let prompt: HTMLElement | null = null;
-  let current: HTMLElement | null = null;
+  let prompt: ComponentChild = null;
+  let joke: ComponentChild = null;
+  let current: ComponentChild = null;
 
-  const draw = (card: HTMLElement | null): void => {
+  const paint = (): void => {
+    render(
+      <>
+        {current}
+        {prompt}
+        {joke}
+      </>,
+      container,
+    );
+  };
+  /** Shows `card` (or none); a joke cloud never outlives the screen it was added to. */
+  const draw = (card: ComponentChild): void => {
     current = card;
-    root.replaceChildren(...(card ? [card] : []), ...(prompt ? [prompt] : []));
+    joke = null;
+    paint();
   };
   const showMain = (): void => {
     draw(
-      renderCardMain(
-        { counts, serverDown, focusOn: isFocusOn(focusEnds, Date.now) },
-        { onScan: () => void scan(), onSummary: showSummary, onQuiz, onFocus: showFocus, onOpenPanel, onCollapse: host.close },
-      ),
+      <CardMain
+        state={{ counts, serverDown, focusOn: isFocusOn(focusEnds, Date.now) }}
+        actions={{ onScan: () => void scan(), onSummary: showSummary, onQuiz, onFocus: showFocus, onOpenPanel, onCollapse: host.close }}
+      />,
     );
   };
   const showFocus = (): void => {
     draw(
-      renderFocusConfirm(focusEnds, Date.now, {
-        onTurnOn: (endsAt) => {
-          const before = focusEnds;
-          focusEnds = endsAt;
-          // Turning focus on can be undone from the pin's mini-menu.
-          options.onUndoable?.(() => {
-            focusEnds = before;
+      <FocusConfirm
+        endsAt={focusEnds}
+        clock={Date.now}
+        actions={{
+          onTurnOn: (endsAt) => {
+            const before = focusEnds;
+            focusEnds = endsAt;
+            // Turning focus on can be undone from the pin's mini-menu.
+            options.onUndoable?.(() => {
+              focusEnds = before;
+              options.onUndoable?.(null);
+              if (current) showMain();
+            });
+            showMain();
+          },
+          onTurnOff: () => {
+            focusEnds = null;
             options.onUndoable?.(null);
-            if (current) showMain();
-          });
-          showMain();
-        },
-        onTurnOff: () => {
-          focusEnds = null;
-          options.onUndoable?.(null);
-          showMain();
-        },
-        onCancel: showMain,
-      }),
+            showMain();
+          },
+          onCancel: showMain,
+        }}
+      />,
     );
   };
   const showScan = (status: ScanStatus): void => {
     draw(
-      renderCardScan(
-        { status, focusOn: false },
-        { onShowInPanel: onOpenPanel, onScanAgain: () => void scan(), onBack: showMain },
-      ),
+      <CardScan
+        state={{ status, focusOn: false }}
+        actions={{ onShowInPanel: onOpenPanel, onScanAgain: () => void scan(), onBack: showMain }}
+      />,
     );
   };
   const showSummary = (): void => {
     const actions = { onOpenInPanel: onOpenPanel, onBack: showMain };
     // The summary needs a scan first; the page text is the scanned blocks.
     if (counts === null) {
-      draw(renderCardSummary({ kind: "needsScan" }, actions));
+      draw(<CardSummary status={{ kind: "needsScan" }} actions={actions} />);
       return;
     }
-    const loading = renderCardSummary({ kind: "loading" }, actions);
+    const loading = <CardSummary status={{ kind: "loading" }} actions={actions} />;
     draw(loading);
     const text = scanBlocks(doc).map((block) => block.text).join("\n");
     void requestSummary(runtime, doc.location.href, text).then((status) => {
       // The user closed the card or went back while waiting: drop the reply.
-      if (current === loading) draw(renderCardSummary(status, actions));
+      if (current === loading) draw(<CardSummary status={status} actions={actions} />);
     });
   };
   /** Adds a joke cloud beside the card; a refused or empty joke shows nothing. */
   const showJoke = async (stillScanning: () => boolean): Promise<void> => {
     try {
       const reply = (await runtime.sendMessage({ type: "panel:nextJoke" })) as PanelReply;
-      const joke = reply && reply.ok ? (reply.data as Joke | null) : null;
+      const next = reply && reply.ok ? (reply.data as Joke | null) : null;
       // A late joke must not land on the result card.
-      if (!joke || !stillScanning()) return;
-      const cloud = renderJokeCloud(joke.text, () => cloud.remove());
-      root.append(cloud);
+      if (!next || !stillScanning()) return;
+      joke = (
+        <JokeCloud
+          text={next.text}
+          onClose={() => {
+            joke = null;
+            paint();
+          }}
+        />
+      );
+      paint();
     } catch {
       // No joke is fine: the scan goes on.
     }
@@ -200,27 +229,33 @@ export function mountCardHost(
   };
 
   const host: CardHost = {
-    element: root,
+    element: shadowHost.host,
+    shadow: shadowHost.shadow,
     open: showMain,
     close(): void {
       draw(null);
     },
     pageChanged(): void {
-      prompt = renderPageChanged(doc, {
-        onAction: () => {
-          prompt = null;
-          void scan();
-        },
-        onBack: () => {
-          prompt = null;
-          draw(current);
-        },
-      });
+      prompt = (
+        <PageChanged
+          actions={{
+            onAction: () => {
+              prompt = null;
+              void scan();
+            },
+            onBack: () => {
+              prompt = null;
+              draw(current);
+            },
+          }}
+        />
+      );
       draw(current);
     },
     pageState: (): PageState => ({ focusOn: isFocusOn(focusEnds, Date.now), offline: serverDown }),
     dispose(): void {
-      root.remove();
+      render(null, container);
+      shadowHost.host.remove();
     },
   };
   return host;
