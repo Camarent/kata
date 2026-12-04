@@ -275,6 +275,9 @@ SCREEN_SETUPS: dict[str, Callable[[Any, str, str], AbstractContextManager[None]]
     "local-model-off": _local_model_off,
 }
 SHOT_PLAN = load_shot_plan()
+_MISSING_SCREENS = sorted(set(SCREEN_SETUPS) - set(SHOT_PLAN.screens))
+# A panel screen with a setup but no entry in shot_screens.json must fail here, not vanish from the run (shots-report expects it too).
+assert not _MISSING_SCREENS, f"shot_screens.json lacks panel screens: {', '.join(_MISSING_SCREENS)}"
 PANEL_SCREENS = [screen for screen in SHOT_PLAN.screens if screen in SCREEN_SETUPS]
 
 
