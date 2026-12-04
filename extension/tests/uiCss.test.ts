@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PANEL_CSS } from "../src/ui/panelCss";
 import { CARD_CSS, OVERLAY_ROOTS, PAGE_ELEMENT_CLASSES, TOKEN_ONLY_ROOTS } from "../src/ui/cardCss";
+import { TOKENS_CSS } from "../src/ui/tokens";
 
 interface CssRule {
   selectors: string[];
@@ -140,6 +141,22 @@ function contrast(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
+
+/** Stylesheet sources that must read tokens from tokens.ts and never define one of their own. */
+const TOKEN_CONSUMER_SOURCES = ["panelCss.ts", "cardCss.ts"].map((file) => join(__dirname, "../src/ui", file));
+
+describe("shared design tokens", () => {
+  it("defines every token group, the z-index vars and the Web Awesome theme mapping in TOKENS_CSS", () => {
+    const groups = [/--color-bg:/, /--color-accent:/, /--color-error-bg:/, /--space-1:/, /--radius:/, /--font-size:/, /--z-float:/, /--z-card:/, /--z-menu:/, /--wa-color-surface-default:/, /--wa-focus-ring-color:/];
+    for (const group of groups) expect(TOKENS_CSS, group.source).toMatch(group);
+  });
+
+  it("keeps every colour token defined in tokens.ts, not in a stylesheet that imports it", () => {
+    for (const source of TOKEN_CONSUMER_SOURCES) {
+      expect(readFileSync(source, "utf-8"), source).not.toMatch(/--(color|space|radius|z)-[a-z0-9-]*\s*:/);
+    }
+  });
+});
 
 describe("panel and card stylesheets", () => {
   it("export the prototype class rules without the dev bar or sample page", () => {

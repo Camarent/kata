@@ -1,14 +1,15 @@
 /**
  * Floating card, pin, menus, popovers and page overlay styles. Ported from the approved
  * prototype stylesheet; the dev bar and the sample page shell are left out. Tokens come from
- * panelCss so both stylesheets read the same colours. Every interactive control is at least
+ * tokens.ts so both stylesheets read the same colours. Every interactive control is at least
  * 36px tall and wide; hover rules change no size, margin or border width.
  */
-import { STATUS_RULES_CSS, TOKENS_CSS } from "./panelCss";
+import { STATUS_RULES_CSS } from "./panelCss";
 import { SHARED_RULES_CSS } from "./sharedCss";
+import { TOKENS_CSS } from "./tokens";
 
 const CARD_RULES_CSS = `
-.kata-float { position: absolute; z-index: 20; right: 20px; bottom: 20px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.4; }
+.kata-float { position: absolute; z-index: var(--z-float); right: 20px; bottom: 20px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.4; }
 .pinwrap { display: flex; align-items: center; gap: var(--space-2); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 28px; padding: 4px 10px 4px 4px; box-shadow: var(--shadow); }
 .pinbtn { min-height: 36px; min-width: 36px; background: none; border: 0; padding: 2px; border-radius: 50%; cursor: pointer; color: var(--color-text); display: flex; }
 .pinbtn svg { width: 36px; height: 36px; }
@@ -30,7 +31,7 @@ const CARD_RULES_CSS = `
 .cloud::after { content: ""; position: absolute; bottom: -8px; right: 30px; width: 14px; height: 14px; background: var(--color-bg); border-right: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); transform: rotate(45deg); }
 .cloud .x { position: absolute; top: 4px; right: 4px; min-height: 36px; min-width: 36px; padding: 0 6px; }
 
-.kata-popover { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: var(--gap); width: min(260px, calc(100% - 16px)); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: var(--shadow); padding: var(--gap-lg); font-size: 14px; }
+.kata-popover { position: fixed; z-index: var(--z-menu); display: flex; flex-direction: column; gap: var(--gap); width: min(260px, calc(100% - 16px)); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: var(--shadow); padding: var(--gap-lg); font-size: 14px; }
 .kata-popover[hidden] { display: none; }
 .kata-popover > *, .kata-popover .row, .kata-popover p { margin: 0; }
 .kata-popover h2 { font-size: 15px; margin: 0; }

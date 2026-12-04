@@ -1,48 +1,10 @@
 /**
- * Design tokens and panel styles. Ported from the approved prototype stylesheet: the dev bar,
+ * Panel styles (tokens come from tokens.ts). Ported from the approved prototype stylesheet: the dev bar,
  * the sample page and the demo stage are left out. Every interactive control is at least
  * 36px tall and wide (touch target); hover rules change no size, margin or border width.
  */
 import { SHARED_RULES_CSS } from "./sharedCss";
-
-/** Colour, spacing and type tokens: light by default, dark by system preference or data-theme. */
-export const TOKENS_CSS = `
-:root {
-  color-scheme: light dark;
-  --color-bg: #ffffff; --color-surface: #f5f6f8; --color-text: #1b1f24; --color-text-muted: #56606b;
-  --color-border: #c9ced6; --color-accent: #1f5fbf; --color-accent-text: #ffffff; --color-focus: #0a5cd6;
-  --color-known: #1d7a3c; --color-new: #56606b; --color-learning: #7d5f00;
-  --color-known-tint: #d7f0df; --color-new-tint: #e4e7ec; --color-learning-tint: #fdf1b8;
-  --color-error: #b3261e; --color-error-bg: #fdecea; --color-warning: #8a5a00; --color-warning-bg: #fff4e0;
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --radius: 6px;
-  --touch-min: 36px; --font-body: system-ui, sans-serif; --font-size: 15px; --font-size-small: 13px;
-  --duration: 150ms; --shadow: 0 6px 20px rgba(0,0,0,.18);
-  --gap: var(--space-2); --gap-lg: var(--space-3); --icon: 20px;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --color-bg: #15181c; --color-surface: #1f242b; --color-text: #e6e9ee; --color-text-muted: #a4adb8;
-    --color-border: #3a424d; --color-accent: #7fb0ff; --color-accent-text: #0b1220; --color-focus: #9cc3ff;
-    --color-known: #6fd38f; --color-new: #a4adb8; --color-learning: #f0d466;
-    --color-known-tint: #1d3a28; --color-new-tint: #2a3038; --color-learning-tint: #4a3f12;
-    --color-error: #ff8a80; --color-error-bg: #3a1716; --color-warning: #ffcc80; --color-warning-bg: #3a2a10;
-    --shadow: 0 6px 20px rgba(0,0,0,.6);
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --color-bg: #15181c; --color-surface: #1f242b; --color-text: #e6e9ee; --color-text-muted: #a4adb8;
-  --color-border: #3a424d; --color-accent: #7fb0ff; --color-accent-text: #0b1220; --color-focus: #9cc3ff;
-  --color-known: #6fd38f; --color-new: #a4adb8; --color-learning: #f0d466;
-  --color-known-tint: #1d3a28; --color-new-tint: #2a3038; --color-learning-tint: #4a3f12;
-  --color-error: #ff8a80; --color-error-bg: #3a1716; --color-warning: #ffcc80; --color-warning-bg: #3a2a10;
-  --shadow: 0 6px 20px rgba(0,0,0,.6);
-}
-:root[data-theme="light"] { color-scheme: light; }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0ms !important; transition-duration: 0ms !important; }
-}
-`;
+import { TOKENS_CSS } from "./tokens";
 
 /** Panel shell, fields, tree, rows, review bars and banners; the shared base comes from sharedCss. */
 const PANEL_RULES_CSS = `
