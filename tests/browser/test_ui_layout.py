@@ -65,7 +65,7 @@ document.getElementById('layout-rows')?.remove();
 # The scan view builds each label as `el("span", row.label, "nm clamp2")`; the test reads that class list
 # from the source, so dropping `clamp2` there turns the test red.
 SCAN_RESULTS_TS = Path(__file__).resolve().parents[2] / "extension/src/ui/panel/scanResults.ts"
-LABEL_CLASS_RE = re.compile(r'el\("span", row\.label, "([^"]+)"\)')
+LABEL_CLASS_RE = re.compile(r'h\("span", \{ class: "([^"]+)" \}, row\.label\)')
 # Signed-in views: the tab bar entries, each wa-tab has the class tab-<name> (extension/src/sidepanel.ts TABS).
 SIGNIN_VIEW = "signin"
 SIGNED_IN_TABS = ["scan", "courses", "settings"]
