@@ -19,12 +19,24 @@ export function createShadowHost(doc: Document, id: string): ShadowHost {
   const shadow = host.attachShadow({ mode: "open" });
   applyOverlayStyle(doc, shadow);
   doc.body.append(host);
-  return {
-    host,
-    shadow,
-    mount(vnode: ComponentChild): void {
-      render(vnode, shadow);
-    },
+  return { host, shadow, mount: mountIntoContainer(doc, shadow) };
+}
+
+/**
+ * Mount function for a shadow root: Preact renders into one container div, appended after the
+ * style on first mount. Rendering into the shadow root itself would let Preact drop the style.
+ */
+function mountIntoContainer(
+  doc: Document,
+  shadow: ShadowRoot,
+): (vnode: ComponentChild) => void {
+  let container: HTMLElement | undefined;
+  return (vnode: ComponentChild): void => {
+    if (container === undefined) {
+      container = doc.createElement("div");
+      shadow.append(container);
+    }
+    render(vnode, container);
   };
 }
 
@@ -65,7 +77,7 @@ export function overlayRoot(doc: Document): ShadowHost {
   const existing = doc.getElementById(OVERLAY_HOST_ID);
   if (existing !== null && existing.shadowRoot !== null) {
     const shadow = existing.shadowRoot;
-    return { host: existing, shadow, mount: (vnode) => render(vnode, shadow) };
+    return { host: existing, shadow, mount: mountIntoContainer(doc, shadow) };
   }
   // An element with the id but no shadow root cannot be reused: replace it, never duplicate the id.
   existing?.remove();

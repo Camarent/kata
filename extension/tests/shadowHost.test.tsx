@@ -1,7 +1,20 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { OVERLAY_HOST_ID, createShadowHost, overlayRoot, type ShadowHost } from "../src/ui/overlay/shadowHost";
-import { hideExamUnreadable, showExamUnreadable } from "../src/ui/overlay/examModeUnreadable";
+import type { ComponentChild } from "preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  OVERLAY_HOST_ID,
+  createShadowHost,
+  overlayRoot,
+  type ShadowHost,
+} from "../src/ui/overlay/shadowHost";
+import {
+  hideExamUnreadable,
+  showExamUnreadable,
+} from "../src/ui/overlay/examModeUnreadable";
 import { queryAllDeep, queryDeep } from "./helpers/shadow";
+
+function Card(): ComponentChild {
+  return <p>Hello, Kata</p>;
+}
 
 describe("createShadowHost", () => {
   let overlay: ShadowHost | undefined;
@@ -9,6 +22,7 @@ describe("createShadowHost", () => {
   afterEach(() => {
     overlay?.host.remove();
     overlay = undefined;
+    vi.unstubAllGlobals();
   });
 
   it("renders the Preact text inside the shadow root, not in the page DOM", () => {
@@ -24,6 +38,17 @@ describe("createShadowHost", () => {
     overlay.mount(<p>Hello, Kata</p>);
     expect(queryAllDeep(document, "p")).toHaveLength(1);
     expect(document.querySelector("#kata-shadow-test p")).toBeNull();
+  });
+
+  it("keeps the fallback style element in the shadow root after mount when adoptedStyleSheets is unavailable", () => {
+    vi.stubGlobal("CSSStyleSheet", undefined);
+    overlay = createShadowHost(document, "kata-shadow-test");
+    overlay.mount(<Card />);
+    expect(overlay.shadow.querySelector("style")).not.toBeNull();
+    // Mount renders into a container div appended after the style, so the style stays put.
+    expect(overlay.shadow.querySelector("style + div > p")?.textContent).toBe(
+      "Hello, Kata",
+    );
   });
 
   it("adds no style element to document.head", () => {
