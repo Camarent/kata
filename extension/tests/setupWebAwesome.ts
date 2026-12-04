@@ -20,4 +20,8 @@ if (typeof ElementInternals === "function") {
   if (!("validity" in ElementInternals.prototype)) {
     Object.defineProperty(ElementInternals.prototype, "validity", { get: () => ({ valid: true }) });
   }
+  // wa-input and wa-switch call setFormValue when their value changes; jsdom has no form-value surface.
+  if (typeof ElementInternals.prototype.setFormValue !== "function") {
+    ElementInternals.prototype.setFormValue = function (): void {};
+  }
 }

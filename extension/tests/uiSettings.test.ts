@@ -21,7 +21,11 @@ import {
   TEXT_SIGNOUT_CONFIRM,
 } from "../src/ui/strings";
 
-/** Button with the given visible text inside root; fails the test when there is none. */
+/** Web Awesome form controls render as custom elements: the value and the checked state are properties. */
+type WaInput = HTMLElement & { value: string };
+type WaSwitch = HTMLElement & { checked: boolean };
+
+/** Button (native or wa-button) with the given visible text inside root; fails the test when there is none. */
 function buttonNamed(root: HTMLElement, text: string): HTMLElement {
   const found = [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === text);
   if (found === undefined) throw new Error(`no button "${text}"`);
@@ -46,7 +50,7 @@ describe("settings home", () => {
   it("opens the page of every rendered row", () => {
     const onOpen = vi.fn();
     const screen = renderSettingsHome({ onOpen });
-    const rows = [...screen.querySelectorAll<HTMLButtonElement>("li.settings-row button")];
+    const rows = [...screen.querySelectorAll<HTMLElement>("li.settings-row wa-button")];
     expect(rows).toHaveLength(MOUNTED_SETTINGS_PAGES.length);
     for (const row of rows) row.click();
     expect(onOpen.mock.calls.map(([page]) => page)).toEqual([...MOUNTED_SETTINGS_PAGES]);
@@ -135,8 +139,8 @@ describe("settings jokes", () => {
     expect(allText(screen)).toContain(TEXT_SETTINGS_JOKES[1]);
     expect(allText(screen)).toContain(`${TEXT_SETTINGS_JOKES[2]} ${TEXT_SETTINGS_JOKES[3]}`);
     expect(allText(screen)).toContain("kata");
-    const box = screen.querySelector<HTMLInputElement>("input[type=checkbox]");
-    expect(box?.checked).toBe(true);
+    const box = screen.querySelector<WaSwitch>("wa-switch");
+    expect(box?.hasAttribute("checked")).toBe(true);
     if (box === null) throw new Error("no checkbox");
     box.checked = false;
     box.dispatchEvent(new Event("change"));
@@ -180,14 +184,14 @@ describe("settings allowed sources", () => {
     buttonNamed(screen, TEXT_SETTINGS_ALLOWLIST[6]).click();
     expect(onPromote).toHaveBeenCalledWith("blog.example");
     expect(screen.querySelectorAll(".remove-domain")).toHaveLength(2);
-    screen.querySelector<HTMLButtonElement>(".remove-domain")?.click();
+    screen.querySelector<HTMLElement>(".remove-domain")?.click();
     expect(onRemove).toHaveBeenCalledWith("docs.example");
   });
 
   it("adds the trimmed domain from the form", () => {
     const onAdd = vi.fn();
     const screen = renderSettingsAllowlist({ tier1: [], tier2: [] }, { onAdd, onPromote: vi.fn(), onRemove: vi.fn() });
-    const input = screen.querySelector<HTMLInputElement>("form input");
+    const input = screen.querySelector<WaInput>("form wa-input");
     if (input === null) throw new Error("no input");
     input.value = "  new.example ";
     screen.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
@@ -197,7 +201,7 @@ describe("settings allowed sources", () => {
   it("ignores an empty or blank add-domain submit", () => {
     const onAdd = vi.fn();
     const screen = renderSettingsAllowlist({ tier1: [], tier2: [] }, { onAdd, onPromote: vi.fn(), onRemove: vi.fn() });
-    const input = screen.querySelector<HTMLInputElement>("form input");
+    const input = screen.querySelector<WaInput>("form wa-input");
     if (input === null) throw new Error("no input");
     input.value = "   ";
     screen.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
@@ -206,9 +210,9 @@ describe("settings allowed sources", () => {
 
   it("names the add-domain input and keeps the start note out of the form", () => {
     const screen = renderSettingsAllowlist({ tier1: [], tier2: [] }, { onAdd: vi.fn(), onPromote: vi.fn(), onRemove: vi.fn() });
-    const input = screen.querySelector<HTMLInputElement>("form input");
+    const input = screen.querySelector<WaInput>("form wa-input");
     expect(input?.getAttribute("aria-label")).toBe(TEXT_SETTINGS_ALLOWLIST[4]);
-    expect(input?.name).toBe("domain");
+    expect(input?.getAttribute("name")).toBe("domain");
     expect(screen.querySelector("form")?.textContent).not.toContain(TEXT_SETTINGS_ALLOWLIST[5]);
     expect(allText(screen)).toContain(TEXT_SETTINGS_ALLOWLIST[5]);
   });

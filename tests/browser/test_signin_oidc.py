@@ -37,7 +37,7 @@ oidc_core = oidc_harness.oidc_core
 
 TABS_SELECTOR = "nav.tabs"
 SIGNIN_FORM_SELECTOR = "form.signin"
-SUBMIT_SELECTOR = "form.signin button[type=submit]"
+SUBMIT_SELECTOR = "form.signin wa-button[type=submit]"
 COURSES_ROUTE = "/v1/courses"
 HTTP_OK = 200
 # An expiry in the past (epoch ms): the stored token reads as expired, so the next call refreshes it.

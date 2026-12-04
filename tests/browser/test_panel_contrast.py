@@ -18,11 +18,11 @@ from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel
 MIN_RATIO = 4.5
 # Error paragraph of the sign-in form, rendered by renderSignIn (extension/src/ui/panel/signin.ts).
 ERROR_SELECTOR = "form.signin p.error"
-SUBMIT_SELECTOR = 'form.signin button[type="submit"]'
+SUBMIT_SELECTOR = 'form.signin wa-button[type="submit"]'
 # Name -> selector of the text elements checked. Each selector may match several elements.
 TEXT_TARGETS = {
     "label": "form.signin label",
-    "input text": 'form.signin input[name="baseUrl"]',
+    "input text": 'form.signin wa-input[name="baseUrl"]',
     "button text": SUBMIT_SELECTOR,
     "error text": ERROR_SELECTOR,
 }

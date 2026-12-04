@@ -13,7 +13,7 @@ from browser.conftest import CHROME_LOADED_PATH_ENV, EXTENSION_DIST, FIREFOX_EXT
 
 PANEL_PATH = "/sidepanel.html"
 # The sign-in form is the panel's first view with no session (extension/src/sidepanel.ts:63).
-PANEL_INPUT_SELECTOR = 'form.signin input[name="baseUrl"]'
+PANEL_INPUT_SELECTOR = 'form.signin wa-input[name="baseUrl"]'
 PANEL_WAIT_SECONDS = 10
 
 

@@ -83,7 +83,7 @@ function fakeChrome(
 /** Fills and submits the first-run form (or the change form) with the given values. */
 function submitSignIn(panel: HTMLElement, baseUrl: string): void {
   const form = panel.querySelector("form.signin") as HTMLFormElement;
-  (form.querySelector('input[name="baseUrl"]') as HTMLInputElement).value = baseUrl;
+  (form.querySelector('wa-input') as HTMLInputElement).value = baseUrl;
   form.dispatchEvent(new Event("submit", { cancelable: true }));
 }
 
@@ -235,20 +235,21 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
-    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("https://kata.example.org");
+    expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("https://kata.example.org");
   });
 
   it("a cancelled change drops the typed URL: the next Change server prefills the session's", async () => {
     const { api } = fakeChrome({ ok: false, error: "core is unreachable" }, signedIn);
     await bootPanel(mountPoint(), api);
-    root.querySelector<HTMLButtonElement>("button.change-server")!.click();
+    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
-    [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!.click();
-    expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
-    root.querySelector<HTMLButtonElement>("button.change-server")!.click();
-    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("http://localhost:8000");
+    [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === "Cancel")!.click();
+    await vi.waitFor(() => expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000"));
+    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
+    await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
+    expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("http://localhost:8000");
   });
 
   it("shows the mapped text for each server error the background sends, never the raw text", async () => {
@@ -269,17 +270,17 @@ describe("bootPanel", () => {
   it("Disconnect removes the session origin, sends panel:disconnect and draws first-run", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
-    root.querySelector<HTMLButtonElement>("button.disconnect")!.click();
+    root.querySelector<HTMLElement>("wa-button.disconnect")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     expect(permissions.remove).toHaveBeenCalledWith({ origins: ["http://localhost:8000/*"] });
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:disconnect" });
-    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("");
+    expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("");
   });
 
   it("a refused disconnect keeps the origin permission and the session on screen", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: false, error: "x" }, signedIn);
     await bootPanel(mountPoint(), api);
-    root.querySelector<HTMLButtonElement>("button.disconnect")!.click();
+    root.querySelector<HTMLElement>("wa-button.disconnect")!.click();
     await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("x"));
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:disconnect" });
     expect(permissions.remove).not.toHaveBeenCalled();
@@ -289,8 +290,8 @@ describe("bootPanel", () => {
   it("Change server asks for the new origin, signs in, then removes the old origin", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
-    root.querySelector<HTMLButtonElement>("button.change-server")!.click();
-    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("http://localhost:8000");
+    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
+    expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("http://localhost:8000");
     submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(permissions.remove).toHaveBeenCalledTimes(1));
     expect(permissions.request).toHaveBeenCalledWith({ origins: ["https://kata.example.org/*"] });
@@ -305,10 +306,11 @@ describe("bootPanel", () => {
   it("Cancel in change mode returns to the connected view without touching permissions", async () => {
     const { api, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
-    root.querySelector<HTMLButtonElement>("button.change-server")!.click();
-    const cancel = [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!;
+    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
+    await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
+    const cancel = [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === "Cancel")!;
     cancel.click();
-    expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
+    await vi.waitFor(() => expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000"));
     expect(permissions.request).not.toHaveBeenCalled();
     expect(permissions.remove).not.toHaveBeenCalled();
   });
@@ -384,13 +386,13 @@ describe("bootPanel", () => {
       };
       const mounted = mountPoint();
       await bootPanel(mounted, api);
-      expect(mounted.querySelector('input[name="baseUrl"]')).toBeNull();
+      expect(mounted.querySelector('wa-input')).toBeNull();
       // A refreshed token set is a change with a new value: the panel stays signed in.
       listeners.forEach((listener) => listener({ "kata.oidc": { newValue: OIDC_TOKENS } }));
-      expect(mounted.querySelector('input[name="baseUrl"]')).toBeNull();
+      expect(mounted.querySelector('wa-input')).toBeNull();
       // A removed set (refresh refused, or cleared by a failed sign-in) has no new value.
       listeners.forEach((listener) => listener({ "kata.oidc": {} }));
-      expect(mounted.querySelector('input[name="baseUrl"]')).not.toBeNull();
+      expect(mounted.querySelector('wa-input')).not.toBeNull();
     });
 
     it("a failed first sign-in that clears kata.oidc keeps the URL the owner typed in the prefill", async () => {
@@ -409,7 +411,7 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(mounted.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
       // signIn saved the tokens, then a later step failed and cleared them: the watcher sees the removal.
       listeners.forEach((listener) => listener({ "kata.oidc": {} }));
-      expect(mounted.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("https://kata.example.org");
+      expect(mounted.querySelector<HTMLInputElement>('wa-input')!.value).toBe("https://kata.example.org");
     });
   });
 
@@ -901,7 +903,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     await bootPanel(root, api);
     openTab("settings");
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
-    root.querySelector<HTMLButtonElement>("button.open-ignored")!.click();
+    root.querySelector<HTMLElement>("wa-button.open-ignored")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.ignored-list")?.textContent).toContain("serial"));
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:ignored" });
     root.querySelector<HTMLButtonElement>("section.ignored-list button.back")!.click();
@@ -1026,7 +1028,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     await bootPanel(root, api);
     openTab("settings");
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
-    root.querySelector<HTMLButtonElement>("button.open-ignored")!.click();
+    root.querySelector<HTMLElement>("wa-button.open-ignored")!.click();
     // Let the refused reply settle; the page must not open and nothing may reject unhandled.
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(root.querySelector("section.ignored-list")).toBeNull();

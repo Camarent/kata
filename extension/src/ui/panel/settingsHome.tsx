@@ -1,4 +1,5 @@
-import { button, el } from "../dom";
+import type { JSX } from "preact";
+import { mountPreact } from "../jsx/mount";
 import { TEXT_SETTINGS_HOME } from "../strings";
 
 const [TITLE, CONNECTION, SITES, JOKES, APPEARANCE, ALLOWLIST, IGNORED] = TEXT_SETTINGS_HOME;
@@ -27,16 +28,25 @@ const PAGE_LABELS: Record<SettingsPage, string> = {
   ignored: IGNORED,
 };
 
+/** Settings home body: the title and one wa-button row per mounted page. */
+function SettingsHomeView({ onOpen }: SettingsHomeHandlers): JSX.Element {
+  return (
+    <section class="settings-home">
+      <h2>{TITLE}</h2>
+      <ul>
+        {MOUNTED_SETTINGS_PAGES.map((page) => (
+          <li key={page} class="settings-row">
+            <wa-button type="button" class={`btn open-${page}`} onClick={() => onOpen(page)}>
+              {PAGE_LABELS[page]}
+            </wa-button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Settings home: one row per mounted page, in the order of MOUNTED_SETTINGS_PAGES. */
 export function renderSettingsHome(handlers: SettingsHomeHandlers): HTMLElement {
-  const screen = el("section", undefined, "settings-home");
-  screen.append(el("h2", TITLE));
-  const list = el("ul");
-  for (const page of MOUNTED_SETTINGS_PAGES) {
-    const item = el("li", undefined, "settings-row");
-    item.append(button(PAGE_LABELS[page], () => handlers.onOpen(page), `open-${page}`));
-    list.append(item);
-  }
-  screen.append(list);
-  return screen;
+  return mountPreact(SettingsHomeView, { onOpen: handlers.onOpen });
 }
