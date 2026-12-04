@@ -3,7 +3,7 @@ import { attachHlHover, renderHlMenu } from "../src/ui/overlay/hlMenu";
 import type { HlMenuOptions } from "../src/ui/overlay/hlMenu";
 import type { ScanConceptItem } from "../src/coreClientTypes";
 import type { ReviewState } from "../src/messages";
-import { TEXT_HL_HOVER_MENU, TEXT_HL_WHICH_ONE } from "../src/ui/strings";
+import { TEXT_ERRORS, TEXT_HL_HOVER_MENU, TEXT_HL_WHICH_ONE } from "../src/ui/strings";
 
 function item(over: Partial<ScanConceptItem> = {}): ScanConceptItem {
   return {
@@ -140,7 +140,7 @@ describe("renderHlMenu", () => {
     shown[0].querySelector<HTMLButtonElement>("button.candidate")?.click();
     await settle();
     expect(client.reassignConcept).not.toHaveBeenCalled();
-    expect(shown[0].querySelector(".note")?.textContent).toBe("choose failed");
+    expect(shown[0].querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
   });
 
   it("a failed reassignConcept shows its error", async () => {
@@ -155,7 +155,7 @@ describe("renderHlMenu", () => {
     root.querySelector<HTMLButtonElement>(".not-this-meaning")?.click();
     shown[0].querySelector<HTMLButtonElement>("button.candidate")?.click();
     await settle();
-    expect(shown[0].querySelector(".note")?.textContent).toBe("reassign failed");
+    expect(shown[0].querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
   });
 
   it("a word with replace patterns is shown literally in the Which one? list", () => {
@@ -189,7 +189,7 @@ describe("attachHlHover", () => {
     const styleBefore = host.getAttribute("style");
     const classBefore = host.className;
     host.dispatchEvent(new MouseEvent("mouseenter"));
-    const popover = document.querySelector<HTMLElement>(".popover");
+    const popover = document.querySelector<HTMLElement>(".kata-popover");
     expect(popover?.hidden).toBe(false);
     expect(popover?.style.position).toBe("absolute");
     expect(popover?.querySelector(".hl-hover-menu")).not.toBeNull();
@@ -201,7 +201,7 @@ describe("attachHlHover", () => {
     const host = hostWord();
     cleanups.push(attachHlHover(host, optsOf()));
     host.dispatchEvent(new FocusEvent("focus"));
-    const popover = document.querySelector<HTMLElement>(".popover");
+    const popover = document.querySelector<HTMLElement>(".kata-popover");
     expect(popover?.hidden).toBe(false);
     host.dispatchEvent(new FocusEvent("focusout", { relatedTarget: popover }));
     expect(popover?.hidden).toBe(false);
@@ -212,12 +212,12 @@ describe("attachHlHover", () => {
   it("the cleanup removes the popover and its listeners", () => {
     const host = hostWord();
     const off = attachHlHover(host, optsOf());
-    const pop = document.querySelector<HTMLElement>(".popover");
+    const pop = document.querySelector<HTMLElement>(".kata-popover");
     off();
     const docListen = vi.spyOn(document, "addEventListener");
     cleanups.push(() => docListen.mockRestore());
     host.dispatchEvent(new MouseEvent("mouseenter"));
-    expect(document.querySelector(".popover")).toBeNull();
+    expect(document.querySelector(".kata-popover")).toBeNull();
     // A leaked openAt would reopen the detached popover and add document listeners.
     expect(pop?.hidden).toBe(true);
     expect(docListen).not.toHaveBeenCalled();

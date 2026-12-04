@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ignoredClientHandlers, renderIgnoredList } from "../src/ui/panel/ignoredList";
-import { renderSettingsHome } from "../src/ui/panel/settingsHome";
+import { MOUNTED_SETTINGS_PAGES, renderSettingsHome } from "../src/ui/panel/settingsHome";
 import {
   renderSettingsAllowlist,
   renderSettingsAppearance,
@@ -34,16 +34,22 @@ function allText(root: HTMLElement): string {
 }
 
 describe("settings home", () => {
-  it("renders every settings row label and opens its page", () => {
+  it("renders only the rows whose page is mounted", () => {
+    const screen = renderSettingsHome({ onOpen: vi.fn() });
+    expect(allText(screen)).toContain(TEXT_SETTINGS_HOME[6]);
+    for (const text of [TEXT_SETTINGS_HOME[1], TEXT_SETTINGS_HOME[2], TEXT_SETTINGS_HOME[3], TEXT_SETTINGS_HOME[4], TEXT_SETTINGS_HOME[5]]) {
+      expect(allText(screen)).not.toContain(text);
+    }
+    expect(screen.querySelectorAll("li.settings-row")).toHaveLength(MOUNTED_SETTINGS_PAGES.length);
+  });
+
+  it("opens the page of every rendered row", () => {
     const onOpen = vi.fn();
     const screen = renderSettingsHome({ onOpen });
-    for (const text of TEXT_SETTINGS_HOME.slice(1)) {
-      expect(allText(screen)).toContain(text);
-    }
-    buttonNamed(screen, TEXT_SETTINGS_HOME[6]).click();
-    expect(onOpen).toHaveBeenCalledWith("ignored");
-    buttonNamed(screen, TEXT_SETTINGS_HOME[1]).click();
-    expect(onOpen).toHaveBeenLastCalledWith("connection");
+    const rows = [...screen.querySelectorAll<HTMLButtonElement>("li.settings-row button")];
+    expect(rows).toHaveLength(MOUNTED_SETTINGS_PAGES.length);
+    for (const row of rows) row.click();
+    expect(onOpen.mock.calls.map(([page]) => page)).toEqual([...MOUNTED_SETTINGS_PAGES]);
   });
 });
 
@@ -196,6 +202,15 @@ describe("settings allowed sources", () => {
     input.value = "   ";
     screen.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("names the add-domain input and keeps the start note out of the form", () => {
+    const screen = renderSettingsAllowlist({ tier1: [], tier2: [] }, { onAdd: vi.fn(), onPromote: vi.fn(), onRemove: vi.fn() });
+    const input = screen.querySelector<HTMLInputElement>("form input");
+    expect(input?.getAttribute("aria-label")).toBe(TEXT_SETTINGS_ALLOWLIST[4]);
+    expect(input?.name).toBe("domain");
+    expect(screen.querySelector("form")?.textContent).not.toContain(TEXT_SETTINGS_ALLOWLIST[5]);
+    expect(allText(screen)).toContain(TEXT_SETTINGS_ALLOWLIST[5]);
   });
 });
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import tomllib
 from pathlib import Path
 from types import ModuleType
 
@@ -11,6 +12,7 @@ import pytest
 REPO_ROOT = Path(__file__).parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "deploy" / "host_config_keys.py"
 MISSING_PREFIX = "host-config: VM host config lacks key "
+CONFIG_FILES = [REPO_ROOT / "config" / "kata.example.toml", REPO_ROOT / "deploy" / "kata.host.toml"]
 
 
 def _load_script() -> ModuleType:
@@ -144,3 +146,15 @@ def test_values_never_appear_in_output(template: Path, capsys: pytest.CaptureFix
     assert "secret-template-value" not in out + err
     assert "vm-only-value" not in out + err
     assert "8080" not in out + err
+
+
+@pytest.mark.parametrize("config_path", CONFIG_FILES, ids=lambda path: path.name)
+def test_every_routed_provider_accepts_its_task_class(config_path: Path) -> None:
+    data = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    for task_class, chain in data["routing"].items():
+        for name in chain.split(","):
+            accepted = data[f"provider_{name}"]["task_classes"].split(",")
+            assert task_class in accepted, (
+                f"{config_path.name}: [routing] {task_class} lists provider {name}, "
+                f"but [provider_{name}] task_classes lacks {task_class}"
+            )

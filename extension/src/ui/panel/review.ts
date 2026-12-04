@@ -3,6 +3,7 @@
 import { el } from "../dom";
 import { STATE_ORDER, renderStateMenu } from "../stateMenu";
 import { REVIEW_PENDING_COPY, REVIEW_TEXT } from "../strings";
+import { userMessage } from "../userMessage";
 import type { ReviewRow, ReviewState } from "../../messages";
 import type { ReviewHandlers } from "../../types";
 
@@ -78,10 +79,10 @@ export function renderReview(root: HTMLElement, rows: ReviewRow[], handlers: Rev
   const setAll = (open: boolean): void => {
     for (const details of areas.values()) details.open = open;
   };
-  const collapse = el("button", COLLAPSE_LABEL, "collapse-all");
+  const collapse = el("button", COLLAPSE_LABEL, "btn collapse-all");
   collapse.type = "button";
   collapse.addEventListener("click", () => setAll(false));
-  const expand = el("button", EXPAND_LABEL, "expand-all");
+  const expand = el("button", EXPAND_LABEL, "btn expand-all");
   expand.type = "button";
   expand.addEventListener("click", () => setAll(true));
 
@@ -97,7 +98,7 @@ export function renderReview(root: HTMLElement, rows: ReviewRow[], handlers: Rev
   const toolbar = el("div", undefined, "review-toolbar");
   toolbar.append(search, collapse, expand);
   for (const state of STATE_ORDER) {
-    const button = el("button", STATE_TEXT[state], `filter-button filter-${state}`);
+    const button = el("button", STATE_TEXT[state], `btn filter-button filter-${state}`);
     button.type = "button";
     button.setAttribute("aria-pressed", "false");
     button.addEventListener("click", () => {
@@ -166,7 +167,7 @@ function renderRow(row: ReviewRow, state: ReviewState | null, handlers: ReviewHa
       event.preventDefault();
       choose(state).catch((err: unknown) => {
         const note = item.querySelector(".note");
-        if (note) note.textContent = err instanceof Error ? err.message : String(err);
+        if (note) note.textContent = userMessage(err);
       });
     }
   });

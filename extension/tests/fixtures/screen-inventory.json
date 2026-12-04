@@ -14,7 +14,7 @@
       },
       {
         "field": "oidc_tokens",
-        "source": "browser sign-in through chrome.identity (Pocket ID, PKCE); stored, never sent to the core as a code"
+        "source": "browser sign-in through chrome.identity (Pocket ID, PKCE); stored"
       }
     ],
     "controls": [
@@ -22,11 +22,6 @@
         "label": "Sign in",
         "action": "probe Server URL, then sign in through the browser (Pocket ID)",
         "target": "scan-results"
-      },
-      {
-        "label": "Where do I get a code?",
-        "action": "show hint text",
-        "target": "none"
       }
     ],
     "exits": [
@@ -46,7 +41,6 @@
       "Sign in to kata",
       "Server URL",
       "Sign in",
-      "Where do I get a code?",
       "Signing in...",
       "Could not sign in. Check the Server URL.",
       "Server not reachable."
@@ -63,7 +57,7 @@
     "data": [
       {
         "field": "auth_state",
-        "source": "extension storage.local device token; 401 from any API call"
+        "source": "extension storage.local OIDC tokens; 401 from any API call"
       }
     ],
     "controls": [
@@ -140,11 +134,9 @@
     ],
     "text": [
       "Connected",
-      "Server down, 3 not synced",
       "Server down",
       "Retry now",
       "Show unsynced marks",
-      "Open settings",
       "Scan, Quiz and Generate course are off until the server answers."
     ]
   },
@@ -1988,7 +1980,8 @@
       "Course items",
       "Start exam",
       "Back to panel",
-      "Could not load the course page."
+      "Could not load the course page.",
+      "No course items yet."
     ]
   },
   {

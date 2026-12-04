@@ -53,7 +53,6 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `worker.core_url` | "http://127.0.0.1:8080" | `KATA_WORKER_CORE_URL` |
 | `worker.core_hosts` | [] | `KATA_WORKER_CORE_HOSTS` |
 | `worker.client_id` | "" | `KATA_WORKER_CLIENT_ID` |
-| `worker.token_env` | "KATA_WORKER_TOKEN" | `KATA_WORKER_TOKEN_ENV` |
 | `worker.scope` | "" | `KATA_WORKER_SCOPE` |
 | `worker.resource` | "" | `KATA_WORKER_RESOURCE` |
 | `worker.client_secret_env` | "KATA_WORKER_CLIENT_SECRET" | `KATA_WORKER_CLIENT_SECRET_ENV` |
@@ -102,7 +101,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `routing.quiz_generate` | "local,anthropic" | `KATA_ROUTING_QUIZ_GENERATE` |
 | `routing.extract_syllabus` | "local,anthropic" | `KATA_ROUTING_EXTRACT_SYLLABUS` |
 | `routing.scan_classify` | "local,anthropic" | `KATA_ROUTING_SCAN_CLASSIFY` |
-| `routing.exam_analyse` | "local" | `KATA_ROUTING_EXAM_ANALYSE` |
+| `routing.exam_analyse` | "local,anthropic" | `KATA_ROUTING_EXAM_ANALYSE` |
 | `routing.scan_extract` | "local,anthropic" | `KATA_ROUTING_SCAN_EXTRACT` |
 | `routing.vision` | "local,anthropic" | `KATA_ROUTING_VISION` |
 | `local_capability.tag` | "kata-l" | `KATA_LOCAL_CAPABILITY_TAG` |
@@ -120,11 +119,12 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `models.local` | "local" | `KATA_MODELS_LOCAL` |
 | `provider_local.task_classes` | "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse" | `KATA_PROVIDER_LOCAL_TASK_CLASSES` |
 | `provider_local.vision` | false | `KATA_PROVIDER_LOCAL_VISION` |
-| `provider_anthropic.task_classes` | "explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision" | `KATA_PROVIDER_ANTHROPIC_TASK_CLASSES` |
+| `provider_anthropic.task_classes` | "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse" | `KATA_PROVIDER_ANTHROPIC_TASK_CLASSES` |
 | `provider_anthropic.base_url` | "https://api.anthropic.com" | `KATA_PROVIDER_ANTHROPIC_BASE_URL` |
-| `provider_anthropic.model_name` | "claude-model" | `KATA_PROVIDER_ANTHROPIC_MODEL_NAME` |
+| `provider_anthropic.model_name` | "claude-haiku-5-5" | `KATA_PROVIDER_ANTHROPIC_MODEL_NAME` |
 | `provider_anthropic.api_key_env` | "KATA_ANTHROPIC_API_KEY" | `KATA_PROVIDER_ANTHROPIC_API_KEY_ENV` |
 | `provider_anthropic.timeout_seconds` | 60 | `KATA_PROVIDER_ANTHROPIC_TIMEOUT_SECONDS` |
+| `provider_anthropic.max_tokens` | 4096 | `KATA_PROVIDER_ANTHROPIC_MAX_TOKENS` |
 | `provider_anthropic.cache_system` | false | `KATA_PROVIDER_ANTHROPIC_CACHE_SYSTEM` |
 | `provider_anthropic.vision` | true | `KATA_PROVIDER_ANTHROPIC_VISION` |
 | `provider_openai.task_classes` | "" | `KATA_PROVIDER_OPENAI_TASK_CLASSES` |
@@ -132,6 +132,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `provider_openai.model_name` | "" | `KATA_PROVIDER_OPENAI_MODEL_NAME` |
 | `provider_openai.api_key_env` | "KATA_OPENAI_API_KEY" | `KATA_PROVIDER_OPENAI_API_KEY_ENV` |
 | `provider_openai.timeout_seconds` | 60 | `KATA_PROVIDER_OPENAI_TIMEOUT_SECONDS` |
+| `provider_openai.max_tokens` | 4096 | `KATA_PROVIDER_OPENAI_MAX_TOKENS` |
 | `provider_openai.vision` | false | `KATA_PROVIDER_OPENAI_VISION` |
 | `provider_relay.task_classes` | "tag" | `KATA_PROVIDER_RELAY_TASK_CLASSES` |
 | `provider_relay.vision` | false | `KATA_PROVIDER_RELAY_VISION` |
@@ -228,7 +229,7 @@ When `learn_api.token_endpoint` is set it beats discovery: the deployed Pocket I
 
 Defaults are the values in [config/kata.example.toml](../config/kata.example.toml). The example values are placeholders.
 
-`worker.token_env` is no longer read: the worker authenticates with `worker.client_id` and its client secret. The row stays only so the table matches [config/kata.example.toml](../config/kata.example.toml).
+The worker authenticates with `worker.client_id` and its client secret; there is no token env setting.
 
 ## Learn platform secrets and clients
 
@@ -259,8 +260,9 @@ host config only. The bearer token lives only in the env var that `api_key_env` 
 logs or the usage ledger, and never in a committed file. The base URL is trusted from the host config: no private-address check is made on
 it. The private-address block stays on the page and quiz fetches.
 
-A model with no pinned price is not capped: its calls are still logged to the usage ledger. The cap
-applies to priced models only, so an unknown price means no cap, not a refusal.
+A model with no pinned price is handled per provider. `[provider_openai]` allows it: the call runs
+uncapped, one log line says the cost is unknown, and nothing is spent in the ledger. `[provider_anthropic]`
+refuses it: the provider raises `PricingError` before the call, so the cap can always be enforced.
 
 Vision is a flag per provider section (`vision` in `[provider_local]`, `[provider_anthropic]`,
 `[provider_openai]`). That flag is the default for every model of the provider. Default `false`; there
@@ -277,9 +279,9 @@ names do not apply there.
 
 - `trainer.max_courses_per_user` caps the courses one user can hold. `POST /v1/courses` refuses a new course above the cap. `0` means unlimited.
 - Course names are unique per user. The side panel lists, creates and deletes courses.
-- Each task class tries its `[routing]` chain in order. The default chain is `local,anthropic`: local models first, then the cloud.
+- Each task class tries its `[routing]` chain in order. The cloud is always the last link of a chain: the default chain is `local,anthropic`, local models first, then the cloud. A provider serves a class only when its `task_classes` lists that class.
 - The cloud is on when its token is set (`provider_anthropic.api_key_env`, default `KATA_ANTHROPIC_API_KEY`). Without a token, a job that needs the cloud is refused with HTTP 409 `needs_cloud` before it is queued.
-- One worker program runs on the GPU machine next to Ollama. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and an OAuth bearer token fetched with `worker.client_id` and the secret from the env var `worker.client_secret_env` or the file `worker.client_secret_file` (token source: `kata_core.learn.credentials`). `worker.token_env` is no longer read by the worker.
+- One worker program runs on the GPU machine next to Ollama. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and an OAuth bearer token fetched with `worker.client_id` and the secret from the env var `worker.client_secret_env` or the file `worker.client_secret_file` (token source: `kata_core.learn.credentials`).
 - The `relay` provider sends a chat call to the user's add-on instead of a local server. It is on for a task class only when `relay` is in that class's `[routing]` chain and `provider_relay.task_classes` lists the class. The worker waits at most `relay.timeout_seconds` for the answer; a timeout, an offline add-on or a failed call falls through to the next provider in the chain.
 - `relay.lease_seconds` and `relay.max_attempts` bound one relay call's lease and re-leases. `relay.max_request_bytes` and `relay.max_answer_bytes` cap the chat request and the answer; a call over a cap is refused with HTTP 413.
 - The worker runs as the owning user, never as root. It accepts only a fixed allow-list of subcommands.

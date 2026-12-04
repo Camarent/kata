@@ -14,7 +14,7 @@ export interface Popover {
  * both the popover and its anchor. Document listeners exist only while it is open.
  */
 export function createPopover(anchor: HTMLElement, content: HTMLElement): Popover {
-  const element = el("div", undefined, "popover");
+  const element = el("div", undefined, "kata-popover");
   element.hidden = true;
   element.append(content);
   let isOpen = false;

@@ -10,14 +10,14 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-/** Creates a type=button element with a click handler; the label is text, never markup. */
+/** Creates a type=button element with a click handler; the label is text, never markup. Always carries the btn class; className adds to it. */
 export function button(
   label: string,
   onClick: () => void,
   className?: string,
   disabled = false,
 ): HTMLButtonElement {
-  const node = el("button", label, className);
+  const node = el("button", label, className === undefined ? "btn" : `btn ${className}`);
   node.type = "button";
   node.disabled = disabled;
   node.addEventListener("click", () => onClick());

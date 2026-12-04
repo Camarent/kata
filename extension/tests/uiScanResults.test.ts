@@ -3,7 +3,7 @@ import type { PanelHandlers } from "../src/sidepanel";
 import { renderScanResults, type ScanResultRow } from "../src/ui/panel/scanResults";
 import { renderSummaryPanel, type SummaryTopicView } from "../src/ui/panel/summaryPanel";
 import { PANEL_CSS } from "../src/ui/panelCss";
-import { TEXT_CONN_DETAIL, TEXT_SCAN_RESULTS, TEXT_SUMMARY_PANEL } from "../src/ui/strings";
+import { TEXT_CONN_DETAIL, TEXT_ERRORS, TEXT_SCAN_RESULTS, TEXT_SUMMARY_PANEL } from "../src/ui/strings";
 
 const LONG_LABEL =
   "Transmission control protocol three-way handshake with synchronise and acknowledge packets, retransmission timers and congestion window growth";
@@ -79,6 +79,11 @@ describe("scan results screen", () => {
     expect(banner?.textContent).toBe(TEXT_SCAN_RESULTS[29]);
   });
 
+  it("error banner shows the mapped message when the caller gives one", () => {
+    root.append(renderScanResults({ status: "error", rows: [], message: TEXT_ERRORS.auth }, handlers()));
+    expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.auth);
+  });
+
   it("offline shows the server-down text in the warn banner", () => {
     root.append(renderScanResults({ status: "offline", rows: [] }, handlers()));
     expect(root.querySelector(".banner.warn")?.textContent).toBe(TEXT_SCAN_RESULTS[30]);
@@ -141,7 +146,7 @@ describe("summary panel screen", () => {
 
   it("summary panel offline shows the server-down text in the warn banner", () => {
     root.append(renderSummaryPanel({ status: "offline", topics: [] }));
-    expect(root.querySelector(".banner.warn")?.textContent).toBe(TEXT_CONN_DETAIL[2]);
+    expect(root.querySelector(".banner.warn")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
   });
 
   it("ready lists each topic with its concept count and the long name clamped", () => {

@@ -7,8 +7,7 @@ import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike }
 import type { PanelMessage, PanelReply } from "../src/messages";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
-import { ERROR_TEXT } from "../src/ui/panel/statusText";
-import { COURSE_VERSION_LABEL, TEXT_COURSE_PAGE, TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { COURSE_VERSION_LABEL, TEXT_COURSE_PAGE, TEXT_ERRORS, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 
 /** The handlers bootPanel hands to renderPanel; the courses regenerate action has no other DOM entry point yet. */
 const captured = vi.hoisted(() => ({ handlers: undefined as PanelHandlers | undefined }));
@@ -220,11 +219,12 @@ describe("bootPanel", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it("shows the background error text when sign-in is refused and releases the new origin", async () => {
+  it("shows the mapped sign-in text, never the background error, when sign-in is refused and releases the new origin", async () => {
     const { api, permissions } = fakeChrome({ ok: false, error: "core rejected the credentials" });
     await bootPanel(mountPoint(), api);
     submitSignIn(root, "https://kata.example.org");
-    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("core rejected the credentials"));
+    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[4]));
+    expect(root.textContent).not.toContain("core rejected the credentials");
     expect(root.querySelector("form.signin")).not.toBeNull();
     expect(permissions.remove).toHaveBeenCalledWith({ origins: ["https://kata.example.org/*"] });
   });
@@ -233,7 +233,7 @@ describe("bootPanel", () => {
     const { api } = fakeChrome({ ok: false, error: "core is unreachable" });
     await bootPanel(mountPoint(), api);
     submitSignIn(root, "https://kata.example.org");
-    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("core is unreachable"));
+    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
     expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("https://kata.example.org");
   });
 
@@ -243,19 +243,24 @@ describe("bootPanel", () => {
     root.querySelector<HTMLButtonElement>("button.change-server")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     submitSignIn(root, "https://kata.example.org");
-    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("core is unreachable"));
+    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
     [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!.click();
     expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
     root.querySelector<HTMLButtonElement>("button.change-server")!.click();
     expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("http://localhost:8000");
   });
 
-  it("shows each server error text the background sends (unreachable, not kata)", async () => {
-    for (const error of ["core is unreachable", "address does not answer as a kata core"]) {
+  it("shows the mapped text for each server error the background sends, never the raw text", async () => {
+    const cases: Array<[string, string]> = [
+      ["core is unreachable", TEXT_SIGNIN[5]],
+      ["address does not answer as a kata core", TEXT_SIGNIN[4]],
+    ];
+    for (const [error, text] of cases) {
       const { api } = fakeChrome({ ok: false, error });
       await bootPanel(mountPoint(), api);
       submitSignIn(root, "https://kata.example.org");
-      await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe(error));
+      await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(text));
+      expect(root.textContent).not.toContain(error);
       root.remove();
     }
   });
@@ -348,7 +353,7 @@ describe("bootPanel", () => {
     it("draws the five tab buttons of the bar in order", async () => {
       const { api } = fakeChrome({ ok: true }, signedIn);
       await bootPanel(mountPoint(), api);
-      expect([...root.querySelectorAll("nav.tabs button")].map((b) => b.className.split(" ")[1])).toEqual([
+      expect([...root.querySelectorAll("nav.tabs button")].map((b) => [...b.classList].find((c) => c.startsWith("tab-")))).toEqual([
         "tab-scan",
         "tab-review",
         "tab-courses",
@@ -393,7 +398,7 @@ describe("bootPanel", () => {
       const mounted = mountPoint();
       await bootPanel(mounted, api);
       submitSignIn(mounted, "https://kata.example.org");
-      await vi.waitFor(() => expect(mounted.querySelector("p.status")?.textContent).toBe("core is unreachable"));
+      await vi.waitFor(() => expect(mounted.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
       // signIn saved the tokens, then a later step failed and cleared them: the watcher sees the removal.
       listeners.forEach((listener) => listener({ "kata.oidc": {} }));
       expect(mounted.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("https://kata.example.org");
@@ -524,30 +529,31 @@ describe("bootPanel", () => {
       const { api, sendMessage } = fakeChrome({ ok: true, data: scanRows }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector("li.row")).not.toBeNull());
+      await vi.waitFor(() => expect(root.querySelector("li.rrow")).not.toBeNull());
       expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scan" });
       expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:scan")).toHaveLength(1);
-      expect(Array.from(root.querySelectorAll("li.row span.badge"), (badge) => badge.textContent)).toEqual(["known", "new"]);
-      expect(Array.from(root.querySelectorAll<HTMLButtonElement>("li.row button"), (button) => button.hidden)).toEqual([
-        true,
-        false,
+      expect(Array.from(root.querySelectorAll("li.rrow span.badge"), (badge) => badge.textContent)).toEqual([
+        TEXT_SCAN_RESULTS[15],
+        TEXT_SCAN_RESULTS[17],
       ]);
+      expect(root.querySelectorAll("li.rrow button")).toHaveLength(1);
       expect(root.querySelector("p.status")?.textContent).toBe("");
     });
 
-    it("a refused scan shows the failed text", async () => {
+    it("a refused scan shows the mapped failure copy in the banner, no raw status line", async () => {
       const { api } = fakeChrome({ ok: false, error: "core down" }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe(ERROR_TEXT.failed));
-      expect(root.querySelector("li.row")).toBeNull();
+      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.other));
+      expect(root.querySelector("p.status")).toBeNull();
+      expect(root.querySelector("li.rrow")).toBeNull();
     });
 
-    it("a refused scan with HTTP 401 shows the sign-in text", async () => {
+    it("a refused scan with HTTP 401 shows the sign-in copy in the banner", async () => {
       const { api } = fakeChrome({ ok: false, error: "expired", status: 401 }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe(ERROR_TEXT.auth));
+      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.auth));
     });
 
     it("a second click while the scan is in flight sends one message", async () => {
@@ -579,7 +585,7 @@ describe("bootPanel", () => {
     const { api } = fakeChrome({ ok: false, error: "core down" }, signedIn);
     await bootPanel(mountPoint(), api);
     openTab("review");
-    await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe(ERROR_TEXT.failed));
+    await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.other));
     expect(root.querySelector("li.review-row")).toBeNull();
     expect(root.querySelector("button.scan-page")).not.toBeNull();
   });
@@ -661,25 +667,25 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     openTab("courses");
     root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
-    await vi.waitFor(() => expect(root.querySelector("main.course-page")).not.toBeNull());
-    expect(root.querySelector("main.course-page h1")?.textContent).toBe("Algebra");
-    expect(root.querySelector("main.course-page p.course-version")?.textContent).toBe(`${COURSE_VERSION_LABEL} 2`);
+    await vi.waitFor(() => expect(root.querySelector("section.course-page")).not.toBeNull());
+    expect(root.querySelector("section.course-page h2")?.textContent).toBe("Algebra");
+    expect(root.querySelector("section.course-page p.course-version")?.textContent).toBe(`${COURSE_VERSION_LABEL} 2`);
     expect(root.querySelector("section.courses-tab")).toBeNull();
-    const back = [...root.querySelectorAll<HTMLButtonElement>("main.course-page button")].find(
+    const back = [...root.querySelectorAll<HTMLButtonElement>("section.course-page button")].find(
       (button) => button.textContent === TEXT_COURSE_PAGE[2],
     );
     back!.click();
-    expect(root.querySelector("main.course-page")).toBeNull();
+    expect(root.querySelector("section.course-page")).toBeNull();
     expect(root.querySelector("section.courses-tab li span")?.textContent).toBe("Algebra");
   });
 
-  it("a refused open shows the error text on the Courses tab and turns the button on again", async () => {
+  it("a refused open shows the userMessage text on the Courses tab and turns the button on again", async () => {
     const { api } = courseChrome(() => ({ ok: false, error: "open refused" }));
     await bootPanel(mountPoint(), api);
     openTab("courses");
     const open = root.querySelector<HTMLButtonElement>("section.courses-tab li button")!;
     open.click();
-    await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe("open refused"));
+    await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_ERRORS.other));
     expect(open.disabled).toBe(false);
   });
 

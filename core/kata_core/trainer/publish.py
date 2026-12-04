@@ -42,12 +42,12 @@ def enabled(cfg: Config) -> bool:
 def handle(conn: psycopg.Connection[Any], job: Job) -> None:
     """Handler for `course.publish`: the first run PUTs the source, later runs poll the build."""
     cfg = process_config()
-    client = learn_client(cfg)
-    course_id, poll = _payload(job)
-    if poll is None:
-        _start(conn, job, cfg, client, course_id)
-    else:
-        _poll(conn, job, cfg, client, course_id, poll)
+    with learn_client(cfg) as client:
+        course_id, poll = _payload(job)
+        if poll is None:
+            _start(conn, job, cfg, client, course_id)
+        else:
+            _poll(conn, job, cfg, client, course_id, poll)
 
 
 def _payload(job: Job) -> tuple[int, int | None]:

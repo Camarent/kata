@@ -5,7 +5,7 @@ import { renderCourseDetail, renderCourseRegenerate } from "../src/ui/panel/cour
 import { renderCourseGenerate } from "../src/ui/panel/courseGenerate";
 import { renderCoursePage } from "../src/ui/panel/coursePage";
 import { renderCoursesTab } from "../src/ui/panel/coursesTab";
-import { TEXT_COURSE_DETAIL, TEXT_COURSE_GENERATE, TEXT_COURSE_PAGE, TEXT_COURSE_REGENERATE, TEXT_COURSES_TAB } from "../src/ui/strings";
+import { TEXT_COURSE_DETAIL, TEXT_COURSE_GENERATE, TEXT_COURSE_PAGE, TEXT_COURSE_REGENERATE, TEXT_COURSES_TAB, TEXT_ERRORS } from "../src/ui/strings";
 
 const course: CourseSummary = {
   id: 7,
@@ -144,6 +144,20 @@ describe("courses tab, one test per inventory state", () => {
     root.append(renderCoursesTab(handlers(), { courses: [], loadFailed: false, serverDown: false, onGenerate }));
     buttonNamed(root, TEXT_COURSES_TAB[8]).click();
     expect(onGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Open course and Delete when the core is down", () => {
+    root.append(renderCoursesTab(handlers(), { courses: [course], loadFailed: false, serverDown: true, onGenerate: vi.fn() }));
+    expect(buttonNamed(root, TEXT_COURSES_TAB[5]).disabled).toBe(true);
+    expect(buttonNamed(root, TEXT_COURSES_TAB[25]).disabled).toBe(true);
+  });
+
+  it("shows the userMessage copy, not the raw error text, when opening a course fails", async () => {
+    const h = handlers({ onOpenCourse: vi.fn(async () => { throw new Error("secret detail 500"); }) });
+    root.append(renderCoursesTab(h, { courses: [course], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    buttonNamed(root, TEXT_COURSES_TAB[5]).click();
+    await flush();
+    expect(textsOf(root, "p.error")).toEqual([TEXT_ERRORS.other]);
   });
 });
 
@@ -359,11 +373,28 @@ describe("course page, one test per inventory state", () => {
   it("lists the course items and calls onBack from Back to panel", () => {
     const onBack = vi.fn();
     root.append(renderCoursePage({ title: "Linear algebra", items: ["Vectors", "Matrices"], loadFailed: false, onBack }));
-    expect(textsOf(root, "h2")).toEqual([TEXT_COURSE_PAGE[0]]);
+    expect(textsOf(root, "h3")).toEqual([TEXT_COURSE_PAGE[0]]);
     expect(textsOf(root, "li")).toEqual(["Vectors", "Matrices"]);
     buttonNamed(root, TEXT_COURSE_PAGE[2]).click();
     expect(onBack).toHaveBeenCalledTimes(1);
-    expect(buttonNamed(root, TEXT_COURSE_PAGE[1]).disabled).toBe(true);
+  });
+
+  it("uses a section with no nested main and no h1", () => {
+    root.append(renderCoursePage({ title: "Linear algebra", items: ["Vectors"], loadFailed: false, onBack: vi.fn() }));
+    expect(root.querySelector("main")).toBeNull();
+    expect(root.querySelector("section.course-page")).not.toBeNull();
+    expect(root.querySelector("h1")).toBeNull();
+  });
+
+  it("shows the no-items text when the course has no items", () => {
+    root.append(renderCoursePage({ title: "Linear algebra", items: [], loadFailed: false, onBack: vi.fn() }));
+    expect(textsOf(root, "p.empty")).toEqual([TEXT_COURSE_PAGE[4]]);
+    expect(root.querySelector("ul")).toBeNull();
+  });
+
+  it("does not render Start exam", () => {
+    root.append(renderCoursePage({ title: "Linear algebra", items: ["Vectors"], loadFailed: false, onBack: vi.fn() }));
+    expect([...root.querySelectorAll("button")].map((b) => b.textContent)).toEqual([TEXT_COURSE_PAGE[2]]);
   });
 
   it("shows the could-not-load text in place of the items", () => {

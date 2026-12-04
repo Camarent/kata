@@ -61,7 +61,7 @@ export function renderTracksTab(props: TracksTabProps, handlers: TracksTabHandle
   const screen = el("section", undefined, "tracks-tab");
   screen.dataset.state = props.state;
   screen.append(el("h2", TITLE));
-  const newButton = el("button", NEW_TRACK, "new-track");
+  const newButton = el("button", NEW_TRACK, "btn new-track");
   newButton.type = "button";
   newButton.addEventListener("click", () => handlers.onNew());
   if (props.state === "loading") {
@@ -97,7 +97,7 @@ function renderList(rows: TrackRowView[], handlers: TracksTabHandlers): HTMLElem
   const list = el("ul", undefined, "track-list");
   for (const row of rows) {
     const item = el("li", undefined, "track-row");
-    const open = el("button", OPEN, "open-track");
+    const open = el("button", OPEN, "btn open-track");
     open.type = "button";
     open.addEventListener("click", () => handlers.onOpen(row.id));
     item.append(el("span", row.name, "name"), el("span", `${PROGRESS}: ${row.progress}`, "progress"), open);

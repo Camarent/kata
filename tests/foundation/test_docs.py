@@ -124,7 +124,7 @@ EXAM_MODE_HEADINGS = (
     "## Exam mode: owner picks topics by hand",
     "## Exam mode: weak points are proposed, then confirmed",
     "## Exam mode: analysis lane",
-    "## Exam mode: task class exam_analyse is local only",
+    "## Exam mode: task class exam_analyse is local first, cloud last",
     "## Exam mode: settings in section exam_mode",
     "## Exam mode: tables",
     "## Exam mode: outcome without answer key",

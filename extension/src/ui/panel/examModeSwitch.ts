@@ -14,7 +14,7 @@ export interface ExamModeSwitchHandlers {
 /** Exam-mode switch for the settings tab: a role=switch button, its label, and what turning it on does. */
 export function renderExamModeSwitch(props: ExamModeSwitchProps, handlers: ExamModeSwitchHandlers): HTMLElement {
   const wrap = el("div", undefined, "exam-mode-switch-wrap");
-  const toggle = el("button", undefined, "exam-mode-switch");
+  const toggle = el("button", undefined, "btn exam-mode-switch");
   toggle.type = "button";
   toggle.setAttribute("role", "switch");
   toggle.setAttribute("aria-checked", String(props.on));

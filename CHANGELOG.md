@@ -5,6 +5,42 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.1] - 2026-12-04
+
+### Added
+
+- courses generate wired, course page section, Open and Delete off when server down
+
+### Fixed
+
+- default confirm cancel label from INLINE_PENDING_COPY
+- local empty-length error keeps max_tokens advice, with test
+- image pin browser test accepts the menu already open on Firefox
+- image pin sits at the image top-right and is not stretched by the card CSS
+- image pin is not hidden by the base card CSS rule
+- match the image pin by its kata-image-pin class in card CSS
+- derive home rows from mounted pages, map local-model save errors
+- browser course page test uses the section and h2 markup
+- scan failure copy goes through userMessage
+- sign-in maps core-offline rejections and releases origin on rejection
+- panel buttons always carry the btn class
+- drop unused socket import after merge
+- one request per idle poll, count-based retry test
+- config rows match the example for exam_analyse, anthropic task_classes and model
+- parse config once, missing worker secret exits 1 with one log line
+- resolve TEXT_CONN_DETAIL duplicates, name error copy TEXT_ERRORS
+- configurable max_tokens, cut-off reply is ProviderError, shared finish_reason
+- load versions.env and exec -T in kata-cert caddy reload
+- unreachable core on document GET is retried, not a failed job
+- close the shared http client and cover the nits of the 401 retry
+
+### Changed
+
+- sign-in reuses userMessage offline and timeout checks
+- exam_analyse local first, lane poll on lane passes only
+- knip baseline names its file, browser worker cap not hard-coded
+- drop openai_api_key create step from secrets README
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

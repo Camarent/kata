@@ -73,12 +73,12 @@ export function renderQuizRun(props: QuizRunProps, actions: QuizRunActions): HTM
     screen.append(el("p", `${SOURCE} ${props.sourceLabel ?? GENERAL} · ${TIER}`, "source"));
     screen.append(el("blockquote", question.quote, "quote"));
     const last = props.index >= props.total;
-    const advance = el("button", last ? FINISH : NEXT, "advance");
+    const advance = el("button", last ? FINISH : NEXT, "btn advance");
     advance.type = "button";
     advance.addEventListener("click", () => (last ? actions.onFinish() : actions.onNext()));
     screen.append(advance);
   }
-  const stop = el("button", STOP, "stop");
+  const stop = el("button", STOP, "btn stop");
   stop.type = "button";
   stop.addEventListener("click", () => actions.onStop());
   screen.append(stop);

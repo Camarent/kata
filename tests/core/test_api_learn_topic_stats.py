@@ -4,6 +4,7 @@ is patched, the token source is patched to a fixed token; the database is the re
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -58,7 +59,11 @@ def upstream(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             raise reply
         return reply
 
-    monkeypatch.setattr(httpx, "request", fake_request)
+    monkeypatch.setattr(
+        httpx,
+        "Client",
+        lambda *args, **kwargs: SimpleNamespace(request=fake_request, close=lambda: None),
+    )
     return state
 
 

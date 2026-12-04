@@ -3,6 +3,7 @@ import type { CourseSummary } from "../../coreClient";
 import { askConfirm } from "../confirm";
 import { el } from "../dom";
 import { COURSE_VERSION_LABEL, COURSES_TAB_TEXT } from "../strings";
+import { userMessage } from "../userMessage";
 
 const COURSES = COURSES_TAB_TEXT.courses;
 const NO_COURSES = COURSES_TAB_TEXT.noCourses;
@@ -44,7 +45,7 @@ async function openCourse(
   try {
     await handlers.onOpenCourse(courseId);
   } catch (err) {
-    error.textContent = err instanceof Error ? err.message : String(err);
+    error.textContent = userMessage(err);
   } finally {
     button.disabled = false;
   }
@@ -73,7 +74,7 @@ export interface CoursesTabProps {
 export function renderCoursesTab(handlers: PanelHandlers, props: CoursesTabProps): HTMLElement {
   const tab = el("section", undefined, "courses-tab");
   tab.append(el("h2", COURSES));
-  const generate = el("button", GENERATE);
+  const generate = el("button", GENERATE, "btn");
   generate.type = "button";
   generate.disabled = props.serverDown;
   generate.addEventListener("click", () => props.onGenerate());
@@ -97,11 +98,13 @@ export function renderCoursesTab(handlers: PanelHandlers, props: CoursesTabProps
   for (const course of props.courses) {
     const item = el("li");
     item.append(el("span", course.title), el("span", `${COURSE_VERSION_LABEL} ${course.version}`, "course-version"));
-    const open = el("button", OPEN_COURSE);
+    const open = el("button", OPEN_COURSE, "btn");
     open.type = "button";
+    open.disabled = props.serverDown;
     open.addEventListener("click", () => void openCourse(handlers, open, course.id, error));
-    const remove = el("button", DELETE);
+    const remove = el("button", DELETE, "btn");
     remove.type = "button";
+    remove.disabled = props.serverDown;
     remove.addEventListener("click", () => void confirmDelete(handlers, item, course.id, error));
     item.append(open, remove);
     list.append(item);

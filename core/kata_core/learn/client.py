@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 
 SECTION = "learn_api"
 _TOKEN_SOURCES_ATTR = "_learn_token_sources"
+# A course bundle can be up to bundle_max_files files of bundle_max_file_bytes each: too big for http_timeout_seconds.
+SOURCE_PUT_TIMEOUT_SECONDS = 60.0
 _attach_lock = threading.Lock()
 
 
@@ -113,6 +115,17 @@ class LearnClient:
         self._base_url = str(cfg.get(SECTION, "base_url")).rstrip("/")
         self._timeout = float(cfg.get(SECTION, "http_timeout_seconds"))
         self._prefix = str(cfg.get(SECTION, "course_prefix"))
+        self._http = httpx.Client()
+
+    def __enter__(self) -> LearnClient:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Close the shared HTTP connection pool. Call it when the client is no longer used."""
+        self._http.close()
 
     def disabled(self) -> bool:
         """True when `learn_api.base_url` is empty: the learn integration is off."""
@@ -133,6 +146,7 @@ class LearnClient:
             publish=True,
             params={"owner": owner_sub},
             json={"files": body},
+            timeout=SOURCE_PUT_TIMEOUT_SECONDS,
         )
         build_id = reply.get("build_id") if isinstance(reply, dict) else None
         if not isinstance(build_id, str) or not build_id:
@@ -176,6 +190,7 @@ class LearnClient:
         publish: bool = False,
         params: dict[str, str] | None = None,
         json: dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> Any:
         if self.disabled():
             raise Misconfigured("learn integration is off: learn_api.base_url is empty")
@@ -184,24 +199,44 @@ class LearnClient:
         except TokenError as exc:
             raise Misconfigured(str(exc)) from exc
         scope = str(self._cfg.get(SECTION, scope_key))
-        client_id = self._client_id(publish)
+        source = self._token_source(self._client_id(publish), scope)
+        url = self._base_url + path
+        limit = self._timeout if timeout is None else timeout
+        response = self._send(method, path, url, source, params, json, limit)
+        if response.status_code == 401:
+            # The cached token was rejected (rotated or revoked): drop it and retry once with a new one.
+            source.forget()
+            response = self._send(method, path, url, source, params, json, limit)
+        return self._reply(method, path, response)
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        url: str,
+        source: TokenSource,
+        params: dict[str, str] | None,
+        json: dict[str, Any] | None,
+        timeout: float,
+    ) -> httpx.Response:
+        token = self._token(source, method, path)
+        headers = {"Authorization": f"Bearer {token}"}
         try:
-            token = self._token_source(client_id, scope).get()
+            return self._http.request(
+                method, url, headers=headers, params=params, json=json, timeout=timeout
+            )
+        except httpx.HTTPError as exc:
+            log.warning("learn %s %s: network error %s", method, path, type(exc).__name__)
+            raise NetworkError(f"learn platform unreachable: {type(exc).__name__}") from exc
+
+    def _token(self, source: TokenSource, method: str, path: str) -> str:
+        try:
+            return source.get()
         except TokenUnavailable as exc:
             log.warning("learn %s %s: token endpoint unavailable", method, path)
             raise NetworkError(f"learn token endpoint unavailable: {exc}") from exc
         except TokenError as exc:
             raise Misconfigured(str(exc)) from exc
-        headers = {"Authorization": f"Bearer {token}"}
-        url = self._base_url + path
-        try:
-            response = httpx.request(
-                method, url, headers=headers, params=params, json=json, timeout=self._timeout
-            )
-        except httpx.HTTPError as exc:
-            log.warning("learn %s %s: network error %s", method, path, type(exc).__name__)
-            raise NetworkError(f"learn platform unreachable: {type(exc).__name__}") from exc
-        return self._reply(method, path, response)
 
     def _client_id(self, publish: bool) -> str:
         if publish:

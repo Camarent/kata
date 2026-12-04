@@ -51,9 +51,9 @@ export function renderTrackCreate(props: TrackCreateProps, handlers: TrackCreate
   deadline.type = "date";
   const budget = field(form, BUDGET_LABEL, "minutes");
   budget.inputMode = "numeric";
-  const submit = el("button", CREATE);
+  const submit = el("button", CREATE, "btn");
   submit.type = "submit";
-  const cancel = el("button", CANCEL);
+  const cancel = el("button", CANCEL, "btn");
   cancel.type = "button";
   cancel.addEventListener("click", () => handlers.onCancel());
   form.append(submit, cancel);

@@ -459,7 +459,8 @@ def delete_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> Re
 def _delete_upstream(cfg: Config, learn_id: str) -> None:
     """Delete the course by its stored learn id; log a failure (the error text has no token)."""
     try:
-        learn_client(cfg).delete_learn_course(learn_id)
+        with learn_client(cfg) as client:
+            client.delete_learn_course(learn_id)
     # a malformed base_url raises InvalidURL
     except (LearnError, httpx.HTTPError, httpx.InvalidURL) as exc:
         log.warning("learn delete of course %s failed: %s", learn_id, exc)

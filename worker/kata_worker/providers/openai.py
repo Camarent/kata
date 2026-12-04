@@ -16,11 +16,14 @@ from kata_core.config import Config
 
 from kata_worker.model import ModelError, reply_content
 from kata_worker.providers.base import (
+    FINISH_LENGTH,
     Completion,
     ImageInput,
     Provider,
     ProviderError,
     TokenUsage,
+    finish_reason,
+    raise_if_cut_off,
     usage_count,
     vision_flag,
 )
@@ -35,16 +38,8 @@ TEXT_PART = "text"
 IMAGE_PART = "image_url"
 PROMPT_TOKENS_FIELD = "prompt_tokens"
 COMPLETION_TOKENS_FIELD = "completion_tokens"
-FINISH_LENGTH = "length"
-EMPTY_LENGTH_MESSAGE = "openai reply is empty and finish_reason is length: raise max_tokens"
-
-
-def _finish_reason(response: httpx.Response) -> object:
-    """The first choice's finish_reason; None when the body does not carry one."""
-    try:
-        return response.json()["choices"][0].get("finish_reason")
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-        return None
+MAX_TOKENS_KEY = "max_tokens"
+MAX_TOKENS_ADVICE = "raise [provider_openai] max_tokens"
 
 
 def reply_usage(response: httpx.Response) -> TokenUsage | None:
@@ -78,6 +73,7 @@ class OpenAIProvider:
         self._base_url = str(config.get(SECTION, "base_url"))
         self._model_name = str(config.get(SECTION, "model_name"))
         self._timeout = float(config.get(SECTION, "timeout_seconds"))
+        self._max_tokens = int(config.get(SECTION, MAX_TOKENS_KEY))
         self.vision = vision_flag(config, SECTION, self._model_name)
         self.model_name = self._model_name
         key_env = str(config.get(SECTION, "api_key_env"))
@@ -113,6 +109,7 @@ class OpenAIProvider:
         """POST one chat request with the system message and `user_message`; raise ProviderError on failure."""
         payload = {
             "model": self._model_name,
+            "max_tokens": self._max_tokens,
             "messages": [{"role": "system", "content": system}, user_message],
         }
         url = f"{self._base_url.rstrip('/')}{CHAT_PATH}"
@@ -129,8 +126,14 @@ class OpenAIProvider:
             reply = reply_content(response)
         except ModelError as exc:
             raise ProviderError(str(exc)) from exc
-        if not reply.strip() and _finish_reason(response) == FINISH_LENGTH:
-            raise ProviderError(EMPTY_LENGTH_MESSAGE)
+        raise_if_cut_off(
+            reply,
+            finish_reason(response),
+            provider="openai",
+            field="finish_reason",
+            cut_value=FINISH_LENGTH,
+            advice=MAX_TOKENS_ADVICE,
+        )
         return Completion(text=reply, usage=reply_usage(response))
 
 

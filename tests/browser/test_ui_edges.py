@@ -3,7 +3,7 @@
 Runs once per browser (browser_name param, see conftest.py) and per width. The panel is opened on its
 sign-in view, then with a seeded session and the stub core: each tab of the tab bar is opened in turn.
 Every screen is measured at each width (320 and 600). A control whose box is within EDGE_GAP_PX of the
-viewport's left or right edge fails the test. A screenshot of each screen is saved under the test's
+viewport's left or right edge, and a screen whose document is wider than its viewport, fails the test. A screenshot of each screen is saved under the test's
 tmp_path (pytest removes its old run dirs).
 """
 
@@ -44,7 +44,7 @@ for (const el of document.querySelectorAll('input, select, textarea, button')) {
     right: box.right,
   });
 }
-return { innerWidth: window.innerWidth, controls: out };
+return { innerWidth: window.innerWidth, scrollWidth: document.documentElement.scrollWidth, controls: out };
 """
 # Stub core routes: no concept marks, so the Review tab loads (an empty review list) instead of failing.
 STUB_ROUTES = {"/concepts/marks": []}
@@ -83,8 +83,13 @@ def check_screen(
     )
     assert measure["controls"], f"{screen} at {width}px: no visible control to measure"
     offenders = edge_offenders(measure, EDGE_GAP_PX)
-    if offenders:
-        problems[f"{screen}@{width}"] = {"innerWidth": measure["innerWidth"], "controls": offenders}
+    overflow = measure["scrollWidth"] > measure["innerWidth"]
+    if offenders or overflow:
+        problems[f"{screen}@{width}"] = {
+            "innerWidth": measure["innerWidth"],
+            "scrollWidth": measure["scrollWidth"],
+            "controls": offenders,
+        }
     shot = shot_dir / f"{screen}-{width}.png"
     shot.write_bytes(driver.get_screenshot_as_png())
 
@@ -125,4 +130,6 @@ def test_no_control_touches_panel_edge(
         for name in TAB_NAMES:
             open_tab(driver, name)
             check_screen(driver, name, width, tmp_path, problems)
-    assert not problems, f"controls within {EDGE_GAP_PX}px of the panel edge: {problems}"
+    assert not problems, (
+        f"controls within {EDGE_GAP_PX}px of the panel edge or a sideways scroll: {problems}"
+    )

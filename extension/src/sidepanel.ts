@@ -5,6 +5,7 @@ import type { ModelhostEngine } from "./coreClient";
 import type { Session } from "./types";
 import { button, el } from "./ui/dom";
 import { EXAM_MODE_TEXT, SCAN_RESULTS_TEXT } from "./ui/strings";
+import { userMessage } from "./ui/userMessage";
 import type { ExamResult } from "./coreClientTypes";
 import { renderConnection, type ConnectionDetailProps } from "./ui/panel/connection";
 import type { IgnoredRowView } from "./ui/panel/ignoredList";
@@ -18,15 +19,12 @@ import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
 import { drawScreen } from "./ui/panel/screens";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
-import { ERROR_TEXT, SCANNING_TEXT, partialText } from "./ui/panel/statusText";
+import { ERROR_TEXT, SCANNING_TEXT, partialText, type ErrorReason } from "./ui/panel/statusText";
 import { jobFailureText, renderLocalModelSettings, type LocalModelView } from "./sidepanelLocalModel";
 
 /** Panel-only exam texts: the Settings button that opens the entry form, and the score line label. */
 const EXAM_ENTRY_OPEN = "Enter exam result";
 const EXAM_SCORE_LABEL = "Score:";
-
-/** Group heading for rows whose block has no topic. */
-const UNTAGGED = "untagged";
 
 /** One scanned block: its topic when tagged, and whether the user already knows it. */
 export interface PanelRow {
@@ -77,6 +75,8 @@ export interface PanelState {
   courseTotal?: number;
   /** Course the Courses tab opened: its course page replaces the list; null or unset shows the list. */
   coursePage?: { title: string; version: number } | null;
+  /** True while the generate-course screen is open; it replaces the Courses tab. */
+  courseGenerate?: boolean;
   /** Server link and unsynced count; when set, the connection detail shows under the header. */
   link?: ConnectionDetailProps;
   /** Marks waiting in the offline queue; non-null means the Not synced marks screen. */
@@ -123,62 +123,13 @@ function statusText(status: PanelStatus): string {
   }
 }
 
-/** One result row: topic label, known/new badge, and the "I know this" button. */
-function renderRow(row: PanelRow, handlers: PanelHandlers): HTMLElement {
-  const item = el("li", undefined, "row");
-  if (row.topic === null) {
-    item.append(el("span", row.reason ?? "no topic", "reason"));
-    return item;
-  }
-  const topic = row.topic;
-  item.append(el("span", topic.label, "label"));
-  item.append(el("span", row.known === true ? "known" : "new", "badge"));
-  const button = el("button", "I know this");
-  button.hidden = row.known === true;
-  const note = el("span", undefined, "note");
-  button.addEventListener("click", async () => {
-    button.disabled = true;
-    try {
-      const outcome = await handlers.onKnown(topic.id);
-      note.textContent = outcome === "saved" ? "saved" : "queued (offline)";
-    } catch {
-      note.textContent = "failed";
-      button.disabled = false;
-    }
-  });
-  item.append(button, note);
-  return item;
-}
-
-/** Results grouped by category, in first-seen order; untagged rows last. */
-function renderGroups(rows: PanelRow[], handlers: PanelHandlers): HTMLElement {
-  const groups = new Map<string, PanelRow[]>();
-  const untagged: PanelRow[] = [];
-  for (const row of rows) {
-    if (row.topic === null) {
-      untagged.push(row);
-      continue;
-    }
-    const list = groups.get(row.topic.category) ?? [];
-    list.push(row);
-    groups.set(row.topic.category, list);
-  }
-  const root = el("div", undefined, "groups");
-  const sections: [string, PanelRow[]][] = [...groups.entries()];
-  if (untagged.length > 0) sections.push([UNTAGGED, untagged]);
-  for (const [category, list] of sections) {
-    const section = el("section", undefined, "group");
-    section.append(el("h2", category));
-    const ul = el("ul");
-    for (const row of list) ul.append(renderRow(row, handlers));
-    section.append(ul);
-    root.append(section);
-  }
-  return root;
-}
-
 /** Engines the "Use engine" choice offers, in menu order. */
 const MODELHOST_ENGINES: ModelhostEngine[] = ["ollama", "strata", "none"];
+
+/** True only for an engine name the modelhost accepts; a select value outside the list is refused. */
+function isModelhostEngine(value: string): value is ModelhostEngine {
+  return MODELHOST_ENGINES.some((choice) => choice === value);
+}
 
 /** Text for one fit figure: yes, no, or unknown when the figure is null or absent. */
 function fitText(figure: unknown): string {
@@ -229,23 +180,25 @@ function renderLocalModel(handlers: PanelHandlers): HTMLElement {
         models.replaceChildren(renderModelFits(result.capabilities));
       }
     } catch (err) {
-      text.textContent = err instanceof Error ? err.message : String(err);
+      text.textContent = userMessage(err);
       models.replaceChildren();
     } finally {
       for (const button of actions) button.disabled = false;
     }
   };
-  const button = (label: string, className: string, request: () => ModelhostRequest): HTMLButtonElement => {
-    const node = el("button", label, className);
+  const button = (label: string, className: string, request: () => ModelhostRequest | null): HTMLButtonElement => {
+    const node = el("button", label, `btn ${className}`);
     node.type = "button";
-    node.addEventListener("click", () => void run(request()));
+    node.addEventListener("click", () => {
+      const built = request();
+      if (built !== null) void run(built);
+    });
     actions.push(node);
     return node;
   };
-  const useEngine = button("Use engine", "modelhost-use", () => ({
-    action: "use",
-    engine: engine.value as ModelhostEngine,
-  }));
+  const useEngine = button("Use engine", "modelhost-use", () =>
+    isModelhostEngine(engine.value) ? { action: "use", engine: engine.value } : null,
+  );
   section.append(
     button("Start", "modelhost-start", () => ({ action: "start" })),
     button("Measure", "modelhost-measure", () => ({ action: "measure" })),
@@ -280,38 +233,74 @@ function renderTabBar(current: PanelTab, handlers: PanelHandlers): HTMLElement {
 
 /** Scan-results row for one panel row: its topic label (or the untagged reason) and known/new state. */
 function scanResultRow(row: PanelRow): ScanResultRow {
-  return { label: row.topic?.label ?? row.reason ?? "no topic", state: row.known === true ? "known" : "new" };
+  const topicId = row.topic?.id;
+  return {
+    label: row.topic?.label ?? row.reason ?? "no topic",
+    state: row.known === true ? "known" : "new",
+    ...(topicId === undefined ? {} : { topicId }),
+  };
 }
 
-/** Scan tab: the scan-results screen, the status line, then the grouped rows with "I know this". */
+/** Error class userMessage maps each scan failure reason from. */
+const REASON_ERROR_NAME: Record<ErrorReason, string> = { timeout: "TimeoutError", auth: "AuthError", failed: "Error" };
+
+/**
+ * Banner status and mapped copy for a failed scan: a timeout is offline; auth and other failures are
+ * errors. The copy comes from userMessage, fed an Error of the reason's class.
+ */
+function scanFailure(reason: ErrorReason): { status: ScanResultsStatus; message: string } {
+  const err = new Error(reason);
+  err.name = REASON_ERROR_NAME[reason];
+  return { status: reason === "timeout" ? "offline" : "error", message: userMessage(err) };
+}
+
+/**
+ * Scan tab: the scan-results screen with its one row list ("I know this" on each tagged row). A failed
+ * scan shows its banner on the screen instead of the raw status line.
+ */
 function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLElement {
   const tab = el("div", undefined, "scan-tab");
   const scanning = state.status.kind === "scanning";
   const empty = state.rows.length === 0 && state.status.kind === "idle";
-  const status: ScanResultsStatus = scanning ? "loading" : empty ? "empty" : "ready";
-  const screen = routeScreen("scan-results", { status, rows: state.rows.map(scanResultRow) }, handlers);
+  const failure = state.status.kind === "error" ? scanFailure(state.status.reason) : null;
+  const status: ScanResultsStatus = scanning ? "loading" : failure?.status ?? (empty ? "empty" : "ready");
+  const screenProps = {
+    status,
+    rows: state.rows.map(scanResultRow),
+    ...(failure === null ? {} : { message: failure.message }),
+  };
+  const screen = routeScreen("scan-results", screenProps, handlers);
   // A scan in flight disables the button; the boot script also ignores a second call.
   const scanButton = screen.querySelector<HTMLButtonElement>("button.scan-page");
   if (scanButton !== null) scanButton.disabled = scanning;
-  tab.append(screen, el("p", statusText(state.status), "status"));
-  if (!empty) tab.append(renderGroups(state.rows, handlers));
+  tab.append(screen);
+  if (failure === null) tab.append(el("p", statusText(state.status), "status"));
   return tab;
 }
 
-/** Courses tab: the ready courses with Open course and Delete; Generate course is fed by the courses task. Open course shows the course page. */
+/** Courses tab: the ready courses with Open course and Delete; Generate course opens the generate screen. Open course shows the course page. */
 function renderCoursesView(state: PanelState, handlers: PanelHandlers): HTMLElement {
+  const serverDown = state.link?.serverUp === false;
   if (state.coursePage) {
     // The course items are not in the core course list yet, so the page lists none.
     const page = { ...state.coursePage, items: [], loadFailed: false, onBack: () => handlers.onCloseCourse?.() };
     return routeScreen("course-page", page, undefined);
+  }
+  if (state.courseGenerate) {
+    const props = {
+      serverDown,
+      onCancel: () => handlers.onCloseGenerate?.(),
+      onDone: () => handlers.onCloseGenerate?.(),
+    };
+    return routeScreen("course-generate", props, handlers);
   }
   const props = {
     courses: state.courses ?? [],
     courseLimit: state.courseLimit,
     courseTotal: state.courseTotal,
     loadFailed: state.coursesFailed === true,
-    serverDown: state.link?.serverUp === false,
-    onGenerate: () => {},
+    serverDown,
+    onGenerate: () => handlers.onOpenGenerate?.(),
   };
   return routeScreen("courses-tab", props, handlers);
 }
@@ -464,7 +453,7 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
     return;
   }
   const tab = currentTab(state);
-  root.append(renderConnection(state.session, handlers));
+  root.append(renderConnection(state.session, state.link, handlers));
   if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
   root.append(renderTabBar(tab, handlers));
   if (tab === "review") {

@@ -32,3 +32,10 @@ def test_caddy_mounts_persistent_cert_dir_not_the_socket_dir():
     compose = COMPOSE.read_text(encoding="utf-8")
     assert "${KATA_CERT_DIR:-/var/lib/kata/certs}:/var/run/tailscale/certs:ro" in compose
     assert "KATA_TAILSCALE_SOCKET_DIR" not in compose
+
+
+def test_cert_reload_loads_versions_env_and_execs_without_tty():
+    service = (UNIT_DIR / "kata-cert.service").read_text(encoding="utf-8")
+    reload_line = next(line for line in service.splitlines() if "caddy reload" in line)
+    assert "versions.env" in reload_line
+    assert "compose exec -T caddy" in reload_line

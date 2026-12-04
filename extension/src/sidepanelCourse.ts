@@ -26,11 +26,19 @@ export function courseHandlers(deps: {
   draw: () => void;
 }): Pick<
   PanelHandlers,
-  "onOpenCourse" | "onCloseCourse" | "onCreateCourse" | "onRegenerateCourse" | "onDeleteCourse"
+  "onOpenCourse" | "onCloseCourse" | "onOpenGenerate" | "onCloseGenerate" | "onCreateCourse" | "onRegenerateCourse" | "onDeleteCourse"
 > {
   const { api, state, draw } = deps;
   const loadCourses = (): Promise<void> => loadPanelCourses(api, state);
   return {
+    onOpenGenerate: () => {
+      state.courseGenerate = true;
+      draw();
+    },
+    onCloseGenerate: () => {
+      state.courseGenerate = false;
+      draw();
+    },
     async onOpenCourse(courseId: number) {
       const reply = await api.runtime.sendMessage({ type: "panel:openCourse", courseId });
       if (!reply.ok) throw new Error(reply.error);

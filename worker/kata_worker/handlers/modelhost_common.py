@@ -10,8 +10,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from kata_core.config import load_config
-
+from kata_worker.config import worker_config
 from kata_worker.modelhost.capabilities import Capabilities, CapabilitiesError, fetch
 from kata_worker.modelhost.ctl import default_runner
 from kata_worker.providers.scheduled import INFO_URL_KEY, MODELHOST_SECTION, TIMEOUT_KEY
@@ -33,16 +32,21 @@ def capabilities_json(caps: Capabilities) -> dict[str, Any]:
 
 def fetch_capabilities() -> dict[str, Any] | None:
     """Read the capabilities document from the info service; None when it cannot be read."""
-    cfg = load_config()
+    cfg = worker_config()
     try:
-        caps = fetch(str(cfg.get(MODELHOST_SECTION, INFO_URL_KEY)), float(cfg.get(MODELHOST_SECTION, TIMEOUT_KEY)))
+        caps = fetch(
+            str(cfg.get(MODELHOST_SECTION, INFO_URL_KEY)),
+            float(cfg.get(MODELHOST_SECTION, TIMEOUT_KEY)),
+        )
     except CapabilitiesError as exc:
         log.warning("capabilities not attached: %s", exc)
         return None
     return capabilities_json(caps)
 
 
-def run_control(job: Job, client: CoreClient, kind: str, *, with_capabilities: bool = False) -> None:
+def run_control(
+    job: Job, client: CoreClient, kind: str, *, with_capabilities: bool = False
+) -> None:
     """Run modelctl for `kind` with the job payload and post {ok, text}; add capabilities when asked."""
     try:
         ok, text = default_runner().run(kind, job.payload)

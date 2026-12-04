@@ -18,14 +18,14 @@ from browser.stub_core import stub_core
 
 SAMPLE_PATH = "/hover.html"
 WAIT_SECONDS = 10
-PIN_BUTTON_SELECTOR = ".float .pinbtn"
-SCAN_BUTTON_SELECTOR = ".card-host button.scan"
+PIN_BUTTON_SELECTOR = ".kata-float .pinbtn"
+SCAN_BUTTON_SELECTOR = ".kata-card-host button.scan"
 HL_SELECTOR = "span.hl"
 BLOCK_SELECTOR = "[data-kata-block]"
-MENU_SELECTOR = ".block-menu"
-CONCEPT_ROW_SELECTOR = ".block-menu .concept-row"
-IGNORE_SELECTOR = ".block-menu .concept-ignore"
-CONFIRM_SELECTOR = ".block-menu .concept-actions .confirm-yes"
+MENU_SELECTOR = ".kata-block-menu"
+CONCEPT_ROW_SELECTOR = ".kata-block-menu .concept-row"
+IGNORE_SELECTOR = ".kata-block-menu .concept-ignore"
+CONFIRM_SELECTOR = ".kata-block-menu .concept-actions .confirm-yes"
 CONCEPT_LABEL = "Kata"
 CONCEPT_ID = 7
 IGNORE_REQUEST = f"PUT /concepts/{CONCEPT_ID}/ignore"

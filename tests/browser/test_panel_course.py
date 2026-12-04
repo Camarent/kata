@@ -55,9 +55,9 @@ def test_panel_course_page_with_version(browser_name: str, driver: Any) -> None:
         panel_window = driver.current_window_handle
         opened_before = set(driver.window_handles)
         _click(driver, "section.courses-tab li button")
-        wait.until(present("main.course-page"))
-        assert _text(driver, "main.course-page h1") == "Algebra"
-        assert _text(driver, "main.course-page p.course-version") == "Version 2"
+        wait.until(present("section.course-page"))
+        assert _text(driver, "section.course-page h2") == "Algebra"
+        assert _text(driver, "section.course-page p.course-version") == "Version 2"
         # Open course also opens the course's open_url in a new tab; check that tab, close it and return to the panel.
         opened_tabs = set(driver.window_handles) - opened_before
         assert len(opened_tabs) == 1

@@ -52,22 +52,22 @@ export function renderCourseDetail(handlers: PanelHandlers, props: CourseDetailP
       el("p", START_NOTE),
     );
   }
-  const openPage = el("button", OPEN_PAGE);
+  const openPage = el("button", OPEN_PAGE, "btn");
   openPage.type = "button";
   openPage.disabled = props.loadFailed;
   openPage.addEventListener("click", () => void handlers.onOpenCourse(props.course.id));
-  const regenerate = el("button", REGENERATE);
+  const regenerate = el("button", REGENERATE, "btn");
   regenerate.type = "button";
   regenerate.disabled = props.loadFailed;
   regenerate.addEventListener("click", () => props.onRegenerate());
   // Start and exam have no core route yet (task-14 rework item 3): shown disabled.
-  const changeStart = el("button", CHANGE_START);
+  const changeStart = el("button", CHANGE_START, "btn");
   changeStart.type = "button";
   changeStart.disabled = true;
-  const startExam = el("button", START_EXAM);
+  const startExam = el("button", START_EXAM, "btn");
   startExam.type = "button";
   startExam.disabled = true;
-  const back = el("button", BACK);
+  const back = el("button", BACK, "btn");
   back.type = "button";
   back.addEventListener("click", () => props.onBack());
   screen.append(openPage, changeStart, startExam, regenerate, back);
@@ -94,9 +94,9 @@ export function renderCourseRegenerate(handlers: PanelHandlers, props: CourseReg
   form.append(el("h3", CARRIED), el("p", CARRIED_NOTE));
   form.append(el("h3", NEW), el("p", NEW_NOTE));
   form.append(el("p", REGEN_START));
-  const submit = el("button", REGEN_SUBMIT);
+  const submit = el("button", REGEN_SUBMIT, "btn");
   submit.type = "submit";
-  const cancel = el("button", REGEN_CANCEL);
+  const cancel = el("button", REGEN_CANCEL, "btn");
   cancel.type = "button";
   cancel.addEventListener("click", () => props.onCancel());
   const error = el("p", undefined, "error");

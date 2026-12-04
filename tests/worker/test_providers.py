@@ -222,7 +222,7 @@ def test_anthropic_request_shape_carries_key_and_version() -> None:
     assert request.headers["x-api-key"] == ANTHROPIC_KEY
     assert request.headers["anthropic-version"] == "2023-06-01"
     body = json.loads(request.content)
-    assert body["model"] == "claude-model"
+    assert body["model"] == "claude-haiku-5-5"
     assert body["max_tokens"] > 0
     assert body["system"] == SYSTEM
     assert body["messages"] == [{"role": "user", "content": USER}]
@@ -422,6 +422,13 @@ def test_local_empty_reply_at_length_raises_provider_error() -> None:
         _local_with_env(handler, {}).complete(SYSTEM, USER)
 
 
+def test_local_empty_reply_at_length_names_max_tokens() -> None:
+    handler = _local_choice_handler([], {"message": {"content": ""}, "finish_reason": "length"})
+
+    with pytest.raises(ProviderError, match="is empty and finish_reason is length: raise max_tokens"):
+        _local_with_env(handler, {}).complete(SYSTEM, USER)
+
+
 def test_local_empty_reply_at_stop_is_returned_as_is() -> None:
     handler = _local_choice_handler([], {"message": {"content": ""}, "finish_reason": "stop"})
 
@@ -436,6 +443,29 @@ def test_anthropic_empty_reply_at_max_tokens_raises_provider_error() -> None:
 
     with pytest.raises(ProviderError, match="stop_reason is max_tokens"):
         _anthropic(handler).complete(SYSTEM, USER)
+
+
+def test_anthropic_partial_reply_at_max_tokens_raises_provider_error() -> None:
+    body = {"content": [{"type": "text", "text": "half an ans"}], "stop_reason": "max_tokens"}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=body)
+
+    with pytest.raises(ProviderError, match="was cut short and stop_reason is max_tokens"):
+        _anthropic(handler).complete(SYSTEM, USER)
+
+
+def test_anthropic_request_sends_max_tokens_from_config() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"content": [{"type": "text", "text": "ok"}]})
+
+    extra = {"KATA_PROVIDER_ANTHROPIC_MAX_TOKENS": "2048"}
+    _anthropic(handler, extra=extra).complete(SYSTEM, USER)
+
+    assert json.loads(seen[0].content)["max_tokens"] == 2048
 
 
 def _local_on_transport(handler: Callable[[httpx.Request], httpx.Response]) -> LocalProvider:

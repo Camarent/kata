@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askConfirm } from "../src/ui/confirm";
 import { el } from "../src/ui/dom";
 import { createPopover } from "../src/ui/popover";
+import { renderWhichOne } from "../src/ui/overlay/whichOne";
 import { renderStateMenu } from "../src/ui/stateMenu";
+import { INLINE_PENDING_COPY, TEXT_ERRORS } from "../src/ui/strings";
 import { type Clock, deferCommit } from "../src/ui/undo";
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -44,6 +46,30 @@ describe("el", () => {
   });
 });
 
+describe("renderWhichOne", () => {
+  const options = (chooseConcept: () => Promise<void>) => ({
+    topicId: 1,
+    word: "bank",
+    candidates: [{ conceptId: 9, label: "river bank" }],
+    client: { chooseConcept: vi.fn(chooseConcept) },
+    onPick: vi.fn(),
+  });
+
+  it("shows the mapped copy when the choice rejects with a network error", async () => {
+    const root = renderWhichOne(options(() => Promise.reject(new Error("Failed to fetch"))));
+    root.querySelector<HTMLButtonElement>("button.candidate")?.click();
+    await flush();
+    expect(root.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.offline);
+  });
+
+  it("shows no raw error text when the choice rejects with another error", async () => {
+    const root = renderWhichOne(options(() => Promise.reject(new Error("constraint 7 failed"))));
+    root.querySelector<HTMLButtonElement>("button.candidate")?.click();
+    await flush();
+    expect(root.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
+  });
+});
+
 describe("renderStateMenu", () => {
   it("renders New, Learning, Known in order and marks the current state", () => {
     const menu = renderStateMenu("learning", vi.fn());
@@ -62,11 +88,18 @@ describe("renderStateMenu", () => {
   });
 
   it("shows the message when the chosen state rejects", async () => {
-    const onChoose = vi.fn(() => Promise.reject(new Error("save failed")));
+    const onChoose = vi.fn(() => Promise.reject(new Error("Failed to fetch")));
     const menu = renderStateMenu(null, onChoose);
     menu.querySelector<HTMLButtonElement>("button")?.click();
     await flush();
-    expect(menu.querySelector(".note")?.textContent).toBe("save failed");
+    expect(menu.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.offline);
+  });
+
+  it("shows no raw error text when the chosen state rejects with another error", async () => {
+    const menu = renderStateMenu(null, () => Promise.reject(new Error("db row 42 locked")));
+    menu.querySelector<HTMLButtonElement>("button")?.click();
+    await flush();
+    expect(menu.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
   });
 
   it("ignores the error of a click that a later click superseded", async () => {
@@ -114,6 +147,16 @@ describe("askConfirm", () => {
     host.querySelector<HTMLButtonElement>(".confirm-no")?.click();
     await expect(result).resolves.toBe(false);
     expect(host.querySelector(".confirm")).toBeNull();
+  });
+
+  it("labels the default cancel button from INLINE_PENDING_COPY.cancel", () => {
+    void askConfirm(host, { message: "Delete course?", confirmLabel: "Delete" });
+    expect(host.querySelector(".confirm-no")?.textContent).toBe(INLINE_PENDING_COPY.cancel);
+  });
+
+  it("labels the cancel button with the given cancelLabel", () => {
+    void askConfirm(host, { message: "Delete course?", confirmLabel: "Delete", cancelLabel: "Keep" });
+    expect(host.querySelector(".confirm-no")?.textContent).toBe("Keep");
   });
 });
 

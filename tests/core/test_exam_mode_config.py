@@ -29,21 +29,21 @@ def test_host_config_carries_exam_mode_section() -> None:
     assert exam_mode["max_name_chars"] == 80
 
 
-def test_example_config_routes_exam_analyse_local_only() -> None:
+def test_example_config_routes_exam_analyse_local_then_cloud_last() -> None:
     cfg = load_config(EXAMPLE_PATH, env={})
-    assert cfg.get("routing", EXAM_TASK_CLASS) == "local"
+    assert cfg.get("routing", EXAM_TASK_CLASS) == "local,anthropic"
     assert cfg.get("local_capability", EXAM_TASK_CLASS) == "kata-l"
     local_classes = cfg.get("provider_local", "task_classes").split(",")
     anthropic_classes = cfg.get("provider_anthropic", "task_classes").split(",")
     assert EXAM_TASK_CLASS in local_classes
-    assert EXAM_TASK_CLASS not in anthropic_classes
+    assert EXAM_TASK_CLASS in anthropic_classes
 
 
-def test_host_config_routes_exam_analyse_local_only() -> None:
+def test_host_config_routes_exam_analyse_local_then_cloud_last() -> None:
     data = tomllib.loads(HOST_PATH.read_text(encoding="utf-8"))
-    assert data["routing"][EXAM_TASK_CLASS] == "local"
+    assert data["routing"][EXAM_TASK_CLASS] == "local,anthropic"
     assert data["local_capability"][EXAM_TASK_CLASS] == "kata-l"
     local_classes = data["provider_local"]["task_classes"].split(",")
     anthropic_classes = data["provider_anthropic"]["task_classes"].split(",")
     assert EXAM_TASK_CLASS in local_classes
-    assert EXAM_TASK_CLASS not in anthropic_classes
+    assert EXAM_TASK_CLASS in anthropic_classes

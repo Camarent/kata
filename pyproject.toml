@@ -1,6 +1,6 @@
 [project]
 name = "kata"
-version = "0.4.0"
+version = "0.4.1"
 requires-python = ">=3.11"
 license = "MIT"
 # stdlib only: tomllib ships with Python 3.11+, so no tomli dependency.
@@ -25,7 +25,7 @@ select = ["E4", "E7", "E9", "F", "PGH003", "PGH004", "BLE001", "TRY004", "RUF100
 [tool.mypy]
 strict = true
 warn_unused_ignores = true
-files = ["core"]
+files = ["core", "worker/kata_worker"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -84,6 +84,12 @@ function isLocalModelScheme(scheme: unknown): scheme is LocalModelScheme {
 }
 
 /**
+ * A settings value the local model refuses. Its message is fixed copy written in this module, so the
+ * panel may show it; any other thrown error goes through userMessage instead.
+ */
+export class LocalModelSettingsError extends Error {}
+
+/**
  * Splits a typed host box value such as "https://nas.lan" into scheme and host.
  * A bare host gives scheme null. Throws when the typed scheme is not http or https.
  */
@@ -93,7 +99,7 @@ export function parseHostInput(input: string): HostInput {
   if (match === null) return { scheme: null, host: trimmed };
   const scheme = (match[1] ?? "").toLowerCase();
   if (!isLocalModelScheme(scheme)) {
-    throw new Error("local model scheme must be http or https");
+    throw new LocalModelSettingsError("local model scheme must be http or https");
   }
   return { scheme, host: trimmed.slice(match[0].length) };
 }
@@ -101,31 +107,31 @@ export function parseHostInput(input: string): HostInput {
 /** Throws when host is empty, carries credentials or carries a path, query or fragment. */
 function assertHost(host: string): void {
   if (host === "") {
-    throw new Error("local model host must not be empty");
+    throw new LocalModelSettingsError("local model host must not be empty");
   }
   if (host.includes("@")) {
-    throw new Error("local model host must not contain credentials");
+    throw new LocalModelSettingsError("local model host must not contain credentials");
   }
   if (/[/?#]/.test(host)) {
-    throw new Error("local model host must not contain a path");
+    throw new LocalModelSettingsError("local model host must not contain a path");
   }
   if (host.includes("[") !== host.includes("]")) {
-    throw new Error("local model host has unbalanced brackets");
+    throw new LocalModelSettingsError("local model host has unbalanced brackets");
   }
   // A wildcard would make the origin request cover every site, not one server.
   if (host.includes("*")) {
-    throw new Error("local model host must not contain a wildcard");
+    throw new LocalModelSettingsError("local model host must not contain a wildcard");
   }
 }
 
 /** Throws when settings would send requests to a bad scheme, host or port. */
 function assertSettings(settings: LocalModelSettings): void {
   if (!isLocalModelScheme(settings.scheme)) {
-    throw new Error("local model scheme must be http or https");
+    throw new LocalModelSettingsError("local model scheme must be http or https");
   }
   assertHost(settings.host);
   if (!isValidPort(settings.port)) {
-    throw new Error("local model port must be an integer from 1 to 65535");
+    throw new LocalModelSettingsError("local model port must be an integer from 1 to 65535");
   }
 }
 

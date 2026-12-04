@@ -5,6 +5,7 @@ import {
   TEXT_SETTINGS_CONNECTION,
   TEXT_SETTINGS_JOKES,
   TEXT_SETTINGS_SITES,
+  SETTINGS_DOMAIN_FIELD_NAME,
   TEXT_SIGNOUT_CONFIRM,
 } from "../strings";
 
@@ -181,7 +182,9 @@ export function renderSettingsAllowlist(
   const form = el("form", undefined, "add-domain");
   const input = el("input");
   input.type = "text";
-  const add = el("button", ADD_DOMAIN, "add-domain-button");
+  input.name = SETTINGS_DOMAIN_FIELD_NAME;
+  input.setAttribute("aria-label", ADD_DOMAIN);
+  const add = el("button", ADD_DOMAIN, "btn add-domain-button");
   add.type = "submit";
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -189,8 +192,8 @@ export function renderSettingsAllowlist(
     if (domain === "") return;
     handlers.onAdd(domain);
   });
-  form.append(input, add, el("p", START_NOTE, "note"));
-  screen.append(form, el("p", FREE_NOTE, "note"));
+  form.append(input, add);
+  screen.append(form, el("p", START_NOTE, "note"), el("p", FREE_NOTE, "note"));
   screen.append(...backButton(L_BACK, handlers.onBack));
   return screen;
 }

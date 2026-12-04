@@ -111,6 +111,33 @@ def test_empty_reply_cut_at_length_raises_max_tokens_error() -> None:
         _provider(_reply(body)).complete(SYSTEM, USER)
 
 
+def test_partial_reply_cut_at_length_raises_max_tokens_error() -> None:
+    choice = {"message": {"content": "half an ans"}, "finish_reason": "length"}
+    body: dict[str, object] = {"choices": [choice]}
+    with pytest.raises(ProviderError, match="was cut short and finish_reason is length"):
+        _provider(_reply(body)).complete(SYSTEM, USER)
+
+
+def test_request_sends_max_tokens_from_config() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=_chat_body())
+
+    base = load_config(EXAMPLE_PATH, env={})
+    section = {
+        **base.sections["provider_openai"],
+        "base_url": BASE_URL,
+        "model_name": MODEL,
+        "max_tokens": 2048,
+    }
+    config = Config(sections={**base.sections, "provider_openai": section})
+    OpenAIProvider(config, _env(), transport=httpx.MockTransport(handler)).complete(SYSTEM, USER)
+
+    assert json.loads(seen[0].content)["max_tokens"] == 2048
+
+
 def test_empty_reply_with_finish_stop_returns_empty_text() -> None:
     body: dict[str, object] = {"choices": [{"message": {"content": ""}, "finish_reason": "stop"}]}
     assert _provider(_reply(body)).complete(SYSTEM, USER) == ""

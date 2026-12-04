@@ -780,9 +780,9 @@ Config: [configuration.md](configuration.md), section Models: generic names, pro
 
 Core has no model access, so every model call runs in the worker through the router. The question payload is not written to the jobs table, because a payload row, its WAL and its backups are storage. Analysis requests go through a process-local in-memory lane in core: [core/kata_core/exam_mode/lane.py](../core/kata_core/exam_mode/lane.py), guarded by a lock, with an injected clock. Items are leased to the worker; a failed or expired item is re-queued once. A restart of core drops queued items; their signal rows stay `pending` and count as not analysed. Worker handler: [worker/kata_worker/handlers/exam_mode_analyse.py](../worker/kata_worker/handlers/exam_mode_analyse.py).
 
-## Exam mode: task class exam_analyse is local only
+## Exam mode: task class exam_analyse is local first, cloud last
 
-`exam_analyse` is a new task class. Default routing is local only: the class is listed for the local provider and not for the cloud provider. The owner enables a cloud call by editing the policy flags; code never does. A signal that the cloud policy refuses gets status `skipped` and no lane item. Config: [config/kata.example.toml](../config/kata.example.toml), [docs/configuration.md](configuration.md).
+`exam_analyse` is a new task class. Routing runs local first; the cloud is the last fallback and is active only when a cloud key is set. The class is listed for the local provider and, as the last fallback only, for the cloud provider. The owner enables the cloud fallback by setting its key and editing the policy flags; code never does. A signal that the cloud policy refuses gets status `skipped` and no lane item. Config: [config/kata.example.toml](../config/kata.example.toml), [docs/configuration.md](configuration.md).
 
 ## Exam mode: settings in section exam_mode
 

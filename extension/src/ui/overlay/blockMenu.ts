@@ -72,7 +72,7 @@ export interface BlockMenuActions {
 /** Builds the block menu card: heading, bulk buttons (only with `onBulk`), mixed and not-in-text notes, state line. */
 export function renderBlockMenu(doc: Document, state: OverlayState, actions: BlockMenuActions): HTMLElement {
   const menu = doc.createElement("div");
-  menu.className = "block-menu";
+  menu.className = "kata-block-menu";
 
   const title = doc.createElement("h2");
   title.textContent = BLOCK_TITLE;

@@ -43,13 +43,13 @@ export function renderOfflineQueue(props: OfflineQueueProps, handlers: PanelHand
   }
   screen.append(el("p", KEPT_NOTE, "note"), el("p", WINS_NOTE, "note"));
   if (handlers.onRetry) {
-    const retry = el("button", RETRY_NOW, "retry-now");
+    const retry = el("button", RETRY_NOW, "btn retry-now");
     retry.type = "button";
     retry.addEventListener("click", () => void handlers.onRetry?.());
     screen.append(retry);
   }
   if (handlers.onCloseQueue) {
-    const back = el("button", BACK, "back");
+    const back = el("button", BACK, "btn back");
     back.type = "button";
     back.addEventListener("click", () => handlers.onCloseQueue?.());
     screen.append(back);

@@ -18,7 +18,7 @@ export interface ImageMenuActions {
 /** Builds the image pin menu card: heading, note, one button per action, and the state line. */
 export function renderImageMenu(doc: Document, state: OverlayState, actions: ImageMenuActions): HTMLElement {
   const menu = doc.createElement("div");
-  menu.className = "image-pin-menu";
+  menu.className = "kata-image-pin-menu";
 
   const title = doc.createElement("h2");
   title.textContent = HEADER;

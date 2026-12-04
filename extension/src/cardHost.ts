@@ -102,7 +102,7 @@ export function mountCardHost(
   options: CardHostOptions = {},
 ): CardHost {
   const root = doc.createElement("div");
-  root.className = "card-host";
+  root.className = "kata-card-host";
   parent.append(root);
   const onOpenPanel = options.onOpenPanel ?? ((): void => undefined);
   const onQuiz = options.onQuiz ?? ((): void => undefined);
