@@ -91,7 +91,7 @@ describe("exam mode result screen", () => {
 
   it("notAnalysed count is carried as data, not shown as text", () => {
     const box = renderExamModeResult(PROPS, handlers());
-    expect(box.dataset.notAnalysed).toBe("2");
+    expect(box.querySelector<HTMLElement>(".em-result")?.dataset.notAnalysed).toBe("2");
     expect(box.textContent).not.toContain("2");
   });
 

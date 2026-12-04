@@ -77,7 +77,7 @@ describe("exam mode flow in the settings tab", () => {
     return root;
   }
 
-  const switchButton = (): HTMLButtonElement | null => root.querySelector<HTMLButtonElement>('button[role="switch"]');
+  const switchButton = (): HTMLElement | null => root.querySelector<HTMLElement>("wa-switch.exam-mode-switch");
 
   /** Boots the panel and opens the settings tab. */
   async function openSettings(chrome: ReturnType<typeof examFlowChrome>) {

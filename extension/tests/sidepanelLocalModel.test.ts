@@ -399,7 +399,7 @@ describe("renderLocalModelSettings local model switch and warning", () => {
     expect(section.querySelector(".local-model-warning")).toBeNull();
   });
 
-  it("shows the warning when a typed remote host replaces a stored loopback http host", () => {
+  it("shows the warning when a typed remote host replaces a stored loopback http host", async () => {
     const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null };
     const section = renderLocalModelSettings(view, handlersStub());
     const hostInput = section.querySelector<HTMLInputElement>(".local-model-host-input");
@@ -407,17 +407,19 @@ describe("renderLocalModelSettings local model switch and warning", () => {
     expect(section.querySelector(".local-model-warning")).toBeNull();
     hostInput.value = "nas.lan";
     hostInput.dispatchEvent(new Event("input"));
-    expect(section.querySelector(".local-model-warning")?.textContent).toBe(UNENCRYPTED_HOST_WARNING);
+    await vi.waitFor(() =>
+      expect(section.querySelector(".local-model-warning")?.textContent).toBe(UNENCRYPTED_HOST_WARNING),
+    );
   });
 
-  it("hides the warning again when the typed host is loopback", () => {
+  it("hides the warning again when the typed host is loopback", async () => {
     const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "nas.lan" }, probe: null };
     const section = renderLocalModelSettings(view, handlersStub());
     const hostInput = section.querySelector<HTMLInputElement>(".local-model-host-input");
     if (hostInput === null) throw new Error("host input is missing");
     hostInput.value = "127.0.0.1";
     hostInput.dispatchEvent(new Event("input"));
-    expect(section.querySelector(".local-model-warning")).toBeNull();
+    await vi.waitFor(() => expect(section.querySelector(".local-model-warning")).toBeNull());
   });
 
   it("names the allow button for the host and passes the typed host", () => {

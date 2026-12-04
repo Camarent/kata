@@ -17,6 +17,9 @@ if (typeof ElementInternals === "function") {
   if (typeof ElementInternals.prototype.setValidity !== "function") {
     ElementInternals.prototype.setValidity = function (): void {};
   }
+  if (typeof ElementInternals.prototype.setFormValue !== "function") {
+    ElementInternals.prototype.setFormValue = function (): void {};
+  }
   if (!("validity" in ElementInternals.prototype)) {
     Object.defineProperty(ElementInternals.prototype, "validity", { get: () => ({ valid: true }) });
   }

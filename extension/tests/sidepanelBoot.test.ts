@@ -447,7 +447,7 @@ describe("bootPanel", () => {
     }
 
     /** The role=switch button of the settings tab, or null before the tab is drawn. */
-    const switchButton = (): HTMLButtonElement | null => root.querySelector<HTMLButtonElement>('button[role="switch"]');
+    const switchButton = (): HTMLElement | null => root.querySelector<HTMLElement>("wa-switch.exam-mode-switch");
 
     it("shows the exam mode the background reports on boot", async () => {
       const { api } = examChrome(true);

@@ -70,7 +70,7 @@ describe("exam mode proposals screen", () => {
     const box = renderExamModeProposals(ROWS, handlers());
     for (const name of ["Subnetting", "ARP"]) {
       const row = rowFor(box, name);
-      expect(row.querySelector("button")).toBeNull();
+      expect(row.querySelector("wa-button")).toBeNull();
       expect(row.querySelector(".em-prop-decision")).not.toBeNull();
     }
     expect(rowFor(box, "Subnetting").querySelector(".em-prop-decision")?.textContent).toBe(PROPOSALS?.text[0]);
@@ -79,6 +79,6 @@ describe("exam mode proposals screen", () => {
 
   it("open rows keep their buttons next to a decided row", () => {
     const box = renderExamModeProposals(ROWS, handlers());
-    expect(box.querySelectorAll("button")).toHaveLength(4);
+    expect(box.querySelectorAll("wa-button")).toHaveLength(4);
   });
 });
