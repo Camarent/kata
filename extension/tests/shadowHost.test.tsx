@@ -18,12 +18,41 @@ function Card(): ComponentChild {
 
 describe("createShadowHost", () => {
   let overlay: ShadowHost | undefined;
+  let restoreShadowAdopted: (() => void) | undefined;
 
   afterEach(() => {
     overlay?.host.remove();
     overlay = undefined;
+    restoreShadowAdopted?.();
+    restoreShadowAdopted = undefined;
     vi.unstubAllGlobals();
   });
+
+  /** Firefox path: the constructor exists but assigning adoptedStyleSheets on a shadow root throws. */
+  function stubThrowingAdoptedSheets(): void {
+    const original = Object.getOwnPropertyDescriptor(
+      ShadowRoot.prototype,
+      "adoptedStyleSheets",
+    );
+    class ConstructedSheet {
+      replaceSync(_css: string): void {}
+    }
+    vi.stubGlobal("CSSStyleSheet", ConstructedSheet);
+    Object.defineProperty(ShadowRoot.prototype, "adoptedStyleSheets", {
+      configurable: true,
+      get: (): CSSStyleSheet[] => [],
+      set: (): void => {
+        throw new Error("adoptedStyleSheets refused");
+      },
+    });
+    restoreShadowAdopted = (): void => {
+      if (original === undefined) {
+        delete (ShadowRoot.prototype as Partial<ShadowRoot>).adoptedStyleSheets;
+      } else {
+        Object.defineProperty(ShadowRoot.prototype, "adoptedStyleSheets", original);
+      }
+    };
+  }
 
   it("renders the Preact text inside the shadow root, not in the page DOM", () => {
     overlay = createShadowHost(document, "kata-shadow-test");
@@ -46,6 +75,16 @@ describe("createShadowHost", () => {
     overlay.mount(<Card />);
     expect(overlay.shadow.querySelector("style")).not.toBeNull();
     // Mount renders into a container div appended after the style, so the style stays put.
+    expect(overlay.shadow.querySelector("style + div > p")?.textContent).toBe(
+      "Hello, Kata",
+    );
+  });
+
+  it("keeps the fallback style element in the shadow root after mount when the adoptedStyleSheets setter throws", () => {
+    stubThrowingAdoptedSheets();
+    overlay = createShadowHost(document, "kata-shadow-test");
+    overlay.mount(<Card />);
+    expect(overlay.shadow.querySelector("style")).not.toBeNull();
     expect(overlay.shadow.querySelector("style + div > p")?.textContent).toBe(
       "Hello, Kata",
     );
