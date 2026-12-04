@@ -194,7 +194,7 @@ export function renderLocalModelSettings(view: LocalModelView | undefined, handl
   const useRow = el("label", "Use my local model", "local-model-use-field");
   useRow.append(use);
   const form = el("form", undefined, "local-model-form");
-  const save = el("button", "Save settings", "local-model-save");
+  const save = el("button", "Save settings", "btn primary local-model-save");
   save.type = "submit";
   form.append(host, port, modelName, useRow, save);
   form.addEventListener("submit", (event) => {

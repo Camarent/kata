@@ -31,12 +31,21 @@ def test_image_pin_opens_image_menu_on_hover(driver: Any, page_server: str) -> N
     wait = WebDriverWait(driver, WAIT_SECONDS)
     wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, IMAGE_SELECTOR))
 
-    # Hovering the image shows its pin; hovering the pin opens the menu under the image.
+    # Hovering the image shows its pin; hovering the pin opens the menu under the image. Geckodriver's
+    # synthesized pointer can end on the pin itself, so the menu may already be open when the pin is
+    # first seen: accept either order.
     image = driver.find_element("css selector", IMAGE_SELECTOR)
     ActionChains(driver).move_to_element(image).perform()
-    wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, PIN_SELECTOR))
-    pin = driver.find_element("css selector", PIN_SELECTOR)
-    ActionChains(driver).move_to_element(pin).perform()
+    wait.until(
+        lambda d: d.execute_script(
+            "return !!document.querySelector(arguments[0]) || !!document.querySelector(arguments[1])",
+            PIN_SELECTOR,
+            MENU_SELECTOR,
+        )
+    )
+    pins = driver.find_elements("css selector", PIN_SELECTOR)
+    if pins:
+        ActionChains(driver).move_to_element(pins[0]).perform()
     wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, MENU_SELECTOR))
     header = driver.find_element("css selector", MENU_HEADER_SELECTOR).text
     assert header == MENU_HEADER_TEXT
