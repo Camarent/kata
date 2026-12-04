@@ -1,0 +1,107 @@
+"""scripts/dev/shots-report.py: exit codes and missing-shot output against a temp dir.
+
+The screen list is read from tests/browser/shot_screens.json; the expected names here are built
+from that file with plain code, so the test does not import the script under test.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from itertools import product
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).parents[2]
+SCRIPT = REPO_ROOT / "scripts" / "dev" / "shots-report.py"
+SCREEN_LIST = REPO_ROOT / "tests" / "browser" / "shot_screens.json"
+
+EXPECTED_SCREENS = [
+    "signin",
+    "home",
+    "scan-running",
+    "scan-done",
+    "scan-failed",
+    "results",
+    "settings",
+    "local-model-ok",
+    "local-model-failed",
+    "local-model-off",
+    "courses",
+    "course-detail",
+    "tracks",
+    "track-detail",
+    "exam",
+    "float-closed",
+    "float-open",
+]
+
+
+def _expected_pngs() -> list[str]:
+    plan = json.loads(SCREEN_LIST.read_text(encoding="utf-8"))
+    return [
+        f"{screen}-{scheme}-{browser}-{width}.png"
+        for screen, scheme, browser, (width, _height) in product(
+            plan["screens"], plan["schemes"], plan["browsers"], plan["sizes"]
+        )
+    ]
+
+
+def _run(shot_dir: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), str(shot_dir)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _write_all(shot_dir: Path, names: list[str]) -> None:
+    for name in names:
+        (shot_dir / name).write_bytes(b"")
+
+
+def test_screen_list_names_every_screen() -> None:
+    plan = json.loads(SCREEN_LIST.read_text(encoding="utf-8"))
+    assert plan["screens"] == EXPECTED_SCREENS
+
+
+def test_screen_list_has_browsers_sizes_and_schemes() -> None:
+    plan = json.loads(SCREEN_LIST.read_text(encoding="utf-8"))
+    assert plan["browsers"] == ["firefox", "chrome"]
+    assert plan["sizes"] == [[390, 844], [1280, 800]]
+    assert plan["schemes"] == ["light", "dark"]
+
+
+def test_complete_dir_exits_0(tmp_path: Path) -> None:
+    _write_all(tmp_path, _expected_pngs())
+    result = _run(tmp_path)
+    assert result.returncode == 0, result.stderr
+
+
+def test_missing_shot_exits_1_and_names_it(tmp_path: Path) -> None:
+    names = _expected_pngs()
+    missing = "home-light-firefox-390.png"
+    names.remove(missing)
+    _write_all(tmp_path, names)
+    result = _run(tmp_path)
+    assert result.returncode == 1
+    assert f"missing {missing}" in result.stderr
+
+
+def test_every_missing_shot_is_listed(tmp_path: Path) -> None:
+    names = _expected_pngs()
+    gone = ["signin-dark-chrome-1280.png", "float-open-light-firefox-390.png"]
+    names = [name for name in names if name not in gone]
+    _write_all(tmp_path, names)
+    result = _run(tmp_path)
+    assert result.returncode == 1
+    for name in gone:
+        assert f"missing {name}" in result.stderr
+
+
+def test_no_argument_exits_2() -> None:
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT)], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 2
