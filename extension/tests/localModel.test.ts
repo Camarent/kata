@@ -340,6 +340,36 @@ describe("probeModel", () => {
     expect(result).toEqual({ ok: true, model: "mistral" });
   });
 
+  it("accepts a typed name without :latest for a server id with :latest", async () => {
+    const { fetchFn } = fakeFetch({ data: [{ id: "kata-l:latest" }] });
+    const result = await probeModel(
+      { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "kata-l", useLocalModel: false },
+      fetchFn,
+    );
+    expect(result).toEqual({ ok: true, model: "kata-l:latest" });
+  });
+
+  it("accepts a typed name with :latest for a server id without it", async () => {
+    const { fetchFn } = fakeFetch({ data: [{ id: "kata-l" }] });
+    const result = await probeModel(
+      { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "kata-l:latest", useLocalModel: false },
+      fetchFn,
+    );
+    expect(result).toEqual({ ok: true, model: "kata-l" });
+  });
+
+  it("rejects a typed name that only shares a prefix with a server id", async () => {
+    const { fetchFn } = fakeFetch({ data: [{ id: "kata-lx" }] });
+    const result = await probeModel(
+      { scheme: "http", host: "127.0.0.1", port: 11434, modelName: "kata-l", useLocalModel: false },
+      fetchFn,
+    );
+    expect(result).toEqual({
+      ok: false,
+      errorText: "local model was not found on the server",
+    });
+  });
+
   it("builds the URL with the stored scheme", () => {
     expect(
       localModelUrl(
