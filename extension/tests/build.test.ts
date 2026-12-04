@@ -23,6 +23,9 @@ const OUTPUT_FILES = [
   "sidepanelBoot.js",
   "sidepanel.html",
   "THIRD_PARTY_LICENSES",
+  "webawesome/styles/layers.css",
+  "webawesome/styles/themes/default.css",
+  "webawesome/styles/color/palettes/default.css",
 ];
 
 function distPath(browser: string, file: string): string {

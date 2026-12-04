@@ -21,6 +21,11 @@ const DIST_DIR = join(EXTENSION_DIR, "dist");
 const BROWSERS = ["chrome", "firefox"];
 const PANEL_PAGE = "sidepanel.html";
 const LICENSES_FILE = "THIRD_PARTY_LICENSES";
+/** Folder under `dist/<browser>/` for Web Awesome files; equal to WEB_AWESOME_DIR in ui/jsx/webAwesome.ts. */
+const WEB_AWESOME_DIR = "webawesome";
+const WEB_AWESOME_STYLES_SOURCE = join(EXTENSION_DIR, "node_modules", "@awesome.me", "webawesome", "dist", "styles");
+/** Theme files the panel imports (themes/default.css and the layer and palette files it imports). */
+const WEB_AWESOME_STYLES = ["layers.css", "themes/default.css", "color/palettes/default.css"];
 const VERSION_ENV = "KATA_EXTENSION_VERSION";
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 /** JSX in every bundled script uses Preact's automatic runtime (no `h` import needed). */
@@ -82,6 +87,19 @@ export function scriptBuildOptions(script, outDir) {
 }
 
 /**
+ * Copies the Web Awesome theme files into `outDir/webawesome/styles/`, keeping their relative layout
+ * so the `@import` lines inside them still resolve.
+ * @param {string} outDir Output folder for the browser.
+ */
+async function copyWebAwesomeStyles(outDir) {
+  for (const file of WEB_AWESOME_STYLES) {
+    const target = join(outDir, WEB_AWESOME_DIR, "styles", file);
+    await mkdir(dirname(target), { recursive: true });
+    await copyFile(join(WEB_AWESOME_STYLES_SOURCE, file), target);
+  }
+}
+
+/**
  * Writes the full output for one browser.
  * @param {string} browser Target browser.
  * @param {object} base Parsed `manifest.base.json`.
@@ -95,6 +113,7 @@ async function buildBrowser(browser, base, version, licenses) {
   await writeFile(join(outDir, "manifest.json"), `${JSON.stringify(composeManifest(base, browser, version), null, 2)}\n`);
   await copyFile(join(EXTENSION_DIR, PANEL_PAGE), join(outDir, PANEL_PAGE));
   await writeFile(join(outDir, LICENSES_FILE), licenses);
+  await copyWebAwesomeStyles(outDir);
   for (const script of SCRIPTS) {
     await build(scriptBuildOptions(script, outDir));
   }

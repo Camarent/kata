@@ -95,7 +95,8 @@ describe("mountPanelStyle", () => {
       expect(document.head.querySelectorAll("style")).toHaveLength(before + 1);
       expect(style.parentElement).toBe(document.head);
       expect(PANEL_CSS.length).toBeGreaterThan(0);
-      expect(style.textContent).toBe(PANEL_CSS);
+      // The Web Awesome theme import comes first, then the panel CSS (tokens last so they win).
+      expect(style.textContent).toBe(`@import url("webawesome/styles/themes/default.css");\n${PANEL_CSS}`);
     } finally {
       style.remove();
     }

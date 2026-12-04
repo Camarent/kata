@@ -9,8 +9,12 @@ import { loadPanelCourses } from "./sidepanelCourse";
 import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
 import { PANEL_CSS } from "./ui/panelCss";
+import { loadWebAwesome, WEB_AWESOME_DIR } from "./ui/jsx/webAwesome";
 
 export { localDateIso } from "./sidepanelExamMode";
+
+/** Web Awesome theme import, first in the panel stylesheet so TOKENS_CSS overrides it. Path from build.mjs. */
+const WEB_AWESOME_THEME_IMPORT = `@import url("${WEB_AWESOME_DIR}/styles/themes/default.css");\n`;
 
 /** Origin permission request or removal: the host pattern `<origin>/*`. */
 export interface OriginsRequest {
@@ -91,10 +95,13 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   draw();
 }
 
-/** Injects the panel stylesheet (panelCss.ts, the same tokens the card stylesheet uses) into `doc`. */
+/**
+ * Injects the panel stylesheet into `doc`: the Web Awesome theme import, then panelCss.ts (the same
+ * tokens the card stylesheet uses).
+ */
 export function mountPanelStyle(doc: Document): HTMLStyleElement {
   const style = doc.createElement("style");
-  style.textContent = PANEL_CSS;
+  style.textContent = WEB_AWESOME_THEME_IMPORT + PANEL_CSS;
   doc.head.append(style);
   return style;
 }
@@ -103,6 +110,7 @@ export function mountPanelStyle(doc: Document): HTMLStyleElement {
 if (typeof chrome !== "undefined" && chrome.runtime) {
   const root = document.getElementById("panel");
   if (root) {
+    loadWebAwesome((path) => chrome.runtime.getURL(path));
     mountPanelStyle(document);
     void bootPanel(root, {
       runtime: { sendMessage: (message) => chrome.runtime.sendMessage<PanelMessage, PanelReply>(message) },

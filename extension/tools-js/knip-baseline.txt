@@ -3,3 +3,5 @@
 # Each entry below is an unmounted module the owner keeps pending a decision: not deleted, not dead code to remove now.
 # panel module, unmounted (A1), kept pending owner decision
 src/ui/panel/examRun.ts
+# Preact mount helper, unmounted until the panel screens move to Preact (ui-foundation task-7 onward)
+src/ui/jsx/mount.tsx
