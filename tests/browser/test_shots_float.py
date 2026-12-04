@@ -9,12 +9,16 @@ its rect moved and stays inside the window. Runs once per browser (browser_name 
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from tests.browser.shots import shoot
 
+SHOT_PLAN_PATH = Path(__file__).resolve().parent / "shot_screens.json"
+SCHEMES = list(json.loads(SHOT_PLAN_PATH.read_text(encoding="utf-8"))["schemes"])
 FLOAT_PATH = "/float.html"
 PIN_ROOT_SELECTOR = ".kata-float"
 PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
@@ -36,6 +40,7 @@ def _wait_for_pin(driver: Any, wait: Any, selector: str) -> None:
     )
 
 
+@pytest.mark.parametrize("color_scheme", SCHEMES, indirect=True)
 @pytest.mark.parametrize("width,height", SHOT_VIEWPORTS)
 def test_float_shots(
     driver: Any, page_server: str, browser_name: str, color_scheme: str, width: int, height: int
