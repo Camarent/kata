@@ -11,14 +11,21 @@ from browser.panel_page import open_panel
 # Expected Tab order from the page start: the form fields in DOM order (signin.tsx renderSignIn).
 FOCUS_ORDER = [
     "wa-input[name=baseUrl]",
-    "wa-button[type=submit]",
+    "wa-button",
 ]
 ACTIVE_MATCHES = "return document.activeElement.matches(arguments[0])"
 IN_FORM = "return !!document.activeElement.closest('form.signin')"
+# The ring of a Web Awesome control is drawn inside its shadow root: start at the innermost focused
+# element and look at it and its ancestors up to the shadow root (the wrapper of an input draws it).
 FOCUS_INDICATOR = """
-const s = getComputedStyle(document.activeElement);
-const outline = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0;
-return outline || s.boxShadow !== 'none';
+let node = document.activeElement;
+while (node.shadowRoot && node.shadowRoot.activeElement) node = node.shadowRoot.activeElement;
+for (; node; node = node.parentElement) {
+  const s = getComputedStyle(node);
+  const outline = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0;
+  if (outline || s.boxShadow !== 'none') return true;
+}
+return false;
 """
 
 
