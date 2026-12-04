@@ -9,6 +9,7 @@ AUDIT.md
 node_modules/
 dist/
 .vite/
+/coverage/
 extension/coverage/
 editor/coverage/
 reports/jscpd/
