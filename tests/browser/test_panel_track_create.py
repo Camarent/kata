@@ -61,7 +61,7 @@ def test_panel_track_create_save_sends_track_and_shows_row(browser_name: str, dr
             return lambda d: d.execute_script(script, text)
 
         wait.until(present("nav.tabs"))
-        _click(driver, "nav.tabs button.tab-tracks")
+        _click(driver, "nav.tabs wa-tab.tab-tracks")
         # The list load redraws the tab; wait for it to finish before New track, or the form would be replaced.
         wait.until(present("section.tracks-tab[data-state=ready] button.new-track"))
         _click(driver, "section.tracks-tab button.new-track")

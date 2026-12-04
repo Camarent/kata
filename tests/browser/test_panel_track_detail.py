@@ -51,7 +51,7 @@ def test_panel_track_detail_add_source_and_quiz(browser_name: str, driver: Any) 
             return lambda d: d.execute_script(f"return !!document.querySelector('{selector}')")
 
         wait.until(present("nav.tabs"))
-        _click(driver, "nav.tabs button.tab-tracks")
+        _click(driver, "nav.tabs wa-tab.tab-tracks")
         wait.until(present("section.tracks-tab button.open-track"))
         _click(driver, "section.tracks-tab button.open-track")
         wait.until(present("section.track-detail button.add-source"))

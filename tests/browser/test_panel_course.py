@@ -48,7 +48,7 @@ def test_panel_course_page_with_version(browser_name: str, driver: Any) -> None:
             return lambda d: d.execute_script(f"return !!document.querySelector('{selector}')")
 
         wait.until(present("nav.tabs"))
-        _click(driver, "nav.tabs button.tab-courses")
+        _click(driver, "nav.tabs wa-tab.tab-courses")
         wait.until(present("section.courses-tab li button"))
         assert _text(driver, "section.courses-tab span.course-version") == "Version 2"
 

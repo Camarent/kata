@@ -313,7 +313,7 @@ describe("renderPanel", () => {
     expect(root.querySelector("nav.tabs")).toBeNull();
     renderPanel(root, { session: session, rows: [], status: { kind: "idle" } }, handlers());
     expect(root.querySelector("button.scan-page")?.textContent).toBe(TEXT_SCAN_RESULTS[1]);
-    expect([...root.querySelectorAll("nav.tabs button")].map((b) => b.textContent)).toEqual([
+    expect([...root.querySelectorAll("nav.tabs wa-tab")].map((b) => b.textContent)).toEqual([
       // Literal labels: a reorder of the inventory must fail here, not rename a tab silently.
       "Scan results",
       "Review",
@@ -321,7 +321,7 @@ describe("renderPanel", () => {
       "Tracks",
       "Settings",
     ]);
-    expect(root.querySelector("nav.tabs button[aria-current]")?.classList.contains("tab-scan")).toBe(true);
+    expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-scan")).toBe(true);
   });
 
   it("calls onScan when Scan page is clicked", () => {
@@ -341,7 +341,7 @@ describe("renderPanel", () => {
     const h = handlers();
     renderPanel(root, { session, rows: [], status: { kind: "idle" } }, h);
     for (const tab of ["review", "courses", "tracks", "settings", "scan"]) {
-      root.querySelector<HTMLButtonElement>(`nav.tabs button.tab-${tab}`)!.click();
+      root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
       expect(h.onTab).toHaveBeenLastCalledWith(tab);
     }
     expect(h.onTab).toHaveBeenCalledTimes(5);
@@ -364,7 +364,7 @@ describe("renderPanel", () => {
     ]);
     expect(root.querySelector("section.group")).toBeNull();
     expect(root.querySelector("button.scan-page")).toBeNull();
-    expect(root.querySelector("nav.tabs button[aria-current]")?.classList.contains("tab-review")).toBe(true);
+    expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-review")).toBe(true);
   });
 
   it("sends the chosen state to onSetConcept from a review row", async () => {

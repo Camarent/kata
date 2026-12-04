@@ -21,7 +21,7 @@ from browser.stub_core import stub_core
 SAMPLE_PATH = "/hover.html"
 WAIT_SECONDS = 10
 SESSION_ID = 1
-SETTINGS_TAB_SELECTOR = "nav.tabs button.tab-settings"
+SETTINGS_TAB_SELECTOR = "nav.tabs wa-tab.tab-settings"
 SWITCH_SELECTOR = "button.exam-mode-switch"
 PIN_DOT_SELECTOR = ".pin-exam-dot"
 HIGHLIGHT_SELECTOR = "span.hl"

@@ -329,7 +329,7 @@ describe("bootPanel", () => {
 
   /** Clicks the tab button of `tab` in the tab bar. */
   const openTab = (tab: string): void => {
-    root.querySelector<HTMLButtonElement>(`nav.tabs button.tab-${tab}`)!.click();
+    root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
   };
 
   describe("tab bar", () => {
@@ -348,13 +348,20 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(root.querySelector("nav.tabs")).not.toBeNull());
       openTab(tab);
       await vi.waitFor(() => expect(root.querySelector(selector)).not.toBeNull());
-      expect(root.querySelector("nav.tabs button[aria-current]")?.classList.contains(`tab-${tab}`)).toBe(true);
+      expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains(`tab-${tab}`)).toBe(true);
     });
 
-    it("draws the five tab buttons of the bar in order", async () => {
+    it.each(["Enter", " "])("the %j key on a focused tab draws its screen, as a click does", async (key) => {
+      const { api } = fakeChrome({ ok: true, data: reviewRows }, signedIn);
+      await bootPanel(mountPoint(), api);
+      root.querySelector<HTMLElement>("nav.tabs wa-tab.tab-review")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      await vi.waitFor(() => expect(root.querySelector("li.review-row")).not.toBeNull());
+    });
+
+    it("draws the five tabs of the bar in order", async () => {
       const { api } = fakeChrome({ ok: true }, signedIn);
       await bootPanel(mountPoint(), api);
-      expect([...root.querySelectorAll("nav.tabs button")].map((b) => [...b.classList].find((c) => c.startsWith("tab-")))).toEqual([
+      expect([...root.querySelectorAll("nav.tabs wa-tab")].map((b) => [...b.classList].find((c) => c.startsWith("tab-")))).toEqual([
         "tab-scan",
         "tab-review",
         "tab-courses",
@@ -845,7 +852,7 @@ describe("bootPanel Tracks tab and settings home", () => {
 
   /** Clicks the tab button of `tab` in the tab bar. */
   const openTab = (tab: string): void => {
-    root.querySelector<HTMLButtonElement>(`nav.tabs button.tab-${tab}`)!.click();
+    root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
   };
 
   /** A track as the core sends it (`TrackOut`), with the fields the tab reads. */

@@ -66,12 +66,12 @@ document.getElementById('layout-rows')?.remove();
 # from the source, so dropping `clamp2` there turns the test red.
 SCAN_RESULTS_TS = Path(__file__).resolve().parents[2] / "extension/src/ui/panel/scanResults.ts"
 LABEL_CLASS_RE = re.compile(r'el\("span", row\.label, "([^"]+)"\)')
-# Signed-in views: the tab bar entries, each button has the class tab-<name> (extension/src/sidepanel.ts TABS).
+# Signed-in views: the tab bar entries, each wa-tab has the class tab-<name> (extension/src/sidepanel.ts TABS).
 SIGNIN_VIEW = "signin"
 SIGNED_IN_TABS = ["scan", "courses", "settings"]
 TARGET_VIEWS = [SIGNIN_VIEW, *SIGNED_IN_TABS]
 TAB_BAR_SELECTOR = "nav.tabs"
-TAB_SELECTOR = "nav.tabs button.tab-{name}"
+TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"
 TAB_ACTIVE_JS = """
 const tab = document.querySelector(arguments[0]);
 return tab !== null && tab.getAttribute('aria-current') === 'page';

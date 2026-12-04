@@ -4,7 +4,7 @@ import type { MarkOutcome } from "./offlineQueue";
 import type { ModelhostEngine } from "./coreClient";
 import type { Session } from "./types";
 import { button, el } from "./ui/dom";
-import { EXAM_MODE_TEXT, SCAN_RESULTS_TEXT } from "./ui/strings";
+import { EXAM_MODE_TEXT } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
 import type { ExamResult } from "./coreClientTypes";
 import { renderConnection, type ConnectionDetailProps } from "./ui/panel/connection";
@@ -14,6 +14,8 @@ import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TrackSortKey, TracksTabProps } from "./ui/panel/tracksTab";
 import { routeScreen } from "./ui/panel/router";
+import { TabBar } from "./ui/panel/TabBar";
+import { mountPreact } from "./ui/jsx/mount";
 import { renderExamModeSwitch } from "./ui/panel/examModeSwitch";
 import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
@@ -209,26 +211,6 @@ function renderLocalModel(handlers: PanelHandlers): HTMLElement {
     models,
   );
   return section;
-}
-
-/** Tabs in bar order, with the label each shows (labels come from the Scan results inventory text). */
-const TABS: [PanelTab, string][] = [
-  ["scan", SCAN_RESULTS_TEXT.scan],
-  ["review", SCAN_RESULTS_TEXT.review],
-  ["courses", SCAN_RESULTS_TEXT.courses],
-  ["tracks", SCAN_RESULTS_TEXT.tracks],
-  ["settings", SCAN_RESULTS_TEXT.settings],
-];
-
-/** Tab bar: one button per tab; the current one carries aria-current. */
-function renderTabBar(current: PanelTab, handlers: PanelHandlers): HTMLElement {
-  const bar = el("nav", undefined, "tabs");
-  for (const [tab, label] of TABS) {
-    const item = button(label, () => void handlers.onTab(tab), `tab tab-${tab}`);
-    if (tab === current) item.setAttribute("aria-current", "page");
-    bar.append(item);
-  }
-  return bar;
 }
 
 /** True for a block whose scan failed: no topic, with the reason the scan gave. Failed blocks are counted, not listed. */
@@ -467,7 +449,7 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
   const tab = currentTab(state);
   root.append(renderConnection(state.session, state.link, handlers));
   if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
-  root.append(renderTabBar(tab, handlers));
+  root.append(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));
   if (tab === "review") {
     root.append(routeScreen("review", state.review ?? [], { onSet: handlers.onSetConcept }));
   } else if (tab === "courses") {
