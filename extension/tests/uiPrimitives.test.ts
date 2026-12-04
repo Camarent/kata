@@ -4,7 +4,7 @@ import { el } from "../src/ui/dom";
 import { createPopover } from "../src/ui/popover";
 import { renderWhichOne } from "../src/ui/overlay/whichOne";
 import { renderStateMenu } from "../src/ui/stateMenu";
-import { TEXT_ERRORS } from "../src/ui/strings";
+import { INLINE_PENDING_COPY, TEXT_ERRORS } from "../src/ui/strings";
 import { type Clock, deferCommit } from "../src/ui/undo";
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -147,6 +147,16 @@ describe("askConfirm", () => {
     host.querySelector<HTMLButtonElement>(".confirm-no")?.click();
     await expect(result).resolves.toBe(false);
     expect(host.querySelector(".confirm")).toBeNull();
+  });
+
+  it("labels the default cancel button from INLINE_PENDING_COPY.cancel", () => {
+    void askConfirm(host, { message: "Delete course?", confirmLabel: "Delete" });
+    expect(host.querySelector(".confirm-no")?.textContent).toBe(INLINE_PENDING_COPY.cancel);
+  });
+
+  it("labels the cancel button with the given cancelLabel", () => {
+    void askConfirm(host, { message: "Delete course?", confirmLabel: "Delete", cancelLabel: "Keep" });
+    expect(host.querySelector(".confirm-no")?.textContent).toBe("Keep");
   });
 });
 

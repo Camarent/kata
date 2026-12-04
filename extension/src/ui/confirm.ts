@@ -1,4 +1,5 @@
 import { el } from "./dom";
+import { INLINE_PENDING_COPY } from "./strings";
 
 export interface ConfirmOptions {
   message: string;
@@ -16,7 +17,7 @@ export function askConfirm(host: HTMLElement, options: ConfirmOptions): Promise<
     const message = el("span", options.message, "confirm-message");
     const confirm = el("button", options.confirmLabel, "confirm-yes");
     confirm.type = "button";
-    const cancel = el("button", options.cancelLabel ?? "Cancel", "confirm-no");
+    const cancel = el("button", options.cancelLabel ?? INLINE_PENDING_COPY.cancel, "confirm-no");
     cancel.type = "button";
     const done = (ok: boolean): void => {
       box.remove();
