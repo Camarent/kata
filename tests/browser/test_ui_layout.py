@@ -103,7 +103,7 @@ return { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth };
 # Visible buttons and links with their measured size. Hidden elements have an empty box and are left out.
 TARGETS_JS = """
 const out = [];
-for (const el of document.querySelectorAll('button, a[href]')) {
+for (const el of document.querySelectorAll('button, a[href], wa-button')) {
   const box = el.getBoundingClientRect();
   if (box.width === 0 && box.height === 0) continue;
   out.push({ label: (el.textContent || el.getAttribute('aria-label') || el.tagName).trim(), width: box.width, height: box.height });

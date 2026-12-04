@@ -34,7 +34,7 @@ SIGNIN_SCREEN = "signin"
 # Visible form controls with their measured box. Hidden elements have an empty box and are left out.
 CONTROLS_JS = """
 const out = [];
-for (const el of document.querySelectorAll('input, select, textarea, button')) {
+for (const el of document.querySelectorAll('input, select, textarea, button, wa-input, wa-button')) {
   const box = el.getBoundingClientRect();
   if (box.width === 0 && box.height === 0) continue;
   out.push({
