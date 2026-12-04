@@ -98,6 +98,18 @@ describe("scan results screen", () => {
     expect(rows[2]?.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[17]);
   });
 
+  it("failedCount above 0 shows one failure line with the count", () => {
+    root.append(renderScanResults({ status: "ready", rows: ROWS, failedCount: 2 }, handlers()));
+    const lines = [...root.querySelectorAll("p.failed")];
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.textContent).toBe(`${TEXT_SCAN_RESULTS[32]} 2`);
+  });
+
+  it("failedCount 0 or unset shows no failure line", () => {
+    root.append(renderScanResults({ status: "ready", rows: ROWS, failedCount: 0 }, handlers()));
+    expect(root.querySelector("p.failed")).toBeNull();
+  });
+
   it("long labels keep their full text and carry the clamp2 class", () => {
     root.append(renderScanResults({ status: "ready", rows: ROWS }, handlers()));
     const labels = [...root.querySelectorAll<HTMLElement>(".nm")];

@@ -231,11 +231,16 @@ function renderTabBar(current: PanelTab, handlers: PanelHandlers): HTMLElement {
   return bar;
 }
 
-/** Scan-results row for one panel row: its topic label (or the untagged reason) and known/new state. */
+/** True for a block whose scan failed: no topic, with the reason the scan gave. Failed blocks are counted, not listed. */
+function isFailedRow(row: PanelRow): boolean {
+  return row.topic === null && row.reason !== undefined;
+}
+
+/** Scan-results row for one panel row: its topic label and known/new state. */
 function scanResultRow(row: PanelRow): ScanResultRow {
   const topicId = row.topic?.id;
   return {
-    label: row.topic?.label ?? row.reason ?? "no topic",
+    label: row.topic?.label ?? "no topic",
     state: row.known === true ? "known" : "new",
     ...(topicId === undefined ? {} : { topicId }),
   };
@@ -261,12 +266,19 @@ function scanFailure(reason: ErrorReason): { status: ScanResultsStatus; message:
 function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLElement {
   const tab = el("div", undefined, "scan-tab");
   const scanning = state.status.kind === "scanning";
+  const rows = state.rows.filter((row) => !isFailedRow(row));
+  const failedCount = state.rows.length - rows.length;
   const empty = state.rows.length === 0 && state.status.kind === "idle";
   const failure = state.status.kind === "error" ? scanFailure(state.status.reason) : null;
-  const status: ScanResultsStatus = scanning ? "loading" : failure?.status ?? (empty ? "empty" : "ready");
+  // Every block failed: no concept to list, so the screen shows the error banner.
+  let status: ScanResultsStatus = empty ? "empty" : "ready";
+  if (rows.length === 0 && failedCount > 0) status = "error";
+  if (failure !== null) status = failure.status;
+  if (scanning) status = "loading";
   const screenProps = {
     status,
-    rows: state.rows.map(scanResultRow),
+    rows: rows.map(scanResultRow),
+    failedCount,
     ...(failure === null ? {} : { message: failure.message }),
   };
   const screen = routeScreen("scan-results", screenProps, handlers);
