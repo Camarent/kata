@@ -25,6 +25,8 @@ export interface ConceptScanOptions {
   maxWaitMs: number;
   /** Visible taxonomy the classifier prefers; empty when the caller has none. */
   taxonomy?: { area: string; topic: string }[];
+  /** Aborted by the caller to stop the scan: no further job poll starts and the scan ends with an error. */
+  signal?: AbortSignal;
 }
 
 /** Result of a concept scan: the page's topic and the extracted concepts per block. */
@@ -54,6 +56,7 @@ async function waitForOutput(
 ): Promise<Record<string, unknown>> {
   const started = Date.now();
   for (;;) {
+    if (opts.signal?.aborted) throw new Error("scan cancelled");
     const status: JobStatus = await client.jobStatus(jobId);
     if (status.status === "done") {
       if (!status.output) throw new Error("job has no output");

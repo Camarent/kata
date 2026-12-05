@@ -3,6 +3,7 @@ import { createBackend, wireBackground, type ChromeLike, type PanelReply } from 
 import {
   handleContentMessage,
   mountFloatingUi,
+  pinScanState,
   registerContentScript,
   type ContentMessage,
   type RuntimeLike,
@@ -1312,6 +1313,50 @@ describe("content script floating UI mount", () => {
     expect(deep(".kata-card-host")).toBeNull();
   });
 
+  it("stop ends a running scan: the float returns to idle and the late scan reply changes nothing", async () => {
+    document.body.innerHTML = "";
+    const sent: unknown[] = [];
+    let answerScan: ((reply: unknown) => void) | undefined;
+    let scanReply: Promise<unknown> | undefined;
+    const runtime = {
+      async sendMessage(message: unknown) {
+        sent.push(message);
+        const type = (message as { type: string }).type;
+        if (type === "panel:scanConcepts") {
+          scanReply = new Promise((resolve) => {
+            answerScan = resolve;
+          });
+          return scanReply;
+        }
+        // The background ends the scan with its cancelled error reply.
+        if (type === "panel:scanCancel") answerScan?.({ ok: true, data: { error: "scan cancelled" } });
+        return { ok: true, data: null };
+      },
+    };
+    const scanStatus = (): string | null | undefined =>
+      ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan");
+    const ui = await mountFloatingUi(document, memoryArea(), runtime);
+    try {
+      ui.pin.collapse();
+      Array.from(ui.pin.element.querySelectorAll<HTMLButtonElement>(".pinbtn"))
+        .find((button) => !button.closest(".pinwrap"))
+        ?.click();
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
+      await vi.waitFor(() => expect(scanStatus()).toBe("running"));
+      ui.pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.click();
+      await vi.waitFor(() => expect(scanStatus()).toBe("idle"));
+      expect(sent).toContainEqual({ type: "panel:scanCancel" });
+      // Wait for the cancelled scan's reply, then for the card to handle it; it must not turn the float to done or failed.
+      await scanReply;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(scanStatus()).toBe("idle");
+      expect(deep(".card-scan .status.done")).toBeNull();
+    } finally {
+      ui.dispose();
+    }
+    expect(deep(".kata-card-host")).toBeNull();
+  });
+
   /** Mounts a card with a finished scan, so the summary button is enabled. */
   async function mountScannedCard(summaryReply: () => Promise<unknown>) {
     document.body.innerHTML = "";
@@ -1531,5 +1576,16 @@ describe("screen registry", () => {
     for (const id of pageIds) {
       expect(typeof SCREENS[id as keyof typeof SCREENS], `no registry entry for ${id}`).toBe("function");
     }
+  });
+});
+
+describe("pinScanState", () => {
+  it("maps each card scan status to the float scan state", () => {
+    const counts = { new: 1, learning: 2, known: 3 };
+    expect(pinScanState({ kind: "scanning" })).toEqual({ status: "running" });
+    expect(pinScanState({ kind: "done", counts })).toEqual({ status: "done" });
+    expect(pinScanState({ kind: "empty" })).toEqual({ status: "done" });
+    expect(pinScanState({ kind: "error" })).toEqual({ status: "failed" });
+    expect(pinScanState({ kind: "serverDown" })).toEqual({ status: "failed" });
   });
 });
