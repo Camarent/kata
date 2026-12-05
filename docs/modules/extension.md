@@ -117,6 +117,13 @@ Tests run against fakes. Not yet checked in a real browser:
 - https certificate errors from a remote host, and how the probe and relay report them.
 - Mixed content: the side panel calling a plain http host.
 
+## Cloud key (add-on)
+The user can keep their own Anthropic key in the add-on: Settings, Cloud key. The page opens, saves, tests and clears the key; its markup is the Preact component in [extension/src/ui/panel/CloudKeyForm.tsx](../../extension/src/ui/panel/CloudKeyForm.tsx), its handlers are in [extension/src/sidepanelCloudKey.ts](../../extension/src/sidepanelCloudKey.ts). The handlers keep only the masked key in the panel state; the raw key goes straight to storage.
+
+- Storage: [extension/src/cloudKey.ts](../../extension/src/cloudKey.ts) keeps the key as one value under the `cloudKey` item of local storage, never synced. The key is plain text there: extension storage is readable from the browser profile on that machine, so the key is not protected from anyone who can read that profile.
+- Cloud branch of the relay loop: [extension/src/relayLoop.ts](../../extension/src/relayLoop.ts) `waitingKinds` asks the core for `relay.cloud` only when a key is stored and its origin is granted. `answerCall` sends a `relay.cloud` call to Anthropic with the stored key (`askCloud`, [extension/src/cloudCall.ts](../../extension/src/cloudCall.ts)) and posts the raw Messages body as the answer. A `relay.chat` call still goes to the local model.
+- Failure reasons the cloud branch reports: `no_key` (no stored key), `auth` (401 or 403), `timeout`, `model_error` (other non-ok or network errors), `refused` (a request that is not a Messages body, or an answer over the size cap or with no text).
+
 ## Exam mode (recorder)
 
 Separate from the dojo course exam above. Exam mode records the owner's answers in an exam while the flag is on; the raw question text is never stored.

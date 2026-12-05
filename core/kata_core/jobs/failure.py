@@ -8,4 +8,6 @@ from __future__ import annotations
 
 from typing import Literal
 
-FailureCode = Literal["relay_offline", "relay_timeout", "model_error", "provider_unavailable"]
+FailureCode = Literal[
+    "relay_offline", "relay_timeout", "model_error", "provider_unavailable", "no_cloud_key"
+]

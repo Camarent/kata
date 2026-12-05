@@ -15,7 +15,12 @@ from kata_core.config import EXAMPLE_PATH, load_config
 from kata_worker.model import ModelError
 from kata_worker.providers import TASK_CLASSES, LocalProvider, Provider, ProviderError
 from kata_worker.providers import local as local_module
-from kata_worker.providers.anthropic import AnthropicProvider
+from kata_worker.providers.anthropic import (
+    AnthropicProvider,
+    body_text,
+    body_usage,
+    messages_payload,
+)
 from kata_worker.providers.base import Completion, ProviderUnreachable, TokenUsage, UsageProvider
 from kata_worker.providers.breaker import CircuitBreaker
 from kata_worker.providers.policy import Policy
@@ -550,3 +555,52 @@ def test_local_unreachable_costs_one_call_per_cooldown_while_reachable_local_ans
     down[0] = False
     assert router.route("explain", SYSTEM, USER) == Routed(reply="local says", provider="local")
     assert len(seen) == 2
+
+
+def test_messages_payload_sends_temperature_only_when_set() -> None:
+    payload = messages_payload("m1", 64, "sys", "hi")
+    assert payload == {
+        "model": "m1",
+        "max_tokens": 64,
+        "system": "sys",
+        "messages": [{"role": "user", "content": "hi"}],
+    }
+    assert messages_payload("m1", 64, "sys", "hi", 0.2)["temperature"] == 0.2
+
+
+def test_body_text_joins_text_blocks_and_skips_other_blocks() -> None:
+    body = {
+        "content": [
+            {"type": "text", "text": "Hello "},
+            {"type": "tool_use", "id": "x"},
+            {"type": "text", "text": "world"},
+        ],
+        "stop_reason": "end_turn",
+    }
+    assert body_text(body) == "Hello world"
+
+
+def test_body_text_cut_off_at_max_tokens_raises_provider_error() -> None:
+    body = {"content": [{"type": "text", "text": "partial"}], "stop_reason": "max_tokens"}
+    with pytest.raises(ProviderError, match="max_tokens"):
+        body_text(body)
+
+
+def test_body_text_rejects_non_dict_and_missing_content() -> None:
+    with pytest.raises(ProviderError):
+        body_text(["content"])
+    with pytest.raises(ProviderError):
+        body_text({"stop_reason": "end_turn"})
+
+
+def test_body_usage_reads_counts_and_none_when_missing() -> None:
+    usage = body_usage({"usage": {"input_tokens": 3, "output_tokens": 5, "cache_read_input_tokens": 7}})
+    assert usage == TokenUsage(
+        input_tokens=3,
+        output_tokens=5,
+        cache_creation_input_tokens=0,
+        cache_read_input_tokens=7,
+    )
+    assert body_usage({"content": []}) is None
+    assert body_usage(["usage"]) is None
+    assert body_usage({"usage": {"input_tokens": "3", "output_tokens": 5}}) is None

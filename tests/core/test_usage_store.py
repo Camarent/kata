@@ -8,7 +8,8 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.storage.usage import add_usage, get_usage
+from kata_core.storage.provision import MIGRATIONS_DIR
+from kata_core.storage.usage import add_addon_usage, add_usage, get_addon_usage, get_usage
 from support.scratch_db import ScratchDatabase
 
 DAY = date(2026, 11, 21)
@@ -71,3 +72,44 @@ def test_deleting_user_cascades_usage(conn: psycopg.Connection[Any]) -> None:
     row = conn.execute("SELECT count(*) FROM usage_daily WHERE user_id = %s", (alice,)).fetchone()
     assert row is not None
     assert int(row[0]) == 0
+
+
+def test_addon_add_then_read(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    add_addon_usage(conn, alice, DAY, "model-a", 100, 50, 10, 5)
+    add_addon_usage(conn, alice, DAY, "model-a", 20, 30)
+    assert get_addon_usage(conn, alice, DAY) == [("model-a", 120, 80, 10, 5, 2)]
+
+
+def test_addon_two_models_give_two_rows(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    add_addon_usage(conn, alice, DAY, "model-a", 1, 2)
+    add_addon_usage(conn, alice, DAY, "model-b", 3, 4)
+    assert get_addon_usage(conn, alice, DAY) == [
+        ("model-a", 1, 2, 0, 0, 1),
+        ("model-b", 3, 4, 0, 0, 1),
+    ]
+
+
+def test_addon_usage_never_changes_server_spend(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    add_addon_usage(conn, alice, DAY, "model-a", 500, 500)
+    assert get_usage(conn, alice, DAY) == (0, 0)
+    add_usage(conn, alice, DAY, 700)
+    assert get_usage(conn, alice, DAY) == (700, 1)
+
+
+def test_addon_negative_tokens_raise(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    with pytest.raises(ValueError):
+        add_addon_usage(conn, alice, DAY, "model-a", -1, 0)
+    assert get_addon_usage(conn, alice, DAY) == []
+
+
+def test_addon_migration_applied_twice_is_noop(conn: psycopg.Connection[Any]) -> None:
+    sql_text = (MIGRATIONS_DIR / "0030_usage_addon.sql").read_text(encoding="utf-8")
+    conn.execute(sql_text)
+    conn.execute(sql_text)
+    alice = _user(conn, "alice")
+    add_addon_usage(conn, alice, DAY, "model-a", 1, 1)
+    assert get_addon_usage(conn, alice, DAY) == [("model-a", 1, 1, 0, 0, 1)]

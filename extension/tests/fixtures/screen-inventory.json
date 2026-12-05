@@ -2839,6 +2839,11 @@
         "label": "Ignored words and topics",
         "action": "open section",
         "target": "ignored-list"
+      },
+      {
+        "label": "Cloud key",
+        "action": "open section",
+        "target": "settings-cloud-key"
       }
     ],
     "exits": [
@@ -2847,7 +2852,8 @@
       "settings-jokes",
       "settings-appearance",
       "settings-allowlist",
-      "ignored-list"
+      "ignored-list",
+      "settings-cloud-key"
     ],
     "states": [
       "offline",
@@ -2869,7 +2875,8 @@
       "Jokes",
       "Appearance",
       "Allowed sources",
-      "Ignored words and topics"
+      "Ignored words and topics",
+      "Cloud key"
     ]
   },
   {

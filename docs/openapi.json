@@ -14,6 +14,83 @@
         "title": "AddedOut",
         "type": "object"
       },
+      "AddonModelUsageOut": {
+        "properties": {
+          "cache_creation_input_tokens": {
+            "title": "Cache Creation Input Tokens",
+            "type": "integer"
+          },
+          "cache_read_input_tokens": {
+            "title": "Cache Read Input Tokens",
+            "type": "integer"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "input_tokens",
+          "output_tokens",
+          "cache_creation_input_tokens",
+          "cache_read_input_tokens",
+          "calls"
+        ],
+        "title": "AddonModelUsageOut",
+        "type": "object"
+      },
+      "AddonUsageIn": {
+        "properties": {
+          "cache_creation_input_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Cache Creation Input Tokens",
+            "type": "integer"
+          },
+          "cache_read_input_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Cache Read Input Tokens",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "minimum": 0.0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "model": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "output_tokens": {
+            "minimum": 0.0,
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "title": "AddonUsageIn",
+        "type": "object"
+      },
       "AliasIn": {
         "properties": {
           "alias": {
@@ -203,6 +280,15 @@
       },
       "CallRequest": {
         "properties": {
+          "kind": {
+            "default": "relay.chat",
+            "enum": [
+              "relay.chat",
+              "relay.cloud"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "request": {
             "title": "Request",
             "type": "string"
@@ -1331,7 +1417,9 @@
         "enum": [
           "model_error",
           "timeout",
-          "refused"
+          "refused",
+          "no_key",
+          "auth"
         ],
         "title": "FailureReason",
         "type": "string"
@@ -1612,7 +1700,8 @@
                   "relay_offline",
                   "relay_timeout",
                   "model_error",
-                  "provider_unavailable"
+                  "provider_unavailable",
+                  "no_cloud_key"
                 ],
                 "type": "string"
               },
@@ -2031,6 +2120,10 @@
             "title": "Id",
             "type": "integer"
           },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
           "lease_expires_at": {
             "anyOf": [
               {
@@ -2051,7 +2144,8 @@
         "required": [
           "id",
           "lease_expires_at",
-          "request"
+          "request",
+          "kind"
         ],
         "title": "NextResponse",
         "type": "object"
@@ -3074,6 +3168,37 @@
           "calls"
         ],
         "title": "UsageOut",
+        "type": "object"
+      },
+      "UsageReadOut": {
+        "description": "GET /usage: server-key totals plus advisory add-on tokens by model. Other usage routes keep UsageOut.",
+        "properties": {
+          "addon": {
+            "items": {
+              "$ref": "#/components/schemas/AddonModelUsageOut"
+            },
+            "title": "Addon",
+            "type": "array"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "micro_usd": {
+            "title": "Micro Usd",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "micro_usd",
+          "calls"
+        ],
+        "title": "UsageReadOut",
         "type": "object"
       },
       "ValidationError": {
@@ -5229,7 +5354,7 @@
     },
     "/jobs/next": {
       "get": {
-        "description": "Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.\n\nrelay.chat calls are leased by /relay/next only: they are left out here.",
+        "description": "Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.\n\nrelay.chat and relay.cloud calls are leased by /relay/next only: they are left out here.",
         "operationId": "next_job_jobs_next_get",
         "parameters": [
           {
@@ -5803,6 +5928,82 @@
           }
         },
         "summary": "Record Job Usage"
+      }
+    },
+    "/jobs/{job_id}/usage/addon": {
+      "post": {
+        "description": "Add the add-on's token counts to the owner's row for today (UTC), per model, for a job the caller leased.\n\nAdvisory only. 404 under the same rules as the POST /usage: not leased, lease mismatch, or a user caller\nthat does not own the job.",
+        "operationId": "record_job_addon_usage_jobs__job_id__usage_addon_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lease_expires_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lease Expires At"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddonUsageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Job Addon Usage"
       }
     },
     "/jokes/next": {
@@ -6631,9 +6832,32 @@
     },
     "/relay/next": {
       "get": {
-        "description": "Lease the oldest relay call of the caller for the add-on. 204 when none is waiting.",
+        "description": "Lease the oldest relay call of the caller of the `?kind=` kinds (relay.chat when none). 204 when none is waiting.\n\nEach asked kind records a poll, so presence is per kind: an add-on that asks for relay.chat only\nnever makes the cloud look present.",
         "operationId": "next_call_relay_next_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "relay.chat",
+                      "relay.cloud"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
           {
             "in": "header",
             "name": "authorization",
@@ -6681,7 +6905,7 @@
     },
     "/relay/presence": {
       "get": {
-        "description": "Whether the add-on of `user_id` polled /relay/next within `[relay] presence_window_seconds`.\nThe poll times live in process memory: after a core restart this reads false until the next poll.",
+        "description": "Whether the add-on of `user_id` polled `?kind=` (relay.chat by default) /relay/next within `[relay] presence_window_seconds`.\nThe poll times live in process memory: after a core restart this reads false until the next poll.",
         "operationId": "presence_relay_presence_get",
         "parameters": [
           {
@@ -6691,6 +6915,20 @@
             "schema": {
               "title": "User Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "relay.chat",
+              "enum": [
+                "relay.chat",
+                "relay.cloud"
+              ],
+              "title": "Kind",
+              "type": "string"
             }
           },
           {
@@ -7383,7 +7621,7 @@
     },
     "/usage": {
       "get": {
-        "description": "The caller's spend and call count for today (UTC). Zeros when nothing is recorded.",
+        "description": "The caller's server-key spend and call count, plus add-on tokens by model, for today (UTC).\n\nmicro_usd and calls count server-key spend only. Zeros and an empty addon list when nothing is recorded.",
         "operationId": "read_usage_usage_get",
         "parameters": [
           {
@@ -7408,7 +7646,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UsageOut"
+                  "$ref": "#/components/schemas/UsageReadOut"
                 }
               }
             },
@@ -7474,6 +7712,56 @@
           }
         },
         "summary": "Record Usage"
+      }
+    },
+    "/usage/addon": {
+      "post": {
+        "description": "Add the add-on's token counts to the caller's row for today (UTC), per model. Advisory only.",
+        "operationId": "record_addon_usage_usage_addon_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddonUsageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Addon Usage"
       }
     },
     "/v1/courses": {

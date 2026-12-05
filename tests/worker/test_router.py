@@ -7,7 +7,9 @@ from typing import Any
 import pytest
 from fakes.fake_provider import FakeProvider
 from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_worker.providers import anthropic
 from kata_worker.providers import router as router_module
+from kata_worker.providers.addon_cloud import CLOUD_KIND
 from kata_worker.providers.base import ProviderError, ProviderUnreachable
 from kata_worker.core_client import CoreError
 from kata_worker.providers.breaker import CircuitBreaker
@@ -552,3 +554,100 @@ def test_routed_model_is_empty_when_provider_has_no_model_name() -> None:
     routed = router.route(EXPLAIN, SYSTEM, USER)
     assert routed.reply == LOCAL_REPLY
     assert routed.model == ""
+
+
+JOB_USER = 7
+OVER_CAP_MICRO_USD = 10**12
+
+
+class _AddonCore:
+    """Core client for build_router: only the cloud relay presence answers; any other call fails the test."""
+
+    def __init__(self, present: bool) -> None:
+        self._present = present
+        self.presence_asked: list[str] = []
+
+    def enqueue_relay_call(self, user_id: int, request: str, kind: str) -> int:
+        raise AssertionError("no relay call expected: the cloud key is absent")
+
+    def poll_relay_call(self, job_id: int, user_id: int) -> object:
+        raise AssertionError("no relay poll expected: the cloud key is absent")
+
+    def relay_presence_checked(self, user_id: int, kind: str) -> bool:
+        self.presence_asked.append(kind)
+        return self._present
+
+    def record_addon_usage(self, model: str, usage: object) -> None:
+        raise AssertionError("no usage record expected: no add-on call was made")
+
+
+def _chain_config(chain: str) -> Config:
+    base = _config()
+    routing = {**base.sections["routing"], EXPLAIN: chain}
+    return Config(sections={**base.sections, "routing": routing})
+
+
+def test_build_router_mounts_addon_with_relay_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(router_module, "build_local", lambda _cfg, _log: _local())
+    core = _AddonCore(present=False)
+    log: list[str] = []
+    router = build_router(
+        _chain_config("anthropic_addon"), FakeLedger(), {}, lambda _: None, log.append, relay=core
+    )
+    with current_job_user(JOB_USER), pytest.raises(RouteExhausted) as info:
+        router.route(EXPLAIN, SYSTEM, USER)
+    assert info.value.code == "no_cloud_key"
+    assert core.presence_asked == [CLOUD_KIND]
+    assert not any("class not allowed" in line for line in log)
+
+
+def test_build_router_without_relay_client_leaves_addon_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(router_module, "build_local", lambda _cfg, _log: _local())
+    log: list[str] = []
+    router = build_router(
+        _chain_config("anthropic_addon"), FakeLedger(), {}, lambda _: None, log.append, relay=None
+    )
+    with pytest.raises(RouteExhausted):
+        router.route(EXPLAIN, SYSTEM, USER)
+    assert "route explain: anthropic_addon=skipped (not configured)" in log
+
+
+def test_addon_without_cloud_key_falls_to_server_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(router_module, "build_local", lambda _cfg, _log: _local())
+    monkeypatch.setattr(anthropic, "build_cloud", lambda *_args: _cloud())
+    core = _AddonCore(present=False)
+    router = build_router(
+        _chain_config("anthropic_addon,anthropic"),
+        FakeLedger(),
+        TOKEN,
+        lambda _: None,
+        lambda _line: None,
+        relay=core,
+    )
+    with current_job_user(JOB_USER):
+        routed = router.route(EXPLAIN, SYSTEM, USER)
+    assert (routed.reply, routed.provider) == (CLOUD_REPLY, "anthropic")
+    assert core.presence_asked == [CLOUD_KIND]
+
+
+def test_addon_then_server_key_over_cap_exhausts_without_cloud_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(router_module, "build_local", lambda _cfg, _log: _local())
+    inner = _cloud()
+    monkeypatch.setattr(anthropic, "AnthropicProvider", lambda _cfg, _env: inner)
+    core = _AddonCore(present=False)
+    router = build_router(
+        _chain_config("anthropic_addon,anthropic"),
+        FakeLedger(spent=OVER_CAP_MICRO_USD),
+        TOKEN,
+        lambda _: None,
+        lambda _line: None,
+        relay=core,
+    )
+    with current_job_user(JOB_USER), pytest.raises(RouteExhausted) as info:
+        router.route(EXPLAIN, SYSTEM, USER)
+    assert "anthropic=CapReached" in str(info.value)
+    assert inner.calls == []

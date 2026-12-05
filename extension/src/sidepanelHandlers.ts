@@ -8,6 +8,7 @@
 import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewRow, ReviewState } from "./messages";
 import type { PanelHandlers, PanelState, PanelTab } from "./sidepanel";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
+import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -42,6 +43,7 @@ export interface PanelHandlerDeps {
   send: <T>(message: PanelMessage) => Promise<T>;
   examMode: ExamModeWiring;
   localModel?: LocalModelHandlers;
+  cloudKey?: CloudKeyHandlers;
 }
 
 /** Sends one panel message and returns its data; a core refusal keeps its status and code. */
@@ -77,7 +79,7 @@ export function clearPanelSession(state: PanelState): void {
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
-  const { api, state, tokens, draw, send, examMode, localModel } = deps;
+  const { api, state, tokens, draw, send, examMode, localModel, cloudKey } = deps;
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -106,6 +108,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
   const handlers: PanelHandlers = {
     localModel,
+    cloudKey,
     ...examMode.handlers,
     ...signInHandlers({
       api,
@@ -163,7 +166,11 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     async onOpenSettingsPage(page: SettingsPage) {
-      // Only the ignored list page has a screen so far; the other settings pages keep the home.
+      if (page === "cloudKey") {
+        await cloudKey?.onOpen();
+        return;
+      }
+      // Only the ignored list and cloud key pages have a screen so far; the other settings pages keep the home.
       if (page !== "ignored") return;
       await openIgnoredPage(state, send, draw);
     },

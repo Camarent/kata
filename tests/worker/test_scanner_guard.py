@@ -14,9 +14,14 @@ from types import ModuleType
 import kata_worker.providers as providers_pkg
 import pytest
 from fakes.fake_provider import FakeProvider
+from kata_core.config import Config
+from kata_worker.core_client import RelayCallState
 from kata_worker.providers import GuardedProvider, Provider, ProviderError, SecretBlocked, guarded
+from kata_worker.providers.addon_cloud import build_addon_cloud
 from kata_worker.providers.anthropic import AnthropicProvider
+from kata_worker.providers.base import TokenUsage
 from kata_worker.providers.guard import AuditEvent, AuditSink
+from kata_worker.user_context import current_job_user
 
 AWS_KEY = "AKIA" + "ABCDEFGH" + "IJKLMNOP"
 PASSWORD_LINE = "password" + ": hunter2"
@@ -57,6 +62,44 @@ def test_secret_in_user_blocks_call_and_emits_one_event() -> None:
     assert inner.calls == []
     assert [(e.kind, e.offset) for e in events] == [("aws_access_key", 4)]
     assert str(info.value) == "secret blocked: aws_access_key"
+
+
+class _RecordingAddonClient:
+    """Records the relay calls queued on the add-on cloud kind; the presence check always passes."""
+
+    def __init__(self) -> None:
+        self.enqueued: list[str] = []
+
+    def enqueue_relay_call(self, user_id: int, request: str, kind: str) -> int:
+        self.enqueued.append(request)
+        return 1
+
+    def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState:
+        return RelayCallState(state="pending")
+
+    def relay_presence_checked(self, user_id: int, kind: str) -> bool:
+        return True
+
+    def record_addon_usage(self, model: str, usage: TokenUsage) -> None:
+        return None
+
+
+def test_secret_in_user_text_blocks_addon_cloud_before_relay_queues_it() -> None:
+    client = _RecordingAddonClient()
+    events, sink = _events()
+    config = Config(
+        sections={
+            "provider_anthropic": {"model_name": "claude-haiku-5-5", "max_tokens": 1024},
+            "provider_anthropic_addon": {},
+            "relay": {"timeout_seconds": 2.0},
+        }
+    )
+    provider = build_addon_cloud(config, client, sink, lambda _message: None)
+    assert provider is not None
+    with current_job_user(7), pytest.raises(SecretBlocked):
+        provider.complete(SYSTEM, f"key {AWS_KEY} end")
+    assert client.enqueued == []
+    assert [event.kind for event in events] == ["aws_access_key"]
 
 
 def test_secret_in_system_is_scanned_too() -> None:
@@ -159,7 +202,12 @@ def test_cloud_provider_classes_are_not_exposed_outside_guard() -> None:
 
 
 # Paths relative to the kata_worker package root, so a same-named file elsewhere is not allowed.
-ALLOWED_CLOUD_USERS = {"providers/guard.py", "providers/anthropic.py", "providers/openai.py"}
+ALLOWED_CLOUD_USERS = {
+    "providers/guard.py",
+    "providers/anthropic.py",
+    "providers/openai.py",
+    "providers/addon_cloud.py",
+}
 
 
 def _modules_naming(

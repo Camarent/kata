@@ -18,7 +18,9 @@ from kata_core.api.deps import Conn, current_user, get_cfg, machine_only
 from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
 from kata_core.relay.service import (
+    RELAY_KIND,
     FailureReason,
+    RelayKind,
     RelayRefused,
     enqueue_call,
     poll,
@@ -40,6 +42,7 @@ LeaseQuery = Annotated[datetime, Query(alias="lease_expires_at")]
 class CallRequest(BaseModel):
     user_id: int
     request: str
+    kind: RelayKind = RELAY_KIND
 
 
 class CallResponse(BaseModel):
@@ -56,6 +59,8 @@ class NextResponse(BaseModel):
     # Echo it on /relay/{id}/result and /relay/{id}/fail to pin the answer to this lease.
     lease_expires_at: datetime | None
     request: str
+    # The job kind the lease was taken under: the queue's own value, one of the two relay kinds.
+    kind: str
 
 
 class PresenceResponse(BaseModel):
@@ -76,7 +81,7 @@ def create_call(
 ) -> CallResponse:
     """Queue `request` as a relay call of `user_id`. 413 when the request is over `[relay] max_request_bytes`."""
     try:
-        job_id = enqueue_call(conn, body.user_id, body.request, cfg=cfg)
+        job_id = enqueue_call(conn, body.user_id, body.request, cfg=cfg, kind=body.kind)
     except RelayRefused as exc:
         conn.rollback()
         raise HTTPException(status_code=413, detail=str(exc)) from exc
@@ -96,27 +101,41 @@ def get_call(
 
 @router.get("/next", response_model=NextResponse, responses={204: {"description": "none queued"}})
 def next_call(
-    ctx: AddonCaller, conn: Conn, cfg: Annotated[Config, Depends(get_cfg)]
+    ctx: AddonCaller,
+    conn: Conn,
+    cfg: Annotated[Config, Depends(get_cfg)],
+    kind: Annotated[list[RelayKind] | None, Query()] = None,
 ) -> NextResponse | Response:
-    """Lease the oldest relay call of the caller for the add-on. 204 when none is waiting."""
+    """Lease the oldest relay call of the caller of the `?kind=` kinds (relay.chat when none). 204 when none is waiting.
+
+    Each asked kind records a poll, so presence is per kind: an add-on that asks for relay.chat only
+    never makes the cloud look present.
+    """
+    kinds = tuple(kind) if kind else (RELAY_KIND,)
     now = datetime.now(UTC)
-    record_poll(ctx.user_id, now)
-    job = take_next(conn, ctx.user_id, now, cfg=cfg)
+    for polled in kinds:
+        record_poll(ctx.user_id, now, polled)
+    job = take_next(conn, ctx.user_id, now, cfg=cfg, kinds=kinds)
     # Commit the lease before the response starts, as /jobs/next does: the add-on may answer at once.
     conn.commit()
     if job is None:
         return Response(status_code=204)
-    return NextResponse(id=job.id, lease_expires_at=job.lease_expires_at, request=job.payload)
+    return NextResponse(
+        id=job.id, lease_expires_at=job.lease_expires_at, request=job.payload, kind=job.kind
+    )
 
 
 @router.get("/presence", response_model=PresenceResponse)
 def presence(
-    user_id: Annotated[int, Query()], ctx: WorkerCaller, cfg: Annotated[Config, Depends(get_cfg)]
+    user_id: Annotated[int, Query()],
+    ctx: WorkerCaller,
+    cfg: Annotated[Config, Depends(get_cfg)],
+    kind: Annotated[RelayKind, Query()] = RELAY_KIND,
 ) -> PresenceResponse:
-    """Whether the add-on of `user_id` polled /relay/next within `[relay] presence_window_seconds`.
+    """Whether the add-on of `user_id` polled `?kind=` (relay.chat by default) /relay/next within `[relay] presence_window_seconds`.
     The poll times live in process memory: after a core restart this reads false until the next poll."""
     return PresenceResponse(
-        polled_recently=polled_recently(user_id, datetime.now(UTC), cfg=cfg)
+        polled_recently=polled_recently(user_id, datetime.now(UTC), cfg=cfg, kind=kind)
     )
 
 

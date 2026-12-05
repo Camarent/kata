@@ -3,3 +3,6 @@
 # Each entry below is an unmounted module the owner keeps pending a decision: not deleted, not dead code to remove now.
 # panel module, unmounted (A1), kept pending owner decision
 src/ui/panel/examRun.tsx
+# addon-cloud-key: cloud key store and Anthropic call, mounted by tasks 7 and 9 (remove these lines then)
+src/cloudKey.ts
+src/cloudCall.ts

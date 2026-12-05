@@ -114,3 +114,24 @@ def test_default_example_config_allows_anthropic_listed_class_with_token() -> No
     assert policy.allows(_anthropic(), "explain") is True
     assert policy.allows(_anthropic(), "tag") is True
     assert policy.allows(_local(), "tag") is True
+
+
+def test_addon_key_source_allows_listed_class_with_no_env_key() -> None:
+    config = Config(
+        sections={
+            "provider_anthropic_addon": {"task_classes": ANTHROPIC_CLASSES, "key_source": "addon"}
+        }
+    )
+    policy = Policy.from_config(config, {})
+    assert policy.allows(FakeProvider(name="anthropic_addon", is_cloud=True), "explain") is True
+    assert policy.allows(FakeProvider(name="anthropic_addon", is_cloud=True), "tag") is False
+
+
+def test_addon_with_env_key_source_is_denied_with_no_env_key() -> None:
+    config = Config(
+        sections={
+            "provider_anthropic_addon": {"task_classes": ANTHROPIC_CLASSES, "key_source": "env"}
+        }
+    )
+    policy = Policy.from_config(config, {})
+    assert policy.allows(FakeProvider(name="anthropic_addon", is_cloud=True), "explain") is False

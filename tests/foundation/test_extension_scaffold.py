@@ -47,6 +47,7 @@ def test_manifest_base_is_mv3_with_expected_fields():
         "http://[::1]/*",
         "https://*/*",
         "http://*/*",
+        "https://api.anthropic.com/*",
     ]
     assert manifest["action"] == {}
 

@@ -15,6 +15,15 @@ export const MAX_WAIT_MS = 30000;
 /** Largest model answer the relay reads, in UTF-8 bytes. Must match `[relay] max_answer_bytes` in the core config. */
 export const RELAY_MAX_ANSWER_BYTES = 65536;
 
+/** Default Anthropic API origin for the user's own cloud key; the stored key may override it. */
+export const ANTHROPIC_BASE_URL = "https://api.anthropic.com";
+
+/** Anthropic API version header value. Must match API_VERSION in the worker's Anthropic provider. */
+export const ANTHROPIC_API_VERSION = "2023-06-01";
+
+/** Longest a single Anthropic call may take, in milliseconds. */
+export const CLOUD_CALL_TIMEOUT_MS = 60000;
+
 /** Most chunks (picked text blocks) one concept scan extracts; the rest are skipped as over the cap. */
 export const SCAN_CHUNK_CAP = 20;
 

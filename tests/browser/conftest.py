@@ -131,7 +131,15 @@ def loopback_grant() -> bool:
     return True
 
 
-def _extension_with_loopback_grant(source: Path, target: Path, grant: bool = True) -> Path:
+@pytest.fixture
+def granted_hosts() -> list[str]:
+    """Host patterns the Chrome driver's extension copy grants when loopback_grant is True. Tests override it."""
+    return [LOOPBACK_HOST_PATTERN]
+
+
+def _extension_with_loopback_grant(
+    source: Path, target: Path, grant: bool = True, hosts: list[str] | None = None
+) -> Path:
     """Copy the built extension to target with 127.0.0.1 granted as a host permission.
 
     Headless Chrome never answers permissions.request, so the tests grant the loopback origin in the
@@ -142,7 +150,8 @@ def _extension_with_loopback_grant(source: Path, target: Path, grant: bool = Tru
     manifest_path = target / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     if grant:
-        manifest["host_permissions"] = [LOOPBACK_HOST_PATTERN]
+        # hosts replaces the loopback grant (the Anthropic spike grants its own API host); [] grants nothing.
+        manifest["host_permissions"] = [LOOPBACK_HOST_PATTERN] if hosts is None else hosts
     manifest_path.write_text(json.dumps(manifest))
     return target
 
@@ -174,7 +183,9 @@ def _load_chrome_extension(driver: Any, path: Path) -> None:
 
 
 @pytest.fixture
-def driver(browser_name: str, color_scheme: str, loopback_grant: bool) -> Iterator[Any]:
+def driver(
+    browser_name: str, color_scheme: str, loopback_grant: bool, granted_hosts: list[str]
+) -> Iterator[Any]:
     """A headless selenium driver with the built extension loaded. Quit at teardown.
 
     Each call owns its state, so xdist workers and cases do not share it: a profile dir, a driver
@@ -236,7 +247,7 @@ def driver(browser_name: str, color_scheme: str, loopback_grant: bool) -> Iterat
             drv = webdriver.Chrome(service=service, options=options)
             try:
                 granted = _extension_with_loopback_grant(
-                    extension, Path(chrome_tmp) / "extension", loopback_grant
+                    extension, Path(chrome_tmp) / "extension", loopback_grant, granted_hosts
                 )
                 _load_chrome_extension(drv, granted)
                 os.environ[CHROME_LOADED_PATH_ENV] = str(granted)

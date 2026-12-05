@@ -175,6 +175,7 @@ export type PanelMessage =
   | { type: "panel:examMode:confirm"; key: string; topicId?: number }
   | { type: "panel:examMode:dismiss"; key: string }
   | { type: "panel:ignored" }
+  | { type: "panel:cloudUsage" }
   | { type: "panel:ignoreConcept"; conceptId: number }
   | { type: "panel:imageAction"; label: string }
   | { type: "panel:deleteConcept"; conceptId: number }

@@ -53,6 +53,7 @@ def test_example_has_required_sections() -> None:
         "temperature",
         "provider_local",
         "provider_anthropic",
+        "provider_anthropic_addon",
         "provider_openai",
         "provider_relay",
         "provider_breaker",
@@ -117,7 +118,7 @@ def test_example_has_required_sections() -> None:
     assert set(data["routing"]) == task_classes
     assert set(data["local_capability"]) == task_classes
     for name in task_classes:
-        assert data["routing"][name] == "local,anthropic"
+        assert data["routing"][name] == "local,anthropic_addon,anthropic"
     for name in task_classes - {"vision"}:
         assert data["local_capability"][name] == "kata-l"
     assert data["local_capability"]["vision"] == "cloud-only"
@@ -284,7 +285,7 @@ def test_env_overrides_each_key_with_cast(tmp_path: Path) -> None:
 
 def test_env_overrides_routing_chain(tmp_path: Path) -> None:
     path = _copy_example(tmp_path)
-    assert load_config(path, env={}).get("routing", "explain") == "local,anthropic"
+    assert load_config(path, env={}).get("routing", "explain") == "local,anthropic_addon,anthropic"
     cfg = load_config(path, env={"KATA_ROUTING_EXPLAIN": "local"})
     assert cfg.get("routing", "explain") == "local"
 
@@ -295,7 +296,7 @@ def test_env_overrides_routing_chain(tmp_path: Path) -> None:
 )
 def test_routing_puts_local_before_cloud_for_every_class(tmp_path: Path, task_class: str) -> None:
     cfg = load_config(_copy_example(tmp_path), env={})
-    assert cfg.get("routing", task_class) == "local,anthropic"
+    assert cfg.get("routing", task_class) == "local,anthropic_addon,anthropic"
     assert cfg.get("local_capability", task_class) == "kata-l"
 
 

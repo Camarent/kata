@@ -29,12 +29,14 @@ from kata_worker.providers.base import (
     require_vision,
     with_temperature,
 )
+from kata_worker.core_client import CoreClient
+from kata_worker.providers.addon_cloud import build_addon_cloud
 from kata_worker.providers.breaker import CircuitBreaker
 from kata_worker.providers.cost import Ledger, LogSink
 from kata_worker.providers.guard import AuditSink
 from kata_worker.providers.models import RoutingError, resolve_entry
 from kata_worker.providers.openai import build_openai
-from kata_worker.providers.relay import RelayClient, RelayProvider
+from kata_worker.providers.relay import RelayProvider
 from kata_worker.providers.policy import PROVIDER_NAMES, Policy, PolicyError
 from kata_worker.providers.scheduled import build_local
 from kata_worker.user_context import get_job_user
@@ -242,13 +244,17 @@ def _build_providers(
     env: Mapping[str, str],
     audit: AuditSink,
     log: LogSink,
-    relay: RelayClient | None,
+    relay: CoreClient | None,
 ) -> dict[str, Provider]:
     providers: dict[str, Provider] = {"local": build_local(cfg, log)}
     cloud = anthropic.build_cloud(cfg, ledger, env, audit, log)
     # No key: the cloud provider is absent, so the router skips it without a call.
     if cloud is not None:
         providers[cloud.name] = cloud
+    # No core client (no relay wired) or no add-on section: the add-on provider is absent.
+    addon = build_addon_cloud(cfg, relay, audit, log)
+    if addon is not None:
+        providers[addon.name] = addon
     openai = build_openai(cfg, ledger, env, audit, log)
     if openai is not None:
         providers[openai.name] = openai
@@ -265,7 +271,7 @@ def build_router(
     audit: AuditSink,
     log: LogSink,
     *,
-    relay: RelayClient | None = None,
+    relay: CoreClient | None = None,
 ) -> Router:
     """Build the Router from [routing], the providers and the policy. Cloud calls are guarded.
 

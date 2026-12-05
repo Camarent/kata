@@ -66,7 +66,7 @@ def test_example_config_image_input_tokens() -> None:
 
 def test_vision_routing_and_capability() -> None:
     cfg = load_config(EXAMPLE_PATH, env={})
-    assert cfg.get("routing", VISION_CLASS) == "local,anthropic"
+    assert cfg.get("routing", VISION_CLASS) == "local,anthropic_addon,anthropic"
     assert cfg.get("local_capability", VISION_CLASS) == "cloud-only"
     assert VISION_CLASS in TASK_CLASSES
 

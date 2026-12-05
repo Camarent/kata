@@ -128,6 +128,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     refusable(() => backend.examModeConfirm(message.key, message.topicId)),
   "panel:examMode:dismiss": (backend, message) => refusable(() => backend.examModeDismiss(message.key)),
   "panel:ignored": (backend) => refusable(() => backend.ignored()),
+  "panel:cloudUsage": (backend) => refusable(() => backend.addonUsage()),
   "panel:ignoreConcept": (backend, message) => refusable(() => backend.ignoreConcept(message.conceptId)),
   // Image concepts need a vision model (D33, D16), not built: the image menu has no concepts to act on yet.
   "panel:imageAction": async () => ({ ok: false, error: "image concepts are not available yet" }),
