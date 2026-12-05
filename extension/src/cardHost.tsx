@@ -78,6 +78,9 @@ async function requestScan(runtime: CardRuntime): Promise<ScanStatus & { counts?
   if (!reply || !reply.ok || reply.data == null) return { kind: "error" };
   const data = reply.data as ConceptScanResult | ConceptScanError;
   if ("error" in data) return { kind: "error" };
+  // No chunk extracted and at least one failed (job failed or timed out): the scan failed, not an empty page.
+  const states = (data.chunks ?? []).map((chunk) => chunk.state);
+  if (states.includes("failed") && !states.includes("done")) return { kind: "error" };
   const counts = countConcepts(data);
   if (counts.new + counts.learning + counts.known === 0) return { kind: "empty" };
   return { kind: "done", counts };
