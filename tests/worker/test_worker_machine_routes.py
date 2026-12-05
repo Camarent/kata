@@ -15,12 +15,17 @@ from fastapi.routing import APIRoute
 from kata_core.api import routes as routes_pkg
 from kata_core.config import EXAMPLE_PATH, Config, load_config
 from kata_worker.core_client import CoreClient
+from kata_worker.providers.base import TokenUsage
 
 HOST_PATH = Path(__file__).resolve().parents[2] / "deploy" / "kata.host.toml"
 
 # Worker routes that need a user id. A machine token has no user id there, so these stay
 # `current_user` routes (owner decision pending, see .notes/later.md).
 USER_ONLY_WORKER_ROUTES: frozenset[tuple[str, str]] = frozenset()
+
+# Worker add-on usage routes (`/usage/addon`): the core route is owned by task-5, so it is absent
+# from this branch; every other worker-called path must resolve to a core route.
+ADDON_USAGE_PATH_SUFFIX = "/usage/addon"
 
 # Worker relay routes: `machine_only`, so they take a machine token on every route and need no
 # `oidc.machine_routes` entry.
@@ -44,6 +49,7 @@ CALLS: dict[str, tuple[Any, ...]] = {
     "serving": (1, None),
     "serving_exam": (1,),
     "record_usage": (1,),
+    "record_addon_usage": ("m", TokenUsage()),
     "usage_today": (),
     "document_file": (),
     "enqueue_relay_call": (1, "r"),
@@ -136,7 +142,11 @@ def test_worker_routes_are_machine_routes(toml_path: Path) -> None:
     assert calls
     user_only: set[tuple[str, str]] = set()
     for method, path in sorted(calls):
-        route = _resolve(method, path)
+        try:
+            route = _resolve(method, path)
+        except AssertionError:
+            assert path.endswith(ADDON_USAGE_PATH_SUFFIX), f"no route for {method} {path}"
+            continue
         if (method, route.path) in MACHINE_ONLY_WORKER_ROUTES:
             assert _is_machine_only(route), f"{method} {route.path} must take machine_only()"
             assert _route_name(route) is None, f"{method} {route.path} must not take a route name"

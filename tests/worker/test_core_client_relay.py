@@ -8,10 +8,12 @@ from typing import Any
 import pytest
 from fakes.fake_token import StaticToken
 from kata_core.config import Config
-from kata_worker.core_client import CoreClient, CoreError, RelayCallState
+from kata_worker.core_client import RELAY_KIND, CoreClient, CoreError, RelayCallState
+from kata_worker.providers.base import TokenUsage
 
 CORE_URL = "http://127.0.0.1:8080"
 TOKEN = "worker-test-token"
+RELAY_CHAT_KIND = RELAY_KIND
 
 
 class FakeResponse:
@@ -72,7 +74,11 @@ def test_enqueue_relay_call_posts_user_and_request_and_returns_id(
     assert call_id == 41
     method, path, body, headers = conn.sent[0]
     assert (method, path) == ("POST", "/relay/calls")
-    assert json.loads(body or b"") == {"user_id": 3, "request": "explain osmosis"}
+    assert json.loads(body or b"") == {
+        "user_id": 3,
+        "request": "explain osmosis",
+        "kind": RELAY_CHAT_KIND,
+    }
     assert headers["Authorization"] == f"Bearer {TOKEN}"
 
 
@@ -127,7 +133,11 @@ def test_relay_presence_reads_polled_recently_of_the_user(monkeypatch: pytest.Mo
 
     assert present is True
     method, path, body, _ = conn.sent[0]
-    assert (method, path, body) == ("GET", "/relay/presence?user_id=3", None)
+    assert (method, path, body) == (
+        "GET",
+        f"/relay/presence?user_id=3&kind={RELAY_CHAT_KIND}",
+        None,
+    )
 
 
 def test_relay_presence_is_false_when_the_add_on_is_not_polling(
@@ -142,3 +152,74 @@ def test_relay_presence_is_false_when_the_core_refuses(monkeypatch: pytest.Monke
     client, _ = _client(monkeypatch, [FakeResponse(500, {"detail": "boom"})])
 
     assert client.relay_presence(user_id=3) is False
+
+
+def test_enqueue_relay_call_defaults_to_the_relay_chat_kind(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, conn = _client(monkeypatch, [FakeResponse(200, {"id": 41})])
+
+    client.enqueue_relay_call(user_id=3, request="explain osmosis")
+
+    _, _, body, _ = conn.sent[0]
+    assert json.loads(body or b"")["kind"] == RELAY_CHAT_KIND
+
+
+def test_enqueue_relay_call_sends_the_given_kind(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, conn = _client(monkeypatch, [FakeResponse(200, {"id": 41})])
+
+    client.enqueue_relay_call(user_id=3, request="explain osmosis", kind="relay.other")
+
+    _, _, body, _ = conn.sent[0]
+    assert json.loads(body or b"") == {
+        "user_id": 3,
+        "request": "explain osmosis",
+        "kind": "relay.other",
+    }
+
+
+def test_relay_presence_queries_the_relay_chat_kind_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, conn = _client(monkeypatch, [FakeResponse(200, {"polled_recently": True})])
+
+    client.relay_presence(user_id=3)
+
+    _, path, _, _ = conn.sent[0]
+    assert path == f"/relay/presence?user_id=3&kind={RELAY_CHAT_KIND}"
+
+
+def test_relay_presence_sends_the_given_kind(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, conn = _client(monkeypatch, [FakeResponse(200, {"polled_recently": False})])
+
+    client.relay_presence(user_id=3, kind="relay.other")
+
+    _, path, _, _ = conn.sent[0]
+    assert path == "/relay/presence?user_id=3&kind=relay.other"
+
+
+def test_record_addon_usage_posts_model_and_token_counts_under_the_bound_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, conn = _client(monkeypatch, [FakeResponse(204, None)])
+    usage = TokenUsage(input_tokens=10, output_tokens=4, cache_read_input_tokens=2)
+
+    with client.serving(7, None):
+        client.record_addon_usage("model-x", usage)
+
+    method, path, body, _ = conn.sent[0]
+    assert (method, path) == ("POST", "/jobs/7/usage/addon")
+    assert json.loads(body or b"") == {
+        "model": "model-x",
+        "input_tokens": 10,
+        "output_tokens": 4,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 2,
+    }
+
+
+def test_record_addon_usage_over_500_is_core_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = _client(monkeypatch, [FakeResponse(500, {"detail": "boom"})])
+
+    with client.serving(7, None), pytest.raises(CoreError, match="500"):
+        client.record_addon_usage("model-x", TokenUsage())

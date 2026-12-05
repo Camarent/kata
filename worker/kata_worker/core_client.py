@@ -20,6 +20,7 @@ from kata_core.learn.credentials import TokenError, TokenSource, load_client_sec
 
 if TYPE_CHECKING:
     from kata_core.config import Config
+    from kata_worker.providers.base import TokenUsage
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 ALLOWED_SCHEMES = frozenset({"http", "https"})
@@ -32,6 +33,8 @@ WORKER_SECTION = "worker"
 EXAM_ANALYSIS_PATH = "/exam-mode/analysis"
 # The kind the core claims when a pull names no kind (D2): old workers keep getting `tag` jobs.
 DEFAULT_KIND = "tag"
+# The kind of relay calls the add-on answers; the default of the relay calls and presence methods.
+RELAY_KIND = "relay.chat"
 
 
 class CoreError(Exception):
@@ -350,6 +353,24 @@ class CoreClient:
         if status != NO_CONTENT:
             raise CoreError(f"POST {path} -> {status}")
 
+    def record_addon_usage(self, model: str, usage: TokenUsage) -> None:
+        """Add the token counts of one add-on call of `model` to the bound job owner's usage on the core.
+
+        Posts under the bound usage path (`serving`). Raises CoreError when no job is bound or the
+        core refuses the call.
+        """
+        path = f"{self._usage_path()}/addon"
+        body = {
+            "model": model,
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+            "cache_creation_input_tokens": usage.cache_creation_input_tokens,
+            "cache_read_input_tokens": usage.cache_read_input_tokens,
+        }
+        status, _ = self._call("POST", path, body)
+        if status != NO_CONTENT:
+            raise CoreError(f"POST {path} -> {status}")
+
     def usage_today(self) -> int:
         """Today's spend in micro-USD of the bound job's owner, as the core counts it.
 
@@ -364,10 +385,11 @@ class CoreClient:
         except (ValueError, KeyError, TypeError) as exc:
             raise CoreError(f"GET {path}: unreadable usage body") from exc
 
-    def enqueue_relay_call(self, user_id: int, request: str) -> int:
-        """Queue `request` as a relay call of `user_id` on the core; returns the call id."""
+    def enqueue_relay_call(self, user_id: int, request: str, kind: str = RELAY_KIND) -> int:
+        """Queue `request` as a relay call of `kind` of `user_id` on the core; returns the call id."""
         path = "/relay/calls"
-        status, raw = self._call("POST", path, {"user_id": user_id, "request": request})
+        body = {"user_id": user_id, "request": request, "kind": kind}
+        status, raw = self._call("POST", path, body)
         if status != OK:
             raise CoreError(f"POST {path} -> {status}")
         try:
@@ -394,13 +416,13 @@ class CoreClient:
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise CoreError(f"GET /relay/calls/{job_id}: unreadable call body") from exc
 
-    def relay_presence(self, user_id: int) -> bool:
-        """Whether the add-on of `user_id` polled the core within its presence window.
+    def relay_presence(self, user_id: int, kind: str = RELAY_KIND) -> bool:
+        """Whether the add-on of `user_id` polled the core for `kind` within its presence window.
 
         A CoreError (core refused the call, unreadable body, core unreachable) answers False: the
         caller then skips the relay instead of queueing a call no add-on will take.
         """
-        path = f"/relay/presence?{urlencode({'user_id': user_id})}"
+        path = f"/relay/presence?{urlencode({'user_id': user_id, 'kind': kind})}"
         try:
             status, raw = self._call("GET", path)
             if status != OK:
