@@ -20,5 +20,9 @@
   ],
   "browsers": ["firefox", "chrome"],
   "sizes": [[390, 844], [1280, 800]],
-  "schemes": ["light", "dark"]
+  "schemes": ["light", "dark"],
+  "scan_quality": {
+    "states": ["running", "done", "failed"],
+    "surfaces": ["panel", "page"]
+  }
 }
