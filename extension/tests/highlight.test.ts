@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { scanBlocks } from "../src/scanner";
+import { BLOCK_ATTR, scanBlocks } from "../src/scanner";
 import { applyHighlights, clearHighlights, CLASS_KNOWN, CLASS_NEW, highlightItem, STYLE_ID } from "../src/highlight";
 import type { HighlightResult } from "../src/highlight";
 import type { ScanConceptItem } from "../src/coreClientTypes";
@@ -60,11 +60,19 @@ function docOf(html: string): Document {
   return new DOMParser().parseFromString(html, "text/html");
 }
 
-/** Page with two scanned blocks (b0, b1); the scanner sets data-kata-block on each. */
+/** Page with two scanned blocks; the scanner sets data-kata-block on each. */
 function pageWithBlocks(): Document {
   const doc = docOf(`<h2>Alpha</h2><p>${LONG}</p><h2>Beta</h2><p>${LONG2}</p>`);
   scanBlocks(doc);
   return doc;
+}
+
+/** Id of the nth scanned block element of the document (block ids are content hashes). */
+function nthId(doc: Document, n: number): string {
+  const el = doc.querySelectorAll(`[${BLOCK_ATTR}]`)[n];
+  const id = el?.getAttribute(BLOCK_ATTR);
+  if (!el || id === null) throw new Error(`no block ${n}`);
+  return id;
 }
 
 function blockEl(doc: Document, id: string): Element {
@@ -77,36 +85,36 @@ describe("applyHighlights", () => {
   it("adds kata-known or kata-new by the known flag", () => {
     const doc = pageWithBlocks();
     const results: HighlightResult[] = [
-      { blockId: "b0", topic: TOPIC, known: true },
-      { blockId: "b1", topic: TOPIC, known: false },
+      { blockId: nthId(doc, 0), topic: TOPIC, known: true },
+      { blockId: nthId(doc, 1), topic: TOPIC, known: false },
     ];
     applyHighlights(doc, results);
-    expect(blockEl(doc, "b0").classList.contains(CLASS_KNOWN)).toBe(true);
-    expect(blockEl(doc, "b0").classList.contains(CLASS_NEW)).toBe(false);
-    expect(blockEl(doc, "b1").classList.contains(CLASS_NEW)).toBe(true);
-    expect(blockEl(doc, "b1").classList.contains(CLASS_KNOWN)).toBe(false);
+    expect(blockEl(doc, nthId(doc, 0)).classList.contains(CLASS_KNOWN)).toBe(true);
+    expect(blockEl(doc, nthId(doc, 0)).classList.contains(CLASS_NEW)).toBe(false);
+    expect(blockEl(doc, nthId(doc, 1)).classList.contains(CLASS_NEW)).toBe(true);
+    expect(blockEl(doc, nthId(doc, 1)).classList.contains(CLASS_KNOWN)).toBe(false);
   });
 
   it("leaves a block with a null topic untouched", () => {
     const doc = pageWithBlocks();
-    const before = blockEl(doc, "b0").outerHTML;
-    applyHighlights(doc, [{ blockId: "b0", topic: null, known: null }]);
-    expect(blockEl(doc, "b0").outerHTML).toBe(before);
+    const before = blockEl(doc, nthId(doc, 0)).outerHTML;
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: null, known: null }]);
+    expect(blockEl(doc, nthId(doc, 0)).outerHTML).toBe(before);
   });
 
   it("never alters text content", () => {
     const doc = pageWithBlocks();
     const text = doc.body.textContent;
     applyHighlights(doc, [
-      { blockId: "b0", topic: TOPIC, known: true },
-      { blockId: "b1", topic: TOPIC, known: false },
+      { blockId: nthId(doc, 0), topic: TOPIC, known: true },
+      { blockId: nthId(doc, 1), topic: TOPIC, known: false },
     ]);
     expect(doc.body.textContent).toBe(text);
   });
 
   it("adopts one sheet with both class rules, adds no style element, and adopts once when applied twice", () => {
     const doc = pageWithBlocks();
-    const results: HighlightResult[] = [{ blockId: "b0", topic: TOPIC, known: true }];
+    const results: HighlightResult[] = [{ blockId: nthId(doc, 0), topic: TOPIC, known: true }];
     applyHighlights(doc, results);
     applyHighlights(doc, results);
     expect(doc.getElementById(STYLE_ID)).toBeNull();
@@ -114,22 +122,22 @@ describe("applyHighlights", () => {
     expect(madeSheets[0]?.css).toContain(`.${CLASS_KNOWN}`);
     expect(madeSheets[0]?.css).toContain(`.${CLASS_NEW}`);
     expect(doc.adoptedStyleSheets).toEqual(madeSheets);
-    expect(blockEl(doc, "b0").classList.contains(CLASS_KNOWN)).toBe(true);
+    expect(blockEl(doc, nthId(doc, 0)).classList.contains(CLASS_KNOWN)).toBe(true);
   });
 
   it("clearHighlights removes the adopted sheet", () => {
     const doc = pageWithBlocks();
-    applyHighlights(doc, [{ blockId: "b0", topic: TOPIC, known: true }]);
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: true }]);
     clearHighlights(doc);
     expect(doc.adoptedStyleSheets).toEqual([]);
   });
 
   it("switches the class when a block's known flag changes", () => {
     const doc = pageWithBlocks();
-    applyHighlights(doc, [{ blockId: "b0", topic: TOPIC, known: false }]);
-    applyHighlights(doc, [{ blockId: "b0", topic: TOPIC, known: true }]);
-    expect(blockEl(doc, "b0").classList.contains(CLASS_KNOWN)).toBe(true);
-    expect(blockEl(doc, "b0").classList.contains(CLASS_NEW)).toBe(false);
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: false }]);
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: true }]);
+    expect(blockEl(doc, nthId(doc, 0)).classList.contains(CLASS_KNOWN)).toBe(true);
+    expect(blockEl(doc, nthId(doc, 0)).classList.contains(CLASS_NEW)).toBe(false);
   });
 });
 
@@ -143,9 +151,9 @@ describe("concept word spans", () => {
     scanBlocks(doc);
     const text = doc.body.textContent;
     applyHighlights(doc, [
-      { blockId: "b0", topic: TOPIC, known: false, concepts: [concept("Generics", 7)] },
+      { blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [concept("Generics", 7)] },
     ]);
-    const spans = blockEl(doc, "b0").querySelectorAll<HTMLElement>("span.hl");
+    const spans = blockEl(doc, nthId(doc, 0)).querySelectorAll<HTMLElement>("span.hl");
     expect(spans).toHaveLength(2);
     expect(spans[0].textContent).toBe("Generics");
     expect(spans[0].getAttribute("data-kata-concept")).toBe("7");
@@ -157,37 +165,37 @@ describe("concept word spans", () => {
     const doc = docOf(`<p>${LONG} ${LONG}</p>`);
     scanBlocks(doc);
     applyHighlights(doc, [
-      { blockId: "b0", topic: TOPIC, known: true, concepts: [concept("words", 3)] },
+      { blockId: nthId(doc, 0), topic: TOPIC, known: true, concepts: [concept("words", 3)] },
     ]);
-    expect(blockEl(doc, "b0").querySelectorAll("span.hl")).toHaveLength(2);
+    expect(blockEl(doc, nthId(doc, 0)).querySelectorAll("span.hl")).toHaveLength(2);
   });
 
   it("adds no span for a concept word absent from the block", () => {
     const doc = pageWithBlocks();
-    const before = blockEl(doc, "b0").innerHTML;
+    const before = blockEl(doc, nthId(doc, 0)).innerHTML;
     applyHighlights(doc, [
-      { blockId: "b0", topic: TOPIC, known: true, concepts: [concept("Quantum", 9)] },
+      { blockId: nthId(doc, 0), topic: TOPIC, known: true, concepts: [concept("Quantum", 9)] },
     ]);
-    expect(blockEl(doc, "b0").querySelectorAll("span.hl")).toHaveLength(0);
-    expect(blockEl(doc, "b0").innerHTML).toBe(before);
+    expect(blockEl(doc, nthId(doc, 0)).querySelectorAll("span.hl")).toHaveLength(0);
+    expect(blockEl(doc, nthId(doc, 0)).innerHTML).toBe(before);
   });
 
   it("does not wrap a word inside another word", () => {
     const doc = docOf(`<p>${LONG} Generics and Genericsx here</p>`);
     scanBlocks(doc);
     applyHighlights(doc, [
-      { blockId: "b0", topic: TOPIC, known: true, concepts: [concept("Generics", 1)] },
+      { blockId: nthId(doc, 0), topic: TOPIC, known: true, concepts: [concept("Generics", 1)] },
     ]);
-    expect(blockEl(doc, "b0").querySelectorAll("span.hl")).toHaveLength(1);
+    expect(blockEl(doc, nthId(doc, 0)).querySelectorAll("span.hl")).toHaveLength(1);
   });
 
   it("wraps a concept word inside a link and keeps the link", () => {
     const doc = docOf(`<p>${LONG} <a href="#x">Generics</a></p>`);
     scanBlocks(doc);
     applyHighlights(doc, [
-      { blockId: "b0", topic: TOPIC, known: true, concepts: [concept("Generics", 2)] },
+      { blockId: nthId(doc, 0), topic: TOPIC, known: true, concepts: [concept("Generics", 2)] },
     ]);
-    const links = blockEl(doc, "b0").querySelectorAll("a");
+    const links = blockEl(doc, nthId(doc, 0)).querySelectorAll("a");
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute("href")).toBe("#x");
     const spans = links[0].querySelectorAll("span.hl");
@@ -195,12 +203,43 @@ describe("concept word spans", () => {
     expect(spans[0].textContent).toBe("Generics");
   });
 
+  it("applies a result for a non-first chunk of a split group instead of dropping it", () => {
+    const parts = [
+      "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk",
+      "llll mmmm nnnn oooo pppp qqqq rrrr ssss tttt uuuu vvvv",
+      "wwww xxxx yyyy zzzz aaaa bbbb cccc dddd eeee ffff gggg",
+    ];
+    const doc = docOf(`<h2>Big section</h2>${parts.map((p) => `<p>${p}</p>`).join("")}`);
+    const blocks = scanBlocks(doc, { chunkChars: 120 });
+    expect(blocks.length).toBeGreaterThan(1);
+    const last = blocks[blocks.length - 1];
+    applyHighlights(doc, [{ blockId: last.id, topic: TOPIC, known: true, concepts: [concept("section", 5)] }]);
+    const el = doc.querySelector<HTMLElement>(`[${BLOCK_ATTR}]`);
+    expect(el?.classList.contains(CLASS_KNOWN)).toBe(true);
+    expect(el?.querySelectorAll("span.hl")).toHaveLength(1);
+  });
+
+  it("keeps the span.hl of both the first and the last chunk of a split group", () => {
+    // One element carrying two chunk ids, as a split group leaves it: both results land on it.
+    const doc = docOf(`<p ${BLOCK_ATTR}="b0 b1">${LONG} aaaa bbbb ${LONG2} wwww xxxx</p>`);
+    applyHighlights(doc, [
+      { blockId: "b0", topic: TOPIC, known: false, concepts: [concept("aaaa", 1)] },
+      { blockId: "b1", topic: TOPIC, known: true, concepts: [concept("wwww", 2)] },
+    ]);
+    const el = doc.querySelector<HTMLElement>(`[${BLOCK_ATTR}]`);
+    expect(el?.classList.contains(CLASS_KNOWN)).toBe(true);
+    expect(el?.classList.contains(CLASS_NEW)).toBe(false);
+    const words = Array.from(el?.querySelectorAll("span.hl") ?? [], (s) => s.textContent);
+    expect(words).toContain("aaaa");
+    expect(words).toContain("wwww");
+  });
+
   it("leaves a page's own span.hl untouched through apply and clear", () => {
     const doc = docOf(`<p>${LONG} <span class="hl">x</span> Generics</p>`);
     scanBlocks(doc);
     const original = doc.body.innerHTML;
     applyHighlights(doc, [
-      { blockId: "b0", topic: TOPIC, known: true, concepts: [concept("Generics", 1)] },
+      { blockId: nthId(doc, 0), topic: TOPIC, known: true, concepts: [concept("Generics", 1)] },
     ]);
     expect(doc.querySelectorAll("span.hl")).toHaveLength(2);
     clearHighlights(doc);
@@ -212,7 +251,7 @@ describe("concept word spans", () => {
     scanBlocks(doc);
     const original = doc.body.innerHTML;
     applyHighlights(doc, [
-      { blockId: "b0", topic: TOPIC, known: false, concepts: [concept("Generics", 1)] },
+      { blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [concept("Generics", 1)] },
     ]);
     expect(doc.querySelectorAll("span.hl")).toHaveLength(2);
     clearHighlights(doc);
@@ -227,8 +266,8 @@ describe("clearHighlights", () => {
     const original = doc.body.innerHTML;
     const headOriginal = doc.head.innerHTML;
     applyHighlights(doc, [
-      { blockId: "b0", topic: TOPIC, known: true },
-      { blockId: "b1", topic: TOPIC, known: false },
+      { blockId: nthId(doc, 0), topic: TOPIC, known: true },
+      { blockId: nthId(doc, 1), topic: TOPIC, known: false },
     ]);
     expect(doc.body.innerHTML).not.toBe(original);
     clearHighlights(doc);
@@ -239,9 +278,9 @@ describe("clearHighlights", () => {
   it("keeps classes that were on the element before highlighting", () => {
     const doc = docOf(`<h2 class="intro">Alpha</h2><p>${LONG}</p>`);
     scanBlocks(doc);
-    applyHighlights(doc, [{ blockId: "b0", topic: TOPIC, known: true }]);
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: true }]);
     clearHighlights(doc);
-    expect(blockEl(doc, "b0").getAttribute("class")).toBe("intro");
+    expect(blockEl(doc, nthId(doc, 0)).getAttribute("class")).toBe("intro");
   });
 });
 
@@ -252,17 +291,17 @@ describe("applyHighlights without adoptable stylesheets", () => {
 
   it("injects one style tag when applied twice", () => {
     const doc = pageWithBlocks();
-    const results: HighlightResult[] = [{ blockId: "b0", topic: TOPIC, known: true }];
+    const results: HighlightResult[] = [{ blockId: nthId(doc, 0), topic: TOPIC, known: true }];
     applyHighlights(doc, results);
     applyHighlights(doc, results);
     expect(doc.querySelectorAll(`style#${STYLE_ID}`)).toHaveLength(1);
     expect(madeSheets).toHaveLength(0);
-    expect(blockEl(doc, "b0").classList.contains(CLASS_KNOWN)).toBe(true);
+    expect(blockEl(doc, nthId(doc, 0)).classList.contains(CLASS_KNOWN)).toBe(true);
   });
 
   it("clearHighlights removes the style tag", () => {
     const doc = pageWithBlocks();
-    applyHighlights(doc, [{ blockId: "b0", topic: TOPIC, known: true }]);
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: true }]);
     clearHighlights(doc);
     expect(doc.getElementById(STYLE_ID)).toBeNull();
   });
