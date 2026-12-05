@@ -164,6 +164,64 @@ describe("mountPin", () => {
     expect(pin.element.style.top).toBe("200px");
   });
 
+  it("clamps the first spot inside the viewport when nothing is stored", async () => {
+    // The card rect sits past the right and bottom edges of a 200x200 viewport; no stored position.
+    const measured = { left: 300, top: 300, right: 340, bottom: 340, width: 40, height: 40 };
+    const spy = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockReturnValue({ ...measured, x: 300, y: 300, toJSON: () => ({}) } as DOMRect);
+    try {
+      setViewport(200, 200);
+      const { pin } = await mount(new PinPositionStore(fakeArea()));
+      expect(pin.element.style.left).toBe("200px");
+      expect(pin.element.style.top).toBe("200px");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("keeps the CSS default spot when the card measures 0,0 and nothing is stored", async () => {
+    // jsdom lays nothing out: the card rect is 0,0, like a hidden card. No explicit spot is set.
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    expect(pin.element.style.left).toBe("");
+    expect(pin.element.style.top).toBe("");
+  });
+
+  it("clamps the first spot once a hidden card gets a size", async () => {
+    // Hidden at mount (0,0), then laid out past the right and bottom edges of a 200x200 viewport.
+    const hidden = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    const shown = { left: 300, top: 300, right: 340, bottom: 340, width: 40, height: 40 };
+    let rect = hidden;
+    const spy = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(() => ({ ...rect, x: rect.left, y: rect.top, toJSON: () => ({}) }) as DOMRect);
+    const hooks: { notify?: () => void } = {};
+    const observed = { disconnected: false };
+    class FakeResizeObserver {
+      constructor(callback: () => void) {
+        hooks.notify = callback;
+      }
+      observe(): void {}
+      disconnect(): void {
+        observed.disconnected = true;
+      }
+    }
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    try {
+      setViewport(200, 200);
+      const { pin } = await mount(new PinPositionStore(fakeArea()));
+      expect(pin.element.style.left).toBe("");
+      rect = shown;
+      hooks.notify?.();
+      expect(pin.element.style.left).toBe("200px");
+      expect(pin.element.style.top).toBe("200px");
+      expect(observed.disconnected).toBe(true);
+    } finally {
+      spy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("reclamps on window resize without saving", async () => {
     const area = fakeArea();
     area.data["kata.pinPosition"] = { x: 350, y: 250 };

@@ -4,15 +4,13 @@ The built content.js runs on float.html (no stub core, no harness bundle). The p
 `.kata-float` (extension/src/ui/card/pin.tsx); the drag grip is `.kata-float .drag`, the only element
 whose pointerdown starts a drag. Unlike test_shots_float.py, the drag uses real input so a broken
 hit target or a pointer problem makes it fail: Chrome gets CDP `Input.dispatchMouseEvent`, Firefox
-gets ActionChains. The test is marked xfail(strict) for stage ui-fix-float until the fix lands.
+gets ActionChains.
 """
 
 from __future__ import annotations
 
 import re
 from typing import Any
-
-import pytest
 
 from browser.panel_page import deep_exists, deep_find, deep_find_all
 
@@ -139,8 +137,6 @@ def _assert_visible_content(driver: Any) -> None:
         assert ratio >= MIN_RATIO, f"{info['text'] or info['label']}: contrast {ratio:.2f}"
 
 
-# raises= pins the xfail to a content or drag assertion; a selector miss or wait timeout still errors.
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ui-fix-float")
 def test_float_real_mouse_drag_and_content(
     driver: Any, page_server: str, browser_name: str
 ) -> None:
@@ -153,7 +149,10 @@ def test_float_real_mouse_drag_and_content(
     wait = WebDriverWait(driver, WAIT_SECONDS)
     wait.until(lambda d: deep_exists(d, PIN_EXPANDED_SELECTOR))
 
+    # The first spot is clamped after the stored position loads: wait for it before reading the start.
+    wait.until(lambda d: _rect_inside_viewport(d, _rect(d, deep_find(d, PIN_ROOT_SELECTOR))))
     before = _rect(driver, deep_find(driver, PIN_ROOT_SELECTOR))
+    _assert_inside_viewport(driver, before)
     _drag_by_mouse(driver, browser_name, deep_find(driver, DRAG_HANDLE_SELECTOR), DRAG_DX, DRAG_DY)
     after = _rect(driver, deep_find(driver, PIN_ROOT_SELECTOR))
     assert (after["left"], after["top"]) != (before["left"], before["top"]), (
@@ -168,3 +167,4 @@ def test_float_real_mouse_drag_and_content(
     # The float re-clamps on resize asynchronously: wait for the clamp before the final assert.
     wait.until(lambda d: _rect_inside_viewport(d, _rect(d, deep_find(d, PIN_ROOT_SELECTOR))))
     _assert_inside_viewport(driver, _rect(driver, deep_find(driver, PIN_ROOT_SELECTOR)))
+

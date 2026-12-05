@@ -12,6 +12,8 @@ export const CARD_RULES_CSS = `
 .pinbtn { min-height: 36px; min-width: 36px; background: none; border: 0; padding: 2px; border-radius: 50%; cursor: pointer; color: var(--color-text); display: flex; }
 .pinbtn svg { width: 36px; height: 36px; }
 .pinbtn.alert svg { animation: wiggle 1.6s ease-in-out infinite; }
+/* The pin's display:flex rules would override the hidden attribute: hidden screen parts must stay hidden. */
+.kata-float [hidden] { display: none !important; }
 @keyframes wiggle { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } }
 .drag { min-height: 36px; min-width: 36px; cursor: grab; touch-action: none; color: var(--color-text-muted); background: none; border: 0; padding: 4px; font-size: 14px; }
 .pincount { font-size: 13px; font-weight: 600; }

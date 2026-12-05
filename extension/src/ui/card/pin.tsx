@@ -57,6 +57,18 @@ interface PinViewHandlers {
   onGripDown(event: PointerEvent): void;
 }
 
+/** Mascot icon inside each pin button: an empty button shows the user nothing. */
+function MascotIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="10" fill="currentColor" />
+      <circle cx="9" cy="10" r="1.6" fill="var(--color-bg)" />
+      <circle cx="15" cy="10" r="1.6" fill="var(--color-bg)" />
+      <path d="M8 15 Q12 18 16 15" fill="none" stroke="var(--color-bg)" stroke-width="1.6" stroke-linecap="round" />
+    </svg>
+  );
+}
+
 /** The pin as a Preact component. */
 function PinView({ state, on }: { state: PinViewState; on: PinViewHandlers }): JSX.Element {
   const mascotTip = state.examOn ? EXAM_MODE_TEXT.pinTooltip : MASCOT_LABEL;
@@ -77,7 +89,9 @@ function PinView({ state, on }: { state: PinViewState; on: PinViewHandlers }): J
           aria-label={mascotTip}
           aria-haspopup="menu"
           onClick={() => on.onMascot()}
-        />
+        >
+          <MascotIcon />
+        </button>
         <button type="button" class="x" title={COLLAPSE_LABEL} aria-label={COLLAPSE_LABEL} onClick={() => on.onCollapse()}>
           {COLLAPSE_GLYPH}
         </button>
@@ -105,7 +119,9 @@ function PinView({ state, on }: { state: PinViewState; on: PinViewHandlers }): J
         title={collapsedTip}
         aria-label={collapsedTip}
         onClick={() => on.onExpand()}
-      />
+      >
+        <MascotIcon />
+      </button>
       {state.examOn && <span class="pin-exam-dot" style={EXAM_DOT_STYLE} />}
     </div>
   );
@@ -198,8 +214,29 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
   };
 
   draw();
+  // First spot: the stored position, else the CSS default spot. Both are clamped inside the viewport.
+  // Returns false while the card has no size (hidden or not laid out yet): it then measures 0,0.
+  const placeFirstSpot = (): boolean => {
+    const rect = root().getBoundingClientRect();
+    if (rect.width <= 0 && rect.height <= 0) return false;
+    place(rect.left, rect.top);
+    return true;
+  };
+  let firstSpotObserver: ResizeObserver | null = null;
+  const stopFirstSpot = (): void => {
+    firstSpotObserver?.disconnect();
+    firstSpotObserver = null;
+  };
   const stored = await store.load();
-  if (stored) place(stored.x, stored.y);
+  if (stored) {
+    place(stored.x, stored.y);
+  } else if (!placeFirstSpot() && typeof ResizeObserver !== "undefined") {
+    // Wait for the first measurable size. A drag or a stored spot that lands first wins: stop then.
+    firstSpotObserver = new ResizeObserver(() => {
+      if (state.position || grab || placeFirstSpot()) stopFirstSpot();
+    });
+    firstSpotObserver.observe(root());
+  }
 
   const unsubscribeExam = exam.subscribe(() => {
     state.examOn = exam.isOn();
@@ -235,6 +272,7 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     dispose(): void {
       closeMenu();
       unsubscribeExam();
+      stopFirstSpot();
       window.removeEventListener("resize", onResize);
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", onUp);
