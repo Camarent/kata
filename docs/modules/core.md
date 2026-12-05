@@ -339,6 +339,8 @@ Invariants:
 
 ### Depends on / used by
 - Depends on: `kata_core.jobs.runner` (`OutputHook`, `load_registry`), `kata_core.jobs.queue` (`Job`, `store_output`), `kata_core.storage.taxonomy`, `kata_core.storage.concepts`, `kata_core.storage.concept_aliases`.
+- Chunked classify: a `scan.classify` payload with `chunks` is answered by heads only; the classify job output keeps the model's `picks` of teaching chunks (the stored classification does not), and the extension sends only those chunks' blocks to `scan.extract`.
+- Per-block memory: `scan.extract` payloads with `page_key` and `block_hash` replace the block's concept set on each scan (`remember_block_concepts`, table `scan_block_concepts`, migration 0029); without them the block keeps no memory.
 - Used by: the worker's `scan.classify` and `scan.extract` handlers ([worker](worker.md)); the extension scan and rescan ([extension](extension.md)); the routes above.
 
 ## Learn
