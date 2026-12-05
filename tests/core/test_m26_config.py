@@ -81,8 +81,12 @@ def test_model_vision_non_bool_value_raises(tmp_path: Path) -> None:
 def test_provider_vision_env_override_per_provider() -> None:
     base = load_config(EXAMPLE_PATH, env={})
     # provider_breaker holds breaker settings, not a provider: it has no vision key.
+    # provider_anthropic_addon has no vision key: addon_cloud reads vision from provider_anthropic.
     providers = [
-        name for name in base.sections if name.startswith("provider_") and name != "provider_breaker"
+        name
+        for name in base.sections
+        if name.startswith("provider_")
+        and name not in ("provider_breaker", "provider_anthropic_addon")
     ]
     assert sorted(providers) == [
         "provider_anthropic",

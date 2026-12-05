@@ -23,7 +23,7 @@ def test_mini_quiz_size_at_most_five() -> None:
 
 def test_quiz_generate_routed_local_then_anthropic() -> None:
     cfg = load_config(EXAMPLE_PATH, env={})
-    assert cfg.get("routing", QUIZ_TASK_CLASS) == "local,anthropic"
+    assert cfg.get("routing", QUIZ_TASK_CLASS) == "local,anthropic_addon,anthropic"
 
 
 def test_quiz_generate_in_needs_cloud_task_classes() -> None:

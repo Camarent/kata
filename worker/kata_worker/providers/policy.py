@@ -17,8 +17,11 @@ from kata_core.jobs.needs_cloud import CLOUD_ONLY, LOCAL_CAPABILITY_SECTION, PRO
 
 from kata_worker.providers.base import TASK_CLASSES, Provider
 
-PROVIDER_NAMES = ("local", "anthropic", "openai", "relay")
+PROVIDER_NAMES = ("local", "anthropic", "anthropic_addon", "openai", "relay")
 API_KEY_ENV_KEY = "api_key_env"
+# A provider section with key_source = "addon" holds its cloud token in the core, not in an env var.
+KEY_SOURCE_KEY = "key_source"
+KEY_SOURCE_ADDON = "addon"
 
 
 class PolicyError(Exception):
@@ -67,6 +70,8 @@ class Policy:
             rules[name] = _Rule(task_classes=_parse_classes(str(section.get("task_classes", ""))))
             key_env = section.get(API_KEY_ENV_KEY, "")
             if key_env and env.get(str(key_env), ""):
+                tokens.add(name)
+            elif section.get(KEY_SOURCE_KEY) == KEY_SOURCE_ADDON:
                 tokens.add(name)
         verdicts = config.sections.get(LOCAL_CAPABILITY_SECTION, {})
         return cls(
