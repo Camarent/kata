@@ -24,6 +24,13 @@ describe("scanBlocks", () => {
     expect(blocks[1].id).toBe(hashId(blocks[1].text));
   });
 
+  it("tags each block with the heading it sits under, none before the first heading", () => {
+    const blocks = scanBlocks(docOf(`<p>${LONG}</p><h2>Alpha</h2><p>${LONG2}</p>`));
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0].heading).toBeUndefined();
+    expect(blocks[1].heading).toBe("Alpha");
+  });
+
   it("excludes script text inside a paragraph", () => {
     const html = `<h2>Setup</h2><p>Visible words here ok<script>var secret = "hidden-token-value";</script> and more visible</p>`;
     const blocks = scanBlocks(docOf(html));

@@ -28,6 +28,8 @@ export interface ScanOptions {
 interface Group {
   el: HTMLElement;
   parts: string[];
+  /** Text of the heading this group sits under (its own text for a heading group). */
+  heading?: string;
 }
 
 /** True when the element itself is skipped (not its ancestors). */
@@ -107,7 +109,7 @@ function collectGroups(doc: Document): Group[] {
         open = null;
         continue;
       }
-      open = { el, parts: [textOf(el)] };
+      open = { el, parts: [textOf(el)], heading: textOf(el) };
       groups.push(open);
       continue;
     }
@@ -205,7 +207,7 @@ export function scanBlocks(doc: Document, opts: ScanOptions = {}): Block[] {
       }
       usedIds.add(id);
       ids.push(id);
-      blocks.push({ id, text, el: group.el });
+      blocks.push(group.heading ? { id, text, el: group.el, heading: group.heading } : { id, text, el: group.el });
     }
     group.el.setAttribute(BLOCK_ATTR, ids.join(" "));
   }

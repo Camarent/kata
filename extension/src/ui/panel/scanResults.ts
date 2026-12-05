@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
 import { INLINE_PENDING_COPY, TEXT_SCAN_RESULTS } from "../strings";
+import { groupBySubject, type SubjectGroup } from "./subjectGroups";
 
 const [
   TITLE,
@@ -44,13 +45,29 @@ const [
 export type ScanResultState = "new" | "learning" | "known";
 
 /**
- * One concept row: its label and state. Long labels clamp to two lines. A row with a topicId and a
- * state other than known shows the "I know this" button.
+ * One concept row: its label, the subject it is grouped under, and its state. Long labels clamp to
+ * two lines. A row with a topicId and a state other than known shows the "I know this" button.
  */
 export interface ScanResultRow {
   label: string;
+  subject: string;
   state: ScanResultState;
   topicId?: number;
+}
+
+const LONG_LABEL_WORDS = 6;
+/** Clause boundaries a display label is cut at: punctuation, dashes, or a linking word. */
+const CLAUSE_BOUNDARY = /[,;:()—–]| (?:is|are|which|that) /;
+
+/**
+ * The label to show. A label over six words or ending in a period shows its first noun phrase, cut
+ * at a clause boundary. Display only: the stored label is not changed.
+ */
+export function displayLabel(label: string): string {
+  const trimmed = label.trim();
+  if (trimmed.split(/\s+/).length <= LONG_LABEL_WORDS && !trimmed.endsWith(".")) return label;
+  const phrase = (trimmed.split(CLAUSE_BOUNDARY)[0] ?? trimmed).trim().replace(/\.$/, "").trim();
+  return phrase.length > 0 ? phrase : label;
 }
 
 /** Screen state: empty (no scan yet), loading, error, offline, or ready with rows. */
@@ -86,7 +103,7 @@ function ScanRow({
   const [note, setNote] = useState("");
   const state: ScanResultState = known ? "known" : row.state;
   const badge = h("wa-badge", { class: `badge sg ${state}` }, BADGE[state]);
-  const label = h("span", { class: "nm clamp2" }, row.label);
+  const label = h("span", { class: "nm clamp2" }, displayLabel(row.label));
   const topicId = row.topicId;
   if (topicId === undefined || row.state === "known")
     return h("li", { class: "rrow" }, label, badge);
@@ -128,6 +145,29 @@ function ScanRow({
   );
 }
 
+/**
+ * One subject group: a collapsible details element, open by default, whose summary shows the
+ * subject and the row count. Its rows are the group's list.
+ */
+function SubjectGroupView({
+  group,
+  handlers,
+}: {
+  group: SubjectGroup<ScanResultRow>;
+  handlers: PanelHandlers;
+}): JSX.Element {
+  return h(
+    "details",
+    { class: "group", open: true },
+    h("summary", null, group.subject, " ", h("span", { class: "cnt" }, String(group.rows.length))),
+    h(
+      "ul",
+      { class: "rows" },
+      group.rows.map((row, index) => h(ScanRow, { key: index, row, handlers })),
+    ),
+  );
+}
+
 function ScanResultsView({
   status,
   rows,
@@ -151,9 +191,9 @@ function ScanResultsView({
     body = h("p", { class: "banner warn" }, message ?? OFFLINE);
   } else {
     body = h(
-      "ul",
-      { class: "rows" },
-      rows.map((row, index) => h(ScanRow, { key: index, row, handlers })),
+      "div",
+      { class: "groups" },
+      groupBySubject(rows).map((group) => h(SubjectGroupView, { key: group.subject, group, handlers })),
     );
   }
   const count = failedCount ?? 0;

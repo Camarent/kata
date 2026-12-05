@@ -15,9 +15,9 @@ const LONG_LABEL =
   "Transmission control protocol three-way handshake with synchronise and acknowledge packets, retransmission timers and congestion window growth";
 
 const ROWS: ScanResultRow[] = [
-  { label: "TCP handshake", state: "known" },
-  { label: LONG_LABEL, state: "learning" },
-  { label: "Subnet mask", state: "new" },
+  { label: "TCP handshake", subject: "Networking basics", state: "known" },
+  { label: LONG_LABEL, subject: "Networking basics", state: "learning" },
+  { label: "Subnet mask", subject: "Networking basics", state: "new" },
 ];
 
 const TOPICS: SummaryTopicView[] = [
@@ -107,7 +107,10 @@ describe("scan results screen", () => {
   it("I know this on a tagged row calls onKnown with its topic id, then shows the badge known and no button", async () => {
     const h = handlers();
     root.append(
-      renderScanResults({ status: "ready", rows: [{ label: "Subnet mask", state: "new", topicId: 7 }] }, h),
+      renderScanResults(
+        { status: "ready", rows: [{ label: "Subnet mask", subject: "Networking basics", state: "new", topicId: 7 }] },
+        h,
+      ),
     );
     const button = root.querySelector<HTMLElement>("li.rrow wa-button");
     expect(button?.textContent).toBe(INLINE_PENDING_COPY.knownIKnowThis);
@@ -130,11 +133,51 @@ describe("scan results screen", () => {
     expect(root.querySelector("p.failed")).toBeNull();
   });
 
-  it("long labels keep their full text and carry the clamp2 class", () => {
+  it("long labels carry the clamp2 class and show their first noun phrase", () => {
     root.append(renderScanResults({ status: "ready", rows: ROWS }, handlers()));
     const labels = [...root.querySelectorAll<HTMLElement>(".nm")];
     expect(labels.every((node) => node.classList.contains("clamp2"))).toBe(true);
-    expect(labels[1]?.textContent).toBe(LONG_LABEL);
+    expect(labels[1]?.textContent).toBe(
+      "Transmission control protocol three-way handshake with synchronise and acknowledge packets",
+    );
+    expect(ROWS[1]?.label).toBe(LONG_LABEL);
+  });
+
+  it("ready draws one results list for one subject", () => {
+    root.append(renderScanResults({ status: "ready", rows: ROWS }, handlers()));
+    expect(root.querySelectorAll("ul")).toHaveLength(1);
+  });
+
+  it("each subject group is a details element, open, whose summary shows the subject and its count", () => {
+    const rows: ScanResultRow[] = [
+      { label: "Subnet mask", subject: "Networking basics", state: "new" },
+      { label: "Virtual memory", subject: "Operating systems", state: "new" },
+      { label: "TCP handshake", subject: "Networking basics", state: "known" },
+    ];
+    root.append(renderScanResults({ status: "ready", rows }, handlers()));
+    const groups = [...root.querySelectorAll<HTMLDetailsElement>("details.group")];
+    expect(groups).toHaveLength(2);
+    expect(groups[0]?.open).toBe(true);
+    expect(groups[0]?.querySelector("summary")?.textContent).toBe("Networking basics 2");
+    expect(groups[1]?.querySelector("summary")?.textContent).toBe("Operating systems 1");
+    expect(groups[0]?.querySelectorAll("li.rrow")).toHaveLength(2);
+  });
+
+  it("a label over six words is shown cut at its first clause boundary, the stored label unchanged", () => {
+    const row: ScanResultRow = {
+      label: "Transmission control protocol, a set of rules for reliable delivery of data",
+      subject: "Networking basics",
+      state: "new",
+    };
+    root.append(renderScanResults({ status: "ready", rows: [row] }, handlers()));
+    expect(root.querySelector(".nm")?.textContent).toBe("Transmission control protocol");
+    expect(row.label).toBe("Transmission control protocol, a set of rules for reliable delivery of data");
+  });
+
+  it("a short label ending in a period shows without the period", () => {
+    const row: ScanResultRow = { label: "Subnet mask.", subject: "Networking basics", state: "new" };
+    root.append(renderScanResults({ status: "ready", rows: [row] }, handlers()));
+    expect(root.querySelector(".nm")?.textContent).toBe("Subnet mask");
   });
 
   it("clamp2 is a two-line clamp in the panel stylesheet", () => {

@@ -36,7 +36,7 @@ export interface ExamReadingMessage {
 
 /** Answer to `scan`: the page blocks, id and text only (no DOM references). */
 export interface ScanResponse {
-  blocks: { id: string; text: string }[];
+  blocks: { id: string; text: string; heading?: string }[];
 }
 
 /** Minimal shape of the `chrome.runtime` messaging API used here. */

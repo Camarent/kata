@@ -35,6 +35,8 @@ export interface PanelRow {
   topic: ScanTopic | null;
   known: boolean | null;
   reason?: string;
+  /** Text of the page heading the block sits under; the results group by it. */
+  heading?: string;
 }
 
 /** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */
@@ -230,8 +232,10 @@ function isFailedRow(row: PanelRow): boolean {
 /** Scan-results row for one panel row: its topic label and known/new state. */
 function scanResultRow(row: PanelRow): ScanResultRow {
   const topicId = row.topic?.id;
+  const label = row.topic?.label ?? "no topic";
   return {
-    label: row.topic?.label ?? "no topic",
+    label,
+    subject: row.heading ?? label,
     state: row.known === true ? "known" : "new",
     ...(topicId === undefined ? {} : { topicId }),
   };

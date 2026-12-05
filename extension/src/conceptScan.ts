@@ -18,7 +18,7 @@ export type ConceptScanClient = Pick<
 /** A page to scan: its key (URL without fragment) and its text blocks in page order. */
 export interface ConceptScanPage {
   pageKey: string;
-  blocks: { id: string; text: string }[];
+  blocks: { id: string; text: string; heading?: string }[];
 }
 
 /**
@@ -35,7 +35,7 @@ export interface ScanChunkStatus {
 }
 
 /** An extract block as the scan reports it: `blockId` is the page's block id (the DOM id), not the core's integer. */
-export type ChunkBlock = Omit<ScanBlockOutput, "blockId"> & { blockId: string };
+export type ChunkBlock = Omit<ScanBlockOutput, "blockId"> & { blockId: string; heading?: string };
 
 /** The page's topic that a chunk's concepts are filed under. */
 export interface ChunkTarget {
@@ -154,12 +154,17 @@ function withoutIgnored(blocks: ScanBlockOutput[]): ScanBlockOutput[] {
  * with page block id `blockHash`; each output block must carry that `sentId`, and maps to `blockHash`.
  * A missing list, or a block id other than the sent one, throws.
  */
-function readBlocks(out: Record<string, unknown>, sentId: number, blockHash: string): ChunkBlock[] {
+function readBlocks(
+  out: Record<string, unknown>,
+  sentId: number,
+  source: ConceptScanPage["blocks"][number],
+): ChunkBlock[] {
   const blocks = out.blocks;
   if (!Array.isArray(blocks)) throw new Error("bad extraction output");
+  const heading = source.heading === undefined ? {} : { heading: source.heading };
   return withoutIgnored(blocks as ScanBlockOutput[]).map((block) => {
     if (block.blockId !== sentId) throw new Error("bad extraction block id");
-    return { ...block, blockId: blockHash };
+    return { ...block, blockId: source.id, ...heading };
   });
 }
 
@@ -242,7 +247,7 @@ export async function extractConceptChunk(
     known: [],
   };
   const out = await extractChunk(client, input, opts);
-  return { blocks: readBlocks(out, index, block.id), ...readProvenance(out) };
+  return { blocks: readBlocks(out, index, block), ...readProvenance(out) };
 }
 
 /**

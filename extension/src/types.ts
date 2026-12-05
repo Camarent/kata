@@ -32,6 +32,8 @@ export interface Block {
   id: string;
   text: string;
   el?: HTMLElement;
+  /** Text of the heading the block sits under, when the page has one. */
+  heading?: string;
 }
 
 /** Connection to the local kata service. */

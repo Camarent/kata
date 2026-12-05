@@ -1,4 +1,4 @@
-import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
+import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import type { PanelReply, ScanProgressMessage } from "./messages";
 import type { PanelHandlers, PanelRow, PanelState } from "./sidepanel";
 import type { PanelChromeLike } from "./sidepanelBoot";
@@ -48,14 +48,20 @@ function knownOf(block: ConceptScanResult["blocks"][number]): boolean | null {
  */
 export function rowsFromScanResult(result: ConceptScanResult): PanelRow[] {
   const topic = { id: result.topicId, category: result.area, label: result.topic };
-  return result.blocks.map((block) => ({ blockId: block.blockId, topic, known: knownOf(block) }));
+  return result.blocks.map((block) => rowOf(block, topic));
+}
+
+/** One panel row for a scanned block under `topic`, carrying the block's heading when it has one. */
+function rowOf(block: ChunkBlock, topic: PanelRow["topic"]): PanelRow {
+  const heading = block.heading === undefined ? {} : { heading: block.heading };
+  return { blockId: block.blockId, topic, known: knownOf(block), ...heading };
 }
 
 /** Panel rows of one done chunk event (a retry's outcome), under the chunk's target topic. */
 function rowsFromChunkEvent(event: Pick<ScanChunkEvent, "target" | "blocks">): PanelRow[] {
   if (event.target === undefined || event.blocks === undefined) return [];
   const topic = { id: event.target.topicId, category: event.target.area, label: event.target.topic };
-  return event.blocks.map((block) => ({ blockId: block.blockId, topic, known: knownOf(block) }));
+  return event.blocks.map((block) => rowOf(block, topic));
 }
 
 /**

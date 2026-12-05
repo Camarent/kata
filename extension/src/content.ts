@@ -118,7 +118,13 @@ export function handleContentMessage(
 ): ScanResponse | undefined {
   switch (message.type) {
     case "scan":
-      return { blocks: scanBlocks(doc).map((block) => ({ id: block.id, text: block.text })) };
+      return {
+        blocks: scanBlocks(doc).map((block) => ({
+          id: block.id,
+          text: block.text,
+          ...(block.heading === undefined ? {} : { heading: block.heading }),
+        })),
+      };
     case "highlight":
       // Exam mode on: no highlight marks and no overlay on the page.
       if (!gate.highlightAllowed()) return undefined;

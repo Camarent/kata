@@ -158,6 +158,23 @@ describe("renderPanel", () => {
     expect(root.querySelector("section.group")).toBeNull();
   });
 
+  it("groups each row under the heading of its block, not under the concept label", () => {
+    const state: PanelState = {
+      session,
+      rows: [
+        { ...row(1, "Paging", "x", false), heading: "Virtual memory" },
+        { ...row(2, "Segmentation", "y", false), heading: "Virtual memory" },
+        row(3, "Cache", "z", false),
+      ],
+      status: { kind: "idle" },
+    };
+    renderPanel(root, state, handlers());
+    const groups = root.querySelectorAll("details.group");
+    expect(groups).toHaveLength(2);
+    expect(groups[0]?.querySelector("summary")?.textContent).toContain("Virtual memory");
+    expect(groups[0]?.querySelectorAll("li.rrow")).toHaveLength(2);
+  });
+
   it("shows the I know this button only on unknown tagged rows", () => {
     const state: PanelState = {
       session,
@@ -759,6 +776,21 @@ describe("renderPanel", () => {
 });
 
 describe("rowsFromScanResult", () => {
+  it("carries each extracted block's heading onto its row", () => {
+    const rows = rowsFromScanResult({
+      areaId: 1,
+      topicId: 2,
+      area: "cs",
+      topic: "Memory",
+      blocks: [
+        { blockId: "r1", heading: "Virtual memory", concepts: [] },
+        { blockId: "r2", concepts: [] },
+      ],
+      chunks: [],
+    } as never);
+    expect(rows.map((row) => row.heading)).toEqual(["Virtual memory", undefined]);
+  });
+
   it("gives no panel row for a failed chunk", () => {
     const rows = rowsFromScanResult({
       areaId: 1,

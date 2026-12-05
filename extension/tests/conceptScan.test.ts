@@ -118,6 +118,18 @@ function fakeClient(opts: FakeOptions = {}) {
 const asClient = (c: ReturnType<typeof fakeClient>): ConceptScanClient => c as unknown as ConceptScanClient;
 
 describe("runConceptScan", () => {
+  it("carries each page block's heading onto its chunk blocks", async () => {
+    const page: ConceptScanPage = {
+      ...PAGE,
+      blocks: PAGE.blocks.map((block, i) => (i === 0 ? { ...block, heading: "Transport" } : block)),
+    };
+    const client = fakeClient({ cached: CACHED });
+    const out = await runConceptScan(asClient(client), page, OPTS);
+    if ("error" in out) throw new Error(out.error);
+    expect(out.blocks[0]?.heading).toBe("Transport");
+    expect(out.blocks[1]?.heading).toBeUndefined();
+  });
+
   it("uses a cached classification and skips the classify job", async () => {
     const client = fakeClient({ cached: CACHED });
     const out = await runConceptScan(asClient(client), PAGE, OPTS);

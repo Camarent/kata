@@ -116,11 +116,12 @@ function fakeChrome(overrides: Partial<ChromeLike["tabs"]> = {}) {
 }
 
 describe("content script", () => {
-  it("answers scan with the page blocks, id and text only", () => {
+  it("answers scan with the page blocks, id, text and heading only (no DOM element)", () => {
     document.body.innerHTML = `<h2>Alpha</h2><p>${LONG}</p>`;
     const response = handleContentMessage({ type: "scan" }, document);
     expect(response?.blocks).toHaveLength(1);
-    expect(Object.keys(response?.blocks[0] ?? {}).sort()).toEqual(["id", "text"]);
+    expect(Object.keys(response?.blocks[0] ?? {}).sort()).toEqual(["heading", "id", "text"]);
+    expect(response?.blocks[0].heading).toBe("Alpha");
     expect(response?.blocks[0].text).toContain("readable block");
   });
 
