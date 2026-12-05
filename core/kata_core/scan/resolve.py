@@ -1,13 +1,15 @@
 """Resolve a word written on a page to one concept inside a topic (M20).
 
 Order: a remembered choice (D38) wins; several candidate names ask the user which one; otherwise the
-word or the name is looked up in the topic; with no hit a private concept is created. A concept the
-user ignores is still returned: the caller checks is_ignored and drops it. The topic must be visible
-to the user, and a word is only ever resolved inside its own topic (D54).
+word or the name is looked up in the topic; then a concept of the same normalised name in another
+visible topic of the same category (area) is reused; with no hit a private concept is created. A
+concept the user ignores is still returned: the caller checks is_ignored and drops it. The topic must
+be visible to the user. A word is only resolved among concepts of its own category, never another one.
 """
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -19,6 +21,7 @@ from kata_core.storage.page_scan import get_choice
 from kata_core.storage.taxonomy import topic_visible
 
 MIN_CANDIDATES = 2
+NAME_SYMBOLS_KEPT = frozenset("#+")
 
 
 @dataclass(frozen=True)
@@ -68,9 +71,13 @@ def resolve_item(
         for option in candidates:
             option_id = resolve_concept(conn, user_id, topic_id, option)
             if option_id is None:
+                option_id = _same_name_concept(conn, user_id, topic_id, option)
+            if option_id is None:
                 option_id = create_concept(conn, topic_id, option, owner_user_id=user_id)
             options.append((option_id, option))
-        return ResolvedItem(word=word, concept_id=None, label=word, definition="", state=None, candidates=options)
+        return ResolvedItem(
+            word=word, concept_id=None, label=word, definition="", state=None, candidates=options
+        )
 
     hit = resolve_concept(conn, user_id, topic_id, word)
     if hit is not None:
@@ -85,8 +92,54 @@ def resolve_item(
                 pass  # the alias is already there
         return _item(conn, user_id, word, hit, definition)
 
+    hit = _same_name_concept(conn, user_id, topic_id, label_name)
+    if hit is not None:
+        return _item(conn, user_id, word, hit, definition)
+
     new_id = create_concept(conn, topic_id, label_name, owner_user_id=user_id)
     return _item(conn, user_id, word, new_id, definition)
+
+
+def normalise_name(name: str) -> str:
+    """Return the comparison form of a concept name: punctuation becomes a space except `#` and
+    `+` (so C, C# and C++ stay three names), the text is casefolded and runs of whitespace
+    collapse to one space, with the ends stripped."""
+    spaced = "".join(
+        " " if unicodedata.category(ch).startswith("P") and ch not in NAME_SYMBOLS_KEPT else ch
+        for ch in name
+    )
+    return " ".join(spaced.casefold().split())
+
+
+def _same_name_concept(
+    conn: psycopg.Connection[Any], user_id: int, topic_id: int, name: str
+) -> int | None:
+    """Return the first concept, by id, whose label has the same normalised name as `name` in any
+    topic of the same category (area) that `user_id` can see. Returns None when there is none."""
+    wanted = normalise_name(name)
+    if not wanted:
+        return None  # punctuation only: nothing to compare, never match every concept
+    # Pre-filter in SQL by the longest word of the wanted name: a normalised label keeps that word
+    # as a substring. Only ASCII labels are filtered (lower() equals casefold() there); any other
+    # label is always fetched and compared in Python. normalise_name removes every LIKE wildcard.
+    longest = max(wanted.split(), key=len, default="")
+    scope = (
+        "SELECT c.id, c.label FROM concepts c JOIN topics t ON t.id = c.topic_id "
+        "WHERE t.category_id = (SELECT category_id FROM topics WHERE id = %s) "
+        "AND (t.owner_user_id IS NULL OR t.owner_user_id = %s) "
+        "AND (c.owner_user_id IS NULL OR c.owner_user_id = %s) "
+    )
+    if longest:
+        rows = conn.execute(
+            scope + "AND (lower(c.label) LIKE %s OR c.label !~ '^[[:ascii:]]*$') ORDER BY c.id",
+            (topic_id, user_id, user_id, f"%{longest}%"),
+        ).fetchall()
+    else:
+        rows = conn.execute(scope + "ORDER BY c.id", (topic_id, user_id, user_id)).fetchall()
+    for concept_id, label in rows:
+        if normalise_name(str(label)) == wanted:
+            return int(concept_id)
+    return None
 
 
 def _label(conn: psycopg.Connection[Any], concept_id: int) -> str:
