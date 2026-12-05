@@ -16,7 +16,7 @@ import psycopg
 
 from kata_core.config import load_config
 from kata_core.jobs.queue import Job, store_output
-from kata_core.storage.page_scan import put_classification
+from kata_core.storage.page_scan import get_classification, put_classification
 from kata_core.storage.taxonomy import ensure_category, ensure_topic, list_visible_topics
 
 
@@ -30,7 +30,8 @@ def classify_output_hook(
     area, topic = _primary(output)
     candidates = _candidates(output, int(load_config().get("scan", "max_candidates")))
 
-    matched = _match(list_visible_topics(conn, job.user_id), area, topic)
+    visible = list_visible_topics(conn, job.user_id)
+    matched = _stored_topic(conn, job.user_id, page_key, visible) or _match(visible, area, topic)
     if matched is None:
         category_id = ensure_category(conn, area)
         topic_id = ensure_topic(conn, category_id, topic, owner_user_id=job.user_id)
@@ -59,6 +60,23 @@ def match_taxonomy(taxonomy: Sequence[tuple[str, str]], area: str, topic: str) -
     for index, (taxonomy_area, taxonomy_topic) in enumerate(taxonomy):
         if (taxonomy_area.lower(), taxonomy_topic.lower()) == wanted:
             return index
+    return None
+
+
+def _stored_topic(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    page_key: str,
+    visible: list[tuple[int, str, str, bool]],
+) -> tuple[int, str, str] | None:
+    """Return (topic_id, area, topic) of the page's stored classification when that topic is still visible.
+    A rescan keeps the stored topic, so the taxonomy match does not overwrite it. None on a miss."""
+    stored = get_classification(conn, user_id, page_key)
+    if stored is None:
+        return None
+    for topic_id, visible_area, visible_topic, _ in visible:
+        if topic_id == stored[0]:
+            return topic_id, visible_area, visible_topic
     return None
 
 
@@ -94,7 +112,8 @@ def _primary(output: dict[str, Any]) -> tuple[str, str]:
     area, topic = output.get("area"), output.get("topic")
     if not isinstance(area, str) or not isinstance(topic, str):
         # Task spec: every bad output is a ValueError, so the route answers one error kind.
-        raise ValueError("scan output needs text area and topic")  # task spec: ValueError, test_bad_output_raises_and_stores_nothing pins it  # noqa: TRY004 - the spec pins ValueError, not TypeError
+        # task spec: ValueError, test_bad_output_raises_and_stores_nothing pins it
+        raise ValueError("scan output needs text area and topic")  # noqa: TRY004 - the spec pins ValueError, not TypeError
     area, topic = area.strip(), topic.strip()
     if not area or not topic:
         raise ValueError("scan output area and topic must not be empty")

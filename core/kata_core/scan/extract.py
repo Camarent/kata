@@ -10,6 +10,7 @@ keep `conceptId` null and list their candidates.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any
 
 import psycopg
@@ -18,7 +19,21 @@ from kata_core.config import load_config
 from kata_core.jobs.queue import Job, store_output
 from kata_core.scan.resolve import ResolvedItem, is_ignored, resolve_item
 from kata_core.scan.teachable import teachable
+from kata_core.storage.concepts import concept_label, concept_topic_id
+from kata_core.storage.scan_blocks import block_concepts, remember_block_concepts
 from kata_core.storage.taxonomy import topic_visible
+
+# Keys the worker posts beside the blocks; copied to the rewritten output unchanged when present.
+PASS_THROUGH_KEYS = ("provider", "model")
+
+
+@dataclass(frozen=True, slots=True)
+class _Block:
+    """One payload block. `block_hash` and the page key enable the per-block concept memory."""
+
+    id: int
+    text: str
+    block_hash: str | None
 
 
 def extract_output_hook(
@@ -27,7 +42,7 @@ def extract_output_hook(
     output: dict[str, Any],
 ) -> None:
     """Resolve a `scan.extract` output to the owner's topic, and rewrite the job output."""
-    area_id, topic_id, blocks = _extract_payload(job)
+    area_id, topic_id, page_key, blocks = _extract_payload(job)
     if not topic_visible(conn, job.user_id, topic_id):
         raise LookupError(f"topic {topic_id} is not visible to user {job.user_id}")
     cfg = load_config()
@@ -38,57 +53,129 @@ def extract_output_hook(
     concepts_by_block = _concepts_by_block(output)
 
     result_blocks: list[dict[str, Any]] = []
-    for block_id, text in blocks:
-        ok, reason = teachable(text, min_chars)
+    for block in blocks:
+        ok, reason = teachable(block.text, min_chars)
         if not ok:
-            result_blocks.append({"blockId": block_id, "skipped": reason, "concepts": []})
+            result_blocks.append({"blockId": block.id, "skipped": reason, "concepts": []})
             continue
-        concepts = [
-            _resolve_concept(conn, job.user_id, topic_id, concept)
-            for concept in concepts_by_block.get(block_id, [])
-        ]
-        result_blocks.append(
-            {
-                "blockId": block_id,
-                "concepts": [item for item in concepts if item is not None],
-            }
+        concepts = _block_concepts(
+            conn,
+            job.user_id,
+            topic_id,
+            page_key,
+            block,
+            concepts_by_block.get(block.id, []),
         )
-    result = {"areaId": area_id, "topicId": topic_id, "blocks": result_blocks}
+        result_blocks.append({"blockId": block.id, "concepts": concepts})
+    result: dict[str, Any] = {"areaId": area_id, "topicId": topic_id, "blocks": result_blocks}
+    for key in PASS_THROUGH_KEYS:
+        if key in output:
+            result[key] = output[key]
     if store_output(conn, job.id, job.user_id, result) is None:
         raise LookupError(f"job {job.id} of user {job.user_id} is not leased")
 
 
-def _extract_payload(job: Job) -> tuple[int, int, list[tuple[int, str]]]:
-    """Read `{"area_id": n, "topic_id": n, "blocks": [{"id": n, "text": s}]}` from the job payload."""
+def _block_concepts(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    topic_id: int,
+    page_key: str | None,
+    block: _Block,
+    worker_concepts: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Resolve one block's worker concepts. When the worker gave none, reuse the concepts remembered
+    for the same block hash. An empty answer never overwrites the memory: it is kept for later scans."""
+    concepts = [
+        item
+        for item in (
+            _resolve_concept(conn, user_id, topic_id, concept) for concept in worker_concepts
+        )
+        if item is not None
+    ]
+    if page_key is None or block.block_hash is None:
+        return concepts
+    concept_ids = [item["conceptId"] for item in concepts if item["conceptId"] is not None]
+    if concept_ids:
+        remember_block_concepts(conn, user_id, page_key, block.block_hash, concept_ids)
+    if not concepts:
+        return _remembered_concepts(conn, user_id, topic_id, page_key, block.block_hash)
+    return concepts
+
+
+def _remembered_concepts(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    topic_id: int,
+    page_key: str,
+    block_hash: str,
+) -> list[dict[str, Any]]:
+    """Rebuild the output concepts of the concept ids remembered for this block. Ignored ones are left out,
+    and so are concepts outside `topic_id`: the page may have moved to another topic since.
+    `state` stays None: a remembered concept already has its id, so the owner is not asked again."""
+    concepts: list[dict[str, Any]] = []
+    for concept_id in block_concepts(conn, user_id, page_key, block_hash):
+        if concept_topic_id(conn, concept_id) != topic_id or is_ignored(conn, user_id, concept_id):
+            continue
+        label = concept_label(conn, concept_id)
+        concepts.append(
+            {
+                "word": label,
+                "conceptId": concept_id,
+                "label": label,
+                "definition": "",
+                "state": None,
+                "candidates": [],
+            }
+        )
+    return concepts
+
+
+def _extract_payload(job: Job) -> tuple[int, int, str | None, list[_Block]]:
+    """Read `{"area_id": n, "topic_id": n, "page_key": s?, "blocks": [{"id": n, "text": s, "block_hash": s?}]}`
+    from the job payload. `page_key` and `block_hash` are optional: older clients omit them."""
     payload = json.loads(job.payload)
     if not isinstance(payload, dict):
         # Task spec: every bad payload or output is a ValueError, so the route answers one error kind.
-        raise ValueError(f"job {job.id}: payload needs area_id, topic_id and blocks")  # task spec: ValueError, route answers one error kind  # noqa: TRY004 - the spec pins ValueError, not TypeError
+        # task spec: ValueError, route answers one error kind
+        raise ValueError(  # noqa: TRY004 - the spec pins ValueError, not TypeError
+            f"job {job.id}: payload needs area_id, topic_id and blocks"
+        )
     area_id, topic_id, raw = payload.get("area_id"), payload.get("topic_id"), payload.get("blocks")
     if type(area_id) is not int or type(topic_id) is not int or not isinstance(raw, list):
         raise ValueError(f"job {job.id}: payload needs area_id, topic_id and blocks")
-    blocks: list[tuple[int, str]] = []
+    page_key = payload.get("page_key")
+    if page_key is not None and not isinstance(page_key, str):
+        raise ValueError(f"job {job.id}: page_key must be text when present")
+    blocks: list[_Block] = []
     for entry in raw:
         if not isinstance(entry, dict) or type(entry.get("id")) is not int:
             raise ValueError(f"job {job.id}: every block needs an integer id")
         if not isinstance(entry.get("text"), str):
-            raise ValueError(f"job {job.id}: every block needs a text")  # task spec: ValueError  # noqa: TRY004 - the spec pins ValueError, not TypeError
-        blocks.append((entry["id"], entry["text"]))
-    return area_id, topic_id, blocks
+            # task spec: ValueError
+            raise ValueError(f"job {job.id}: every block needs a text")  # noqa: TRY004 - the spec pins ValueError, not TypeError
+        block_hash = entry.get("block_hash")
+        if block_hash is not None and not isinstance(block_hash, str):
+            raise ValueError(f"job {job.id}: block_hash must be text when present")
+        blocks.append(_Block(entry["id"], entry["text"], block_hash))
+    return area_id, topic_id, page_key, blocks
 
 
 def _concepts_by_block(output: dict[str, Any]) -> dict[int, list[dict[str, Any]]]:
     """Index the worker's concepts by block id. A block the worker left out has no concepts."""
     raw = output.get("blocks")
     if not isinstance(raw, list):
-        raise ValueError("scan extract output needs a blocks list")  # task spec: ValueError  # noqa: TRY004 - the spec pins ValueError, not TypeError
+        # task spec: ValueError
+        raise ValueError("scan extract output needs a blocks list")  # noqa: TRY004 - the spec pins ValueError, not TypeError
     by_block: dict[int, list[dict[str, Any]]] = {}
     for entry in raw:
         if not isinstance(entry, dict) or type(entry.get("id")) is not int:
             raise ValueError("every block in scan extract output needs an integer id")
         concepts = entry.get("concepts")
         if not isinstance(concepts, list):
-            raise ValueError("every block in scan extract output needs a concepts list")  # task spec: ValueError  # noqa: TRY004 - the spec pins ValueError, not TypeError
+            # task spec: ValueError
+            raise ValueError(  # noqa: TRY004 - the spec pins ValueError, not TypeError
+                "every block in scan extract output needs a concepts list"
+            )
         by_block[entry["id"]] = concepts
     return by_block
 
