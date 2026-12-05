@@ -1,5 +1,5 @@
-import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent, ScanChunkState } from "./conceptScan";
-import type { PanelReply, ScanProgressMessage } from "./messages";
+import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
+import { scanEnded, type PanelReply, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers, PanelRow, PanelState } from "./sidepanel";
 import type { PanelChromeLike } from "./sidepanelBoot";
 
@@ -64,9 +64,6 @@ function rowsFromChunkEvent(event: Pick<ScanChunkEvent, "target" | "blocks">): P
   return event.blocks.map((block) => rowOf(block, topic));
 }
 
-/** Chunk states a scan ends with: no further event comes for such a chunk. */
-const FINAL_CHUNK_STATES: readonly ScanChunkState[] = ["done", "failed", "skipped"];
-
 /**
  * Applies one `scan:progress` message to the panel state: the latest state per chunk wins, in arrival
  * order, so the strip follows the scan while it runs. The strip follows any scan of the active tab,
@@ -95,7 +92,7 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
   });
   state.scan = { running: scan.running, chunks };
   // A chunk event that leaves every chunk in a final state ends the scan: the strip then reads done.
-  if (chunks.length === message.total && chunks.every((chunk) => FINAL_CHUNK_STATES.includes(chunk.state))) {
+  if (scanEnded(chunks.map((chunk) => chunk.state), message.total)) {
     state.scan = { ...state.scan, running: false };
   }
   // A done chunk's rows show at once, replacing any earlier rows of the same blocks.

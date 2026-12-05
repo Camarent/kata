@@ -9,7 +9,7 @@ import { createShadowHost } from "./ui/overlay/shadowHost";
 import { scanBlocks } from "./scanner";
 import type { ConceptScanError, ConceptScanResult, ScanChunkState } from "./conceptScan";
 import type { Joke, SummaryReply } from "./coreClientTypes";
-import type { PanelReply, RuntimeLike, ScanProgressMessage } from "./messages";
+import { FINAL_CHUNK_STATES, isScanProgressMessage, scanEnded, type PanelReply, type RuntimeLike } from "./messages";
 
 /** The part of `chrome.runtime` the card needs: send one message to the background script, and hear its scan progress. */
 export interface CardRuntime {
@@ -17,14 +17,6 @@ export interface CardRuntime {
   /** Hears `scan:progress` while a scan runs; absent in a runtime that never reports progress. Removal is optional. */
   onMessage?: RuntimeLike["onMessage"] & { removeListener?: RuntimeLike["onMessage"]["addListener"] };
 }
-
-/** True when `message` is a `scan:progress` event from the background script. */
-function isScanProgress(message: unknown): message is ScanProgressMessage {
-  return typeof message === "object" && message !== null && "type" in message && message.type === "scan:progress";
-}
-
-/** Chunk states a scan ends with: no further event comes for such a chunk. */
-const FINAL_CHUNK_STATES: readonly ScanChunkState[] = ["done", "failed", "skipped"];
 
 /** Actions that need the browser side panel or a backend call not wired yet; default to no-ops. */
 export interface CardHostOptions {
@@ -262,7 +254,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   let lastProvider: string | undefined;
   let lastModel: string | undefined;
   const onProgress = (message: unknown): void => {
-    if (disposed || !isScanProgress(message)) return;
+    if (disposed || !isScanProgressMessage(message)) return;
     if (message.state === "waiting" && message.index === 0) {
       // The first event of a new scan: drop the previous scan's chunks and provenance.
       chunkStates.clear();
@@ -279,11 +271,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     options.onScanStatus?.({ kind: "scanning", progress });
     // A chunk event that leaves every chunk in a final state ends the scan: the pin reads done, as the reply would
     // (no counts here, so the empty kind, which the pin maps to done like a finished scan).
-    if (
-      FINAL_CHUNK_STATES.includes(message.state) &&
-      chunkStates.size === message.total &&
-      [...chunkStates.values()].every((state) => FINAL_CHUNK_STATES.includes(state))
-    ) {
+    if (FINAL_CHUNK_STATES.includes(message.state) && scanEnded([...chunkStates.values()], message.total)) {
       options.onScanStatus?.({ kind: "empty" });
     }
   };

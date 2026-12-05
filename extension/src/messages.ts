@@ -127,6 +127,14 @@ export function isScanProgressMessage(message: unknown): message is ScanProgress
   return (message as { type?: unknown }).type === "scan:progress";
 }
 
+/** Chunk states a scan ends with: no further event comes for such a chunk. */
+export const FINAL_CHUNK_STATES: readonly ScanChunkState[] = ["done", "failed", "skipped"];
+
+/** True when the chunk states (one per chunk seen) cover all `total` chunks and every one is final: the scan ended. */
+export function scanEnded(chunkStates: readonly ScanChunkState[], total: number): boolean {
+  return chunkStates.length === total && chunkStates.every((state) => FINAL_CHUNK_STATES.includes(state));
+}
+
 /** Messages the side panel page sends to the background script. */
 export type PanelMessage =
   | { type: "panel:signIn"; input: ServerSignIn }
