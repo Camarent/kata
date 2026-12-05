@@ -21,10 +21,29 @@ LESSON_PATH = "/lesson.html"
 SCAN_LABEL = "pan"
 SCAN_ROW_SELECTOR = "section.scan-results li.rrow span.nm"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
-# The stub core answers every block with one finished job; the topic label is the row label.
+# The core answers the chunk index as the block id; the cached classification names the topic, and its
+# label is the row label. The scan then reads each finished extract job's blocks (here chunk 0 only).
+STUB_CONCEPT = {
+    "word": "pan",
+    "conceptId": 7,
+    "label": SCAN_LABEL,
+    "definition": "a cooking pan",
+    "state": "new",
+    "candidates": [],
+}
 STUB_ROUTES = {
+    "/scan/classification": {
+        "area_id": 1,
+        "topic_id": 1,
+        "area": "cooking",
+        "topic": SCAN_LABEL,
+        "candidates": [],
+    },
     "/jobs": {"id": 1},
-    "/jobs/1": {"status": "done", "topic": {"id": 1, "category": "cooking", "label": SCAN_LABEL}, "known": False},
+    "/jobs/1": {
+        "status": "done",
+        "output": {"blocks": [{"blockId": 0, "concepts": [STUB_CONCEPT]}]},
+    },
 }
 # Makes the lesson tab active (the background scans the active tab), then clicks the Scan page button.
 # The last argument of execute_async_script is the callback.
@@ -57,7 +76,9 @@ def test_panel_scan_rows(browser_name: str, driver: Any, page_server: str) -> No
         grant_host_permission(driver, base_url)
         driver.get(panel_url(browser_name))
         wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-        wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')"))
+        wait.until(
+            lambda d: d.execute_script(f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')")
+        )
         reply = driver.execute_async_script(ACTIVATE_LESSON_AND_SCAN, LESSON_PATH)
         assert not (isinstance(reply, dict) and "error" in reply), reply
         wait.until(lambda d: d.execute_script(HAS_LABEL_SCRIPT, SCAN_LABEL, SCAN_ROW_SELECTOR))
