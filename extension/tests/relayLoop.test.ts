@@ -350,7 +350,7 @@ describe("relayPass sign-out and idle", () => {
 
 const CLOUD_ORIGIN = "https://api.anthropic.com";
 const CLOUD_KEY: StoredCloudKey = { apiKey: "sk-ant-SENTINEL-do-not-post", baseUrl: CLOUD_ORIGIN };
-const CLOUD_REQUEST = JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }] });
+const CLOUD_REQUEST = JSON.stringify({ model: "m", max_tokens: 16, messages: [{ role: "user", content: "hi" }] });
 const LOCAL_OFF: LocalModelSettings = { ...SETTINGS, useLocalModel: false };
 
 /** The kind query values of each core lease poll, in the order the network saw them. */

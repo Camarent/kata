@@ -125,6 +125,36 @@ describe("askAnthropic", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("forwards a valid body with the keys the worker's messages_payload sends", async () => {
+    const valid = {
+      model: "claude-test",
+      max_tokens: 4096,
+      system: "be brief",
+      messages: [{ role: "user", content: "hi" }],
+      temperature: 0.2,
+    };
+    const { fetchFn, calls } = fakeFetch(() => new Response("{}", { status: 200 }));
+    expect(await askAnthropic(fetchFn, stored, valid)).toEqual({ kind: "answer", body: "{}" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ["stream true", { ...request, stream: true }],
+    ["tools", { ...request, tools: [{ name: "x" }] }],
+    ["tool_choice", { ...request, tool_choice: { type: "auto" } }],
+    ["metadata", { ...request, metadata: { user_id: "u" } }],
+    ["max_tokens 8193", { ...request, max_tokens: 8193 }],
+    ["max_tokens 0", { ...request, max_tokens: 0 }],
+    ["max_tokens 1.5", { ...request, max_tokens: 1.5 }],
+    ["max_tokens as a string", { ...request, max_tokens: "16" }],
+    ["no model", { max_tokens: 16, messages: [] }],
+    ["an empty model", { ...request, model: "" }],
+  ])("refuses a body with %s without calling the origin", async (_label, badBody: unknown) => {
+    const { fetchFn, calls } = fakeFetch(() => new Response("{}", { status: 200 }));
+    expect(await askAnthropic(fetchFn, stored, badBody)).toEqual({ kind: "failure", reason: "refused" });
+    expect(calls).toHaveLength(0);
+  });
+
   it("returns no_key without calling the origin when no key is stored", async () => {
     const { fetchFn, calls } = fakeFetch(() => new Response("{}", { status: 200 }));
     expect(await askAnthropic(fetchFn, null, request)).toEqual({ kind: "failure", reason: "no_key" });
