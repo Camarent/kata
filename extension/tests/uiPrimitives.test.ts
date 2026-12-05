@@ -75,8 +75,16 @@ describe("renderStateMenu", () => {
   it("renders New, Learning, Known in order and marks the current state", () => {
     const menu = renderStateMenu("learning", vi.fn());
     const buttons = [...queryAllDeep(menu, "button")];
-    expect(buttons.map((b) => b.textContent)).toEqual(["New", "Learning", "Known"]);
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["New", "Learning", "Known"]);
+    expect(buttons.map((b) => b.getAttribute("title"))).toEqual(["New", "Learning", "Known"]);
     expect(buttons.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true", "false"]);
+  });
+
+  it("draws each state as an aria-hidden icon with no visible text", () => {
+    const menu = renderStateMenu(null, vi.fn());
+    const buttons = [...queryAllDeep(menu, "button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["", "", ""]);
+    expect(buttons.map((b) => b.querySelector("svg")?.getAttribute("aria-hidden"))).toEqual(["true", "true", "true"]);
   });
 
   it("marks no state when current is null and passes the chosen state on click", () => {

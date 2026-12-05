@@ -12,9 +12,9 @@ function row(conceptId: number, label: string, state: ReviewRow["state"] = null,
   return { conceptId, label, state, evidence: "", ...extra };
 }
 
-/** Button of the toolbar or a row by its visible text. */
+/** Button of the toolbar or a row by its visible text, or by aria-label for the icon-only state buttons. */
 function byText(scope: Element, text: string): HTMLButtonElement {
-  const found = buttons(scope).find((b) => b.textContent === text);
+  const found = buttons(scope).find((b) => b.textContent === text || b.getAttribute("aria-label") === text);
   if (!found) throw new Error(`no button ${text}`);
   return found;
 }
@@ -67,7 +67,7 @@ describe("renderReview", () => {
       ["false", "false", "false"],
     ]);
     expect(items[0].querySelector('[role="group"]')?.getAttribute("aria-label")).toBe("State of a");
-    expect(rowButtons(items[0]).map((b) => b.textContent)).toEqual(["New", "Learning", "Known"]);
+    expect(rowButtons(items[0]).map((b) => b.getAttribute("aria-label"))).toEqual(["New", "Learning", "Known"]);
   });
 
   it("click calls onSet and updates aria-pressed", async () => {

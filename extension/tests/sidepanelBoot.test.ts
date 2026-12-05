@@ -678,7 +678,7 @@ describe("bootPanel", () => {
     openTab("review");
     await vi.waitFor(() => expect(root.querySelector("li.review-row")).not.toBeNull());
     const known = [...root.querySelectorAll<HTMLElement>("wa-button.state-button")].find(
-      (b) => b.textContent === "Known",
+      (b) => b.getAttribute("aria-label") === "Known",
     )!;
     known.click();
     await vi.waitFor(() =>

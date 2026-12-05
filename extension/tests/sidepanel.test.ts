@@ -420,7 +420,7 @@ describe("renderPanel", () => {
     };
     renderPanel(root, state, h);
     const learning = [...root.querySelectorAll<HTMLElement>("wa-button.state-button")].find(
-      (b) => b.textContent === "Learning",
+      (b) => b.getAttribute("aria-label") === "Learning",
     )!;
     learning.click();
     await vi.waitFor(() => expect(h.onSetConcept).toHaveBeenCalledTimes(1));

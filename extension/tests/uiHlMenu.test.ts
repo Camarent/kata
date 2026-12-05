@@ -31,7 +31,7 @@ function optsOf(over: Partial<HlMenuOptions> = {}): HlMenuOptions {
 }
 
 function pressed(root: HTMLElement): string | undefined {
-  return queryDeep<HTMLButtonElement>(root, 'button.state-button[aria-pressed="true"]')?.textContent ?? undefined;
+  return queryDeep<HTMLButtonElement>(root, 'button.state-button[aria-pressed="true"]')?.getAttribute("aria-label") ?? undefined;
 }
 
 /** Lets the promise chains of button clicks settle. */
@@ -47,7 +47,7 @@ describe("renderHlMenu", () => {
   ] as [ReviewState, string][])("state %s shows the %s button pressed", (state, label) => {
     const root = renderHlMenu(optsOf({ item: item({ state }) }), vi.fn());
     expect(pressed(root)).toBe(label);
-    const labels = [...queryAllDeep(root, "button.state-button")].map((b) => b.textContent);
+    const labels = [...queryAllDeep(root, "button.state-button")].map((b) => b.getAttribute("aria-label"));
     expect(labels).toEqual(["New", "Learning", "Known"]);
   });
 

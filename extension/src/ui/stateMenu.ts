@@ -9,6 +9,13 @@ export const STATE_ORDER: readonly ReviewState[] = ["new", "learning", "known"];
 
 const STATE_LABEL: Record<ReviewState, string> = { new: "New", learning: "Learning", known: "Known" };
 
+/** Icon paths per state (24 px grid, stroked); the button shows the icon only, the name is in title and aria-label. */
+const STATE_ICON_PATH: Record<ReviewState, string> = {
+  new: "M12 5v14M5 12h14",
+  learning: "M12 3a9 9 0 0 1 0 18z",
+  known: "M5 12.5l4.5 4.5L19 7.5",
+};
+
 /** Element of each state button: a native button (the page overlay) or a Web Awesome wa-button (the panel). */
 export type StateButtonTag = "button" | "wa-button";
 
@@ -45,7 +52,11 @@ function StateMenu(props: StateMenuProps): JSX.Element {
           });
         },
       },
-      label,
+      h(
+        "svg",
+        { class: "state-icon", viewBox: "0 0 24 24", "aria-hidden": "true", focusable: "false" },
+        h("path", { d: STATE_ICON_PATH[state] }),
+      ),
     );
   });
   return h(Fragment, null, ...buttons, h("span", { class: "note" }, note));

@@ -36,5 +36,12 @@ export const SHARED_RULES_CSS = `
 .btn.ib.st-mixed { color: var(--color-accent); }
 .ibgroup, .ibrow { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
 .ico { width: var(--icon); height: var(--icon); display: block; flex: none; }
+.state-menu { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+.state-button { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0; }
+.state-button .state-icon { width: var(--icon); height: var(--icon); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.state-button.state-new { color: var(--color-new); }
+.state-button.state-learning { color: var(--color-learning); }
+.state-button.state-known { color: var(--color-known); }
+.state-button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
 .note { font-size: var(--font-size-small); color: var(--color-text-muted); }
 `;
