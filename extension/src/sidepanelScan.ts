@@ -1,4 +1,4 @@
-import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
+import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent, ScanChunkState } from "./conceptScan";
 import type { PanelReply, ScanProgressMessage } from "./messages";
 import type { PanelHandlers, PanelRow, PanelState } from "./sidepanel";
 import type { PanelChromeLike } from "./sidepanelBoot";
@@ -64,13 +64,24 @@ function rowsFromChunkEvent(event: Pick<ScanChunkEvent, "target" | "blocks">): P
   return event.blocks.map((block) => rowOf(block, topic));
 }
 
+/** Chunk states a scan ends with: no further event comes for such a chunk. */
+const FINAL_CHUNK_STATES: readonly ScanChunkState[] = ["done", "failed", "skipped"];
+
 /**
  * Applies one `scan:progress` message to the panel state: the latest state per chunk wins, in arrival
- * order, so the strip follows the scan while it runs.
+ * order, so the strip follows the scan while it runs. The strip follows any scan of the active tab,
+ * whether the panel or the float started it: the waiting event of chunk 1 opens a new strip, and a
+ * chunk event that leaves every chunk final closes it (the strip then reads done).
  */
 export function applyScanProgress(state: PanelState, message: ScanProgressMessage): void {
-  // Only a scan the panel started drives the strip: a card-started scan's progress must not leave it running.
-  if (state.status.kind !== "scanning") return;
+  if (state.status.kind !== "scanning") {
+    if (message.state === "waiting" && message.index === 0) {
+      state.scan = { running: true, chunks: [] };
+    } else if (state.scan === undefined || !state.scan.running) {
+      // No scan the panel knows is running: a stale event of an ended scan changes nothing.
+      return;
+    }
+  }
   const scan = state.scan ?? { running: true, chunks: [] };
   const chunks = scan.chunks.filter((chunk) => chunk.chunkId !== message.chunkId);
   chunks.push({
@@ -83,6 +94,10 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
     ...(message.failedReason === undefined ? {} : { failedReason: message.failedReason }),
   });
   state.scan = { running: scan.running, chunks };
+  // A chunk event that leaves every chunk in a final state ends the scan: the strip then reads done.
+  if (chunks.length === message.total && chunks.every((chunk) => FINAL_CHUNK_STATES.includes(chunk.state))) {
+    state.scan = { ...state.scan, running: false };
+  }
   // A done chunk's rows show at once, replacing any earlier rows of the same blocks.
   if (message.state === "done") {
     const done = rowsFromChunkEvent(message);
@@ -135,6 +150,8 @@ export function scanHandlers(deps: {
     },
 
     onScanStop() {
+      if (state.scan !== undefined) state.scan.stopped = true;
+      draw();
       void api.runtime.sendMessage({ type: "panel:scanCancel" });
     },
 

@@ -282,7 +282,8 @@
       "Scan failed",
       "Provider",
       "Model",
-      "Retry"
+      "Retry",
+      "Scan stopped"
     ]
   },
   {

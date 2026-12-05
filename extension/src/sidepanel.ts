@@ -42,6 +42,8 @@ export interface PanelRow {
 /** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */
 export interface ScanProgress {
   running: boolean;
+  /** Set by Stop (panel:scanCancel); a new scan starts without it. */
+  stopped?: boolean;
   chunks: ScanStripChunk[];
 }
 
@@ -109,6 +111,8 @@ export interface PanelState {
     | { kind: "em-result"; result: ExamModeResultProps }
     | { kind: "em-proposals"; rows: ExamModeProposalRow[] }
     | null;
+  /** Block ids the user marked "I know this" this session; their rows stay known across a re-scan. */
+  knownBlocks?: Set<string>;
   /** Ignored concepts for the ignored list page. */
   ignored?: IgnoredRowView[];
   /** Exam mode is on; the settings tab draws its switch in this state. */
@@ -229,14 +233,16 @@ function isFailedRow(row: PanelRow): boolean {
   return row.topic === null && row.reason !== undefined;
 }
 
-/** Scan-results row for one panel row: its topic label and known/new state. */
-function scanResultRow(row: PanelRow): ScanResultRow {
+/** Scan-results row for one panel row: its topic label and known/new state. A block the user marked
+ * "I know this" stays known even when a re-scan reports it new again. */
+function scanResultRow(row: PanelRow, knownBlocks?: Set<string>): ScanResultRow {
   const topicId = row.topic?.id;
   const label = row.topic?.label ?? "no topic";
   return {
     label,
     subject: row.heading ?? label,
-    state: row.known === true ? "known" : "new",
+    state: row.known === true || knownBlocks?.has(row.blockId) === true ? "known" : "new",
+    blockId: row.blockId,
     ...(topicId === undefined ? {} : { topicId }),
   };
 }
@@ -273,7 +279,7 @@ function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLElement 
   if (scanning && rows.length === 0) status = "loading";
   const screenProps = {
     status,
-    rows: rows.map(scanResultRow),
+    rows: rows.map((row) => scanResultRow(row, state.knownBlocks)),
     failedCount,
     ...(failure === null ? {} : { message: failure.message }),
   };
@@ -287,6 +293,7 @@ function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLElement 
     tab.prepend(
       renderScanStrip({
         running: state.scan.running,
+        stopped: state.scan.stopped === true,
         chunks: state.scan.chunks,
         onStop: () => void handlers.onScanStop?.(),
         onRetryChunk: (chunkId) => void handlers.onScanRetryChunk?.(chunkId),

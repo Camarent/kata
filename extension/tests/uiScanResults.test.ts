@@ -116,7 +116,7 @@ describe("scan results screen", () => {
     expect(button?.textContent).toBe(INLINE_PENDING_COPY.knownIKnowThis);
     button?.click();
     await vi.waitFor(() => expect(root.querySelector(".note")?.textContent).toBe(INLINE_PENDING_COPY.knownSaved));
-    expect(h.onKnown).toHaveBeenCalledWith(7);
+    expect(h.onKnown).toHaveBeenCalledWith(7, undefined);
     expect(root.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[15]);
     expect(root.querySelector("li.rrow wa-button")).toBeNull();
   });

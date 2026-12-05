@@ -61,7 +61,7 @@ describe("scan strip", () => {
     expect(strips).toHaveLength(1);
     const strip = strips[0];
     expect(strip.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.scanning);
-    expect(strip.querySelector(".scan-strip-chunk")?.textContent).toBe(`${PIN_TEXT.chunk} 1 ${PIN_TEXT.of} 3`);
+    expect(strip.querySelector(".scan-strip-chunk")?.textContent).toBe(`${PIN_TEXT.chunk} 2 ${PIN_TEXT.of} 3`);
     const model = strip.querySelector(".scan-strip-model")?.textContent ?? "";
     expect(model).toContain("ollama");
     expect(model).toContain("qwen");
@@ -82,6 +82,20 @@ describe("scan strip", () => {
     );
     expect(root.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.done);
     expect(root.querySelector(".scan-strip button")).toBeNull();
+  });
+
+  it("after Stop it shows the stopped state, and the done chunk stays", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        stopped: true,
+        chunks: [chunk(0, "done", { provider: "ollama", model: "qwen", index: 0, total: 3 })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+      }),
+    );
+    expect(root.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.stopped);
+    expect(root.querySelector(".scan-strip-chunk")?.textContent).toBe("chunk 1 of 3");
   });
 
   it("one row per failed chunk only, with its reason and a Retry button that re-runs that chunk", () => {
@@ -131,7 +145,7 @@ describe("scan strip", () => {
     renderPanel(root, state, handlers());
     const strip = root.querySelector(".scan-strip");
     expect(strip).not.toBeNull();
-    expect(strip!.querySelector(".scan-strip-chunk")?.textContent).toBe(`${PIN_TEXT.chunk} 1 ${PIN_TEXT.of} 2`);
+    expect(strip!.querySelector(".scan-strip-chunk")?.textContent).toBe(`${PIN_TEXT.chunk} 2 ${PIN_TEXT.of} 2`);
     expect(strip!.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.scanning);
     // The strip sits above the results screen.
     const screen = root.querySelector("section.scan-results");
@@ -149,12 +163,24 @@ describe("scan strip", () => {
     expect(root.querySelector(".scan-failed-reason")?.textContent).toBe("timed out");
   });
 
-  it("progress from a scan the panel did not start leaves the strip idle", () => {
+  it("progress from a scan the panel did not start still drives the strip until the scan ends", () => {
     const state: PanelState = { session, rows: [], status: { kind: "idle" } };
-    applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "running", index: 0, total: 2 });
-    expect(state.scan).toBeUndefined();
+    applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "waiting", index: 0, total: 2 });
+    applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "waiting", index: 1, total: 2 });
+    applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "done", index: 0, total: 2, provider: "ollama", model: "qwen" });
+    applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "running", index: 1, total: 2 });
+    expect(state.scan?.running).toBe(true);
     renderPanel(root, state, handlers());
-    expect(root.querySelector(".scan-strip")).toBeNull();
+    const strip = root.querySelector(".scan-strip");
+    expect(strip).not.toBeNull();
+    expect(strip!.querySelector(".scan-strip-chunk")?.textContent).toBe(`${PIN_TEXT.chunk} 2 ${PIN_TEXT.of} 2`);
+    expect(strip!.querySelector(".scan-strip-model")?.textContent).toContain("ollama");
+    expect(strip!.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.scanning);
+    // The scan ends once every chunk is final; a stale event after that changes nothing.
+    applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "done", index: 1, total: 2 });
+    expect(state.scan?.running).toBe(false);
+    applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "running", index: 1, total: 2 });
+    expect(state.scan?.chunks.find((chunk) => chunk.chunkId === 1)?.state).toBe("done");
   });
 
   it("rows of a finished chunk show while the scan still runs", () => {

@@ -311,7 +311,19 @@ describe("renderPanel", () => {
     button.click();
     await vi.waitFor(() => expect(root.querySelector("span.note")?.textContent).toBe(INLINE_PENDING_COPY.knownQueuedOffline));
     expect(h.onKnown).toHaveBeenCalledTimes(1);
-    expect(h.onKnown).toHaveBeenCalledWith(7);
+    expect(h.onKnown).toHaveBeenCalledWith(7, "b7");
+  });
+
+  it("a block marked known stays known when a re-scan reports it new again", () => {
+    const state: PanelState = {
+      session,
+      rows: [row(7, "c", "pan", false), row(8, "c", "pan", false)],
+      status: { kind: "idle" },
+      knownBlocks: new Set(["b7"]),
+    };
+    renderPanel(root, state, handlers());
+    const badges = [...root.querySelectorAll("li.rrow .badge")].map((n) => n.textContent);
+    expect(badges).toEqual([TEXT_SCAN_RESULTS[15], TEXT_SCAN_RESULTS[17]]);
   });
 
   it("a successful I know this re-renders the row: badge known, button gone", async () => {

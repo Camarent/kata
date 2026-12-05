@@ -54,6 +54,7 @@ export const TEXT_PIN = [
   "Provider",
   "Model",
   "Retry",
+  "Scan stopped",
 ] as const;
 
 /** Named pin strings: read these by key, not by TEXT_PIN position. Each value is one TEXT_PIN entry. */
@@ -71,6 +72,7 @@ export const PIN_TEXT = {
   provider: TEXT_PIN[16],
   model: TEXT_PIN[17],
   retry: TEXT_PIN[18],
+  stopped: TEXT_PIN[19],
 } as const;
 
 export const TEXT_PIN_COLLAPSED = [

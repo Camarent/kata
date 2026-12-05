@@ -1714,7 +1714,7 @@ describe("content script floating UI mount", () => {
     }
   });
 
-  it("shows failed when progress reports only failed chunks and the reply has no done chunk", async () => {
+  it("ends the pin as done when every chunk is final, and failed when the reply has only failed chunks", async () => {
     document.body.innerHTML = "";
     let progress: ((message: unknown) => void) | undefined;
     let answerScan: ((reply: unknown) => void) | undefined;
@@ -1739,8 +1739,8 @@ describe("content script floating UI mount", () => {
       await vi.waitFor(() => expect(scanStatus()).toBe("running"));
       progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 2, failedReason: "timeout" });
       progress?.({ type: "scan:progress", chunkId: 1, state: "failed", index: 1, total: 2, failedReason: "timeout" });
-      await vi.waitFor(() => expect(ui.pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning chunk 2 of 2"));
-      expect(scanStatus()).toBe("running");
+      // Both chunks final (failed): the scan is over, so the pin reads done before the reply arrives.
+      await vi.waitFor(() => expect(scanStatus()).toBe("done"));
       answerScan?.({
         ok: true,
         data: {

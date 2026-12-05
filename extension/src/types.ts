@@ -66,7 +66,7 @@ export interface PanelHandlers {
   onDisconnect: () => void | Promise<void>;
   onChangeServer: () => void;
   onCancelChange: () => void;
-  onKnown: (topicId: number) => Promise<MarkOutcome>;
+  onKnown: (topicId: number, blockId?: string) => Promise<MarkOutcome>;
   onScan: () => Promise<void>;
   /** Stop the scan in flight (panel:scanCancel); the Stop button of the scan strip. */
   onScanStop?: () => void | Promise<void>;

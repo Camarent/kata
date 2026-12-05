@@ -18,6 +18,8 @@ export interface ScanStripChunk {
 /** Props of the scan strip: the running flag, the chunk states in arrival order and the two actions. */
 export interface ScanStripProps {
   running: boolean;
+  /** True once Stop was pressed: the strip then reads "Scan stopped" after the scan ends. */
+  stopped?: boolean;
   chunks: ScanStripChunk[];
   onStop: () => void;
   onRetryChunk: (chunkId: number) => void;
@@ -38,11 +40,13 @@ function answeredChunk(chunks: ScanStripChunk[]): ScanStripChunk | undefined {
 export function renderScanStrip(props: ScanStripProps): HTMLElement {
   const wrap = el("div", undefined, "scan-strip-wrap");
   const strip = el("div", undefined, "scan-strip");
-  strip.append(el("span", props.running ? PIN_TEXT.scanning : PIN_TEXT.done, "scan-strip-state"));
+  const stateText = props.running ? PIN_TEXT.scanning : props.stopped === true ? PIN_TEXT.stopped : PIN_TEXT.done;
+  strip.append(el("span", stateText, "scan-strip-state"));
   const latest = props.chunks[props.chunks.length - 1];
   if (latest !== undefined) {
     strip.append(
-      el("span", `${PIN_TEXT.chunk} ${latest.index} ${PIN_TEXT.of} ${latest.total}`, "scan-strip-chunk"),
+      // The event index is 0-based (the page block position); the strip counts chunks from 1, as the float menu does.
+      el("span", `${PIN_TEXT.chunk} ${latest.index + 1} ${PIN_TEXT.of} ${latest.total}`, "scan-strip-chunk"),
     );
   }
   const answered = answeredChunk(props.chunks);

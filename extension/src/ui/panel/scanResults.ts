@@ -53,6 +53,8 @@ export interface ScanResultRow {
   subject: string;
   state: ScanResultState;
   topicId?: number;
+  /** Page block id of the row; the "I know this" mark is keyed by it so it survives a re-scan. */
+  blockId?: string;
 }
 
 const LONG_LABEL_WORDS = 6;
@@ -110,7 +112,7 @@ function ScanRow({
   const markKnown = async (): Promise<void> => {
     setBusy(true);
     try {
-      const outcome = await handlers.onKnown(topicId);
+      const outcome = await handlers.onKnown(topicId, row.blockId);
       setKnown(true);
       setNote(
         outcome === "saved"
