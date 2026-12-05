@@ -1593,6 +1593,7 @@ describe("content script floating UI mount", () => {
     const ui = await mountFloatingUi(document, memoryArea(), runtime);
     try {
       expect(ui.pin.element.isConnected).toBe(true);
+      expect(ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan")).toBe("done");
     } finally {
       ui.dispose();
     }
