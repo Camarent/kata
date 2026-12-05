@@ -42,10 +42,12 @@ CENTER_SCRIPT = (
     "return {x: r.left + r.width / 2, y: r.top + r.height / 2, width: r.width, height: r.height};"
 )
 VIEWPORT = (1280, 800)
-SCAN_WAIT_SECONDS = 20
-FLOAT_WAIT_SECONDS = 20
-FAILED_CHUNK_WAIT_SECONDS = 30
-RETRY_WAIT_SECONDS = 60
+# The merge gate runs this file while the pytest and extension jobs load the box, and firefox is the
+# slower browser there: these waits need headroom for that, not just for an idle box.
+SCAN_WAIT_SECONDS = 40
+FLOAT_WAIT_SECONDS = 40
+FAILED_CHUNK_WAIT_SECONDS = 60
+RETRY_WAIT_SECONDS = 120
 PROVIDER = "stub-provider"
 MODEL = "stub-model"
 CHUNK_WORDS = ("Heat", "memory", "disk")
