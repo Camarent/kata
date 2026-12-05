@@ -5930,6 +5930,82 @@
         "summary": "Record Job Usage"
       }
     },
+    "/jobs/{job_id}/usage/addon": {
+      "post": {
+        "description": "Add the add-on's token counts to the owner's row for today (UTC), per model, for a job the caller leased.\n\nAdvisory only. 404 under the same rules as the POST /usage: not leased, lease mismatch, or a user caller\nthat does not own the job.",
+        "operationId": "record_job_addon_usage_jobs__job_id__usage_addon_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lease_expires_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lease Expires At"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddonUsageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Job Addon Usage"
+      }
+    },
     "/jokes/next": {
       "get": {
         "description": "The oldest unserved cached joke, marked served. Every call also refills the cache for the caller.\n\n404 `jokes disabled` when `[jokes] enabled` is false; 404 `no joke cached` when the cache is empty.\nThe 404 after a refill is a response, not an exception, so the queued refill still commits.",
