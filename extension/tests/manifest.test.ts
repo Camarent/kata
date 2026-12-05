@@ -82,8 +82,25 @@ describe("composeManifest", () => {
 
   it("optional host permissions are the loopback origins plus http and https wildcards; no <all_urls>", () => {
     const optional: unknown = base.optional_host_permissions;
-    expect(optional).toEqual(["http://127.0.0.1/*", "http://localhost/*", "http://[::1]/*", "https://*/*", "http://*/*"]);
+    expect(optional).toEqual([
+      "http://127.0.0.1/*",
+      "http://localhost/*",
+      "http://[::1]/*",
+      "https://*/*",
+      "http://*/*",
+      "https://api.anthropic.com/*",
+    ]);
     expect(JSON.stringify(optional)).not.toContain("<all_urls>");
+  });
+
+  it("asks for the Anthropic origin as an optional host, never a required one", () => {
+    const optional: string[] = base.optional_host_permissions;
+    expect(optional).toContain("https://api.anthropic.com/*");
+    for (const browser of ["chrome", "firefox"] as const) {
+      const m = composeManifest(base, browser, VERSION);
+      expect(m.optional_host_permissions).toContain("https://api.anthropic.com/*");
+      expect(m.host_permissions).toBeUndefined();
+    }
   });
 
   it("optional host permissions list every loopback pattern the module can request", () => {

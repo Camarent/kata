@@ -123,6 +123,7 @@ describe("built extension", () => {
       "http://[::1]/*",
       "https://*/*",
       "http://*/*",
+      "https://api.anthropic.com/*",
     ]);
   });
 
