@@ -7,6 +7,7 @@ import type { ModelhostEngine, ModelhostFailure, ModelhostOutput } from "./coreC
 import type { ConceptMark, PointIn, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
 import type { StorageChangeSource } from "./examMode";
+import type { ScanChunkState } from "./conceptScan";
 
 /** Message the side panel sends to the page through the background script. */
 export type ContentMessage =
@@ -43,7 +44,7 @@ export interface RuntimeLike {
   onMessage: {
     addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void): void;
   };
-  sendMessage(message: PageMutatedMessage | ExamReadingMessage | PanelMessage): Promise<unknown>;
+  sendMessage(message: PageMutatedMessage | ExamReadingMessage | PanelMessage | ScanProgressMessage): Promise<unknown>;
 }
 
 /** Reply to a panel message: the result, or the error text; `status` and `code` are set when the core refused it (CoreHttpError). */
@@ -105,6 +106,18 @@ export type ModelhostRequest =
 /** Finished output of a modelhost job, its failure, or "pending" when the PC worker has not answered in time. */
 export type ModelhostResult = ModelhostOutput | ModelhostFailure | "pending";
 
+/** Progress of one scan chunk, sent by the background to the extension pages while a scan runs. */
+export interface ScanProgressMessage {
+  type: "scan:progress";
+  chunkId: number;
+  state: ScanChunkState;
+  index: number;
+  total: number;
+  provider?: string | undefined;
+  model?: string | undefined;
+  failedReason?: string | undefined;
+}
+
 /** Messages the side panel page sends to the background script. */
 export type PanelMessage =
   | { type: "panel:signIn"; input: ServerSignIn }
@@ -112,6 +125,7 @@ export type PanelMessage =
   | { type: "panel:scan" }
   | { type: "panel:scanConcepts" }
   | { type: "panel:scanCancel" }
+  | { type: "panel:scanRetryChunk"; chunkId: number }
   | { type: "panel:chooseConcept"; topicId: number; word: string; conceptId: number }
   | { type: "panel:reassignConcept"; topicId: number; word: string; fromConceptId: number; toConceptId: number }
   | { type: "panel:topicOverview"; topicId: number }

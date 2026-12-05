@@ -7,13 +7,13 @@ import { createPublishBackend } from "./backgroundBackendPublish";
 import { createSignInBackend } from "./backgroundBackendSignIn";
 import type { Backend } from "./backgroundBackendTypes";
 import { ExamModeFlag } from "./examMode";
-import type { ConceptScanResult } from "./conceptScan";
+import type { ChunkBlock, ChunkTarget, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import type { HighlightResult } from "./highlight";
 import { createConceptScanner, pageKeyOf } from "./backgroundRescan";
 import { OfflineQueue } from "./offlineQueue";
 import { createProgressBridge } from "./progressBridge";
 import { runScan } from "./scanSession";
-import type { ChromeLike, ReviewRow, ScanResponse } from "./messages";
+import type { ChromeLike, ReviewRow, ScanProgressMessage, ScanResponse } from "./messages";
 import { TokenStore, type StorageArea } from "./tokenStore";
 import type { Session } from "./types";
 
@@ -35,12 +35,47 @@ const MODELHOST_QUEUE: Record<"start" | "measure" | "status", (client: CoreClien
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Highlight results of a concept scan for the content script. The scan has no per-block topic
+ * Highlight results of the blocks of one chunk for the content script. The scan has no per-block topic
  * answer, so every block gets the scanned topic and is shown as new (`known: false`).
  */
-function highlightsOf(result: ConceptScanResult): HighlightResult[] {
-  const topic = { id: result.topicId, category: result.area, label: result.topic };
-  return result.blocks.map((block) => ({ blockId: block.blockId, topic, known: false, concepts: block.concepts }));
+function highlightsOf(target: ChunkTarget, blocks: ChunkBlock[]): HighlightResult[] {
+  const topic = { id: target.topicId, category: target.area, label: target.topic };
+  return blocks.map((block) => ({ blockId: block.blockId, topic, known: false, concepts: block.concepts }));
+}
+
+/** The highlights a scan shows on its tab, by block id. */
+export function shownHighlights(result: ConceptScanResult): Map<string, HighlightResult> {
+  return new Map(highlightsOf(result, result.blocks).map((item): [string, HighlightResult] => [item.blockId, item]));
+}
+
+/**
+ * Reports a scan's chunk events: each goes to the extension pages as `scan:progress`, and a done chunk's
+ * concepts are highlighted on the tab at once, not at the end of the scan. `shown` holds the highlights the
+ * tab shows for the scan; every highlight message resends all of them, because the content script unwraps
+ * the whole element of a block before it wraps the concepts of the message.
+ */
+export function reportChunks(
+  api: ChromeLike,
+  tabId: number,
+  shown: Map<string, HighlightResult> = new Map(),
+): (event: ScanChunkEvent) => void {
+  return (event) => {
+    const progress: ScanProgressMessage = {
+      type: "scan:progress",
+      chunkId: event.chunkId,
+      state: event.state,
+      index: event.index,
+      total: event.total,
+      provider: event.provider,
+      model: event.model,
+      failedReason: event.reason,
+    };
+    api.runtime.sendMessage(progress).catch(() => undefined);
+    if (event.state === "done" && event.target && event.blocks) {
+      for (const item of highlightsOf(event.target, event.blocks)) shown.set(item.blockId, item);
+      api.tabs.sendMessage(tabId, { type: "highlight", results: [...shown.values()] }).catch(() => undefined);
+    }
+  };
 }
 
 /** The token store, the OIDC session and the bearer source of the core client, over one storage area. */
@@ -131,13 +166,18 @@ export function createBackend(
       if (tab?.id === undefined) throw new Error("no active tab");
       if (tab.url === undefined) throw new Error("page has no URL");
       const pageKey = pageKeyOf(tab.url);
-      const result = await scanner.scanPage(session, tab.id, pageKey, signal);
+      const result = await scanner.scanPage(session, tab.id, pageKey, signal, reportChunks(api, tab.id));
       if (!("error" in result)) {
+        // No concept in this scan: clear the marks an earlier scan left on the tab.
+        if (result.blocks.length === 0) api.tabs.sendMessage(tab.id, { type: "highlight", results: [] }).catch(() => undefined);
         scanner.startRescan(tab.id, pageKey, result);
-        // The page shows the scan: its words get highlights and hover menus.
-        api.tabs.sendMessage(tab.id, { type: "highlight", results: highlightsOf(result) }).catch(() => undefined);
       }
       return result;
+    },
+
+    async retryScanChunk(chunkId, signal) {
+      const session = await requireSession();
+      return scanner.retryChunk(session, chunkId, (watched) => reportChunks(api, watched.tabId, shownHighlights(watched.result)), signal);
     },
 
     async chooseConcept(topicId, word, conceptId) {

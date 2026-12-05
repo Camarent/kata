@@ -1,0 +1,195 @@
+import { describe, expect, it, vi } from "vitest";
+import { createBackend } from "../src/backgroundBackend";
+import type { ChromeLike } from "../src/messages";
+import type { StorageArea } from "../src/tokenStore";
+
+const BASE_URL = "https://core.test";
+const PAGE_URL = "https://ex.test/lesson";
+const SESSION_KEY = "kata.session";
+const TAB = 7;
+const PAGE_BLOCKS = [
+  { id: "b1", text: "The TCP handshake has three steps." },
+  { id: "b2", text: "Call 555-0100." },
+];
+
+/** In-memory stand-in for chrome.storage.local. */
+function memoryArea(initial: Record<string, unknown>): StorageArea {
+  const items = new Map<string, unknown>(Object.entries(initial));
+  return {
+    async get(key) {
+      return items.has(key) ? { [key]: items.get(key) } : {};
+    },
+    async set(values) {
+      for (const [key, value] of Object.entries(values)) items.set(key, value);
+    },
+    async remove(key) {
+      items.delete(key);
+    },
+  };
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+/**
+ * Fake core: the classification is stored, every extract job answers with the blocks it was sent. The status
+ * of job `holdJob` answers only once `release` resolves, so the scan stays open after its first chunk.
+ */
+function coreFetch(release: Promise<void>, holdJob: number) {
+  const outputs = new Map<number, unknown>();
+  let jobs = 0;
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (method === "POST" && url === `${BASE_URL}/jobs`) {
+      const body = JSON.parse(String(init?.body)) as { payload: string };
+      const payload = JSON.parse(body.payload) as { blocks: { id: number }[] };
+      jobs += 1;
+      outputs.set(jobs, {
+        area_id: 3,
+        topic_id: 7,
+        blocks: payload.blocks.map((block) => ({
+          blockId: block.id,
+          concepts: [],
+        })),
+      });
+      return json({ id: jobs });
+    }
+    const status = /\/jobs\/(\d+)$/.exec(url);
+    if (method === "GET" && status) {
+      const id = Number(status[1]);
+      if (id === holdJob) await release;
+      return json({
+        status: "done",
+        topic: null,
+        known: null,
+        output: outputs.get(id),
+      });
+    }
+    if (method === "GET" && url.includes("/scan/classification")) {
+      return json({
+        area_id: 3,
+        topic_id: 7,
+        area: "Networking",
+        topic: "Transport",
+        candidates: [],
+      });
+    }
+    return json({ detail: "not in fake" }, 404);
+  });
+}
+
+describe("scanConcepts over a fake tab", () => {
+  it("sends scan:progress and each done chunk's highlight before the scan promise resolves", async () => {
+    let releaseSecond!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    let onFirstHighlight!: () => void;
+    const firstHighlight = new Promise<void>((resolve) => {
+      onFirstHighlight = resolve;
+    });
+    const progress: { chunkId: number; state: string }[] = [];
+    const highlights: string[][] = [];
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage(
+          _tabId: number,
+          message: { type: string; results?: { blockId: string }[] },
+        ) {
+          if (message.type === "scan")
+            return Promise.resolve({ blocks: PAGE_BLOCKS });
+          if (message.type === "highlight") {
+            highlights.push(
+              (message.results ?? []).map((item) => item.blockId),
+            );
+            onFirstHighlight();
+          }
+          return Promise.resolve(undefined);
+        },
+      },
+      runtime: {
+        sendMessage(message: { chunkId: number; state: string }) {
+          progress.push({ chunkId: message.chunkId, state: message.state });
+          return Promise.resolve(undefined);
+        },
+      },
+    } as unknown as ChromeLike;
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+    });
+    const backend = createBackend(
+      api,
+      area,
+      coreFetch(hold, 2) as unknown as typeof fetch,
+    );
+    let settled = false;
+    const scan = backend.scanConcepts().then((result) => {
+      settled = true;
+      return result;
+    });
+    try {
+      await firstHighlight;
+      expect(settled).toBe(false);
+      expect(progress).toContainEqual({ chunkId: 0, state: "done" });
+      expect(highlights).toEqual([["b1"]]);
+      releaseSecond();
+      const result = await scan;
+      expect("error" in result).toBe(false);
+      expect(highlights).toEqual([["b1"], ["b1", "b2"]]);
+    } finally {
+      releaseSecond();
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("sends an empty highlight when a scan has no done chunk", async () => {
+    const highlights: { blockId: string }[][] = [];
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage(
+          _tabId: number,
+          message: { type: string; results?: { blockId: string }[] },
+        ) {
+          if (message.type === "scan")
+            return Promise.resolve({ blocks: PAGE_BLOCKS });
+          if (message.type === "highlight") highlights.push(message.results ?? []);
+          return Promise.resolve(undefined);
+        },
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+    });
+    // Every extract job fails, so no chunk ends done.
+    const failingCore = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "POST" && url === `${BASE_URL}/jobs`) return json({ id: 1 });
+      if (method === "GET" && /\/jobs\/\d+$/.test(url))
+        return json({ status: "failed", topic: null, known: null, output: undefined });
+      if (method === "GET" && url.includes("/scan/classification")) {
+        return json({
+          area_id: 3,
+          topic_id: 7,
+          area: "Networking",
+          topic: "Transport",
+          candidates: [],
+        });
+      }
+      return json({ detail: "not in fake" }, 404);
+    });
+    const backend = createBackend(api, area, failingCore as unknown as typeof fetch);
+    try {
+      const result = await backend.scanConcepts();
+      expect("error" in result).toBe(false);
+      expect(highlights).toEqual([[]]);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+});

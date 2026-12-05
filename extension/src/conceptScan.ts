@@ -37,9 +37,17 @@ export interface ScanChunkStatus {
 /** An extract block as the scan reports it: `blockId` is the page's block id (the DOM id), not the core's integer. */
 export type ChunkBlock = Omit<ScanBlockOutput, "blockId"> & { blockId: string };
 
+/** The page's topic that a chunk's concepts are filed under. */
+export interface ChunkTarget {
+  areaId: number;
+  topicId: number;
+  area: string;
+  topic: string;
+}
+
 /**
  * A progress event for one chunk. `index` and `total` give its place in the page.
- * `done` carries the chunk's blocks and, when the core reports them, the provider and model.
+ * `done` carries the chunk's blocks, the page's topic (`target`) and, when the core reports them, the provider and model.
  */
 export interface ScanChunkEvent extends ScanChunkStatus {
   index: number;
@@ -47,6 +55,7 @@ export interface ScanChunkEvent extends ScanChunkStatus {
   provider?: string;
   model?: string;
   blocks?: ChunkBlock[];
+  target?: ChunkTarget;
 }
 
 export interface ConceptScanOptions {
@@ -210,6 +219,32 @@ async function extractChunk(
   }
 }
 
+/** The output of one extracted chunk: its blocks and, when the core reports them, the provider and model. */
+export type ChunkExtract = { blocks: ChunkBlock[] } & { provider?: string; model?: string };
+
+/**
+ * Extract the concepts of one chunk (one page block) under `target`. Throws with the reason when the
+ * chunk fails or is aborted; the caller emits the chunk's events.
+ */
+export async function extractConceptChunk(
+  client: ConceptScanClient,
+  target: ChunkTarget,
+  pageKey: string,
+  index: number,
+  block: ConceptScanPage["blocks"][number],
+  opts: ConceptScanOptions,
+): Promise<ChunkExtract> {
+  // The core's block id is the chunk index; the page block id (a content hash) is the block_hash.
+  const input: ScanExtractInput = {
+    ...target,
+    pageKey,
+    blocks: [{ id: index, text: block.text, blockHash: block.id }],
+    known: [],
+  };
+  const out = await extractChunk(client, input, opts);
+  return { blocks: readBlocks(out, index, block.id), ...readProvenance(out) };
+}
+
 /**
  * Scan one page: classify it by heads (or reuse the stored classification), then extract the
  * concepts of the picked chunks one job at a time, up to `SCAN_CHUNK_CAP`. A failed or timed-out
@@ -246,18 +281,10 @@ export async function runConceptScan(
       if (opts.signal?.aborted) throw new Error("scan cancelled");
       emit(index, "running");
       try {
-        // The core's block id is the chunk index; the page block id (a content hash) is the block_hash.
-        const input: ScanExtractInput = {
-          ...target,
-          pageKey: page.pageKey,
-          blocks: [{ id: index, text: block.text, blockHash: block.id }],
-          known: [],
-        };
-        const out = await extractChunk(client, input, opts);
-        const chunkBlocks = readBlocks(out, index, block.id);
+        const extract = await extractConceptChunk(client, target, page.pageKey, index, block, opts);
         // Push only after the done event lands: a throwing onChunk marks the chunk failed, and its blocks stay out.
-        emit(index, "done", { blocks: chunkBlocks, ...readProvenance(out) });
-        blocks.push(...chunkBlocks);
+        emit(index, "done", { ...extract, target });
+        blocks.push(...extract.blocks);
       } catch (err) {
         if (opts.signal?.aborted) throw err;
         emit(index, "failed", { reason: err instanceof Error ? err.message : String(err) });
