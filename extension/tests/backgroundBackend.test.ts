@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBackend } from "../src/backgroundBackend";
+import { createBackend, reportChunks } from "../src/backgroundBackend";
 import type { ChromeLike } from "../src/messages";
 import type { StorageArea } from "../src/tokenStore";
 
@@ -79,6 +79,41 @@ function coreFetch(release: Promise<void>, holdJob: number) {
     return json({ detail: "not in fake" }, 404);
   });
 }
+
+describe("reportChunks", () => {
+  it("sends each chunk's scan:progress to the tab's content script as well as the runtime", () => {
+    const tabMessages: unknown[] = [];
+    const runtimeMessages: unknown[] = [];
+    const api = {
+      tabs: {
+        sendMessage(_tabId: number, message: unknown) {
+          tabMessages.push(message);
+          return Promise.resolve(undefined);
+        },
+      },
+      runtime: {
+        sendMessage(message: unknown) {
+          runtimeMessages.push(message);
+          return Promise.resolve(undefined);
+        },
+      },
+    } as unknown as ChromeLike;
+    const report = reportChunks(api, TAB);
+    report({ chunkId: 3, state: "running", index: 2, total: 5, provider: "local", model: "m1" });
+    const progress = {
+      type: "scan:progress",
+      chunkId: 3,
+      state: "running",
+      index: 2,
+      total: 5,
+      provider: "local",
+      model: "m1",
+      failedReason: undefined,
+    };
+    expect(tabMessages).toEqual([progress]);
+    expect(runtimeMessages).toEqual([progress]);
+  });
+});
 
 describe("scanConcepts over a fake tab", () => {
   it("sends scan:progress and each done chunk's highlight before the scan promise resolves", async () => {

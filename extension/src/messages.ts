@@ -59,7 +59,7 @@ export interface ChromeLike extends PanelOpenApi {
   };
   tabs: {
     query(query: { active: boolean; currentWindow: boolean }): Promise<{ id?: number; url?: string }[]>;
-    sendMessage(tabId: number, message: ContentMessage): Promise<unknown>;
+    sendMessage(tabId: number, message: ContentMessage | ScanProgressMessage): Promise<unknown>;
     create(properties: { url: string }): Promise<unknown>;
     onUpdated: { addListener(listener: (tabId: number, changes: { url?: string }) => void): void };
   };

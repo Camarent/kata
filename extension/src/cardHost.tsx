@@ -1,6 +1,6 @@
 import { render, type ComponentChild } from "preact";
 import { CardMain, type PageCounts } from "./ui/card/cardMain";
-import { CardScan, type ScanStatus } from "./ui/card/cardScan";
+import { CardScan, type ScanProgress, type ScanStatus } from "./ui/card/cardScan";
 import { CardSummary, type SummaryStatus } from "./ui/card/cardSummary";
 import { FocusConfirm, isFocusOn } from "./ui/card/focus";
 import { JokeCloud } from "./ui/card/jokeCloud";
@@ -9,11 +9,28 @@ import { createShadowHost } from "./ui/overlay/shadowHost";
 import { scanBlocks } from "./scanner";
 import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
 import type { Joke, SummaryReply } from "./coreClientTypes";
-import type { PanelReply } from "./messages";
+import type { PanelReply, RuntimeLike, ScanProgressMessage } from "./messages";
 
-/** The part of `chrome.runtime` the card needs: send one message to the background script. */
+/** The part of `chrome.runtime` the card needs: send one message to the background script, and hear its scan progress. */
 export interface CardRuntime {
   sendMessage(message: unknown): Promise<unknown>;
+  /** Hears `scan:progress` while a scan runs; absent in a runtime that never reports progress. Removal is optional. */
+  onMessage?: RuntimeLike["onMessage"] & { removeListener?: RuntimeLike["onMessage"]["addListener"] };
+}
+
+/** True when `message` is a `scan:progress` event from the background script. */
+function isScanProgress(message: unknown): message is ScanProgressMessage {
+  return typeof message === "object" && message !== null && "type" in message && message.type === "scan:progress";
+}
+
+/** The progress the pin shows for one chunk event: the 1-based chunk number of the total, with provider and model when known. */
+function progressOf(message: ScanProgressMessage): ScanProgress {
+  return {
+    chunk: message.index + 1,
+    total: message.total,
+    ...(message.provider !== undefined ? { provider: message.provider } : {}),
+    ...(message.model !== undefined ? { model: message.model } : {}),
+  };
 }
 
 /** Actions that need the browser side panel or a backend call not wired yet; default to no-ops. */
@@ -129,6 +146,9 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   let current: ComponentChild = null;
   /** Counts started scans; a scan whose number is no longer the latest was stopped or replaced. */
   let scanRun = 0;
+  /** True from a scan's start until its reply (or cancel); progress events count only then. */
+  let scanInFlight = false;
+  let disposed = false;
 
   const paint = (): void => {
     render(
@@ -229,6 +249,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   const scan = async (): Promise<void> => {
     scanRun += 1;
     const run = scanRun;
+    scanInFlight = true;
     showScan({ kind: "scanning" });
     const card = current;
     // A joke keeps the wait short, but never while focus mode or exam mode is on.
@@ -236,6 +257,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     const status = await requestScan(runtime);
     // Stopped or replaced while waiting: the late reply changes nothing.
     if (run !== scanRun) return;
+    scanInFlight = false;
     serverDown = status.kind === "serverDown";
     if (status.kind === "done") {
       counts = status.counts;
@@ -244,6 +266,12 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     showScan(status);
   };
 
+  // Progress reaches the pin only: the scan card keeps its plain scanning line. A failed chunk is no status here;
+  // the scan's reply decides failed or done once all chunks are in.
+  const onProgress = (message: unknown): void => {
+    if (disposed || !scanInFlight || !isScanProgress(message)) return;
+    options.onScanStatus?.({ kind: "scanning", progress: progressOf(message) });
+  };
   const host: CardHost = {
     element: shadowHost.host,
     shadow: shadowHost.shadow,
@@ -273,14 +301,18 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     },
     cancelScan(): void {
       scanRun += 1;
+      scanInFlight = false;
       runtime.sendMessage({ type: "panel:scanCancel" }).catch(() => undefined);
       showMain();
     },
     pageState: (): PageState => ({ focusOn: isFocusOn(focusEnds, Date.now), offline: serverDown }),
     dispose(): void {
+      disposed = true;
+      runtime.onMessage?.removeListener?.(onProgress);
       render(null, container);
       shadowHost.host.remove();
     },
   };
+  runtime.onMessage?.addListener(onProgress);
   return host;
 }

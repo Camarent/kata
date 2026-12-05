@@ -70,7 +70,9 @@ export function reportChunks(
       model: event.model,
       failedReason: event.reason,
     };
+    // The pin lives in the content script, which hears only tab messages: the runtime copy reaches extension pages.
     api.runtime.sendMessage(progress).catch(() => undefined);
+    api.tabs.sendMessage(tabId, progress).catch(() => undefined);
     if (event.state === "done" && event.target && event.blocks) {
       for (const item of highlightsOf(event.target, event.blocks)) shown.set(item.blockId, item);
       api.tabs.sendMessage(tabId, { type: "highlight", results: [...shown.values()] }).catch(() => undefined);

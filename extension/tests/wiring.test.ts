@@ -12,6 +12,7 @@ import type { ScriptingLike } from "../src/bridgeRegister";
 import type { StorageArea } from "../src/tokenStore";
 import { PinPositionStore } from "../src/ui/card/pinPosition";
 import { mountPin } from "../src/ui/card/pin";
+import type { ScanProgressMessage } from "../src/messages";
 import type * as PinModule from "../src/ui/card/pin";
 import { queryDeep } from "./helpers/shadow";
 import { SCREENS } from "../src/ui/panel/screens";
@@ -1208,6 +1209,14 @@ describe("background concept scan and rescan", () => {
 const deep = <T extends Element = Element>(selector: string): T | null => queryDeep(document, selector) as T | null;
 
 describe("content script floating UI mount", () => {
+  /** Opens the main card the way a click on the collapsed pin does. */
+  const openMainCard = (ui: Awaited<ReturnType<typeof mountFloatingUi>>): void => {
+    ui.pin.collapse();
+    Array.from(ui.pin.element.querySelectorAll<HTMLButtonElement>(".pinbtn"))
+      .find((button) => !button.closest(".pinwrap"))
+      ?.click();
+  };
+
   it("mounts the card stylesheet in the shadow root, mounts the pin and cards into the page, then removes them", async () => {
     document.body.innerHTML = "";
     const styleCount = document.head.querySelectorAll("style").length;
@@ -1614,6 +1623,138 @@ describe("content script floating UI mount", () => {
     expect(document.head.querySelectorAll("style")).toHaveLength(styleCount);
     expect(document.body.children).toHaveLength(0);
   });
+
+  it("shows chunk n of m with the provider and model after two progress messages, and stop still cancels", async () => {
+    document.body.innerHTML = "";
+    const sent: unknown[] = [];
+    let progress: ((message: unknown) => void) | undefined;
+    let answerScan: ((reply: unknown) => void) | undefined;
+    const runtime = {
+      onMessage: {
+        addListener(listener: (message: unknown) => void) {
+          progress = listener;
+        },
+      },
+      async sendMessage(message: unknown) {
+        sent.push(message);
+        const type = (message as { type: string }).type;
+        if (type === "panel:scanConcepts") return new Promise((resolve) => (answerScan = resolve));
+        if (type === "panel:scanCancel") answerScan?.({ ok: true, data: { error: "scan cancelled" } });
+        return { ok: true, data: null };
+      },
+    };
+    const progressMessage = (index: number): ScanProgressMessage => ({
+      type: "scan:progress",
+      chunkId: index,
+      state: "running",
+      index,
+      total: 5,
+      provider: "local",
+      model: "m1",
+    });
+    const scanStatus = (): string | null | undefined => ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan");
+    const ui = await mountFloatingUi(document, memoryArea(), runtime);
+    try {
+      openMainCard(ui);
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
+      await vi.waitFor(() => expect(scanStatus()).toBe("running"));
+      progress?.(progressMessage(0));
+      progress?.(progressMessage(1));
+      await vi.waitFor(() => expect(ui.pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning chunk 2 of 5"));
+      expect(ui.pin.element.textContent).toContain("local");
+      expect(ui.pin.element.textContent).toContain("m1");
+      ui.pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.click();
+      expect(sent).toContainEqual({ type: "panel:scanCancel" });
+    } finally {
+      ui.dispose();
+    }
+  });
+
+  it("keeps the pin running after a failed chunk, and shows failed only when every chunk failed", async () => {
+    document.body.innerHTML = "";
+    let progress: ((message: unknown) => void) | undefined;
+    let answerScan: ((reply: unknown) => void) | undefined;
+    const runtime = {
+      onMessage: {
+        addListener(listener: (message: unknown) => void) {
+          progress = listener;
+        },
+      },
+      async sendMessage(message: unknown) {
+        if ((message as { type: string }).type === "panel:scanConcepts") {
+          return new Promise((resolve) => (answerScan = resolve));
+        }
+        return { ok: true, data: null };
+      },
+    };
+    const scanStatus = (): string | null | undefined => ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan");
+    const ui = await mountFloatingUi(document, memoryArea(), runtime);
+    try {
+      openMainCard(ui);
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
+      await vi.waitFor(() => expect(scanStatus()).toBe("running"));
+      progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 2, failedReason: "timeout" });
+      progress?.({ type: "scan:progress", chunkId: 1, state: "running", index: 1, total: 2 });
+      await vi.waitFor(() => expect(ui.pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning chunk 2 of 2"));
+      expect(scanStatus()).toBe("running");
+      answerScan?.({
+        ok: true,
+        data: {
+          blocks: [{ skipped: false, concepts: [{ state: "new" }] }],
+          chunks: [
+            { chunkId: 0, state: "failed" },
+            { chunkId: 1, state: "done" },
+          ],
+        },
+      });
+      await vi.waitFor(() => expect(scanStatus()).toBe("done"));
+    } finally {
+      ui.dispose();
+    }
+  });
+
+  it("shows failed when progress reports only failed chunks and the reply has no done chunk", async () => {
+    document.body.innerHTML = "";
+    let progress: ((message: unknown) => void) | undefined;
+    let answerScan: ((reply: unknown) => void) | undefined;
+    const runtime = {
+      onMessage: {
+        addListener(listener: (message: unknown) => void) {
+          progress = listener;
+        },
+      },
+      async sendMessage(message: unknown) {
+        if ((message as { type: string }).type === "panel:scanConcepts") {
+          return new Promise((resolve) => (answerScan = resolve));
+        }
+        return { ok: true, data: null };
+      },
+    };
+    const scanStatus = (): string | null | undefined => ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan");
+    const ui = await mountFloatingUi(document, memoryArea(), runtime);
+    try {
+      openMainCard(ui);
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
+      await vi.waitFor(() => expect(scanStatus()).toBe("running"));
+      progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 2, failedReason: "timeout" });
+      progress?.({ type: "scan:progress", chunkId: 1, state: "failed", index: 1, total: 2, failedReason: "timeout" });
+      await vi.waitFor(() => expect(ui.pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning chunk 2 of 2"));
+      expect(scanStatus()).toBe("running");
+      answerScan?.({
+        ok: true,
+        data: {
+          blocks: [],
+          chunks: [
+            { chunkId: 0, state: "failed" },
+            { chunkId: 1, state: "failed" },
+          ],
+        },
+      });
+      await vi.waitFor(() => expect(scanStatus()).toBe("failed"));
+    } finally {
+      ui.dispose();
+    }
+  });
 });
 
 describe("screen registry", () => {
@@ -1632,6 +1773,13 @@ describe("pinScanState", () => {
   it("maps each card scan status to the float scan state", () => {
     const counts = { new: 1, learning: 2, known: 3 };
     expect(pinScanState({ kind: "scanning" })).toEqual({ status: "running" });
+    expect(pinScanState({ kind: "scanning", progress: { chunk: 2, total: 5, provider: "local", model: "m1" } })).toEqual({
+      status: "running",
+      chunk: 2,
+      total: 5,
+      provider: "local",
+      model: "m1",
+    });
     expect(pinScanState({ kind: "done", counts })).toEqual({ status: "done" });
     expect(pinScanState({ kind: "empty" })).toEqual({ status: "done" });
     expect(pinScanState({ kind: "error" })).toEqual({ status: "failed" });

@@ -183,7 +183,7 @@ interface FloatingUi {
 export function pinScanState(status: ScanStatus): ScanState {
   switch (status.kind) {
     case "scanning":
-      return { status: "running" };
+      return { status: "running", ...status.progress };
     case "done":
     case "empty":
       return { status: "done" };
