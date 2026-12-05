@@ -53,15 +53,57 @@ class RelayClient(Protocol):
     def relay_presence(self, user_id: int) -> bool: ...
 
 
-def _answer_or_none(state: RelayCallState) -> str | None:
-    """The answer once the call is done; None while it is still waiting. Raises on a failed call."""
+class RelayPoller(Protocol):
+    """The one core call the shared poll loop needs: read the state of a queued call."""
+
+    def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState: ...
+
+
+def _relay_failure(_state: RelayCallState) -> ProviderError:
+    """The error for a failed relay call of the plain relay: a fixed message, model_error."""
+    return ProviderError(FAILED_MESSAGE, code="model_error")
+
+
+def _answer_or_none(
+    state: RelayCallState, failure: Callable[[RelayCallState], ProviderError]
+) -> str | None:
+    """The answer once the call is done; None while it is still waiting. Raises `failure` on a failed call."""
     if state.state == FAILED:
-        raise ProviderError(FAILED_MESSAGE, code="model_error")
+        raise failure(state)
     if state.state != DONE:
         return None
     if state.answer is None:
         raise ProviderError(NO_ANSWER_MESSAGE, code="model_error")
     return state.answer
+
+
+def await_relay_answer(
+    enqueue: Callable[[], int],
+    client: RelayPoller,
+    user_id: int,
+    *,
+    timeout: float,
+    failure: Callable[[RelayCallState], ProviderError],
+    clock: Callable[[], float],
+    sleep: Callable[[float], None],
+) -> str:
+    """Queue one relay call through `enqueue`, poll until it is answered; return the answer text.
+
+    Raises `failure(state)` when the call failed, ProviderError when it is done without an answer,
+    ProviderUnreachable on timeout or when the core refuses the call (CoreError).
+    """
+    try:
+        job_id = enqueue()
+        deadline = clock() + timeout
+        while True:
+            answer = _answer_or_none(client.poll_relay_call(job_id, user_id), failure)
+            if answer is not None:
+                return answer
+            if clock() >= deadline:
+                raise ProviderUnreachable(TIMEOUT_MESSAGE, code="relay_timeout")
+            sleep(POLL_INTERVAL_SECONDS)
+    except CoreError as exc:
+        raise ProviderUnreachable(UNREACHABLE_MESSAGE, code="relay_offline") from exc
 
 
 class RelayProvider:
@@ -101,15 +143,13 @@ class RelayProvider:
         if user_id is None:
             raise ProviderError(NO_USER_MESSAGE)
         request = f"{system}\n\n{user}"
-        try:
-            job_id = self._client.enqueue_relay_call(user_id, request)
-            deadline = self._clock() + self._timeout
-            while True:
-                answer = _answer_or_none(self._client.poll_relay_call(job_id, user_id))
-                if answer is not None:
-                    return _message_text(answer)
-                if self._clock() >= deadline:
-                    raise ProviderUnreachable(TIMEOUT_MESSAGE, code="relay_timeout")
-                self._sleep(POLL_INTERVAL_SECONDS)
-        except CoreError as exc:
-            raise ProviderUnreachable(UNREACHABLE_MESSAGE, code="relay_offline") from exc
+        answer = await_relay_answer(
+            lambda: self._client.enqueue_relay_call(user_id, request),
+            self._client,
+            user_id,
+            timeout=self._timeout,
+            failure=_relay_failure,
+            clock=self._clock,
+            sleep=self._sleep,
+        )
+        return _message_text(answer)
