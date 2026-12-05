@@ -55,6 +55,7 @@ CALLS: dict[str, tuple[Any, ...]] = {
     "enqueue_relay_call": (1, "r"),
     "poll_relay_call": (1, 1),
     "relay_presence": (1,),
+    "relay_presence_checked": (1,),
 }
 
 

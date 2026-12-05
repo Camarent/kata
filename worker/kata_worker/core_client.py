@@ -421,18 +421,32 @@ class CoreClient:
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise CoreError(f"GET /relay/calls/{job_id}: unreadable call body") from exc
 
+    def relay_presence_checked(self, user_id: int, kind: str = RELAY_KIND) -> bool:
+        """Whether the add-on of `user_id` polled the core for `kind` within its presence window.
+
+        Raises CoreError when the core is unreachable, refuses the call or sends an unreadable body,
+        so the caller can tell an outage from an add-on that is not polling.
+        """
+        path = f"/relay/presence?{urlencode({'user_id': user_id, 'kind': kind})}"
+        try:
+            status, raw = self._call("GET", path)
+        except (OSError, http.client.HTTPException) as exc:
+            raise CoreError(f"GET {path}: core unreachable: {exc}") from exc
+        if status != OK:
+            raise CoreError(f"GET {path} -> {status}")
+        try:
+            polled = json.loads(raw)["polled_recently"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise CoreError(f"GET {path}: unreadable presence body") from exc
+        return polled is True
+
     def relay_presence(self, user_id: int, kind: str = RELAY_KIND) -> bool:
         """Whether the add-on of `user_id` polled the core for `kind` within its presence window.
 
         A CoreError (core refused the call, unreadable body, core unreachable) answers False: the
         caller then skips the relay instead of queueing a call no add-on will take.
         """
-        path = f"/relay/presence?{urlencode({'user_id': user_id, 'kind': kind})}"
         try:
-            status, raw = self._call("GET", path)
-            if status != OK:
-                return False
-            polled = json.loads(raw)["polled_recently"]
-        except (CoreError, ValueError, KeyError, TypeError):
+            return self.relay_presence_checked(user_id, kind)
+        except CoreError:
             return False
-        return polled is True

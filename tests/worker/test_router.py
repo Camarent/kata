@@ -573,7 +573,7 @@ class _AddonCore:
     def poll_relay_call(self, job_id: int, user_id: int) -> object:
         raise AssertionError("no relay poll expected: the cloud key is absent")
 
-    def relay_presence(self, user_id: int, kind: str) -> bool:
+    def relay_presence_checked(self, user_id: int, kind: str) -> bool:
         self.presence_asked.append(kind)
         return self._present
 

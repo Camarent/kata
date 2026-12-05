@@ -6,8 +6,9 @@ import base64
 import json
 
 import pytest
+from fakes.fake_token import StaticToken
 from kata_core.config import Config
-from kata_worker.core_client import CoreError, RelayCallState
+from kata_worker.core_client import CoreClient, CoreError, RelayCallState
 from kata_worker.providers.addon_cloud import (
     AUTH_MESSAGE,
     CLOUD_KIND,
@@ -26,6 +27,7 @@ MODEL = "claude-haiku-5-5"
 JOB_ID = 42
 JOB_USER = 7
 TIMEOUT_SECONDS = 2.0
+REFUSED_CORE_URL = "http://127.0.0.1:1"
 REPLY = "TCP is a reliable byte stream."
 PENDING = RelayCallState(state="pending")
 
@@ -79,7 +81,7 @@ class FakeAddonClient:
             return self._states.pop(0)
         return self._states[0]
 
-    def relay_presence(self, user_id: int, kind: str) -> bool:
+    def relay_presence_checked(self, user_id: int, kind: str) -> bool:
         self.presence_asked.append((user_id, kind))
         return self._present
 
@@ -95,6 +97,19 @@ def _config() -> Config:
             "provider_anthropic": {"model_name": MODEL, "max_tokens": 1024},
             "provider_anthropic_addon": {},
             "relay": {"timeout_seconds": TIMEOUT_SECONDS},
+        }
+    )
+
+
+def _core_config(core_url: str) -> Config:
+    return Config(
+        sections={
+            "worker": {
+                "core_url": core_url,
+                "core_hosts": [],
+                "request_timeout_seconds": 5,
+                "poll_interval_seconds": 1,
+            }
         }
     )
 
@@ -223,7 +238,7 @@ def test_body_without_usage_records_nothing_and_returns_the_text() -> None:
 
 
 class _PresenceRefusedClient(FakeAddonClient):
-    def relay_presence(self, user_id: int, kind: str) -> bool:
+    def relay_presence_checked(self, user_id: int, kind: str) -> bool:
         raise CoreError("host-detail-that-must-not-leak")
 
 
@@ -239,6 +254,21 @@ def test_core_unreachable_at_presence_check_is_relay_offline() -> None:
     assert str(info.value) == UNREACHABLE_MESSAGE
     assert info.value.code == "relay_offline"
     assert "host-detail-that-must-not-leak" not in str(info.value)
+
+
+def test_core_outage_on_a_real_client_is_relay_offline_and_queues_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = CoreClient(_core_config(REFUSED_CORE_URL), token_source=StaticToken("t"))
+    enqueued: list[str] = []
+    monkeypatch.setattr(
+        client, "enqueue_relay_call", lambda *_args, **_kwargs: enqueued.append("queued")
+    )
+    with current_job_user(JOB_USER), pytest.raises(ProviderUnreachable) as info:
+        _provider(client, FakeClock(), []).complete(SYSTEM, USER)
+    assert info.value.code == "relay_offline"
+    assert str(info.value) == UNREACHABLE_MESSAGE
+    assert enqueued == []
 
 
 def test_core_refused_enqueue_is_relay_offline() -> None:

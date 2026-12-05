@@ -77,7 +77,7 @@ class _RecordingAddonClient:
     def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState:
         return RelayCallState(state="pending")
 
-    def relay_presence(self, user_id: int, kind: str) -> bool:
+    def relay_presence_checked(self, user_id: int, kind: str) -> bool:
         return True
 
     def record_addon_usage(self, model: str, usage: TokenUsage) -> None:

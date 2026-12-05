@@ -67,7 +67,7 @@ class AddonClient(Protocol):
 
     def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState: ...
 
-    def relay_presence(self, user_id: int, kind: str) -> bool: ...
+    def relay_presence_checked(self, user_id: int, kind: str) -> bool: ...
 
     def record_addon_usage(self, model: str, usage: TokenUsage) -> None: ...
 
@@ -163,7 +163,7 @@ class AddonCloudProvider:
         if user_id is None:
             raise ProviderError(NO_USER_MESSAGE)
         try:
-            present = self._client.relay_presence(user_id, CLOUD_KIND)
+            present = self._client.relay_presence_checked(user_id, CLOUD_KIND)
         except CoreError as exc:
             raise ProviderUnreachable(UNREACHABLE_MESSAGE, code="relay_offline") from exc
         if not present:
