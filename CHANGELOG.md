@@ -5,6 +5,30 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.6] - 2026-12-05
+
+### Added
+
+- poll relay.cloud with the stored key and answer it via Anthropic
+- record add-on token usage per user, day and model
+- carry cloud calls as relay.cloud kind with per-kind presence
+
+### Fixed
+
+- tell a core outage from a missing cloud key
+- refuse cloud request bodies with unknown keys or out-of-cap max_tokens
+- regenerate openapi.json for cloud key routes
+- wait for the provider and model line before asserting it
+- test rendered DOM after save and handle clear failure
+- relay_offline when core refuses the add-on presence check
+- drop task-5 core usage files from task-6 branch
+- cap streamed cloud body, require https base URL, guard empty key
+- assert invalid x-api-key body and mark Firefox host grant uncontrolled
+
+### Changed
+
+- extract Messages payload build and body parsing
+
 ## [0.4.5] - 2026-12-05
 
 ### Added
