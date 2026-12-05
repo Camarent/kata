@@ -31,8 +31,8 @@ HL_SELECTOR = "span.hl"
 MENU_SELECTOR = ".hl-hover-menu"
 CONCEPT_LABEL = "Kata"
 STATE_LABELS = ("New", "Learning", "Known")
-# scanner.hashId of the hover.html paragraph text: the block id the scan gives it.
-BLOCK_IDS = ["b8d2b86f5"]
+# The core answers the chunk index as the block id; hover.html's one paragraph is chunk 0.
+BLOCK_IDS = [0]
 # Only the collapsed pin icon opens the main card (content.ts); the expanded mascot (in .pinwrap) opens
 # the undo mini-menu. deep_click_collapsed_icon clicks the first match that is not in .pinwrap.
 
