@@ -24,6 +24,7 @@ import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
 import { renderScanStrip, type ScanStripChunk } from "./ui/panel/scanStrip";
 import { ERROR_TEXT, SCANNING_TEXT, partialText, type ErrorReason } from "./ui/panel/statusText";
 import { jobFailureText, renderLocalModelSettings, type LocalModelView } from "./sidepanelLocalModel";
+import { renderCloudKeySettings, type CloudKeyView } from "./ui/panel/CloudKeyForm";
 
 /** Panel-only exam texts: the Settings button that opens the entry form, and the score line label. */
 const EXAM_ENTRY_OPEN = "Enter exam result";
@@ -119,6 +120,8 @@ export interface PanelState {
   examMode?: boolean;
   /** Local model settings, last probe and notice; the settings tab draws its section from this. */
   localModel?: LocalModelView;
+  /** Cloud key page: masked key, today's add-on usage and notice; drawn when the cloud key settings page is open. */
+  cloudKey?: CloudKeyView;
 }
 
 import type { PanelHandlers, PanelTab, ServerFormInput, SignInInput } from "./types";
@@ -362,6 +365,10 @@ function renderSettingsView(state: PanelState, handlers: PanelHandlers): HTMLEle
   const tab = el("div", undefined, "settings-tab");
   if (state.settingsPage === "ignored" && handlers.ignoredList !== undefined) {
     tab.append(routeScreen("ignored-list", { rows: state.ignored ?? [] }, handlers.ignoredList));
+    return tab;
+  }
+  if (state.settingsPage === "cloudKey" && handlers.cloudKey !== undefined) {
+    tab.append(renderCloudKeySettings(state.cloudKey, handlers.cloudKey));
     return tab;
   }
   if (state.examScreen?.kind === "entry" && handlers.examEntry !== undefined) {

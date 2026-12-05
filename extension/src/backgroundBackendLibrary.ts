@@ -1,6 +1,7 @@
 import type { CoreClient } from "./coreClient";
 import type { Backend } from "./backgroundBackendTypes";
 import * as trackApi from "./coreClientTracks";
+import { getAddonUsage } from "./coreClientUsage";
 import type { Session } from "./types";
 
 /** What the track and library calls need from the backend: the signed-in session and its client. */
@@ -24,6 +25,7 @@ export type LibraryBackend = Pick<
   | "confirmExamResult"
   | "dismissExamResult"
   | "ignored"
+  | "addonUsage"
   | "ignoreConcept"
   | "deleteConcept"
   | "unignoreConcept"
@@ -87,6 +89,10 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async ignored() {
       return clientFor(await requireSession()).library.listIgnored();
+    },
+
+    async addonUsage() {
+      return getAddonUsage(clientFor(await requireSession()));
     },
 
     async ignoreConcept(conceptId) {

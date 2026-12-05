@@ -42,6 +42,7 @@ const JOB_FAILURE_TEXT = new Map<string, string>([
   ["relay_timeout", "The PC worker did not answer in time."],
   ["model_error", "The local model returned an error."],
   ["provider_unavailable", "No local model provider is available on the PC worker."],
+  ["no_cloud_key", "No Anthropic key: add yours in the add-on under Settings, Cloud key."],
 ]);
 
 /** Text for a failed job whose code is missing or not in JOB_FAILURE_TEXT. */

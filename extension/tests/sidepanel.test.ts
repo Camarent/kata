@@ -44,6 +44,7 @@ describe("settings tab rows", () => {
           redraw();
         },
         ignoredList: { onRestore: vi.fn(), onUndo: vi.fn() },
+        cloudKey: { onOpen: vi.fn(), onSave: vi.fn(), onTest: vi.fn(), onClear: vi.fn(), onBack: vi.fn() },
       });
       redraw();
       expect(root.querySelectorAll("li.settings-row")).toHaveLength(MOUNTED_SETTINGS_PAGES.length);

@@ -695,7 +695,31 @@ export const TEXT_SETTINGS_HOME = [
   "Appearance",
   "Allowed sources",
   "Ignored words and topics",
+  "Cloud key",
 ] as const;
+
+/** Cloud key settings page: the key field, its buttons, the stored-key line, usage and notices. */
+export const TEXT_CLOUD_KEY = {
+  title: "Cloud key",
+  label: "Anthropic key",
+  save: "Save key",
+  test: "Test key",
+  clear: "Clear key",
+  back: "Back to settings",
+  none: "No key saved.",
+  storedAs: "Stored key:",
+  storage:
+    "The key is stored in this browser profile and anyone with access to this browser profile can read it.",
+  usageTitle: "Add-on tokens today",
+  emptyKey: "Enter the Anthropic key to save it.",
+  needsAccess: "Access to the Anthropic site was not granted. The key is not saved.",
+  saved: "Key saved.",
+  cleared: "Key cleared.",
+  noKeyToTest: "No key saved to test.",
+  testOk: "The key works.",
+  testAuth: "Anthropic refused the key. Check it and save it again.",
+  testUnreachable: "Could not reach Anthropic. Check the connection and try again.",
+} as const;
 
 export const TEXT_SETTINGS_CONNECTION = [
   "Connection",

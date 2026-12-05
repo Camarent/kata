@@ -1,6 +1,7 @@
 import type { ConceptMark, TopicOverview } from "./coreClient";
 import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSignalIn, ExamModeSignalOutcome } from "./coreClientExamMode";
 import type { ExamSessionReply } from "./examMode";
+import type { AddonModelUsage } from "./coreClientUsage";
 import type { DecisionPoint, ExamResult, ConceptAlias, IgnoredConcept, Joke, JokeSource, MiniQuestion, NamedList, PointIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
 import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import type { FlushResult, MarkOutcome } from "./offlineQueue";
@@ -83,6 +84,8 @@ export interface Backend {
   examModeSignal(sessionId: number, signal: ExamModeSignalIn): Promise<ExamModeSignalOutcome>;
   /** Concepts the caller ignores, for the ignored list. */
   ignored(): Promise<IgnoredConcept[]>;
+  /** Today's add-on token rows per model, for the cloud key page. */
+  addonUsage(): Promise<AddonModelUsage[]>;
   ignoreConcept(conceptId: number): Promise<void>;
   /** Hard-delete a concept of the caller, from the block menu. */
   deleteConcept(conceptId: number): Promise<void>;

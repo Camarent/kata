@@ -9,6 +9,8 @@ import { buildPanelHandlers, clearPanelSession, panelSend } from "./sidepanelHan
 import { loadPanelCourses } from "./sidepanelCourse";
 import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
+import { cloudKeyHandlers } from "./sidepanelCloudKey";
+import type { AddonModelUsage } from "./coreClientUsage";
 import { PANEL_CSS } from "./ui/panelCss";
 import { loadWebAwesome, WEB_AWESOME_DIR } from "./ui/jsx/webAwesome";
 
@@ -69,7 +71,15 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   }
 
   const localModel = localModelHandlers({ area: api.storage.local, fetchFn: fetch, permissions: api.permissions, state, draw });
-  const handlers = buildPanelHandlers({ api, state, tokens, draw, send, examMode, localModel });
+  const cloudKey = cloudKeyHandlers({
+    area: api.storage.local,
+    fetchFn: fetch,
+    permissions: api.permissions,
+    state,
+    draw,
+    loadUsage: () => send<AddonModelUsage[]>({ type: "panel:cloudUsage" }),
+  });
+  const handlers = buildPanelHandlers({ api, state, tokens, draw, send, examMode, localModel, cloudKey });
 
   // Chunk progress of a running scan updates the strip on the Scan tab as each event arrives.
   api.runtime.onMessage?.addListener((message) => {
