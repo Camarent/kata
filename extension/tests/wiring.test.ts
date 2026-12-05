@@ -11,10 +11,18 @@ import {
 import type { ScriptingLike } from "../src/bridgeRegister";
 import type { StorageArea } from "../src/tokenStore";
 import { PinPositionStore } from "../src/ui/card/pinPosition";
+import { mountPin } from "../src/ui/card/pin";
+import type * as PinModule from "../src/ui/card/pin";
 import { queryDeep } from "./helpers/shadow";
 import { SCREENS } from "../src/ui/panel/screens";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
+// mountPin passes through to the real one; the scan-status test swaps it once to run a scan mid-mount.
+vi.mock("../src/ui/card/pin", async (importOriginal) => {
+  const actual = await importOriginal<typeof PinModule>();
+  return { ...actual, mountPin: vi.fn(actual.mountPin) };
+});
 
 /** The approved screen inventory: every id here must have a registry entry. */
 const INVENTORY: { id: string; surface: string }[] = JSON.parse(
@@ -1546,6 +1554,45 @@ describe("content script floating UI mount", () => {
       deep<HTMLButtonElement>(".card-main .scan")?.click();
       await vi.waitFor(() => expect(sent).toContainEqual({ type: "panel:scanConcepts" }));
       expect(sent).not.toContainEqual({ type: "panel:nextJoke" });
+    } finally {
+      ui.dispose();
+    }
+  });
+
+  it("shows a scan status that arrives before mountPin resolves without throwing", async () => {
+    document.body.innerHTML = "";
+    const actualMountPin = (await vi.importActual<typeof PinModule>("../src/ui/card/pin")).mountPin;
+    const runtime = {
+      async sendMessage() {
+        return {
+          ok: true,
+          data: {
+            areaId: 1,
+            topicId: 1,
+            area: "a",
+            topic: "t",
+            blocks: [
+              {
+                blockId: "b1",
+                concepts: [
+                  { word: "x", conceptId: 1, label: "X", definition: "", state: "new", candidates: [] },
+                  { word: "y", conceptId: 2, label: "Y", definition: "", state: "known", candidates: [] },
+                ],
+              },
+            ],
+          },
+        };
+      },
+    };
+    vi.mocked(mountPin).mockImplementationOnce(async (shadow, store, options) => {
+      // The scan finishes while mountPin is still pending: the status callback runs with no pin yet.
+      options.onScan();
+      await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
+      return actualMountPin(shadow, store, options);
+    });
+    const ui = await mountFloatingUi(document, memoryArea(), runtime);
+    try {
+      expect(ui.pin.element.isConnected).toBe(true);
     } finally {
       ui.dispose();
     }

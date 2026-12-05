@@ -214,8 +214,8 @@ export async function mountFloatingUi(
   let undoLast: (() => void) | null = null;
   // The side panel holds the full views and the quiz, so both card buttons ask the background to open it.
   const openPanel = (): void => void runtime.sendMessage({ type: "card:openPanel" }).catch(() => undefined);
-  // Declared before the cards so the status callback never reads it in the temporal dead zone.
-  let pin: Pin;
+  // Unset until mountPin resolves: a scan status that arrives before then has no pin to update.
+  let pin: Pin | undefined;
   const cards = mountCardHost(doc, runtime, {
     onOpenPanel: openPanel,
     onQuiz: openPanel,
@@ -227,11 +227,12 @@ export async function mountFloatingUi(
       stopWatching = watchPage(doc, () => cards.pageChanged(), cards.element);
     },
     jokeAllowed: () => gate.jokeAllowed(),
-    onScanStatus: (status) => pin.setStatus(pinScanState(status)),
+    onScanStatus: (status) => pin?.setStatus(pinScanState(status)),
   });
   // The pin's Undo reverts the last undoable card action (turning focus on).
+  let mounted: Pin;
   try {
-    pin = await mountPin(cards.shadow, new PinPositionStore(storage), {
+    mounted = await mountPin(cards.shadow, new PinPositionStore(storage), {
       canUndo: () => undoLast !== null,
       onUndo: () => {
         const undo = undoLast;
@@ -241,7 +242,7 @@ export async function mountFloatingUi(
       onScan: () => cards.scan(),
       onStop: () => {
         cards.cancelScan();
-        pin.setStatus({ status: "idle" });
+        pin?.setStatus({ status: "idle" });
       },
     });
   } catch (error) {
@@ -250,17 +251,18 @@ export async function mountFloatingUi(
     cards.dispose();
     throw error;
   }
+  pin = mounted;
   // Only the collapsed icon opens the main card; the expanded mascot keeps its undo mini-menu.
-  pin.element.querySelectorAll(".pinbtn").forEach((button) => {
+  mounted.element.querySelectorAll(".pinbtn").forEach((button) => {
     if (!button.closest(".pinwrap")) button.addEventListener("click", () => cards.open());
   });
   return {
-    pin,
+    pin: mounted,
     cards,
     dispose(): void {
       stopWatching?.();
       cards.dispose();
-      pin.dispose();
+      mounted.dispose();
     },
   };
 }
