@@ -1,0 +1,68 @@
+import type { ScanChunkState } from "../../conceptScan";
+import { button, el } from "../dom";
+import { PIN_TEXT } from "../strings";
+
+// The inventory (ui/strings.ts) pins every TEXT_ array, so the strip reads its words from PIN_TEXT.
+
+/** Latest progress of one scan chunk, as the strip shows it. */
+export interface ScanStripChunk {
+  chunkId: number;
+  state: ScanChunkState;
+  index: number;
+  total: number;
+  provider?: string;
+  model?: string;
+  failedReason?: string;
+}
+
+/** Props of the scan strip: the running flag, the chunk states in arrival order and the two actions. */
+export interface ScanStripProps {
+  running: boolean;
+  chunks: ScanStripChunk[];
+  onStop: () => void;
+  onRetryChunk: (chunkId: number) => void;
+}
+
+/** The chunk that answered with a provider or model: the latest such chunk. */
+function answeredChunk(chunks: ScanStripChunk[]): ScanStripChunk | undefined {
+  return [...chunks].reverse().find((chunk) => chunk.provider !== undefined || chunk.model !== undefined);
+}
+
+/**
+ * The scan strip and its failed-chunk rows, mounted above the scan results. The strip is one element
+ * with the stable class `scan-strip`: running or done state, "chunk n of m", the provider and model
+ * that answered, and a Stop button while the scan runs. Below it, one row per failed chunk only, with
+ * the reason and a Retry button that re-runs just that chunk; waiting, running and done chunks have
+ * no row.
+ */
+export function renderScanStrip(props: ScanStripProps): HTMLElement {
+  const wrap = el("div", undefined, "scan-strip-wrap");
+  const strip = el("div", undefined, "scan-strip");
+  strip.append(el("span", props.running ? PIN_TEXT.scanning : PIN_TEXT.done, "scan-strip-state"));
+  const latest = props.chunks[props.chunks.length - 1];
+  if (latest !== undefined) {
+    strip.append(
+      el("span", `${PIN_TEXT.chunk} ${latest.index} ${PIN_TEXT.of} ${latest.total}`, "scan-strip-chunk"),
+    );
+  }
+  const answered = answeredChunk(props.chunks);
+  if (answered !== undefined) {
+    const provider = answered.provider ?? "";
+    const model = answered.model ?? "";
+    strip.append(el("span", `${PIN_TEXT.provider}: ${provider} ${PIN_TEXT.model}: ${model}`, "scan-strip-model"));
+  }
+  if (props.running) strip.append(button(PIN_TEXT.stop, props.onStop, "scan-stop"));
+  wrap.append(strip);
+  const failed = props.chunks.filter((chunk) => chunk.state === "failed");
+  if (failed.length > 0) {
+    const list = el("ul", undefined, "scan-failed");
+    for (const chunk of failed) {
+      const item = el("li", undefined, "scan-failed-chunk");
+      item.append(el("span", chunk.failedReason ?? "failed", "scan-failed-reason"));
+      item.append(button(PIN_TEXT.retry, () => props.onRetryChunk(chunk.chunkId), "scan-retry"));
+      list.append(item);
+    }
+    wrap.append(list);
+  }
+  return wrap;
+}

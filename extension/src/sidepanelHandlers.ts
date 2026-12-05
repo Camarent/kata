@@ -60,6 +60,7 @@ export function clearPanelSession(state: PanelState): void {
   state.changing = false;
   state.pendingUrl = undefined;
   state.rows = [];
+  state.scan = undefined;
   state.review = null;
   state.courses = [];
   state.coursesFailed = false;

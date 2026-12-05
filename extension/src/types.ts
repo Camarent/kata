@@ -66,6 +66,10 @@ export interface PanelHandlers {
   onCancelChange: () => void;
   onKnown: (topicId: number) => Promise<MarkOutcome>;
   onScan: () => Promise<void>;
+  /** Stop the scan in flight (panel:scanCancel); the Stop button of the scan strip. */
+  onScanStop?: () => void | Promise<void>;
+  /** Re-run one failed chunk (panel:scanRetryChunk); the Retry button of a failed-chunk row. */
+  onScanRetryChunk?: (chunkId: number) => void | Promise<void>;
   onReview: () => Promise<void>;
   onSetConcept: (conceptId: number, state: ReviewState) => Promise<void>;
   onCloseReview: () => void;

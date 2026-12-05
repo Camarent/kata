@@ -7,7 +7,7 @@ import type { ModelhostEngine, ModelhostFailure, ModelhostOutput } from "./coreC
 import type { ConceptMark, PointIn, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
 import type { StorageChangeSource } from "./examMode";
-import type { ScanChunkState } from "./conceptScan";
+import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
 
 /** Message the side panel sends to the page through the background script. */
 export type ContentMessage =
@@ -116,6 +116,15 @@ export interface ScanProgressMessage {
   provider?: string | undefined;
   model?: string | undefined;
   failedReason?: string | undefined;
+  /** Topic of a done chunk, with its blocks: the panel shows these rows while the scan runs. */
+  target?: ChunkTarget | undefined;
+  blocks?: ChunkBlock[] | undefined;
+}
+
+/** True when `message` is a scan progress event the background broadcasts to the extension pages. */
+export function isScanProgressMessage(message: unknown): message is ScanProgressMessage {
+  if (typeof message !== "object" || message === null) return false;
+  return (message as { type?: unknown }).type === "scan:progress";
 }
 
 /** Messages the side panel page sends to the background script. */

@@ -21,6 +21,7 @@ import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
 import { drawScreen } from "./ui/panel/screens";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
+import { renderScanStrip, type ScanStripChunk } from "./ui/panel/scanStrip";
 import { ERROR_TEXT, SCANNING_TEXT, partialText, type ErrorReason } from "./ui/panel/statusText";
 import { jobFailureText, renderLocalModelSettings, type LocalModelView } from "./sidepanelLocalModel";
 
@@ -34,6 +35,12 @@ export interface PanelRow {
   topic: ScanTopic | null;
   known: boolean | null;
   reason?: string;
+}
+
+/** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */
+export interface ScanProgress {
+  running: boolean;
+  chunks: ScanStripChunk[];
 }
 
 /** Status line shown above the results. */
@@ -63,6 +70,8 @@ export interface PanelState {
   session: Session | null;
   rows: PanelRow[];
   status: PanelStatus;
+  /** Chunk progress of the scan in flight or the last one; unset before the first scan. */
+  scan?: ScanProgress;
   changing?: boolean;
   /** The server URL the owner typed in the last sign-in try; re-filled on failure. */
   pendingUrl?: string;
@@ -256,7 +265,8 @@ function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLElement 
   let status: ScanResultsStatus = empty ? "empty" : "ready";
   if (rows.length === 0 && failedCount > 0) status = "error";
   if (failure !== null) status = failure.status;
-  if (scanning) status = "loading";
+  // A running scan shows the loading bar until the first chunk finishes; finished chunks list their rows at once.
+  if (scanning && rows.length === 0) status = "loading";
   const screenProps = {
     status,
     rows: rows.map(scanResultRow),
@@ -268,6 +278,17 @@ function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLElement 
   const scanButton = screen.querySelector<HTMLButtonElement>("button.scan-page");
   if (scanButton !== null) scanButton.disabled = scanning;
   tab.append(screen);
+  // The scan strip and its failed-chunk rows sit above the results while a scan has run.
+  if (state.scan !== undefined) {
+    tab.prepend(
+      renderScanStrip({
+        running: state.scan.running,
+        chunks: state.scan.chunks,
+        onStop: () => void handlers.onScanStop?.(),
+        onRetryChunk: (chunkId) => void handlers.onScanRetryChunk?.(chunkId),
+      }),
+    );
+  }
   if (failure === null) tab.append(el("p", statusText(state.status), "status"));
   return tab;
 }

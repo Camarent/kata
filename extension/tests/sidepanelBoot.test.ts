@@ -518,10 +518,27 @@ describe("bootPanel", () => {
 
   describe("Scan page", () => {
     const connected = { baseUrl: "http://localhost:8000", token: "t" };
-    const scanRows = [
-      { blockId: "b1", topic: { id: 1, category: "ser", label: "serial" }, known: true },
-      { blockId: "b2", topic: { id: 2, category: "ser", label: "queue" }, known: false },
-    ];
+    /** One finished concept scan: two extracted blocks under one page topic. */
+    const scanResult = {
+      areaId: 1,
+      topicId: 2,
+      area: "ser",
+      topic: "serial",
+      blocks: [
+        {
+          blockId: "b1",
+          concepts: [{ word: "a", conceptId: 1, label: "A", definition: "", state: "known", candidates: [] }],
+        },
+        {
+          blockId: "b2",
+          concepts: [{ word: "b", conceptId: 2, label: "B", definition: "", state: "new", candidates: [] }],
+        },
+      ],
+      chunks: [
+        { chunkId: 0, state: "done" },
+        { chunkId: 1, state: "done" },
+      ],
+    };
 
     it("shows the Scan page button when connected and no button on the sign-in form", async () => {
       const { api } = fakeChrome({ ok: true }, connected);
@@ -534,19 +551,19 @@ describe("bootPanel", () => {
       expect(root.querySelector("button.scan-page")).toBeNull();
     });
 
-    it("sends no panel:scan at boot", async () => {
+    it("sends no panel:scanConcepts at boot", async () => {
       const { api, sendMessage } = fakeChrome({ ok: true }, connected);
       await bootPanel(mountPoint(), api);
-      expect(sendMessage.mock.calls.some(([message]) => message.type === "panel:scan")).toBe(false);
+      expect(sendMessage.mock.calls.some(([message]) => message.type === "panel:scanConcepts")).toBe(false);
     });
 
-    it("click sends panel:scan once and draws the rows with their known badge and button", async () => {
-      const { api, sendMessage } = fakeChrome({ ok: true, data: scanRows }, connected);
+    it("click sends panel:scanConcepts once and draws the rows with their known badge and button", async () => {
+      const { api, sendMessage } = fakeChrome({ ok: true, data: scanResult }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
       await vi.waitFor(() => expect(root.querySelector("li.rrow")).not.toBeNull());
-      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scan" });
-      expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:scan")).toHaveLength(1);
+      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanConcepts" });
+      expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:scanConcepts")).toHaveLength(1);
       expect(Array.from(root.querySelectorAll("li.rrow .badge"), (badge) => badge.textContent)).toEqual([
         TEXT_SCAN_RESULTS[15],
         TEXT_SCAN_RESULTS[17],
@@ -574,7 +591,7 @@ describe("bootPanel", () => {
     it("a second click while the scan is in flight sends one message", async () => {
       const { api, sendMessage } = fakeChrome({ ok: true }, connected);
       sendMessage.mockImplementation(async (message: PanelMessage): Promise<PanelReply> => {
-        if (message.type === "panel:scan") return new Promise<PanelReply>(() => {});
+        if (message.type === "panel:scanConcepts") return new Promise<PanelReply>(() => {});
         return { ok: true };
       });
       await bootPanel(mountPoint(), api);
@@ -582,7 +599,57 @@ describe("bootPanel", () => {
       scan.dispatchEvent(new MouseEvent("click"));
       scan.dispatchEvent(new MouseEvent("click"));
       await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("scanning"));
-      expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:scan")).toHaveLength(1);
+      expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:scanConcepts")).toHaveLength(1);
+    });
+
+    it("a second scan clears the first scan's rows at once", async () => {
+      const { api, sendMessage } = fakeChrome({ ok: true, data: scanResult }, connected);
+      await bootPanel(mountPoint(), api);
+      root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
+      await vi.waitFor(() => expect(root.querySelector("li.rrow")).not.toBeNull());
+      sendMessage.mockImplementation(async () => new Promise<PanelReply>(() => {}));
+      root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
+      await vi.waitFor(() => expect(root.querySelector("li.rrow")).toBeNull());
+    });
+
+    it("Retry on a failed chunk sends panel:scanRetryChunk with the chunk id and draws the done rows", async () => {
+      const listeners: Array<(message: unknown) => void> = [];
+      const { api, sendMessage } = fakeChrome({ ok: true, data: { ...scanResult, blocks: [] } }, connected);
+      api.runtime.onMessage = { addListener: (listener) => void listeners.push(listener) };
+      // The scan reply waits until the progress arrives: progress counts only while the panel's scan runs.
+      let finishScan: (reply: PanelReply) => void = () => {};
+      const answer = sendMessage.getMockImplementation()!;
+      sendMessage.mockImplementation((message: PanelMessage) =>
+        message.type === "panel:scanConcepts"
+          ? new Promise<PanelReply>((resolve) => { finishScan = resolve; })
+          : answer(message),
+      );
+      await bootPanel(mountPoint(), api);
+      root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanConcepts" }));
+      listeners[0]!({ type: "scan:progress", chunkId: 3, state: "failed", index: 1, total: 1, failedReason: "timed out" });
+      finishScan({ ok: true, data: { ...scanResult, blocks: [] } });
+      const retry = await vi.waitFor(() => {
+        const found = root.querySelector<HTMLButtonElement>("button.scan-retry");
+        expect(found).not.toBeNull();
+        return found!;
+      });
+      sendMessage.mockImplementation(
+        async (): Promise<PanelReply> => ({
+          ok: true,
+          data: {
+            chunkId: 3,
+            state: "done",
+            target: { topicId: 2, area: "ser", topic: "serial" },
+            blocks: [{ blockId: "r1", concepts: [] }],
+          },
+        }),
+      );
+      retry.click();
+      await vi.waitFor(() => expect(root.querySelectorAll("li.rrow")).toHaveLength(1));
+      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanRetryChunk", chunkId: 3 });
+      // The retried chunk is done in the strip: no failed-chunk row and no Retry button stays.
+      expect(root.querySelectorAll("button.scan-retry")).toHaveLength(0);
     });
   });
 

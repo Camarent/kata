@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelRow, type PanelState } from "../src/sidepanel";
 import { MOUNTED_SETTINGS_PAGES } from "../src/ui/panel/settingsHome";
+import { rowsFromScanResult } from "../src/sidepanelScan";
 import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_ERRORS, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
@@ -261,6 +262,14 @@ describe("renderPanel", () => {
     const labels = [...root.querySelectorAll("section.scan-results li.rrow span.nm")].map((node) => node.textContent);
     expect(labels).toEqual(["pan"]);
     expect(root.querySelector("p.failed")?.textContent).toBe(`${TEXT_SCAN_RESULTS[32]} 1`);
+  });
+
+  it("a failed chunk is never a topic row: no row is titled 'timed out'", () => {
+    const rows: PanelRow[] = [row(1, "c", "pan", false), { blockId: "b9", topic: null, known: null, reason: "timed out" }];
+    renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
+    const labels = [...root.querySelectorAll("section.scan-results li.rrow span.nm")].map((node) => node.textContent);
+    expect(labels).toEqual(["pan"]);
+    expect(root.querySelector("section.scan-results")?.textContent).not.toContain("timed out");
   });
 
   it("every block failed shows the error banner and no row list", () => {
@@ -746,5 +755,47 @@ describe("renderPanel", () => {
     tabButton("Biology", TEXT_COURSES_TAB[25]).click();
     root.querySelector<HTMLElement>(".confirm-yes")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_COURSES_TAB[28]));
+  });
+});
+
+describe("rowsFromScanResult", () => {
+  it("gives no panel row for a failed chunk", () => {
+    const rows = rowsFromScanResult({
+      areaId: 1,
+      topicId: 2,
+      area: "math",
+      topic: "Algebra",
+      blocks: [],
+      chunks: [{ chunkId: 0, state: "failed", reason: "timed out" }],
+    } as never);
+    expect(rows).toEqual([]);
+  });
+
+  it("gives rows only for the extracted blocks when a failed chunk sits beside them", () => {
+    const rows = rowsFromScanResult({
+      areaId: 1,
+      topicId: 2,
+      area: "math",
+      topic: "Algebra",
+      blocks: [{ blockId: "r1", concepts: [] }],
+      chunks: [{ chunkId: 0, state: "failed", reason: "timed out" }],
+    } as never);
+    expect(rows.map((row) => row.blockId)).toEqual(["r1"]);
+  });
+
+  it("the rows of a result with a failed chunk render with no row titled 'timed out'", () => {
+    const rows = rowsFromScanResult({
+      areaId: 1,
+      topicId: 2,
+      area: "math",
+      topic: "Algebra",
+      blocks: [{ blockId: "r1", concepts: [] }],
+      chunks: [{ chunkId: 0, state: "failed", reason: "timed out" }],
+    } as never);
+    const panel = document.createElement("div");
+    renderPanel(panel, { session, rows, status: { kind: "idle" } }, handlers());
+    const labels = [...panel.querySelectorAll("section.scan-results li.rrow span.nm")].map((node) => node.textContent);
+    expect(labels).toEqual(["Algebra"]);
+    expect(panel.querySelector("section.scan-results")?.textContent).not.toContain("timed out");
   });
 });
