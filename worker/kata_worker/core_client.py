@@ -162,6 +162,11 @@ class CoreClient:
             raise CoreError("no job bound: the cost ledger needs a leased job or exam question")
         return self._bound
 
+    def _addon_usage_path(self) -> str:
+        """The add-on usage route of the bound job: `/addon` goes before the lease query, not after it."""
+        usage_path, separator, query = self._usage_path().partition("?")
+        return f"{usage_path}/addon{separator}{query}"
+
     def _leased_path(self, job_id: int, action: str) -> str:
         path = f"/jobs/{job_id}/{action}"
         lease = self._leases.get(job_id)
@@ -359,7 +364,7 @@ class CoreClient:
         Posts under the bound usage path (`serving`). Raises CoreError when no job is bound or the
         core refuses the call.
         """
-        path = f"{self._usage_path()}/addon"
+        path = self._addon_usage_path()
         body = {
             "model": model,
             "input_tokens": usage.input_tokens,

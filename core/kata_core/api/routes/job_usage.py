@@ -13,8 +13,8 @@ from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn
 from kata_core.api.routes.jobs import LeaseQuery, OutputCaller
-from kata_core.api.routes.usage import UsageOut
-from kata_core.storage.usage import add_usage, get_usage
+from kata_core.api.routes.usage import AddonUsageIn, UsageOut
+from kata_core.storage.usage import add_addon_usage, add_usage, get_usage
 
 router = APIRouter(prefix="/jobs")
 
@@ -65,4 +65,27 @@ def record_job_usage(
     """
     owner = caller_owner_or_404(conn, job_id, ctx, lease)
     add_usage(conn, owner, datetime.now(UTC).date(), body.micro_usd)
+    return Response(status_code=204)
+
+
+@router.post("/{job_id}/usage/addon", status_code=204)
+def record_job_addon_usage(
+    job_id: int, body: AddonUsageIn, ctx: OutputCaller, conn: Conn, lease: LeaseQuery = None
+) -> Response:
+    """Add the add-on's token counts to the owner's row for today (UTC), per model, for a job the caller leased.
+
+    Advisory only. 404 under the same rules as the POST /usage: not leased, lease mismatch, or a user caller
+    that does not own the job.
+    """
+    owner = caller_owner_or_404(conn, job_id, ctx, lease)
+    add_addon_usage(
+        conn,
+        owner,
+        datetime.now(UTC).date(),
+        body.model,
+        body.input_tokens,
+        body.output_tokens,
+        body.cache_creation_input_tokens,
+        body.cache_read_input_tokens,
+    )
     return Response(status_code=204)
