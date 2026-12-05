@@ -49,11 +49,11 @@ describe("settings tab rows", () => {
       for (const page of MOUNTED_SETTINGS_PAGES) {
         state.settingsPage = null;
         redraw();
-        const row = root.querySelector<HTMLButtonElement>(`li.settings-row button.open-${page}`);
+        const row = root.querySelector<HTMLElement>(`li.settings-row wa-button.open-${page}`);
         if (row === null) throw new Error(`no row for ${page}`);
         row.click();
         expect(root.querySelector(".settings-home"), page).toBeNull();
-        expect(root.querySelector(".settings-tab > section"), page).not.toBeNull();
+        expect(root.querySelector(".settings-tab > div > section"), page).not.toBeNull();
       }
     } finally {
       root.remove();
@@ -77,8 +77,8 @@ describe("renderPanel", () => {
     const state: PanelState = { session: null, rows: [], status: { kind: "idle" } };
     renderPanel(root, state, handlers());
     expect(root.querySelector("form.signin")).not.toBeNull();
-    expect(root.querySelectorAll('form.signin input[type="text"]')).toHaveLength(1);
-    expect(root.querySelector('input[name="baseUrl"]')).not.toBeNull();
+    expect(root.querySelectorAll('form.signin wa-input[type="text"]')).toHaveLength(1);
+    expect(root.querySelector('wa-input[name="baseUrl"]')).not.toBeNull();
     expect(root.querySelector('input[name="code"]')).toBeNull();
     expect(root.querySelector('input[name="deviceLabel"]')).toBeNull();
     expect(root.querySelector("ul")).toBeNull();
@@ -86,27 +86,27 @@ describe("renderPanel", () => {
 
   it("first-run form has an empty server URL with the example placeholder and no default server", () => {
     renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers());
-    const server = root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!;
+    const server = root.querySelector<HTMLInputElement>('wa-input[name="baseUrl"]')!;
     expect(server.value).toBe("");
-    expect(server.placeholder).toBe("https://kata.example.org");
-    expect(root.querySelector("button[type='submit']")?.textContent).toBe("Sign in");
-    expect(root.querySelector("button")?.textContent).not.toBe("Cancel");
+    expect(server.getAttribute("placeholder")).toBe("https://kata.example.org");
+    expect(root.querySelector("wa-button[type='submit']")?.textContent).toBe("Sign in");
+    expect(root.querySelector("wa-button")?.textContent).not.toBe("Cancel");
   });
 
   it("sends the sign-in values to onSignIn", () => {
     const h = handlers();
     renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
-    (root.querySelector('input[name="baseUrl"]') as HTMLInputElement).value = " https://kata.example.org/ ";
+    (root.querySelector('wa-input[name="baseUrl"]') as HTMLInputElement).value = " https://kata.example.org/ ";
     root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(h.onSignIn).toHaveBeenCalledWith({ baseUrl: "https://kata.example.org/" });
   });
 
-  it("does not sign in with an empty server URL and shows a message", () => {
+  it("does not sign in with an empty server URL and shows a message", async () => {
     const h = handlers();
     renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
     root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(h.onSignIn).not.toHaveBeenCalled();
-    expect(root.querySelector("p.error")?.textContent).toBe("Enter the server URL");
+    await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe("Enter the server URL"));
   });
 
   it("connected view shows the session origin with Change server and Disconnect", () => {
@@ -114,9 +114,9 @@ describe("renderPanel", () => {
     renderPanel(root, { session, rows: [], status: { kind: "idle" } }, h);
     expect(root.querySelector("form.signin")).toBeNull();
     expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
-    root.querySelector<HTMLButtonElement>("button.change-server")!.click();
+    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     expect(h.onChangeServer).toHaveBeenCalledTimes(1);
-    root.querySelector<HTMLButtonElement>("button.disconnect")!.click();
+    root.querySelector<HTMLElement>("wa-button.disconnect")!.click();
     expect(h.onDisconnect).toHaveBeenCalledTimes(1);
   });
 
@@ -135,8 +135,8 @@ describe("renderPanel", () => {
   it("changing server shows the form prefilled with the session URL and a Cancel button", () => {
     const h = handlers();
     renderPanel(root, { session, rows: [], status: { kind: "idle" }, changing: true }, h);
-    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("http://localhost:8000");
-    const cancel = [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!;
+    expect(root.querySelector<HTMLInputElement>('wa-input[name="baseUrl"]')?.value).toBe("http://localhost:8000");
+    const cancel = [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === "Cancel")!;
     cancel.click();
     expect(h.onCancelChange).toHaveBeenCalledTimes(1);
   });
@@ -164,11 +164,11 @@ describe("renderPanel", () => {
       status: { kind: "idle" },
     };
     renderPanel(root, state, handlers());
-    const buttons = [...root.querySelectorAll<HTMLButtonElement>("button")].filter(
+    const buttons = [...root.querySelectorAll<HTMLElement>("wa-button")].filter(
       (b) => b.textContent === INLINE_PENDING_COPY.knownIKnowThis,
     );
     expect(buttons).toHaveLength(1);
-    expect(root.querySelectorAll("li.rrow")[0]?.querySelector("button")).toBeNull();
+    expect(root.querySelectorAll("li.rrow")[0]?.querySelector("wa-button")).toBeNull();
   });
 
   it("shows the status line for scanning and partial", () => {
@@ -194,30 +194,34 @@ describe("renderPanel", () => {
     expect(root.textContent).not.toContain("Sign-in failed or expired");
   });
 
-  it("does not sign in with a blank server URL and shows one alert in the form", () => {
+  it("does not sign in with a blank server URL and shows one alert in the form", async () => {
     const h = handlers();
     renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
     const form = root.querySelector("form")!;
-    (root.querySelector('input[name="baseUrl"]') as HTMLInputElement).value = "   ";
+    (root.querySelector('wa-input[name="baseUrl"]') as HTMLInputElement).value = "   ";
     form.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(h.onSignIn).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(root.querySelectorAll("p.error")[0]?.textContent).toBe("Enter the server URL"));
     const errors = root.querySelectorAll("p.error");
     expect(errors).toHaveLength(1);
-    expect(errors[0].textContent).toBe("Enter the server URL");
     expect(errors[0].getAttribute("role")).toBe("alert");
     expect(errors[0].closest("form")).toBe(form);
   });
 
-  it("clears the message and signs in once when the form is filled", () => {
+  it("clears the message and signs in once when the form is filled", async () => {
     const h = handlers();
     renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
     const form = root.querySelector("form")!;
     form.dispatchEvent(new Event("submit", { cancelable: true }));
-    (root.querySelector('input[name="baseUrl"]') as HTMLInputElement).value = "https://kata.example.org";
+    (root.querySelector('wa-input[name="baseUrl"]') as HTMLInputElement).value = "https://kata.example.org";
+    let finish!: () => void;
+    h.onSignIn.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
     form.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(h.onSignIn).toHaveBeenCalledTimes(1);
     expect(h.onSignIn).toHaveBeenCalledWith({ baseUrl: "https://kata.example.org" });
-    expect(root.querySelector("p.error")?.textContent).toBe("Signing in...");
+    await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe("Signing in..."));
+    finish();
+    await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(""));
   });
 
   it("signed out with error status shows the signed-out notice and the status line", () => {
@@ -275,7 +279,7 @@ describe("renderPanel", () => {
   it("calls onKnown once on click and shows queued text when offline", async () => {
     const h = handlers({ onKnown: vi.fn(async () => "queued" as const) });
     renderPanel(root, { session, rows: [row(7, "c", "pan", false)], status: { kind: "idle" } }, h);
-    const button = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+    const button = [...root.querySelectorAll<HTMLElement>("wa-button")].find(
       (b) => b.textContent === INLINE_PENDING_COPY.knownIKnowThis,
     )!;
     button.click();
@@ -289,10 +293,10 @@ describe("renderPanel", () => {
     renderPanel(root, { session, rows: [row(7, "c", "pan", false)], status: { kind: "idle" } }, h);
     const item = root.querySelector("li.rrow")!;
     expect(item.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[17]);
-    item.querySelector<HTMLButtonElement>("button")!.click();
+    item.querySelector<HTMLElement>("wa-button")!.click();
     await vi.waitFor(() => expect(item.querySelector("span.note")?.textContent).toBe(INLINE_PENDING_COPY.knownSaved));
     expect(item.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[15]);
-    expect(item.querySelector("button")).toBeNull();
+    expect(item.querySelector("wa-button")).toBeNull();
   });
 
   it("renders a hostile topic label as text (decoy)", () => {
@@ -313,7 +317,7 @@ describe("renderPanel", () => {
     expect(root.querySelector("nav.tabs")).toBeNull();
     renderPanel(root, { session: session, rows: [], status: { kind: "idle" } }, handlers());
     expect(root.querySelector("button.scan-page")?.textContent).toBe(TEXT_SCAN_RESULTS[1]);
-    expect([...root.querySelectorAll("nav.tabs button")].map((b) => b.textContent)).toEqual([
+    expect([...root.querySelectorAll("nav.tabs wa-tab")].map((b) => b.textContent)).toEqual([
       // Literal labels: a reorder of the inventory must fail here, not rename a tab silently.
       "Scan results",
       "Review",
@@ -321,7 +325,7 @@ describe("renderPanel", () => {
       "Tracks",
       "Settings",
     ]);
-    expect(root.querySelector("nav.tabs button[aria-current]")?.classList.contains("tab-scan")).toBe(true);
+    expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-scan")).toBe(true);
   });
 
   it("calls onScan when Scan page is clicked", () => {
@@ -341,7 +345,7 @@ describe("renderPanel", () => {
     const h = handlers();
     renderPanel(root, { session, rows: [], status: { kind: "idle" } }, h);
     for (const tab of ["review", "courses", "tracks", "settings", "scan"]) {
-      root.querySelector<HTMLButtonElement>(`nav.tabs button.tab-${tab}`)!.click();
+      root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
       expect(h.onTab).toHaveBeenLastCalledWith(tab);
     }
     expect(h.onTab).toHaveBeenCalledTimes(5);
@@ -364,7 +368,7 @@ describe("renderPanel", () => {
     ]);
     expect(root.querySelector("section.group")).toBeNull();
     expect(root.querySelector("button.scan-page")).toBeNull();
-    expect(root.querySelector("nav.tabs button[aria-current]")?.classList.contains("tab-review")).toBe(true);
+    expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-review")).toBe(true);
   });
 
   it("sends the chosen state to onSetConcept from a review row", async () => {
@@ -376,7 +380,7 @@ describe("renderPanel", () => {
       review: [{ conceptId: 5, label: "ser", state: null, evidence: "" }],
     };
     renderPanel(root, state, h);
-    const learning = [...root.querySelectorAll<HTMLButtonElement>("button.state-button")].find(
+    const learning = [...root.querySelectorAll<HTMLElement>("wa-button.state-button")].find(
       (b) => b.textContent === "Learning",
     )!;
     learning.click();
@@ -487,14 +491,14 @@ describe("renderPanel", () => {
   it("shows a new pendingUrl prefill over text typed in the sign-in base URL field", () => {
     const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, pendingUrl: "https://first.example" };
     renderPanel(root, state, handlers());
-    const server = root.querySelector<HTMLInputElement>('input[name="baseUrl"]');
+    const server = root.querySelector<HTMLInputElement>('wa-input[name="baseUrl"]');
     if (server === null) throw new Error("base URL input missing");
     server.value = "https://typed.example";
 
     state.pendingUrl = "https://new.example";
     renderPanel(root, state, handlers());
 
-    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')?.value).toBe("https://new.example");
+    expect(root.querySelector<HTMLInputElement>('wa-input[name="baseUrl"]')?.value).toBe("https://new.example");
   });
 
   it("shows the saved values on both draws of one save", () => {
@@ -727,11 +731,11 @@ describe("renderPanel", () => {
     renderPanel(root, coursesState(), h);
     tabButton("Algebra", TEXT_COURSES_TAB[25]).click();
     expect(h.onDeleteCourse).not.toHaveBeenCalled();
-    root.querySelector<HTMLButtonElement>("button.confirm-no")!.click();
+    root.querySelector<HTMLElement>(".confirm-no")!.click();
     await Promise.resolve();
     expect(h.onDeleteCourse).not.toHaveBeenCalled();
     tabButton("Algebra", TEXT_COURSES_TAB[25]).click();
-    root.querySelector<HTMLButtonElement>("button.confirm-yes")!.click();
+    root.querySelector<HTMLElement>(".confirm-yes")!.click();
     await vi.waitFor(() => expect(h.onDeleteCourse).toHaveBeenCalledTimes(1));
     expect(h.onDeleteCourse).toHaveBeenCalledWith(4);
   });
@@ -740,7 +744,7 @@ describe("renderPanel", () => {
     const h = handlers({ onDeleteCourse: vi.fn(async () => Promise.reject(new Error("delete refused"))) });
     renderPanel(root, coursesState(), h);
     tabButton("Biology", TEXT_COURSES_TAB[25]).click();
-    root.querySelector<HTMLButtonElement>("button.confirm-yes")!.click();
+    root.querySelector<HTMLElement>(".confirm-yes")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_COURSES_TAB[28]));
   });
 });

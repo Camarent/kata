@@ -1,7 +1,6 @@
 import { applyHighlights, clearHighlights } from "./highlight";
 import { scanBlocks } from "./scanner";
 import type { StorageArea } from "./tokenStore";
-import { CARD_CSS } from "./ui/cardCss";
 import { mountCardHost, type CardHost, type CardRuntime, type PageState } from "./cardHost";
 import { attachImageMenus, createOverlayHost, type OverlayHost } from "./overlayHost";
 import { mountPin, type Pin } from "./ui/card/pin";
@@ -180,8 +179,8 @@ interface FloatingUi {
 }
 
 /**
- * Injects the card stylesheet into `doc`, mounts the floating pin at its stored position and the
- * page cards beside it. A pin button press opens the main card; after a scan the page is watched
+ * Mounts the page cards and, in the same shadow root (which carries the card stylesheet), the floating
+ * pin at its stored position. A pin button press opens the main card; after a scan the page is watched
  * and a change shows the page-changed prompt. The hover menus on highlighted words are attached by
  * the overlay host (registerContentScript), and so are the block menu and the image menu. The list
  * picker opens from the block menu's "Add all to list" button.
@@ -192,16 +191,11 @@ export async function mountFloatingUi(
   runtime: CardRuntime,
   gate: ContentGate = OPEN_GATE,
 ): Promise<FloatingUi> {
-  const style = doc.createElement("style");
-  style.textContent = CARD_CSS;
-  doc.head.append(style);
-  const host = doc.createElement("div");
-  doc.body.append(host);
   let stopWatching: (() => void) | undefined;
   let undoLast: (() => void) | null = null;
   // The side panel holds the full views and the quiz, so both card buttons ask the background to open it.
   const openPanel = (): void => void runtime.sendMessage({ type: "card:openPanel" }).catch(() => undefined);
-  const cards = mountCardHost(doc, host, runtime, {
+  const cards = mountCardHost(doc, runtime, {
     onOpenPanel: openPanel,
     onQuiz: openPanel,
     onUndoable: (undo) => {
@@ -209,14 +203,14 @@ export async function mountFloatingUi(
     },
     onScanned: () => {
       stopWatching?.();
-      stopWatching = watchPage(doc, () => cards.pageChanged(), host);
+      stopWatching = watchPage(doc, () => cards.pageChanged(), cards.element);
     },
     jokeAllowed: () => gate.jokeAllowed(),
   });
   // The pin's Undo reverts the last undoable card action (turning focus on).
   let pin: Pin;
   try {
-    pin = await mountPin(host, new PinPositionStore(storage), {
+    pin = await mountPin(cards.shadow, new PinPositionStore(storage), {
       canUndo: () => undoLast !== null,
       onUndo: () => {
         const undo = undoLast;
@@ -228,8 +222,6 @@ export async function mountFloatingUi(
     // A failed position read must not leave a half-mounted page: undo what was added.
     stopWatching?.();
     cards.dispose();
-    host.remove();
-    style.remove();
     throw error;
   }
   // Only the collapsed icon opens the main card; the expanded mascot keeps its undo mini-menu.
@@ -243,8 +235,6 @@ export async function mountFloatingUi(
       stopWatching?.();
       cards.dispose();
       pin.dispose();
-      host.remove();
-      style.remove();
     },
   };
 }

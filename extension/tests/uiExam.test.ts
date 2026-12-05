@@ -7,8 +7,8 @@ import { TEXT_EXAM_RESULT, TEXT_EXAM_RUN } from "../src/ui/strings";
 const RUN_HANDLERS = () => ({ onAnswer: vi.fn(), onNext: vi.fn(), onFinish: vi.fn(), onLeave: vi.fn() });
 const RESULT_HANDLERS = () => ({ onConfirm: vi.fn(), onOpenItems: vi.fn() });
 
-function buttonWith(root: HTMLElement, label: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll("button")].find((b) => b.textContent === label);
+function buttonWith(root: HTMLElement, label: string): HTMLElement {
+  const found = [...root.querySelectorAll("wa-button")].find((b) => b.textContent === label);
   if (!found) throw new Error(`no button ${label}`);
   return found;
 }
@@ -53,7 +53,7 @@ describe("exam run, one test per inventory state", () => {
   it("last question: shows Finish exam instead of Next and calls onFinish", () => {
     const handlers = RUN_HANDLERS();
     const box = renderExamRun({ ...QUESTION, last: true }, handlers);
-    expect(box.querySelector("button[class=exam-next]")).toBeNull();
+    expect(box.querySelector("wa-button.exam-next")).toBeNull();
     buttonWith(box, TEXT_EXAM_RUN[4]).click();
     expect(handlers.onFinish).toHaveBeenCalledTimes(1);
   });

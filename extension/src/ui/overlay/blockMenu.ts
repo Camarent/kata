@@ -3,9 +3,14 @@
  * Delete / Ignore actions for a concept. Text comes from the approved strings.
  * Delete and Ignore ask for confirmation, then offer one Undo before the change is committed.
  */
-import { askConfirm } from "../confirm";
+import { h, type ComponentChild } from "preact";
+import { askOverlayConfirm } from "../confirm";
 import { BLOCK_MENU_TEXT, PIN_TEXT, REVIEW_TEXT } from "../strings";
 import { type Clock, deferCommit, type DeferredCommit } from "../undo";
+import { createShadowHost } from "./shadowHost";
+
+/** Id of the host element that carries the block menu's shadow root. */
+const BLOCK_MENU_HOST_ID = "kata-block-menu-host";
 
 /** Data state of an overlay list: ready shows the items; the others show one status line. */
 export type OverlayState = "ready" | "empty" | "loading" | "error" | "offline";
@@ -69,35 +74,56 @@ export interface BlockMenuActions {
   onBulk?(label: string): void;
 }
 
-/** Builds the block menu card: heading, bulk buttons (only with `onBulk`), mixed and not-in-text notes, state line. */
+/** Class of the block menu body: the card content, then the concept rows or the list picker that replace it. */
+const BLOCK_MENU_BODY = "kata-block-body";
+
+/** Block menu card as a Preact component: heading, bulk buttons (only with `onBulk`), notes, state line. */
+function BlockMenuCard({ state, onBulk }: { state: OverlayState } & BlockMenuActions): ComponentChild {
+  return h(
+    "div",
+    { className: "kata-block-menu" },
+    h(
+      "div",
+      { className: BLOCK_MENU_BODY },
+      h("h2", null, BLOCK_TITLE),
+      onBulk !== undefined &&
+        h(
+          "div",
+          { className: "menu-list" },
+          BULK_LABELS.map((label) =>
+            h(
+              "button",
+              { type: "button", className: "btn", disabled: state === "loading", onClick: () => onBulk(label) },
+              label,
+            ),
+          ),
+        ),
+      h("p", { className: "menu-note" }, BLOCK_MIXED),
+      h("p", { className: "menu-note" }, BLOCK_NOT_IN_TEXT),
+      h(
+        "p",
+        { className: "menu-status" },
+        overlayStatus(state, { empty: EMPTY_CONCEPTS, error: ERROR_CONCEPTS }) ?? undefined,
+      ),
+    ),
+  );
+}
+
+/** Builds the block menu card in its own open shadow root; the returned host holds that root. */
 export function renderBlockMenu(doc: Document, state: OverlayState, actions: BlockMenuActions): HTMLElement {
-  const menu = doc.createElement("div");
-  menu.className = "kata-block-menu";
+  const overlay = createShadowHost(doc, BLOCK_MENU_HOST_ID);
+  overlay.mount(h(BlockMenuCard, { state, ...actions }));
+  return overlay.host;
+}
 
-  const title = doc.createElement("h2");
-  title.textContent = BLOCK_TITLE;
-  menu.append(title);
-
-  const onBulk = actions.onBulk;
-  if (onBulk !== undefined) {
-    const list = doc.createElement("div");
-    list.className = "menu-list";
-    for (const label of BULK_LABELS) {
-      list.append(menuButton(doc, label, "btn", () => onBulk(label), state === "loading"));
-    }
-    menu.append(list);
-  }
-
-  const mixed = doc.createElement("p");
-  mixed.className = "menu-note";
-  mixed.textContent = BLOCK_MIXED;
-  const notInText = doc.createElement("p");
-  notInText.className = "menu-note";
-  notInText.textContent = BLOCK_NOT_IN_TEXT;
-  menu.append(mixed, notInText);
-
-  menu.append(statusParagraph(doc, overlayStatus(state, { empty: EMPTY_CONCEPTS, error: ERROR_CONCEPTS })));
-  return menu;
+/**
+ * The body element of a block menu from renderBlockMenu, inside its shadow root. Concept rows and the
+ * list picker are added here, so they take the overlay styles and replace the card content as a whole.
+ */
+export function blockMenuBody(menu: HTMLElement): HTMLElement {
+  const body = menu.shadowRoot?.querySelector<HTMLElement>(`.${BLOCK_MENU_BODY}`);
+  if (!body) throw new Error("block menu has no body: it was not built by renderBlockMenu");
+  return body;
 }
 
 /** Concept actions: Delete and Ignore. Each asks for confirmation, then offers one Undo. */
@@ -112,7 +138,11 @@ export interface ConceptActionOptions {
   onCommit(action: ConceptAction): void;
 }
 
-/** Builds the Delete / Ignore buttons. Only one change is pending at a time. */
+/**
+ * Builds the Delete / Ignore buttons. Only one change is pending at a time.
+ * Stays plain DOM on purpose: it holds the pending and undo state machine with askConfirm and is not
+ * one small function.
+ */
 export function renderConceptActions(doc: Document, options: ConceptActionOptions): HTMLElement {
   const box = doc.createElement("div");
   box.className = "concept-actions";
@@ -124,7 +154,7 @@ export function renderConceptActions(doc: Document, options: ConceptActionOption
 
   const request = async (action: ConceptAction, message: string, confirmLabel: string): Promise<void> => {
     if (pending?.pending) return;
-    const ok = await askConfirm(box, { message, confirmLabel, cancelLabel: CANCEL });
+    const ok = await askOverlayConfirm(box, { message, confirmLabel, cancelLabel: CANCEL });
     if (!ok) return;
     const undoButton = menuButton(doc, UNDO, "btn concept-undo", () => {
       if (commit.undo()) undoButton.remove();

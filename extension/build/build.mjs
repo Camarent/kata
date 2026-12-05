@@ -14,16 +14,39 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { composeManifest } from "./manifest.mjs";
+import { licenseText } from "./licenses.mjs";
 
 const EXTENSION_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST_DIR = join(EXTENSION_DIR, "dist");
 const BROWSERS = ["chrome", "firefox"];
 const PANEL_PAGE = "sidepanel.html";
+const LICENSES_FILE = "THIRD_PARTY_LICENSES";
+/** Folder under `dist/<browser>/` for Web Awesome files; equal to WEB_AWESOME_DIR in ui/jsx/webAwesome.ts. */
+const WEB_AWESOME_DIR = "webawesome";
+const WEB_AWESOME_STYLES_SOURCE = join(EXTENSION_DIR, "node_modules", "@awesome.me", "webawesome", "dist", "styles");
+/**
+ * Theme files the panel imports (themes/default.css and every file it imports, down to the palette
+ * base and the colour variants: a missing one leaves the --wa-color-* tokens unset, so a button has no fill).
+ */
+const WEB_AWESOME_STYLES = [
+  "layers.css",
+  "themes/default.css",
+  "color/palettes/default.css",
+  "color/palettes/base.css",
+  "color/variants.css",
+  "color/variants/brand.css",
+  "color/variants/neutral.css",
+  "color/variants/success.css",
+  "color/variants/warning.css",
+  "color/variants/danger.css",
+];
 const VERSION_ENV = "KATA_EXTENSION_VERSION";
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
+/** JSX in every bundled script uses Preact's automatic runtime (no `h` import needed). */
+const JSX_OPTIONS = { jsx: "automatic", jsxImportSource: "preact" };
 
 /** Scripts bundled for every browser; `out` is relative to `dist/<browser>/`. */
-const SCRIPTS = [
+export const SCRIPTS = [
   { entry: "src/background.ts", out: "background.js", format: "esm" },
   { entry: "src/content.ts", out: "content.js", format: "iife" },
   { entry: "src/bridge.ts", out: "bridge.js", format: "iife" },
@@ -59,34 +82,69 @@ export function resolveVersion(env, packageVersion) {
 }
 
 /**
+ * Returns the esbuild options that bundle one script into `outDir`.
+ * @param {{ entry: string, out: string, format: "esm" | "iife" }} script One entry of SCRIPTS.
+ * @param {string} outDir Output folder for the browser.
+ * @returns {import("esbuild").BuildOptions}
+ */
+export function scriptBuildOptions(script, outDir) {
+  return {
+    entryPoints: [join(EXTENSION_DIR, script.entry)],
+    outfile: join(outDir, script.out),
+    bundle: true,
+    format: script.format,
+    platform: "browser",
+    target: "es2022",
+    logLevel: "warning",
+    ...JSX_OPTIONS,
+  };
+}
+
+/**
+ * Copies the Web Awesome theme files into `outDir/webawesome/styles/`, keeping their relative layout
+ * so the `@import` lines inside them still resolve.
+ * @param {string} outDir Output folder for the browser.
+ */
+async function copyWebAwesomeStyles(outDir) {
+  for (const file of WEB_AWESOME_STYLES) {
+    const target = join(outDir, WEB_AWESOME_DIR, "styles", file);
+    await mkdir(dirname(target), { recursive: true });
+    await copyFile(join(WEB_AWESOME_STYLES_SOURCE, file), target);
+  }
+}
+
+/**
  * Writes the full output for one browser.
  * @param {string} browser Target browser.
  * @param {object} base Parsed `manifest.base.json`.
  * @param {string} version Extension version for `manifest.version`.
+ * @param {string} licenses Text written to THIRD_PARTY_LICENSES.
  */
-async function buildBrowser(browser, base, version) {
+async function buildBrowser(browser, base, version, licenses) {
   const outDir = join(DIST_DIR, browser);
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
   await writeFile(join(outDir, "manifest.json"), `${JSON.stringify(composeManifest(base, browser, version), null, 2)}\n`);
   await copyFile(join(EXTENSION_DIR, PANEL_PAGE), join(outDir, PANEL_PAGE));
+  await writeFile(join(outDir, LICENSES_FILE), licenses);
+  await copyWebAwesomeStyles(outDir);
   for (const script of SCRIPTS) {
-    await build({
-      entryPoints: [join(EXTENSION_DIR, script.entry)],
-      outfile: join(outDir, script.out),
-      bundle: true,
-      format: script.format,
-      platform: "browser",
-      target: "es2022",
-      logLevel: "warning",
-    });
+    await build(scriptBuildOptions(script, outDir));
   }
   console.log(`built ${browser}: ${outDir}`);
 }
 
-const base = JSON.parse(await readFile(join(EXTENSION_DIR, "manifest.base.json"), "utf8"));
-const packageJson = JSON.parse(await readFile(join(EXTENSION_DIR, "package.json"), "utf8"));
-const version = resolveVersion(process.env, packageJson.version);
-for (const browser of selectedBrowsers(process.argv[2])) {
-  await buildBrowser(browser, base, version);
+/** Builds the selected browsers. Runs only when this file is the entry point, not when a test imports it. */
+async function main() {
+  const base = JSON.parse(await readFile(join(EXTENSION_DIR, "manifest.base.json"), "utf8"));
+  const packageJson = JSON.parse(await readFile(join(EXTENSION_DIR, "package.json"), "utf8"));
+  const version = resolveVersion(process.env, packageJson.version);
+  const licenses = await licenseText(join(EXTENSION_DIR, "node_modules"));
+  for (const browser of selectedBrowsers(process.argv[2])) {
+    await buildBrowser(browser, base, version, licenses);
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await main();
 }

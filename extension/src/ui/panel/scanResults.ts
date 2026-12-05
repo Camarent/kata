@@ -1,5 +1,7 @@
+import { h, type JSX } from "preact";
+import { useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
-import { el } from "../dom";
+import { mountPreact } from "../jsx/mount";
 import { INLINE_PENDING_COPY, TEXT_SCAN_RESULTS } from "../strings";
 
 const [
@@ -68,32 +70,109 @@ export interface ScanResultsProps {
 
 const BADGE: Record<ScanResultState, string> = { new: NEW, learning: LEARNING, known: KNOWN };
 
-/** One ready row: label, state badge and, for a tagged row not yet known, the "I know this" button. */
-function renderScanRow(row: ScanResultRow, handlers: PanelHandlers): HTMLElement {
-  const item = el("li", undefined, "rrow");
-  const badge = el("span", BADGE[row.state], `badge sg ${row.state}`);
-  item.append(el("span", row.label, "nm clamp2"), badge);
+/**
+ * One ready row: label, state badge (wa-badge) and, for a tagged row not yet known, the "I know
+ * this" wa-button. A success turns the badge to known and removes the button in place.
+ */
+function ScanRow({
+  row,
+  handlers,
+}: {
+  row: ScanResultRow;
+  handlers: PanelHandlers;
+}): JSX.Element {
+  const [known, setKnown] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const state: ScanResultState = known ? "known" : row.state;
+  const badge = h("wa-badge", { class: `badge sg ${state}` }, BADGE[state]);
+  const label = h("span", { class: "nm clamp2" }, row.label);
   const topicId = row.topicId;
-  if (topicId === undefined || row.state === "known") return item;
-  const button = el("button", INLINE_PENDING_COPY.knownIKnowThis, "btn");
-  button.type = "button";
-  const note = el("span", undefined, "note");
-  button.addEventListener("click", async () => {
-    button.disabled = true;
+  if (topicId === undefined || row.state === "known")
+    return h("li", { class: "rrow" }, label, badge);
+  const markKnown = async (): Promise<void> => {
+    setBusy(true);
     try {
       const outcome = await handlers.onKnown(topicId);
-      // Success re-renders the row in place: badge known, no button.
-      badge.textContent = KNOWN;
-      badge.className = "badge sg known";
-      button.remove();
-      note.textContent = outcome === "saved" ? INLINE_PENDING_COPY.knownSaved : INLINE_PENDING_COPY.knownQueuedOffline;
+      setKnown(true);
+      setNote(
+        outcome === "saved"
+          ? INLINE_PENDING_COPY.knownSaved
+          : INLINE_PENDING_COPY.knownQueuedOffline,
+      );
     } catch {
-      note.textContent = INLINE_PENDING_COPY.knownFailed;
-      button.disabled = false;
+      setNote(INLINE_PENDING_COPY.knownFailed);
+      setBusy(false);
     }
-  });
-  item.append(button, note);
-  return item;
+  };
+  // Success turns the badge to known and removes the button in place; the note stays.
+  const button = known
+    ? null
+    : h(
+        "wa-button",
+        {
+          class: "btn",
+          type: "button",
+          disabled: busy,
+          onClick: () => void markKnown(),
+        },
+        INLINE_PENDING_COPY.knownIKnowThis,
+      );
+  return h(
+    "li",
+    { class: "rrow" },
+    label,
+    badge,
+    button,
+    h("span", { class: "note" }, note),
+  );
+}
+
+function ScanResultsView({
+  status,
+  rows,
+  message,
+  failedCount,
+  handlers,
+}: ScanResultsProps & { handlers: PanelHandlers }): JSX.Element {
+  let body: JSX.Element;
+  if (status === "empty") {
+    body = h("p", { class: "empty" }, EMPTY);
+  } else if (status === "loading") {
+    body = h(
+      "p",
+      { class: "loading" },
+      SCANNING,
+      h("wa-progress-bar", { class: "scan-progress", indeterminate: true }),
+    );
+  } else if (status === "error") {
+    body = h("p", { class: "banner err" }, message ?? ERROR);
+  } else if (status === "offline") {
+    body = h("p", { class: "banner warn" }, message ?? OFFLINE);
+  } else {
+    body = h(
+      "ul",
+      { class: "rows" },
+      rows.map((row, index) => h(ScanRow, { key: index, row, handlers })),
+    );
+  }
+  const count = failedCount ?? 0;
+  return h(
+    "section",
+    { class: "scan-results" },
+    h("h2", null, TITLE),
+    h(
+      "button",
+      {
+        type: "button",
+        class: "btn scan-page",
+        onClick: () => void handlers.onScan(),
+      },
+      SCAN_PAGE,
+    ),
+    body,
+    count > 0 ? h("p", { class: "failed" }, `${FAILED} ${count}`) : null,
+  );
 }
 
 /**
@@ -101,27 +180,9 @@ function renderScanRow(row: ScanResultRow, handlers: PanelHandlers): HTMLElement
  * concept label (clamped to two lines), its state badge and the "I know this" button. Scan page
  * always shows and calls onScan.
  */
-export function renderScanResults(props: ScanResultsProps, handlers: PanelHandlers): HTMLElement {
-  const screen = el("section", undefined, "scan-results");
-  screen.append(el("h2", TITLE));
-  const scan = el("button", SCAN_PAGE, "btn scan-page");
-  scan.type = "button";
-  scan.addEventListener("click", () => void handlers.onScan());
-  screen.append(scan);
-  if (props.status === "empty") {
-    screen.append(el("p", EMPTY, "empty"));
-  } else if (props.status === "loading") {
-    screen.append(el("p", SCANNING, "loading"));
-  } else if (props.status === "error") {
-    screen.append(el("p", props.message ?? ERROR, "banner err"));
-  } else if (props.status === "offline") {
-    screen.append(el("p", props.message ?? OFFLINE, "banner warn"));
-  } else {
-    const list = el("ul", undefined, "rows");
-    for (const row of props.rows) list.append(renderScanRow(row, handlers));
-    screen.append(list);
-  }
-  const failedCount = props.failedCount ?? 0;
-  if (failedCount > 0) screen.append(el("p", `${FAILED} ${failedCount}`, "failed"));
-  return screen;
+export function renderScanResults(
+  props: ScanResultsProps,
+  handlers: PanelHandlers,
+): HTMLElement {
+  return mountPreact(ScanResultsView, { ...props, handlers });
 }

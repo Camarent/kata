@@ -1,15 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
-import { renderCardMain } from "../src/ui/card/cardMain";
-import { renderCardScan } from "../src/ui/card/cardScan";
-import { renderCardSummary } from "../src/ui/card/cardSummary";
+import { CardMain, type CardMainActions, type CardMainState } from "../src/ui/card/cardMain";
+import { CardScan, type CardScanActions, type CardScanState } from "../src/ui/card/cardScan";
+import { CardSummary, type CardSummaryActions, type SummaryStatus } from "../src/ui/card/cardSummary";
 import {
   DEFAULT_FOCUS_HOURS,
   focusEndsAt,
   formatEndsAt,
   isFocusOn,
-  renderFocusConfirm,
+  FocusConfirm,
+  type Clock,
+  type FocusActions,
 } from "../src/ui/card/focus";
-import { renderJokeCloud } from "../src/ui/card/jokeCloud";
+import { JokeCloud } from "../src/ui/card/jokeCloud";
+import { h, renderCard } from "./helpers/preact";
 import {
   TEXT_CARD_MAIN,
   TEXT_CARD_SCAN,
@@ -17,6 +20,17 @@ import {
   TEXT_FOCUS_CONFIRM,
   TEXT_JOKE_CLOUD,
 } from "../src/ui/strings";
+
+const renderCardMain = (state: CardMainState, actions: CardMainActions): HTMLElement =>
+  renderCard(h(CardMain, { state, actions }));
+const renderCardScan = (state: CardScanState, actions: CardScanActions): HTMLElement =>
+  renderCard(h(CardScan, { state, actions }));
+const renderCardSummary = (status: SummaryStatus, actions: CardSummaryActions): HTMLElement =>
+  renderCard(h(CardSummary, { status, actions }));
+const renderFocusConfirm = (endsAt: number | null, clock: Clock, actions: FocusActions): HTMLElement =>
+  renderCard(h(FocusConfirm, { endsAt, clock, actions }));
+const renderJokeCloud = (text: string, onClose: () => void): HTMLElement =>
+  renderCard(h(JokeCloud, { text, onClose }));
 
 /** Text of every button in a rendered card, in order. */
 const buttonLabels = (card: HTMLElement): (string | null)[] =>

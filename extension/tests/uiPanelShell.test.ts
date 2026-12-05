@@ -69,9 +69,12 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
   };
 }
 
-/** Button with the given visible text inside root; fails the test when there is none. */
-function buttonNamed(root: HTMLElement, text: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === text);
+/** Web Awesome form controls render as custom elements: the value is a property, disabled an attribute. */
+type WaInput = HTMLElement & { value: string };
+
+/** Button (native or wa-button) with the given visible text inside root; fails the test when there is none. */
+function buttonNamed(root: HTMLElement, text: string): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === text);
   if (found === undefined) throw new Error(`no button "${text}"`);
   return found;
 }
@@ -113,22 +116,22 @@ describe("panel shell screens, one test per inventory state", () => {
       });
       const h = handlers({ onSignIn: vi.fn(() => pending) });
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
-      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-      const submit = root.querySelector<HTMLButtonElement>("button[type='submit']")!;
-      expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[3]);
-      expect(submit.disabled).toBe(true);
+      const submit = root.querySelector<HTMLElement>("wa-button[type='submit']")!;
+      // Preact renders the state change on the next tick, so the form updates after the submit event returns.
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[3]));
+      await vi.waitFor(() => expect(submit.hasAttribute("disabled")).toBe(true));
       finish();
       await pending;
-      await Promise.resolve();
-      expect(submit.disabled).toBe(false);
+      await vi.waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
       expect(root.querySelector("p.error")?.textContent).toBe("");
     });
 
     it("error: a refused sign-in shows the could-not-sign-in text and keeps the typed URL", async () => {
       const real = realSignIn({ ok: false, error: "HTTP 500 bad code" });
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
-      const server = root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!;
+      const server = root.querySelector<WaInput>('wa-input[name="baseUrl"]')!;
       server.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[4]));
@@ -139,7 +142,7 @@ describe("panel shell screens, one test per inventory state", () => {
     it("error: offline sign-in shows Server not reachable., keeps the typed URL and never the raw text", async () => {
       const real = realSignIn({ ok: false, error: "Failed to fetch" });
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
-      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
       expect(real.state.pendingUrl).toBe("https://kata.example.org");
@@ -151,7 +154,7 @@ describe("panel shell screens, one test per inventory state", () => {
     it("error: a core that is offline (rejection with core is unreachable) shows Server not reachable.", async () => {
       const real = realSignIn(new Error("core is unreachable"));
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
-      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
       expect(real.state.pendingUrl).toBe("https://kata.example.org");
@@ -162,7 +165,7 @@ describe("panel shell screens, one test per inventory state", () => {
       const timeout = Object.assign(new Error("The operation timed out"), { name: "TimeoutError" });
       const real = realSignIn(timeout);
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
-      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
       expect(root.textContent).not.toContain("The operation timed out");
@@ -174,7 +177,7 @@ describe("panel shell screens, one test per inventory state", () => {
       const settings = new OidcSettingsError("core OIDC settings lack issuer");
       const real = realSignIn(settings);
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
-      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe("core OIDC settings lack issuer"));
       expect(real.notice).not.toHaveBeenCalled();
@@ -183,11 +186,11 @@ describe("panel shell screens, one test per inventory state", () => {
     it("error: after a refused sign-in the submit is enabled again and the FAILED text stays on the form", async () => {
       const real = realSignIn({ ok: false, error: "HTTP 500" });
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
-      root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value = "https://kata.example.org";
+      root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-      const submit = root.querySelector<HTMLButtonElement>("button[type='submit']")!;
-      await vi.waitFor(() => expect(submit.disabled).toBe(false));
-      expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[4]);
+      const submit = root.querySelector<HTMLElement>("wa-button[type='submit']")!;
+      await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[4]));
+      expect(submit.hasAttribute("disabled")).toBe(false);
     });
 
 
@@ -199,14 +202,14 @@ describe("panel shell screens, one test per inventory state", () => {
   });
 
   describe("signed-out (error)", () => {
-    it("shows the notice, the status line and a Sign in button that opens the form", () => {
+    it("shows the notice, the status line and a Sign in button that opens the form", async () => {
       const state: PanelState = { session: null, rows: [], status: { kind: "error", reason: "auth" } };
       renderPanel(root, state, handlers());
       expect(root.querySelector("div.signed-out p")?.textContent).toBe(TEXT_SIGNED_OUT[0]);
       expect(root.querySelector("p.status")?.textContent).toBe("Sign-in failed or expired");
       expect(root.querySelector("form.signin")).toBeNull();
       buttonNamed(root, TEXT_SIGNED_OUT[1]).click();
-      expect(root.querySelector("form.signin")).not.toBeNull();
+      await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
       expect(root.querySelector("div.signed-out")).toBeNull();
     });
   });
@@ -222,7 +225,7 @@ describe("panel shell screens, one test per inventory state", () => {
     it("connected: shows Connected with no retry button", () => {
       renderPanel(root, connected({ serverUp: true, unsynced: 0 }), handlers());
       expect(root.querySelector("div.conn-detail p.conn-state")?.textContent).toBe(TEXT_CONN_DETAIL[0]);
-      expect(root.querySelector("button.retry-now")).toBeNull();
+      expect(root.querySelector("wa-button.retry-now")).toBeNull();
     });
 
     it("offline: shows Server down with the unsynced count, the scan note, Retry now and Show unsynced marks", () => {
@@ -241,7 +244,7 @@ describe("panel shell screens, one test per inventory state", () => {
     it("error: shows plain Server down when no marks wait", () => {
       renderPanel(root, connected({ serverUp: false, unsynced: 0 }), handlers());
       expect(root.querySelector("div.conn-detail p.conn-state")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
-      expect(root.querySelector("button.show-queue")).toBeNull();
+      expect(root.querySelector("wa-button.show-queue")).toBeNull();
     });
   });
 
@@ -264,7 +267,7 @@ describe("panel shell screens, one test per inventory state", () => {
       const h = handlers();
       renderPanel(root, { session, rows: [], status: { kind: "idle" }, queue }, h);
       expect(textsOf(root, "li.queued-mark span.label")).toEqual(["pan", "queso"]);
-      expect(textsOf(root, "li.queued-mark span.badge")).toEqual([TEXT_OFFLINE_QUEUE[2], TEXT_OFFLINE_QUEUE[3]]);
+      expect(textsOf(root, "li.queued-mark wa-badge.badge")).toEqual([TEXT_OFFLINE_QUEUE[2], TEXT_OFFLINE_QUEUE[3]]);
       expect(textsOf(root, "section.offline-queue p.note")).toEqual([TEXT_OFFLINE_QUEUE[4], TEXT_OFFLINE_QUEUE[5]]);
       buttonNamed(root, TEXT_OFFLINE_QUEUE[6]).click();
       expect(h.onRetry).toHaveBeenCalledTimes(1);
@@ -273,12 +276,12 @@ describe("panel shell screens, one test per inventory state", () => {
 
   it("routeScreen draws the screen named by its id", () => {
     const screen = routeScreen("conn-detail", { serverUp: true, unsynced: 0 }, handlers());
-    expect(screen.className).toBe("conn-detail");
+    expect(screen.firstElementChild?.className).toBe("conn-detail");
   });
 
   it("the panel router draws through the full screen registry", () => {
     const screen = routeScreen("offline-queue", { marks: [] }, handlers());
-    expect(screen.className).toBe("offline-queue");
+    expect(screen.firstElementChild?.className).toBe("offline-queue");
     expect(screen.querySelector("p.empty")?.textContent).toBe(TEXT_OFFLINE_QUEUE[1]);
     expect(typeof SCREENS["conn-detail"]).toBe("function");
   });

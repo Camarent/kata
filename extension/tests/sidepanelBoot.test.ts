@@ -34,6 +34,11 @@ function parsedPage(): Document {
   return new DOMParser().parseFromString(html, "text/html");
 }
 
+/** Clicks a wa-button host by dispatching a click event on it; the tests call this instead of click(). Throws on null, as the `!` calls did. */
+function clickHost(host: Element | null): void {
+  host!.dispatchEvent(new MouseEvent("click"));
+}
+
 /** In-memory storage area with the StorageArea shape. */
 function memoryArea(initial: Record<string, unknown> = {}): StorageArea {
   const items = new Map<string, unknown>(Object.entries(initial));
@@ -83,7 +88,7 @@ function fakeChrome(
 /** Fills and submits the first-run form (or the change form) with the given values. */
 function submitSignIn(panel: HTMLElement, baseUrl: string): void {
   const form = panel.querySelector("form.signin") as HTMLFormElement;
-  (form.querySelector('input[name="baseUrl"]') as HTMLInputElement).value = baseUrl;
+  (form.querySelector('wa-input') as HTMLInputElement).value = baseUrl;
   form.dispatchEvent(new Event("submit", { cancelable: true }));
 }
 
@@ -95,7 +100,8 @@ describe("mountPanelStyle", () => {
       expect(document.head.querySelectorAll("style")).toHaveLength(before + 1);
       expect(style.parentElement).toBe(document.head);
       expect(PANEL_CSS.length).toBeGreaterThan(0);
-      expect(style.textContent).toBe(PANEL_CSS);
+      // The Web Awesome theme import comes first, then the panel CSS (tokens last so they win).
+      expect(style.textContent).toBe(`@import url("webawesome/styles/themes/default.css");\n${PANEL_CSS}`);
     } finally {
       style.remove();
     }
@@ -234,20 +240,21 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
-    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("https://kata.example.org");
+    expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("https://kata.example.org");
   });
 
   it("a cancelled change drops the typed URL: the next Change server prefills the session's", async () => {
     const { api } = fakeChrome({ ok: false, error: "core is unreachable" }, signedIn);
     await bootPanel(mountPoint(), api);
-    root.querySelector<HTMLButtonElement>("button.change-server")!.click();
+    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
-    [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!.click();
-    expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
-    root.querySelector<HTMLButtonElement>("button.change-server")!.click();
-    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("http://localhost:8000");
+    [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === "Cancel")!.click();
+    await vi.waitFor(() => expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000"));
+    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
+    await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
+    expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("http://localhost:8000");
   });
 
   it("shows the mapped text for each server error the background sends, never the raw text", async () => {
@@ -268,17 +275,17 @@ describe("bootPanel", () => {
   it("Disconnect removes the session origin, sends panel:disconnect and draws first-run", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
-    root.querySelector<HTMLButtonElement>("button.disconnect")!.click();
+    root.querySelector<HTMLElement>("wa-button.disconnect")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     expect(permissions.remove).toHaveBeenCalledWith({ origins: ["http://localhost:8000/*"] });
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:disconnect" });
-    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("");
+    expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("");
   });
 
   it("a refused disconnect keeps the origin permission and the session on screen", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: false, error: "x" }, signedIn);
     await bootPanel(mountPoint(), api);
-    root.querySelector<HTMLButtonElement>("button.disconnect")!.click();
+    root.querySelector<HTMLElement>("wa-button.disconnect")!.click();
     await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("x"));
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:disconnect" });
     expect(permissions.remove).not.toHaveBeenCalled();
@@ -288,8 +295,8 @@ describe("bootPanel", () => {
   it("Change server asks for the new origin, signs in, then removes the old origin", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
-    root.querySelector<HTMLButtonElement>("button.change-server")!.click();
-    expect(root.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("http://localhost:8000");
+    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
+    expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("http://localhost:8000");
     submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(permissions.remove).toHaveBeenCalledTimes(1));
     expect(permissions.request).toHaveBeenCalledWith({ origins: ["https://kata.example.org/*"] });
@@ -304,10 +311,11 @@ describe("bootPanel", () => {
   it("Cancel in change mode returns to the connected view without touching permissions", async () => {
     const { api, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
-    root.querySelector<HTMLButtonElement>("button.change-server")!.click();
-    const cancel = [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!;
+    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
+    await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
+    const cancel = [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === "Cancel")!;
     cancel.click();
-    expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
+    await vi.waitFor(() => expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000"));
     expect(permissions.request).not.toHaveBeenCalled();
     expect(permissions.remove).not.toHaveBeenCalled();
   });
@@ -328,7 +336,7 @@ describe("bootPanel", () => {
 
   /** Clicks the tab button of `tab` in the tab bar. */
   const openTab = (tab: string): void => {
-    root.querySelector<HTMLButtonElement>(`nav.tabs button.tab-${tab}`)!.click();
+    root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
   };
 
   describe("tab bar", () => {
@@ -347,13 +355,20 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(root.querySelector("nav.tabs")).not.toBeNull());
       openTab(tab);
       await vi.waitFor(() => expect(root.querySelector(selector)).not.toBeNull());
-      expect(root.querySelector("nav.tabs button[aria-current]")?.classList.contains(`tab-${tab}`)).toBe(true);
+      expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains(`tab-${tab}`)).toBe(true);
     });
 
-    it("draws the five tab buttons of the bar in order", async () => {
+    it.each(["Enter", " "])("the %j key on a focused tab draws its screen, as a click does", async (key) => {
+      const { api } = fakeChrome({ ok: true, data: reviewRows }, signedIn);
+      await bootPanel(mountPoint(), api);
+      root.querySelector<HTMLElement>("nav.tabs wa-tab.tab-review")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      await vi.waitFor(() => expect(root.querySelector("li.review-row")).not.toBeNull());
+    });
+
+    it("draws the five tabs of the bar in order", async () => {
       const { api } = fakeChrome({ ok: true }, signedIn);
       await bootPanel(mountPoint(), api);
-      expect([...root.querySelectorAll("nav.tabs button")].map((b) => [...b.classList].find((c) => c.startsWith("tab-")))).toEqual([
+      expect([...root.querySelectorAll("nav.tabs wa-tab")].map((b) => [...b.classList].find((c) => c.startsWith("tab-")))).toEqual([
         "tab-scan",
         "tab-review",
         "tab-courses",
@@ -376,13 +391,13 @@ describe("bootPanel", () => {
       };
       const mounted = mountPoint();
       await bootPanel(mounted, api);
-      expect(mounted.querySelector('input[name="baseUrl"]')).toBeNull();
+      expect(mounted.querySelector('wa-input')).toBeNull();
       // A refreshed token set is a change with a new value: the panel stays signed in.
       listeners.forEach((listener) => listener({ "kata.oidc": { newValue: OIDC_TOKENS } }));
-      expect(mounted.querySelector('input[name="baseUrl"]')).toBeNull();
+      expect(mounted.querySelector('wa-input')).toBeNull();
       // A removed set (refresh refused, or cleared by a failed sign-in) has no new value.
       listeners.forEach((listener) => listener({ "kata.oidc": {} }));
-      expect(mounted.querySelector('input[name="baseUrl"]')).not.toBeNull();
+      expect(mounted.querySelector('wa-input')).not.toBeNull();
     });
 
     it("a failed first sign-in that clears kata.oidc keeps the URL the owner typed in the prefill", async () => {
@@ -401,7 +416,7 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(mounted.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
       // signIn saved the tokens, then a later step failed and cleared them: the watcher sees the removal.
       listeners.forEach((listener) => listener({ "kata.oidc": {} }));
-      expect(mounted.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe("https://kata.example.org");
+      expect(mounted.querySelector<HTMLInputElement>('wa-input')!.value).toBe("https://kata.example.org");
     });
   });
 
@@ -432,7 +447,7 @@ describe("bootPanel", () => {
     }
 
     /** The role=switch button of the settings tab, or null before the tab is drawn. */
-    const switchButton = (): HTMLButtonElement | null => root.querySelector<HTMLButtonElement>('button[role="switch"]');
+    const switchButton = (): HTMLElement | null => root.querySelector<HTMLElement>("wa-switch.exam-mode-switch");
 
     it("shows the exam mode the background reports on boot", async () => {
       const { api } = examChrome(true);
@@ -532,11 +547,11 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(root.querySelector("li.rrow")).not.toBeNull());
       expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scan" });
       expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:scan")).toHaveLength(1);
-      expect(Array.from(root.querySelectorAll("li.rrow span.badge"), (badge) => badge.textContent)).toEqual([
+      expect(Array.from(root.querySelectorAll("li.rrow .badge"), (badge) => badge.textContent)).toEqual([
         TEXT_SCAN_RESULTS[15],
         TEXT_SCAN_RESULTS[17],
       ]);
-      expect(root.querySelectorAll("li.rrow button")).toHaveLength(1);
+      expect(root.querySelectorAll("li.rrow wa-button")).toHaveLength(1);
       expect(root.querySelector("p.status")?.textContent).toBe("");
     });
 
@@ -595,7 +610,7 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     openTab("review");
     await vi.waitFor(() => expect(root.querySelector("li.review-row")).not.toBeNull());
-    const known = [...root.querySelectorAll<HTMLButtonElement>("button.state-button")].find(
+    const known = [...root.querySelectorAll<HTMLElement>("wa-button.state-button")].find(
       (b) => b.textContent === "Known",
     )!;
     known.click();
@@ -711,7 +726,7 @@ describe("bootPanel", () => {
       (b) => b.textContent === TEXT_COURSES_TAB[25],
     )!;
     remove.click();
-    root.querySelector<HTMLButtonElement>("button.confirm-yes")!.click();
+    clickHost(root.querySelector(".confirm-yes"));
     await vi.waitFor(() => expect(root.querySelector("section.courses-tab li")).toBeNull());
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:deleteCourse", courseId: 4 });
     expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:courses")).toHaveLength(2);
@@ -725,7 +740,7 @@ describe("bootPanel", () => {
       (b) => b.textContent === TEXT_COURSES_TAB[25],
     )!;
     remove.click();
-    root.querySelector<HTMLButtonElement>("button.confirm-yes")!.click();
+    root.querySelector<HTMLElement>(".confirm-yes")!.dispatchEvent(new MouseEvent("click"));
     await vi.waitFor(() =>
       expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_COURSES_TAB[28]),
     );
@@ -844,7 +859,7 @@ describe("bootPanel Tracks tab and settings home", () => {
 
   /** Clicks the tab button of `tab` in the tab bar. */
   const openTab = (tab: string): void => {
-    root.querySelector<HTMLButtonElement>(`nav.tabs button.tab-${tab}`)!.click();
+    root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
   };
 
   /** A track as the core sends it (`TrackOut`), with the fields the tab reads. */
@@ -892,7 +907,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     await bootPanel(root, api);
     openTab("settings");
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
-    root.querySelector<HTMLButtonElement>("button.open-ignored")!.click();
+    root.querySelector<HTMLElement>("wa-button.open-ignored")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.ignored-list")?.textContent).toContain("serial"));
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:ignored" });
     root.querySelector<HTMLButtonElement>("section.ignored-list button.back")!.click();
@@ -919,14 +934,14 @@ describe("bootPanel Tracks tab and settings home", () => {
     const entry = root.querySelector("section.exam-entry")!;
     entry.querySelector<HTMLInputElement>('input[name="date"]')!.value = "2026-01-01";
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "85";
-    entry.querySelector<HTMLButtonElement>("button.save-result")!.click();
+    clickHost(entry.querySelector("wa-button.save-result"));
     await vi.waitFor(() => expect(root.querySelector("section.exam-result")).not.toBeNull());
     expect(root.querySelector("p.exam-score")?.textContent).toContain("85%");
     const sent = sendMessage.mock.calls.map((c) => c[0]).find((m) => m.type === "panel:importExamResult") as {
       payload: string;
     };
     expect(JSON.parse(sent.payload)).toMatchObject({ score: 0.85, taken_at: "2026-01-01T00:00:00Z" });
-    root.querySelector<HTMLButtonElement>("button.exam-done")!.click();
+    clickHost(root.querySelector("wa-button.exam-done"));
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:confirmExamResult", resultId: 5, conceptIds: [] });
   });
@@ -948,7 +963,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     for (const score of ["", "   ", "101", "-1", "abc"]) {
       const { entry, sendMessage } = await openFilledEntry({ "panel:importExamResult": { ok: true, data: {} } });
       entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = score;
-      entry.querySelector<HTMLButtonElement>("button.save-result")!.click();
+      clickHost(entry.querySelector("wa-button.save-result"));
       await vi.waitFor(() => expect(entry.querySelector("p.error")?.textContent).toBe(TEXT_EXAM_RESULT_ENTRY[9]));
       expect(sendMessage.mock.calls.some((c) => c[0].type === "panel:importExamResult")).toBe(false);
       expect(root.querySelector("section.exam-entry")).not.toBeNull();
@@ -964,7 +979,7 @@ describe("bootPanel Tracks tab and settings home", () => {
         "panel:importExamResult": { ok: true, data: { id: 6, score: sent, concepts: [] } },
       });
       entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = typed;
-      entry.querySelector<HTMLButtonElement>("button.save-result")!.click();
+      clickHost(entry.querySelector("wa-button.save-result"));
       await vi.waitFor(() => expect(root.querySelector("section.exam-result")).not.toBeNull());
       const imported = sendMessage.mock.calls.map((c) => c[0]).find((m) => m.type === "panel:importExamResult") as {
         payload: string;
@@ -980,13 +995,13 @@ describe("bootPanel Tracks tab and settings home", () => {
       "panel:confirmExamResult": { ok: false, error: "gone" },
     });
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "90";
-    entry.querySelector<HTMLButtonElement>("button.save-result")!.click();
+    clickHost(entry.querySelector("wa-button.save-result"));
     await vi.waitFor(() => expect(root.querySelector("section.exam-result")).not.toBeNull());
-    root.querySelector<HTMLButtonElement>("button.exam-done")!.click();
+    clickHost(root.querySelector("wa-button.exam-done"));
     await vi.waitFor(() => expect(root.querySelector("p.exam-confirm-error")?.textContent).toBe("Could not confirm the result. Press Done to try again."));
     expect(root.querySelector("section.exam-result")).not.toBeNull();
     expect(root.querySelector("section.settings-home")).toBeNull();
-    root.querySelector<HTMLButtonElement>("button.exam-done")!.click();
+    clickHost(root.querySelector("wa-button.exam-done"));
     await vi.waitFor(() =>
       expect(sendMessage.mock.calls.filter((c) => c[0].type === "panel:confirmExamResult")).toHaveLength(2),
     );
@@ -1004,10 +1019,10 @@ describe("bootPanel Tracks tab and settings home", () => {
     };
     const { entry } = await openFilledEntry({ "panel:importExamResult": { ok: true, data: stored } });
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "40";
-    entry.querySelector<HTMLButtonElement>("button.save-result")!.click();
+    clickHost(entry.querySelector("wa-button.save-result"));
     await vi.waitFor(() => expect(root.querySelector("section.exam-result")).not.toBeNull());
     expect(root.querySelector(".exam-needs")).not.toBeNull();
-    expect(root.querySelector("button.exam-open-items")).toBeNull();
+    expect(root.querySelector("wa-button.exam-open-items")).toBeNull();
   });
 
   it("a refused panel:ignored keeps the settings home drawn", async () => {
@@ -1017,7 +1032,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     await bootPanel(root, api);
     openTab("settings");
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
-    root.querySelector<HTMLButtonElement>("button.open-ignored")!.click();
+    root.querySelector<HTMLElement>("wa-button.open-ignored")!.click();
     // Let the refused reply settle; the page must not open and nothing may reject unhandled.
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(root.querySelector("section.ignored-list")).toBeNull();
@@ -1136,13 +1151,13 @@ describe("bootPanel Tracks tab and settings home", () => {
     root.querySelector<HTMLButtonElement>("section.track-detail button.add-source")!.click();
     expect(root.querySelector("section.source-add")).not.toBeNull();
     expect(root.querySelector("section.track-detail")).toBeNull();
-    root.querySelector<HTMLButtonElement>("section.source-add button.cancel")!.click();
+    clickHost(root.querySelector("section.source-add wa-button.cancel"));
     expect(root.querySelector("section.track-detail")).not.toBeNull();
     expect(root.querySelector("section.source-add")).toBeNull();
     root.querySelector<HTMLButtonElement>("section.track-detail button.quiz")!.click();
     expect(root.querySelector("section.quiz-run")).not.toBeNull();
     expect(root.querySelector("section.track-detail")).toBeNull();
-    root.querySelector<HTMLButtonElement>("section.quiz-run button.stop")!.click();
+    clickHost(root.querySelector("section.quiz-run wa-button.stop"));
     expect(root.querySelector("section.track-detail")).not.toBeNull();
     expect(root.querySelector("section.quiz-run")).toBeNull();
   });

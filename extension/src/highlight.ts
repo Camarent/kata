@@ -14,7 +14,10 @@ export interface HighlightResult {
 export const CLASS_KNOWN = "kata-known";
 /** Class put on a block whose topic is new to the user. */
 export const CLASS_NEW = "kata-new";
-/** Id of the single style tag injected by applyHighlights. */
+/**
+ * Id of the style tag used only where the browser has no adoptable stylesheets. Highlights mark page
+ * text, so their rules go on the document, not in a shadow root.
+ */
 export const STYLE_ID = "kata-highlight-style";
 /** Class of the word span wrapped around each concept word in a block. */
 export const CLASS_HL = "hl";
@@ -23,26 +26,60 @@ export const ATTR_CONCEPT = "data-kata-concept";
 /** Marker attribute on every word span this module creates; unwrap touches only marked spans. */
 export const ATTR_HL = "data-kata-hl";
 
-const STYLE_TEXT = `
-.${CLASS_KNOWN} { background-color: #e6f4ea; }
-.${CLASS_NEW} { background-color: #fff4d6; }
+/** Highlight rules; the colours are the fallbacks of the page-level custom properties. */
+const HIGHLIGHT_CSS = `
+.${CLASS_KNOWN} { background-color: var(--kata-hl-known, #e6f4ea); }
+.${CLASS_NEW} { background-color: var(--kata-hl-new, #fff4d6); }
 `;
 
 /** Scan item behind each word span, keyed by the span element. */
 const spanItems = new WeakMap<HTMLElement, ScanConceptItem>();
+/** The adopted sheet holding the highlight rules, one per document. */
+const sheetByDoc = new WeakMap<Document, CSSStyleSheet>();
 
 /** The scan item a `.hl` word span stands for, or undefined for any other element. */
 export function highlightItem(span: HTMLElement): ScanConceptItem | undefined {
   return spanItems.get(span);
 }
 
-/** Add the highlight style tag once. Repeated calls find it and do nothing. */
+/**
+ * Adds the highlight rules to the document once. Where the browser has adoptable stylesheets the
+ * rules go in an adopted sheet; otherwise a single style tag with STYLE_ID is used.
+ */
 function ensureStyle(doc: Document): void {
+  if (supportsAdoptedSheets(doc)) {
+    try {
+      let sheet = sheetByDoc.get(doc);
+      if (sheet === undefined) {
+        sheet = new CSSStyleSheet();
+        sheet.replaceSync(HIGHLIGHT_CSS);
+        sheetByDoc.set(doc, sheet);
+      }
+      if (!doc.adoptedStyleSheets.includes(sheet)) doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+      return;
+    } catch {
+      // Firefox refuses a content script's constructed sheet on the page document: use a style element.
+      sheetByDoc.delete(doc);
+    }
+  }
   if (doc.getElementById(STYLE_ID)) return;
   const style = doc.createElement("style");
   style.id = STYLE_ID;
-  style.textContent = STYLE_TEXT;
+  style.textContent = HIGHLIGHT_CSS;
   (doc.head ?? doc.documentElement).appendChild(style);
+}
+
+function supportsAdoptedSheets(doc: Document): boolean {
+  return typeof CSSStyleSheet === "function" && "adoptedStyleSheets" in doc;
+}
+
+/** Removes the highlight rules added by ensureStyle, from either branch. */
+function removeStyle(doc: Document): void {
+  const sheet = sheetByDoc.get(doc);
+  if (sheet !== undefined && supportsAdoptedSheets(doc)) {
+    doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((adopted) => adopted !== sheet);
+  }
+  doc.getElementById(STYLE_ID)?.remove();
 }
 
 /** Block elements of the page, keyed by their `data-kata-block` id. */
@@ -145,5 +182,5 @@ export function clearHighlights(doc: Document): void {
     // classList.remove leaves an empty class attribute behind; drop it so the markup matches the original.
     if (el.classList.length === 0) el.removeAttribute("class");
   }
-  doc.getElementById(STYLE_ID)?.remove();
+  removeStyle(doc);
 }

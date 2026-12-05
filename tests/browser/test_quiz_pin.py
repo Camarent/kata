@@ -13,14 +13,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from browser.panel_page import open_panel
+from browser.panel_page import deep_exists, deep_find, deep_find_all, open_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
 SAMPLE_PATH = "/hover.html"
 WAIT_SECONDS = 10
 PIN_BUTTON_SELECTOR = ".kata-float .pinbtn"
-SCAN_BUTTON_SELECTOR = ".kata-card-host button.scan"
+# The card is in the card host shadow root, so the selector is matched inside it (no host class).
+SCAN_BUTTON_SELECTOR = "button.scan"
 HL_SELECTOR = "span.hl"
 QUIZ_PIN_SELECTOR = ".kata-quiz-pin"
 QUIZ_PIN_BUTTON_SELECTOR = ".kata-quiz-pin button"
@@ -28,27 +29,26 @@ QUIZ_PIN_LABEL = "Quiz this section"
 MINI_QUIZ_REQUEST = "GET /quiz/mini"
 CONCEPT_ID = 7
 BLOCK_IDS = ["b0"]
-# The first matching button that is not in .pinwrap is the collapsed pin icon (content.ts).
-CLICK_COLLAPSED_PIN_SCRIPT = """
-const button = [...document.querySelectorAll(arguments[0])].find((el) => !el.closest(".pinwrap"));
-if (!button) return false;
-button.click();
-return true;
-"""
-CLICK_SCRIPT = """
-const button = document.querySelector(arguments[0]);
-if (!button) return false;
-button.click();
-return true;
-"""
 EXISTS_SCRIPT = "return !!document.querySelector(arguments[0])"
-PIN_TEXT_SCRIPT = "const pin = document.querySelector(arguments[0]); return pin ? pin.textContent : ''"
+
+
+def _click_deep(driver: Any, css: str) -> bool:
+    """Click the first element matching css, in the light DOM or an open shadow root; False when none."""
+    button = deep_find(driver, css)
+    if button is None:
+        return False
+    driver.execute_script("arguments[0].click()", button)
+    return True
 
 
 def open_card(driver: Any) -> bool:
     """Click the collapsed pin icon, then report whether the card's Scan button is there."""
-    driver.execute_script(CLICK_COLLAPSED_PIN_SCRIPT, PIN_BUTTON_SELECTOR)
-    return bool(driver.execute_script(EXISTS_SCRIPT, SCAN_BUTTON_SELECTOR))
+    # The first matching button that is not in .pinwrap is the collapsed pin icon (content.ts).
+    for button in deep_find_all(driver, PIN_BUTTON_SELECTOR):
+        if driver.execute_script("return !arguments[0].closest('.pinwrap')", button):
+            driver.execute_script("arguments[0].click()", button)
+            break
+    return deep_exists(driver, SCAN_BUTTON_SELECTOR)
 
 
 def _concept() -> dict[str, Any]:
@@ -78,14 +78,22 @@ def _stub_routes() -> dict[str, Any]:
     done = {"status": "done", "topic": {"id": 3, "category": "net", "label": "tcp"}, "known": False}
     # The unprefixed paths and the snake_case JSON match the core routes (see test_block_menu.py).
     return {
-        "/scan/classification": {"area_id": 2, "topic_id": 3, "area": "net", "topic": "tcp", "candidates": []},
+        "/scan/classification": {
+            "area_id": 2,
+            "topic_id": 3,
+            "area": "net",
+            "topic": "tcp",
+            "candidates": [],
+        },
         "/jobs": {"id": 1},
         "/jobs/1": {**done, "output": {"blocks": blocks}},
         "/quiz/mini": [_question()],
     }
 
 
-def test_quiz_pin_shows_and_its_action_requests_mini_quiz(browser_name: str, driver: Any, page_server: str) -> None:
+def test_quiz_pin_shows_and_its_action_requests_mini_quiz(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
     # The driver fixture skips first when selenium is missing, so these imports are reached only with it.
     from selenium.webdriver.support.ui import WebDriverWait
 
@@ -100,15 +108,17 @@ def test_quiz_pin_shows_and_its_action_requests_mini_quiz(browser_name: str, dri
         wait = WebDriverWait(driver, WAIT_SECONDS)
         # The collapsed pin icon opens the main card, then its Scan button starts the scan.
         wait.until(lambda d: open_card(d))
-        wait.until(lambda d: d.execute_script(CLICK_SCRIPT, SCAN_BUTTON_SELECTOR))
+        wait.until(lambda d: _click_deep(d, SCAN_BUTTON_SELECTOR))
         wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, HL_SELECTOR))
 
         # The section end is in view on the short page, so the pin shows. The pin renders its label
         # ("Quiz this section") and count, not question text, so the check is on the label.
-        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, QUIZ_PIN_SELECTOR))
-        pin_text = driver.execute_script(PIN_TEXT_SCRIPT, QUIZ_PIN_SELECTOR)
-        assert QUIZ_PIN_LABEL in pin_text
+        # The quiz pin lives in the overlay shadow root, so it is found with deep_find.
+        wait.until(lambda d: deep_find(d, QUIZ_PIN_SELECTOR))
+        quiz_pin = deep_find(driver, QUIZ_PIN_SELECTOR)
+        assert quiz_pin is not None
+        assert QUIZ_PIN_LABEL in quiz_pin.text
 
         # The pin's action asks the background for the mini quiz; the stub core gets the request.
-        wait.until(lambda d: d.execute_script(CLICK_SCRIPT, QUIZ_PIN_BUTTON_SELECTOR))
+        wait.until(lambda d: _click_deep(d, QUIZ_PIN_BUTTON_SELECTOR))
         wait.until(lambda d: MINI_QUIZ_REQUEST in received)

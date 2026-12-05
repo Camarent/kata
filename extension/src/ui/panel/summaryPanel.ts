@@ -1,4 +1,5 @@
-import { el } from "../dom";
+import { Fragment, h, type JSX } from "preact";
+import { mountPreact } from "../jsx/mount";
 import { TEXT_CONN_DETAIL, TEXT_SUMMARY_PANEL } from "../strings";
 
 const [TITLE, PAGE_SUMMARY, TOPICS, PER_TOPIC, EMPTY, LOADING, ERROR, BACK, ADD_TOPIC] = TEXT_SUMMARY_PANEL;
@@ -22,43 +23,69 @@ export interface SummaryPanelProps {
   onAddTopic?: (topic: string) => void;
 }
 
+/** Topic list of the ready state: name, concept count and, when onAddTopic is set, the Add-topic wa-button. */
+function SummaryTopics({
+  topics,
+  onAddTopic,
+}: {
+  topics: SummaryTopicView[];
+  onAddTopic: ((topic: string) => void) | undefined;
+}): JSX.Element {
+  return h(
+    Fragment,
+    null,
+    h("h3", null, TOPICS),
+    h("p", { class: "note" }, PER_TOPIC),
+    h(
+      "ul",
+      { class: "rows" },
+      topics.map((topic) =>
+        h(
+          "li",
+          { class: "rrow" },
+          h("span", { class: "nm clamp2" }, topic.name),
+          h("span", { class: "cnt" }, String(topic.conceptCount)),
+          onAddTopic
+            ? h(
+                "wa-button",
+                { class: "btn add-topic", type: "button", onClick: () => onAddTopic(topic.name) },
+                ADD_TOPIC,
+              )
+            : null,
+        ),
+      ),
+    ),
+  );
+}
+
+function SummaryPanelView(props: SummaryPanelProps): JSX.Element {
+  const { status, topics, onBack, onAddTopic } = props;
+  let body: JSX.Element;
+  if (status === "empty") {
+    body = h("p", { class: "empty" }, EMPTY);
+  } else if (status === "loading") {
+    body = h("p", { class: "loading" }, LOADING);
+  } else if (status === "error") {
+    body = h("p", { class: "banner err" }, ERROR);
+  } else if (status === "offline") {
+    body = h("p", { class: "banner warn" }, SERVER_DOWN);
+  } else {
+    body = h(SummaryTopics, { topics, onAddTopic });
+  }
+  return h(
+    "section",
+    { class: "summary-panel" },
+    h("h2", null, TITLE),
+    onBack ? h("button", { type: "button", class: "btn back", onClick: () => onBack() }, BACK) : null,
+    h("h3", null, PAGE_SUMMARY),
+    body,
+  );
+}
+
 /**
  * Knowledge summary: the title, the page text summary heading, then one body per state. Ready shows
  * each topic with its concept count and an Add all concepts of topic button when onAddTopic is present.
  */
 export function renderSummaryPanel(props: SummaryPanelProps): HTMLElement {
-  const screen = el("section", undefined, "summary-panel");
-  screen.append(el("h2", TITLE));
-  if (props.onBack) {
-    const back = el("button", BACK, "btn back");
-    back.type = "button";
-    back.addEventListener("click", () => props.onBack?.());
-    screen.append(back);
-  }
-  screen.append(el("h3", PAGE_SUMMARY));
-  if (props.status === "empty") {
-    screen.append(el("p", EMPTY, "empty"));
-  } else if (props.status === "loading") {
-    screen.append(el("p", LOADING, "loading"));
-  } else if (props.status === "error") {
-    screen.append(el("p", ERROR, "banner err"));
-  } else if (props.status === "offline") {
-    screen.append(el("p", SERVER_DOWN, "banner warn"));
-  } else {
-    screen.append(el("h3", TOPICS), el("p", PER_TOPIC, "note"));
-    const list = el("ul", undefined, "rows");
-    for (const topic of props.topics) {
-      const item = el("li", undefined, "rrow");
-      item.append(el("span", topic.name, "nm clamp2"), el("span", String(topic.conceptCount), "cnt"));
-      if (props.onAddTopic) {
-        const add = el("button", ADD_TOPIC, "btn add-topic");
-        add.type = "button";
-        add.addEventListener("click", () => props.onAddTopic?.(topic.name));
-        item.append(add);
-      }
-      list.append(item);
-    }
-    screen.append(list);
-  }
-  return screen;
+  return mountPreact(SummaryPanelView, props);
 }

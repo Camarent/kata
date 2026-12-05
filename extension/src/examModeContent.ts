@@ -18,8 +18,14 @@ export function contentExamMode(): ContentExamMode {
   if (typeof chrome === "undefined" || !chrome.runtime) return inert;
   // The flag registers its storage listener first, so its cache is current when subscribers run.
   const flag = new ExamModeFlag(chrome.storage.local, chrome.storage.onChanged);
-  flag.load().catch(() => undefined);
   const listeners = new Set<() => void>();
+  // The first read is async: tell subscribers once it lands, so a pin drawn before it shows the dot.
+  flag
+    .load()
+    .then(() => {
+      for (const listener of listeners) listener();
+    })
+    .catch(() => undefined);
   chrome.storage.onChanged.addListener((changes) => {
     if (changes[EXAM_MODE_KEY] === undefined) return;
     for (const listener of listeners) listener();

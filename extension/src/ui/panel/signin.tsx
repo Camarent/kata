@@ -1,0 +1,134 @@
+import type { JSX } from "preact";
+import { useCallback, useRef, useState } from "preact/hooks";
+import { OidcSettingsError } from "../../oidcSettings";
+import type { PanelHandlers } from "../../types";
+import { mountPreact } from "../jsx/mount";
+import type { WaInput } from "../jsx/webAwesomeTags";
+import { TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
+import { isOfflineError, isTimeoutError } from "../userMessage";
+
+const [HEADING, SERVER_LABEL, SUBMIT, SIGNING_IN, FAILED, UNREACHABLE] = TEXT_SIGNIN;
+const [SIGNED_OUT, SIGN_IN_BUTTON, NEEDS_DEVICE] = TEXT_SIGNED_OUT;
+
+/**
+ * Form copy for a rejected sign-in: "Server not reachable." when the core is offline or times out,
+ * the OIDC settings error text, else "Could not sign in". The raw error text is never shown.
+ */
+export function signInFailureText(err: unknown): string {
+  if (err instanceof OidcSettingsError) return err.message;
+  // isOfflineError matches the message, not only the name: Chrome may drop the name of an error passed through sendMessage.
+  if (isOfflineError(err) || isTimeoutError(err)) return UNREACHABLE;
+  return FAILED;
+}
+
+/** Props of the sign-in screen: the URL to prefill and whether Cancel shows (change server). */
+export interface SignInScreenProps {
+  prefill: string;
+  canCancel: boolean;
+}
+
+/** Props of the signed-out screen: the URL the sign-in form opens with. */
+export interface SignedOutScreenProps {
+  prefill: string;
+}
+
+type SignInFormProps = SignInScreenProps & { handlers: PanelHandlers };
+
+/**
+ * Sign-in form: the server URL only. While onSignIn runs the form shows
+ * "Signing in..." and the submit is disabled. A rejected sign-in shows the failure text from signInFailureText.
+ */
+function SignInForm({ prefill, canCancel, handlers }: SignInFormProps): JSX.Element {
+  const [message, setMessage] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  const server = useRef<WaInput | null>(null);
+  // The prefill is set once when the input mounts: a Preact value prop would reset the typed URL on every re-render.
+  const setServer = useCallback(
+    (node: WaInput | null) => {
+      server.current = node;
+      if (node !== null) node.value = prefill;
+    },
+    [prefill],
+  );
+
+  const submit = async (event: Event): Promise<void> => {
+    event.preventDefault();
+    const baseUrl = (server.current?.value ?? "").trim();
+    if (baseUrl === "") {
+      setMessage("Enter the server URL");
+      return;
+    }
+    setMessage(SIGNING_IN);
+    setSigningIn(true);
+    try {
+      // onSignIn reports the refused permission and bad URL through the notice; a rejected sign-in comes here.
+      await handlers.onSignIn({ baseUrl });
+      setMessage("");
+    } catch (err) {
+      setMessage(signInFailureText(err));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  return (
+    <form class="signin" onSubmit={(event) => void submit(event)}>
+      <h2>{HEADING}</h2>
+      <label>
+        {SERVER_LABEL}
+        <wa-input ref={setServer} name="baseUrl" type="text" placeholder="https://kata.example.org" />
+      </label>
+      <wa-button
+        type="submit"
+        class="btn"
+        disabled={signingIn}
+      >
+        {SUBMIT}
+      </wa-button>
+      {canCancel && (
+        <wa-button type="button" class="btn" onClick={() => handlers.onCancelChange()}>
+          Cancel
+        </wa-button>
+      )}
+      <p class="error" role="alert">
+        {message}
+      </p>
+    </form>
+  );
+}
+
+/**
+ * Signed-out screen: the notice and the Sign in button. The button swaps this block for the
+ * sign-in form in place, with the same prefilled URL.
+ */
+function SignedOut({ prefill, handlers }: SignedOutScreenProps & { handlers: PanelHandlers }): JSX.Element {
+  const [signingIn, setSigningIn] = useState(false);
+  if (signingIn) return <SignInForm prefill={prefill} canCancel={false} handlers={handlers} />;
+  return (
+    <div class="signed-out">
+      <p class="signed-out-text">{SIGNED_OUT}</p>
+      <wa-button type="button" class="btn signed-out-sign-in" onClick={() => setSigningIn(true)}>
+        {SIGN_IN_BUTTON}
+      </wa-button>
+      <p class="signed-out-note">{NEEDS_DEVICE}</p>
+    </div>
+  );
+}
+
+/**
+ * Sign-in form: the server URL only. While onSignIn runs the form shows
+ * "Signing in..." and the submit is disabled. A rejected sign-in shows "Server not reachable." when
+ * the core is offline or times out, the settings error text when the core's OIDC settings are
+ * missing or unsafe, else the could-not-sign-in text.
+ */
+export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps): HTMLElement {
+  return mountPreact(SignInForm, { prefill: props.prefill, canCancel: props.canCancel, handlers });
+}
+
+/**
+ * Signed-out screen: the notice and the Sign in button. The button swaps this block for the
+ * sign-in form in place, with the same prefilled URL.
+ */
+export function renderSignedOut(props: SignedOutScreenProps, handlers: PanelHandlers): HTMLElement {
+  return mountPreact(SignedOut, { prefill: props.prefill, handlers });
+}

@@ -1,0 +1,63 @@
+/**
+ * Floating card, summary screen: the knowledge summary of the page (topics and the page
+ * text summary). Text comes from TEXT_CARD_SUMMARY.
+ */
+import { TEXT_CARD_SUMMARY } from "../strings";
+import type { JSX } from "preact";
+import { Btn } from "../jsx/Btn";
+
+const [
+  TITLE,
+  PAGE_TEXT,
+  TOPICS,
+  NEEDS_SCAN,
+  LOADING,
+  ERROR,
+  OPEN_IN_PANEL,
+  BACK,
+] = TEXT_CARD_SUMMARY;
+
+/** Where the summary stands. `ready` carries the page text summary and the topics found. */
+export type SummaryStatus =
+  | { kind: "needsScan" }
+  | { kind: "loading" }
+  | { kind: "queued" }
+  | { kind: "error" }
+  | { kind: "ready"; text: string; topics: string[] };
+
+/** Callbacks of the summary card. */
+export interface CardSummaryActions {
+  onOpenInPanel(): void;
+  onBack(): void;
+}
+
+/** The summary card as a Preact component. */
+export function CardSummary({ status, actions }: { status: SummaryStatus; actions: CardSummaryActions }): JSX.Element {
+  let body: JSX.Element;
+  if (status.kind === "needsScan") body = <p class="needs-scan">{NEEDS_SCAN}</p>;
+  else if (status.kind === "loading") body = <p class="loading">{LOADING}</p>;
+  else if (status.kind === "queued") body = <p class="queued">{LOADING}</p>;
+  else if (status.kind === "error") body = <p class="error">{ERROR}</p>;
+  else {
+    body = (
+      <>
+        <h3>{PAGE_TEXT}</h3>
+        <p class="page-text">{status.text}</p>
+        <h3>{TOPICS}</h3>
+        <ul class="topics">
+          {status.topics.map((topic) => (
+            <li>{topic}</li>
+          ))}
+        </ul>
+      </>
+    );
+  }
+  return (
+    <div class="card card-summary">
+      <h2>{TITLE}</h2>
+      {body}
+      <Btn label={OPEN_IN_PANEL} onClick={actions.onOpenInPanel} cls="open-in-panel" />
+      <Btn label={BACK} onClick={actions.onBack} cls="back" />
+    </div>
+  );
+}

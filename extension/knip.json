@@ -7,5 +7,9 @@
     "src/content.ts!",
     "src/bridge.ts!",
     "src/sidepanelBoot.ts!"
+  ],
+  "ignore": [
+    "tests/helpers/preact.ts",
+    "tests/helpers/shadow.ts"
   ]
 }

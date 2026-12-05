@@ -1,5 +1,7 @@
+import { h, type JSX } from "preact";
+import { useState } from "preact/hooks";
 import type { LibraryApi } from "../../coreClientLibrary";
-import { button, el } from "../dom";
+import { mountPreact } from "../jsx/mount";
 import { IGNORED_LIST_TEXT, PIN_TEXT } from "../strings";
 
 const {
@@ -74,49 +76,68 @@ export interface IgnoredListHandlers {
  * Restore. After a restore, "Restored." with Undo shows for that concept.
  */
 export function renderIgnoredList(props: IgnoredListProps, handlers: IgnoredListHandlers): HTMLElement {
-  const screen = el("section", undefined, "ignored-list");
-  screen.append(el("h2", TITLE), el("p", NOTE, "note"));
-  if (props.rows.length === 0) {
-    screen.append(el("p", EMPTY, "empty"));
-  } else {
-    const status = el("p", undefined, "restore-status");
-    const list = el("ul");
-    for (const row of props.rows) {
-      const item = el("li", undefined, "ignored-row");
-      item.append(el("span", row.label, "label"));
-      if (row.kind !== undefined) {
-        item.append(el("span", row.kind === "topic" ? TOPIC : WORD, "kind"));
-      }
-      // A failed restore keeps the row in place and shows the restore-failed line; the rejection is caught so no unhandled rejection is raised.
-      const restore = async () => {
-        try {
-          await handlers.onRestore(row.conceptId);
-        } catch {
-          status.textContent = RESTORE_FAILED;
-        }
-      };
-      item.append(button(RESTORE, () => void restore(), "restore"));
-      list.append(item);
+  return mountPreact(IgnoredListView, { ...props, handlers });
+}
+
+/** The list screen: the rows (or the empty line), the restored line with Undo, and Back when the handlers give one. */
+function IgnoredListView({
+  rows,
+  restored,
+  handlers,
+}: IgnoredListProps & { handlers: IgnoredListHandlers }): JSX.Element {
+  // A failed restore keeps the row in place and shows the restore-failed line; the rejection is caught so no unhandled rejection is raised.
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const restore = async (conceptId: number): Promise<void> => {
+    try {
+      await handlers.onRestore(conceptId);
+    } catch {
+      setRestoreFailed(true);
     }
-    screen.append(list, status);
-  }
-  if (props.restored !== undefined) {
-    const restored = props.restored;
-    const line = el("p", undefined, "restored");
-    line.append(el("span", `${RESTORED} ${restored.label}`, "restored-text"));
-    // A failed Undo rejects; the catch keeps the "Restored." line in place, so no unhandled rejection is raised.
-    const undo = async () => {
-      try {
-        await handlers.onUndo(restored.conceptId);
-      } catch {
-        // The core call failed: the Restored line stays.
-      }
-    };
-    line.append(button(TEXT_UNDO, () => void undo(), "undo"));
-    screen.append(line);
-  }
-  if (handlers.onBack) {
-    screen.append(button(BACK, () => handlers.onBack?.(), "back"));
-  }
-  return screen;
+  };
+  // A failed Undo rejects; the catch keeps the "Restored." line in place, so no unhandled rejection is raised.
+  const undo = async (conceptId: number): Promise<void> => {
+    try {
+      await handlers.onUndo(conceptId);
+    } catch {
+      // The core call failed: the Restored line stays.
+    }
+  };
+  const onBack = handlers.onBack;
+  return h(
+    "section",
+    { class: "ignored-list" },
+    h("h2", null, TITLE),
+    h("p", { class: "note" }, NOTE),
+    rows.length === 0
+      ? h("p", { class: "empty" }, EMPTY)
+      : [
+          h(
+            "ul",
+            null,
+            rows.map((row) =>
+              h(
+                "li",
+                { class: "ignored-row" },
+                h("span", { class: "label" }, row.label),
+                row.kind !== undefined ? h("span", { class: "kind" }, row.kind === "topic" ? TOPIC : WORD) : null,
+                h(
+                  "wa-button",
+                  { class: "btn restore", type: "button", onClick: () => void restore(row.conceptId) },
+                  RESTORE,
+                ),
+              ),
+            ),
+          ),
+          h("p", { class: "restore-status" }, restoreFailed ? RESTORE_FAILED : undefined),
+        ],
+    restored !== undefined
+      ? h(
+          "p",
+          { class: "restored" },
+          h("span", { class: "restored-text" }, `${RESTORED} ${restored.label}`),
+          h("button", { type: "button", class: "btn undo", onClick: () => void undo(restored.conceptId) }, TEXT_UNDO),
+        )
+      : null,
+    onBack ? h("button", { type: "button", class: "btn back", onClick: () => onBack() }, BACK) : null,
+  );
 }

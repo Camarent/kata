@@ -10,6 +10,7 @@ import {
 import type { ScriptingLike } from "../src/bridgeRegister";
 import type { StorageArea } from "../src/tokenStore";
 import { PinPositionStore } from "../src/ui/card/pinPosition";
+import { queryDeep } from "./helpers/shadow";
 import { SCREENS } from "../src/ui/panel/screens";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -1193,8 +1194,11 @@ describe("background concept scan and rescan", () => {
   });
 });
 
+/** First match under the document, piercing the card shadow root. */
+const deep = <T extends Element = Element>(selector: string): T | null => queryDeep(document, selector) as T | null;
+
 describe("content script floating UI mount", () => {
-  it("injects the card stylesheet and mounts the pin and cards into the page, then removes them", async () => {
+  it("mounts the card stylesheet in the shadow root, mounts the pin and cards into the page, then removes them", async () => {
     document.body.innerHTML = "";
     const styleCount = document.head.querySelectorAll("style").length;
     const sent: unknown[] = [];
@@ -1223,35 +1227,40 @@ describe("content script floating UI mount", () => {
     };
     const ui = await mountFloatingUi(document, memoryArea(), runtime);
     try {
-      expect(document.head.querySelectorAll("style")).toHaveLength(styleCount + 1);
-      expect(Array.from(document.head.querySelectorAll("style")).at(-1)?.textContent).toContain(".pinwrap");
-      expect(document.body.contains(ui.pin.element)).toBe(true);
+      // The stylesheet lives in the shadow root; the host page head gets none.
+      expect(document.head.querySelectorAll("style")).toHaveLength(styleCount);
+      const adopted = ui.cards.shadow.adoptedStyleSheets?.[0];
+      const shadowCss = adopted
+        ? Array.from(adopted.cssRules).map((rule) => rule.cssText).join("\n")
+        : (ui.cards.shadow.querySelector("style")?.textContent ?? "");
+      expect(shadowCss).toContain(".pinwrap");
+      expect(ui.cards.shadow.contains(ui.pin.element)).toBe(true);
       expect(ui.pin.element.classList.contains("kata-float")).toBe(true);
 
       // The expanded mascot only opens its undo menu; the collapsed icon opens the main card.
-      expect(document.querySelector(".card-main")).toBeNull();
+      expect(deep(".card-main")).toBeNull();
       ui.pin.element.querySelector<HTMLButtonElement>(".pinwrap .pinbtn")?.click();
-      expect(document.querySelector(".card-main")).toBeNull();
+      expect(deep(".card-main")).toBeNull();
       ui.pin.collapse();
       Array.from(ui.pin.element.querySelectorAll<HTMLButtonElement>(".pinbtn"))
         .find((button) => !button.closest(".pinwrap"))
         ?.click();
-      expect(document.querySelector(".card-main")).not.toBeNull();
+      expect(deep(".card-main")).not.toBeNull();
       // Scan asks the background and shows the counts.
-      document.querySelector<HTMLButtonElement>(".card-main .scan")?.click();
-      await vi.waitFor(() => expect(document.querySelector(".card-scan .status.done")).not.toBeNull());
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
+      await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
       // The scan also asks for a joke to show while it runs.
       expect(sent).toEqual([{ type: "panel:nextJoke" }, { type: "panel:scanConcepts" }]);
-      expect(document.querySelector(".card-scan .status")?.textContent).toContain("2");
+      expect(deep(".card-scan .status")?.textContent).toContain("2");
 
       // A page change after the scan shows the page-changed prompt.
       document.body.append(document.createElement("p"));
-      await vi.waitFor(() => expect(document.querySelector(".page-changed")).not.toBeNull());
+      await vi.waitFor(() => expect(deep(".page-changed")).not.toBeNull());
     } finally {
       ui.dispose();
       try {
-        // dispose must take down the pin, the injected stylesheet and the host by itself.
-        expect(document.body.contains(ui.pin.element)).toBe(false);
+        // dispose must take down the pin and the shadow host by itself.
+        expect(ui.cards.shadow.contains(ui.pin.element)).toBe(false);
         expect(document.head.querySelectorAll("style")).toHaveLength(styleCount);
       } finally {
         document.head.querySelectorAll("style").forEach((style, index) => {
@@ -1259,7 +1268,7 @@ describe("content script floating UI mount", () => {
         });
       }
     }
-    expect(document.querySelector(".kata-card-host")).toBeNull();
+    expect(deep(".kata-card-host")).toBeNull();
   });
 
   it("summary button sends the page text to the background and shows the summary", async () => {
@@ -1290,17 +1299,17 @@ describe("content script floating UI mount", () => {
       Array.from(ui.pin.element.querySelectorAll<HTMLButtonElement>(".pinbtn"))
         .find((button) => !button.closest(".pinwrap"))
         ?.click();
-      document.querySelector<HTMLButtonElement>(".card-main .scan")?.click();
-      await vi.waitFor(() => expect(document.querySelector(".card-scan .status.done")).not.toBeNull());
-      document.querySelector<HTMLButtonElement>(".card-scan .back")?.click();
-      document.querySelector<HTMLButtonElement>(".card-main .summary")?.click();
-      await vi.waitFor(() => expect(document.querySelector(".card-summary")?.textContent).toContain("A page about TCP."));
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
+      await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
+      deep<HTMLButtonElement>(".card-scan .back")?.click();
+      deep<HTMLButtonElement>(".card-main .summary")?.click();
+      await vi.waitFor(() => expect(deep(".card-summary")?.textContent).toContain("A page about TCP."));
       const request = sent.find((message) => (message as { type: string }).type === "panel:requestSummary");
       expect(request).toEqual(expect.objectContaining({ type: "panel:requestSummary", url: document.location.href }));
     } finally {
       ui.dispose();
     }
-    expect(document.querySelector(".kata-card-host")).toBeNull();
+    expect(deep(".kata-card-host")).toBeNull();
   });
 
   /** Mounts a card with a finished scan, so the summary button is enabled. */
@@ -1328,9 +1337,9 @@ describe("content script floating UI mount", () => {
     Array.from(ui.pin.element.querySelectorAll<HTMLButtonElement>(".pinbtn"))
       .find((button) => !button.closest(".pinwrap"))
       ?.click();
-    document.querySelector<HTMLButtonElement>(".card-main .scan")?.click();
-    await vi.waitFor(() => expect(document.querySelector(".card-scan .status.done")).not.toBeNull());
-    document.querySelector<HTMLButtonElement>(".card-scan .back")?.click();
+    deep<HTMLButtonElement>(".card-main .scan")?.click();
+    await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
+    deep<HTMLButtonElement>(".card-scan .back")?.click();
     return ui;
   }
 
@@ -1344,13 +1353,13 @@ describe("content script floating UI mount", () => {
       return { ok: true, data: { status: "done", summary: "Late summary." } };
     });
     try {
-      document.querySelector<HTMLButtonElement>(".card-main .summary")?.click();
-      await vi.waitFor(() => expect(document.querySelector(".card-summary .loading")).not.toBeNull());
+      deep<HTMLButtonElement>(".card-main .summary")?.click();
+      await vi.waitFor(() => expect(deep(".card-summary .loading")).not.toBeNull());
       ui.cards.close();
-      expect(document.querySelector(".kata-card-host .card")).toBeNull();
+      expect(deep(".kata-card-host .card")).toBeNull();
       release();
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(document.querySelector(".card-summary")).toBeNull();
+      expect(deep(".card-summary")).toBeNull();
     } finally {
       ui.dispose();
     }
@@ -1359,9 +1368,9 @@ describe("content script floating UI mount", () => {
   it("a queued summary job shows the queued text, not the loading text", async () => {
     const ui = await mountScannedCard(async () => ({ ok: true, data: { id: 3 } }));
     try {
-      document.querySelector<HTMLButtonElement>(".card-main .summary")?.click();
-      await vi.waitFor(() => expect(document.querySelector(".card-summary .queued")).not.toBeNull());
-      expect(document.querySelector(".card-summary .loading")).toBeNull();
+      deep<HTMLButtonElement>(".card-main .summary")?.click();
+      await vi.waitFor(() => expect(deep(".card-summary .queued")).not.toBeNull());
+      expect(deep(".card-summary .loading")).toBeNull();
     } finally {
       ui.dispose();
     }
@@ -1390,28 +1399,28 @@ describe("content script floating UI mount", () => {
       Array.from(ui.pin.element.querySelectorAll<HTMLButtonElement>(".pinbtn"))
         .find((button) => !button.closest(".pinwrap"))
         ?.click();
-      document.querySelector<HTMLButtonElement>(".card-main .open-panel")?.click();
-      document.querySelector<HTMLButtonElement>(".card-main .quiz")?.click();
+      deep<HTMLButtonElement>(".card-main .open-panel")?.click();
+      deep<HTMLButtonElement>(".card-main .quiz")?.click();
       expect(sent.filter((m) => (m as { type: string }).type === "card:openPanel")).toHaveLength(2);
 
-      document.querySelector<HTMLButtonElement>(".card-main .scan")?.click();
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
       await vi.waitFor(() => expect(sent).toContainEqual({ type: "panel:nextJoke" }));
-      await vi.waitFor(() => expect(document.querySelector(".joke-cloud .joke")?.textContent).toBe("A joke."));
+      await vi.waitFor(() => expect(deep(".joke-cloud .joke")?.textContent).toBe("A joke."));
       openGate();
       // The scan result replaces the card and the cloud.
-      await vi.waitFor(() => expect(document.querySelector(".joke-cloud")).toBeNull());
+      await vi.waitFor(() => expect(deep(".joke-cloud")).toBeNull());
 
       // Focus on is undoable from the pin mini-menu; nothing to undo before.
-      document.querySelector<HTMLButtonElement>(".card-scan .back")?.click();
+      deep<HTMLButtonElement>(".card-scan .back")?.click();
       const undo = () => ui.pin.element.querySelector<HTMLButtonElement>(".menu-undo");
       expect(undo()?.disabled).toBe(true);
-      document.querySelector<HTMLButtonElement>(".card-main .focus")?.click();
-      document.querySelector<HTMLButtonElement>(".focus-confirm .turn-on")?.click();
-      expect(document.querySelector(".card-main .focus.on")).not.toBeNull();
+      deep<HTMLButtonElement>(".card-main .focus")?.click();
+      deep<HTMLButtonElement>(".focus-confirm .turn-on")?.click();
+      expect(deep(".card-main .focus.on")).not.toBeNull();
       ui.pin.element.querySelector<HTMLButtonElement>(".pinwrap .pinbtn")?.click();
       expect(undo()?.disabled).toBe(false);
       undo()?.click();
-      expect(document.querySelector(".card-main .focus.on")).toBeNull();
+      expect(deep(".card-main .focus.on")).toBeNull();
     } finally {
       ui.dispose();
     }
@@ -1435,11 +1444,11 @@ describe("content script floating UI mount", () => {
     const ui = await mountFloatingUi(document, memoryArea(), runtime);
     try {
       ui.cards.open();
-      document.querySelector<HTMLButtonElement>(".card-main .scan")?.click();
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
       ui.cards.close();
       release();
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(document.querySelector(".joke-cloud")).toBeNull();
+      expect(deep(".joke-cloud")).toBeNull();
     } finally {
       ui.dispose();
     }
@@ -1463,13 +1472,13 @@ describe("content script floating UI mount", () => {
     const ui = await mountFloatingUi(document, memoryArea(), runtime);
     try {
       ui.cards.open();
-      document.querySelector<HTMLButtonElement>(".card-main .scan")?.click();
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
       ui.cards.open();
-      document.querySelector<HTMLButtonElement>(".card-main .summary")?.click();
+      deep<HTMLButtonElement>(".card-main .summary")?.click();
       release();
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(document.querySelector(".card-summary")).not.toBeNull();
-      expect(document.querySelector(".joke-cloud")).toBeNull();
+      expect(deep(".card-summary")).not.toBeNull();
+      expect(deep(".joke-cloud")).toBeNull();
     } finally {
       ui.dispose();
     }
@@ -1487,9 +1496,9 @@ describe("content script floating UI mount", () => {
     const ui = await mountFloatingUi(document, memoryArea(), runtime);
     try {
       ui.cards.open();
-      document.querySelector<HTMLButtonElement>(".card-main .focus")?.click();
-      document.querySelector<HTMLButtonElement>(".focus-confirm .turn-on")?.click();
-      document.querySelector<HTMLButtonElement>(".card-main .scan")?.click();
+      deep<HTMLButtonElement>(".card-main .focus")?.click();
+      deep<HTMLButtonElement>(".focus-confirm .turn-on")?.click();
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
       await vi.waitFor(() => expect(sent).toContainEqual({ type: "panel:scanConcepts" }));
       expect(sent).not.toContainEqual({ type: "panel:nextJoke" });
     } finally {

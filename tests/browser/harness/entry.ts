@@ -4,11 +4,16 @@
 import { renderReview } from "../../../extension/src/ui/panel/review";
 import type { ReviewRow } from "../../../extension/src/messages";
 import type { StorageArea } from "../../../extension/src/tokenStore";
-import { CARD_CSS } from "../../../extension/src/ui/cardCss";
+import { CARD_RULES_CSS, PAGE_RULES_CSS } from "../../../extension/src/ui/cardCss";
+import { STATUS_RULES_CSS } from "../../../extension/src/ui/panelCss";
+import { SHARED_RULES_CSS } from "../../../extension/src/ui/sharedCss";
+import { TOKENS_CSS } from "../../../extension/src/ui/tokens";
 import { mountPin } from "../../../extension/src/ui/card/pin";
 import { PinPositionStore } from "../../../extension/src/ui/card/pinPosition";
+import { createShadowHost } from "../../../extension/src/ui/overlay/shadowHost";
 import { attachHlHover } from "../../../extension/src/ui/overlay/hlMenu";
 import { renderConceptActions } from "../../../extension/src/ui/overlay/blockMenu";
+import { renderPageChanged } from "../../../extension/src/ui/overlay/pageChanged";
 
 const UNDO_WINDOW_MS = 3000;
 const STORAGE_KEY = "harness.storage";
@@ -43,8 +48,10 @@ const log: { states: string[]; commits: string[] } = { states: [], commits: [] }
 (window as unknown as { harnessLog: typeof log }).harnessLog = log;
 
 const root = document.getElementById("h") as HTMLElement;
+// The hover menu and the concept actions are still light-DOM pieces and take their rules from the page head;
+// the pin lives in the shadow root below and carries its own stylesheet.
 const style = document.createElement("style");
-style.textContent = CARD_CSS;
+style.textContent = TOKENS_CSS + SHARED_RULES_CSS + STATUS_RULES_CSS + CARD_RULES_CSS + PAGE_RULES_CSS;
 document.head.append(style);
 
 attachHlHover(document.getElementById("word") as HTMLElement, {
@@ -72,11 +79,21 @@ attachHlHover(document.getElementById("word") as HTMLElement, {
 
 renderReview(document.getElementById("review") as HTMLElement, ROWS, { onSet: async () => undefined });
 
+// The page-changed prompt, mounted only when the page asks for it (?prompt=1) so the layout test
+// can check its box; every other test runs without it.
+if (new URLSearchParams(window.location.search).has("prompt")) {
+  renderPageChanged(document, {
+    onAction: () => log.commits.push("rescan"),
+    onBack: () => log.commits.push("back"),
+  });
+}
+
 // The content script mounts its own pin at the bottom right; start this one at the top left so they do not overlap.
 if (localStorage.getItem(STORAGE_KEY) === null) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ "kata.pinPosition": { x: START_X, y: START_Y } }));
 }
 
-void mountPin(root, new PinPositionStore(storage), { canUndo: () => false, onUndo: () => undefined }).then(() => {
+const pinHost = createShadowHost(document, "h-pin");
+void mountPin(pinHost.shadow, new PinPositionStore(storage), { canUndo: () => false, onUndo: () => undefined }).then(() => {
   root.dataset.ready = "1";
 });

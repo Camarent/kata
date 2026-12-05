@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scanBlocks } from "../src/scanner";
 import { applyHighlights, clearHighlights, CLASS_KNOWN, CLASS_NEW, highlightItem, STYLE_ID } from "../src/highlight";
 import type { HighlightResult } from "../src/highlight";
@@ -7,6 +7,54 @@ import type { ScanConceptItem } from "../src/coreClientTypes";
 const LONG = "This paragraph has plenty of readable words in it.";
 const LONG2 = "The second section also carries enough words to pass.";
 const TOPIC = { id: 1, category: "ts", label: "Generics" };
+
+/** Every sheet the fake CSSStyleSheet constructor made, in order. */
+const madeSheets: FakeSheet[] = [];
+
+/** Stands in for CSSStyleSheet: jsdom refuses to adopt a sheet built by the global constructor. */
+class FakeSheet {
+  css = "";
+  constructor() {
+    madeSheets.push(this);
+  }
+  replaceSync(text: string): void {
+    this.css = text;
+  }
+}
+
+/** Adopted sheets per document: the fake keeps them on Document.prototype, under the real accessor's name. */
+const adoptedByDoc = new WeakMap<object, FakeSheet[]>();
+
+/** Installs the adoption fake; returns the restore function that puts the real browser API back. */
+function installAdoptionFake(): () => void {
+  const original = Object.getOwnPropertyDescriptor(Document.prototype, "adoptedStyleSheets");
+  Object.defineProperty(Document.prototype, "adoptedStyleSheets", {
+    configurable: true,
+    get(this: object): FakeSheet[] {
+      return adoptedByDoc.get(this) ?? [];
+    },
+    set(this: object, value: FakeSheet[]): void {
+      adoptedByDoc.set(this, value);
+    },
+  });
+  vi.stubGlobal("CSSStyleSheet", FakeSheet);
+  return () => {
+    if (original) Object.defineProperty(Document.prototype, "adoptedStyleSheets", original);
+    else Reflect.deleteProperty(Document.prototype, "adoptedStyleSheets");
+    vi.unstubAllGlobals();
+  };
+}
+
+let restoreBrowser: () => void = () => undefined;
+
+beforeEach(() => {
+  madeSheets.length = 0;
+  restoreBrowser = installAdoptionFake();
+});
+
+afterEach(() => {
+  restoreBrowser();
+});
 
 function docOf(html: string): Document {
   return new DOMParser().parseFromString(html, "text/html");
@@ -56,13 +104,24 @@ describe("applyHighlights", () => {
     expect(doc.body.textContent).toBe(text);
   });
 
-  it("injects one style tag when applied twice", () => {
+  it("adopts one sheet with both class rules, adds no style element, and adopts once when applied twice", () => {
     const doc = pageWithBlocks();
     const results: HighlightResult[] = [{ blockId: "b0", topic: TOPIC, known: true }];
     applyHighlights(doc, results);
     applyHighlights(doc, results);
-    expect(doc.querySelectorAll(`style#${STYLE_ID}`)).toHaveLength(1);
+    expect(doc.getElementById(STYLE_ID)).toBeNull();
+    expect(madeSheets).toHaveLength(1);
+    expect(madeSheets[0]?.css).toContain(`.${CLASS_KNOWN}`);
+    expect(madeSheets[0]?.css).toContain(`.${CLASS_NEW}`);
+    expect(doc.adoptedStyleSheets).toEqual(madeSheets);
     expect(blockEl(doc, "b0").classList.contains(CLASS_KNOWN)).toBe(true);
+  });
+
+  it("clearHighlights removes the adopted sheet", () => {
+    const doc = pageWithBlocks();
+    applyHighlights(doc, [{ blockId: "b0", topic: TOPIC, known: true }]);
+    clearHighlights(doc);
+    expect(doc.adoptedStyleSheets).toEqual([]);
   });
 
   it("switches the class when a block's known flag changes", () => {
@@ -183,5 +242,28 @@ describe("clearHighlights", () => {
     applyHighlights(doc, [{ blockId: "b0", topic: TOPIC, known: true }]);
     clearHighlights(doc);
     expect(blockEl(doc, "b0").getAttribute("class")).toBe("intro");
+  });
+});
+
+describe("applyHighlights without adoptable stylesheets", () => {
+  beforeEach(() => {
+    vi.stubGlobal("CSSStyleSheet", undefined);
+  });
+
+  it("injects one style tag when applied twice", () => {
+    const doc = pageWithBlocks();
+    const results: HighlightResult[] = [{ blockId: "b0", topic: TOPIC, known: true }];
+    applyHighlights(doc, results);
+    applyHighlights(doc, results);
+    expect(doc.querySelectorAll(`style#${STYLE_ID}`)).toHaveLength(1);
+    expect(madeSheets).toHaveLength(0);
+    expect(blockEl(doc, "b0").classList.contains(CLASS_KNOWN)).toBe(true);
+  });
+
+  it("clearHighlights removes the style tag", () => {
+    const doc = pageWithBlocks();
+    applyHighlights(doc, [{ blockId: "b0", topic: TOPIC, known: true }]);
+    clearHighlights(doc);
+    expect(doc.getElementById(STYLE_ID)).toBeNull();
   });
 });

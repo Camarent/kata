@@ -120,3 +120,14 @@ def test_cli_builds_zip_and_rejects_missing_dir(dist: Path, work_dir: Path) -> N
     )
     assert missing.returncode == 2
     assert "not a folder" in missing.stderr
+
+
+def test_zip_carries_third_party_licenses(work_dir: Path) -> None:
+    dist_dir = work_dir / "dist"
+    dist_dir.mkdir()
+    licenses = "=== preact 11.2.0 (MIT) ===\n"
+    (dist_dir / "THIRD_PARTY_LICENSES").write_text(licenses, encoding="utf-8")
+    out = work_dir / "out.zip"
+    make_zip.build_zip(dist_dir, out)
+    with zipfile.ZipFile(out) as archive:
+        assert archive.read("THIRD_PARTY_LICENSES").decode("utf-8") == licenses

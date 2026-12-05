@@ -1,0 +1,70 @@
+import type { JSX } from "preact";
+import { mountPreact } from "../jsx/mount";
+import "../jsx/webAwesomeTags";
+import { TEXT_SOURCE_ADD } from "../strings";
+
+const [TITLE, PASTE, CHOOSE_FILE, USE_PAGE, USE_COURSE, SUBMIT, CANCEL, READING, FAILED, NOT_TEACHING] = TEXT_SOURCE_ADD;
+
+/** Where the add-source screen stands: idle, reading the chosen source, or a read that failed or found no teaching content. */
+export type SourceAddStatus = "idle" | "reading" | "failed" | "not-teaching";
+
+/** Props of the add-source screen. */
+export interface SourceAddProps {
+  status: SourceAddStatus;
+}
+
+/** Actions of the add-source screen; each runs only on a click. */
+export interface SourceAddHandlers {
+  onPasteText: () => void;
+  onChooseFile: () => void;
+  onUsePage: () => void;
+  onUseCourse: () => void;
+  onAddSource: () => void;
+  onCancel: () => void;
+}
+
+interface SourceAddScreenProps {
+  readonly props: SourceAddProps;
+  readonly handlers: SourceAddHandlers;
+}
+
+/** Add-source screen body: the four source options, the status line for the read, and Add source and Cancel. */
+function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
+  const reading = props.status === "reading";
+  return (
+    <section class="source-add">
+      <h2>{TITLE}</h2>
+      <wa-button class="btn paste-text" type="button" disabled={reading} onClick={() => handlers.onPasteText()}>
+        {PASTE}
+      </wa-button>
+      <wa-button class="btn choose-file" type="button" disabled={reading} onClick={() => handlers.onChooseFile()}>
+        {CHOOSE_FILE}
+      </wa-button>
+      <wa-button class="btn use-page" type="button" disabled={reading} onClick={() => handlers.onUsePage()}>
+        {USE_PAGE}
+      </wa-button>
+      <wa-button class="btn use-course" type="button" disabled={reading} onClick={() => handlers.onUseCourse()}>
+        {USE_COURSE}
+      </wa-button>
+      {reading && <p class="status">{READING}</p>}
+      {props.status === "failed" && <p class="status error">{FAILED}</p>}
+      {props.status === "not-teaching" && <p class="status">{NOT_TEACHING}</p>}
+      <wa-button class="btn add-source" type="button" disabled={reading} onClick={() => handlers.onAddSource()}>
+        {SUBMIT}
+      </wa-button>
+      <wa-button class="btn cancel" type="button" onClick={() => handlers.onCancel()}>
+        {CANCEL}
+      </wa-button>
+    </section>
+  );
+}
+
+/**
+ * Add-source screen: the four ways to give a source (Paste text, Choose file, Use current page,
+ * Use a course), the Add source submit and Cancel. While a read runs the screen shows "Reading the
+ * source..." and the submit is disabled. A failed read shows "Could not read this source.", and a
+ * source with no teaching content shows "Nothing here looks like teaching content.".
+ */
+export function renderSourceAdd(props: SourceAddProps, handlers: SourceAddHandlers): HTMLElement {
+  return mountPreact(SourceAdd, { props, handlers });
+}

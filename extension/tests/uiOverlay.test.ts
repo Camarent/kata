@@ -1,3 +1,4 @@
+import { queryAllDeep, queryDeep } from "./helpers/shadow";
 import { describe, expect, it, vi } from "vitest";
 import { type ConceptAction, renderBlockMenu, renderConceptActions } from "../src/ui/overlay/blockMenu";
 import { renderImageMenu } from "../src/ui/overlay/imageMenu";
@@ -35,28 +36,28 @@ async function flush(): Promise<void> {
 }
 
 function buttonLabels(root: HTMLElement): string[] {
-  return [...root.querySelectorAll("button")].map((b) => b.textContent ?? "");
+  return [...queryAllDeep(root, "button")].map((b) => b.textContent ?? "");
 }
 
 function statusText(root: HTMLElement): string {
-  return root.querySelector(".menu-status")?.textContent ?? "";
+  return queryDeep(root, ".menu-status")?.textContent ?? "";
 }
 
 describe("block menu", () => {
   it("renders the inventory heading, bulk labels and notes", () => {
     const menu = renderBlockMenu(document, "ready", { onBulk: vi.fn() });
-    expect(menu.querySelector("h2")?.textContent).toBe(TEXT_BLOCK_MENU[5]);
+    expect(queryDeep(menu, "h2")?.textContent).toBe(TEXT_BLOCK_MENU[5]);
     expect(buttonLabels(menu)).toEqual([TEXT_BLOCK_MENU[0], TEXT_BLOCK_MENU[1], TEXT_BLOCK_MENU[2], TEXT_BLOCK_MENU[3]]);
-    const notes = [...menu.querySelectorAll(".menu-note")].map((p) => p.textContent);
+    const notes = [...queryAllDeep(menu, ".menu-note")].map((p) => p.textContent);
     expect(notes).toEqual([TEXT_BLOCK_MENU[4], TEXT_BLOCK_MENU[6]]);
     expect(statusText(menu)).toBe("");
   });
 
   it("hides the bulk buttons until onBulk is wired", () => {
     const menu = renderBlockMenu(document, "ready", {});
-    expect(menu.querySelector(".menu-list")).toBeNull();
-    expect(menu.querySelectorAll("button")).toHaveLength(0);
-    expect(menu.querySelector("h2")?.textContent).toBe(TEXT_BLOCK_MENU[5]);
+    expect(queryDeep(menu, ".menu-list")).toBeNull();
+    expect(queryAllDeep(menu, "button")).toHaveLength(0);
+    expect(queryDeep(menu, "h2")?.textContent).toBe(TEXT_BLOCK_MENU[5]);
   });
 
   it("shows the empty, error and offline line and disables buttons while loading", () => {
@@ -65,13 +66,13 @@ describe("block menu", () => {
     expect(statusText(renderBlockMenu(document, "offline", { onBulk: vi.fn() }))).toBe(TEXT_PIN[4]);
     const loading = renderBlockMenu(document, "loading", { onBulk: vi.fn() });
     expect(statusText(loading)).toBe("");
-    expect([...loading.querySelectorAll("button")].every((b) => b.disabled)).toBe(true);
+    expect([...queryAllDeep(loading, "button")].every((b) => b.disabled)).toBe(true);
   });
 
   it("a bulk button passes its inventory label to onBulk", () => {
     const onBulk = vi.fn();
     const menu = renderBlockMenu(document, "ready", { onBulk });
-    [...menu.querySelectorAll("button")][1].click();
+    [...queryAllDeep(menu, "button")][1].click();
     expect(onBulk).toHaveBeenCalledWith(TEXT_BLOCK_MENU[1]);
   });
 });
@@ -79,8 +80,8 @@ describe("block menu", () => {
 describe("image pin menu", () => {
   it("renders the inventory heading, note and action labels", () => {
     const menu = renderImageMenu(document, "ready", { onPick: vi.fn() });
-    expect(menu.querySelector("h2")?.textContent).toBe(TEXT_IMAGE_PIN_MENU[3]);
-    expect(menu.querySelector(".menu-note")?.textContent).toBe(TEXT_IMAGE_PIN_MENU[2]);
+    expect(queryDeep(menu, "h2")?.textContent).toBe(TEXT_IMAGE_PIN_MENU[3]);
+    expect(queryDeep(menu, ".menu-note")?.textContent).toBe(TEXT_IMAGE_PIN_MENU[2]);
     expect(buttonLabels(menu)).toEqual([0, 1, 4, 5, 6, 7, 8, 9].map((i) => TEXT_IMAGE_PIN_MENU[i]));
   });
 
@@ -93,13 +94,13 @@ describe("image pin menu", () => {
   it("loading disables every button and shows no line", () => {
     const menu = renderImageMenu(document, "loading", { onPick: vi.fn() });
     expect(statusText(menu)).toBe("");
-    expect([...menu.querySelectorAll("button")].every((b) => b.disabled)).toBe(true);
+    expect([...queryAllDeep(menu, "button")].every((b) => b.disabled)).toBe(true);
   });
 
   it("a button passes its label to onPick", () => {
     const onPick = vi.fn();
     const menu = renderImageMenu(document, "ready", { onPick });
-    [...menu.querySelectorAll("button")][0].click();
+    [...queryAllDeep(menu, "button")][0].click();
     expect(onPick).toHaveBeenCalledWith(TEXT_IMAGE_PIN_MENU[0]);
   });
 });
@@ -109,8 +110,8 @@ describe("list picker", () => {
 
   it("renders the lists, New list and Cancel on the ready state", () => {
     const card = renderListPicker(document, "ready", lists, { onPick: vi.fn(), onNew: vi.fn(), onCancel: vi.fn() });
-    expect(card.querySelector("h2")?.textContent).toBe(TEXT_LIST_PICKER[0]);
-    expect(card.querySelector("p")?.textContent).toBe(TEXT_LIST_PICKER[1]);
+    expect(queryDeep(card, "h2")?.textContent).toBe(TEXT_LIST_PICKER[0]);
+    expect(queryDeep(card, "p")?.textContent).toBe(TEXT_LIST_PICKER[1]);
     expect(buttonLabels(card)).toEqual([...lists, TEXT_LIST_PICKER[3], TEXT_LIST_PICKER[5]]);
     expect(statusText(card)).toBe("");
   });
@@ -134,22 +135,22 @@ describe("list picker", () => {
   it("loading disables New list and shows no lists", () => {
     const card = renderListPicker(document, "loading", lists, { onPick: vi.fn(), onNew: vi.fn(), onCancel: vi.fn() });
     expect(buttonLabels(card)).toEqual([TEXT_LIST_PICKER[3], TEXT_LIST_PICKER[5]]);
-    expect(card.querySelector<HTMLButtonElement>(".list-picker-new")?.disabled).toBe(true);
+    expect(queryDeep<HTMLButtonElement>(card, ".list-picker-new")?.disabled).toBe(true);
     expect(statusText(card)).toBe("");
   });
 
   it("hides New list when no onNew is wired, keeping the picks and Cancel", () => {
     const card = renderListPicker(document, "ready", lists, { onPick: vi.fn(), onCancel: vi.fn() });
     expect(buttonLabels(card)).toEqual([...lists, TEXT_LIST_PICKER[5]]);
-    expect(card.querySelector(".list-picker-new")).toBeNull();
+    expect(queryDeep(card, ".list-picker-new")).toBeNull();
   });
 
   it("buttons call onPick, onNew and onCancel", () => {
     const actions = { onPick: vi.fn(), onNew: vi.fn(), onCancel: vi.fn() };
     const card = renderListPicker(document, "ready", lists, actions);
-    [...card.querySelectorAll("button")][1].click();
-    card.querySelector<HTMLButtonElement>(".list-picker-new")?.click();
-    card.querySelector<HTMLButtonElement>(".list-picker-cancel")?.click();
+    [...queryAllDeep(card, "button")][1].click();
+    queryDeep<HTMLButtonElement>(card, ".list-picker-new")?.click();
+    queryDeep<HTMLButtonElement>(card, ".list-picker-cancel")?.click();
     expect(actions.onPick).toHaveBeenCalledWith("Algebra");
     expect(actions.onNew).toHaveBeenCalledTimes(1);
     expect(actions.onCancel).toHaveBeenCalledTimes(1);
@@ -159,9 +160,9 @@ describe("list picker", () => {
 describe("concept Delete and Ignore", () => {
   /** Clicks the action, then confirms or cancels the confirm box. */
   async function clickAction(box: HTMLElement, cls: string, confirm: boolean): Promise<void> {
-    box.querySelector<HTMLButtonElement>(cls)?.click();
+    queryDeep<HTMLButtonElement>(box, cls)?.click();
     await flush();
-    box.querySelector<HTMLButtonElement>(confirm ? ".confirm-yes" : ".confirm-no")?.click();
+    queryDeep<HTMLButtonElement>(box, confirm ? ".confirm-yes" : ".confirm-no")?.click();
     await flush();
   }
 
@@ -172,17 +173,17 @@ describe("concept Delete and Ignore", () => {
     const clock = fakeClock();
     const onCommit = vi.fn();
     const box = renderConceptActions(document, { windowMs: 5000, clock, onCommit });
-    box.querySelector<HTMLButtonElement>(cls)?.click();
+    queryDeep<HTMLButtonElement>(box, cls)?.click();
     await flush();
-    expect(box.querySelector(".confirm-message")).not.toBeNull();
-    expect(box.querySelector(".confirm-yes")?.textContent).toBe(yes);
-    box.querySelector<HTMLButtonElement>(".confirm-yes")?.click();
+    expect(queryDeep(box, ".confirm-message")).not.toBeNull();
+    expect(queryDeep(box, ".confirm-yes")?.textContent).toBe(yes);
+    queryDeep<HTMLButtonElement>(box, ".confirm-yes")?.click();
     await flush();
     expect(onCommit).not.toHaveBeenCalled();
-    expect(box.querySelectorAll(".concept-undo")).toHaveLength(1);
+    expect(queryAllDeep(box, ".concept-undo")).toHaveLength(1);
     clock.fire();
     expect(onCommit).toHaveBeenCalledWith(action);
-    expect(box.querySelector(".concept-undo")).toBeNull();
+    expect(queryDeep(box, ".concept-undo")).toBeNull();
   });
 
   it("Undo before the window cancels the commit", async () => {
@@ -190,12 +191,12 @@ describe("concept Delete and Ignore", () => {
     const onCommit = vi.fn();
     const box = renderConceptActions(document, { windowMs: 5000, clock, onCommit });
     await clickAction(box, ".concept-delete", true);
-    const undo = box.querySelector<HTMLButtonElement>(".concept-undo");
+    const undo = queryDeep<HTMLButtonElement>(box, ".concept-undo");
     expect(undo?.textContent).toBe(TEXT_PIN[6]);
     undo?.click();
     clock.fire();
     expect(onCommit).not.toHaveBeenCalled();
-    expect(box.querySelector(".concept-undo")).toBeNull();
+    expect(queryDeep(box, ".concept-undo")).toBeNull();
   });
 
   it("Cancel in the confirm keeps the concept and offers no Undo", async () => {
@@ -203,7 +204,7 @@ describe("concept Delete and Ignore", () => {
     const onCommit = vi.fn();
     const box = renderConceptActions(document, { windowMs: 5000, clock, onCommit });
     await clickAction(box, ".concept-ignore", false);
-    expect(box.querySelector(".concept-undo")).toBeNull();
+    expect(queryDeep(box, ".concept-undo")).toBeNull();
     expect(clock.pendingCount()).toBe(0);
     expect(onCommit).not.toHaveBeenCalled();
   });

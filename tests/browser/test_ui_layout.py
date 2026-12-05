@@ -65,13 +65,13 @@ document.getElementById('layout-rows')?.remove();
 # The scan view builds each label as `el("span", row.label, "nm clamp2")`; the test reads that class list
 # from the source, so dropping `clamp2` there turns the test red.
 SCAN_RESULTS_TS = Path(__file__).resolve().parents[2] / "extension/src/ui/panel/scanResults.ts"
-LABEL_CLASS_RE = re.compile(r'el\("span", row\.label, "([^"]+)"\)')
-# Signed-in views: the tab bar entries, each button has the class tab-<name> (extension/src/sidepanel.ts TABS).
+LABEL_CLASS_RE = re.compile(r'h\("span", \{ class: "([^"]+)" \}, row\.label\)')
+# Signed-in views: the tab bar entries, each wa-tab has the class tab-<name> (extension/src/sidepanel.ts TABS).
 SIGNIN_VIEW = "signin"
 SIGNED_IN_TABS = ["scan", "courses", "settings"]
 TARGET_VIEWS = [SIGNIN_VIEW, *SIGNED_IN_TABS]
 TAB_BAR_SELECTOR = "nav.tabs"
-TAB_SELECTOR = "nav.tabs button.tab-{name}"
+TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"
 TAB_ACTIVE_JS = """
 const tab = document.querySelector(arguments[0]);
 return tab !== null && tab.getAttribute('aria-current') === 'page';
@@ -103,7 +103,7 @@ return { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth };
 # Visible buttons and links with their measured size. Hidden elements have an empty box and are left out.
 TARGETS_JS = """
 const out = [];
-for (const el of document.querySelectorAll('button, a[href]')) {
+for (const el of document.querySelectorAll('button, a[href], wa-button')) {
   const box = el.getBoundingClientRect();
   if (box.width === 0 && box.height === 0) continue;
   out.push({ label: (el.textContent || el.getAttribute('aria-label') || el.tagName).trim(), width: box.width, height: box.height });

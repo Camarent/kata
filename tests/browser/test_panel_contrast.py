@@ -18,11 +18,12 @@ from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel
 MIN_RATIO = 4.5
 # Error paragraph of the sign-in form, rendered by renderSignIn (extension/src/ui/panel/signin.ts).
 ERROR_SELECTOR = "form.signin p.error"
-SUBMIT_SELECTOR = 'form.signin button[type="submit"]'
+# wa-button keeps type as a property, not an attribute; the sign-in form has the one button.
+SUBMIT_SELECTOR = "form.signin wa-button"
 # Name -> selector of the text elements checked. Each selector may match several elements.
 TEXT_TARGETS = {
     "label": "form.signin label",
-    "input text": 'form.signin input[name="baseUrl"]',
+    "input text": 'form.signin wa-input[name="baseUrl"]',
     "button text": SUBMIT_SELECTOR,
     "error text": ERROR_SELECTOR,
 }
@@ -39,8 +40,13 @@ function alphaOf(css) {
   const parts = css.slice(css.indexOf('(') + 1, -1).split(',');
   return parts.length === 4 ? parseFloat(parts[3]) : 1;
 }
+// The control the user sees: a Web Awesome host paints its text and background in its shadow root.
+function visibleControl(el) {
+  const root = el.shadowRoot;
+  return (root && (root.querySelector('[part~="input"]') || root.querySelector('[part~="base"]'))) || el;
+}
 function effectiveBackground(el) {
-  for (let node = el; node; node = node.parentElement) {
+  for (let node = el; node; node = node.parentElement || (node.getRootNode().host ?? null)) {
     const bg = getComputedStyle(node).backgroundColor;
     if (alphaOf(bg) > 0) return bg;
   }
@@ -48,7 +54,7 @@ function effectiveBackground(el) {
 }
 const out = {};
 for (const [name, selector] of Object.entries(targets)) {
-  out[name] = [...document.querySelectorAll(selector)].map((el) => ({
+  out[name] = [...document.querySelectorAll(selector)].map(visibleControl).map((el) => ({
     text: getComputedStyle(el).color,
     background: effectiveBackground(el),
   }));
@@ -105,7 +111,17 @@ def test_panel_signin_theme_contrast(browser_name: str, color_scheme: str, drive
             f"return !!document.querySelector('{ERROR_SELECTOR}').textContent"
         )
     )
-    observed = driver.execute_script(COLOURS, TEXT_TARGETS, color_scheme)
+    # Web Awesome fades colours in (a CSS transition): read them only once two reads agree.
+    previous: list[Any] = []
+
+    def settled(d: Any) -> bool:
+        current = d.execute_script(COLOURS, TEXT_TARGETS, color_scheme)
+        done = current == previous[-1] if previous else False
+        previous.append(current)
+        return done
+
+    wait.until(settled)
+    observed = previous[-1]
 
     failures = []
     for name, elements in observed["targets"].items():

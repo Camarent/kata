@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from browser.panel_page import deep_find
+
 SAMPLE_PATH = "/sample.html"
 IMAGE_SELECTOR = "#pic"
 PIN_SELECTOR = ".kata-image-pin"
@@ -34,18 +36,14 @@ def test_image_pin_opens_image_menu_on_hover(driver: Any, page_server: str) -> N
     # Hovering the image shows its pin; hovering the pin opens the menu under the image. Geckodriver's
     # synthesized pointer can end on the pin itself, so the menu may already be open when the pin is
     # first seen: accept either order.
+    # The pin and the menu live in the overlay shadow root, so they are found with deep_find.
     image = driver.find_element("css selector", IMAGE_SELECTOR)
     ActionChains(driver).move_to_element(image).perform()
-    wait.until(
-        lambda d: d.execute_script(
-            "return !!document.querySelector(arguments[0]) || !!document.querySelector(arguments[1])",
-            PIN_SELECTOR,
-            MENU_SELECTOR,
-        )
-    )
-    pins = driver.find_elements("css selector", PIN_SELECTOR)
-    if pins:
-        ActionChains(driver).move_to_element(pins[0]).perform()
-    wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, MENU_SELECTOR))
-    header = driver.find_element("css selector", MENU_HEADER_SELECTOR).text
-    assert header == MENU_HEADER_TEXT
+    wait.until(lambda d: deep_find(d, PIN_SELECTOR) or deep_find(d, MENU_SELECTOR))
+    pin = deep_find(driver, PIN_SELECTOR)
+    if pin is not None:
+        ActionChains(driver).move_to_element(pin).perform()
+    wait.until(lambda d: deep_find(d, MENU_SELECTOR))
+    header = deep_find(driver, MENU_HEADER_SELECTOR)
+    assert header is not None
+    assert header.text == MENU_HEADER_TEXT

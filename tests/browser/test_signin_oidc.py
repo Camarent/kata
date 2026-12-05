@@ -37,7 +37,7 @@ oidc_core = oidc_harness.oidc_core
 
 TABS_SELECTOR = "nav.tabs"
 SIGNIN_FORM_SELECTOR = "form.signin"
-SUBMIT_SELECTOR = "form.signin button[type=submit]"
+SUBMIT_SELECTOR = "form.signin wa-button"
 COURSES_ROUTE = "/v1/courses"
 HTTP_OK = 200
 # An expiry in the past (epoch ms): the stored token reads as expired, so the next call refreshes it.
@@ -66,7 +66,9 @@ def test_oidc_sign_in_refresh_and_sign_out(
     install_identity_stub(driver, fake_idp.issuer)
 
     # Step 1: the core URL is entered and submitted.
-    server = driver.find_element("css selector", PANEL_INPUT_SELECTOR)
+    # wa-input is not editable itself: the typed text goes to the real <input> in its shadow root.
+    host = driver.find_element("css selector", PANEL_INPUT_SELECTOR)
+    server = host.shadow_root.find_element("css selector", "input")
     server.clear()
     server.send_keys(oidc_core)
     driver.find_element("css selector", SUBMIT_SELECTOR).click()

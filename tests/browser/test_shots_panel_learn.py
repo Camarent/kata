@@ -57,7 +57,7 @@ FILL_ENTRY = """
 const entry = document.querySelector('section.exam-entry');
 entry.querySelector('input[name="date"]').value = '2026-01-01';
 entry.querySelector('input[name="score"]').value = '85';
-entry.querySelector('button.save-result').click();
+entry.querySelector('wa-button.save-result').click();
 """
 
 
@@ -70,7 +70,7 @@ def _wait_present(wait: Any, selector: str) -> None:
 
 
 def _open_courses(driver: Any, wait: Any) -> None:
-    _click(driver, "nav.tabs button.tab-courses")
+    _click(driver, "nav.tabs wa-tab.tab-courses")
     _wait_present(wait, "section.courses-tab li button")
 
 
@@ -81,7 +81,7 @@ def _open_course_detail(driver: Any, wait: Any) -> None:
 
 
 def _open_tracks(driver: Any, wait: Any) -> None:
-    _click(driver, "nav.tabs button.tab-tracks")
+    _click(driver, "nav.tabs wa-tab.tab-tracks")
     _wait_present(wait, "section.tracks-tab button.open-track")
 
 
@@ -92,7 +92,7 @@ def _open_track_detail(driver: Any, wait: Any) -> None:
 
 
 def _open_exam(driver: Any, wait: Any) -> None:
-    _click(driver, "nav.tabs button.tab-settings")
+    _click(driver, "nav.tabs wa-tab.tab-settings")
     _wait_present(wait, "button.open-exam-entry")
     _click(driver, "button.open-exam-entry")
     _wait_present(wait, "section.exam-entry")

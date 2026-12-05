@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from browser.panel_page import deep_find
+
 SAMPLE_PATH = "/sample.html"
-# Root of the floating pin that content.js mounts (extension/src/ui/card/pin.ts: el("div", ..., "kata-float")).
+# Root of the floating pin that content.js mounts (extension/src/ui/card/pin.tsx, drawn into the card shadow root: class "kata-float").
 PIN_ROOT = ".kata-float[data-screen]"
 WAIT_SECONDS = 10
 
@@ -22,6 +24,7 @@ def test_prod_content_mounts_floating_card(driver: Any, page_server: str) -> Non
 
     driver.get(f"{page_server}{SAMPLE_PATH}")
     WebDriverWait(driver, WAIT_SECONDS).until(
-        lambda d: d.execute_script("return !!document.querySelector(arguments[0])", PIN_ROOT)
+        lambda d: deep_find(d, PIN_ROOT) is not None
     )
-    assert driver.execute_script("return document.querySelector(arguments[0]).dataset.screen", PIN_ROOT) == "pin"
+    pin = deep_find(driver, PIN_ROOT)
+    assert driver.execute_script("return arguments[0].dataset.screen", pin) == "pin"

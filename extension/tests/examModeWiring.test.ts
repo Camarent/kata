@@ -6,6 +6,7 @@ import { watchExamQuestion, type ExamWatchFlag } from "../src/content";
 import type { ExamReadingMessage } from "../src/messages";
 import type { StorageArea } from "../src/tokenStore";
 import { readExamQuestion } from "../src/examModeReader";
+import { queryDeep } from "./helpers/shadow";
 
 const HOUR_MS = 3600 * 1000;
 const T0 = 1_700_000_000_000;
@@ -92,7 +93,7 @@ describe("content question watch", () => {
     document.body.innerHTML = "<p>no question here</p>";
     start();
     expect(sent).toEqual([]);
-    expect(document.getElementById(UNREADABLE_ID)).not.toBeNull();
+    expect(queryDeep(document, `#${UNREADABLE_ID}`)).not.toBeNull();
   });
 
   it("flag off: zero reads and zero messages", () => {

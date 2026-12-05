@@ -27,7 +27,7 @@ FILL_ENTRY = """
 const entry = document.querySelector('section.exam-entry');
 entry.querySelector('input[name="date"]').value = '2026-01-01';
 entry.querySelector('input[name="score"]').value = '85';
-entry.querySelector('button.save-result').click();
+entry.querySelector('wa-button.save-result').click();
 """
 
 
@@ -49,7 +49,7 @@ def test_panel_exam_result_screen(browser_name: str, driver: Any) -> None:
             return lambda d: d.execute_script(f"return !!document.querySelector('{selector}')")
 
         wait.until(present("nav.tabs"))
-        _click(driver, "nav.tabs button.tab-settings")
+        _click(driver, "nav.tabs wa-tab.tab-settings")
         wait.until(present("button.open-exam-entry"))
         _click(driver, "button.open-exam-entry")
         wait.until(present("section.exam-entry"))
