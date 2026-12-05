@@ -267,6 +267,17 @@ describe("runConceptScan", () => {
     ]);
   });
 
+  it("skips a chunk the classifier never saw as not seen, not as not picked", async () => {
+    const client = fakeClient({ cached: null, classifyJob: [done({ ...CLASSIFY_OUT, picks: [1], unseen: [0] })] });
+    const out = await runConceptScan(asClient(client), PAGE, OPTS);
+    if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
+    expect(client.scanExtract).toHaveBeenCalledTimes(1);
+    expect(out.chunks).toEqual([
+      { chunkId: 0, state: "skipped", reason: "not seen by the classifier" },
+      { chunkId: 1, state: "done" },
+    ]);
+  });
+
   it("runs every chunk of a cached page up to SCAN_CHUNK_CAP and skips the rest as over cap", async () => {
     const blocks = Array.from({ length: 22 }, (_, i) => ({ id: `c${i}`, text: `text ${i}` }));
     const client = fakeClient({ cached: CACHED });

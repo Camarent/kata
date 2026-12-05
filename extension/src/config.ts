@@ -19,7 +19,7 @@ export const RELAY_MAX_ANSWER_BYTES = 65536;
 export const SCAN_CHUNK_CAP = 20;
 
 /** Characters of each block sent to the classifier as its chunk head. */
-export const SCAN_CHUNK_HEAD_CHARS = 200;
+export const SCAN_CHUNK_HEAD_CHARS = 80;
 
 /** Scopes requested at sign-in; offline_access asks for a refresh token. */
 export const OIDC_SCOPE = "openid profile offline_access";

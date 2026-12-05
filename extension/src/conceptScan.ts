@@ -137,6 +137,13 @@ function readPicks(out: Record<string, unknown>): number[] | undefined {
   return picks.filter((pick): pick is number => typeof pick === "number");
 }
 
+/** The chunk ids the classifier never saw (cut from its request); empty when the output has no `unseen`. */
+function readUnseen(out: Record<string, unknown>): number[] {
+  const unseen = out.unseen;
+  if (!Array.isArray(unseen)) return [];
+  return unseen.filter((id): id is number => typeof id === "number");
+}
+
 /** Drop concepts flagged ignored (defensive: the core already filters them). */
 function withoutIgnored(blocks: ScanBlockOutput[]): ScanBlockOutput[] {
   return blocks.map((block) => ({
@@ -173,27 +180,32 @@ async function classifyPage(
   client: ConceptScanClient,
   page: ConceptScanPage,
   opts: ConceptScanOptions,
-): Promise<{ classification: ScanClassification; picks: number[] | undefined }> {
+): Promise<{ classification: ScanClassification; picks: number[] | undefined; unseen: number[] }> {
   const cached = await client.getClassification(page.pageKey);
-  if (cached !== null) return { classification: cached, picks: undefined };
+  if (cached !== null) return { classification: cached, picks: undefined, unseen: [] };
   const chunks: ScanChunkHead[] = page.blocks.map((block, index) => ({
     id: index,
     head: block.text.slice(0, SCAN_CHUNK_HEAD_CHARS),
   }));
   const jobId = await client.scanClassify(page.pageKey, chunks, JSON.stringify(opts.taxonomy ?? []));
   const out = await waitForOutput(client, jobId, opts);
-  return { classification: readClassification(out), picks: readPicks(out) };
+  return { classification: readClassification(out), picks: readPicks(out), unseen: readUnseen(out) };
 }
 
-/** The chunks to extract, in page order, and the reason each other chunk is skipped. */
+/**
+ * The chunks to extract, in page order, and the reason each other chunk is skipped. A chunk the
+ * classifier never saw is skipped first, so it is not reported as merely unpicked.
+ */
 function planChunks(
   blocks: ConceptScanPage["blocks"],
   picks: number[] | undefined,
+  unseen: number[],
 ): { run: { index: number; block: ConceptScanPage["blocks"][number] }[]; skipped: { index: number; reason: string }[] } {
   const run: { index: number; block: ConceptScanPage["blocks"][number] }[] = [];
   const skipped: { index: number; reason: string }[] = [];
   blocks.forEach((block, index) => {
-    if (picks !== undefined && !picks.includes(index)) skipped.push({ index, reason: "not picked" });
+    if (unseen.includes(index)) skipped.push({ index, reason: "not seen by the classifier" });
+    else if (picks !== undefined && !picks.includes(index)) skipped.push({ index, reason: "not picked" });
     else if (run.length < SCAN_CHUNK_CAP) run.push({ index, block });
     else skipped.push({ index, reason: "over cap" });
   });
@@ -270,7 +282,7 @@ export async function runConceptScan(
   };
   try {
     page.blocks.forEach((_block, index) => emit(index, "waiting"));
-    const { classification, picks } = await classifyPage(client, page, opts);
+    const { classification, picks, unseen } = await classifyPage(client, page, opts);
     if (typeof classification.areaId !== "number") throw new Error("classification has no area id");
     const target = {
       areaId: classification.areaId,
@@ -279,7 +291,7 @@ export async function runConceptScan(
       topic: classification.topic,
     };
 
-    const plan = planChunks(page.blocks, picks);
+    const plan = planChunks(page.blocks, picks, unseen);
     for (const { index, reason } of plan.skipped) emit(index, "skipped", { reason });
     const blocks: ChunkBlock[] = [];
     for (const { index, block } of plan.run) {

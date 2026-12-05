@@ -104,10 +104,11 @@ def _fit_payload(payload: str, cap: int) -> str:
     return json.dumps({**data, "text": text[: longest_fit(len(text), fits)]})
 
 
-def _chunk_request(data: dict[str, Any], cap: int) -> tuple[str, list[Any]]:
+def _chunk_request(data: dict[str, Any], cap: int) -> tuple[str, list[Any], list[Any]]:
     """The user message with the page text dropped and the chunks cut to the longest prefix that fits.
 
-    Returns the message and the ids of the chunks it keeps. The heads are the bound: no page text is sent.
+    Returns the message, the ids of the chunks it keeps and the ids of the chunks it dropped. The heads
+    are the bound: no page text is sent.
     """
     chunks = data["chunks"]
 
@@ -118,32 +119,42 @@ def _chunk_request(data: dict[str, Any], cap: int) -> tuple[str, list[Any]]:
         )
 
     kept = chunks[: longest_fit(len(chunks), fits)]
-    return json.dumps({**data, "chunks": kept}), [chunk["id"] for chunk in kept]
+    dropped = chunks[len(kept) :]
+    return (
+        json.dumps({**data, "chunks": kept}),
+        [chunk["id"] for chunk in kept],
+        [chunk["id"] for chunk in dropped],
+    )
 
 
-def _request(payload: str, cap: int) -> tuple[str, str, list[Any] | None]:
-    """Return (system prompt, user message, chunk ids) for a job; the ids are None for a page with text only."""
+def _request(payload: str, cap: int) -> tuple[str, str, list[Any] | None, list[Any] | None]:
+    """Return (system prompt, user message, kept chunk ids, dropped chunk ids) for a job.
+
+    The id lists are None for a page with text only.
+    """
     data = json.loads(payload)
     if not isinstance(data, dict) or not isinstance(data.get("chunks"), list):
-        return SCAN_SYSTEM_PROMPT, _fit_payload(payload, cap), None
+        return SCAN_SYSTEM_PROMPT, _fit_payload(payload, cap), None, None
     data.pop("text", None)
-    user, chunk_ids = _chunk_request(data, cap)
-    return SCAN_CHUNKS_SYSTEM_PROMPT, user, chunk_ids
+    user, chunk_ids, dropped_ids = _chunk_request(data, cap)
+    return SCAN_CHUNKS_SYSTEM_PROMPT, user, chunk_ids, dropped_ids
 
 
 def handle(job: Job, router: Router, client: CoreClient) -> None:
     """Classify one leased scan page; post the classification as its output, or fail the job.
 
     A payload over `[relay] max_chunk_bytes` has its page text cut to fit the cap. A payload with
-    `chunks` is sent as heads only, and the output gains `picks`: the ids of the chunks that teach.
+    `chunks` is sent as heads only, and the output gains `picks`: the ids of the chunks that teach,
+    and `unseen`: the ids of the chunks cut from the request, which the classifier never saw.
     """
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
     try:
-        system, user, chunk_ids = _request(job.payload, cap)
+        system, user, chunk_ids, unseen_ids = _request(job.payload, cap)
         routed = router.route(SCAN_CLASS, system, user)
         result = parse_classification(routed.reply)
-        if chunk_ids is not None:
+        if chunk_ids is not None and unseen_ids is not None:
             result["picks"] = _picks(_reply_object(routed.reply).get("picks"), chunk_ids)
+            result["unseen"] = unseen_ids
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or parse failure must fail this job, not stop the worker
