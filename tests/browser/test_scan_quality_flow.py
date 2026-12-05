@@ -1,0 +1,465 @@
+"""Browser proof of the streamed page scan: chunk progress, failed-chunk retry, stop and re-scan.
+
+The built extension runs in a real browser against the stub core (stub_core.py, scan_job_routes). The
+page is the fixture pages/scan_quality.html: one h1 and three h2 sections, so the classifier picks three
+chunks (index 0 "Heat", 1 "memory", 2 "disk"). C1 starts the scan from the floating menu (real mouse
+input): the float shows its chunk line and provider and model. C2 to C4 start it from the panel's Scan
+page button, because the scan strip only follows a scan the panel started. Each chunk's highlight shows
+on the page as soon as the chunk is done.
+
+Timing: the failed chunk's job fails at once (a timed-out job would take two 30 s waits). Runs once per
+browser (browser_name param, see conftest.py); nothing here reaches beyond 127.0.0.1, and the stub, the
+panel and the page tabs are closed at the end.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+
+from browser.panel_page import PANEL_WAIT_SECONDS, deep_exists, deep_find, open_panel, panel_url
+from browser.signed_in import grant_host_permission, seed_session
+from browser.stub_core import JOB_FAILED, scan_job_routes, stub_core
+
+# Selenium is an optional extra (requirements-browser.txt): resolve it once here instead of on
+# every wait; the driver fixture skips too when it is missing.
+webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+
+PAGE_PATH = "/scan_quality.html"
+SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
+FLOAT_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
+FLOAT_MENU_TOGGLE_SELECTOR = ".kata-float .pinwrap .pinbtn"
+FLOAT_SCAN_SELECTOR = ".kata-float .menu-scan"
+FLOAT_STOP_SELECTOR = ".kata-float .menu-stop"
+FLOAT_SCAN_STATUS_SELECTOR = ".kata-float .pin-scan .scan-status"
+FLOAT_SCAN_MODEL_SELECTOR = ".kata-float .pin-scan .scan-model"
+# Centre of the element in viewport CSS pixels, plus its size: a hidden (display none) element has no size.
+CENTER_SCRIPT = (
+    "const r = arguments[0].getBoundingClientRect();"
+    "return {x: r.left + r.width / 2, y: r.top + r.height / 2, width: r.width, height: r.height};"
+)
+VIEWPORT = (1280, 800)
+# The merge gate runs this file while the pytest and extension jobs load the box, and firefox is the
+# slower browser there: these waits need headroom for that, not just for an idle box.
+SCAN_WAIT_SECONDS = 40
+FLOAT_WAIT_SECONDS = 40
+FAILED_CHUNK_WAIT_SECONDS = 60
+RETRY_WAIT_SECONDS = 240
+PROVIDER = "stub-provider"
+MODEL = "stub-model"
+CHUNK_WORDS = ("Heat", "memory", "disk")
+POSTED_JOB = "POST /jobs"
+# The topic id of CLASSIFY_OUTPUT: the "I know this" PUT goes to /marks/<topic id>.
+MARK_PATH = "/marks/1"
+KNOW_THIS_TEXT = "I know this"
+CLASSIFY_OUTPUT = {
+    "areaId": 1,
+    "topicId": 1,
+    "area": "physics",
+    "topic": "Virtual machines",
+    "candidates": [],
+    "picks": [0, 1, 2],
+}
+# The cached classification (GET /scan/classification answers it, so the scan skips classify).
+CACHED_CLASSIFICATION = {
+    "area_id": 1,
+    "topic_id": 1,
+    "area": "physics",
+    "topic": "Virtual machines",
+    "candidates": [],
+}
+# Makes the fixture tab active (the background scans and retries the active tab). The arguments are the
+# page path; the last argument of execute_async_script is the callback.
+ACTIVATE_PAGE = """
+const done = arguments[arguments.length - 1];
+const pagePath = arguments[0];
+(async () => {
+  const tabs = await chrome.tabs.query({});
+  const page = tabs.find((tab) => tab.url && tab.url.endsWith(pagePath));
+  if (!page) throw new Error("scan page tab not found");
+  await chrome.tabs.update(page.id, { active: true });
+  return true;
+})().then(() => done({ ok: true }), (err) => done({ error: String(err) }));
+"""
+# Makes the fixture tab active, then clicks the panel element `selector` (the arguments are the page path
+# and the selector).
+ACTIVATE_PAGE_AND_CLICK = """
+const done = arguments[arguments.length - 1];
+const [pagePath, selector] = arguments;
+(async () => {
+  const tabs = await chrome.tabs.query({});
+  const page = tabs.find((tab) => tab.url && tab.url.endsWith(pagePath));
+  if (!page) throw new Error("scan page tab not found");
+  await chrome.tabs.update(page.id, { active: true });
+  const node = document.querySelector(selector);
+  if (!node) throw new Error(`no element ${selector}`);
+  node.click();
+  return true;
+})().then(() => done({ ok: true }), (err) => done({ error: String(err) }));
+"""
+# The scan strip of the panel: its state text, the chunk text, the model text and whether Stop shows.
+STRIP_SCRIPT = """
+const text = (selector) => document.querySelector(selector)?.textContent ?? null;
+return {
+  state: text(".scan-strip-state"),
+  chunk: text(".scan-strip-chunk"),
+  model: text(".scan-strip-model"),
+  running: document.querySelector(".scan-stop") !== null,
+};
+"""
+FAILED_REASONS_SCRIPT = "return [...document.querySelectorAll('.scan-failed-chunk .scan-failed-reason')].map((n) => n.textContent);"
+# The text of every result row of the scan results (concept rows and topic rows alike).
+ROW_TEXTS_SCRIPT = "return [...document.querySelectorAll('section.scan-results li.rrow')].map((n) => n.textContent);"
+# Result rows whose state badge says known.
+KNOWN_ROW_TEXTS_SCRIPT = (
+    "return [...document.querySelectorAll('section.scan-results li.rrow')]"
+    ".filter((n) => n.querySelector('wa-badge.known') !== null).map((n) => n.textContent);"
+)
+HIGHLIGHT_WORDS_SCRIPT = (
+    "return [...document.querySelectorAll('span.hl')].map((node) => node.textContent);"
+)
+# Clicks the "I know this" button of the first result row; False when there is none.
+MARK_KNOWN_SCRIPT = """
+const label = arguments[0];
+const row = document.querySelector("section.scan-results li.rrow");
+const button = row && [...row.querySelectorAll("button, wa-button")].find((node) => node.textContent.trim() === label);
+if (!button) return false;
+button.click();
+return true;
+"""
+RETRY_BUTTON_SELECTOR = ".scan-retry"
+CLICK_SCRIPT = """
+const node = document.querySelector(arguments[0]);
+if (!node) return false;
+node.click();
+return true;
+"""
+
+
+@dataclass(frozen=True)
+class _Tabs:
+    """The window handles of the fixture page tab and of the panel tab."""
+
+    page: str
+    panel: str
+
+
+def _concept(word: str, state: str) -> dict[str, Any]:
+    return {
+        "word": word,
+        "conceptId": 7,
+        "label": word.capitalize(),
+        "definition": f"what {word} means",
+        "state": state,
+        "candidates": [],
+    }
+
+
+def _chunk_output(chunk: int, state: str = "new") -> dict[str, Any]:
+    # The core answers the chunk index as the block id; provider and model come with every extract output.
+    block = {"blockId": chunk, "concepts": [_concept(CHUNK_WORDS[chunk], state)]}
+    return {"blocks": [block], "provider": PROVIDER, "model": MODEL}
+
+
+def _open_tabs(driver: Any, browser_name: str, page_server: str) -> _Tabs:
+    """Open the fixture page, then the panel in a new tab; the page tab stays the window's first tab."""
+    driver.get(f"{page_server}{PAGE_PATH}")
+    page = driver.current_window_handle
+    driver.switch_to.new_window("tab")
+    panel = driver.current_window_handle
+    open_panel(driver, browser_name)
+    return _Tabs(page=page, panel=panel)
+
+
+def _wait_until(driver: Any, seconds: int, condition: Any) -> None:
+    webdriver_support.WebDriverWait(driver, seconds).until(condition)
+
+
+def _in_window(driver: Any, handle: str, script: str, *args: Any) -> Any:
+    driver.switch_to.window(handle)
+    return driver.execute_script(script, *args)
+
+
+def _activate_page(driver: Any, tabs: _Tabs) -> None:
+    """Make the fixture tab the active tab (from the panel tab), then leave the page tab selected."""
+    driver.switch_to.window(tabs.panel)
+    reply = driver.execute_async_script(ACTIVATE_PAGE, PAGE_PATH)
+    assert not (isinstance(reply, dict) and "error" in reply), reply
+    driver.switch_to.window(tabs.page)
+
+
+def _seed(driver: Any, base_url: str) -> None:
+    seed_session(driver, base_url)
+    grant_host_permission(driver, base_url)
+
+
+def _start_panel_scan(driver: Any, browser_name: str, base_url: str, tabs: _Tabs) -> None:
+    """Seed the session, reload the panel, and start a scan of the fixture page from the panel."""
+    _seed(driver, base_url)
+    driver.switch_to.window(tabs.panel)
+    driver.get(panel_url(browser_name))
+    _wait_until(
+        driver,
+        PANEL_WAIT_SECONDS,
+        lambda d: d.execute_script(f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')"),
+    )
+    reply = driver.execute_async_script(ACTIVATE_PAGE_AND_CLICK, PAGE_PATH, SCAN_BUTTON_SELECTOR)
+    assert not (isinstance(reply, dict) and "error" in reply), reply
+
+
+def _strip(driver: Any, tabs: _Tabs) -> dict[str, Any]:
+    return _in_window(driver, tabs.panel, STRIP_SCRIPT)
+
+
+def _mouse_click(driver: Any, browser_name: str, css: str) -> bool:
+    """Click the visible float element matching css with real input; False while it is missing or hidden."""
+    # Imported here: the driver fixture skips first when selenium is missing.
+    from selenium.webdriver.common.action_chains import ActionChains
+
+    element = deep_find(driver, css)
+    if element is None:
+        return False
+    center = driver.execute_script(CENTER_SCRIPT, element)
+    if center["width"] <= 0 or center["height"] <= 0:
+        return False
+    if browser_name == "chrome":
+        for kind, buttons in (("mousePressed", 1), ("mouseReleased", 0)):
+            driver.execute_cdp_cmd(
+                "Input.dispatchMouseEvent",
+                {
+                    "type": kind,
+                    "x": center["x"],
+                    "y": center["y"],
+                    "button": "left",
+                    "buttons": buttons,
+                    "clickCount": 1,
+                },
+            )
+    else:
+        ActionChains(driver).move_to_element(element).click().perform()
+    return True
+
+
+def _float_text(driver: Any, css: str) -> str:
+    element = deep_find(driver, css)
+    if element is None:
+        return ""
+    return str(driver.execute_script("return arguments[0].textContent", element) or "")
+
+
+def _float_in(driver: Any, handle: str, css: str) -> str:
+    """The text of the float element css in the window handle (the float lives in the page tab)."""
+    driver.switch_to.window(handle)
+    return _float_text(driver, css)
+
+
+def test_scan_quality_streams_chunk_and_strip(
+    driver: Any, browser_name: str, page_server: str
+) -> None:
+    """C1: the floating menu starts the scan; chunk 1 shows on the page while chunk 2 runs; the float shows chunk 2 of 3."""
+    driver.set_window_size(*VIEWPORT)
+    tabs = _open_tabs(driver, browser_name, page_server)
+    bodies: list[str] = []
+    routes = scan_job_routes(
+        bodies,
+        CLASSIFY_OUTPUT,
+        lambda chunk, _attempt: _chunk_output(chunk) if chunk == 0 else None,
+    )
+    with stub_core(routes, bodies=bodies) as base_url:
+        _seed(driver, base_url)
+        # The panel was opened before the session existed: reload it so its strip hears the progress.
+        driver.switch_to.window(tabs.panel)
+        driver.get(panel_url(browser_name))
+        _wait_until(
+            driver,
+            PANEL_WAIT_SECONDS,
+            lambda d: d.execute_script(
+                f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')"
+            ),
+        )
+        _activate_page(driver, tabs)
+        # The page loads its float after the session is seeded, so reload the page tab first.
+        driver.refresh()
+        _wait_until(driver, FLOAT_WAIT_SECONDS, lambda d: deep_exists(d, FLOAT_EXPANDED_SELECTOR))
+        # The menu is closed at first: the mascot opens it, then the idle scan button starts the scan.
+        _wait_until(
+            driver,
+            FLOAT_WAIT_SECONDS,
+            lambda d: _mouse_click(d, browser_name, FLOAT_MENU_TOGGLE_SELECTOR),
+        )
+        _wait_until(
+            driver, FLOAT_WAIT_SECONDS, lambda d: _mouse_click(d, browser_name, FLOAT_SCAN_SELECTOR)
+        )
+        _wait_until(
+            driver,
+            FLOAT_WAIT_SECONDS,
+            lambda d: "chunk 2 of 3" in _float_text(d, FLOAT_SCAN_STATUS_SELECTOR),
+        )
+        # Provider and model come with the chunk answers: the float and the panel strip both show them.
+        float_model = _float_text(driver, FLOAT_SCAN_MODEL_SELECTOR)
+        assert PROVIDER in float_model and MODEL in float_model, float_model
+        assert "Heat" in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
+        _wait_until(
+            driver,
+            SCAN_WAIT_SECONDS,
+            lambda d: _strip(d, tabs)["chunk"] == "chunk 2 of 3",
+        )
+        strip_model = _strip(driver, tabs)["model"] or ""
+        assert PROVIDER in strip_model and MODEL in strip_model, strip_model
+        # The float lives in the page tab: go back to it before pressing its Stop.
+        driver.switch_to.window(tabs.page)
+        _wait_until(
+            driver, FLOAT_WAIT_SECONDS, lambda d: _mouse_click(d, browser_name, FLOAT_STOP_SELECTOR)
+        )
+
+
+def test_failed_chunk_shows_one_row_then_retry_clears_it(
+    driver: Any, browser_name: str, page_server: str
+) -> None:
+    """C2: chunk 3's job fails; one failed-chunk row, no topic row; Retry succeeds and the row goes."""
+    driver.set_window_size(*VIEWPORT)
+    tabs = _open_tabs(driver, browser_name, page_server)
+    bodies: list[str] = []
+
+    def extract(chunk: int, attempt: int) -> Mapping[str, Any] | None:
+        # Chunk 3 (index 2): its first extract job fails at once, the retry's job answers. A job that only
+        # times out takes two 30 s waits, and firefox unloads the idle background page before they end.
+        if chunk == 2 and attempt == 1:
+            return JOB_FAILED
+        return _chunk_output(chunk)
+
+    routes = scan_job_routes(bodies, CLASSIFY_OUTPUT, extract)
+    with stub_core(routes, bodies=bodies) as base_url:
+        _start_panel_scan(driver, browser_name, base_url, tabs)
+        _wait_until(
+            driver,
+            FAILED_CHUNK_WAIT_SECONDS,
+            lambda d: _in_window(d, tabs.panel, FAILED_REASONS_SCRIPT) == ["job failed"],
+        )
+        # The strip's state text is the translated word ("Scan done"), so match the word inside it.
+        assert "done" in _strip(driver, tabs)["state"]
+        # The pin goes done as well once the last chunk failed (checked before the retry).
+        _wait_until(
+            driver,
+            FAILED_CHUNK_WAIT_SECONDS,
+            lambda d: "done" in _float_in(d, tabs.page, FLOAT_SCAN_STATUS_SELECTOR),
+        )
+        # Chunks 1 and 2 are done: one result row each. The failed chunk 3 adds no topic row.
+        rows = _in_window(driver, tabs.panel, ROW_TEXTS_SCRIPT)
+        assert len(rows) == 2, rows
+        assert "disk" not in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
+
+        driver.switch_to.window(tabs.panel)
+        reply = driver.execute_async_script(
+            ACTIVATE_PAGE_AND_CLICK, PAGE_PATH, RETRY_BUTTON_SELECTOR
+        )
+        assert not (isinstance(reply, dict) and "error" in reply), reply
+        # The retry is one more extract job; its done event drops the failed-chunk row and adds the chunk's row.
+        _wait_until(
+            driver,
+            RETRY_WAIT_SECONDS,
+            lambda d: _in_window(d, tabs.panel, FAILED_REASONS_SCRIPT) == [],
+        )
+        _wait_until(
+            driver,
+            RETRY_WAIT_SECONDS,
+            lambda d: len(_in_window(d, tabs.panel, ROW_TEXTS_SCRIPT)) == 3,
+        )
+        # The float (in the page tab) shows the scan done once the retried chunk is in.
+        _wait_until(
+            driver,
+            RETRY_WAIT_SECONDS,
+            lambda d: "done" in _float_in(d, tabs.page, FLOAT_SCAN_STATUS_SELECTOR),
+        )
+
+
+def test_stop_ends_the_scan_and_keeps_highlights(
+    driver: Any, browser_name: str, page_server: str
+) -> None:
+    """C3: Stop sends panel:scanCancel; the strip reads stopped once the scan ends and the highlights stay.
+
+    Cancel is proven indirectly: panel:scanCancel is a runtime message that never reaches the stub. The
+    scan ends only after the cancel, because chunk 2 is held, so running going False shows the cancel took.
+    """
+    driver.set_window_size(*VIEWPORT)
+    tabs = _open_tabs(driver, browser_name, page_server)
+    bodies: list[str] = []
+    routes = scan_job_routes(
+        bodies,
+        CLASSIFY_OUTPUT,
+        lambda chunk, _attempt: _chunk_output(chunk) if chunk == 0 else None,
+    )
+    with stub_core(routes, bodies=bodies) as base_url:
+        _start_panel_scan(driver, browser_name, base_url, tabs)
+        _wait_until(driver, SCAN_WAIT_SECONDS, lambda d: _strip(d, tabs)["chunk"] == "chunk 2 of 3")
+        # The strip moves to chunk 2 before the page tab wraps chunk 1's word: wait for the highlight.
+        _wait_until(
+            driver,
+            SCAN_WAIT_SECONDS,
+            lambda d: "Heat" in _in_window(d, tabs.page, HIGHLIGHT_WORDS_SCRIPT),
+        )
+
+        # Stop sets the stopped flag and sends panel:scanCancel in one handler; the scan then ends.
+        _in_window(driver, tabs.panel, CLICK_SCRIPT, ".scan-stop")
+        _wait_until(driver, SCAN_WAIT_SECONDS, lambda d: _strip(d, tabs)["running"] is False)
+        # The strip's state text is the translated word ("Scan stopped"), so match the word inside it.
+        assert "stopped" in _strip(driver, tabs)["state"]
+        assert "Heat" in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
+
+
+def test_rescan_keeps_a_known_concept_marked(
+    driver: Any, browser_name: str, page_server: str
+) -> None:
+    """C4: a concept marked "I know this" stays known after a second scan of the same page."""
+    driver.set_window_size(*VIEWPORT)
+    tabs = _open_tabs(driver, browser_name, page_server)
+    bodies: list[str] = []
+    received: list[str] = []
+    # Every chunk answers "new": the mark has to come from the UI, not from the core.
+    routes = scan_job_routes(bodies, CLASSIFY_OUTPUT, lambda chunk, _attempt: _chunk_output(chunk))
+    # The classification is cached, so the re-scan skips classify and queues only its three extract jobs.
+    routes["/scan/classification"] = CACHED_CLASSIFICATION
+    routes[MARK_PATH] = {"status": "known"}
+    with stub_core(routes, received=received, bodies=bodies) as base_url:
+        _start_panel_scan(driver, browser_name, base_url, tabs)
+        _wait_until(
+            driver,
+            SCAN_WAIT_SECONDS,
+            lambda d: (
+                _strip(d, tabs)["chunk"] == "chunk 3 of 3" and _strip(d, tabs)["running"] is False
+            ),
+        )
+
+        assert _in_window(driver, tabs.panel, MARK_KNOWN_SCRIPT, KNOW_THIS_TEXT) is True
+        _wait_until(
+            driver,
+            SCAN_WAIT_SECONDS,
+            lambda d: len(_in_window(d, tabs.panel, KNOWN_ROW_TEXTS_SCRIPT)) == 1,
+        )
+
+        # Only POST /jobs counts: GET status polls are requests too. The re-scan's extract jobs are the new POSTs.
+        posted_before = received.count(POSTED_JOB)
+        reply = driver.execute_async_script(
+            ACTIVATE_PAGE_AND_CLICK, PAGE_PATH, SCAN_BUTTON_SELECTOR
+        )
+        assert not (isinstance(reply, dict) and "error" in reply), reply
+        _wait_until(
+            driver,
+            SCAN_WAIT_SECONDS,
+            lambda _d: received.count(POSTED_JOB) >= posted_before + len(CHUNK_WORDS),
+        )
+        # The re-scan resets the strip to running; it ends with chunk 3 of 3 once its own replies are in.
+        _wait_until(
+            driver,
+            SCAN_WAIT_SECONDS,
+            lambda d: (
+                _strip(d, tabs)["chunk"] == "chunk 3 of 3" and _strip(d, tabs)["running"] is False
+            ),
+        )
+        # The re-scan's rows come from the core's "new" answers; only the kept mark makes one row known.
+        known_rows = _in_window(driver, tabs.panel, KNOWN_ROW_TEXTS_SCRIPT)
+        assert len(known_rows) == 1, known_rows
+        assert "Heat" in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)

@@ -26,6 +26,15 @@ HTML = (
 GOOD_TOKEN = "tok-e2e"
 
 
+def _fnv1a(text: str) -> str:
+    """Block id of extension/src/scanner.ts hashId: `b` plus FNV-1a 32-bit of the text, 8 hex digits."""
+    h = 0x811C9DC5
+    for ch in text:
+        h ^= ord(ch)
+        h = (h * 0x01000193) & 0xFFFFFFFF
+    return f"b{h:08x}"
+
+
 @dataclass
 class FakeCore:
     """State of the fake core: which bearer is accepted and which marks were set."""
@@ -125,9 +134,12 @@ def test_driver_scans_tags_and_marks_known(
     out = json.loads(proc.stdout.strip().splitlines()[-1])
 
     # The heading opens one group with the paragraph under it; "Short." is under the minimum length.
-    assert [b["id"] for b in out["blocks"]] == ["b0"]
+    # Block ids are the FNV-1a hash of the block text (extension/src/scanner.ts hashId).
+    assert len(out["blocks"]) == 1
+    block_id = out["blocks"][0]["id"]
+    assert block_id == _fnv1a(out["blocks"][0]["text"])
     assert out["blocks"][0]["text"].startswith("Lesson one A fraction names a part")
-    assert out["results"] == [{"blockId": "b0", "topic": TOPIC, "known": None}]
+    assert out["results"] == [{"blockId": block_id, "topic": TOPIC, "known": None}]
     assert out["marksAfterPress"] == [
         {"topic_id": 1, "category": "Maths", "topic": "Fractions", "status": "known"}
     ]

@@ -15,7 +15,7 @@ from kata_core.jobs.queue import Job, claim_next, enqueue, get_job
 from kata_core.scan import classify
 from kata_core.scan.classify import classify_output_hook
 from kata_core.scan.job_kinds import OUTPUT_HOOKS, SCAN_CLASSIFY_KIND
-from kata_core.storage.page_scan import get_classification
+from kata_core.storage.page_scan import get_classification, put_classification
 from kata_core.storage.taxonomy import ensure_category, ensure_topic, list_visible_topics
 from support.scratch_db import ScratchDatabase
 
@@ -114,6 +114,37 @@ def test_miss_creates_private_topic_for_owner(conn: psycopg.Connection[Any]) -> 
     assert row is not None and row[0] == user
 
 
+def test_rescan_of_same_page_keeps_topic_and_creates_none(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "rescan-page")
+    first = _run(conn, user, {"area": "Chemistry", "topic": "Bonds", "candidates": []})
+    topics_before = conn.execute("SELECT COUNT(*) FROM topics").fetchone()
+
+    second = _run(conn, user, {"area": "Chemistry", "topic": "Bonds", "candidates": []})
+
+    assert second["topicId"] == first["topicId"]
+    assert second["isNew"] is False
+    assert conn.execute("SELECT COUNT(*) FROM topics").fetchone() == topics_before
+    stored = get_classification(conn, user, PAGE_KEY)
+    assert stored is not None and stored[0] == first["topicId"]
+
+
+def test_rescan_keeps_stored_topic_over_taxonomy_match(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "rescan-stored")
+    stored_topic_id = _shared_topic(conn, "Biology", "Cells")
+    put_classification(conn, user, PAGE_KEY, stored_topic_id, [])
+    topics_before = conn.execute("SELECT COUNT(*) FROM topics").fetchone()
+
+    result = _run(conn, user, {"area": "Chemistry", "topic": "Bonds", "candidates": []})
+
+    assert result["topicId"] == stored_topic_id
+    assert result["area"] == "Biology"
+    assert result["topic"] == "Cells"
+    assert result["isNew"] is False
+    assert conn.execute("SELECT COUNT(*) FROM topics").fetchone() == topics_before
+    stored = get_classification(conn, user, PAGE_KEY)
+    assert stored is not None and stored[0] == stored_topic_id
+
+
 def test_other_users_private_topic_is_not_matched(conn: psycopg.Connection[Any]) -> None:
     owner, other = _user(conn, "private-owner"), _user(conn, "private-other")
     category = ensure_category(conn, "Biology")
@@ -169,3 +200,21 @@ def test_cache_row_written_for_page(conn: psycopg.Connection[Any]) -> None:
     result = _run(conn, user, {"area": "Biology", "topic": "Cells", "candidates": candidates})
 
     assert get_classification(conn, user, PAGE_KEY) == (result["topicId"], candidates)
+
+
+def test_picks_pass_through_unchanged_for_a_chunk_page(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "picks-pass")
+    chunk_payload = json.dumps(
+        {"page_key": PAGE_KEY, "chunks": [{"id": 0, "head": "Cells"}, {"id": 1, "head": "Links"}]}
+    )
+    job_id = enqueue(conn, user, chunk_payload, kind=SCAN_CLASSIFY_KIND)
+    job = claim_next(conn, user, T0, 60, kinds=(SCAN_CLASSIFY_KIND,))
+    assert job is not None and job.id == job_id
+
+    classify_output_hook(
+        conn, job, {"area": "Biology", "topic": "Cells", "candidates": [], "picks": [0]}
+    )
+
+    stored = get_job(conn, job_id, user)
+    assert stored is not None and stored.output is not None
+    assert stored.output["picks"] == [0]

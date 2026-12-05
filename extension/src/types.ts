@@ -32,6 +32,8 @@ export interface Block {
   id: string;
   text: string;
   el?: HTMLElement;
+  /** Text of the heading the block sits under, when the page has one. */
+  heading?: string;
 }
 
 /** Connection to the local kata service. */
@@ -64,8 +66,12 @@ export interface PanelHandlers {
   onDisconnect: () => void | Promise<void>;
   onChangeServer: () => void;
   onCancelChange: () => void;
-  onKnown: (topicId: number) => Promise<MarkOutcome>;
+  onKnown: (topicId: number, blockId?: string) => Promise<MarkOutcome>;
   onScan: () => Promise<void>;
+  /** Stop the scan in flight (panel:scanCancel); the Stop button of the scan strip. */
+  onScanStop?: () => void | Promise<void>;
+  /** Re-run one failed chunk (panel:scanRetryChunk); the Retry button of a failed-chunk row. */
+  onScanRetryChunk?: (chunkId: number) => void | Promise<void>;
   onReview: () => Promise<void>;
   onSetConcept: (conceptId: number, state: ReviewState) => Promise<void>;
   onCloseReview: () => void;

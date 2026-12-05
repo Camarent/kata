@@ -35,7 +35,8 @@ CONFIRM_SELECTOR = ".kata-block-menu .concept-actions .confirm-yes"
 CONCEPT_LABEL = "Kata"
 CONCEPT_ID = 7
 IGNORE_REQUEST = f"PUT /concepts/{CONCEPT_ID}/ignore"
-BLOCK_IDS = ["b0"]
+# The core answers the chunk index as the block id; hover.html's one paragraph is chunk 0.
+BLOCK_IDS = [0]
 # Only the collapsed pin icon opens the main card (content.ts); the expanded mascot (in .pinwrap) opens
 # the undo mini-menu. deep_click_collapsed_icon clicks the first match that is not in .pinwrap.
 

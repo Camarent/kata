@@ -10,7 +10,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
-from kata_worker.chunk import longest_fit, request_bytes
+from kata_worker.chunk import request_bytes
 from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError
 from kata_worker.model import strip_fence
@@ -30,6 +30,7 @@ SCAN_SYSTEM_PROMPT = (
     '"name": <canonical concept name>, "definition": <one line>, "candidates": [<concept name>]}]}]}. '
     "Use the name from known when the concept is there. A synonym or alias is one concept: "
     "name it with the canonical concept name, not with the word. "
+    "A concept name is a short noun phrase of at most 4 words, never a sentence or a definition. "
     "Fill candidates only when the word could mean several concepts; otherwise use an empty list. "
     "Do not wrap the JSON in a code fence."
 )
@@ -67,21 +68,14 @@ def parse_extraction(reply: str) -> list[dict[str, Any]]:
     return blocks
 
 
-def _fit_block(data: dict[str, Any], block: dict[str, Any], cap: int) -> dict[str, Any]:
-    """The block as it is when one request holds it, else with its text cut to the longest prefix that fits."""
-    text = block["text"]
-
-    def fits(length: int) -> bool:
-        cut = {**block, "text": text[:length]}
-        return request_bytes(SCAN_SYSTEM_PROMPT, json.dumps({**data, "blocks": [cut]})) <= cap
-
-    if fits(len(text)):
-        return block
-    return {**block, "text": text[: longest_fit(len(text), fits)]}
+def _check_block(data: dict[str, Any], block: dict[str, Any], cap: int) -> None:
+    """Raise ValueError when the block alone, in one request, is over the cap; the extension sends chunks sized to fit."""
+    if request_bytes(SCAN_SYSTEM_PROMPT, json.dumps({**data, "blocks": [block]})) > cap:
+        raise ValueError(f"block {block['id']} alone is over the relay cap; send a smaller chunk")
 
 
 def _split_payload(payload: str, cap: int) -> list[str]:
-    """Payloads that each fit the cap: the blocks packed in input order, a block too long alone cut short."""
+    """Payloads that each fit the cap: the blocks packed in input order; a block too long alone raises ValueError."""
     data = json.loads(payload)
 
     def body(blocks: list[dict[str, Any]]) -> str:
@@ -95,15 +89,15 @@ def _split_payload(payload: str, cap: int) -> list[str]:
     current: list[dict[str, Any]] = []
     size = base
     for block in data["blocks"]:
-        fitted = _fit_block(data, block, cap)
-        item = len(json.dumps(fitted).encode())
+        _check_block(data, block, cap)
+        item = len(json.dumps(block).encode())
         grown = size + item + (2 if current else 0)
         if current and grown > cap:
             groups.append(current)
-            current = [fitted]
+            current = [block]
             size = base + item
         else:
-            current.append(fitted)
+            current.append(block)
             size = grown
     if current:
         groups.append(current)
@@ -126,9 +120,11 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
     try:
         blocks: list[dict[str, Any]] = []
+        provider = model = ""
         for payload in _payloads(job.payload, cap):
             routed = router.route(SCAN_CLASS, SCAN_SYSTEM_PROMPT, payload)
             blocks.extend(parse_extraction(routed.reply))
+            provider, model = routed.provider, routed.model
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or parse failure must fail this job, not stop the worker
@@ -136,4 +132,4 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         client.fail(job.id, reason_code(exc))
         return
     log.info("job %s extracted concepts of %d blocks", job.id, len(blocks))
-    client.output(job.id, {"blocks": blocks})
+    client.output(job.id, {"blocks": blocks, "provider": provider, "model": model})

@@ -39,12 +39,22 @@ EXPECTED_SCREENS = [
 
 def _expected_pngs() -> list[str]:
     plan = json.loads(SCREEN_LIST.read_text(encoding="utf-8"))
-    return [
+    matrix = [
         f"{screen}-{scheme}-{browser}-{width}.png"
         for screen, scheme, browser, (width, _height) in product(
             plan["screens"], plan["schemes"], plan["browsers"], plan["sizes"]
         )
     ]
+    scan_quality = [
+        f"scan-quality-{state}-{browser}-{scheme}-{surface}.png"
+        for state, browser, scheme, surface in product(
+            plan["scan_quality"]["states"],
+            plan["browsers"],
+            plan["schemes"],
+            plan["scan_quality"]["surfaces"],
+        )
+    ]
+    return matrix + scan_quality
 
 
 def _run(shot_dir: Path) -> subprocess.CompletedProcess[str]:
@@ -71,6 +81,25 @@ def test_screen_list_has_browsers_sizes_and_schemes() -> None:
     assert plan["browsers"] == ["firefox", "chrome"]
     assert plan["sizes"] == [[390, 844], [1280, 800]]
     assert plan["schemes"] == ["light", "dark"]
+
+
+def test_scan_quality_block_lists_states_and_surfaces() -> None:
+    plan = json.loads(SCREEN_LIST.read_text(encoding="utf-8"))
+    assert plan["scan_quality"] == {
+        "states": ["running", "done", "failed"],
+        "surfaces": ["panel", "page"],
+    }
+
+
+def test_scan_quality_shot_names_are_required(tmp_path: Path) -> None:
+    names = _expected_pngs()
+    gone = "scan-quality-failed-chrome-dark-page.png"
+    assert gone in names
+    names.remove(gone)
+    _write_all(tmp_path, names)
+    result = _run(tmp_path)
+    assert result.returncode == 1
+    assert f"missing {gone}" in result.stderr
 
 
 def test_complete_dir_exits_0(tmp_path: Path) -> None:

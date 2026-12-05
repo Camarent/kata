@@ -1,5 +1,5 @@
 import type { Backend } from "./backgroundBackend";
-import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
+import type { ConceptScanError } from "./conceptScan";
 import { CoreHttpError } from "./coreClient";
 import type { PanelMessage, PanelReply } from "./messages";
 
@@ -37,8 +37,8 @@ const runningScanCancels = new Set<() => void>();
  * Runs one concept scan. A `panel:scanCancel` while it runs aborts the backend scan (no further job
  * poll starts) and ends the reply with the `SCAN_CANCELLED` error at once.
  */
-async function runCancellableScan(
-  scan: (signal: AbortSignal) => Promise<ConceptScanResult | ConceptScanError>,
+async function runCancellableScan<T>(
+  scan: (signal: AbortSignal) => Promise<T | ConceptScanError>,
 ): Promise<PanelReply> {
   const controller = new AbortController();
   let resolveCancelled: (reply: ConceptScanError) => void = () => undefined;
@@ -69,6 +69,10 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   },
   "panel:scan": async (backend) => ({ ok: true, data: await backend.scan() }),
   "panel:scanConcepts": (backend) => runCancellableScan((signal) => backend.scanConcepts(signal)),
+  "panel:scanRetryChunk": async (backend, message) => {
+    if (typeof message.chunkId !== "number") return { ok: false, error: "chunk id is not a number" };
+    return runCancellableScan((signal) => backend.retryScanChunk(message.chunkId, signal));
+  },
   "panel:scanCancel": async () => {
     for (const cancel of runningScanCancels) cancel();
     return { ok: true };

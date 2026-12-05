@@ -82,12 +82,15 @@ function removeStyle(doc: Document): void {
   doc.getElementById(STYLE_ID)?.remove();
 }
 
-/** Block elements of the page, keyed by their `data-kata-block` id. */
+/** Block elements of the page, keyed by their `data-kata-block` ids (a split group lists several, space-separated). */
 function blocksById(doc: Document): Map<string, HTMLElement> {
   const map = new Map<string, HTMLElement>();
   for (const el of Array.from(doc.querySelectorAll<HTMLElement>(`[${BLOCK_ATTR}]`))) {
-    const id = el.getAttribute(BLOCK_ATTR);
-    if (id !== null) map.set(id, el);
+    const attr = el.getAttribute(BLOCK_ATTR);
+    if (attr === null) continue;
+    for (const id of attr.split(/\s+/)) {
+      if (id) map.set(id, el);
+    }
   }
   return map;
 }
@@ -163,14 +166,23 @@ function wrapWords(block: HTMLElement, concepts: ScanConceptItem[]): void {
 export function applyHighlights(doc: Document, results: HighlightResult[]): void {
   const blocks = blocksById(doc);
   ensureStyle(doc);
+  // Chunks of one split group share an element: collect them per element so it is unwrapped and
+  // classed once. The last applied result sets the class; the concepts of all its chunks are wrapped.
+  const byEl = new Map<HTMLElement, { known: boolean; concepts: ScanConceptItem[] }>();
   for (const result of results) {
     if (result.topic === null || result.known === null) continue;
     const el = blocks.get(result.blockId);
     if (!el) continue;
+    const entry = byEl.get(el) ?? { known: result.known, concepts: [] };
+    entry.known = result.known;
+    entry.concepts.push(...(result.concepts ?? []));
+    byEl.set(el, entry);
+  }
+  for (const [el, { known, concepts }] of byEl) {
     el.classList.remove(CLASS_KNOWN, CLASS_NEW);
-    el.classList.add(result.known ? CLASS_KNOWN : CLASS_NEW);
+    el.classList.add(known ? CLASS_KNOWN : CLASS_NEW);
     unwrapWords(el);
-    wrapWords(el, result.concepts ?? []);
+    wrapWords(el, concepts);
   }
 }
 

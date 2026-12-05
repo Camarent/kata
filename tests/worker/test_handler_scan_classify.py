@@ -177,3 +177,141 @@ def test_page_text_over_the_cap_is_cut_to_its_start(monkeypatch: pytest.MonkeyPa
     assert 0 < len(sent) < len(long_text)
     assert long_text.startswith(sent)
     assert client.outputs == [(11, CLASSIFICATION)]
+
+
+def _chunk_payload(count: int) -> str:
+    chunks = [{"id": index, "head": f"chunk {index} " + "h" * 60} for index in range(count)]
+    return json.dumps(
+        {
+            "page_key": "p-14",
+            "text": "the full page text is not sent",
+            "chunks": chunks,
+            "taxonomy": [{"area": "Networks", "topic": "TCP"}],
+        }
+    )
+
+
+def _chunk_reply(picks: object) -> str:
+    return json.dumps({**CLASSIFICATION, "picks": picks})
+
+
+def test_chunk_reply_posts_the_model_picks_and_sends_heads_only() -> None:
+    local = FakeProvider(name="local", script=[_chunk_reply([0, 2])])
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=11, payload=_chunk_payload(3), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    system, user = local.calls[0]
+    assert system == scan_handler.SCAN_CHUNKS_SYSTEM_PROMPT
+    sent = json.loads(user)
+    assert "text" not in sent
+    assert [chunk["id"] for chunk in sent["chunks"]] == [0, 1, 2]
+    assert client.outputs == [(11, {**CLASSIFICATION, "picks": [0, 2], "unseen": []})]
+
+
+def test_unknown_pick_ids_are_dropped() -> None:
+    local = FakeProvider(name="local", script=[_chunk_reply([1, 7, "x", 99])])
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=11, payload=_chunk_payload(3), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert client.outputs == [(11, {**CLASSIFICATION, "picks": [1], "unseen": []})]
+
+
+@pytest.mark.parametrize(
+    "picks", [None, "all", [], [7, 8], [True]], ids=["absent", "text", "empty", "unknown", "bool"]
+)
+def test_missing_or_unusable_picks_default_to_every_chunk(picks: object) -> None:
+    reply = json.dumps(CLASSIFICATION) if picks is None else _chunk_reply(picks)
+    local = FakeProvider(name="local", script=[reply])
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=11, payload=_chunk_payload(3), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert client.outputs == [(11, {**CLASSIFICATION, "picks": [0, 1, 2], "unseen": []})]
+
+
+def test_repeated_pick_ids_are_posted_once() -> None:
+    local = FakeProvider(name="local", script=[_chunk_reply([0, 0, 1, 0])])
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=11, payload=_chunk_payload(3), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert client.outputs == [(11, {**CLASSIFICATION, "picks": [0, 1], "unseen": []})]
+
+
+def test_two_hundred_chunk_page_request_stays_under_the_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cap = 6144
+    cfg = load_config(EXAMPLE_PATH, env={})
+    capped = Config(
+        sections={**cfg.sections, "relay": {**cfg.sections["relay"], "max_chunk_bytes": cap}}
+    )
+    monkeypatch.setattr(scan_handler, "worker_config", lambda: capped)
+    local = FakeProvider(name="local", script=[_chunk_reply([0])])
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=11, payload=_chunk_payload(200), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    system, user = local.calls[0]
+    assert request_bytes(system, user) <= cap
+    assert client.failed == []
+    assert client.outputs[0][1]["picks"] == [0]
+
+
+def test_chunks_the_classifier_never_saw_are_reported_unseen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cap = 6144
+    cfg = load_config(EXAMPLE_PATH, env={})
+    capped = Config(
+        sections={**cfg.sections, "relay": {**cfg.sections["relay"], "max_chunk_bytes": cap}}
+    )
+    monkeypatch.setattr(scan_handler, "worker_config", lambda: capped)
+    local = FakeProvider(name="local", script=[_chunk_reply([0])])
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=11, payload=_chunk_payload(200), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    _system, user = local.calls[0]
+    sent_ids = [chunk["id"] for chunk in json.loads(user)["chunks"]]
+    assert 0 < len(sent_ids) < 200
+    assert client.outputs[0][1]["unseen"] == list(range(len(sent_ids), 200))
+
+
+def test_unseen_is_empty_when_every_chunk_fits() -> None:
+    local = FakeProvider(name="local", script=[_chunk_reply([0, 2])])
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=11, payload=_chunk_payload(3), kind=scan_handler.KIND),
+        _router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert client.outputs == [(11, {**CLASSIFICATION, "picks": [0, 2], "unseen": []})]

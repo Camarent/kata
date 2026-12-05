@@ -142,6 +142,7 @@ describe("ui strings pinned to the screen inventory", () => {
       failed: "Scan failed",
       provider: "Provider",
       model: "Model",
+      retry: "Retry",
     };
     for (const [key, text] of Object.entries(pinNamed)) {
       expect(strings.PIN_TEXT[key as keyof typeof pinNamed], key).toBe(text);

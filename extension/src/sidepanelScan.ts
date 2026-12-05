@@ -1,3 +1,5 @@
+import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
+import { scanEnded, type PanelReply, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers, PanelRow, PanelState } from "./sidepanel";
 import type { PanelChromeLike } from "./sidepanelBoot";
 
@@ -11,29 +13,164 @@ function scanErrorReason(reply: { status?: number; code?: string }): "timeout" |
   return "failed";
 }
 
-/** The scan handler of the Scan tab: asks the background for the open tab's rows and shows the outcome. */
+/** Error reason of a scan the backend ended with `{ error }`: a timeout names itself, anything else fails. */
+function resultErrorReason(result: ConceptScanError): "timeout" | "failed" {
+  return result.error === "timed out" ? "timeout" : "failed";
+}
+
+/** True when the reply data is a scan error (`{ error }`), not a result. */
+function isScanError(data: unknown): data is ConceptScanError {
+  return typeof data === "object" && data !== null && typeof (data as ConceptScanError).error === "string";
+}
+
+/** True when the reply data is a finished concept scan result. */
+function isScanResult(data: unknown): data is ConceptScanResult {
+  if (typeof data !== "object" || data === null) return false;
+  const result = data as Partial<ConceptScanResult>;
+  return typeof result.topicId === "number" && Array.isArray(result.blocks);
+}
+
+/** True when the reply data is one chunk's final event (a retry's outcome). */
+function isChunkEvent(data: unknown): data is ScanChunkEvent {
+  if (typeof data !== "object" || data === null) return false;
+  const event = data as Partial<ScanChunkEvent>;
+  return typeof event.chunkId === "number" && typeof event.state === "string";
+}
+
+/** The known flag of one extracted block: true only when every concept in it is already known. */
+function knownOf(block: ConceptScanResult["blocks"][number]): boolean | null {
+  return block.concepts.length > 0 && block.concepts.every((concept) => concept.state === "known") ? true : null;
+}
+
+/**
+ * Panel rows of a finished concept scan: one per extracted block under the page's topic. A failed
+ * chunk carries no blocks, so it never becomes a row here.
+ */
+export function rowsFromScanResult(result: ConceptScanResult): PanelRow[] {
+  const topic = { id: result.topicId, category: result.area, label: result.topic };
+  return result.blocks.map((block) => rowOf(block, topic));
+}
+
+/** One panel row for a scanned block under `topic`, carrying the block's heading when it has one. */
+function rowOf(block: ChunkBlock, topic: PanelRow["topic"]): PanelRow {
+  const heading = block.heading === undefined ? {} : { heading: block.heading };
+  return { blockId: block.blockId, topic, known: knownOf(block), ...heading };
+}
+
+/** Panel rows of one done chunk event (a retry's outcome), under the chunk's target topic. */
+function rowsFromChunkEvent(event: Pick<ScanChunkEvent, "target" | "blocks">): PanelRow[] {
+  if (event.target === undefined || event.blocks === undefined) return [];
+  const topic = { id: event.target.topicId, category: event.target.area, label: event.target.topic };
+  return event.blocks.map((block) => rowOf(block, topic));
+}
+
+/**
+ * Applies one `scan:progress` message to the panel state: the latest state per chunk wins, in arrival
+ * order, so the strip follows the scan while it runs. The strip follows any scan of the active tab,
+ * whether the panel or the float started it: the waiting event of chunk 1 opens a new strip, and a
+ * chunk event that leaves every chunk final closes it (the strip then reads done).
+ */
+export function applyScanProgress(state: PanelState, message: ScanProgressMessage): void {
+  if (state.status.kind !== "scanning") {
+    if (message.state === "waiting" && message.index === 0) {
+      state.scan = { running: true, chunks: [] };
+    } else if (state.scan === undefined || !state.scan.running) {
+      // No scan the panel knows is running: a stale event of an ended scan changes nothing.
+      return;
+    }
+  }
+  const scan = state.scan ?? { running: true, chunks: [] };
+  const chunks = scan.chunks.filter((chunk) => chunk.chunkId !== message.chunkId);
+  chunks.push({
+    chunkId: message.chunkId,
+    state: message.state,
+    index: message.index,
+    total: message.total,
+    ...(message.provider === undefined ? {} : { provider: message.provider }),
+    ...(message.model === undefined ? {} : { model: message.model }),
+    ...(message.failedReason === undefined ? {} : { failedReason: message.failedReason }),
+  });
+  state.scan = { running: scan.running, chunks };
+  // A chunk event that leaves every chunk in a final state ends the scan: the strip then reads done.
+  if (scanEnded(chunks.map((chunk) => chunk.state), message.total)) {
+    state.scan = { ...state.scan, running: false };
+  }
+  // A done chunk's rows show at once, replacing any earlier rows of the same blocks.
+  if (message.state === "done") {
+    const done = rowsFromChunkEvent(message);
+    const blockIds = new Set(done.map((row) => row.blockId));
+    state.rows = [...state.rows.filter((row) => !blockIds.has(row.blockId)), ...done];
+  }
+}
+
+/** The scan handlers of the Scan tab: chunk scan, its strip actions, all over the panel state. */
 export function scanHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
   state: PanelState;
   draw: () => void;
-}): Pick<PanelHandlers, "onScan"> {
+}): Pick<PanelHandlers, "onScan" | "onScanStop" | "onScanRetryChunk"> {
   const { api, state, draw } = deps;
+
+  /** Stores a scan reply: rows and idle on a result, the error status on a failure. */
+  const applyScanReply = (reply: PanelReply): void => {
+    if (reply.ok) {
+      const data: unknown = reply.data;
+      if (isScanError(data)) {
+        state.status = { kind: "error", reason: resultErrorReason(data) };
+      } else if (isScanResult(data)) {
+        state.rows = rowsFromScanResult(data);
+        state.status = { kind: "idle" };
+      } else {
+        state.status = { kind: "error", reason: "failed" };
+      }
+    } else {
+      state.status = { kind: "error", reason: scanErrorReason(reply) };
+    }
+  };
+
   return {
     async onScan() {
       // A scan already in flight: the second click sends nothing.
       if (state.status.kind === "scanning") return;
       state.status = { kind: "scanning" };
+      state.scan = { running: true, chunks: [] };
+      // Rows of an earlier scan go: the loading bar shows until the first chunk rows arrive.
+      state.rows = [];
       draw();
       try {
-        const reply = await api.runtime.sendMessage({ type: "panel:scan" });
-        if (reply.ok) {
-          state.rows = reply.data as PanelRow[];
-          state.status = { kind: "idle" };
-        } else {
-          state.status = { kind: "error", reason: scanErrorReason(reply) };
-        }
+        applyScanReply(await api.runtime.sendMessage({ type: "panel:scanConcepts" }));
       } catch {
         state.status = { kind: "error", reason: "failed" };
+      }
+      if (state.scan !== undefined) state.scan.running = false;
+      draw();
+    },
+
+    onScanStop() {
+      if (state.scan !== undefined) state.scan.stopped = true;
+      draw();
+      void api.runtime.sendMessage({ type: "panel:scanCancel" });
+    },
+
+    async onScanRetryChunk(chunkId: number) {
+      try {
+        const reply = await api.runtime.sendMessage({ type: "panel:scanRetryChunk", chunkId });
+        // A done retry replaces its chunk's rows and marks the chunk done in the strip, so no Retry
+        // stays on it; a failed one keeps the failed-chunk row (the progress listener marks the chunk again).
+        if (reply.ok && isChunkEvent(reply.data) && reply.data.state === "done") {
+          const retried = rowsFromChunkEvent(reply.data);
+          const blockIds = new Set(retried.map((row) => row.blockId));
+          state.rows = [...state.rows.filter((row) => !blockIds.has(row.blockId)), ...retried];
+          if (state.scan !== undefined) {
+            const chunkId = reply.data.chunkId;
+            const chunks = state.scan.chunks.map((chunk) =>
+              chunk.chunkId === chunkId ? { ...chunk, state: "done" as const } : chunk,
+            );
+            state.scan = { running: state.scan.running, chunks };
+          }
+        }
+      } catch {
+        // A refused retry keeps the failed-chunk row; the owner can click Retry again.
       }
       draw();
     },

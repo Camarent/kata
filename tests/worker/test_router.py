@@ -521,3 +521,34 @@ def test_provider_refused_by_policy_is_logged_as_class_not_allowed() -> None:
     assert router.route(EXPLAIN, SYSTEM, USER).provider == "local"
     assert "route explain: anthropic=skipped (class not allowed)" in log
     assert cloud.calls == []
+
+
+def test_routed_model_is_the_answering_providers_model_name() -> None:
+    cloud = FakeProvider(
+        name="anthropic", is_cloud=True, model_name="claude-haiku-5-5", script=[CLOUD_REPLY]
+    )
+    router = _router({EXPLAIN: ("anthropic",)}, {"anthropic": cloud})
+    assert router.route(EXPLAIN, SYSTEM, USER).model == "claude-haiku-5-5"
+
+
+def test_routed_model_is_the_local_model_name_when_local_answers() -> None:
+    local = FakeProvider(name="local", is_cloud=False, model_name="kata-l", script=[LOCAL_REPLY])
+    router = _router({EXPLAIN: ("local",)}, {"local": local}, cloud=False)
+    assert router.route(EXPLAIN, SYSTEM, USER).model == "kata-l"
+
+
+class _TextOnlyProvider:
+    """A provider with no model name and no image support, like the relay."""
+
+    name = "local"
+    is_cloud = False
+
+    def complete(self, system: str, user: str, temperature: float | None = None) -> str:
+        return LOCAL_REPLY
+
+
+def test_routed_model_is_empty_when_provider_has_no_model_name() -> None:
+    router = _router({EXPLAIN: ("local",)}, {"local": _TextOnlyProvider()}, cloud=False)
+    routed = router.route(EXPLAIN, SYSTEM, USER)
+    assert routed.reply == LOCAL_REPLY
+    assert routed.model == ""

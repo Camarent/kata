@@ -5,6 +5,42 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.5] - 2026-12-05
+
+### Added
+
+- classify 80-char heads and report unseen chunks
+- extract output carries provider and model, short concept name rule, fail block over cap
+- block concept memory table and store
+
+### Fixed
+
+- stop test waits for chunk 1's highlight instead of reading it once
+- scan-quality shot names checked by the report, not the screen matrix
+- scan-quality flow test waits allow for a loaded merge gate
+- clear known marks with the panel session, stub job-failed sentinel
+- match displayLabel-wrapped scan label span in layout test
+- group scan results by the source heading of each block
+- scan browser stubs answer the cached classification and block output
+- mark retried chunk done in strip, test failed-chunk producer rows
+- scan progress reaches the content script; pin fails only when all chunks failed
+- drop a retried chunk's old highlight, validate retry chunk id
+- scan with only failed chunks reports error, not empty
+- browser stubs answer the chunk index as block id
+- keep a chunk's blocks out of the result until its done event lands
+- drop bool picks and repeated ids in classify
+- browser stubs answer the hashed block id the scan gives
+- keep block memory on which-one answer, test cap and restore spec comment
+- highlight split chunks on one element, keep Books furniture test
+- reuse same-name concept for candidate options
+
+### Changed
+
+- share scan final-state rule and progress guard
+- fix scanBlocks id and scan.classify fallback wording
+- fix wire note worker gate and block byte sizes
+- share configured model helper in router
+
 ## [0.4.4] - 2026-12-05
 
 ### Fixed

@@ -12,6 +12,7 @@ import type {
   ReviewConcept,
   ReviewConceptFilter,
   ReviewFilter,
+  ScanChunkHead,
   ScanClassification,
   ScanExtractInput,
   TopicOverview,
@@ -32,6 +33,7 @@ export type {
   ScanConceptCandidate,
   ScanConceptItem,
   ScanBlockOutput,
+  ScanChunkHead,
   ScanExtractInput,
   TopicOverview,
   LessonCheckResult,
@@ -160,9 +162,9 @@ export class CoreClient {
     return marks.lessonCheck(this, conceptIds);
   }
 
-  /** Queue `scan.classify` for a page (`page_key` is its URL without fragment); returns the job id. */
-  scanClassify(pageKey: string, text: string, taxonomy: string): Promise<number> {
-    return this.enqueueKind("scan.classify", JSON.stringify({ page_key: pageKey, text, taxonomy }));
+  /** Queue `scan.classify` for a page from its chunk heads (`page_key` is its URL without fragment); returns the job id. */
+  scanClassify(pageKey: string, chunks: ScanChunkHead[], taxonomy: string): Promise<number> {
+    return this.enqueueKind("scan.classify", JSON.stringify({ page_key: pageKey, chunks, taxonomy }));
   }
 
   /** Queue `scan.extract` for the blocks of one topic; returns the job id. */
@@ -170,7 +172,8 @@ export class CoreClient {
     const payload = {
       area_id: input.areaId,
       topic_id: input.topicId,
-      blocks: input.blocks,
+      page_key: input.pageKey,
+      blocks: input.blocks.map((block) => ({ id: block.id, text: block.text, block_hash: block.blockHash })),
       area: input.area,
       topic: input.topic,
       known: input.known,

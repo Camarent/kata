@@ -31,6 +31,12 @@ _COURSE_LIMIT_KEY = ("trainer", "max_courses_per_user")
 _CAPABILITY_SECTION = "local_capability"
 CAPABILITY_VALUES = frozenset({"kata-l", "kata-m", "cloud-only"})
 
+# [temperature]: per task class, the sampling temperature (0..2) sent with each call, or "" to send none.
+TEMPERATURE_SECTION = "temperature"
+TEMPERATURE_UNSET = ""
+TEMPERATURE_MIN = 0
+TEMPERATURE_MAX = 2
+
 
 class ConfigError(Exception):
     """Config file missing, unreadable, incomplete, or holding a bad override."""
@@ -78,6 +84,42 @@ def _cast(raw: str, template: Any, name: str) -> Any:
         raise ConfigError(f"env override {name} is not a valid {type(template).__name__}") from exc
 
 
+def _cast_temperature(raw: str, name: str) -> Any:
+    """Env override of a [temperature] key: "" (blank) is TEMPERATURE_UNSET, anything else a float.
+
+    Cast by the key's kind, not by the file default: a class whose default is "" still takes a number.
+    """
+    if raw.strip() == TEMPERATURE_UNSET:
+        return TEMPERATURE_UNSET
+    try:
+        return float(raw)
+    except ValueError as exc:
+        raise ConfigError(f"env override {name} is not a number or empty: {raw!r}") from exc
+
+
+def _is_temperature(value: Any) -> bool:
+    """True for TEMPERATURE_UNSET, or a real number (not bool) from TEMPERATURE_MIN to TEMPERATURE_MAX."""
+    if isinstance(value, str):
+        return value == TEMPERATURE_UNSET
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return TEMPERATURE_MIN <= value <= TEMPERATURE_MAX
+
+
+def _temperature_value(
+    field: str, value: Any, env: Mapping[str, str], env_name: str, file_arg: object
+) -> Any:
+    """The [temperature] value of one key: its env override when set, else the file value; checked."""
+    if env_name in env:
+        value = _cast_temperature(env[env_name], env_name)
+    if not _is_temperature(value):
+        raise ConfigError(
+            f"{TEMPERATURE_SECTION}.{field} must be a number from {TEMPERATURE_MIN} to "
+            f'{TEMPERATURE_MAX}, or "" for none; got {value!r} in {file_arg}'
+        )
+    return value
+
+
 def _is_course_limit(value: Any) -> bool:
     # bool is an int subclass in Python; TOML true/false must not pass as a limit.
     if isinstance(value, bool) or not isinstance(value, int):
@@ -100,6 +142,40 @@ def _model_vision_table(given: dict[str, Any], file_arg: object) -> dict[str, bo
     return dict(given)
 
 
+def _section_values(
+    section: str,
+    keys: Mapping[str, Any],
+    given: Mapping[str, Any],
+    env: Mapping[str, str],
+    file_arg: object,
+) -> Mapping[str, Any]:
+    """The checked values of one section: each key from the file, its env override applied."""
+    values: dict[str, Any] = {}
+    for field in keys:
+        if field not in given:
+            raise ConfigError(f"missing key {section}.{field} in {file_arg}")
+        value = given[field]
+        env_name = f"{ENV_PREFIX}_{section}_{field}".upper()
+        if section == TEMPERATURE_SECTION:
+            value = _temperature_value(field, value, env, env_name, file_arg)
+        elif env_name in env:
+            value = _cast(env[env_name], value, env_name)
+        if (section, field) == _COURSE_LIMIT_KEY and not _is_course_limit(value):
+            raise ConfigError(
+                f"{section}.{field} must be an integer >= {MAX_COURSES_UNLIMITED} "
+                f"(0 = unlimited), got a {type(value).__name__}"
+            )
+        if section == _CAPABILITY_SECTION and not (
+            isinstance(value, str) and value in CAPABILITY_VALUES
+        ):
+            raise ConfigError(
+                f"{section}.{field} must be one of {sorted(CAPABILITY_VALUES)}, "
+                f"got a {type(value).__name__}"
+            )
+        values[field] = value
+    return MappingProxyType(values)
+
+
 def load_config(
     path: str | os.PathLike[str] | None = None,
     env: Mapping[str, str] = os.environ,
@@ -120,29 +196,8 @@ def load_config(
             raise ConfigError(f"missing section [{section}] in {file_arg}")
         if section == _MODEL_VISION_SECTION:
             sections[section] = MappingProxyType(_model_vision_table(given, file_arg))
-            continue
-        values: dict[str, Any] = {}
-        for field in keys:
-            if field not in given:
-                raise ConfigError(f"missing key {section}.{field} in {file_arg}")
-            value = given[field]
-            env_name = f"{ENV_PREFIX}_{section}_{field}".upper()
-            if env_name in env:
-                value = _cast(env[env_name], value, env_name)
-            if (section, field) == _COURSE_LIMIT_KEY and not _is_course_limit(value):
-                raise ConfigError(
-                    f"{section}.{field} must be an integer >= {MAX_COURSES_UNLIMITED} "
-                    f"(0 = unlimited), got a {type(value).__name__}"
-                )
-            if section == _CAPABILITY_SECTION and not (
-                isinstance(value, str) and value in CAPABILITY_VALUES
-            ):
-                raise ConfigError(
-                    f"{section}.{field} must be one of {sorted(CAPABILITY_VALUES)}, "
-                    f"got a {type(value).__name__}"
-                )
-            values[field] = value
-        sections[section] = MappingProxyType(values)
+        else:
+            sections[section] = _section_values(section, keys, given, env, file_arg)
     return Config(sections=MappingProxyType(sections))
 
 

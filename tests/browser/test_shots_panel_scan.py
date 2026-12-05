@@ -36,25 +36,40 @@ SCAN_LABEL = "pan"
 SCANNING_TEXT = "scanning"
 OFFLINE_PROBE_TEXT = "Answers: no. local model server is offline"
 ANSWERING_TEXT = f"Answers: yes (model {MODEL_NAME})"
-# The stub core answers every block with one job: the status and topic decide the scan state.
-STUB_ROUTES_DONE = {
-    "/jobs": {"id": 1},
-    "/jobs/1": {
-        "status": "done",
-        "topic": {"id": 1, "category": "cooking", "label": SCAN_LABEL},
-        "known": False,
-    },
-}
+
+
+def _done_routes(concept_state: str) -> dict[str, Any]:
+    # The core answers the chunk index as the block id; the cached classification names the topic (its
+    # label is the row label), and each finished extract job carries the chunk's blocks (chunk 0 here).
+    concept = {
+        "word": "pan",
+        "conceptId": 7,
+        "label": SCAN_LABEL,
+        "definition": "a cooking pan",
+        "state": concept_state,
+        "candidates": [],
+    }
+    return {
+        "/scan/classification": {
+            "area_id": 1,
+            "topic_id": 1,
+            "area": "cooking",
+            "topic": SCAN_LABEL,
+            "candidates": [],
+        },
+        "/jobs": {"id": 1},
+        "/jobs/1": {
+            "status": "done",
+            "output": {"blocks": [{"blockId": 0, "concepts": [concept]}]},
+        },
+    }
+
+
+# The stub core answers every block with one job: the status decides the scan state.
+STUB_ROUTES_DONE = _done_routes("new")
 STUB_ROUTES_RUNNING = {"/jobs": {"id": 1}, "/jobs/1": {"status": "running"}}
 STUB_ROUTES_FAILED = {"/jobs": {"id": 1}, "/jobs/1": {"status": "failed"}}
-STUB_ROUTES_KNOWN = {
-    "/jobs": {"id": 1},
-    "/jobs/1": {
-        "status": "done",
-        "topic": {"id": 1, "category": "cooking", "label": SCAN_LABEL},
-        "known": True,
-    },
-}
+STUB_ROUTES_KNOWN = _done_routes("known")
 # Makes the lesson tab active (the background scans the active tab), then clicks the Scan page button.
 # The last argument of execute_async_script is the callback.
 ACTIVATE_LESSON_AND_SCAN = """

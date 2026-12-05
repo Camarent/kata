@@ -20,6 +20,7 @@ from kata_worker.providers.base import (
     ProviderError,
     VisionProvider,
     require_vision,
+    with_temperature,
 )
 
 
@@ -53,14 +54,22 @@ class GuardedProvider:
         self.vision = isinstance(inner, VisionProvider) and inner.vision
         self.model_name = inner.model_name if isinstance(inner, VisionProvider) else ""
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, temperature: float | None = None) -> str:
         self._scan(system, user)
-        return self._inner.complete(system, user)
+        return with_temperature(self._inner.complete, temperature, system, user)
 
-    def complete_vision(self, system: str, user: str, images: Sequence[ImageInput]) -> Completion:
+    def complete_vision(
+        self,
+        system: str,
+        user: str,
+        images: Sequence[ImageInput],
+        temperature: float | None = None,
+    ) -> Completion:
         """Scan the system and user text only; images are not scanned. Blocks before the inner call."""
         self._scan(system, user)
-        return require_vision(self._inner).complete_vision(system, user, images)
+        return with_temperature(
+            require_vision(self._inner).complete_vision, temperature, system, user, images
+        )
 
     def _scan(self, system: str, user: str) -> None:
         """Raise SecretBlocked when a cloud call's text matches a secret rule; audit each finding."""

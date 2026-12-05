@@ -194,6 +194,21 @@ quiz_generate = "kata-l"
 # No local vision model is verified yet: vision needs the cloud token until one is.
 vision = "cloud-only"
 
+# Per task class: the sampling temperature (0 to 2) sent with each model call, or "" to send none.
+# Classification and extraction run at 0 so the same input gives the same answer.
+[temperature]
+tag = 0.0
+explain = ""
+summary = ""
+batch = ""
+generate_course = ""
+extract_syllabus = ""
+scan_classify = 0.0
+scan_extract = 0.0
+quiz_generate = ""
+vision = ""
+exam_analyse = ""
+
 # vision: whether the model accepts page images. The reader refuses a non-vision model.
 [provider_local]
 task_classes = "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse"

@@ -39,6 +39,7 @@ SCHEMA_TABLES = {
     "concept_views",
     "page_classifications",
     "concept_choices",
+    "scan_block_concepts",
     "concept_list",
     "concept_list_item",
     "retrieval_entries",

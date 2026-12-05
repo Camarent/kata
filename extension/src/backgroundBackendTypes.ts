@@ -2,7 +2,7 @@ import type { ConceptMark, TopicOverview } from "./coreClient";
 import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSignalIn, ExamModeSignalOutcome } from "./coreClientExamMode";
 import type { ExamSessionReply } from "./examMode";
 import type { DecisionPoint, ExamResult, ConceptAlias, IgnoredConcept, Joke, JokeSource, MiniQuestion, NamedList, PointIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
-import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
+import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import type { FlushResult, MarkOutcome } from "./offlineQueue";
 import type { ProgressBridge } from "./progressBridge";
 import type { ScanResult } from "./scanSession";
@@ -25,6 +25,8 @@ export interface Backend {
   scan(): Promise<ScanResult[]>;
   /** Concept scan of the active page; starts the rescan of that page when it succeeds. `signal` stops it early. */
   scanConcepts(signal?: AbortSignal): Promise<ConceptScanResult | ConceptScanError>;
+  /** Runs one chunk of the last concept scan again; its events are reported as the scan's are. */
+  retryScanChunk(chunkId: number, signal?: AbortSignal): Promise<ScanChunkEvent | ConceptScanError>;
   /** Remembers the concept the caller picked for a written word in a topic. */
   chooseConcept(topicId: number, word: string, conceptId: number): Promise<void>;
   /** Moves a written word from one concept to another and teaches the alias. */

@@ -83,35 +83,51 @@ class OpenAIProvider:
         self._headers = {AUTH_HEADER: f"{BEARER_PREFIX}{api_key}"}
         self._transport = transport
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, temperature: float | None = None) -> str:
         """Return the reply text for one system and one user message; raise ProviderError on failure."""
-        return self.complete_with_usage(system, user).text
+        return self.complete_with_usage(system, user, temperature).text
 
-    def complete_with_usage(self, system: str, user: str) -> Completion:
+    def complete_with_usage(
+        self, system: str, user: str, temperature: float | None = None
+    ) -> Completion:
         """Return the reply text and reported usage (None when absent or malformed); raise ProviderError on failure."""
-        return self._send(system, {"role": "user", "content": user})
+        return self._send(system, {"role": "user", "content": user}, temperature)
 
-    def complete_vision(self, system: str, user: str, images: Sequence[ImageInput]) -> Completion:
+    def complete_vision(
+        self,
+        system: str,
+        user: str,
+        images: Sequence[ImageInput],
+        temperature: float | None = None,
+    ) -> Completion:
         """Return the reply for one user message with the images before its text; raise ProviderError on failure."""
         if not self.vision:
-            raise ProviderError(f"openai model {self._model_name} does not take images: set [provider_openai] vision")
+            raise ProviderError(
+                f"openai model {self._model_name} does not take images: set [provider_openai] vision"
+            )
         parts: list[dict[str, object]] = [
             {
                 "type": IMAGE_PART,
-                "image_url": {"url": f"data:{media_type};base64,{base64.b64encode(data).decode('ascii')}"},
+                "image_url": {
+                    "url": f"data:{media_type};base64,{base64.b64encode(data).decode('ascii')}"
+                },
             }
             for media_type, data in images
         ]
         parts.append({"type": TEXT_PART, "text": user})
-        return self._send(system, {"role": "user", "content": parts})
+        return self._send(system, {"role": "user", "content": parts}, temperature)
 
-    def _send(self, system: str, user_message: dict[str, object]) -> Completion:
+    def _send(
+        self, system: str, user_message: dict[str, object], temperature: float | None = None
+    ) -> Completion:
         """POST one chat request with the system message and `user_message`; raise ProviderError on failure."""
-        payload = {
+        payload: dict[str, object] = {
             "model": self._model_name,
             "max_tokens": self._max_tokens,
             "messages": [{"role": "system", "content": system}, user_message],
         }
+        if temperature is not None:
+            payload["temperature"] = temperature
         url = f"{self._base_url.rstrip('/')}{CHAT_PATH}"
         try:
             with httpx.Client(timeout=self._timeout, transport=self._transport) as client:

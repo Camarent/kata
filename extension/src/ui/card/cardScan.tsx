@@ -19,9 +19,17 @@ const [
   SERVER_DOWN,
 ] = TEXT_CARD_SCAN;
 
+/** Progress of the running scan: the chunk number (1-based) of its total, and the provider and model that run it. */
+export interface ScanProgress {
+  chunk?: number;
+  total?: number;
+  provider?: string;
+  model?: string;
+}
+
 /** Where the scan stands. */
 export type ScanStatus =
-  | { kind: "scanning" }
+  | { kind: "scanning"; progress?: ScanProgress }
   | { kind: "done"; counts: PageCounts }
   | { kind: "empty" }
   | { kind: "error" }

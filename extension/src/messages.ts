@@ -7,6 +7,7 @@ import type { ModelhostEngine, ModelhostFailure, ModelhostOutput } from "./coreC
 import type { ConceptMark, PointIn, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
 import type { StorageChangeSource } from "./examMode";
+import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
 
 /** Message the side panel sends to the page through the background script. */
 export type ContentMessage =
@@ -35,7 +36,7 @@ export interface ExamReadingMessage {
 
 /** Answer to `scan`: the page blocks, id and text only (no DOM references). */
 export interface ScanResponse {
-  blocks: { id: string; text: string }[];
+  blocks: { id: string; text: string; heading?: string }[];
 }
 
 /** Minimal shape of the `chrome.runtime` messaging API used here. */
@@ -43,7 +44,7 @@ export interface RuntimeLike {
   onMessage: {
     addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void): void;
   };
-  sendMessage(message: PageMutatedMessage | ExamReadingMessage | PanelMessage): Promise<unknown>;
+  sendMessage(message: PageMutatedMessage | ExamReadingMessage | PanelMessage | ScanProgressMessage): Promise<unknown>;
 }
 
 /** Reply to a panel message: the result, or the error text; `status` and `code` are set when the core refused it (CoreHttpError). */
@@ -58,7 +59,7 @@ export interface ChromeLike extends PanelOpenApi {
   };
   tabs: {
     query(query: { active: boolean; currentWindow: boolean }): Promise<{ id?: number; url?: string }[]>;
-    sendMessage(tabId: number, message: ContentMessage): Promise<unknown>;
+    sendMessage(tabId: number, message: ContentMessage | ScanProgressMessage): Promise<unknown>;
     create(properties: { url: string }): Promise<unknown>;
     onUpdated: { addListener(listener: (tabId: number, changes: { url?: string }) => void): void };
   };
@@ -105,6 +106,35 @@ export type ModelhostRequest =
 /** Finished output of a modelhost job, its failure, or "pending" when the PC worker has not answered in time. */
 export type ModelhostResult = ModelhostOutput | ModelhostFailure | "pending";
 
+/** Progress of one scan chunk, sent by the background to the extension pages while a scan runs. */
+export interface ScanProgressMessage {
+  type: "scan:progress";
+  chunkId: number;
+  state: ScanChunkState;
+  index: number;
+  total: number;
+  provider?: string | undefined;
+  model?: string | undefined;
+  failedReason?: string | undefined;
+  /** Topic of a done chunk, with its blocks: the panel shows these rows while the scan runs. */
+  target?: ChunkTarget | undefined;
+  blocks?: ChunkBlock[] | undefined;
+}
+
+/** True when `message` is a scan progress event the background broadcasts to the extension pages. */
+export function isScanProgressMessage(message: unknown): message is ScanProgressMessage {
+  if (typeof message !== "object" || message === null) return false;
+  return (message as { type?: unknown }).type === "scan:progress";
+}
+
+/** Chunk states a scan ends with: no further event comes for such a chunk. */
+export const FINAL_CHUNK_STATES: readonly ScanChunkState[] = ["done", "failed", "skipped"];
+
+/** True when the chunk states (one per chunk seen) cover all `total` chunks and every one is final: the scan ended. */
+export function scanEnded(chunkStates: readonly ScanChunkState[], total: number): boolean {
+  return chunkStates.length === total && chunkStates.every((state) => FINAL_CHUNK_STATES.includes(state));
+}
+
 /** Messages the side panel page sends to the background script. */
 export type PanelMessage =
   | { type: "panel:signIn"; input: ServerSignIn }
@@ -112,6 +142,7 @@ export type PanelMessage =
   | { type: "panel:scan" }
   | { type: "panel:scanConcepts" }
   | { type: "panel:scanCancel" }
+  | { type: "panel:scanRetryChunk"; chunkId: number }
   | { type: "panel:chooseConcept"; topicId: number; word: string; conceptId: number }
   | { type: "panel:reassignConcept"; topicId: number; word: string; fromConceptId: number; toConceptId: number }
   | { type: "panel:topicOverview"; topicId: number }

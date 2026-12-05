@@ -353,7 +353,11 @@ export function createOverlayHost(
       }
       const blocks = new Map<string, HTMLElement>();
       for (const block of Array.from(doc.querySelectorAll<HTMLElement>(`[${BLOCK_ATTR}]`))) {
-        blocks.set(block.getAttribute(BLOCK_ATTR) ?? "", block);
+        const attr = block.getAttribute(BLOCK_ATTR);
+        if (attr === null) continue;
+        for (const id of attr.split(/\s+/)) {
+          if (id) blocks.set(id, block);
+        }
       }
       for (const result of results) {
         const block = blocks.get(result.blockId);
@@ -364,8 +368,9 @@ export function createOverlayHost(
       }
       for (const span of Array.from(doc.querySelectorAll<HTMLElement>(`.${CLASS_HL}`))) {
         const item = highlightItem(span);
-        const blockId = span.closest(`[${BLOCK_ATTR}]`)?.getAttribute(BLOCK_ATTR);
-        const topicId = blockId === undefined || blockId === null ? undefined : topics.get(blockId);
+        const attr = span.closest(`[${BLOCK_ATTR}]`)?.getAttribute(BLOCK_ATTR);
+        const blockId = attr?.split(/\s+/).find((id) => topics.has(id));
+        const topicId = blockId === undefined ? undefined : topics.get(blockId);
         if (item === undefined || topicId === undefined) continue;
         detaches.push(attachHlHover(span, menuOptions(runtime, topicId, item)));
       }
