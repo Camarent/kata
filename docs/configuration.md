@@ -104,6 +104,17 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `routing.exam_analyse` | "local,anthropic" | `KATA_ROUTING_EXAM_ANALYSE` |
 | `routing.scan_extract` | "local,anthropic" | `KATA_ROUTING_SCAN_EXTRACT` |
 | `routing.vision` | "local,anthropic" | `KATA_ROUTING_VISION` |
+| `temperature.tag` | 0.0 | `KATA_TEMPERATURE_TAG` |
+| `temperature.explain` | "" | `KATA_TEMPERATURE_EXPLAIN` |
+| `temperature.summary` | "" | `KATA_TEMPERATURE_SUMMARY` |
+| `temperature.batch` | "" | `KATA_TEMPERATURE_BATCH` |
+| `temperature.generate_course` | "" | `KATA_TEMPERATURE_GENERATE_COURSE` |
+| `temperature.extract_syllabus` | "" | `KATA_TEMPERATURE_EXTRACT_SYLLABUS` |
+| `temperature.scan_classify` | 0.0 | `KATA_TEMPERATURE_SCAN_CLASSIFY` |
+| `temperature.scan_extract` | 0.0 | `KATA_TEMPERATURE_SCAN_EXTRACT` |
+| `temperature.quiz_generate` | "" | `KATA_TEMPERATURE_QUIZ_GENERATE` |
+| `temperature.vision` | "" | `KATA_TEMPERATURE_VISION` |
+| `temperature.exam_analyse` | "" | `KATA_TEMPERATURE_EXAM_ANALYSE` |
 | `local_capability.tag` | "kata-l" | `KATA_LOCAL_CAPABILITY_TAG` |
 | `local_capability.explain` | "kata-l" | `KATA_LOCAL_CAPABILITY_EXPLAIN` |
 | `local_capability.summary` | "kata-l" | `KATA_LOCAL_CAPABILITY_SUMMARY` |

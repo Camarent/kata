@@ -91,8 +91,12 @@ class RelayProvider:
             return False
         return self._client.relay_presence(user_id)
 
-    def complete(self, system: str, user: str) -> str:
-        """Return the add-on answer for one system and one user message; raise ProviderError on failure."""
+    def complete(self, system: str, user: str, temperature: float | None = None) -> str:
+        """Return the add-on answer for one system and one user message; raise ProviderError on failure.
+
+        `temperature` is accepted so the router can pass it, and is not sent: the relay request is text only.
+        """
+        # shortcut: relay request is one text field, so the class temperature is dropped, upgrade when core relay takes a temperature field
         user_id = get_job_user()
         if user_id is None:
             raise ProviderError(NO_USER_MESSAGE)

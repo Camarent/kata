@@ -27,6 +27,7 @@ from kata_worker.providers.base import (
     UsageProvider,
     VisionProvider,
     require_vision,
+    with_temperature,
 )
 
 # Pinned prices: model name -> (input, output) micro-USD per 1M tokens.
@@ -163,24 +164,37 @@ class CappedProvider:
         self.model_name = inner.model_name if isinstance(inner, VisionProvider) else ""
         self.is_cloud = inner.is_cloud
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, temperature: float | None = None) -> str:
         if not self.is_cloud:
-            return self._inner.complete(system, user)
-        return self._metered(system, user, 0, lambda: self._text_call(system, user)).text
+            return with_temperature(self._inner.complete, temperature, system, user)
+        return self._metered(
+            system, user, 0, lambda: self._text_call(system, user, temperature)
+        ).text
 
-    def complete_vision(self, system: str, user: str, images: Sequence[ImageInput]) -> Completion:
+    def complete_vision(
+        self,
+        system: str,
+        user: str,
+        images: Sequence[ImageInput],
+        temperature: float | None = None,
+    ) -> Completion:
         """Same cap as `complete`, with the image tokens counted in the estimate and the charge."""
         inner = require_vision(self._inner)
         if not self.is_cloud:
-            return inner.complete_vision(system, user, images)
+            return with_temperature(inner.complete_vision, temperature, system, user, images)
         return self._metered(
-            system, user, len(images), lambda: inner.complete_vision(system, user, images)
+            system,
+            user,
+            len(images),
+            lambda: with_temperature(inner.complete_vision, temperature, system, user, images),
         )
 
-    def _text_call(self, system: str, user: str) -> Completion:
+    def _text_call(self, system: str, user: str, temperature: float | None) -> Completion:
         if isinstance(self._inner, UsageProvider):
-            return self._inner.complete_with_usage(system, user)
-        return Completion(text=self._inner.complete(system, user), usage=None)
+            return with_temperature(self._inner.complete_with_usage, temperature, system, user)
+        return Completion(
+            text=with_temperature(self._inner.complete, temperature, system, user), usage=None
+        )
 
     def _metered(
         self, system: str, user: str, image_count: int, call: Callable[[], Completion]

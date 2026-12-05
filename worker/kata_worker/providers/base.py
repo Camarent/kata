@@ -6,9 +6,9 @@ and one user message into a reply string. Failures surface as ProviderError only
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Protocol, TypeVar, runtime_checkable
 
 import httpx
 from kata_core.config import Config
@@ -124,19 +124,40 @@ def raise_if_cut_off(
 
 @runtime_checkable
 class Provider(Protocol):
-    """A model backend. `is_cloud` is True when text leaves the machine."""
+    """A model backend. `is_cloud` is True when text leaves the machine.
+
+    `temperature` is the sampling temperature of the task class (0..2), or None to send no field.
+    """
 
     name: str
     is_cloud: bool
 
-    def complete(self, system: str, user: str) -> str: ...
+    def complete(self, system: str, user: str, temperature: float | None = None) -> str: ...
+
+
+_Reply = TypeVar("_Reply")
+
+
+def with_temperature(
+    call: Callable[..., _Reply], temperature: float | None, *args: object
+) -> _Reply:
+    """Call `call(*args)`, adding `temperature=` only when it is set.
+
+    A provider written before the temperature argument, or a fake without it, is called without the
+    keyword when the task class has no temperature, so it keeps working unchanged.
+    """
+    if temperature is None:
+        return call(*args)
+    return call(*args, temperature=temperature)
 
 
 @runtime_checkable
 class UsageProvider(Protocol):
     """A provider that also returns the reply usage. `complete` is `complete_with_usage(...).text`."""
 
-    def complete_with_usage(self, system: str, user: str) -> Completion: ...
+    def complete_with_usage(
+        self, system: str, user: str, temperature: float | None = None
+    ) -> Completion: ...
 
 
 # One image: (media_type, raw bytes). The provider encodes the bytes for its own API.
@@ -153,7 +174,11 @@ class VisionProvider(Protocol):
     model_name: str
 
     def complete_vision(
-        self, system: str, user: str, images: Sequence[ImageInput]
+        self,
+        system: str,
+        user: str,
+        images: Sequence[ImageInput],
+        temperature: float | None = None,
     ) -> Completion: ...
 
 

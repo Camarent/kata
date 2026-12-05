@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from kata_core.config import Config
+from kata_core.config import TEMPERATURE_SECTION, TEMPERATURE_UNSET, Config
 from kata_core.jobs.failure import FailureCode
 
 from kata_worker.providers import anthropic
@@ -27,6 +27,7 @@ from kata_worker.providers.base import (
     ProviderUnreachable,
     VisionProvider,
     require_vision,
+    with_temperature,
 )
 from kata_worker.providers.breaker import CircuitBreaker
 from kata_worker.providers.cost import Ledger, LogSink
@@ -69,10 +70,15 @@ class RouteExhausted(ProviderError):
 
 @dataclass(frozen=True)
 class Routed:
-    """A reply and the name of the provider that answered it."""
+    """A reply, the name of the provider that answered it, and that provider's model name.
+
+    `model` is empty when the answering provider has no configured model name (relay). It is
+    metadata, not part of the answer, so equality compares the reply and the provider only.
+    """
 
     reply: str
     provider: str
+    model: str = field(default="", compare=False)
 
 
 def _validate_chains(chains: Mapping[str, tuple[str, ...]]) -> None:
@@ -86,18 +92,34 @@ def _validate_chains(chains: Mapping[str, tuple[str, ...]]) -> None:
                 raise RoutingError(f"unknown provider {name} in chain for {task_class}")
 
 
-def _model_label(provider: Provider) -> str:
-    """The configured model name of a vision provider; the provider name when it has none.
+def _configured_model(provider: Provider) -> str:
+    """The model_name of a provider that matches the VisionProvider protocol; empty otherwise.
 
-    A wrapper over a text-only inner carries an empty model_name, so it falls back to the provider name.
+    A text-only provider, or a wrapper over a text-only inner that carries an empty model_name,
+    gives empty string.
     """
-    if isinstance(provider, VisionProvider) and provider.model_name:
+    if isinstance(provider, VisionProvider):
         return provider.model_name
-    return provider.name
+    return ""
+
+
+def _model_label(provider: Provider) -> str:
+    """The configured model name, or the provider name when it has none."""
+    return _configured_model(provider) or provider.name
 
 
 def _parse_chain(raw: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in raw.split(CHAIN_SEPARATOR) if part.strip())
+
+
+def _temperatures(cfg: Config) -> dict[str, float]:
+    """Task class -> temperature for each class that sets one in [temperature]; unset classes are absent."""
+    table = cfg.sections.get(TEMPERATURE_SECTION, {})
+    return {
+        task_class: float(value)
+        for task_class, value in table.items()
+        if value != TEMPERATURE_UNSET
+    }
 
 
 class Router:
@@ -110,6 +132,7 @@ class Router:
         policy: Policy,
         log: LogSink,
         breaker: CircuitBreaker | None = None,
+        temperatures: Mapping[str, float] | None = None,
     ) -> None:
         _validate_chains(chains)
         self._chains = dict(chains)
@@ -118,17 +141,28 @@ class Router:
         self._log = log
         # No breaker: a local provider that fails is retried on every job, as before.
         self._breaker = breaker
+        # Task class -> temperature; a class absent here sends no temperature field.
+        self._temperatures = dict(temperatures or {})
 
     def route(self, task_class: str, system: str, user: str) -> Routed:
-        return self._walk(task_class, lambda provider: provider.complete(system, user))
+        temperature = self._temperatures.get(task_class)
+        return self._walk(
+            task_class,
+            lambda provider: with_temperature(provider.complete, temperature, system, user),
+        )
 
     def route_vision(
         self, task_class: str, system: str, user: str, images: Sequence[ImageInput]
     ) -> Routed:
         """Like `route`, but only providers that take images answer; text-only ones are skipped."""
+        temperature = self._temperatures.get(task_class)
         return self._walk(
             task_class,
-            lambda provider: require_vision(provider).complete_vision(system, user, images).text,
+            lambda provider: (
+                with_temperature(
+                    require_vision(provider).complete_vision, temperature, system, user, images
+                ).text
+            ),
             can_answer=lambda provider: isinstance(provider, VisionProvider) and provider.vision,
         )
 
@@ -192,7 +226,7 @@ class Router:
                 self._log(f"route {task_class}: provider {name} failed: {kind}")
                 continue
             self._log(f"route {task_class}: answered by {name}")
-            return Routed(reply=reply, provider=name)
+            return Routed(reply=reply, provider=name, model=_configured_model(provider))
         no_vision = bool(outcomes) and all(refused for _, refused in outcomes)
         raise RouteExhausted(
             f"route exhausted for {task_class}: {', '.join(text for text, _ in outcomes)}",
@@ -261,4 +295,5 @@ def build_router(
         policy,
         log,
         breaker=breaker,
+        temperatures=_temperatures(cfg),
     )

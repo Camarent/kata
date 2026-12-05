@@ -91,7 +91,12 @@ def reply_usage(response: httpx.Response) -> TokenUsage | None:
     output_tokens = _count(usage, "output_tokens", optional=False)
     cache_creation = _count(usage, CACHE_CREATION_FIELD, optional=True)
     cache_read = _count(usage, CACHE_READ_FIELD, optional=True)
-    if input_tokens is None or output_tokens is None or cache_creation is None or cache_read is None:
+    if (
+        input_tokens is None
+        or output_tokens is None
+        or cache_creation is None
+        or cache_read is None
+    ):
         return None
     return TokenUsage(
         input_tokens=input_tokens,
@@ -133,15 +138,23 @@ class AnthropicProvider:
             return system
         return [{"type": TEXT_BLOCK, "text": system, "cache_control": {"type": CACHE_CONTROL_TYPE}}]
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, temperature: float | None = None) -> str:
         """Return the reply text for one system and one user message; raise ProviderError on failure."""
-        return self.complete_with_usage(system, user).text
+        return self.complete_with_usage(system, user, temperature).text
 
-    def complete_with_usage(self, system: str, user: str) -> Completion:
+    def complete_with_usage(
+        self, system: str, user: str, temperature: float | None = None
+    ) -> Completion:
         """Return the reply text and reported usage (None when absent or malformed); raise ProviderError on failure."""
-        return self._send(system, user_content=user)
+        return self._send(system, user_content=user, temperature=temperature)
 
-    def complete_vision(self, system: str, user: str, images: Sequence[ImageInput]) -> Completion:
+    def complete_vision(
+        self,
+        system: str,
+        user: str,
+        images: Sequence[ImageInput],
+        temperature: float | None = None,
+    ) -> Completion:
         """Return the reply for one user message with the images before its text; raise ProviderError on failure."""
         blocks: list[dict[str, object]] = [
             {
@@ -155,16 +168,24 @@ class AnthropicProvider:
             for media_type, data in images
         ]
         blocks.append({"type": TEXT_BLOCK, "text": user})
-        return self._send(system, user_content=blocks)
+        return self._send(system, user_content=blocks, temperature=temperature)
 
-    def _send(self, system: str, *, user_content: str | list[dict[str, object]]) -> Completion:
+    def _send(
+        self,
+        system: str,
+        *,
+        user_content: str | list[dict[str, object]],
+        temperature: float | None = None,
+    ) -> Completion:
         """POST one Messages request and read the reply; raise ProviderError on transport, status or reply failure."""
-        payload = {
+        payload: dict[str, object] = {
             "model": self._model_name,
             "max_tokens": self._max_tokens,
             "system": self._system_field(system),
             "messages": [{"role": "user", "content": user_content}],
         }
+        if temperature is not None:
+            payload["temperature"] = temperature
         url = f"{self._base_url.rstrip('/')}{MESSAGES_PATH}"
         try:
             with httpx.Client(timeout=self._timeout, transport=self._transport) as client:
