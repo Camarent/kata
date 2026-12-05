@@ -5,11 +5,24 @@
  * mounted into the parent (the card shadow root); each state change draws it again.
  */
 import { render, type JSX } from "preact";
-import { EXAM_MODE_TEXT, TEXT_PIN, TEXT_PIN_COLLAPSED } from "../strings";
+import { EXAM_MODE_TEXT, PIN_TEXT, TEXT_PIN, TEXT_PIN_COLLAPSED } from "../strings";
 import { contentExamMode, toggleExamMode } from "../../examModeContent";
 import { type PinPosition, type PinPositionStore, clampPinPosition } from "./pinPosition";
 
 const [MASCOT_LABEL, , COLLAPSE_LABEL, , , , UNDO_LABEL, NOTHING_TO_UNDO_LABEL] = TEXT_PIN;
+/** Float menu scan strings, read by key from PIN_TEXT. */
+const {
+  scan: SCAN_LABEL,
+  stop: STOP_LABEL,
+  idle: IDLE_LABEL,
+  scanning: SCANNING_LABEL,
+  chunk: CHUNK_LABEL,
+  of: OF_LABEL,
+  done: DONE_LABEL,
+  failed: FAILED_LABEL,
+  provider: PROVIDER_LABEL,
+  model: MODEL_LABEL,
+} = PIN_TEXT;
 const [OPEN_COLLAPSED_LABEL] = TEXT_PIN_COLLAPSED;
 /** Drag grip glyph; decorative, so it carries no label. */
 const GRIP_GLYPH = "⋮";
@@ -18,10 +31,23 @@ const COLLAPSE_GLYPH = "−";
 /** Exam-mode dot: a small filled circle at the pin's corner, shown only while exam mode is on. */
 const EXAM_DOT_STYLE = "position:absolute;top:0;right:0;width:8px;height:8px;border-radius:50%;background:#d33;pointer-events:none;";
 
-/** Undo state and action the mini-menu calls. */
+/** Undo state and actions the mini-menu calls. */
 export interface PinActions {
   canUndo(): boolean;
   onUndo(): void;
+  /** shortcut: no-op when absent. */
+  onScan?(): void;
+  /** shortcut: no-op when absent. */
+  onStop?(): void;
+}
+
+/** Scan state the float menu shows. Chunk numbers and provider/model are shown only when given. */
+export interface ScanState {
+  status: "idle" | "running" | "done" | "failed";
+  chunk?: number;
+  total?: number;
+  provider?: string;
+  model?: string;
 }
 
 export interface Pin {
@@ -34,6 +60,8 @@ export interface Pin {
   collapse(): void;
   /** Shows the full pin again. No-op when already expanded. */
   expand(): void;
+  /** Draws the scan state in the mini-menu, with the scan button when idle and the stop button while running. */
+  setStatus(next: ScanState): void;
   /** Closes the menu, removes the listeners and the element. */
   dispose(): void;
 }
@@ -45,6 +73,7 @@ interface PinViewState {
   canUndo: boolean;
   examOn: boolean;
   position: PinPosition | null;
+  scan: ScanState;
 }
 
 /** Handlers the pin view calls. */
@@ -53,8 +82,38 @@ interface PinViewHandlers {
   onCollapse(): void;
   onExpand(): void;
   onUndo(): void;
+  onScan(): void;
+  onStop(): void;
   onExamToggle(): void;
   onGripDown(event: PointerEvent): void;
+}
+
+/** The scan line of the mini-menu: the state text, with chunk n of m when both are known. */
+function scanText(scan: ScanState): string {
+  switch (scan.status) {
+    case "idle":
+      return IDLE_LABEL;
+    case "running":
+      return scan.chunk !== undefined && scan.total !== undefined
+        ? `${SCANNING_LABEL} ${CHUNK_LABEL} ${scan.chunk} ${OF_LABEL} ${scan.total}`
+        : SCANNING_LABEL;
+    case "done":
+      return DONE_LABEL;
+    case "failed":
+      return FAILED_LABEL;
+    default: {
+      const _never: never = scan.status;
+      throw new Error(`Unknown scan status: ${String(_never)}`);
+    }
+  }
+}
+
+/** The provider and model line, or null when neither is known. */
+function scanModelText(scan: ScanState): string | null {
+  const parts: string[] = [];
+  if (scan.provider !== undefined) parts.push(`${PROVIDER_LABEL}: ${scan.provider}`);
+  if (scan.model !== undefined) parts.push(`${MODEL_LABEL}: ${scan.model}`);
+  return parts.length > 0 ? parts.join(" ") : null;
 }
 
 /** Mascot icon inside each pin button: an empty button shows the user nothing. */
@@ -73,6 +132,7 @@ function MascotIcon(): JSX.Element {
 function PinView({ state, on }: { state: PinViewState; on: PinViewHandlers }): JSX.Element {
   const mascotTip = state.examOn ? EXAM_MODE_TEXT.pinTooltip : MASCOT_LABEL;
   const collapsedTip = state.examOn ? EXAM_MODE_TEXT.pinTooltip : OPEN_COLLAPSED_LABEL;
+  const modelLine = scanModelText(state.scan);
   const style = state.position
     ? { left: `${state.position.x}px`, top: `${state.position.y}px`, right: "auto", bottom: "auto" }
     : undefined;
@@ -110,6 +170,18 @@ function PinView({ state, on }: { state: PinViewState; on: PinViewHandlers }): J
           <button type="button" class="menu-exam-mode" onClick={() => on.onExamToggle()}>
             {EXAM_MODE_TEXT.pinMenu}
           </button>
+          <div class="pin-scan" data-scan={state.scan.status}>
+            <span class="scan-status" role="status">
+              {scanText(state.scan)}
+            </span>
+            {modelLine && <span class="scan-model">{modelLine}</span>}
+            <button type="button" class="menu-scan" hidden={state.scan.status !== "idle"} onClick={() => on.onScan()}>
+              {SCAN_LABEL}
+            </button>
+            <button type="button" class="menu-stop" hidden={state.scan.status !== "running"} onClick={() => on.onStop()}>
+              {STOP_LABEL}
+            </button>
+          </div>
         </div>
       </div>
       <button
@@ -139,6 +211,7 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     canUndo: actions.canUndo(),
     examOn: exam.isOn(),
     position: null,
+    scan: { status: "idle" },
   };
   const draw = (): void => render(<PinView state={state} on={handlers} />, container);
   const root = (): HTMLElement => container.firstElementChild as HTMLElement;
@@ -200,6 +273,8 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
       closeMenu();
       actions.onUndo();
     },
+    onScan: () => actions.onScan?.(),
+    onStop: () => actions.onStop?.(),
     onExamToggle: () => {
       // Before the first storage read resolves, isOn() is false: a click that early asks to start.
       closeMenu();
@@ -267,6 +342,10 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     expand(): void {
       if (!state.collapsed) return;
       state.collapsed = false;
+      draw();
+    },
+    setStatus(next: ScanState): void {
+      state.scan = next;
       draw();
     },
     dispose(): void {

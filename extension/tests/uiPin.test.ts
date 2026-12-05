@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Pin, mountPin } from "../src/ui/card/pin";
+import { type Pin, type PinActions, mountPin } from "../src/ui/card/pin";
 import { PinPositionStore, clampPinPosition } from "../src/ui/card/pinPosition";
 import type { StorageArea } from "../src/tokenStore";
 import { EXAM_MODE_TEXT } from "../src/ui/strings";
@@ -126,13 +126,14 @@ describe("mountPin", () => {
     setViewport(savedWidth, savedHeight);
   });
 
-  const mount = async (store: PinPositionStore, canUndo = true) => {
+  const mount = async (store: PinPositionStore, canUndo = true, scan: Pick<PinActions, "onScan" | "onStop"> = {}) => {
     const calls = { undo: 0 };
     const pin = await mountPin(parent, store, {
       canUndo: () => canUndo,
       onUndo: () => {
         calls.undo += 1;
       },
+      ...scan,
     });
     pins.push(pin);
     return { pin, calls };
@@ -279,6 +280,73 @@ describe("mountPin", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await flush();
     expect(pin.menuOpen).toBe(false);
+  });
+
+  it("shows the not-scanned text and the scan button while idle", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "idle" });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Not scanned");
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(false);
+  });
+
+  it("hides the stop button when idle", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "idle" });
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.hidden).toBe(true);
+  });
+
+  it("shows chunk n of m, the provider and the model, with the stop button while running", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "running", chunk: 2, total: 5, provider: "local", model: "m1" });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning chunk 2 of 5");
+    expect(pin.element.querySelector(".scan-model")?.textContent).toBe("Provider: local Model: m1");
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.hidden).toBe(false);
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(true);
+  });
+
+  it("shows the scanning text without chunk numbers when the total is unknown", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "running" });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning");
+    expect(pin.element.querySelector(".scan-model")).toBeNull();
+  });
+
+  it("shows the scanning text without the chunk number when only the chunk is known", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "running", chunk: 2 });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning");
+  });
+
+  it("shows the done text with neither scan nor stop button", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "done" });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scan done");
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(true);
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.hidden).toBe(true);
+  });
+
+  it("shows the failed text with neither scan nor stop button", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "failed" });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scan failed");
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(true);
+  });
+
+  it("calls onScan and onStop from the scan and stop buttons", async () => {
+    const calls = { scan: 0, stop: 0 };
+    const { pin } = await mount(new PinPositionStore(fakeArea()), true, {
+      onScan: () => {
+        calls.scan += 1;
+      },
+      onStop: () => {
+        calls.stop += 1;
+      },
+    });
+    pin.setStatus({ status: "idle" });
+    pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.click();
+    pin.setStatus({ status: "running" });
+    pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.click();
+    expect(calls).toEqual({ scan: 1, stop: 1 });
   });
 });
 
