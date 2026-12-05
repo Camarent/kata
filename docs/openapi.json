@@ -203,6 +203,15 @@
       },
       "CallRequest": {
         "properties": {
+          "kind": {
+            "default": "relay.chat",
+            "enum": [
+              "relay.chat",
+              "relay.cloud"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "request": {
             "title": "Request",
             "type": "string"
@@ -1331,7 +1340,9 @@
         "enum": [
           "model_error",
           "timeout",
-          "refused"
+          "refused",
+          "no_key",
+          "auth"
         ],
         "title": "FailureReason",
         "type": "string"
@@ -1612,7 +1623,8 @@
                   "relay_offline",
                   "relay_timeout",
                   "model_error",
-                  "provider_unavailable"
+                  "provider_unavailable",
+                  "no_cloud_key"
                 ],
                 "type": "string"
               },
@@ -2031,6 +2043,10 @@
             "title": "Id",
             "type": "integer"
           },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
           "lease_expires_at": {
             "anyOf": [
               {
@@ -2051,7 +2067,8 @@
         "required": [
           "id",
           "lease_expires_at",
-          "request"
+          "request",
+          "kind"
         ],
         "title": "NextResponse",
         "type": "object"
@@ -5229,7 +5246,7 @@
     },
     "/jobs/next": {
       "get": {
-        "description": "Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.\n\nrelay.chat calls are leased by /relay/next only: they are left out here.",
+        "description": "Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.\n\nrelay.chat and relay.cloud calls are leased by /relay/next only: they are left out here.",
         "operationId": "next_job_jobs_next_get",
         "parameters": [
           {
@@ -6631,9 +6648,32 @@
     },
     "/relay/next": {
       "get": {
-        "description": "Lease the oldest relay call of the caller for the add-on. 204 when none is waiting.",
+        "description": "Lease the oldest relay call of the caller of the `?kind=` kinds (relay.chat when none). 204 when none is waiting.\n\nEach asked kind records a poll, so presence is per kind: an add-on that asks for relay.chat only\nnever makes the cloud look present.",
         "operationId": "next_call_relay_next_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "relay.chat",
+                      "relay.cloud"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
           {
             "in": "header",
             "name": "authorization",
@@ -6681,7 +6721,7 @@
     },
     "/relay/presence": {
       "get": {
-        "description": "Whether the add-on of `user_id` polled /relay/next within `[relay] presence_window_seconds`.\nThe poll times live in process memory: after a core restart this reads false until the next poll.",
+        "description": "Whether the add-on of `user_id` polled `?kind=` (relay.chat by default) /relay/next within `[relay] presence_window_seconds`.\nThe poll times live in process memory: after a core restart this reads false until the next poll.",
         "operationId": "presence_relay_presence_get",
         "parameters": [
           {
@@ -6691,6 +6731,20 @@
             "schema": {
               "title": "User Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "relay.chat",
+              "enum": [
+                "relay.chat",
+                "relay.cloud"
+              ],
+              "title": "Kind",
+              "type": "string"
             }
           },
           {

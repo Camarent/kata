@@ -42,8 +42,8 @@ def test_next_carries_only_id_lease_and_request(
 
     assert resp.status_code == 200
     body = resp.json()
-    assert set(body) == {"id", "lease_expires_at", "request"}
-    assert (body["id"], body["request"]) == (job_id, "hello model")
+    assert set(body) == {"id", "lease_expires_at", "request", "kind"}
+    assert (body["id"], body["request"], body["kind"]) == (job_id, "hello model", "relay.chat")
     assert body["lease_expires_at"] is not None
     assert not [key for key in body if "url" in key or "host" in key]
 
@@ -164,6 +164,21 @@ def test_worker_jobs_next_never_leases_a_relay_call(
     assert resp.status_code == 204
 
 
+def test_worker_jobs_next_never_leases_a_cloud_call(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, _ = bearer_and_user(db, "ana")
+    client.post(
+        "/relay/calls",
+        json={"user_id": ana_id, "request": "cloud", "kind": "relay.cloud"},
+        headers=_worker(cfg),
+    )
+
+    resp = client.get("/jobs/next", params={"kind": "relay.cloud"}, headers=_worker(cfg))
+
+    assert resp.status_code == 204
+
+
 def _presence(client: TestClient, headers: dict[str, str], user_id: int) -> Any:
     return client.get("/relay/presence", params={"user_id": user_id}, headers=headers)
 
@@ -212,6 +227,93 @@ def test_oversize_request_is_413_and_queues_nothing(
 
     assert resp.status_code == 413
     assert _next(client, ana).status_code == 204
+
+
+def test_next_without_kind_never_leases_a_cloud_call(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    client.post(
+        "/relay/calls",
+        json={"user_id": ana_id, "request": "cloud", "kind": "relay.cloud"},
+        headers=_worker(cfg),
+    )
+
+    assert _next(client, ana).status_code == 204
+
+
+def test_next_with_cloud_kind_leases_it_and_returns_the_kind(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = client.post(
+        "/relay/calls",
+        json={"user_id": ana_id, "request": "cloud", "kind": "relay.cloud"},
+        headers=_worker(cfg),
+    ).json()["id"]
+
+    resp = client.get("/relay/next", params={"kind": "relay.cloud"}, headers=ana)
+
+    assert resp.status_code == 200
+    assert (resp.json()["id"], resp.json()["kind"]) == (job_id, "relay.cloud")
+
+
+def test_next_with_unknown_kind_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    _, ana = bearer_and_user(db, "ana")
+
+    resp = client.get("/relay/next", params={"kind": "jobs.other"}, headers=ana)
+
+    assert resp.status_code == 422
+
+
+def test_create_call_with_unknown_kind_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, _ = bearer_and_user(db, "ana")
+
+    resp = client.post(
+        "/relay/calls",
+        json={"user_id": ana_id, "request": "hi", "kind": "jobs.other"},
+        headers=_worker(cfg),
+    )
+
+    assert resp.status_code == 422
+
+
+def test_cloud_presence_is_separate_from_chat_presence(
+    client: TestClient, db: ScratchDatabase, cfg: Config, no_polls: None
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+
+    assert _next(client, ana).status_code == 204
+    chat_only = client.get(
+        "/relay/presence", params={"user_id": ana_id, "kind": "relay.cloud"}, headers=_worker(cfg)
+    )
+    assert chat_only.json() == {"polled_recently": False}
+
+    assert client.get("/relay/next", params={"kind": "relay.cloud"}, headers=ana).status_code == 204
+    cloud = client.get(
+        "/relay/presence", params={"user_id": ana_id, "kind": "relay.cloud"}, headers=_worker(cfg)
+    )
+    assert cloud.json() == {"polled_recently": True}
+
+
+def test_oversize_cloud_request_is_413_and_queues_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    cap = int(cfg.get("relay", "max_request_bytes"))
+
+    resp = client.post(
+        "/relay/calls",
+        json={"user_id": ana_id, "request": "x" * (cap + 1), "kind": "relay.cloud"},
+        headers=_worker(cfg),
+    )
+
+    assert resp.status_code == 413
+    assert client.get("/relay/next", params={"kind": "relay.cloud"}, headers=ana).status_code == 204
 
 
 def test_oversize_answer_is_413_and_leaves_the_call_leased(

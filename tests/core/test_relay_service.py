@@ -11,6 +11,7 @@ from kata_core.config import Config
 from kata_core.jobs.queue import Job
 from kata_core.relay import service as relay_service
 from kata_core.relay.service import (
+    RELAY_CLOUD_KIND,
     FailureReason,
     RelayRefused,
     enqueue_call,
@@ -204,3 +205,68 @@ def test_presence_of_one_user_never_comes_from_another(no_polls: None) -> None:
     relay_service.record_poll(7, T0)
 
     assert relay_service.polled_recently(8, T0, cfg=CFG) is False
+
+
+def test_chat_poll_never_makes_the_cloud_present(no_polls: None) -> None:
+    relay_service.record_poll(7, T0)
+
+    assert relay_service.polled_recently(7, T0, cfg=CFG, kind=RELAY_CLOUD_KIND) is False
+
+
+def test_cloud_poll_makes_the_cloud_present_and_not_the_chat(no_polls: None) -> None:
+    relay_service.record_poll(7, T0, RELAY_CLOUD_KIND)
+
+    assert relay_service.polled_recently(7, T0, cfg=CFG, kind=RELAY_CLOUD_KIND) is True
+    assert relay_service.polled_recently(7, T0, cfg=CFG) is False
+
+
+def test_next_without_kind_skips_a_waiting_cloud_call(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        enqueue_call(conn, alice, "cloud", cfg=CFG, kind=RELAY_CLOUD_KIND)
+
+        assert take_next(conn, alice, T0, cfg=CFG) is None
+
+
+def test_next_with_cloud_kind_leases_the_cloud_call(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "cloud", cfg=CFG, kind=RELAY_CLOUD_KIND)
+
+        leased = take_next(conn, alice, T0, cfg=CFG, kinds=(RELAY_CLOUD_KIND,))
+
+        assert leased is not None
+        assert leased.id == job_id
+        assert leased.kind == RELAY_CLOUD_KIND
+
+
+def test_cloud_request_over_cap_is_refused(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+
+        with pytest.raises(RelayRefused):
+            enqueue_call(conn, alice, "x" * (MAX_REQUEST_BYTES + 1), cfg=CFG, kind=RELAY_CLOUD_KIND)
+
+
+def test_unknown_kind_is_refused_before_queueing(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        unknown: Any = "jobs.other"
+
+        with pytest.raises(ValueError, match="relay kind"):
+            enqueue_call(conn, alice, "hi", cfg=CFG, kind=unknown)
+
+
+def test_no_key_and_auth_failures_store_their_reason_code(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        for reason, expected in ((FailureReason.NO_KEY, "no_key"), (FailureReason.AUTH, "auth")):
+            job_id = enqueue_call(conn, alice, "hi", cfg=CFG, kind=RELAY_CLOUD_KIND)
+            leased = take_next(conn, alice, T0, cfg=CFG, kinds=(RELAY_CLOUD_KIND,))
+            assert leased is not None
+
+            assert post_failure(conn, job_id, alice, reason, _lease(leased)) is True
+
+            job = poll(conn, job_id, alice)
+            assert job is not None
+            assert job.output == {"reason": expected}

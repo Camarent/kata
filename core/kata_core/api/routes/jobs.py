@@ -38,7 +38,7 @@ from kata_core.modelhost import spec as modelhost_spec
 from kata_core.planning.job_kinds import SYLLABUS_EXTRACT_KIND
 from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND, QUIZ_GENERATE_KIND
 from kata_core.reader.job_kinds import READER_EXTRACT_KIND
-from kata_core.relay.service import RELAY_KIND
+from kata_core.relay.service import RELAY_CLOUD_KIND, RELAY_KIND
 from kata_core.jobs.failure import FailureCode
 from kata_core.storage.marks import is_known
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
@@ -57,6 +57,7 @@ WORKER_ONLY_KINDS = frozenset(
         QUIZ_GENERATE_KIND,
         READER_EXTRACT_KIND,
         RELAY_KIND,
+        RELAY_CLOUD_KIND,
         SYLLABUS_EXTRACT_KIND,
     }
 )
@@ -158,12 +159,12 @@ def next_job(
 ) -> ClaimResponse | Response:
     """Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.
 
-    relay.chat calls are leased by /relay/next only: they are left out here.
+    relay.chat and relay.cloud calls are leased by /relay/next only: they are left out here.
     """
     lease_seconds = int(cfg.get("jobs", "lease_seconds"))
     max_attempts = int(cfg.get("jobs", "max_attempts"))
     requested = tuple(kind) if kind else (DEFAULT_KIND,)
-    kinds = tuple(k for k in requested if k != RELAY_KIND)
+    kinds = tuple(k for k in requested if k not in (RELAY_KIND, RELAY_CLOUD_KIND))
     if not kinds:
         return Response(status_code=204)
     job = claim_next(conn, ctx.user_id, datetime.now(UTC), lease_seconds, kinds, max_attempts)

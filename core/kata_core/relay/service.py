@@ -11,18 +11,21 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 import psycopg
 
 from kata_core.config import Config
 from kata_core.jobs.queue import Job, claim_next, complete, enqueue, fail, get_job, store_output
 
-RELAY_KIND = "relay.chat"
+RelayKind = Literal["relay.chat", "relay.cloud"]
+RELAY_KIND: RelayKind = "relay.chat"
+RELAY_CLOUD_KIND: RelayKind = "relay.cloud"
+RELAY_KINDS: frozenset[str] = frozenset({RELAY_KIND, RELAY_CLOUD_KIND})
 
-# user_id -> time of that user's last poll of /relay/next. Process memory only: a core restart
-# forgets every poll, so presence reads False until the next poll (fail safe: the cloud is used).
-_last_poll: dict[int, datetime] = {}
+# (user_id, kind) -> time of that user's last poll of /relay/next for that kind. Process memory only:
+# a core restart forgets every poll, so presence reads False until the next poll (fail safe: the cloud is used).
+_last_poll: dict[tuple[int, str], datetime] = {}
 
 
 class RelayRefused(Exception):
@@ -39,6 +42,8 @@ class FailureReason(StrEnum):
     MODEL_ERROR = "model_error"
     TIMEOUT = "timeout"
     REFUSED = "refused"
+    NO_KEY = "no_key"
+    AUTH = "auth"
 
 
 def enqueue_call(
@@ -47,13 +52,17 @@ def enqueue_call(
     request: str,
     *,
     cfg: Config,
+    kind: RelayKind = RELAY_KIND,
 ) -> int:
-    """Queue `request` as a relay call of `user_id`. Returns the job id.
+    """Queue `request` as a relay call of `kind` for `user_id`. Returns the job id.
 
-    Raises RelayRefused when the request is over `[relay] max_request_bytes` (in UTF-8 bytes).
+    Raises ValueError for a kind other than the two relay kinds, and RelayRefused when the request
+    is over `[relay] max_request_bytes` (in UTF-8 bytes).
     """
+    if kind not in RELAY_KINDS:
+        raise ValueError(f"relay kind {kind!r} is not one of {sorted(RELAY_KINDS)}")
     _refuse_over(request, cfg.get("relay", "max_request_bytes"), "request")
-    return enqueue(conn, user_id, request, kind=RELAY_KIND)
+    return enqueue(conn, user_id, request, kind=kind)
 
 
 def take_next(
@@ -62,8 +71,9 @@ def take_next(
     now: datetime,
     *,
     cfg: Config,
+    kinds: tuple[RelayKind, ...] = (RELAY_KIND,),
 ) -> Job | None:
-    """Lease the oldest relay call of `user_id` for a worker. Returns None when none is waiting.
+    """Lease the oldest relay call of `user_id` with a kind in `kinds`. Returns None when none is waiting.
 
     The lease lasts `[relay] lease_seconds`; an expired lease is taken again by the next call,
     until a call has used `[relay] max_attempts` leases: then it is marked failed, not leased.
@@ -73,7 +83,7 @@ def take_next(
         user_id=user_id,
         now=now,
         lease_seconds=cfg.get("relay", "lease_seconds"),
-        kinds=(RELAY_KIND,),
+        kinds=kinds,
         max_attempts=cfg.get("relay", "max_attempts"),
     )
 
@@ -130,22 +140,22 @@ def poll(conn: psycopg.Connection[Any], job_id: int, user_id: int) -> Job | None
     return get_job(conn, job_id, user_id)
 
 
-def record_poll(user_id: int, now: datetime) -> None:
-    """Remember that the add-on of `user_id` polled for relay work at `now`.
+def record_poll(user_id: int, now: datetime, kind: str = RELAY_KIND) -> None:
+    """Remember that the add-on of `user_id` polled for `kind` relay work at `now`.
 
-    Every GET /relay/next calls it, 204 included. Process memory only: a core restart forgets it,
-    and presence then reads False until the next poll.
+    Every GET /relay/next calls it for each kind it asks for, 204 included. Process memory only:
+    a core restart forgets it, and presence then reads False until the next poll.
     """
-    _last_poll[user_id] = now
+    _last_poll[(user_id, kind)] = now
 
 
-def polled_recently(user_id: int, now: datetime, *, cfg: Config) -> bool:
-    """True when the add-on of `user_id` last polled no more than `[relay] presence_window_seconds` before `now`.
+def polled_recently(user_id: int, now: datetime, *, cfg: Config, kind: str = RELAY_KIND) -> bool:
+    """True when the add-on of `user_id` last polled `kind` no more than `[relay] presence_window_seconds` before `now`.
 
-    False when it never polled since this process started. Presence is only a hint for routing:
+    False when it never polled that kind since this process started. Presence is only a hint for routing:
     a False answer sends the call to the cloud.
     """
-    last = _last_poll.get(user_id)
+    last = _last_poll.get((user_id, kind))
     if last is None:
         return False
     window: float = cfg.get("relay", "presence_window_seconds")
