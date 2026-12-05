@@ -15,6 +15,12 @@ export const MAX_WAIT_MS = 30000;
 /** Largest model answer the relay reads, in UTF-8 bytes. Must match `[relay] max_answer_bytes` in the core config. */
 export const RELAY_MAX_ANSWER_BYTES = 65536;
 
+/** Most chunks (picked text blocks) one concept scan extracts; the rest are skipped as over the cap. */
+export const SCAN_CHUNK_CAP = 20;
+
+/** Characters of each block sent to the classifier as its chunk head. */
+export const SCAN_CHUNK_HEAD_CHARS = 200;
+
 /** Scopes requested at sign-in; offline_access asks for a refresh token. */
 export const OIDC_SCOPE = "openid profile offline_access";
 

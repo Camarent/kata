@@ -1,8 +1,11 @@
+import { SCAN_CHUNK_CAP, SCAN_CHUNK_HEAD_CHARS } from "./config";
 import type {
   CoreClient,
   JobStatus,
   ScanBlockOutput,
+  ScanChunkHead,
   ScanClassification,
+  ScanExtractInput,
   ScanTopicCandidate,
 } from "./coreClient";
 
@@ -18,6 +21,34 @@ export interface ConceptScanPage {
   blocks: { id: string; text: string }[];
 }
 
+/**
+ * `waiting`: not started yet. `running`: its extract job is out. `done`: extracted.
+ * `failed`: its job failed or timed out twice. `skipped`: not extracted (not picked, or over the cap).
+ */
+export type ScanChunkState = "waiting" | "running" | "done" | "failed" | "skipped";
+
+/** The state of one chunk (one text block of the page); `chunkId` is its index in the page. */
+export interface ScanChunkStatus {
+  chunkId: number;
+  state: ScanChunkState;
+  reason?: string;
+}
+
+/** An extract block as the scan reports it: `blockId` is the page's block id (the DOM id), not the core's integer. */
+export type ChunkBlock = Omit<ScanBlockOutput, "blockId"> & { blockId: string };
+
+/**
+ * A progress event for one chunk. `index` and `total` give its place in the page.
+ * `done` carries the chunk's blocks and, when the core reports them, the provider and model.
+ */
+export interface ScanChunkEvent extends ScanChunkStatus {
+  index: number;
+  total: number;
+  provider?: string;
+  model?: string;
+  blocks?: ChunkBlock[];
+}
+
 export interface ConceptScanOptions {
   /** Delay between two `jobStatus` polls, in milliseconds. */
   pollMs: number;
@@ -27,21 +58,27 @@ export interface ConceptScanOptions {
   taxonomy?: { area: string; topic: string }[];
   /** Aborted by the caller to stop the scan: no further job poll starts and the scan ends with an error. */
   signal?: AbortSignal;
+  /** Called on every chunk state change, in order; all chunks start `waiting`. */
+  onChunk?: (event: ScanChunkEvent) => void;
 }
 
-/** Result of a concept scan: the page's topic and the extracted concepts per block. */
+/** Result of a concept scan: the page's topic, the extracted concepts per block and each chunk's state. */
 export interface ConceptScanResult {
   areaId: number;
   topicId: number;
   area: string;
   topic: string;
-  blocks: ScanBlockOutput[];
+  blocks: ChunkBlock[];
+  chunks: ScanChunkStatus[];
 }
 
 /** A failed scan: `error` is the reason, never a thrown exception. */
 export interface ConceptScanError {
   error: string;
 }
+
+/** Thrown by `waitForOutput` when a job runs past `maxWaitMs`; a chunk retries on it, other failures do not. */
+class JobTimedOut extends Error {}
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -63,7 +100,7 @@ async function waitForOutput(
       return status.output;
     }
     if (status.status === "failed") throw new Error("job failed");
-    if (Date.now() - started >= opts.maxWaitMs) throw new Error("timed out");
+    if (Date.now() - started >= opts.maxWaitMs) throw new JobTimedOut("timed out");
     await sleep(opts.pollMs);
   }
 }
@@ -84,6 +121,13 @@ function readClassification(out: Record<string, unknown>): ScanClassification {
   return { areaId, topicId, area, topic, candidates: list };
 }
 
+/** The chunk ids the classifier picked as teaching; undefined when the output has no `picks` (no classify ran). */
+function readPicks(out: Record<string, unknown>): number[] | undefined {
+  const picks = out.picks;
+  if (!Array.isArray(picks)) return undefined;
+  return picks.filter((pick): pick is number => typeof pick === "number");
+}
+
 /** Drop concepts flagged ignored (defensive: the core already filters them). */
 function withoutIgnored(blocks: ScanBlockOutput[]): ScanBlockOutput[] {
   return blocks.map((block) => ({
@@ -97,43 +141,130 @@ function withoutIgnored(blocks: ScanBlockOutput[]): ScanBlockOutput[] {
 }
 
 /**
- * Scan one page: classify it (or reuse the stored classification), then extract the
- * concepts of its blocks. Never throws: a failing or timed-out step returns `{ error }`.
+ * Read the blocks of an extract output for one chunk. The chunk was sent as the single core block `sentId`
+ * with page block id `blockHash`; each output block must carry that `sentId`, and maps to `blockHash`.
+ * A missing list, or a block id other than the sent one, throws.
+ */
+function readBlocks(out: Record<string, unknown>, sentId: number, blockHash: string): ChunkBlock[] {
+  const blocks = out.blocks;
+  if (!Array.isArray(blocks)) throw new Error("bad extraction output");
+  return withoutIgnored(blocks as ScanBlockOutput[]).map((block) => {
+    if (block.blockId !== sentId) throw new Error("bad extraction block id");
+    return { ...block, blockId: blockHash };
+  });
+}
+
+/** Classify the page from its heads, or reuse the stored classification (then no picks: every chunk runs). */
+async function classifyPage(
+  client: ConceptScanClient,
+  page: ConceptScanPage,
+  opts: ConceptScanOptions,
+): Promise<{ classification: ScanClassification; picks: number[] | undefined }> {
+  const cached = await client.getClassification(page.pageKey);
+  if (cached !== null) return { classification: cached, picks: undefined };
+  const chunks: ScanChunkHead[] = page.blocks.map((block, index) => ({
+    id: index,
+    head: block.text.slice(0, SCAN_CHUNK_HEAD_CHARS),
+  }));
+  const jobId = await client.scanClassify(page.pageKey, chunks, JSON.stringify(opts.taxonomy ?? []));
+  const out = await waitForOutput(client, jobId, opts);
+  return { classification: readClassification(out), picks: readPicks(out) };
+}
+
+/** The chunks to extract, in page order, and the reason each other chunk is skipped. */
+function planChunks(
+  blocks: ConceptScanPage["blocks"],
+  picks: number[] | undefined,
+): { run: { index: number; block: ConceptScanPage["blocks"][number] }[]; skipped: { index: number; reason: string }[] } {
+  const run: { index: number; block: ConceptScanPage["blocks"][number] }[] = [];
+  const skipped: { index: number; reason: string }[] = [];
+  blocks.forEach((block, index) => {
+    if (picks !== undefined && !picks.includes(index)) skipped.push({ index, reason: "not picked" });
+    else if (run.length < SCAN_CHUNK_CAP) run.push({ index, block });
+    else skipped.push({ index, reason: "over cap" });
+  });
+  return { run, skipped };
+}
+
+/** The provider and model an extract output names, when the core reports them. */
+function readProvenance(out: Record<string, unknown>): { provider?: string; model?: string } {
+  const provenance: { provider?: string; model?: string } = {};
+  if (typeof out.provider === "string") provenance.provider = out.provider;
+  if (typeof out.model === "string") provenance.model = out.model;
+  return provenance;
+}
+
+/** Extract one chunk; a job that times out is retried once with a new job, a second timeout throws. */
+async function extractChunk(
+  client: ConceptScanClient,
+  input: ScanExtractInput,
+  opts: ConceptScanOptions,
+): Promise<Record<string, unknown>> {
+  const extractOnce = async (): Promise<Record<string, unknown>> =>
+    waitForOutput(client, await client.scanExtract(input), opts);
+  try {
+    return await extractOnce();
+  } catch (err) {
+    if (!(err instanceof JobTimedOut)) throw err;
+    return extractOnce();
+  }
+}
+
+/**
+ * Scan one page: classify it by heads (or reuse the stored classification), then extract the
+ * concepts of the picked chunks one job at a time, up to `SCAN_CHUNK_CAP`. A failed or timed-out
+ * chunk is reported as `failed` and the scan goes on; an abort ends the scan. Never throws:
+ * a failing classify step or an abort returns `{ error }`.
  */
 export async function runConceptScan(
   client: ConceptScanClient,
   page: ConceptScanPage,
   opts: ConceptScanOptions,
 ): Promise<ConceptScanResult | ConceptScanError> {
+  const total = page.blocks.length;
+  const chunks: ScanChunkStatus[] = [];
+  const emit = (index: number, state: ScanChunkState, extra: Omit<ScanChunkEvent, "chunkId" | "state" | "index" | "total"> = {}): void => {
+    const status: ScanChunkStatus = extra.reason === undefined ? { chunkId: index, state } : { chunkId: index, state, reason: extra.reason };
+    chunks[index] = status;
+    opts.onChunk?.({ ...status, index, total, ...extra });
+  };
   try {
-    let classification = await client.getClassification(page.pageKey);
-    if (classification === null) {
-      const text = page.blocks.map((block) => block.text).join("\n");
-      const taxonomy = JSON.stringify(opts.taxonomy ?? []);
-      const jobId = await client.scanClassify(page.pageKey, text, taxonomy);
-      classification = readClassification(await waitForOutput(client, jobId, opts));
-    }
+    page.blocks.forEach((_block, index) => emit(index, "waiting"));
+    const { classification, picks } = await classifyPage(client, page, opts);
     if (typeof classification.areaId !== "number") throw new Error("classification has no area id");
-
-    const jobId = await client.scanExtract({
-      areaId: classification.areaId,
-      topicId: classification.topicId,
-      blocks: page.blocks.map((block) => ({ blockId: block.id, text: block.text })),
-      area: classification.area,
-      topic: classification.topic,
-      known: [],
-    });
-    const out = await waitForOutput(client, jobId, opts);
-    const blocks = out.blocks;
-    if (!Array.isArray(blocks)) throw new Error("bad extraction output");
-
-    return {
+    const target = {
       areaId: classification.areaId,
       topicId: classification.topicId,
       area: classification.area,
       topic: classification.topic,
-      blocks: withoutIgnored(blocks as ScanBlockOutput[]),
     };
+
+    const plan = planChunks(page.blocks, picks);
+    for (const { index, reason } of plan.skipped) emit(index, "skipped", { reason });
+    const blocks: ChunkBlock[] = [];
+    for (const { index, block } of plan.run) {
+      if (opts.signal?.aborted) throw new Error("scan cancelled");
+      emit(index, "running");
+      try {
+        // The core's block id is the chunk index; the page block id (a content hash) is the block_hash.
+        const input: ScanExtractInput = {
+          ...target,
+          pageKey: page.pageKey,
+          blocks: [{ id: index, text: block.text, blockHash: block.id }],
+          known: [],
+        };
+        const out = await extractChunk(client, input, opts);
+        const chunkBlocks = readBlocks(out, index, block.id);
+        // Push only after the done event lands: a throwing onChunk marks the chunk failed, and its blocks stay out.
+        emit(index, "done", { blocks: chunkBlocks, ...readProvenance(out) });
+        blocks.push(...chunkBlocks);
+      } catch (err) {
+        if (opts.signal?.aborted) throw err;
+        emit(index, "failed", { reason: err instanceof Error ? err.message : String(err) });
+      }
+    }
+
+    return { ...target, blocks, chunks };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }

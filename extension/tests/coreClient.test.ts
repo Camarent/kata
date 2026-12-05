@@ -594,25 +594,27 @@ describe("CoreClient modelhost jobs", () => {
 });
 
 describe("CoreClient scan calls", () => {
-  it("scanClassify queues scan.classify with the page key, text and taxonomy", async () => {
+  it("scanClassify queues scan.classify with the page key, chunk heads and taxonomy", async () => {
     const { fn, calls } = fakeFetch(200, { id: 21 });
     const client = new CoreClient({ baseUrl: BASE, auth: fakeAuth(["t"]), timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.scanClassify("https://ex.test/p", "page text", "tax")).toBe(21);
+    const chunks = [{ id: 0, head: "page text" }];
+    expect(await client.scanClassify("https://ex.test/p", chunks, "tax")).toBe(21);
     expect(calls[0].method).toBe("POST");
     expect(calls[0].url).toBe(`${BASE}/jobs`);
     expect(calls[0].body).toEqual({
-      payload: JSON.stringify({ page_key: "https://ex.test/p", text: "page text", taxonomy: "tax" }),
+      payload: JSON.stringify({ page_key: "https://ex.test/p", chunks, taxonomy: "tax" }),
       kind: "scan.classify",
     });
   });
 
-  it("scanExtract queues scan.extract with area_id, topic_id, blocks, area, topic and known", async () => {
+  it("scanExtract queues scan.extract with area_id, topic_id, page_key, int block ids and hashes, area, topic and known", async () => {
     const { fn, calls } = fakeFetch(200, { id: 22 });
     const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
     const input = {
       areaId: 3,
       topicId: 7,
-      blocks: [{ blockId: "b1", text: "a block" }],
+      pageKey: "https://ex.test/p",
+      blocks: [{ id: 0, text: "a block", blockHash: "b1a2b3c4d" }],
       area: "Maths",
       topic: "Algebra",
       known: ["sum"],
@@ -624,7 +626,8 @@ describe("CoreClient scan calls", () => {
       payload: JSON.stringify({
         area_id: 3,
         topic_id: 7,
-        blocks: [{ blockId: "b1", text: "a block" }],
+        page_key: "https://ex.test/p",
+        blocks: [{ id: 0, text: "a block", block_hash: "b1a2b3c4d" }],
         area: "Maths",
         topic: "Algebra",
         known: ["sum"],

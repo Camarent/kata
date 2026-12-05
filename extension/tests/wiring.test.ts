@@ -1033,7 +1033,7 @@ function conceptFetch(output: unknown) {
 const CONCEPT_OUTPUT = {
   blocks: [
     {
-      blockId: "b1",
+      blockId: 0,
       concepts: [
         { word: "alpha", conceptId: 10, state: "known" },
         { word: "beta", conceptId: 11, state: "ignored" },
@@ -1080,6 +1080,7 @@ describe("background concept scan and rescan", () => {
             ],
           },
         ],
+        chunks: [{ chunkId: 0, state: "done" }],
       },
     });
     const keyed = (fetchImpl as unknown as { mock: { calls: [RequestInfo | URL][] } }).mock.calls.some(([url]) =>
