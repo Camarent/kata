@@ -5,6 +5,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.4] - 2026-12-05
+
+### Fixed
+
+- apply last scan status to pin after mount
+- guard scan status before pin mounts in content script
+- pin scan strings by key, chunk-only test, drop task-4 comment
+- clamp first pin spot once a hidden card is measured
+
+### Changed
+
+- move PinView and helpers from pin.tsx to pinView.tsx
+
 ## [0.4.3] - 2026-12-04
 
 ### Added
