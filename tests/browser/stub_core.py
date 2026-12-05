@@ -101,13 +101,21 @@ def scan_job_routes(
 
 
 def _handler_for(
-    routes: Mapping[str, Any], received: list[str] | None, bodies: list[str] | None = None
+    routes: Mapping[str, Any],
+    received: list[str] | None,
+    bodies: list[str] | None = None,
+    queries: list[str] | None = None,
+    headers: list[dict[str, str]] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """A request handler class that answers each routed path with its JSON body.
 
     When `received` is given, every request is appended to it as "METHOD /path" so a test can assert
     that the extension sent it. `bodies` gets the raw request body of each request, in the same order.
+    `queries` gets the raw query string of each request (without the "?"), e.g. the relay poll's kinds.
+    `headers` gets each request's headers as a lower-case-name dict, in the same order. The four lists are
+    appended under one lock, so concurrent requests cannot interleave between them and keep them index-aligned.
     """
+    record_lock = threading.Lock()
 
     class _StubHandler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
@@ -126,10 +134,15 @@ def _handler_for(
             path = self.path.split("?", 1)[0]
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length).decode("utf-8") if length else ""
-            if bodies is not None:
-                bodies.append(raw)
-            if received is not None:
-                received.append(f"{self.command} {path}")
+            with record_lock:
+                if bodies is not None:
+                    bodies.append(raw)
+                if queries is not None:
+                    queries.append(self.path.partition("?")[2])
+                if headers is not None:
+                    headers.append({name.lower(): value for name, value in self.headers.items()})
+                if received is not None:
+                    received.append(f"{self.command} {path}")
             if path not in routes:
                 self.send_response(NOT_FOUND)
                 self.send_header("Content-Length", "0")
@@ -158,14 +171,21 @@ def _handler_for(
 
 @contextmanager
 def stub_core(
-    routes: Mapping[str, Any], received: list[str] | None = None, bodies: list[str] | None = None
+    routes: Mapping[str, Any],
+    received: list[str] | None = None,
+    bodies: list[str] | None = None,
+    queries: list[str] | None = None,
+    headers: list[dict[str, str]] | None = None,
 ) -> Generator[str]:
     """Serve routes on 127.0.0.1 port 0 for the duration of the with-block; yield the base URL.
 
     `received` (optional) collects the "METHOD /path" of every request, `bodies` the raw body of each
-    request in the same order, see _handler_for.
+    request in the same order, `queries` the raw query string of each, `headers` the lower-case header
+    dict of each, see _handler_for.
     """
-    server = ThreadingHTTPServer((STUB_HOST, 0), _handler_for(routes, received, bodies))
+    server = ThreadingHTTPServer(
+        (STUB_HOST, 0), _handler_for(routes, received, bodies, queries, headers)
+    )
     thread = threading.Thread(target=server.serve_forever, name="stub-core", daemon=True)
     thread.start()
     try:
