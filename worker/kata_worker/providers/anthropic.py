@@ -41,13 +41,30 @@ STOP_MAX_TOKENS = "max_tokens"
 MAX_TOKENS_ADVICE = "raise [provider_anthropic] max_tokens"
 
 
-def _reply_text(response: httpx.Response) -> str:
-    """Join the text blocks of a Messages reply; raise ProviderError when unreadable or cut at max_tokens."""
-    try:
-        body = response.json()
-        blocks = body["content"]
-    except (ValueError, KeyError, TypeError) as exc:
-        raise ProviderError("anthropic reply has no content blocks") from exc
+def messages_payload(
+    model: str,
+    max_tokens: int,
+    system_field: str | list[dict[str, object]],
+    user_content: str | list[dict[str, object]],
+    temperature: float | None = None,
+) -> dict[str, object]:
+    """The JSON body of one Messages request; `temperature` is sent only when not None."""
+    payload: dict[str, object] = {
+        "model": model,
+        "max_tokens": max_tokens,
+        "system": system_field,
+        "messages": [{"role": "user", "content": user_content}],
+    }
+    if temperature is not None:
+        payload["temperature"] = temperature
+    return payload
+
+
+def body_text(body: object) -> str:
+    """Join the text blocks of a parsed Messages body; raise ProviderError when unreadable or cut at max_tokens."""
+    if not isinstance(body, dict):
+        raise ProviderError("anthropic reply has no content blocks")
+    blocks = body.get("content")
     if not isinstance(blocks, list):
         raise ProviderError("anthropic reply has no content blocks")
     texts: list[str] = []
@@ -71,6 +88,15 @@ def _reply_text(response: httpx.Response) -> str:
     return reply
 
 
+def _reply_text(response: httpx.Response) -> str:
+    """Join the text blocks of a Messages reply; raise ProviderError when unreadable or cut at max_tokens."""
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise ProviderError("anthropic reply has no content blocks") from exc
+    return body_text(body)
+
+
 def _count(usage: dict[str, object], key: str, *, optional: bool) -> int | None:
     """One non-negative int from the usage block; an optional key may be absent or null (then 0)."""
     if optional and usage.get(key) is None:
@@ -84,6 +110,11 @@ def reply_usage(response: httpx.Response) -> TokenUsage | None:
         body = response.json()
     except ValueError:
         return None
+    return body_usage(body)
+
+
+def body_usage(body: object) -> TokenUsage | None:
+    """Read the `usage` block of a parsed Messages body; None when it is missing or malformed. Never raises."""
     usage = body.get("usage") if isinstance(body, dict) else None
     if not isinstance(usage, dict):
         return None
@@ -178,14 +209,13 @@ class AnthropicProvider:
         temperature: float | None = None,
     ) -> Completion:
         """POST one Messages request and read the reply; raise ProviderError on transport, status or reply failure."""
-        payload: dict[str, object] = {
-            "model": self._model_name,
-            "max_tokens": self._max_tokens,
-            "system": self._system_field(system),
-            "messages": [{"role": "user", "content": user_content}],
-        }
-        if temperature is not None:
-            payload["temperature"] = temperature
+        payload = messages_payload(
+            self._model_name,
+            self._max_tokens,
+            self._system_field(system),
+            user_content,
+            temperature,
+        )
         url = f"{self._base_url.rstrip('/')}{MESSAGES_PATH}"
         try:
             with httpx.Client(timeout=self._timeout, transport=self._transport) as client:
