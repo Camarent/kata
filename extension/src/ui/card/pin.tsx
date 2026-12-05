@@ -4,24 +4,21 @@
  * Screens: "pin" when expanded, "pin-collapsed" when collapsed. The pin is a Preact component
  * mounted into the parent (the card shadow root); each state change draws it again.
  */
-import { render, type JSX } from "preact";
-import { EXAM_MODE_TEXT, TEXT_PIN, TEXT_PIN_COLLAPSED } from "../strings";
+import { render } from "preact";
 import { contentExamMode, toggleExamMode } from "../../examModeContent";
-import { type PinPosition, type PinPositionStore, clampPinPosition } from "./pinPosition";
+import { type PinPositionStore, clampPinPosition } from "./pinPosition";
+import { PinView, type PinViewHandlers, type PinViewState, type ScanState } from "./pinView";
 
-const [MASCOT_LABEL, , COLLAPSE_LABEL, , , , UNDO_LABEL, NOTHING_TO_UNDO_LABEL] = TEXT_PIN;
-const [OPEN_COLLAPSED_LABEL] = TEXT_PIN_COLLAPSED;
-/** Drag grip glyph; decorative, so it carries no label. */
-const GRIP_GLYPH = "⋮";
-/** Collapse glyph; the label is on the button as aria-label and title. */
-const COLLAPSE_GLYPH = "−";
-/** Exam-mode dot: a small filled circle at the pin's corner, shown only while exam mode is on. */
-const EXAM_DOT_STYLE = "position:absolute;top:0;right:0;width:8px;height:8px;border-radius:50%;background:#d33;pointer-events:none;";
+export type { ScanState } from "./pinView";
 
-/** Undo state and action the mini-menu calls. */
+/** Undo state and actions the mini-menu calls. */
 export interface PinActions {
   canUndo(): boolean;
   onUndo(): void;
+  /** shortcut: no-op when absent. */
+  onScan?(): void;
+  /** shortcut: no-op when absent. */
+  onStop?(): void;
 }
 
 export interface Pin {
@@ -34,81 +31,10 @@ export interface Pin {
   collapse(): void;
   /** Shows the full pin again. No-op when already expanded. */
   expand(): void;
+  /** Draws the scan state in the mini-menu, with the scan button when idle and the stop button while running. */
+  setStatus(next: ScanState): void;
   /** Closes the menu, removes the listeners and the element. */
   dispose(): void;
-}
-
-/** What the pin view shows; the controller in `mountPin` owns it and draws again on each change. */
-interface PinViewState {
-  collapsed: boolean;
-  menuOpen: boolean;
-  canUndo: boolean;
-  examOn: boolean;
-  position: PinPosition | null;
-}
-
-/** Handlers the pin view calls. */
-interface PinViewHandlers {
-  onMascot(): void;
-  onCollapse(): void;
-  onExpand(): void;
-  onUndo(): void;
-  onExamToggle(): void;
-  onGripDown(event: PointerEvent): void;
-}
-
-/** The pin as a Preact component. */
-function PinView({ state, on }: { state: PinViewState; on: PinViewHandlers }): JSX.Element {
-  const mascotTip = state.examOn ? EXAM_MODE_TEXT.pinTooltip : MASCOT_LABEL;
-  const collapsedTip = state.examOn ? EXAM_MODE_TEXT.pinTooltip : OPEN_COLLAPSED_LABEL;
-  const style = state.position
-    ? { left: `${state.position.x}px`, top: `${state.position.y}px`, right: "auto", bottom: "auto" }
-    : undefined;
-  return (
-    <div class="kata-float" data-screen={state.collapsed ? "pin-collapsed" : "pin"} style={style}>
-      <div class="pinwrap" hidden={state.collapsed}>
-        <span class="drag" aria-hidden="true" onPointerDown={on.onGripDown}>
-          {GRIP_GLYPH}
-        </span>
-        <button
-          type="button"
-          class="pinbtn"
-          title={mascotTip}
-          aria-label={mascotTip}
-          aria-haspopup="menu"
-          onClick={() => on.onMascot()}
-        />
-        <button type="button" class="x" title={COLLAPSE_LABEL} aria-label={COLLAPSE_LABEL} onClick={() => on.onCollapse()}>
-          {COLLAPSE_GLYPH}
-        </button>
-      </div>
-      <div class="kata-popover" hidden={!state.menuOpen}>
-        <div class="pin-menu" role="menu">
-          <button
-            type="button"
-            class="menu-undo"
-            disabled={!state.canUndo}
-            title={state.canUndo ? UNDO_LABEL : NOTHING_TO_UNDO_LABEL}
-            onClick={() => on.onUndo()}
-          >
-            {UNDO_LABEL}
-          </button>
-          <button type="button" class="menu-exam-mode" onClick={() => on.onExamToggle()}>
-            {EXAM_MODE_TEXT.pinMenu}
-          </button>
-        </div>
-      </div>
-      <button
-        type="button"
-        class="pinbtn"
-        hidden={!state.collapsed}
-        title={collapsedTip}
-        aria-label={collapsedTip}
-        onClick={() => on.onExpand()}
-      />
-      {state.examOn && <span class="pin-exam-dot" style={EXAM_DOT_STYLE} />}
-    </div>
-  );
 }
 
 /** Places the pin in parent at its stored position (clamped), then returns it ready to use. */
@@ -123,6 +49,7 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     canUndo: actions.canUndo(),
     examOn: exam.isOn(),
     position: null,
+    scan: { status: "idle" },
   };
   const draw = (): void => render(<PinView state={state} on={handlers} />, container);
   const root = (): HTMLElement => container.firstElementChild as HTMLElement;
@@ -184,6 +111,8 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
       closeMenu();
       actions.onUndo();
     },
+    onScan: () => actions.onScan?.(),
+    onStop: () => actions.onStop?.(),
     onExamToggle: () => {
       // Before the first storage read resolves, isOn() is false: a click that early asks to start.
       closeMenu();
@@ -198,8 +127,29 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
   };
 
   draw();
+  // First spot: the stored position, else the CSS default spot. Both are clamped inside the viewport.
+  // Returns false while the card has no size (hidden or not laid out yet): it then measures 0,0.
+  const placeFirstSpot = (): boolean => {
+    const rect = root().getBoundingClientRect();
+    if (rect.width <= 0 && rect.height <= 0) return false;
+    place(rect.left, rect.top);
+    return true;
+  };
+  let firstSpotObserver: ResizeObserver | null = null;
+  const stopFirstSpot = (): void => {
+    firstSpotObserver?.disconnect();
+    firstSpotObserver = null;
+  };
   const stored = await store.load();
-  if (stored) place(stored.x, stored.y);
+  if (stored) {
+    place(stored.x, stored.y);
+  } else if (!placeFirstSpot() && typeof ResizeObserver !== "undefined") {
+    // Wait for the first measurable size. A drag or a stored spot that lands first wins: stop then.
+    firstSpotObserver = new ResizeObserver(() => {
+      if (state.position || grab || placeFirstSpot()) stopFirstSpot();
+    });
+    firstSpotObserver.observe(root());
+  }
 
   const unsubscribeExam = exam.subscribe(() => {
     state.examOn = exam.isOn();
@@ -232,9 +182,14 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
       state.collapsed = false;
       draw();
     },
+    setStatus(next: ScanState): void {
+      state.scan = next;
+      draw();
+    },
     dispose(): void {
       closeMenu();
       unsubscribeExam();
+      stopFirstSpot();
       window.removeEventListener("resize", onResize);
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", onUp);

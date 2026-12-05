@@ -23,8 +23,8 @@ export interface Backend {
   /** Clears the session and the bridge; the offline mark queue is kept. */
   disconnect(): Promise<void>;
   scan(): Promise<ScanResult[]>;
-  /** Concept scan of the active page; starts the rescan of that page when it succeeds. */
-  scanConcepts(): Promise<ConceptScanResult | ConceptScanError>;
+  /** Concept scan of the active page; starts the rescan of that page when it succeeds. `signal` stops it early. */
+  scanConcepts(signal?: AbortSignal): Promise<ConceptScanResult | ConceptScanError>;
   /** Remembers the concept the caller picked for a written word in a topic. */
   chooseConcept(topicId: number, word: string, conceptId: number): Promise<void>;
   /** Moves a written word from one concept to another and teaches the alias. */

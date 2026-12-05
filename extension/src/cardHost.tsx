@@ -26,6 +26,8 @@ export interface CardHostOptions {
   onUndoable?: (undo: (() => void) | null) => void;
   /** False while exam mode is on: no joke is asked for and none is shown. Default: allowed. */
   jokeAllowed?: () => boolean;
+  /** Runs on each scan status the scan card shows (scanning, done, empty, error, serverDown). */
+  onScanStatus?: (status: ScanStatus) => void;
 }
 
 /** Page-wide state the cards hold: focus mode on, and the core unreachable (the last scan found it down). */
@@ -47,6 +49,10 @@ export interface CardHost {
   close(): void;
   /** Shows the page-changed prompt; its action rescans, Back dismisses it. */
   pageChanged(): void;
+  /** Runs the concept scan, as the card's scan button does. */
+  scan(): void;
+  /** Stops the running scan: tells the background to end it and drops its result. */
+  cancelScan(): void;
   /** Removes the container. */
   dispose(): void;
 }
@@ -118,6 +124,8 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   let prompt: ComponentChild = null;
   let joke: ComponentChild = null;
   let current: ComponentChild = null;
+  /** Counts started scans; a scan whose number is no longer the latest was stopped or replaced. */
+  let scanRun = 0;
 
   const paint = (): void => {
     render(
@@ -171,6 +179,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     );
   };
   const showScan = (status: ScanStatus): void => {
+    options.onScanStatus?.(status);
     draw(
       <CardScan
         state={{ status, focusOn: false }}
@@ -215,11 +224,15 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     }
   };
   const scan = async (): Promise<void> => {
+    scanRun += 1;
+    const run = scanRun;
     showScan({ kind: "scanning" });
     const card = current;
     // A joke keeps the wait short, but never while focus mode or exam mode is on.
     if (!isFocusOn(focusEnds, Date.now) && (options.jokeAllowed?.() ?? true)) void showJoke(() => current === card);
     const status = await requestScan(runtime);
+    // Stopped or replaced while waiting: the late reply changes nothing.
+    if (run !== scanRun) return;
     serverDown = status.kind === "serverDown";
     if (status.kind === "done") {
       counts = status.counts;
@@ -251,6 +264,14 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
         />
       );
       draw(current);
+    },
+    scan(): void {
+      void scan();
+    },
+    cancelScan(): void {
+      scanRun += 1;
+      runtime.sendMessage({ type: "panel:scanCancel" }).catch(() => undefined);
+      showMain();
     },
     pageState: (): PageState => ({ focusOn: isFocusOn(focusEnds, Date.now), offline: serverDown }),
     dispose(): void {

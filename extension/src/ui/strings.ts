@@ -43,12 +43,32 @@ export const TEXT_PIN = [
   "Focus mode is on.",
   "Undo",
   "Nothing to undo",
+  "Scan page",
+  "Stop scan",
+  "Not scanned",
+  "Scanning",
+  "chunk",
+  "of",
+  "Scan done",
+  "Scan failed",
+  "Provider",
+  "Model",
 ] as const;
 
 /** Named pin strings: read these by key, not by TEXT_PIN position. Each value is one TEXT_PIN entry. */
 export const PIN_TEXT = {
   offline: TEXT_PIN[4],
   undo: TEXT_PIN[6],
+  scan: TEXT_PIN[8],
+  stop: TEXT_PIN[9],
+  idle: TEXT_PIN[10],
+  scanning: TEXT_PIN[11],
+  chunk: TEXT_PIN[12],
+  of: TEXT_PIN[13],
+  done: TEXT_PIN[14],
+  failed: TEXT_PIN[15],
+  provider: TEXT_PIN[16],
+  model: TEXT_PIN[17],
 } as const;
 
 export const TEXT_PIN_COLLAPSED = [

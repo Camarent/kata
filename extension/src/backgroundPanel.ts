@@ -1,4 +1,5 @@
 import type { Backend } from "./backgroundBackend";
+import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
 import { CoreHttpError } from "./coreClient";
 import type { PanelMessage, PanelReply } from "./messages";
 
@@ -22,6 +23,40 @@ async function refusable(call: () => Promise<unknown>): Promise<PanelReply> {
   }
 }
 
+/** Reply error of a scan the user stopped. */
+const SCAN_CANCELLED = "scan cancelled";
+
+/**
+ * Cancels of the concept scans that run now, one per scan. Module state, because the stop message
+ * arrives as a separate panel message while each scan message is still waiting for its reply.
+ * Stop cancels every running scan by design: only one scan runs at a time per add-on.
+ */
+const runningScanCancels = new Set<() => void>();
+
+/**
+ * Runs one concept scan. A `panel:scanCancel` while it runs aborts the backend scan (no further job
+ * poll starts) and ends the reply with the `SCAN_CANCELLED` error at once.
+ */
+async function runCancellableScan(
+  scan: (signal: AbortSignal) => Promise<ConceptScanResult | ConceptScanError>,
+): Promise<PanelReply> {
+  const controller = new AbortController();
+  let resolveCancelled: (reply: ConceptScanError) => void = () => undefined;
+  const cancelled = new Promise<ConceptScanError>((resolve) => {
+    resolveCancelled = resolve;
+  });
+  const cancel = (): void => {
+    controller.abort();
+    resolveCancelled({ error: SCAN_CANCELLED });
+  };
+  runningScanCancels.add(cancel);
+  try {
+    return { ok: true, data: await Promise.race([scan(controller.signal), cancelled]) };
+  } finally {
+    runningScanCancels.delete(cancel);
+  }
+}
+
 /** One handler per panel message type; its keys are the message types `isPanelMessage` accepts. */
 const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:signIn": async (backend, message) => {
@@ -33,7 +68,11 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     return { ok: true };
   },
   "panel:scan": async (backend) => ({ ok: true, data: await backend.scan() }),
-  "panel:scanConcepts": async (backend) => ({ ok: true, data: await backend.scanConcepts() }),
+  "panel:scanConcepts": (backend) => runCancellableScan((signal) => backend.scanConcepts(signal)),
+  "panel:scanCancel": async () => {
+    for (const cancel of runningScanCancels) cancel();
+    return { ok: true };
+  },
   "panel:chooseConcept": async (backend, message) => {
     await backend.chooseConcept(message.topicId, message.word, message.conceptId);
     return { ok: true };

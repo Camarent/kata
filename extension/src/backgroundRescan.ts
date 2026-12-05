@@ -43,7 +43,12 @@ export interface ConceptScannerDeps {
 /** The concept scan of a page and the rescan that follows it. */
 export interface ConceptScanner {
   /** Asks the page for its blocks and runs the concept scan over them. */
-  scanPage(session: Session, tabId: number, pageKey: string): Promise<ConceptScanResult | ConceptScanError>;
+  scanPage(
+    session: Session,
+    tabId: number,
+    pageKey: string,
+    signal?: AbortSignal,
+  ): Promise<ConceptScanResult | ConceptScanError>;
   /** Watches the page of `tabId` and rescans it on change, keeping `first` as the last result. */
   startRescan(tabId: number, pageKey: string, first: ConceptScanResult): void;
   /** Stops the rescan in progress, if any. */
@@ -70,10 +75,15 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     watched = undefined;
   };
 
-  const scanPage = async (session: Session, tabId: number, pageKey: string): Promise<ConceptScanResult | ConceptScanError> => {
+  const scanPage = async (
+    session: Session,
+    tabId: number,
+    pageKey: string,
+    signal?: AbortSignal,
+  ): Promise<ConceptScanResult | ConceptScanError> => {
     const page = (await api.tabs.sendMessage(tabId, { type: "scan" })) as ScanResponse;
     if (!page?.blocks) return { error: "page gave no blocks" };
-    return runConceptScan(clientFor(session), { pageKey, blocks: page.blocks }, { pollMs, maxWaitMs });
+    return runConceptScan(clientFor(session), { pageKey, blocks: page.blocks }, { pollMs, maxWaitMs, signal });
   };
 
   /** One rescan: scans the watched page again and keeps the states known before. */

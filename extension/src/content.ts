@@ -3,7 +3,8 @@ import { scanBlocks } from "./scanner";
 import type { StorageArea } from "./tokenStore";
 import { mountCardHost, type CardHost, type CardRuntime, type PageState } from "./cardHost";
 import { attachImageMenus, createOverlayHost, type OverlayHost } from "./overlayHost";
-import { mountPin, type Pin } from "./ui/card/pin";
+import type { ScanStatus } from "./ui/card/cardScan";
+import { mountPin, type Pin, type ScanState } from "./ui/card/pin";
 import { PinPositionStore } from "./ui/card/pinPosition";
 import type { ContentMessage, ExamReadingMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
 import { ExamModeFlag } from "./examMode";
@@ -178,6 +179,24 @@ interface FloatingUi {
   dispose(): void;
 }
 
+/** Maps a scan card status to the float menu's scan state; an empty scan counts as done. */
+export function pinScanState(status: ScanStatus): ScanState {
+  switch (status.kind) {
+    case "scanning":
+      return { status: "running" };
+    case "done":
+    case "empty":
+      return { status: "done" };
+    case "error":
+    case "serverDown":
+      return { status: "failed" };
+    default: {
+      const unhandled: never = status;
+      throw new Error(`unknown scan status: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
 /**
  * Mounts the page cards and, in the same shadow root (which carries the card stylesheet), the floating
  * pin at its stored position. A pin button press opens the main card; after a scan the page is watched
@@ -195,6 +214,10 @@ export async function mountFloatingUi(
   let undoLast: (() => void) | null = null;
   // The side panel holds the full views and the quiz, so both card buttons ask the background to open it.
   const openPanel = (): void => void runtime.sendMessage({ type: "card:openPanel" }).catch(() => undefined);
+  // Unset until mountPin resolves: a scan status that arrives before then has no pin to update.
+  let pin: Pin | undefined;
+  // The last scan state seen; applied to the pin once it mounts so an early status is not lost.
+  let lastScan: ScanState | undefined;
   const cards = mountCardHost(doc, runtime, {
     onOpenPanel: openPanel,
     onQuiz: openPanel,
@@ -206,16 +229,26 @@ export async function mountFloatingUi(
       stopWatching = watchPage(doc, () => cards.pageChanged(), cards.element);
     },
     jokeAllowed: () => gate.jokeAllowed(),
+    onScanStatus: (status) => {
+      lastScan = pinScanState(status);
+      pin?.setStatus(lastScan);
+    },
   });
   // The pin's Undo reverts the last undoable card action (turning focus on).
-  let pin: Pin;
+  let mounted: Pin;
   try {
-    pin = await mountPin(cards.shadow, new PinPositionStore(storage), {
+    mounted = await mountPin(cards.shadow, new PinPositionStore(storage), {
       canUndo: () => undoLast !== null,
       onUndo: () => {
         const undo = undoLast;
         undoLast = null;
         undo?.();
+      },
+      onScan: () => cards.scan(),
+      onStop: () => {
+        cards.cancelScan();
+        lastScan = undefined;
+        pin?.setStatus({ status: "idle" });
       },
     });
   } catch (error) {
@@ -224,17 +257,19 @@ export async function mountFloatingUi(
     cards.dispose();
     throw error;
   }
+  pin = mounted;
+  if (lastScan !== undefined) mounted.setStatus(lastScan);
   // Only the collapsed icon opens the main card; the expanded mascot keeps its undo mini-menu.
-  pin.element.querySelectorAll(".pinbtn").forEach((button) => {
+  mounted.element.querySelectorAll(".pinbtn").forEach((button) => {
     if (!button.closest(".pinwrap")) button.addEventListener("click", () => cards.open());
   });
   return {
-    pin,
+    pin: mounted,
     cards,
     dispose(): void {
       stopWatching?.();
       cards.dispose();
-      pin.dispose();
+      mounted.dispose();
     },
   };
 }

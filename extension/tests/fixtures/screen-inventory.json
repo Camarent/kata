@@ -271,7 +271,17 @@
       "Server down",
       "Focus mode is on.",
       "Undo",
-      "Nothing to undo"
+      "Nothing to undo",
+      "Scan page",
+      "Stop scan",
+      "Not scanned",
+      "Scanning",
+      "chunk",
+      "of",
+      "Scan done",
+      "Scan failed",
+      "Provider",
+      "Model"
     ]
   },
   {

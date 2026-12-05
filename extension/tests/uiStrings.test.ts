@@ -132,6 +132,16 @@ describe("ui strings pinned to the screen inventory", () => {
     const pinNamed: Record<keyof typeof strings.PIN_TEXT, string> = {
       offline: "Server down",
       undo: "Undo",
+      scan: "Scan page",
+      stop: "Stop scan",
+      idle: "Not scanned",
+      scanning: "Scanning",
+      chunk: "chunk",
+      of: "of",
+      done: "Scan done",
+      failed: "Scan failed",
+      provider: "Provider",
+      model: "Model",
     };
     for (const [key, text] of Object.entries(pinNamed)) {
       expect(strings.PIN_TEXT[key as keyof typeof pinNamed], key).toBe(text);

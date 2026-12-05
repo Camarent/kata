@@ -38,9 +38,9 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
     async scan(): Promise<ScanResult[]> {
       return flag.isOn() ? [] : backend.scan();
     },
-    async scanConcepts() {
+    async scanConcepts(signal?: AbortSignal) {
       if (flag.isOn()) return { error: SCAN_REFUSED } satisfies ConceptScanError;
-      return backend.scanConcepts();
+      return backend.scanConcepts(signal);
     },
     pageMutated(tabId: number): void {
       if (!flag.isOn()) backend.pageMutated(tabId);

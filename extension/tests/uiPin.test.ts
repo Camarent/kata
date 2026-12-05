@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Pin, mountPin } from "../src/ui/card/pin";
+import { type Pin, type PinActions, mountPin } from "../src/ui/card/pin";
 import { PinPositionStore, clampPinPosition } from "../src/ui/card/pinPosition";
 import type { StorageArea } from "../src/tokenStore";
 import { EXAM_MODE_TEXT } from "../src/ui/strings";
@@ -126,13 +126,14 @@ describe("mountPin", () => {
     setViewport(savedWidth, savedHeight);
   });
 
-  const mount = async (store: PinPositionStore, canUndo = true) => {
+  const mount = async (store: PinPositionStore, canUndo = true, scan: Pick<PinActions, "onScan" | "onStop"> = {}) => {
     const calls = { undo: 0 };
     const pin = await mountPin(parent, store, {
       canUndo: () => canUndo,
       onUndo: () => {
         calls.undo += 1;
       },
+      ...scan,
     });
     pins.push(pin);
     return { pin, calls };
@@ -162,6 +163,64 @@ describe("mountPin", () => {
     const { pin } = await mount(new PinPositionStore(area));
     expect(pin.element.style.left).toBe("200px");
     expect(pin.element.style.top).toBe("200px");
+  });
+
+  it("clamps the first spot inside the viewport when nothing is stored", async () => {
+    // The card rect sits past the right and bottom edges of a 200x200 viewport; no stored position.
+    const measured = { left: 300, top: 300, right: 340, bottom: 340, width: 40, height: 40 };
+    const spy = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockReturnValue({ ...measured, x: 300, y: 300, toJSON: () => ({}) } as DOMRect);
+    try {
+      setViewport(200, 200);
+      const { pin } = await mount(new PinPositionStore(fakeArea()));
+      expect(pin.element.style.left).toBe("200px");
+      expect(pin.element.style.top).toBe("200px");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("keeps the CSS default spot when the card measures 0,0 and nothing is stored", async () => {
+    // jsdom lays nothing out: the card rect is 0,0, like a hidden card. No explicit spot is set.
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    expect(pin.element.style.left).toBe("");
+    expect(pin.element.style.top).toBe("");
+  });
+
+  it("clamps the first spot once a hidden card gets a size", async () => {
+    // Hidden at mount (0,0), then laid out past the right and bottom edges of a 200x200 viewport.
+    const hidden = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    const shown = { left: 300, top: 300, right: 340, bottom: 340, width: 40, height: 40 };
+    let rect = hidden;
+    const spy = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(() => ({ ...rect, x: rect.left, y: rect.top, toJSON: () => ({}) }) as DOMRect);
+    const hooks: { notify?: () => void } = {};
+    const observed = { disconnected: false };
+    class FakeResizeObserver {
+      constructor(callback: () => void) {
+        hooks.notify = callback;
+      }
+      observe(): void {}
+      disconnect(): void {
+        observed.disconnected = true;
+      }
+    }
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    try {
+      setViewport(200, 200);
+      const { pin } = await mount(new PinPositionStore(fakeArea()));
+      expect(pin.element.style.left).toBe("");
+      rect = shown;
+      hooks.notify?.();
+      expect(pin.element.style.left).toBe("200px");
+      expect(pin.element.style.top).toBe("200px");
+      expect(observed.disconnected).toBe(true);
+    } finally {
+      spy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("reclamps on window resize without saving", async () => {
@@ -221,6 +280,73 @@ describe("mountPin", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await flush();
     expect(pin.menuOpen).toBe(false);
+  });
+
+  it("shows the not-scanned text and the scan button while idle", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "idle" });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Not scanned");
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(false);
+  });
+
+  it("hides the stop button when idle", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "idle" });
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.hidden).toBe(true);
+  });
+
+  it("shows chunk n of m, the provider and the model, with the stop button while running", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "running", chunk: 2, total: 5, provider: "local", model: "m1" });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning chunk 2 of 5");
+    expect(pin.element.querySelector(".scan-model")?.textContent).toBe("Provider: local Model: m1");
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.hidden).toBe(false);
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(true);
+  });
+
+  it("shows the scanning text without chunk numbers when the total is unknown", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "running" });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning");
+    expect(pin.element.querySelector(".scan-model")).toBeNull();
+  });
+
+  it("shows the scanning text without the chunk number when only the chunk is known", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "running", chunk: 2 });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning");
+  });
+
+  it("shows the done text with neither scan nor stop button", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "done" });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scan done");
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(true);
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.hidden).toBe(true);
+  });
+
+  it("shows the failed text with neither scan nor stop button", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "failed" });
+    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scan failed");
+    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(true);
+  });
+
+  it("calls onScan and onStop from the scan and stop buttons", async () => {
+    const calls = { scan: 0, stop: 0 };
+    const { pin } = await mount(new PinPositionStore(fakeArea()), true, {
+      onScan: () => {
+        calls.scan += 1;
+      },
+      onStop: () => {
+        calls.stop += 1;
+      },
+    });
+    pin.setStatus({ status: "idle" });
+    pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.click();
+    pin.setStatus({ status: "running" });
+    pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.click();
+    expect(calls).toEqual({ scan: 1, stop: 1 });
   });
 });
 

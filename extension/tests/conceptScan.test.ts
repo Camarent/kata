@@ -175,6 +175,18 @@ describe("runConceptScan", () => {
     expect(out.blocks[0].concepts).toEqual([]);
   });
 
+  it("stops polling and returns an error when the signal is aborted mid-poll", async () => {
+    const client = fakeClient({ cached: CACHED, extractJob: [running] });
+    const controller = new AbortController();
+    client.jobStatus.mockImplementation(async () => {
+      controller.abort();
+      return running;
+    });
+    const out = await runConceptScan(asClient(client), PAGE, { ...OPTS, signal: controller.signal });
+    expect(out).toEqual({ error: "scan cancelled" });
+    expect(client.jobStatus).toHaveBeenCalledTimes(1);
+  });
+
   it("returns an error when the extract job times out", async () => {
     const client = fakeClient({ cached: CACHED, extractJob: [running] });
     const out = await runConceptScan(asClient(client), PAGE, { pollMs: 0, maxWaitMs: 0 });

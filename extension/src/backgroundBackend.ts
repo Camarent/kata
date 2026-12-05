@@ -123,7 +123,7 @@ export function createBackend(
       return runScan(clientFor(session), page.blocks, { pollMs: POLL_MS, maxWaitMs: MAX_WAIT_MS });
     },
 
-    async scanConcepts() {
+    async scanConcepts(signal?: AbortSignal) {
       const session = await requireSession();
       // A new scan replaces the rescan of the page before it.
       scanner.stopRescan();
@@ -131,7 +131,7 @@ export function createBackend(
       if (tab?.id === undefined) throw new Error("no active tab");
       if (tab.url === undefined) throw new Error("page has no URL");
       const pageKey = pageKeyOf(tab.url);
-      const result = await scanner.scanPage(session, tab.id, pageKey);
+      const result = await scanner.scanPage(session, tab.id, pageKey, signal);
       if (!("error" in result)) {
         scanner.startRescan(tab.id, pageKey, result);
         // The page shows the scan: its words get highlights and hover menus.

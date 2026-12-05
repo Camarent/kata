@@ -111,6 +111,7 @@ export type PanelMessage =
   | { type: "panel:disconnect" }
   | { type: "panel:scan" }
   | { type: "panel:scanConcepts" }
+  | { type: "panel:scanCancel" }
   | { type: "panel:chooseConcept"; topicId: number; word: string; conceptId: number }
   | { type: "panel:reassignConcept"; topicId: number; word: string; fromConceptId: number; toConceptId: number }
   | { type: "panel:topicOverview"; topicId: number }

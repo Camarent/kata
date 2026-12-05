@@ -3,6 +3,7 @@ import { createBackend, wireBackground, type ChromeLike, type PanelReply } from 
 import {
   handleContentMessage,
   mountFloatingUi,
+  pinScanState,
   registerContentScript,
   type ContentMessage,
   type RuntimeLike,
@@ -10,10 +11,18 @@ import {
 import type { ScriptingLike } from "../src/bridgeRegister";
 import type { StorageArea } from "../src/tokenStore";
 import { PinPositionStore } from "../src/ui/card/pinPosition";
+import { mountPin } from "../src/ui/card/pin";
+import type * as PinModule from "../src/ui/card/pin";
 import { queryDeep } from "./helpers/shadow";
 import { SCREENS } from "../src/ui/panel/screens";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
+// mountPin passes through to the real one; the scan-status test swaps it once to run a scan mid-mount.
+vi.mock("../src/ui/card/pin", async (importOriginal) => {
+  const actual = await importOriginal<typeof PinModule>();
+  return { ...actual, mountPin: vi.fn(actual.mountPin) };
+});
 
 /** The approved screen inventory: every id here must have a registry entry. */
 const INVENTORY: { id: string; surface: string }[] = JSON.parse(
@@ -1312,6 +1321,50 @@ describe("content script floating UI mount", () => {
     expect(deep(".kata-card-host")).toBeNull();
   });
 
+  it("stop ends a running scan: the float returns to idle and the late scan reply changes nothing", async () => {
+    document.body.innerHTML = "";
+    const sent: unknown[] = [];
+    let answerScan: ((reply: unknown) => void) | undefined;
+    let scanReply: Promise<unknown> | undefined;
+    const runtime = {
+      async sendMessage(message: unknown) {
+        sent.push(message);
+        const type = (message as { type: string }).type;
+        if (type === "panel:scanConcepts") {
+          scanReply = new Promise((resolve) => {
+            answerScan = resolve;
+          });
+          return scanReply;
+        }
+        // The background ends the scan with its cancelled error reply.
+        if (type === "panel:scanCancel") answerScan?.({ ok: true, data: { error: "scan cancelled" } });
+        return { ok: true, data: null };
+      },
+    };
+    const scanStatus = (): string | null | undefined =>
+      ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan");
+    const ui = await mountFloatingUi(document, memoryArea(), runtime);
+    try {
+      ui.pin.collapse();
+      Array.from(ui.pin.element.querySelectorAll<HTMLButtonElement>(".pinbtn"))
+        .find((button) => !button.closest(".pinwrap"))
+        ?.click();
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
+      await vi.waitFor(() => expect(scanStatus()).toBe("running"));
+      ui.pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.click();
+      await vi.waitFor(() => expect(scanStatus()).toBe("idle"));
+      expect(sent).toContainEqual({ type: "panel:scanCancel" });
+      // Wait for the cancelled scan's reply, then for the card to handle it; it must not turn the float to done or failed.
+      await scanReply;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(scanStatus()).toBe("idle");
+      expect(deep(".card-scan .status.done")).toBeNull();
+    } finally {
+      ui.dispose();
+    }
+    expect(deep(".kata-card-host")).toBeNull();
+  });
+
   /** Mounts a card with a finished scan, so the summary button is enabled. */
   async function mountScannedCard(summaryReply: () => Promise<unknown>) {
     document.body.innerHTML = "";
@@ -1506,6 +1559,46 @@ describe("content script floating UI mount", () => {
     }
   });
 
+  it("shows a scan status that arrives before mountPin resolves without throwing", async () => {
+    document.body.innerHTML = "";
+    const actualMountPin = (await vi.importActual<typeof PinModule>("../src/ui/card/pin")).mountPin;
+    const runtime = {
+      async sendMessage() {
+        return {
+          ok: true,
+          data: {
+            areaId: 1,
+            topicId: 1,
+            area: "a",
+            topic: "t",
+            blocks: [
+              {
+                blockId: "b1",
+                concepts: [
+                  { word: "x", conceptId: 1, label: "X", definition: "", state: "new", candidates: [] },
+                  { word: "y", conceptId: 2, label: "Y", definition: "", state: "known", candidates: [] },
+                ],
+              },
+            ],
+          },
+        };
+      },
+    };
+    vi.mocked(mountPin).mockImplementationOnce(async (shadow, store, options) => {
+      // The scan finishes while mountPin is still pending: the status callback runs with no pin yet.
+      options.onScan();
+      await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
+      return actualMountPin(shadow, store, options);
+    });
+    const ui = await mountFloatingUi(document, memoryArea(), runtime);
+    try {
+      expect(ui.pin.element.isConnected).toBe(true);
+      expect(ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan")).toBe("done");
+    } finally {
+      ui.dispose();
+    }
+  });
+
   it("removes what it added and rejects when the pin position cannot be read", async () => {
     document.body.innerHTML = "";
     const styleCount = document.head.querySelectorAll("style").length;
@@ -1531,5 +1624,16 @@ describe("screen registry", () => {
     for (const id of pageIds) {
       expect(typeof SCREENS[id as keyof typeof SCREENS], `no registry entry for ${id}`).toBe("function");
     }
+  });
+});
+
+describe("pinScanState", () => {
+  it("maps each card scan status to the float scan state", () => {
+    const counts = { new: 1, learning: 2, known: 3 };
+    expect(pinScanState({ kind: "scanning" })).toEqual({ status: "running" });
+    expect(pinScanState({ kind: "done", counts })).toEqual({ status: "done" });
+    expect(pinScanState({ kind: "empty" })).toEqual({ status: "done" });
+    expect(pinScanState({ kind: "error" })).toEqual({ status: "failed" });
+    expect(pinScanState({ kind: "serverDown" })).toEqual({ status: "failed" });
   });
 });
