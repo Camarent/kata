@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { runConceptScan, type ConceptScanClient, type ConceptScanPage } from "../src/conceptScan";
-import type { JobStatus, ScanClassification } from "../src/coreClient";
+import type { JobStatus, ScanChunkHead, ScanClassification, ScanExtractInput } from "../src/coreClient";
 
 const PAGE: ConceptScanPage = {
   pageKey: "https://ex.test/lesson",
@@ -33,7 +33,7 @@ const EXTRACT_OUT = {
   topicId: 7,
   blocks: [
     {
-      blockId: "b1",
+      blockId: 0,
       concepts: [
         {
           word: "handshake",
@@ -54,12 +54,15 @@ const EXTRACT_OUT = {
       ],
     },
     {
-      blockId: "b2",
+      blockId: 1,
       skipped: "not teachable",
       concepts: [],
     },
   ],
 };
+// One chunk's own output: the core echoes only the block id it was sent.
+const EXTRACT_OUT_CHUNK0 = { ...EXTRACT_OUT, blocks: [EXTRACT_OUT.blocks[0]] };
+const EXTRACT_OUT_CHUNK1 = { ...EXTRACT_OUT, blocks: [EXTRACT_OUT.blocks[1]] };
 
 const done = (output: Record<string, unknown>): JobStatus => ({
   status: "done",
@@ -87,17 +90,25 @@ function fakeClient(opts: FakeOptions = {}) {
     2: opts.extractJob ?? [done(EXTRACT_OUT)],
   };
   const polls = new Map<number, number>();
+  // Without a scripted extract job, the extract answers with the blocks of the last request only.
+  let lastBlockIds: number[] = [];
   const client = {
     getClassification: vi.fn(async (_pageKey: string) => {
       if (opts.getClassificationError) throw opts.getClassificationError;
       return opts.cached === undefined ? null : opts.cached;
     }),
-    scanClassify: vi.fn(async (_pageKey: string, _text: string, _taxonomy: string) => 1),
-    scanExtract: vi.fn(async (_input: unknown) => 2),
+    scanClassify: vi.fn(async (_pageKey: string, _chunks: ScanChunkHead[], _taxonomy: string) => 1),
+    scanExtract: vi.fn(async (input: ScanExtractInput) => {
+      lastBlockIds = input.blocks.map((block) => block.id);
+      return 2;
+    }),
     jobStatus: vi.fn(async (id: number) => {
-      const script = scripts[id];
       const n = polls.get(id) ?? 0;
       polls.set(id, n + 1);
+      if (id === 2 && opts.extractJob === undefined) {
+        return done({ ...EXTRACT_OUT, blocks: EXTRACT_OUT.blocks.filter((block) => lastBlockIds.includes(block.blockId)) });
+      }
+      const script = scripts[id];
       return script[Math.min(n, script.length - 1)];
     }),
   };
@@ -107,11 +118,23 @@ function fakeClient(opts: FakeOptions = {}) {
 const asClient = (c: ReturnType<typeof fakeClient>): ConceptScanClient => c as unknown as ConceptScanClient;
 
 describe("runConceptScan", () => {
+  it("carries each page block's heading onto its chunk blocks", async () => {
+    const page: ConceptScanPage = {
+      ...PAGE,
+      blocks: PAGE.blocks.map((block, i) => (i === 0 ? { ...block, heading: "Transport" } : block)),
+    };
+    const client = fakeClient({ cached: CACHED });
+    const out = await runConceptScan(asClient(client), page, OPTS);
+    if ("error" in out) throw new Error(out.error);
+    expect(out.blocks[0]?.heading).toBe("Transport");
+    expect(out.blocks[1]?.heading).toBeUndefined();
+  });
+
   it("uses a cached classification and skips the classify job", async () => {
     const client = fakeClient({ cached: CACHED });
     const out = await runConceptScan(asClient(client), PAGE, OPTS);
     expect(client.scanClassify).not.toHaveBeenCalled();
-    expect(client.scanExtract).toHaveBeenCalledTimes(1);
+    expect(client.scanExtract).toHaveBeenCalledTimes(2);
     expect(client.scanExtract.mock.calls[0][0]).toMatchObject({ areaId: 3, topicId: 7, area: "Networking", topic: "Transport" });
     expect(out).toMatchObject({ areaId: 3, topicId: 7, area: "Networking", topic: "Transport" });
   });
@@ -120,9 +143,12 @@ describe("runConceptScan", () => {
     const client = fakeClient({ cached: null });
     const out = await runConceptScan(asClient(client), PAGE, { ...OPTS, taxonomy: [{ area: "Networking", topic: "Transport" }] });
     expect(client.scanClassify).toHaveBeenCalledTimes(1);
-    const [key, text, taxonomy] = client.scanClassify.mock.calls[0];
+    const [key, chunks, taxonomy] = client.scanClassify.mock.calls[0];
     expect(key).toBe(PAGE.pageKey);
-    expect(text).toBe("The TCP handshake has three steps.\nCall 555-0100.");
+    expect(chunks).toEqual([
+      { id: 0, head: "The TCP handshake has three steps." },
+      { id: 1, head: "Call 555-0100." },
+    ]);
     expect(JSON.parse(taxonomy)).toEqual([{ area: "Networking", topic: "Transport" }]);
     expect(client.scanExtract.mock.calls[0][0]).toMatchObject({ areaId: 3, topicId: 7, area: "Networking", topic: "Transport" });
     expect(out).toMatchObject({ areaId: 3, topicId: 7, area: "Networking", topic: "Transport" });
@@ -143,7 +169,7 @@ describe("runConceptScan", () => {
       topicId: 7,
       blocks: [
         {
-          blockId: "b1",
+          blockId: 0,
           concepts: [
             { word: "sum", conceptId: null, label: "sum", definition: "", state: "new", candidates: [{ conceptId: 40, label: "Sum" }, { conceptId: 41, label: "Total" }] },
           ],
@@ -164,7 +190,7 @@ describe("runConceptScan", () => {
       topicId: 7,
       blocks: [
         {
-          blockId: "b1",
+          blockId: 0,
           concepts: [{ word: "flag", conceptId: 5, label: "Flag", definition: "", state: "known", candidates: [], ignored: true }],
         },
       ],
@@ -187,10 +213,118 @@ describe("runConceptScan", () => {
     expect(client.jobStatus).toHaveBeenCalledTimes(1);
   });
 
-  it("returns an error when the extract job times out", async () => {
-    const client = fakeClient({ cached: CACHED, extractJob: [running] });
+  it("stops between chunks when the signal is aborted after a chunk is done", async () => {
+    const client = fakeClient({ cached: CACHED });
+    const controller = new AbortController();
+    const out = await runConceptScan(asClient(client), PAGE, {
+      ...OPTS,
+      signal: controller.signal,
+      onChunk: (e) => {
+        if (e.chunkId === 0 && e.state === "done") controller.abort();
+      },
+    });
+    expect(out).toEqual({ error: "scan cancelled" });
+    expect(client.scanExtract).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks a chunk failed with reason timed out after a second timeout, and the scan goes on", async () => {
+    const client = fakeClient({ cached: CACHED, extractJob: [running, running, done(EXTRACT_OUT_CHUNK1)] });
     const out = await runConceptScan(asClient(client), PAGE, { pollMs: 0, maxWaitMs: 0 });
-    expect(out).toEqual({ error: "timed out" });
+    if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
+    expect(out.chunks).toEqual([
+      { chunkId: 0, state: "failed", reason: "timed out" },
+      { chunkId: 1, state: "done" },
+    ]);
+    expect(client.scanExtract).toHaveBeenCalledTimes(3);
+  });
+
+  it("fails a chunk whose output carries an unsent block id", async () => {
+    const client = fakeClient({ cached: CACHED, extractJob: [done({ ...EXTRACT_OUT, blocks: [EXTRACT_OUT.blocks[1]] }), done(EXTRACT_OUT_CHUNK1)] });
+    const out = await runConceptScan(asClient(client), PAGE, OPTS);
+    if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
+    expect(out.chunks[0]).toEqual({ chunkId: 0, state: "failed", reason: "bad extraction block id" });
+    expect(out.blocks.some((block) => block.blockId === "b1")).toBe(false);
+  });
+
+  it("retries a timed-out chunk once with a new job", async () => {
+    const client = fakeClient({ cached: CACHED, extractJob: [running, done(EXTRACT_OUT_CHUNK0), done(EXTRACT_OUT_CHUNK1)] });
+    const out = await runConceptScan(asClient(client), PAGE, { pollMs: 0, maxWaitMs: 0 });
+    if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
+    expect(client.scanExtract).toHaveBeenCalledTimes(3);
+    expect(out.chunks.map((chunk) => chunk.state)).toEqual(["done", "done"]);
+  });
+
+  it("sends a chunk-local extract job per picked chunk, in page order", async () => {
+    const client = fakeClient({ cached: null, classifyJob: [done({ ...CLASSIFY_OUT, picks: [1] })] });
+    const out = await runConceptScan(asClient(client), PAGE, OPTS);
+    if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
+    expect(client.scanExtract).toHaveBeenCalledTimes(1);
+    expect(client.scanExtract.mock.calls[0][0]).toMatchObject({ pageKey: PAGE.pageKey });
+    expect(client.scanExtract.mock.calls[0][0].blocks).toEqual([{ id: 1, text: "Call 555-0100.", blockHash: "b2" }]);
+    expect(out.chunks).toEqual([
+      { chunkId: 0, state: "skipped", reason: "not picked" },
+      { chunkId: 1, state: "done" },
+    ]);
+  });
+
+  it("runs every chunk of a cached page up to SCAN_CHUNK_CAP and skips the rest as over cap", async () => {
+    const blocks = Array.from({ length: 22 }, (_, i) => ({ id: `c${i}`, text: `text ${i}` }));
+    const client = fakeClient({ cached: CACHED });
+    const out = await runConceptScan(asClient(client), { pageKey: PAGE.pageKey, blocks }, OPTS);
+    if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
+    expect(client.scanExtract).toHaveBeenCalledTimes(20);
+    expect(out.chunks.slice(20)).toEqual([
+      { chunkId: 20, state: "skipped", reason: "over cap" },
+      { chunkId: 21, state: "skipped", reason: "over cap" },
+    ]);
+  });
+
+  it("reports every chunk waiting first, then running and done in order", async () => {
+    const events: string[] = [];
+    const client = fakeClient({ cached: CACHED });
+    await runConceptScan(asClient(client), PAGE, { ...OPTS, onChunk: (e) => events.push(`${e.chunkId}:${e.state}`) });
+    expect(events).toEqual(["0:waiting", "1:waiting", "0:running", "0:done", "1:running", "1:done"]);
+  });
+
+  it("carries the blocks of a done chunk in its event", async () => {
+    const seen: { chunkId: number; blocks?: unknown }[] = [];
+    const client = fakeClient({ cached: CACHED });
+    await runConceptScan(asClient(client), PAGE, { ...OPTS, onChunk: (e) => seen.push({ chunkId: e.chunkId, blocks: e.blocks }) });
+    const doneEvent = seen.find((e) => e.chunkId === 0 && e.blocks !== undefined);
+    expect(doneEvent?.blocks).toEqual([{ blockId: "b1", concepts: [expect.objectContaining({ word: "handshake" })] }]);
+    // (the extract job answered with core blockId 0; the event maps it back to the page block id "b1")
+  });
+
+  it("keeps a failed chunk out of the result blocks", async () => {
+    const client = fakeClient({ cached: CACHED, extractJob: [failed] });
+    const out = await runConceptScan(asClient(client), PAGE, OPTS);
+    if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
+    expect(out.blocks).toEqual([]);
+    expect(out.chunks).toEqual([
+      { chunkId: 0, state: "failed", reason: "job failed" },
+      { chunkId: 1, state: "failed", reason: "job failed" },
+    ]);
+  });
+
+  it("keeps only the done chunk's blocks in a mixed scan", async () => {
+    const client = fakeClient({ cached: CACHED, extractJob: [done(EXTRACT_OUT_CHUNK0), failed] });
+    const out = await runConceptScan(asClient(client), PAGE, OPTS);
+    if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
+    expect(out.blocks.map((block) => block.blockId)).toEqual(["b1"]);
+    expect(out.chunks.map((chunk) => chunk.state)).toEqual(["done", "failed"]);
+  });
+
+  it("keeps a chunk whose onChunk throws on done out of the result blocks", async () => {
+    const client = fakeClient({ cached: CACHED });
+    const out = await runConceptScan(asClient(client), PAGE, {
+      ...OPTS,
+      onChunk: (event) => {
+        if (event.chunkId === 0 && event.state === "done") throw new Error("ui broke");
+      },
+    });
+    if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
+    expect(out.blocks.map((block) => block.blockId)).toEqual(["b2"]);
+    expect(out.chunks[0]).toEqual({ chunkId: 0, state: "failed", reason: "ui broke" });
   });
 
   it("returns an error when the classify job failed, and never extracts", async () => {
@@ -198,11 +332,6 @@ describe("runConceptScan", () => {
     const out = await runConceptScan(asClient(client), PAGE, OPTS);
     expect(out).toEqual({ error: "job failed" });
     expect(client.scanExtract).not.toHaveBeenCalled();
-  });
-
-  it("returns an error when the extract job failed", async () => {
-    const client = fakeClient({ cached: CACHED, extractJob: [failed] });
-    expect(await runConceptScan(asClient(client), PAGE, OPTS)).toEqual({ error: "job failed" });
   });
 
   it("returns an error instead of throwing when a core call throws", async () => {

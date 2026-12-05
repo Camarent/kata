@@ -95,7 +95,8 @@ def _concept() -> dict[str, Any]:
 
 
 def _stub_routes() -> dict[str, Any]:
-    blocks = [{"blockId": "b0", "concepts": [_concept()]}]
+    # The core answers the chunk index as the block id; hover.html's one paragraph is chunk 0.
+    blocks = [{"blockId": 0, "concepts": [_concept()]}]
     done = {"status": "done", "topic": {"id": 3, "category": "net", "label": "tcp"}, "known": False}
     lists = [
         {"id": LIST_ID, "name": LIST_NAMES[0], "item_count": 2},

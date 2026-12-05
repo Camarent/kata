@@ -67,14 +67,16 @@ def _leased_job(
     topic_id: int,
     blocks: list[tuple[int, str]],
 ) -> Job:
-    payload = json.dumps(
-        {
-            "area_id": area_id,
-            "topic_id": topic_id,
-            "blocks": [{"id": block_id, "text": text} for block_id, text in blocks],
-        }
-    )
-    job_id = enqueue(conn, user_id, payload, kind=SCAN_EXTRACT_KIND)
+    payload = {
+        "area_id": area_id,
+        "topic_id": topic_id,
+        "blocks": [{"id": block_id, "text": text} for block_id, text in blocks],
+    }
+    return _job_with_payload(conn, user_id, payload)
+
+
+def _job_with_payload(conn: psycopg.Connection[Any], user_id: int, payload: dict[str, Any]) -> Job:
+    job_id = enqueue(conn, user_id, json.dumps(payload), kind=SCAN_EXTRACT_KIND)
     job = claim_next(conn, user_id, T0, 60, kinds=(SCAN_EXTRACT_KIND,))
     assert job is not None and job.id == job_id
     return job
@@ -190,6 +192,8 @@ def test_too_many_blocks_raises_value_error(conn: psycopg.Connection[Any]) -> No
     job = _leased_job(conn, alice, area, topic, blocks)
     with pytest.raises(ValueError):
         run_output_hook(conn, Registry(output_hooks=OUTPUT_HOOKS), job, {"blocks": []})
+    stored = get_job(conn, job.id, alice)
+    assert stored is not None and stored.output is None
 
 
 def test_stored_output_is_the_rewritten_result(conn: psycopg.Connection[Any]) -> None:
@@ -208,3 +212,153 @@ def test_stored_output_is_the_rewritten_result(conn: psycopg.Connection[Any]) ->
         "state",
         "candidates",
     }
+
+
+def _run_payload(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    payload: dict[str, Any],
+    worker_output: dict[str, Any],
+) -> dict[str, Any]:
+    job = _job_with_payload(conn, user_id, payload)
+    run_output_hook(conn, Registry(output_hooks=OUTPUT_HOOKS), job, worker_output)
+    stored = get_job(conn, job.id, user_id)
+    assert stored is not None and stored.output is not None
+    return stored.output
+
+
+def _hashed_payload(area_id: int, topic_id: int, block_hash: str) -> dict[str, Any]:
+    return {
+        "area_id": area_id,
+        "topic_id": topic_id,
+        "page_key": "https://example.test/cells",
+        "blocks": [{"id": 1, "text": TEACHABLE, "block_hash": block_hash}],
+    }
+
+
+def test_remembered_concepts_reused_when_worker_returns_none(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-memory")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    payload = _hashed_payload(area, topic, "hash-a")
+    first = _run_payload(
+        conn, alice, payload, {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
+    )
+    assert first["blocks"][0]["concepts"][0]["conceptId"] == mitosis
+
+    second = _run_payload(conn, alice, payload, {"blocks": [{"id": 1, "concepts": []}]})
+    concepts = second["blocks"][0]["concepts"]
+    assert [item["conceptId"] for item in concepts] == [mitosis]
+    assert concepts[0]["label"] == "Mitosis"
+
+
+def test_block_without_hash_reuses_nothing(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-nohash")
+    area, topic = _shared_topic(conn)
+    _shared_concept(conn, topic, "Mitosis")
+    payload = {"area_id": area, "topic_id": topic, "blocks": [{"id": 1, "text": TEACHABLE}]}
+    worker = {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
+    _run_payload(conn, alice, payload, worker)
+
+    second = _run_payload(conn, alice, payload, {"blocks": [{"id": 1, "concepts": []}]})
+    assert second["blocks"][0]["concepts"] == []
+
+
+def test_remembered_concepts_are_per_user(conn: psycopg.Connection[Any]) -> None:
+    alice, bob = _user(conn, "extract-mem-a"), _user(conn, "extract-mem-b")
+    area, topic = _shared_topic(conn)
+    _shared_concept(conn, topic, "Mitosis")
+    payload = _hashed_payload(area, topic, "hash-shared")
+    worker = {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
+    _run_payload(conn, alice, payload, worker)
+
+    other = _run_payload(conn, bob, payload, {"blocks": [{"id": 1, "concepts": []}]})
+    assert other["blocks"][0]["concepts"] == []
+
+
+def test_remembered_concepts_not_reused_under_another_topic(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-moved")
+    area, topic = _shared_topic(conn)
+    _shared_concept(conn, topic, "Mitosis")
+    other_topic = ensure_topic(conn, area, "Genetics", owner_user_id=None)
+    worker = {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
+    _run_payload(conn, alice, _hashed_payload(area, topic, "hash-moved"), worker)
+
+    moved = _run_payload(
+        conn,
+        alice,
+        _hashed_payload(area, other_topic, "hash-moved"),
+        {"blocks": [{"id": 1, "concepts": []}]},
+    )
+    assert moved["blocks"][0]["concepts"] == []
+
+
+def test_memory_survives_a_move_away_and_back(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-move-back")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    other_topic = ensure_topic(conn, area, "Genetics", owner_user_id=None)
+    worker = {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
+    _run_payload(conn, alice, _hashed_payload(area, topic, "hash-back"), worker)
+
+    # Page moved: the empty answer under the other topic must not wipe the memory.
+    _run_payload(
+        conn,
+        alice,
+        _hashed_payload(area, other_topic, "hash-back"),
+        {"blocks": [{"id": 1, "concepts": []}]},
+    )
+
+    back = _run_payload(
+        conn,
+        alice,
+        _hashed_payload(area, topic, "hash-back"),
+        {"blocks": [{"id": 1, "concepts": []}]},
+    )
+    assert [item["conceptId"] for item in back["blocks"][0]["concepts"]] == [mitosis]
+
+
+def test_which_one_answer_keeps_the_remembered_concept(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-which-memory")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    payload = _hashed_payload(area, topic, "hash-which")
+    _run_payload(
+        conn, alice, payload, {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
+    )
+
+    # A which-one answer has no concept id, so it must not clear the memory.
+    ambiguous = _run_payload(
+        conn,
+        alice,
+        payload,
+        {"blocks": [{"id": 1, "concepts": [_concept("Cell", "Cell", ["Cell (biology)", "Cell (battery)"])]}]},
+    )
+    assert ambiguous["blocks"][0]["concepts"][0]["conceptId"] is None
+
+    back = _run_payload(conn, alice, payload, {"blocks": [{"id": 1, "concepts": []}]})
+    assert [item["conceptId"] for item in back["blocks"][0]["concepts"]] == [mitosis]
+
+
+def test_provider_and_model_are_copied_through(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-provider")
+    area, topic = _shared_topic(conn)
+    worker = {
+        "provider": "local",
+        "model": "tiny-1",
+        "blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}],
+    }
+    output = _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
+    assert output["provider"] == "local"
+    assert output["model"] == "tiny-1"
+
+
+def test_provider_and_model_stay_absent_when_worker_omits_them(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-no-provider")
+    area, topic = _shared_topic(conn)
+    worker = {"blocks": [{"id": 1, "concepts": []}]}
+    output = _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
+    assert "provider" not in output
+    assert "model" not in output

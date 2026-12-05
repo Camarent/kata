@@ -50,6 +50,7 @@ def test_example_has_required_sections() -> None:
         "cost",
         "routing",
         "local_capability",
+        "temperature",
         "provider_local",
         "provider_anthropic",
         "provider_openai",

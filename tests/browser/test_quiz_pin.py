@@ -28,7 +28,8 @@ QUIZ_PIN_BUTTON_SELECTOR = ".kata-quiz-pin button"
 QUIZ_PIN_LABEL = "Quiz this section"
 MINI_QUIZ_REQUEST = "GET /quiz/mini"
 CONCEPT_ID = 7
-BLOCK_IDS = ["b0"]
+# The core answers the chunk index as the block id; hover.html's one paragraph is chunk 0.
+BLOCK_IDS = [0]
 EXISTS_SCRIPT = "return !!document.querySelector(arguments[0])"
 
 

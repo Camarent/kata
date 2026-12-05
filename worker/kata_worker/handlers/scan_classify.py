@@ -26,6 +26,18 @@ SCAN_SYSTEM_PROMPT = (
     "Give candidates only when you are undecided, and at most as many as the taxonomy has entries. "
     "Do not wrap the JSON in a code fence."
 )
+SCAN_CHUNKS_SYSTEM_PROMPT = (
+    "You classify one scanned page of course material for a trainer. The user message is JSON with "
+    "page_key, chunks (a list of {id, head}: the first characters of each chunk of the page) and "
+    "taxonomy (a list of {area, topic}). Reply with one JSON object only, shaped as "
+    '{"area": <text>, "topic": <text>, "candidates": [{"area": <text>, "topic": <text>}], '
+    '"picks": [<id>, ...]}. '
+    "Prefer an area and topic from the taxonomy; you may propose new names when none fits. "
+    "Give candidates only when you are undecided, and at most as many as the taxonomy has entries. "
+    "picks lists the ids of the chunks that teach concepts; leave out navigation, lists of links "
+    "and references. Use only ids from the chunks. "
+    "Do not wrap the JSON in a code fence."
+)
 
 log = logging.getLogger(__name__)
 
@@ -38,21 +50,42 @@ def _is_pair(value: Any) -> bool:
     )
 
 
+def _reply_object(reply: str) -> dict[str, Any]:
+    """Read the model reply as one JSON object. Raise TypeError on another shape; ValueError on text that is not JSON."""
+    data = json.loads(strip_fence(reply))
+    if not isinstance(data, dict):
+        raise TypeError("reply is not a JSON object")
+    return data
+
+
 def parse_classification(reply: str) -> dict[str, Any]:
     """Read the model reply: one JSON object with text `area` and `topic` and a `candidates` list of pairs.
 
     Raise TypeError on another shape; `json.loads` raises ValueError on text that is not JSON.
     A code fence around the reply is dropped first. A missing `candidates` key reads as no candidates.
     """
-    data = json.loads(strip_fence(reply))
-    if not isinstance(data, dict):
-        raise TypeError("reply is not a JSON object")
+    data = _reply_object(reply)
     if not isinstance(data.get("area"), str) or not isinstance(data.get("topic"), str):
         raise TypeError("reply lacks a text area or topic")
     candidates = data.get("candidates", [])
     if not isinstance(candidates, list) or not all(_is_pair(item) for item in candidates):
         raise TypeError("candidates is not a list of {area, topic} objects")
     return {"area": data["area"], "topic": data["topic"], "candidates": candidates}
+
+
+def _picks(raw: Any, chunk_ids: list[Any]) -> list[Any]:
+    """The model's picks that name a chunk of the page, in the model's order, each id once.
+
+    Every chunk id is the answer when the picks are not a list or name no chunk of the page.
+    A bool is not an id, though Python counts it as an int: `true` never names chunk 1.
+    """
+    if not isinstance(raw, list):
+        return list(chunk_ids)
+    kept: list[Any] = []
+    for pick in raw:
+        if type(pick) is int and pick in chunk_ids and pick not in kept:
+            kept.append(pick)
+    return kept or list(chunk_ids)
 
 
 def _fit_payload(payload: str, cap: int) -> str:
@@ -71,15 +104,46 @@ def _fit_payload(payload: str, cap: int) -> str:
     return json.dumps({**data, "text": text[: longest_fit(len(text), fits)]})
 
 
+def _chunk_request(data: dict[str, Any], cap: int) -> tuple[str, list[Any]]:
+    """The user message with the page text dropped and the chunks cut to the longest prefix that fits.
+
+    Returns the message and the ids of the chunks it keeps. The heads are the bound: no page text is sent.
+    """
+    chunks = data["chunks"]
+
+    def fits(count: int) -> bool:
+        return (
+            request_bytes(SCAN_CHUNKS_SYSTEM_PROMPT, json.dumps({**data, "chunks": chunks[:count]}))
+            <= cap
+        )
+
+    kept = chunks[: longest_fit(len(chunks), fits)]
+    return json.dumps({**data, "chunks": kept}), [chunk["id"] for chunk in kept]
+
+
+def _request(payload: str, cap: int) -> tuple[str, str, list[Any] | None]:
+    """Return (system prompt, user message, chunk ids) for a job; the ids are None for a page with text only."""
+    data = json.loads(payload)
+    if not isinstance(data, dict) or not isinstance(data.get("chunks"), list):
+        return SCAN_SYSTEM_PROMPT, _fit_payload(payload, cap), None
+    data.pop("text", None)
+    user, chunk_ids = _chunk_request(data, cap)
+    return SCAN_CHUNKS_SYSTEM_PROMPT, user, chunk_ids
+
+
 def handle(job: Job, router: Router, client: CoreClient) -> None:
     """Classify one leased scan page; post the classification as its output, or fail the job.
 
-    A payload over `[relay] max_chunk_bytes` has its page text cut to fit the cap.
+    A payload over `[relay] max_chunk_bytes` has its page text cut to fit the cap. A payload with
+    `chunks` is sent as heads only, and the output gains `picks`: the ids of the chunks that teach.
     """
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
     try:
-        routed = router.route(SCAN_CLASS, SCAN_SYSTEM_PROMPT, _fit_payload(job.payload, cap))
+        system, user, chunk_ids = _request(job.payload, cap)
+        routed = router.route(SCAN_CLASS, system, user)
         result = parse_classification(routed.reply)
+        if chunk_ids is not None:
+            result["picks"] = _picks(_reply_object(routed.reply).get("picks"), chunk_ids)
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or parse failure must fail this job, not stop the worker

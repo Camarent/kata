@@ -8,7 +8,7 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.scan.resolve import is_ignored, resolve_item
-from kata_core.storage.concepts import ignore_concept, set_concept_mark
+from kata_core.storage.concepts import create_concept, ignore_concept, set_concept_mark
 from kata_core.storage.page_scan import remember_choice
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from support.scratch_db import ScratchDatabase
@@ -81,7 +81,7 @@ def test_alias_is_private_to_the_user(conn: psycopg.Connection[Any]) -> None:
 def test_same_word_in_two_topics_is_two_concepts(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     net = _topic(conn, "Networking")
-    db_topic = _topic(conn, "Databases")
+    db_topic = _topic_in(conn, "scan-resolve-databases", "Databases")
     in_net = resolve_item(conn, alice, net, "Index")
     in_db = resolve_item(conn, alice, db_topic, "Index")
     assert in_net.concept_id is not None
@@ -90,10 +90,10 @@ def test_same_word_in_two_topics_is_two_concepts(conn: psycopg.Connection[Any]) 
     assert _concept_count(conn) == 2
 
 
-def test_hit_in_other_topic_is_not_used(conn: psycopg.Connection[Any]) -> None:
+def test_hit_in_other_area_is_not_used(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     net = _topic(conn, "Networking")
-    db_topic = _topic(conn, "Databases")
+    db_topic = _topic_in(conn, "scan-resolve-databases", "Databases")
     _shared_concept(conn, net, "Index")
     item = resolve_item(conn, alice, db_topic, "Index")
     assert item.concept_id is not None
@@ -122,6 +122,21 @@ def test_candidates_ask_the_user_to_pick(conn: psycopg.Connection[Any]) -> None:
     assert len(item.candidates) == 2
     assert item.candidates[0] == (port, "Port")
     assert item.candidates[1][1] == "Port number"
+    assert _concept_count(conn) == 2
+
+
+def test_candidate_reuses_same_name_concept_in_other_topic(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    first_topic = _topic(conn, "Networking")
+    second_topic = _topic(conn, "Transport")
+    shared = _shared_concept(conn, first_topic, "Jitter")
+    set_concept_mark(conn, alice, shared, "learning")
+    item = resolve_item(conn, alice, second_topic, "Jitter", candidates=["Jitter", "Other"])
+    assert item.concept_id is None
+    assert item.candidates[0] == (shared, "Jitter")
+    assert _concept_count(conn) == 2
+    again = resolve_item(conn, alice, second_topic, "Jitter", candidates=["Jitter", "Other"])
+    assert again.candidates[0] == (shared, "Jitter")
     assert _concept_count(conn) == 2
 
 
@@ -192,6 +207,122 @@ def test_second_run_creates_no_duplicate(conn: psycopg.Connection[Any]) -> None:
     second = resolve_item(conn, alice, topic, "SYN", name="Handshake step")
     assert second.concept_id == first.concept_id
     assert _concept_count(conn) == count
+
+
+def _topic_in(conn: psycopg.Connection[Any], category_name: str, label: str) -> int:
+    category = ensure_category(conn, category_name)
+    return ensure_topic(conn, category, label, owner_user_id=None)
+
+
+def test_same_name_in_other_topic_keeps_concept_and_mark(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    first_topic = _topic(conn, "Networking")
+    second_topic = _topic(conn, "Transport")
+    shared = _shared_concept(conn, first_topic, "Jitter")
+    set_concept_mark(conn, alice, shared, "learning")
+    item = resolve_item(conn, alice, second_topic, "Jitter")
+    assert item.concept_id == shared
+    assert item.state == "learning"
+    assert _concept_count(conn) == 1
+
+
+def test_name_match_ignores_case_whitespace_and_punctuation(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    first_topic = _topic(conn, "Networking")
+    second_topic = _topic(conn, "Transport")
+    shared = _shared_concept(conn, first_topic, "Virtual machine")
+    item = resolve_item(conn, alice, second_topic, "  VIRTUAL   machine! ")
+    assert item.concept_id == shared
+    hyphen = resolve_item(conn, alice, second_topic, "Virtual-machine")
+    assert hyphen.concept_id == shared
+    assert _concept_count(conn) == 1
+
+
+def test_c_c_sharp_and_c_plus_plus_are_three_concepts(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    first_topic = _topic(conn, "Networking")
+    second_topic = _topic(conn, "Transport")
+    shared = _shared_concept(conn, first_topic, "C")
+    sharp = resolve_item(conn, alice, second_topic, "C#")
+    plus = resolve_item(conn, alice, second_topic, "C++")
+    assert sharp.concept_id != shared
+    assert plus.concept_id != shared
+    assert sharp.concept_id != plus.concept_id
+    assert resolve_item(conn, alice, second_topic, "c").concept_id == shared
+    assert _concept_count(conn) == 3
+
+
+def test_different_name_across_topics_creates_concept(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    first_topic = _topic(conn, "Networking")
+    second_topic = _topic(conn, "Transport")
+    _shared_concept(conn, first_topic, "Virtual machine")
+    item = resolve_item(conn, alice, second_topic, "Virtual memory")
+    assert item.concept_id is not None
+    assert item.label == "Virtual memory"
+    assert _concept_count(conn) == 2
+
+
+def test_punctuation_only_name_creates_concept(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    net = _topic(conn, "Networking")
+    transport = _topic(conn, "Transport")
+    _shared_concept(conn, transport, "!")
+    item = resolve_item(conn, alice, net, "?")
+    assert item.concept_id is not None
+    assert item.label == "?"
+    assert _concept_count(conn) == 2
+
+
+def test_same_name_in_other_category_creates_concept(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    here = _topic_in(conn, "scan-resolve-area-a", "Networking")
+    there = _topic_in(conn, "scan-resolve-area-b", "Networking")
+    _shared_concept(conn, there, "Jitter")
+    item = resolve_item(conn, alice, here, "Jitter")
+    row = conn.execute("SELECT topic_id FROM concepts WHERE id = %s", (item.concept_id,)).fetchone()
+    assert row is not None
+    assert int(row[0]) == here
+
+
+def test_same_name_in_invisible_topic_is_not_used(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    bob = _user(conn, "bob")
+    category = ensure_category(conn, "scan-resolve-tests")
+    bob_topic = ensure_topic(conn, category, "Bob only", owner_user_id=bob)
+    _shared_concept(conn, bob_topic, "Jitter")
+    here = _topic(conn, "Networking")
+    item = resolve_item(conn, alice, here, "Jitter")
+    row = conn.execute("SELECT topic_id FROM concepts WHERE id = %s", (item.concept_id,)).fetchone()
+    assert row is not None
+    assert int(row[0]) == here
+
+
+def test_other_users_private_concept_of_same_name_is_not_reused(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    bob = _user(conn, "bob")
+    first_topic = _topic(conn, "Networking")
+    second_topic = _topic(conn, "Transport")
+    bobs = create_concept(conn, first_topic, "Jitter", owner_user_id=bob)
+    item = resolve_item(conn, alice, second_topic, "Jitter")
+    assert item.concept_id != bobs
+    row = conn.execute("SELECT topic_id FROM concepts WHERE id = %s", (item.concept_id,)).fetchone()
+    assert row is not None
+    assert int(row[0]) == second_topic
+
+
+def test_non_ascii_label_with_same_normalised_name_is_reused(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    first_topic = _topic(conn, "Networking")
+    second_topic = _topic(conn, "Transport")
+    shared = _shared_concept(conn, first_topic, "Straße")
+    item = resolve_item(conn, alice, second_topic, "strasse")
+    assert item.concept_id == shared
+    assert _concept_count(conn) == 1
 
 
 def test_invisible_topic_is_refused(conn: psycopg.Connection[Any]) -> None:

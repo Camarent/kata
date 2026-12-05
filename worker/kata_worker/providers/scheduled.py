@@ -28,6 +28,7 @@ from kata_worker.providers.base import (
     ProviderError,
     VisionProvider,
     require_vision,
+    with_temperature,
 )
 from kata_worker.providers.cost import LogSink
 from kata_worker.providers.local import LocalProvider
@@ -64,15 +65,23 @@ class ScheduledLocalProvider:
         self.vision = isinstance(inner, VisionProvider) and inner.vision
         self.model_name = inner.model_name if isinstance(inner, VisionProvider) else ""
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, temperature: float | None = None) -> str:
         """Return the local reply when the model may run; raise ProviderError when it may not."""
         self._gate()
-        return self._inner.complete(system, user)
+        return with_temperature(self._inner.complete, temperature, system, user)
 
-    def complete_vision(self, system: str, user: str, images: Sequence[ImageInput]) -> Completion:
+    def complete_vision(
+        self,
+        system: str,
+        user: str,
+        images: Sequence[ImageInput],
+        temperature: float | None = None,
+    ) -> Completion:
         """Same schedule gate as `complete`, then the local vision call."""
         self._gate()
-        return require_vision(self._inner).complete_vision(system, user, images)
+        return with_temperature(
+            require_vision(self._inner).complete_vision, temperature, system, user, images
+        )
 
     def _gate(self) -> None:
         """Raise ProviderError when the model may not run now; log a swap. Shared by text and vision."""

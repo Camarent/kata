@@ -1,4 +1,5 @@
-import type { PanelMessage, PanelReply } from "./messages";
+import { isScanProgressMessage, type PanelMessage, type PanelReply } from "./messages";
+import { applyScanProgress } from "./sidepanelScan";
 import { renderPanel, type PanelState } from "./sidepanel";
 import { OIDC_KEY, TokenStore, type StorageArea } from "./tokenStore";
 import { EXAM_MODE_KEY, type StorageChangeSource } from "./examMode";
@@ -23,7 +24,11 @@ export interface OriginsRequest {
 
 /** The part of `chrome` the side panel page uses; tests pass a fake with these members. */
 export interface PanelChromeLike {
-  runtime: { sendMessage(message: PanelMessage): Promise<PanelReply> };
+  runtime: {
+    sendMessage(message: PanelMessage): Promise<PanelReply>;
+    /** Background-to-page messages (`scan:progress`); absent in tests that never scan. */
+    onMessage?: { addListener(listener: (message: unknown) => void): void };
+  };
   storage: { local: StorageArea; onChanged?: StorageChangeSource };
   permissions: {
     request(request: OriginsRequest): Promise<boolean>;
@@ -65,6 +70,13 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
 
   const localModel = localModelHandlers({ area: api.storage.local, fetchFn: fetch, permissions: api.permissions, state, draw });
   const handlers = buildPanelHandlers({ api, state, tokens, draw, send, examMode, localModel });
+
+  // Chunk progress of a running scan updates the strip on the Scan tab as each event arrives.
+  api.runtime.onMessage?.addListener((message) => {
+    if (!isScanProgressMessage(message)) return;
+    applyScanProgress(state, message);
+    draw();
+  });
 
   // Exam mode changed in another tab or the background: re-read it so the switch follows.
   api.storage.onChanged?.addListener((changes) => {
@@ -113,7 +125,10 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
     loadWebAwesome((path) => chrome.runtime.getURL(path));
     mountPanelStyle(document);
     void bootPanel(root, {
-      runtime: { sendMessage: (message) => chrome.runtime.sendMessage<PanelMessage, PanelReply>(message) },
+      runtime: {
+        sendMessage: (message) => chrome.runtime.sendMessage<PanelMessage, PanelReply>(message),
+        onMessage: chrome.runtime.onMessage,
+      },
       storage: { local: chrome.storage.local, onChanged: chrome.storage.onChanged },
       permissions: {
         request: (request) => chrome.permissions.request(request),

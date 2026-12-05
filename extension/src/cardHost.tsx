@@ -1,20 +1,30 @@
 import { render, type ComponentChild } from "preact";
 import { CardMain, type PageCounts } from "./ui/card/cardMain";
-import { CardScan, type ScanStatus } from "./ui/card/cardScan";
+import { CardScan, type ScanProgress, type ScanStatus } from "./ui/card/cardScan";
 import { CardSummary, type SummaryStatus } from "./ui/card/cardSummary";
 import { FocusConfirm, isFocusOn } from "./ui/card/focus";
 import { JokeCloud } from "./ui/card/jokeCloud";
 import { PageChanged } from "./ui/overlay/pageChanged";
 import { createShadowHost } from "./ui/overlay/shadowHost";
 import { scanBlocks } from "./scanner";
-import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
+import type { ConceptScanError, ConceptScanResult, ScanChunkState } from "./conceptScan";
 import type { Joke, SummaryReply } from "./coreClientTypes";
-import type { PanelReply } from "./messages";
+import type { PanelReply, RuntimeLike, ScanProgressMessage } from "./messages";
 
-/** The part of `chrome.runtime` the card needs: send one message to the background script. */
+/** The part of `chrome.runtime` the card needs: send one message to the background script, and hear its scan progress. */
 export interface CardRuntime {
   sendMessage(message: unknown): Promise<unknown>;
+  /** Hears `scan:progress` while a scan runs; absent in a runtime that never reports progress. Removal is optional. */
+  onMessage?: RuntimeLike["onMessage"] & { removeListener?: RuntimeLike["onMessage"]["addListener"] };
 }
+
+/** True when `message` is a `scan:progress` event from the background script. */
+function isScanProgress(message: unknown): message is ScanProgressMessage {
+  return typeof message === "object" && message !== null && "type" in message && message.type === "scan:progress";
+}
+
+/** Chunk states a scan ends with: no further event comes for such a chunk. */
+const FINAL_CHUNK_STATES: readonly ScanChunkState[] = ["done", "failed", "skipped"];
 
 /** Actions that need the browser side panel or a backend call not wired yet; default to no-ops. */
 export interface CardHostOptions {
@@ -78,6 +88,9 @@ async function requestScan(runtime: CardRuntime): Promise<ScanStatus & { counts?
   if (!reply || !reply.ok || reply.data == null) return { kind: "error" };
   const data = reply.data as ConceptScanResult | ConceptScanError;
   if ("error" in data) return { kind: "error" };
+  // No chunk extracted and at least one failed (job failed or timed out): the scan failed, not an empty page.
+  const states = (data.chunks ?? []).map((chunk) => chunk.state);
+  if (states.includes("failed") && !states.includes("done")) return { kind: "error" };
   const counts = countConcepts(data);
   if (counts.new + counts.learning + counts.known === 0) return { kind: "empty" };
   return { kind: "done", counts };
@@ -126,6 +139,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   let current: ComponentChild = null;
   /** Counts started scans; a scan whose number is no longer the latest was stopped or replaced. */
   let scanRun = 0;
+  let disposed = false;
 
   const paint = (): void => {
     render(
@@ -241,6 +255,38 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     showScan(status);
   };
 
+  // Progress reaches the pin only: the scan card keeps its plain scanning line. Any scan on this tab counts, whether
+  // the card or the panel started it: the pin follows the page's scan, not only its own. A failed chunk is no status
+  // here; the scan's reply decides failed or done once all chunks are in.
+  const chunkStates = new Map<number, ScanChunkState>();
+  let lastProvider: string | undefined;
+  let lastModel: string | undefined;
+  const onProgress = (message: unknown): void => {
+    if (disposed || !isScanProgress(message)) return;
+    if (message.state === "waiting" && message.index === 0) {
+      // The first event of a new scan: drop the previous scan's chunks and provenance.
+      chunkStates.clear();
+      lastProvider = undefined;
+      lastModel = undefined;
+    }
+    chunkStates.set(message.chunkId, message.state);
+    // A chunk's running event carries no provider or model; the last answering chunk's do.
+    if (message.provider !== undefined) lastProvider = message.provider;
+    if (message.model !== undefined) lastModel = message.model;
+    const progress: ScanProgress = { chunk: message.index + 1, total: message.total };
+    if (lastProvider !== undefined) progress.provider = lastProvider;
+    if (lastModel !== undefined) progress.model = lastModel;
+    options.onScanStatus?.({ kind: "scanning", progress });
+    // A chunk event that leaves every chunk in a final state ends the scan: the pin reads done, as the reply would
+    // (no counts here, so the empty kind, which the pin maps to done like a finished scan).
+    if (
+      FINAL_CHUNK_STATES.includes(message.state) &&
+      chunkStates.size === message.total &&
+      [...chunkStates.values()].every((state) => FINAL_CHUNK_STATES.includes(state))
+    ) {
+      options.onScanStatus?.({ kind: "empty" });
+    }
+  };
   const host: CardHost = {
     element: shadowHost.host,
     shadow: shadowHost.shadow,
@@ -275,9 +321,12 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     },
     pageState: (): PageState => ({ focusOn: isFocusOn(focusEnds, Date.now), offline: serverDown }),
     dispose(): void {
+      disposed = true;
+      runtime.onMessage?.removeListener?.(onProgress);
       render(null, container);
       shadowHost.host.remove();
     },
   };
+  runtime.onMessage?.addListener(onProgress);
   return host;
 }

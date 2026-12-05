@@ -25,6 +25,12 @@ export interface ScanTopicCandidate {
   topic: string;
 }
 
+/** One chunk of a page as the classifier sees it: its index in the page and the first characters of its text. */
+export interface ScanChunkHead {
+  id: number;
+  head: string;
+}
+
 /** Classification of a page: the topic it belongs to, or `candidates` to choose from. */
 export interface ScanClassification {
   /** Area of the topic; the extract job needs it. Absent in replies from an older core (then undefined). */
@@ -51,18 +57,25 @@ export interface ScanConceptItem {
   candidates: ScanConceptCandidate[];
 }
 
-/** Output of a `scan.extract` job for one block; `skipped` is set when the block had nothing to teach. */
+/**
+ * Output of a `scan.extract` job for one block; `blockId` is the integer id the request sent for it.
+ * `skipped` is set when the block had nothing to teach.
+ */
 export interface ScanBlockOutput {
-  blockId: string;
+  blockId: number;
   skipped?: boolean;
   concepts: ScanConceptItem[];
 }
 
-/** Input of `scanExtract`: the topic and the blocks to extract concepts from. */
+/**
+ * Input of `scanExtract`: the page and topic, and the blocks to extract concepts from.
+ * Each block has an integer `id` (its index in the page) and `blockHash` (its content hash, for the per-block memory).
+ */
 export interface ScanExtractInput {
   areaId: number;
   topicId: number;
-  blocks: { blockId: string; text: string }[];
+  pageKey: string;
+  blocks: { id: number; text: string; blockHash: string }[];
   area: string;
   topic: string;
   known: string[];

@@ -31,6 +31,12 @@ _COURSE_LIMIT_KEY = ("trainer", "max_courses_per_user")
 _CAPABILITY_SECTION = "local_capability"
 CAPABILITY_VALUES = frozenset({"kata-l", "kata-m", "cloud-only"})
 
+# [temperature]: per task class, the sampling temperature (0..2) sent with each call, or "" to send none.
+TEMPERATURE_SECTION = "temperature"
+TEMPERATURE_UNSET = ""
+TEMPERATURE_MIN = 0
+TEMPERATURE_MAX = 2
+
 
 class ConfigError(Exception):
     """Config file missing, unreadable, incomplete, or holding a bad override."""
@@ -76,6 +82,28 @@ def _cast(raw: str, template: Any, name: str) -> Any:
         return raw
     except ValueError as exc:
         raise ConfigError(f"env override {name} is not a valid {type(template).__name__}") from exc
+
+
+def _cast_temperature(raw: str, name: str) -> Any:
+    """Env override of a [temperature] key: "" (blank) is TEMPERATURE_UNSET, anything else a float.
+
+    Cast by the key's kind, not by the file default: a class whose default is "" still takes a number.
+    """
+    if raw.strip() == TEMPERATURE_UNSET:
+        return TEMPERATURE_UNSET
+    try:
+        return float(raw)
+    except ValueError as exc:
+        raise ConfigError(f"env override {name} is not a number or empty: {raw!r}") from exc
+
+
+def _is_temperature(value: Any) -> bool:
+    """True for TEMPERATURE_UNSET, or a real number (not bool) from TEMPERATURE_MIN to TEMPERATURE_MAX."""
+    if isinstance(value, str):
+        return value == TEMPERATURE_UNSET
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return TEMPERATURE_MIN <= value <= TEMPERATURE_MAX
 
 
 def _is_course_limit(value: Any) -> bool:
@@ -128,7 +156,10 @@ def load_config(
             value = given[field]
             env_name = f"{ENV_PREFIX}_{section}_{field}".upper()
             if env_name in env:
-                value = _cast(env[env_name], value, env_name)
+                if section == TEMPERATURE_SECTION:
+                    value = _cast_temperature(env[env_name], env_name)
+                else:
+                    value = _cast(env[env_name], value, env_name)
             if (section, field) == _COURSE_LIMIT_KEY and not _is_course_limit(value):
                 raise ConfigError(
                     f"{section}.{field} must be an integer >= {MAX_COURSES_UNLIMITED} "
@@ -140,6 +171,11 @@ def load_config(
                 raise ConfigError(
                     f"{section}.{field} must be one of {sorted(CAPABILITY_VALUES)}, "
                     f"got a {type(value).__name__}"
+                )
+            if section == TEMPERATURE_SECTION and not _is_temperature(value):
+                raise ConfigError(
+                    f"{section}.{field} must be a number from {TEMPERATURE_MIN} to "
+                    f'{TEMPERATURE_MAX}, or "" for none; got {value!r} in {file_arg}'
                 )
             values[field] = value
         sections[section] = MappingProxyType(values)

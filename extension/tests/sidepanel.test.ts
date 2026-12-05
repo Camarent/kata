@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelRow, type PanelState } from "../src/sidepanel";
 import { MOUNTED_SETTINGS_PAGES } from "../src/ui/panel/settingsHome";
+import { rowsFromScanResult } from "../src/sidepanelScan";
 import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_ERRORS, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
@@ -157,6 +158,23 @@ describe("renderPanel", () => {
     expect(root.querySelector("section.group")).toBeNull();
   });
 
+  it("groups each row under the heading of its block, not under the concept label", () => {
+    const state: PanelState = {
+      session,
+      rows: [
+        { ...row(1, "Paging", "x", false), heading: "Virtual memory" },
+        { ...row(2, "Segmentation", "y", false), heading: "Virtual memory" },
+        row(3, "Cache", "z", false),
+      ],
+      status: { kind: "idle" },
+    };
+    renderPanel(root, state, handlers());
+    const groups = root.querySelectorAll("details.group");
+    expect(groups).toHaveLength(2);
+    expect(groups[0]?.querySelector("summary")?.textContent).toContain("Virtual memory");
+    expect(groups[0]?.querySelectorAll("li.rrow")).toHaveLength(2);
+  });
+
   it("shows the I know this button only on unknown tagged rows", () => {
     const state: PanelState = {
       session,
@@ -263,6 +281,14 @@ describe("renderPanel", () => {
     expect(root.querySelector("p.failed")?.textContent).toBe(`${TEXT_SCAN_RESULTS[32]} 1`);
   });
 
+  it("a failed chunk is never a topic row: no row is titled 'timed out'", () => {
+    const rows: PanelRow[] = [row(1, "c", "pan", false), { blockId: "b9", topic: null, known: null, reason: "timed out" }];
+    renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
+    const labels = [...root.querySelectorAll("section.scan-results li.rrow span.nm")].map((node) => node.textContent);
+    expect(labels).toEqual(["pan"]);
+    expect(root.querySelector("section.scan-results")?.textContent).not.toContain("timed out");
+  });
+
   it("every block failed shows the error banner and no row list", () => {
     const rows: PanelRow[] = [{ blockId: "b9", topic: null, known: null, reason: "job failed" }];
     renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
@@ -285,7 +311,19 @@ describe("renderPanel", () => {
     button.click();
     await vi.waitFor(() => expect(root.querySelector("span.note")?.textContent).toBe(INLINE_PENDING_COPY.knownQueuedOffline));
     expect(h.onKnown).toHaveBeenCalledTimes(1);
-    expect(h.onKnown).toHaveBeenCalledWith(7);
+    expect(h.onKnown).toHaveBeenCalledWith(7, "b7");
+  });
+
+  it("a block marked known stays known when a re-scan reports it new again", () => {
+    const state: PanelState = {
+      session,
+      rows: [row(7, "c", "pan", false), row(8, "c", "pan", false)],
+      status: { kind: "idle" },
+      knownBlocks: new Set(["b7"]),
+    };
+    renderPanel(root, state, handlers());
+    const badges = [...root.querySelectorAll("li.rrow .badge")].map((n) => n.textContent);
+    expect(badges).toEqual([TEXT_SCAN_RESULTS[15], TEXT_SCAN_RESULTS[17]]);
   });
 
   it("a successful I know this re-renders the row: badge known, button gone", async () => {
@@ -746,5 +784,62 @@ describe("renderPanel", () => {
     tabButton("Biology", TEXT_COURSES_TAB[25]).click();
     root.querySelector<HTMLElement>(".confirm-yes")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_COURSES_TAB[28]));
+  });
+});
+
+describe("rowsFromScanResult", () => {
+  it("carries each extracted block's heading onto its row", () => {
+    const rows = rowsFromScanResult({
+      areaId: 1,
+      topicId: 2,
+      area: "cs",
+      topic: "Memory",
+      blocks: [
+        { blockId: "r1", heading: "Virtual memory", concepts: [] },
+        { blockId: "r2", concepts: [] },
+      ],
+      chunks: [],
+    } as never);
+    expect(rows.map((row) => row.heading)).toEqual(["Virtual memory", undefined]);
+  });
+
+  it("gives no panel row for a failed chunk", () => {
+    const rows = rowsFromScanResult({
+      areaId: 1,
+      topicId: 2,
+      area: "math",
+      topic: "Algebra",
+      blocks: [],
+      chunks: [{ chunkId: 0, state: "failed", reason: "timed out" }],
+    } as never);
+    expect(rows).toEqual([]);
+  });
+
+  it("gives rows only for the extracted blocks when a failed chunk sits beside them", () => {
+    const rows = rowsFromScanResult({
+      areaId: 1,
+      topicId: 2,
+      area: "math",
+      topic: "Algebra",
+      blocks: [{ blockId: "r1", concepts: [] }],
+      chunks: [{ chunkId: 0, state: "failed", reason: "timed out" }],
+    } as never);
+    expect(rows.map((row) => row.blockId)).toEqual(["r1"]);
+  });
+
+  it("the rows of a result with a failed chunk render with no row titled 'timed out'", () => {
+    const rows = rowsFromScanResult({
+      areaId: 1,
+      topicId: 2,
+      area: "math",
+      topic: "Algebra",
+      blocks: [{ blockId: "r1", concepts: [] }],
+      chunks: [{ chunkId: 0, state: "failed", reason: "timed out" }],
+    } as never);
+    const panel = document.createElement("div");
+    renderPanel(panel, { session, rows, status: { kind: "idle" } }, handlers());
+    const labels = [...panel.querySelectorAll("section.scan-results li.rrow span.nm")].map((node) => node.textContent);
+    expect(labels).toEqual(["Algebra"]);
+    expect(panel.querySelector("section.scan-results")?.textContent).not.toContain("timed out");
   });
 });

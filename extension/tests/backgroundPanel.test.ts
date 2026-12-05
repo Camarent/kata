@@ -1,7 +1,105 @@
 import { describe, expect, it } from "vitest";
-import type { Backend } from "../src/backgroundBackend";
-import type { ConceptScanError, ConceptScanResult } from "../src/conceptScan";
-import { handlePanelMessage } from "../src/backgroundPanel";
+import { reportChunks, shownHighlights, type Backend } from "../src/backgroundBackend";
+import type { ConceptScanClient, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "../src/conceptScan";
+import { createConceptScanner } from "../src/backgroundRescan";
+import { handlePanelMessage, isPanelMessage } from "../src/backgroundPanel";
+import type { ChromeLike, PanelMessage, ScanResponse } from "../src/messages";
+import type { TokenStore } from "../src/tokenStore";
+import type { Session } from "../src/types";
+
+const TAB = 7;
+const PAGE_URL = "https://ex.test/lesson";
+const SESSION = {} as Session;
+const CLASSIFICATION = {
+  areaId: 3,
+  topicId: 7,
+  area: "Networking",
+  topic: "Transport",
+  candidates: [],
+};
+
+/**
+ * A tab with two blocks and a fake core: the classification is cached and every extract job answers with
+ * the blocks it was sent. `log` lists the highlight messages and the end of each scan, in order.
+ */
+function pageWithChunks(blocks: { id: string; text: string }[]) {
+  const progress: { chunkId: number; state: string }[] = [];
+  const highlights: { results: { blockId: string }[] }[] = [];
+  const log: string[] = [];
+  const extracted: { id: number; text: string }[][] = [];
+  const outputs = new Map<number, Record<string, unknown>>();
+  let failNext = false;
+  const api = {
+    tabs: {
+      query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+      sendMessage(_tabId: number, message: { type: string; results?: { blockId: string }[] }) {
+        if (message.type === "scan") return Promise.resolve({ blocks } as ScanResponse);
+        if (message.type === "highlight") {
+          highlights.push({ results: message.results ?? [] });
+          log.push("highlight");
+        }
+        return Promise.resolve(undefined);
+      },
+    },
+    runtime: {
+      sendMessage(message: { chunkId: number; state: string }) {
+        progress.push({ chunkId: message.chunkId, state: message.state });
+        return Promise.resolve(undefined);
+      },
+    },
+  } as unknown as ChromeLike;
+  let jobs = 0;
+  const client = {
+    getClassification: () => Promise.resolve(CLASSIFICATION),
+    scanExtract(input: { blocks: { id: number; text: string }[] }) {
+      extracted.push(input.blocks.map((block) => ({ id: block.id, text: block.text })));
+      jobs += 1;
+      const output = {
+        areaId: 3,
+        topicId: 7,
+        blocks: input.blocks.map((block) => ({
+          blockId: block.id,
+          concepts: [],
+        })),
+      };
+      outputs.set(jobs, output);
+      return Promise.resolve(jobs);
+    },
+    jobStatus(id: number) {
+      if (failNext) return Promise.resolve({ status: "failed", topic: null, known: null });
+      return Promise.resolve({
+        status: "done",
+        topic: null,
+        known: null,
+        output: outputs.get(id),
+      });
+    },
+  } as unknown as ConceptScanClient;
+  const scanner = createConceptScanner({
+    api,
+    tokens: {} as TokenStore,
+    clientFor: () => client,
+    pollMs: 0,
+    maxWaitMs: 1000,
+  });
+  return {
+    api,
+    scanner,
+    progress,
+    highlights,
+    log,
+    extracted,
+    failNext: (on: boolean) => {
+      failNext = on;
+    },
+  };
+}
+
+const PAGE_BLOCKS = [
+  { id: "b1", text: "The TCP handshake has three steps." },
+  { id: "b2", text: "Call 555-0100." },
+];
+const PAGE_KEY = PAGE_URL;
 
 /** A backend whose concept scan waits until the test resolves it; records the signal each scan got. */
 function scanBackend() {
@@ -15,6 +113,56 @@ function scanBackend() {
 }
 
 describe("background panel handler", () => {
+  it("accepts the scan retry message of one chunk as a panel message", () => {
+    expect(isPanelMessage({ type: "panel:scanRetryChunk", chunkId: 3 })).toBe(true);
+    expect(isPanelMessage({ type: "panel:scanRetryChunkNot", chunkId: 3 })).toBe(false);
+  });
+
+  it("a retry message runs that chunk only and replies with its final event", async () => {
+    const retried: { chunkId: number; signal?: AbortSignal }[] = [];
+    const event: ScanChunkEvent = {
+      chunkId: 3,
+      state: "done",
+      index: 3,
+      total: 5,
+      blocks: [],
+    };
+    const backend = {
+      retryScanChunk(chunkId: number, signal?: AbortSignal) {
+        retried.push({ chunkId, signal });
+        return Promise.resolve(event);
+      },
+    } as unknown as Backend;
+    const reply = await handlePanelMessage(backend, {
+      type: "panel:scanRetryChunk",
+      chunkId: 3,
+    });
+    expect(reply).toEqual({ ok: true, data: event });
+    expect(retried.map((call) => call.chunkId)).toEqual([3]);
+  });
+
+  it("refuses a retry message whose chunk id is not a number, without calling the backend", async () => {
+    const retried: number[] = [];
+    const backend = {
+      retryScanChunk(chunkId: number) {
+        retried.push(chunkId);
+        return Promise.resolve({
+          chunkId,
+          state: "done",
+          index: chunkId,
+          total: 1,
+          blocks: [],
+        });
+      },
+    } as unknown as Backend;
+    const reply = await handlePanelMessage(backend, {
+      type: "panel:scanRetryChunk",
+      chunkId: "3",
+    } as unknown as PanelMessage);
+    expect(reply).toEqual({ ok: false, error: "chunk id is not a number" });
+    expect(retried).toEqual([]);
+  });
+
   it("replies with the not-available error for an image action, without calling the backend", async () => {
     const reply = await handlePanelMessage({} as Backend, { type: "panel:imageAction", label: "Explain" });
     expect(reply).toEqual({ ok: false, error: "image concepts are not available yet" });
@@ -49,5 +197,146 @@ describe("background panel handler", () => {
     expect(await second).toEqual({ ok: true, data: { error: "scan cancelled" } });
     expect(scans[1].signal?.aborted).toBe(true);
     expect(scans[0].signal?.aborted).toBe(false);
+  });
+});
+
+describe("concept scan over a fake tab", () => {
+  it("streams each chunk and highlights each done chunk before the scan ends, keeping earlier highlights", async () => {
+    const { api, scanner, progress, highlights, log } = pageWithChunks(PAGE_BLOCKS);
+    const result = await scanner.scanPage(SESSION, TAB, PAGE_KEY, undefined, reportChunks(api, TAB));
+    log.push("end");
+    expect("error" in result).toBe(false);
+    expect(progress.filter((item) => item.state === "done").map((item) => item.chunkId)).toEqual([0, 1]);
+    expect(log).toEqual(["highlight", "highlight", "end"]);
+    expect(highlights.map((message) => message.results.map((item) => item.blockId))).toEqual([["b1"], ["b1", "b2"]]);
+  });
+
+  it("a scan cancelled after its first done chunk keeps that chunk's highlight and sends no later one", async () => {
+    const { api, scanner, highlights, log } = pageWithChunks(PAGE_BLOCKS);
+    const controller = new AbortController();
+    const report = reportChunks(api, TAB);
+    const result = await scanner.scanPage(SESSION, TAB, PAGE_KEY, controller.signal, (event) => {
+      report(event);
+      if (event.state === "done") controller.abort();
+    });
+    expect(result).toEqual({ error: "scan cancelled" });
+    expect(log).toEqual(["highlight"]);
+    expect(highlights.map((message) => message.results.map((item) => item.blockId))).toEqual([["b1"]]);
+  });
+
+  it("a retry runs only the named chunk, broadcasts its running and done events and highlights every shown block", async () => {
+    const { api, scanner, progress, highlights, extracted } = pageWithChunks(PAGE_BLOCKS);
+    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    if ("error" in first) throw new Error(first.error);
+    scanner.startRescan(TAB, PAGE_KEY, first);
+    progress.length = 0;
+    extracted.length = 0;
+    highlights.length = 0;
+    const event = await scanner.retryChunk(
+      SESSION,
+      1,
+      (watched) => reportChunks(api, watched.tabId, shownHighlights(watched.result)),
+      undefined,
+    );
+    expect(event).toMatchObject({ chunkId: 1, state: "done" });
+    expect(progress.map((item) => [item.chunkId, item.state])).toEqual([
+      [1, "running"],
+      [1, "done"],
+    ]);
+    expect(extracted).toEqual([[{ id: 1, text: PAGE_BLOCKS[1].text }]]);
+    expect(
+      highlights
+        .at(-1)
+        ?.results.map((item) => item.blockId)
+        .sort(),
+    ).toEqual(["b1", "b2"]);
+    scanner.stopRescan();
+  });
+
+  it("a failed retry of a done chunk keeps that chunk's blocks in the watched result", async () => {
+    const { api, scanner, failNext } = pageWithChunks(PAGE_BLOCKS);
+    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    if ("error" in first) throw new Error(first.error);
+    scanner.startRescan(TAB, PAGE_KEY, first);
+    failNext(true);
+    const event = await scanner.retryChunk(SESSION, 1, (watched) =>
+      reportChunks(api, watched.tabId, shownHighlights(watched.result)),
+    );
+    expect(event).toMatchObject({ chunkId: 1, state: "failed" });
+    const watched = scanner.current();
+    expect(watched?.result.blocks.map((block) => block.blockId).sort()).toEqual(["b1", "b2"]);
+    expect(watched?.result.chunks.find((status) => status.chunkId === 1)?.state).toBe("failed");
+    scanner.stopRescan();
+  });
+
+  it("a retry of an edited block with the same block count replaces that chunk's old blocks", async () => {
+    const blocks = [...PAGE_BLOCKS];
+    const { api, scanner, highlights } = pageWithChunks(blocks);
+    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    if ("error" in first) throw new Error(first.error);
+    scanner.startRescan(TAB, PAGE_KEY, first);
+    highlights.length = 0;
+    blocks[1] = { id: "b3", text: "Call 555-0199." };
+    const event = await scanner.retryChunk(SESSION, 1, (watched) =>
+      reportChunks(api, watched.tabId, shownHighlights(watched.result)),
+    );
+    expect(event).toMatchObject({ chunkId: 1, state: "done" });
+    expect(
+      scanner
+        .current()
+        ?.result.blocks.map((block) => block.blockId)
+        .sort(),
+    ).toEqual(["b1", "b3"]);
+    // The highlight the done chunk sends shows the new block only, not the replaced one.
+    expect(
+      highlights
+        .at(-1)
+        ?.results.map((item) => item.blockId)
+        .sort(),
+    ).toEqual(["b1", "b3"]);
+    expect(scanner.current()?.result.chunks[1]).toEqual({
+      chunkId: 1,
+      state: "done",
+    });
+    scanner.stopRescan();
+  });
+
+  it("a cancelled retry ends its chunk with a failed event and replies scan cancelled", async () => {
+    const { api, scanner, progress } = pageWithChunks(PAGE_BLOCKS);
+    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    if ("error" in first) throw new Error(first.error);
+    scanner.startRescan(TAB, PAGE_KEY, first);
+    progress.length = 0;
+    const controller = new AbortController();
+    controller.abort();
+    const event = await scanner.retryChunk(
+      SESSION,
+      1,
+      (watched) => reportChunks(api, watched.tabId, shownHighlights(watched.result)),
+      controller.signal,
+    );
+    expect(event).toEqual({ error: "scan cancelled" });
+    expect(progress.map((item) => [item.chunkId, item.state])).toEqual([
+      [1, "running"],
+      [1, "failed"],
+    ]);
+    expect(scanner.current()?.result.chunks.find((status) => status.chunkId === 1)?.state).toBe("failed");
+    scanner.stopRescan();
+  });
+
+  it("a retry refuses when the page has changed its block count since the scan", async () => {
+    const blocks = [...PAGE_BLOCKS];
+    const { api, scanner, extracted } = pageWithChunks(blocks);
+    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    if ("error" in first) throw new Error(first.error);
+    scanner.startRescan(TAB, PAGE_KEY, first);
+    extracted.length = 0;
+    blocks.length = 1;
+    const event = await scanner.retryChunk(SESSION, 1, (watched) =>
+      reportChunks(api, watched.tabId, shownHighlights(watched.result)),
+    );
+    expect(event).toEqual({ error: "page changed since the scan" });
+    expect(extracted).toEqual([]);
+    scanner.stopRescan();
   });
 });

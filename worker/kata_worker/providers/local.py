@@ -46,17 +46,29 @@ class LocalProvider:
         self._reasoning_effort = str(config.get("model", REASONING_KEY))
         self._transport = transport
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, temperature: float | None = None) -> str:
         """Return the reply text for one system and one user message; raise ProviderError on failure."""
-        return self._send(system, {"role": "user", "content": user})
+        return self._send(system, {"role": "user", "content": user}, temperature)
 
-    def complete_vision(self, system: str, user: str, images: Sequence[ImageInput]) -> Completion:
+    def complete_vision(
+        self,
+        system: str,
+        user: str,
+        images: Sequence[ImageInput],
+        temperature: float | None = None,
+    ) -> Completion:
         """Return the reply for one user message with the images attached; raise ProviderError on failure."""
         encoded = [base64.b64encode(data).decode("ascii") for _media_type, data in images]
-        text = self._send(system, {"role": "user", "content": user, OLLAMA_IMAGES_KEY: encoded})
+        text = self._send(
+            system,
+            {"role": "user", "content": user, OLLAMA_IMAGES_KEY: encoded},
+            temperature,
+        )
         return Completion(text=text, usage=None)
 
-    def _send(self, system: str, user_message: dict[str, object]) -> str:
+    def _send(
+        self, system: str, user_message: dict[str, object], temperature: float | None = None
+    ) -> str:
         """POST one chat request with the system message and `user_message`; raise ProviderError on failure."""
         payload: dict[str, object] = {
             "model": self._model_name,
@@ -65,6 +77,8 @@ class LocalProvider:
                 user_message,
             ],
         }
+        if temperature is not None:
+            payload["temperature"] = temperature
         if self._reasoning_effort:
             payload[REASONING_KEY] = self._reasoning_effort
         url = f"{self._base_url.rstrip('/')}{CHAT_PATH}"

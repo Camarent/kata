@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -21,6 +21,8 @@ SHUTDOWN_JOIN_SECONDS = 10
 # A route that returns NO_CONTENT answers 204 with no body: the core's "no relay call waits" answer.
 NO_CONTENT = object()
 NO_CONTENT_STATUS = 204
+# An extract_output answer of scan_job_routes: the job fails at once (no 30 s wait for a timeout).
+JOB_FAILED: Any = object()
 RELAY_NEXT_PATH = "/relay/next"
 
 
@@ -41,6 +43,61 @@ def relay_routes(call: Mapping[str, Any]) -> dict[str, Any]:
         f"/relay/{call_id}/result": {"ok": True},
         f"/relay/{call_id}/fail": {"ok": True},
     }
+
+
+SCAN_JOBS_PATH = "/jobs"
+JOB_PATH_PREFIX = "/jobs/"
+SCAN_CLASSIFY_KIND = "scan.classify"
+SCAN_EXTRACT_KIND = "scan.extract"
+# Job ids the scan routes answer: 1..MAX_SCAN_JOBS, a route per id (the stub matches exact paths).
+MAX_SCAN_JOBS = 32
+
+
+def scan_job_routes(
+    bodies: list[str],
+    classify_output: Mapping[str, Any],
+    extract_output: Callable[[int, int], Mapping[str, Any] | None],
+) -> dict[str, Any]:
+    """Routes for the scan job queue: POST /jobs queues a job, GET /jobs/<id> answers its status.
+
+    The job kind comes from the POST body (`bodies` must be the stub_core bodies list, so the newest
+    body is the one being answered). A classify job is done at once with `classify_output`. An extract
+    job carries one chunk, its id is the chunk index; `extract_output(chunk, attempt)` gives its output
+    (attempt counts the extract jobs of that chunk, from 1) or None while the job still runs, or
+    `JOB_FAILED` when the job ends as failed at once.
+    """
+    jobs: dict[int, dict[str, Any]] = {}
+    attempts: dict[int, int] = {}
+
+    def queue_job() -> dict[str, int]:
+        body = json.loads(bodies[-1])
+        job_id = len(jobs) + 1
+        if body["kind"] == SCAN_CLASSIFY_KIND:
+            jobs[job_id] = {"output": dict(classify_output)}
+        else:
+            chunk = json.loads(body["payload"])["blocks"][0]["id"]
+            attempt = attempts.get(chunk, 0) + 1
+            attempts[chunk] = attempt
+            jobs[job_id] = {"chunk": chunk, "attempt": attempt}
+        return {"id": job_id}
+
+    def job_status(job_id: int) -> dict[str, Any]:
+        job = jobs.get(job_id)
+        if job is None:
+            return {"status": "failed"}
+        if "output" in job:
+            return {"status": "done", "output": job["output"]}
+        output = extract_output(job["chunk"], job["attempt"])
+        if output is None:
+            return {"status": "running"}
+        if output is JOB_FAILED:
+            return {"status": "failed"}
+        return {"status": "done", "output": dict(output)}
+
+    routes: dict[str, Any] = {SCAN_JOBS_PATH: queue_job}
+    for job_id in range(1, MAX_SCAN_JOBS + 1):
+        routes[f"{JOB_PATH_PREFIX}{job_id}"] = lambda job_id=job_id: job_status(job_id)
+    return routes
 
 
 def _handler_for(

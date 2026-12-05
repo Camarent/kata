@@ -21,6 +21,7 @@ import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
 import { drawScreen } from "./ui/panel/screens";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
+import { renderScanStrip, type ScanStripChunk } from "./ui/panel/scanStrip";
 import { ERROR_TEXT, SCANNING_TEXT, partialText, type ErrorReason } from "./ui/panel/statusText";
 import { jobFailureText, renderLocalModelSettings, type LocalModelView } from "./sidepanelLocalModel";
 
@@ -34,6 +35,16 @@ export interface PanelRow {
   topic: ScanTopic | null;
   known: boolean | null;
   reason?: string;
+  /** Text of the page heading the block sits under; the results group by it. */
+  heading?: string;
+}
+
+/** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */
+export interface ScanProgress {
+  running: boolean;
+  /** Set by Stop (panel:scanCancel); a new scan starts without it. */
+  stopped?: boolean;
+  chunks: ScanStripChunk[];
 }
 
 /** Status line shown above the results. */
@@ -63,6 +74,8 @@ export interface PanelState {
   session: Session | null;
   rows: PanelRow[];
   status: PanelStatus;
+  /** Chunk progress of the scan in flight or the last one; unset before the first scan. */
+  scan?: ScanProgress;
   changing?: boolean;
   /** The server URL the owner typed in the last sign-in try; re-filled on failure. */
   pendingUrl?: string;
@@ -98,6 +111,8 @@ export interface PanelState {
     | { kind: "em-result"; result: ExamModeResultProps }
     | { kind: "em-proposals"; rows: ExamModeProposalRow[] }
     | null;
+  /** Block ids the user marked "I know this" this session; their rows stay known across a re-scan. */
+  knownBlocks?: Set<string>;
   /** Ignored concepts for the ignored list page. */
   ignored?: IgnoredRowView[];
   /** Exam mode is on; the settings tab draws its switch in this state. */
@@ -218,12 +233,16 @@ function isFailedRow(row: PanelRow): boolean {
   return row.topic === null && row.reason !== undefined;
 }
 
-/** Scan-results row for one panel row: its topic label and known/new state. */
-function scanResultRow(row: PanelRow): ScanResultRow {
+/** Scan-results row for one panel row: its topic label and known/new state. A block the user marked
+ * "I know this" stays known even when a re-scan reports it new again. */
+function scanResultRow(row: PanelRow, knownBlocks?: Set<string>): ScanResultRow {
   const topicId = row.topic?.id;
+  const label = row.topic?.label ?? "no topic";
   return {
-    label: row.topic?.label ?? "no topic",
-    state: row.known === true ? "known" : "new",
+    label,
+    subject: row.heading ?? label,
+    state: row.known === true || knownBlocks?.has(row.blockId) === true ? "known" : "new",
+    blockId: row.blockId,
     ...(topicId === undefined ? {} : { topicId }),
   };
 }
@@ -256,10 +275,11 @@ function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLElement 
   let status: ScanResultsStatus = empty ? "empty" : "ready";
   if (rows.length === 0 && failedCount > 0) status = "error";
   if (failure !== null) status = failure.status;
-  if (scanning) status = "loading";
+  // A running scan shows the loading bar until the first chunk finishes; finished chunks list their rows at once.
+  if (scanning && rows.length === 0) status = "loading";
   const screenProps = {
     status,
-    rows: rows.map(scanResultRow),
+    rows: rows.map((row) => scanResultRow(row, state.knownBlocks)),
     failedCount,
     ...(failure === null ? {} : { message: failure.message }),
   };
@@ -268,6 +288,18 @@ function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLElement 
   const scanButton = screen.querySelector<HTMLButtonElement>("button.scan-page");
   if (scanButton !== null) scanButton.disabled = scanning;
   tab.append(screen);
+  // The scan strip and its failed-chunk rows sit above the results while a scan has run.
+  if (state.scan !== undefined) {
+    tab.prepend(
+      renderScanStrip({
+        running: state.scan.running,
+        stopped: state.scan.stopped === true,
+        chunks: state.scan.chunks,
+        onStop: () => void handlers.onScanStop?.(),
+        onRetryChunk: (chunkId) => void handlers.onScanRetryChunk?.(chunkId),
+      }),
+    );
+  }
   if (failure === null) tab.append(el("p", statusText(state.status), "status"));
   return tab;
 }
