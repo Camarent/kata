@@ -44,6 +44,7 @@ SCHEMA_TABLES = {
     "concept_list_item",
     "retrieval_entries",
     "usage_daily",
+    "usage_addon_daily",
     "journal_entry",
     "event",
     "message",
