@@ -6,3 +6,5 @@ src/ui/panel/examRun.tsx
 # addon-cloud-key: cloud key store and Anthropic call, mounted by tasks 7 and 9 (remove these lines then)
 src/cloudKey.ts
 src/cloudCall.ts
+# ui-impl task-4: settings store, unmounted by design; the Settings pages and Auto-scan mount it (remove this line then)
+src/settingsStore.ts
