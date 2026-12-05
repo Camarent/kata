@@ -1,12 +1,16 @@
 /**
  * The add-on's relay loop: takes the model calls the core queued for the signed-in user, sends each
- * to the local model server and posts the answer or a failure reason back to the core.
+ * to its model (the local model server for relay.chat, Anthropic for relay.cloud) and posts the
+ * answer or a failure reason back to the core.
  * The model address comes from the saved local model settings only, never from a core answer.
+ * The cloud key is sent to Anthropic only, never posted to the core.
  */
 
 import { LOCAL_MODEL_TIMEOUT_MS, REQUEST_TIMEOUT_MS, RELAY_MAX_ANSWER_BYTES } from "./config";
+import { askAnthropic, type CloudCallOutcome } from "./cloudCall";
+import { loadCloudKey, type StoredCloudKey } from "./cloudKey";
 import { CoreClient, CoreHttpError } from "./coreClient";
-import { type RelayApi, type RelayCall, type RelayFailureReason, relayApi } from "./coreClientRelay";
+import { type RelayApi, type RelayCall, type RelayFailureReason, type RelayKind, relayApi } from "./coreClientRelay";
 import type { CoreAuth } from "./backgroundBackend";
 import { loadLocalModelSettings, localModelUrl, type LocalModelSettings } from "./localModel";
 import { type HostPermissionsApi, hasHostPermission } from "./localModelPermission";
@@ -23,6 +27,8 @@ export interface RelayDeps {
   signedInSession(): Promise<Session | null>;
   relayFor(baseUrl: string): RelayApi;
   localModel(): Promise<LocalModelSettings>;
+  /** The stored cloud key, or null when none is stored. */
+  cloudKey(): Promise<StoredCloudKey | null>;
   fetchFn: typeof fetch;
   permissions: HostPermissionsApi;
 }
@@ -93,9 +99,70 @@ async function askModel(
   return text === undefined ? { kind: "failed", reason: "refused" } : { kind: "answer", text };
 }
 
-/** Answers one leased call: the model's raw answer, or a failure reason when it gave none or the answer is too large. */
-async function answerCall(deps: RelayDeps, relay: RelayApi, call: RelayCall, settings: LocalModelSettings): Promise<void> {
-  const outcome = await askModel(deps, settings, call.request);
+/**
+ * Sends a cloud call to Anthropic with the stored key. The request is the JSON body the core queued;
+ * one that is not JSON is refused with no request.
+ */
+async function askCloud(
+  deps: Pick<RelayDeps, "fetchFn">,
+  stored: StoredCloudKey | null,
+  request: string,
+): Promise<ModelOutcome> {
+  let body: unknown;
+  try {
+    body = JSON.parse(request);
+  } catch {
+    return { kind: "failed", reason: "refused" };
+  }
+  const outcome: CloudCallOutcome = await askAnthropic(deps.fetchFn, stored, body);
+  return outcome.kind === "answer" ? { kind: "answer", text: outcome.body } : { kind: "failed", reason: outcome.reason };
+}
+
+/** Origin pattern of the stored cloud base URL for the host permission, or null when the URL does not parse. */
+function cloudOriginPattern(baseUrl: string): string | null {
+  try {
+    return `${new URL(baseUrl).origin}/*`;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the stored key's origin has the browser's host permission granted. */
+async function cloudGranted(deps: Pick<RelayDeps, "permissions">, stored: StoredCloudKey): Promise<boolean> {
+  const pattern = cloudOriginPattern(stored.baseUrl);
+  return pattern !== null && (await deps.permissions.contains({ origins: [pattern] }));
+}
+
+/**
+ * The kinds this pass asks the core for: relay.chat when the local model is on; relay.cloud when a key
+ * is stored and its origin is granted. Empty when neither applies.
+ */
+async function waitingKinds(
+  deps: Pick<RelayDeps, "permissions">,
+  settings: LocalModelSettings,
+  stored: StoredCloudKey | null,
+): Promise<RelayKind[]> {
+  const kinds: RelayKind[] = [];
+  if (settings.useLocalModel) kinds.push("relay.chat");
+  if (stored !== null && (await cloudGranted(deps, stored))) kinds.push("relay.cloud");
+  return kinds;
+}
+
+/**
+ * Answers one leased call: the model's raw answer, or a failure reason when it gave none or the answer is too large.
+ * A relay.cloud call goes to Anthropic with the stored key; a relay.chat call goes to the local model.
+ */
+async function answerCall(
+  deps: RelayDeps,
+  relay: RelayApi,
+  call: RelayCall,
+  settings: LocalModelSettings,
+  stored: StoredCloudKey | null,
+): Promise<void> {
+  const outcome =
+    call.kind === "relay.cloud"
+      ? await askCloud(deps, stored, call.request)
+      : await askModel(deps, settings, call.request);
   if (outcome.kind === "failed") {
     await relay.postFailure(call, outcome.reason);
     return;
@@ -110,18 +177,20 @@ async function answerCall(deps: RelayDeps, relay: RelayApi, call: RelayCall, set
 }
 
 /**
- * One relay pass: stops at sign-out with no core call; with the local model off, returns "off" with no
- * core call either; otherwise takes and answers at most one call.
+ * One relay pass: stops at sign-out with no core call; when no kind applies (local model off and no
+ * granted cloud key), returns "off" with no core call either; otherwise takes and answers at most one call.
  */
 export async function relayPass(deps: RelayDeps): Promise<RelayPass> {
   const session = await deps.signedInSession();
   if (session === null) return "signed-out";
   const settings = await deps.localModel();
-  if (!settings.useLocalModel) return "off";
+  const stored = await deps.cloudKey();
+  const kinds = await waitingKinds(deps, settings, stored);
+  if (kinds.length === 0) return "off";
   const relay = deps.relayFor(session.baseUrl);
-  const call = await relay.takeNext();
+  const call = await relay.takeNext(kinds);
   if (call === null) return "idle";
-  await answerCall(deps, relay, call, settings);
+  await answerCall(deps, relay, call, settings, stored);
   return "served";
 }
 
@@ -181,6 +250,7 @@ export function startLocalRelay(
       },
       relayFor: (baseUrl) => relayApi(new CoreClient({ baseUrl, auth, timeoutMs: REQUEST_TIMEOUT_MS })),
       localModel: () => loadLocalModelSettings(area),
+      cloudKey: () => loadCloudKey(area),
       fetchFn: (input, init) => fetch(input, init),
       permissions,
     },

@@ -4,6 +4,7 @@ import { createCoreAuth } from "../src/backgroundBackend";
 import { CoreClient } from "../src/coreClient";
 import { relayApi } from "../src/coreClientRelay";
 import { type RelayDeps, relayPass, startRelayLoop } from "../src/relayLoop";
+import type { StoredCloudKey } from "../src/cloudKey";
 import type { LocalModelSettings } from "../src/localModel";
 import type { ChromeLike } from "../src/messages";
 import type { Session } from "../src/types";
@@ -73,7 +74,7 @@ function fakeNetwork(script: { next?: unknown[]; model?: Response | "down" | "ha
       }
       return script.model;
     }
-    if (url === `${CORE}/relay/next`) {
+    if (new URL(url).pathname === "/relay/next") {
       const body = queue.shift() ?? null;
       return body === null ? new Response(null, { status: 204 }) : Response.json(body);
     }
@@ -86,13 +87,14 @@ function fakeNetwork(script: { next?: unknown[]; model?: Response | "down" | "ha
 /** Relay deps over the fake network: the session, the settings and the fetch are the given ones. */
 function depsOver(
   net: ReturnType<typeof fakeNetwork>,
-  options: { session?: Session | null; settings?: LocalModelSettings; hostGranted?: boolean } = {},
+  options: { session?: Session | null; settings?: LocalModelSettings; hostGranted?: boolean; cloudKey?: StoredCloudKey | null } = {},
 ): RelayDeps {
   const auth = { accessToken: async () => "tok-user", refresh: async () => null };
   return {
     signedInSession: async () => (options.session === undefined ? SESSION : options.session),
     relayFor: (baseUrl) => relayApi(new CoreClient({ baseUrl, auth, timeoutMs: 1000, fetchImpl: net.fn })),
     localModel: async () => options.settings ?? SETTINGS,
+    cloudKey: async () => options.cloudKey ?? null,
     fetchFn: net.fn,
     permissions: { request: async () => false, contains: async () => options.hostGranted ?? false },
   };
@@ -342,7 +344,98 @@ describe("relayPass sign-out and idle", () => {
     const net = fakeNetwork({ next: [] });
     const outcome = await relayPass(depsOver(net));
     expect(outcome).toBe("idle");
-    expect(net.sent.map((s) => s.url)).toEqual([`${CORE}/relay/next`]);
+    expect(net.sent.map((s) => s.url)).toEqual([`${CORE}/relay/next?kind=relay.chat`]);
+  });
+});
+
+const CLOUD_ORIGIN = "https://api.anthropic.com";
+const CLOUD_KEY: StoredCloudKey = { apiKey: "sk-ant-SENTINEL-do-not-post", baseUrl: CLOUD_ORIGIN };
+const CLOUD_REQUEST = JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }] });
+const LOCAL_OFF: LocalModelSettings = { ...SETTINGS, useLocalModel: false };
+
+/** The kind query values of each core lease poll, in the order the network saw them. */
+function kindsAsked(sent: Sent[]): string[][] {
+  return sent
+    .filter((s) => s.url.startsWith(`${CORE}/relay/next`))
+    .map((s) => new URL(s.url).searchParams.getAll("kind"));
+}
+
+describe("relayPass asks the core for each kind that applies", () => {
+  it("local model off with a granted key polls relay.cloud only", async () => {
+    const net = fakeNetwork({ next: [] });
+    await relayPass(depsOver(net, { settings: LOCAL_OFF, cloudKey: CLOUD_KEY, hostGranted: true }));
+    expect(kindsAsked(net.sent)).toEqual([["relay.cloud"]]);
+  });
+
+  it("local model on without a key polls relay.chat only, even when the host is granted", async () => {
+    const net = fakeNetwork({ next: [] });
+    await relayPass(depsOver(net, { hostGranted: true }));
+    expect(kindsAsked(net.sent)).toEqual([["relay.chat"]]);
+  });
+
+  it("local model on with a granted key polls both kinds", async () => {
+    const net = fakeNetwork({ next: [] });
+    await relayPass(depsOver(net, { cloudKey: CLOUD_KEY, hostGranted: true }));
+    expect(kindsAsked(net.sent)).toEqual([["relay.chat", "relay.cloud"]]);
+  });
+
+  it("a stored key without the host permission is not polled: off with no core call", async () => {
+    const net = fakeNetwork({ next: [leased({ kind: "relay.cloud", request: CLOUD_REQUEST })] });
+    const outcome = await relayPass(depsOver(net, { settings: LOCAL_OFF, cloudKey: CLOUD_KEY, hostGranted: false }));
+    expect(outcome).toBe("off");
+    expect(net.fn).not.toHaveBeenCalled();
+  });
+});
+
+describe("relayPass answers a relay.cloud call through Anthropic", () => {
+  it("posts the raw body of the answer for the lease", async () => {
+    const net = fakeNetwork({
+      next: [leased({ kind: "relay.cloud", request: CLOUD_REQUEST })],
+      model: new Response('{"content":[]}', { status: 200 }),
+    });
+    const outcome = await relayPass(depsOver(net, { settings: LOCAL_OFF, cloudKey: CLOUD_KEY, hostGranted: true }));
+    expect(outcome).toBe("served");
+    expect(net.sent.find((s) => originOf(s.url) === CLOUD_ORIGIN)?.url).toBe(`${CLOUD_ORIGIN}/v1/messages`);
+    const posts = postsTo(net.sent, "/relay/7/result");
+    expect(posts).toHaveLength(1);
+    const posted: unknown = JSON.parse(posts[0]?.body ?? "null");
+    expect(posted).toEqual({ answer: '{"content":[]}' });
+  });
+
+  it("posts auth when Anthropic rejects the key", async () => {
+    const net = fakeNetwork({
+      next: [leased({ kind: "relay.cloud", request: CLOUD_REQUEST })],
+      model: new Response("denied", { status: 401 }),
+    });
+    await relayPass(depsOver(net, { settings: LOCAL_OFF, cloudKey: CLOUD_KEY, hostGranted: true }));
+    const posts = postsTo(net.sent, "/relay/7/fail");
+    expect(posts).toHaveLength(1);
+    const posted: unknown = JSON.parse(posts[0]?.body ?? "null");
+    expect(posted).toEqual({ reason: "auth" });
+  });
+
+  it("refused when the core refuses the answer as over its cap, as for a local call", async () => {
+    const net = fakeNetwork({
+      next: [leased({ kind: "relay.cloud", request: CLOUD_REQUEST })],
+      model: new Response('{"content":[]}', { status: 200 }),
+      resultStatus: 413,
+    });
+    await relayPass(depsOver(net, { settings: LOCAL_OFF, cloudKey: CLOUD_KEY, hostGranted: true }));
+    const posts = postsTo(net.sent, "/relay/7/fail");
+    expect(posts).toHaveLength(1);
+    const posted: unknown = JSON.parse(posts[0]?.body ?? "null");
+    expect(posted).toEqual({ reason: "refused" });
+  });
+
+  it("never puts the key in a core call body or URL", async () => {
+    const net = fakeNetwork({
+      next: [leased({ kind: "relay.cloud", request: CLOUD_REQUEST })],
+      model: new Response('{"content":[]}', { status: 200 }),
+    });
+    await relayPass(depsOver(net, { settings: LOCAL_OFF, cloudKey: CLOUD_KEY, hostGranted: true }));
+    const coreCalls = net.sent.filter((s) => originOf(s.url) === CORE_ORIGIN);
+    expect(coreCalls.length).toBeGreaterThan(0);
+    for (const call of coreCalls) expect(`${call.url}${call.body ?? ""}`).not.toContain(CLOUD_KEY.apiKey);
   });
 });
 
@@ -432,8 +525,8 @@ describe("startLocalRelay on the background entry", () => {
 
     // The entry runs at import time, so the import comes after the chrome stub.
     const entry = await import("../src/background");
-    await vi.waitFor(() => expect(net.sent.some((s) => s.url === `${CORE}/relay/next`)).toBe(true));
-    const next = net.sent.find((s) => s.url === `${CORE}/relay/next`);
+    await vi.waitFor(() => expect(net.sent.some((s) => s.url.startsWith(`${CORE}/relay/next`))).toBe(true));
+    const next = net.sent.find((s) => s.url.startsWith(`${CORE}/relay/next`));
     expect(next?.auth).toBe("Bearer tok-user");
     const started = entry.backgroundRelay();
     started?.stop();
