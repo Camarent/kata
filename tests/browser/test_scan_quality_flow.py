@@ -395,7 +395,12 @@ def test_stop_ends_the_scan_and_keeps_highlights(
     with stub_core(routes, bodies=bodies) as base_url:
         _start_panel_scan(driver, browser_name, base_url, tabs)
         _wait_until(driver, SCAN_WAIT_SECONDS, lambda d: _strip(d, tabs)["chunk"] == "chunk 2 of 3")
-        assert "Heat" in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
+        # The strip moves to chunk 2 before the page tab wraps chunk 1's word: wait for the highlight.
+        _wait_until(
+            driver,
+            SCAN_WAIT_SECONDS,
+            lambda d: "Heat" in _in_window(d, tabs.page, HIGHLIGHT_WORDS_SCRIPT),
+        )
 
         # Stop sets the stopped flag and sends panel:scanCancel in one handler; the scan then ends.
         _in_window(driver, tabs.panel, CLICK_SCRIPT, ".scan-stop")
