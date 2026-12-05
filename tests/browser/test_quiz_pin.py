@@ -28,7 +28,8 @@ QUIZ_PIN_BUTTON_SELECTOR = ".kata-quiz-pin button"
 QUIZ_PIN_LABEL = "Quiz this section"
 MINI_QUIZ_REQUEST = "GET /quiz/mini"
 CONCEPT_ID = 7
-BLOCK_IDS = ["b0"]
+# scanner.hashId of the hover.html paragraph text: the block id the scan gives it.
+BLOCK_IDS = ["b8d2b86f5"]
 EXISTS_SCRIPT = "return !!document.querySelector(arguments[0])"
 
 
