@@ -26,7 +26,7 @@ def classify_output_hook(
     output: dict[str, Any],
 ) -> None:
     """Resolve a `scan.classify` output to the owner's taxonomy, cache it, and rewrite the job output."""
-    page_key = _classify_payload(job)[0]
+    page_key = _page_key(job)
     area, topic = _primary(output)
     candidates = _candidates(output, int(load_config().get("scan", "max_candidates")))
 
@@ -50,6 +50,8 @@ def classify_output_hook(
         "isNew": is_new,
         "candidates": candidates,
     }
+    if "picks" in output:
+        result["picks"] = output["picks"]
     if store_output(conn, job.id, job.user_id, result) is None:
         raise LookupError(f"job {job.id} of user {job.user_id} is not leased")
 
@@ -97,14 +99,15 @@ def _match(
     return topic_id, visible_area, visible_topic
 
 
-def _classify_payload(job: Job) -> tuple[str, str]:
-    """Read `{"page_key": s, "text": s}` from the job payload."""
+def _page_key(job: Job) -> str:
+    """Read `page_key` from the job payload. The payload carries `text` or `chunks`, and the worker reads them."""
     payload = json.loads(job.payload)
     page_key = payload.get("page_key") if isinstance(payload, dict) else None
-    text = payload.get("text") if isinstance(payload, dict) else None
-    if not isinstance(page_key, str) or not page_key or not isinstance(text, str):
-        raise ValueError(f"job {job.id}: payload needs page_key and text")
-    return page_key, text
+    has_text = isinstance(payload.get("text"), str) if isinstance(payload, dict) else False
+    has_chunks = isinstance(payload.get("chunks"), list) if isinstance(payload, dict) else False
+    if not isinstance(page_key, str) or not page_key or not (has_text or has_chunks):
+        raise ValueError(f"job {job.id}: payload needs page_key and text or chunks")
+    return page_key
 
 
 def _primary(output: dict[str, Any]) -> tuple[str, str]:

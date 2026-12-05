@@ -200,3 +200,21 @@ def test_cache_row_written_for_page(conn: psycopg.Connection[Any]) -> None:
     result = _run(conn, user, {"area": "Biology", "topic": "Cells", "candidates": candidates})
 
     assert get_classification(conn, user, PAGE_KEY) == (result["topicId"], candidates)
+
+
+def test_picks_pass_through_unchanged_for_a_chunk_page(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "picks-pass")
+    chunk_payload = json.dumps(
+        {"page_key": PAGE_KEY, "chunks": [{"id": 0, "head": "Cells"}, {"id": 1, "head": "Links"}]}
+    )
+    job_id = enqueue(conn, user, chunk_payload, kind=SCAN_CLASSIFY_KIND)
+    job = claim_next(conn, user, T0, 60, kinds=(SCAN_CLASSIFY_KIND,))
+    assert job is not None and job.id == job_id
+
+    classify_output_hook(
+        conn, job, {"area": "Biology", "topic": "Cells", "candidates": [], "picks": [0]}
+    )
+
+    stored = get_job(conn, job_id, user)
+    assert stored is not None and stored.output is not None
+    assert stored.output["picks"] == [0]
