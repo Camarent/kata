@@ -29,6 +29,8 @@ HTTP routes are listed in [docs/api.md](../api.md) (Routes table). Code entry po
 - [core/kata_core/auth/admin.py](../../core/kata_core/auth/admin.py) `build_parser`, `run`, `main`; CLI `python3 -m kata_core.auth.admin create-user NAME`.
 - [core/kata_core/api/routes/usage.py](../../core/kata_core/api/routes/usage.py) `POST /usage` (`record_usage`, 204), `GET /usage` (`read_usage`, returns `UsageOut`); request model `UsageIn` .
 - [core/kata_core/storage/usage.py](../../core/kata_core/storage/usage.py) `add_usage(conn, user_id, day, micro_usd)` - one atomic upsert, raises `ValueError` when negative; `get_usage(conn, user_id, day) -> (micro_usd, calls)`.
+- [core/kata_core/api/routes/usage.py](../../core/kata_core/api/routes/usage.py) `POST /usage/addon` (`record_addon_usage`, 204) records the add-on's token usage per model; `GET /usage` returns it as the `addon` list next to the server-key `micro_usd` and `calls`. Storage: `add_addon_usage` and `get_addon_usage` in [core/kata_core/storage/usage.py](../../core/kata_core/storage/usage.py).
+- [core/migrations/0030_usage_addon.sql](../../core/migrations/0030_usage_addon.sql) table `usage_addon_daily` (per user, day and model: input, output and cache tokens, `calls`). Advisory only: it never feeds the server-key cap.
 - Trainer and mastery: see "Trainer" below for the routes, job kinds, tables and mastery rules.
 - [core/migrations/0004_usage.sql](../../core/migrations/0004_usage.sql) table `usage_daily` (PK `user_id, day`; `micro_usd` bigint CHECK `>= 0`; `calls` integer).
 - [core/kata_core/importer/skill_list.py](../../core/kata_core/importer/skill_list.py) `parse(text)`, `import_list(conn, user_id, text)`, `ParseError`.
@@ -134,7 +136,7 @@ HTTP routes are listed in [docs/api.md](../api.md) (Routes table). Code entry po
 - Score scale: hits carry the fused RRF score (`1 / (rrf_k + rank)` summed over the keyword and vector lists). With the example `rrf_k` 60, one list gives at most 1/61, below the example `min_score` 0.02, so a hit passes only when both lists rank it.
 - Lesson check reads `[lesson_check]` (`min_score`, `known_hits`, `search_limit`) and `[retrieval]` (through `Retriever.from_config`); every query filters by `user_id`.
 - Usage is per user per day in UTC: `usage_daily` is keyed by `(user_id, day)` and money is integer micro-USD; the route takes the day from the server clock ([core/kata_core/api/routes/usage.py](../../core/kata_core/api/routes/usage.py)), never from the client.
-- `POST /usage` adds spend and counts one call in a single upsert ([core/kata_core/storage/usage.py](../../core/kata_core/storage/usage.py)); the cap itself is enforced by the worker, not the core ([worker/kata_worker/providers/cost.py](../../worker/kata_worker/providers/cost.py)); an `unpriced_ok` model records no spend.
+- `POST /usage` adds spend and counts one call in a single upsert ([core/kata_core/storage/usage.py](../../core/kata_core/storage/usage.py)); the cap itself is enforced by the worker, not the core ([worker/kata_worker/providers/cost.py](../../worker/kata_worker/providers/cost.py)); an `unpriced_ok` model records no spend. The server-key cap applies only to the server key: a `relay.cloud` call answered with the add-on's own key has no server-side cap, and its reported usage goes to `usage_addon_daily` as advisory data ([worker/kata_worker/providers/addon_cloud.py](../../worker/kata_worker/providers/addon_cloud.py)).
 - Journal reads page by id: `before_id` is the id of the last item of the previous page; pages never overlap or skip ([core/kata_core/journal/store.py](../../core/kata_core/journal/store.py)). `limit` is validated 1..200 by the route (422) and clamped again in the store.
 - Journal `user_id` comes from the token ([core/kata_core/api/routes/journal.py](../../core/kata_core/api/routes/journal.py)); rows cascade on user delete ([core/migrations/0005_journal.sql](../../core/migrations/0005_journal.sql)).
 - `write_entry` takes `at` from the caller; the store does not set `created_at` ([core/kata_core/journal/store.py](../../core/kata_core/journal/store.py)).
@@ -282,14 +284,14 @@ Env names: `KATA_URL` (core base URL), `KATA_USER_SUB` (owner subject; the beare
 
 Purpose: the queue for local-model calls that a client's add-on answers. The worker queues a chat request, the add-on leases it and posts the answer; core never calls a client.
 
-- [core/kata_core/relay/service.py](../../core/kata_core/relay/service.py): queues a call as a jobs row of kind `relay.chat` owned by the user, enforces `max_request_bytes` and `max_answer_bytes`, and stores the answer or a failure reason code on the job. Reuses the jobs claim, lease and complete paths with lease pinning.
+- [core/kata_core/relay/service.py](../../core/kata_core/relay/service.py): queues a call as a jobs row of kind `relay.chat` (the local model) or `relay.cloud` (the add-on's own cloud key) owned by the user, enforces `max_request_bytes` and `max_answer_bytes`, and stores the answer or a failure reason code on the job. Reuses the jobs claim, lease and complete paths with lease pinning.
 - [core/kata_core/api/routes/relay.py](../../core/kata_core/api/routes/relay.py): the routes. Worker routes take only the machine token; add-on routes take only the user token. See [api](../api.md).
 - [core/kata_core/jobs/failure.py](../../core/kata_core/jobs/failure.py): the fixed failure reason codes. A code never carries a host or URL.
 
-- Presence: `GET /relay/presence` reports whether the user's add-on polled `/relay/next` within `relay.presence_window_seconds`. Poll times live in process memory, so a core restart reads false until the next poll. Presence lives in core process memory in core/kata_core/relay/service.py. It is right only with one core process. With several workers a false negative sends the call to the cloud, which is the safe fallback.
+- Presence: `GET /relay/presence` reports whether the user's add-on polled `/relay/next` for the asked `kind` within `relay.presence_window_seconds`; the two kinds are tracked apart. Poll times live in process memory, so a core restart reads false until the next poll. Presence lives in core process memory in core/kata_core/relay/service.py. It is right only with one core process. With several workers a false negative sends the call to the cloud, which is the safe fallback.
 - Breaker: `provider_breaker.cooldown_seconds` sets how long an unreachable provider is skipped; relay keeps its breaker per user. The breaker is in the worker; the core only holds presence.
 
-Invariants: `relay.chat` is never claimed by `GET /jobs/next` and never enqueued by `POST /jobs`. An answer or failure lands only on the lease the add-on holds (`lease_expires_at`). Config keys are in [configuration](../configuration.md) under `[relay]`.
+Invariants: `relay.chat` and `relay.cloud` are never claimed by `GET /jobs/next` and never enqueued by `POST /jobs`; `/relay/next` alone leases them. An answer or failure lands only on the lease the add-on holds (`lease_expires_at`). Config keys are in [configuration](../configuration.md) under `[relay]`.
 
 ## Modelhost
 

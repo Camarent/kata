@@ -117,7 +117,7 @@ To stop the stack on the VM: `cd /opt/kata/deploy && docker compose --env-file e
 The add-on can answer relay calls with a model on the same machine as the browser. Start the model host on that machine, then point the add-on's local model settings at its loopback port.
 
 1. Start model-host. Its compose file publishes the model server on `127.0.0.1` by default (`OLLAMA_BIND` and `STRATA_BIND` override the bind).
-2. Allow the add-on's origin on the model server. The spike did not test this on a real server: from the Ollama documentation, requests with an `Origin` header are checked against `OLLAMA_ORIGINS`. If the add-on's calls get a 403, set `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*` on the Ollama service and restart it.
+2. Allow the add-on's origin on the model server. The spike did not test this on a real server: from the Ollama documentation, requests with an `Origin` header are checked against `OLLAMA_ORIGINS`. If the add-on's calls get a 403, set `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*` on the Ollama service and restart it. No file in this repo sets `OLLAMA_ORIGINS`: the value is the operator's to set on the model host.
 3. In the add-on's local model settings, enter a loopback host (`127.0.0.1`), the port, and the model name. A non-loopback host is refused.
 4. Allow the loopback host permission when the add-on panel asks. The add-on then polls the core for relay calls while it runs.
 

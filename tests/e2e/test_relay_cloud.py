@@ -15,6 +15,7 @@ import httpx
 import pytest
 
 from kata_core.config import Config
+from kata_core.relay import service as relay_service
 from support.oidc import FAKE_PREFIX, bearer_and_user
 
 WORKER_USER = "worker"
@@ -52,6 +53,12 @@ def enrolled(cfg: Config, enrolled: Any) -> Any:
         return str(enrolled(name, label))
 
     return _enrolled
+
+
+@pytest.fixture(autouse=True)
+def fresh_poll_times(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Empty the core's in-process poll times: an earlier test's cloud poll must not make this one's add-on look present."""
+    monkeypatch.setattr(relay_service, "_last_poll", {})
 
 
 @pytest.fixture
