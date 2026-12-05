@@ -299,6 +299,15 @@ def test_scan_quality_streams_chunk_and_strip(
             lambda d: "chunk 2 of 3" in _float_text(d, FLOAT_SCAN_STATUS_SELECTOR),
         )
         # Provider and model come with the chunk answers: the float and the panel strip both show them.
+        # The model line arrives with a chunk answer, which may land after the running chunk shows: wait for it.
+        _wait_until(
+            driver,
+            FLOAT_WAIT_SECONDS,
+            lambda d: (
+                PROVIDER in _float_text(d, FLOAT_SCAN_MODEL_SELECTOR)
+                and MODEL in _float_text(d, FLOAT_SCAN_MODEL_SELECTOR)
+            ),
+        )
         float_model = _float_text(driver, FLOAT_SCAN_MODEL_SELECTOR)
         assert PROVIDER in float_model and MODEL in float_model, float_model
         assert "Heat" in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
@@ -306,6 +315,14 @@ def test_scan_quality_streams_chunk_and_strip(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: _strip(d, tabs)["chunk"] == "chunk 2 of 3",
+        )
+        _wait_until(
+            driver,
+            SCAN_WAIT_SECONDS,
+            lambda d: (
+                PROVIDER in (_strip(d, tabs)["model"] or "")
+                and MODEL in (_strip(d, tabs)["model"] or "")
+            ),
         )
         strip_model = _strip(driver, tabs)["model"] or ""
         assert PROVIDER in strip_model and MODEL in strip_model, strip_model
