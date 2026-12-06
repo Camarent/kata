@@ -420,6 +420,47 @@ describe("bootPanel", () => {
     });
   });
 
+  describe("theme", () => {
+    afterEach(() => {
+      document.documentElement.removeAttribute("data-theme");
+    });
+
+    /** Fake chrome with the stored theme (none when undefined); `fire` runs the storage.onChanged listeners. */
+    function themeChrome(theme: string | undefined) {
+      const items: Record<string, unknown> = { "kata.session": signedIn, "kata.oidc": OIDC_TOKENS };
+      if (theme !== undefined) items["kata.theme"] = theme;
+      const area = memoryArea(items);
+      const listeners: Array<(changes: Record<string, { newValue?: unknown }>) => void> = [];
+      const api: PanelChromeLike = {
+        runtime: { sendMessage: vi.fn(async (): Promise<PanelReply> => ({ ok: true, data: null })) },
+        storage: { local: area, onChanged: { addListener: (listener) => void listeners.push(listener) } },
+        permissions: fakePermissions(),
+      };
+      const fire = (changes: Record<string, { newValue?: unknown }>) => listeners.forEach((listener) => listener(changes));
+      return { api, area, fire };
+    }
+
+    it.each(["light", "dark", "system"])("boot sets the data-theme of the page root to the stored %s choice", async (theme) => {
+      const { api } = themeChrome(theme);
+      await bootPanel(mountPoint(), api);
+      expect(document.documentElement.getAttribute("data-theme")).toBe(theme);
+    });
+
+    it("boot uses system when no theme is stored", async () => {
+      const { api } = themeChrome(undefined);
+      await bootPanel(mountPoint(), api);
+      expect(document.documentElement.getAttribute("data-theme")).toBe("system");
+    });
+
+    it("a stored theme change applies to the page root without a reload", async () => {
+      const { api, area, fire } = themeChrome("light");
+      await bootPanel(mountPoint(), api);
+      await area.set({ "kata.theme": "dark" });
+      fire({ "kata.theme": { newValue: "dark" } });
+      await vi.waitFor(() => expect(document.documentElement.getAttribute("data-theme")).toBe("dark"));
+    });
+  });
+
   describe("exam mode switch", () => {
     /** Fake chrome whose background keeps exam mode in `background.on`; `fire` runs the storage.onChanged listeners. */
     function examChrome(initiallyOn: boolean) {

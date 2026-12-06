@@ -1378,8 +1378,9 @@ describe("content script floating UI mount", () => {
       // Scan asks the background and shows the counts.
       deep<HTMLButtonElement>(".card-main .scan")?.click();
       await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
-      // The scan also asks for a joke to show while it runs.
-      expect(sent).toEqual([{ type: "panel:nextJoke" }, { type: "panel:scanConcepts" }]);
+      // The scan also asks for a joke to show while it runs; the joke waits for its due check, so the order is not fixed.
+      expect(sent).toHaveLength(2);
+      expect(sent).toEqual(expect.arrayContaining([{ type: "panel:nextJoke" }, { type: "panel:scanConcepts" }]));
       expect(deep(".card-scan .status")?.textContent).toContain("2");
 
       // A page change after the scan shows the page-changed prompt.

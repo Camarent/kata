@@ -9,6 +9,7 @@ import { createShadowHost } from "./ui/overlay/shadowHost";
 import { scanBlocks } from "./scanner";
 import type { ConceptScanError, ConceptScanResult, ScanChunkState } from "./conceptScan";
 import type { Joke, SummaryReply } from "./coreClientTypes";
+import type { JokeSchedule } from "./settingsStore";
 import { FINAL_CHUNK_STATES, isScanProgressMessage, scanEnded, type PanelReply, type RuntimeLike } from "./messages";
 
 /** The part of `chrome.runtime` the card needs: send one message to the background script, and hear its scan progress. */
@@ -28,6 +29,8 @@ export interface CardHostOptions {
   onUndoable?: (undo: (() => void) | null) => void;
   /** False while exam mode is on: no joke is asked for and none is shown. Default: allowed. */
   jokeAllowed?: () => boolean;
+  /** Decides whether a joke is due and records each one shown. Absent: no joke is asked for. */
+  jokeSchedule?: JokeSchedule;
   /** Runs on each scan status the scan card shows (scanning, done, empty, error, serverDown). */
   onScanStatus?: (status: ScanStatus) => void;
   /** Runs when the main card's cross closes the card: the pin collapses to its icon, which opens the card again. */
@@ -215,9 +218,10 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
       if (current === loading) draw(<CardSummary status={status} actions={actions} />);
     });
   };
-  /** Adds a joke cloud beside the card; a refused or empty joke shows nothing. */
+  /** Adds a joke cloud beside the card when one is due; a refused or empty joke shows nothing. */
   const showJoke = async (stillScanning: () => boolean): Promise<void> => {
     try {
+      if (options.jokeSchedule === undefined || !(await options.jokeSchedule.isDue())) return;
       const reply = (await runtime.sendMessage({ type: "panel:nextJoke" })) as PanelReply;
       const next = reply && reply.ok ? (reply.data as Joke | null) : null;
       // A late joke must not land on the result card.
@@ -232,6 +236,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
         />
       );
       paint();
+      await options.jokeSchedule.markShown();
     } catch {
       // No joke is fine: the scan goes on.
     }

@@ -11,6 +11,7 @@ import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
 import { cloudKeyHandlers } from "./sidepanelCloudKey";
 import { settingsPageHandlers } from "./sidepanelSettings";
+import { SETTINGS_KEYS, SettingsStore, type Theme } from "./settingsStore";
 import type { AddonModelUsage } from "./coreClientUsage";
 import { PANEL_CSS } from "./ui/panelCss";
 import { loadWebAwesome, WEB_AWESOME_DIR } from "./ui/jsx/webAwesome";
@@ -41,6 +42,14 @@ export interface PanelChromeLike {
 }
 
 /**
+ * Sets the theme attribute on the page root (the html element `:root`), which the dark token sets in
+ * TOKENS_CSS match. `system` leaves the colours to the browser's prefers-color-scheme.
+ */
+export function applyPanelTheme(root: HTMLElement, theme: Theme): void {
+  root.ownerDocument.documentElement.setAttribute("data-theme", theme);
+}
+
+/**
  * Mounts the side panel into root: loads the stored session, draws it, and sends
  * each user action to the background script as a panel message. The handlers live in sidepanelHandlers.ts.
  */
@@ -58,6 +67,8 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     courses: [],
     localModel: { settings: await loadLocalModelSettings(api.storage.local), probe: null },
   };
+  const settings = new SettingsStore(api.storage.local);
+  applyPanelTheme(root, await settings.theme());
   const draw = (): void => renderPanel(root, state, handlers);
   const send = <T>(message: PanelMessage): Promise<T> => panelSend<T>(api, message);
   const examMode = examModeWiring({
@@ -100,6 +111,12 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   api.storage.onChanged?.addListener((changes) => {
     if (changes[EXAM_MODE_KEY] === undefined) return;
     void examMode.loadExamMode(examMode.endInFlight()).then(draw);
+  });
+
+  // The theme was chosen here or in another context: apply it now, without a reload.
+  api.storage.onChanged?.addListener((changes) => {
+    if (changes[SETTINGS_KEYS.theme] === undefined) return;
+    void settings.theme().then((theme) => applyPanelTheme(root, theme));
   });
 
   // The tokens were removed (refresh refused, or a failed sign-in cleared them): the open panel

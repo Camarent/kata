@@ -6,6 +6,7 @@ export const SETTINGS_KEYS = {
   jokesEnabled: "kata.jokesEnabled",
   jokeIntervalHours: "kata.jokeIntervalHours",
   theme: "kata.theme",
+  jokeShownAt: "kata.jokeShownAt",
 } as const;
 
 /** Theme choices. "system" follows the browser setting. */
@@ -38,6 +39,18 @@ function isBoolean(value: unknown): value is boolean {
 /** True when value is a finite number above zero. */
 function isInterval(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+/** True when value is an epoch time in milliseconds. */
+function isEpochMs(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+const MS_PER_HOUR = 60 * 60 * 1000;
+
+/** True when a joke is due: none shown yet, or at least intervalHours passed since shownAt (epoch ms). */
+export function isJokeDue(shownAt: number | null, intervalHours: number, nowMs: number): boolean {
+  return shownAt === null || nowMs - shownAt >= intervalHours * MS_PER_HOUR;
 }
 
 /** True when value is one of THEMES. */
@@ -108,6 +121,17 @@ export class SettingsStore {
     await this.write(SETTINGS_KEYS.theme, theme);
   }
 
+  /** Epoch ms of the last joke the card showed, or null when none was shown. */
+  async jokeShownAt(): Promise<number | null> {
+    const value = await this.read(SETTINGS_KEYS.jokeShownAt);
+    return isEpochMs(value) ? value : null;
+  }
+
+  /** Records the time (epoch ms) of a joke the card showed. */
+  async markJokeShown(at: number): Promise<void> {
+    await this.write(SETTINGS_KEYS.jokeShownAt, at);
+  }
+
   private async read(key: string): Promise<unknown> {
     const items = await this.area.get(key);
     return items[key];
@@ -116,4 +140,23 @@ export class SettingsStore {
   private async write(key: string, value: unknown): Promise<void> {
     await this.area.set({ [key]: value });
   }
+}
+
+/** The card's joke timing: a joke is due when jokes are on and the interval since the last shown one has passed. */
+export interface JokeSchedule {
+  isDue(): Promise<boolean>;
+  /** Records that a joke was shown now. */
+  markShown(): Promise<void>;
+}
+
+/** The joke schedule over the settings store; `clock` gives the time in epoch ms. */
+export function storedJokeSchedule(area: StorageArea, clock: () => number): JokeSchedule {
+  const store = new SettingsStore(area);
+  return {
+    async isDue(): Promise<boolean> {
+      if (!(await store.jokesEnabled())) return false;
+      return isJokeDue(await store.jokeShownAt(), await store.jokeIntervalHours(), clock());
+    },
+    markShown: () => store.markJokeShown(clock()),
+  };
 }

@@ -13,6 +13,7 @@ import { readExamQuestion, type ExamQuestion } from "./examModeReader";
 import { hideExamUnreadable, showExamUnreadable } from "./ui/overlay/examModeUnreadable";
 import { createLastActionStore, type LastActionStore, undoMessages } from "./ui/undo";
 import { TEXT_FOCUS_CONFIRM } from "./ui/strings";
+import { storedJokeSchedule } from "./settingsStore";
 
 export type { ContentMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
 
@@ -276,6 +277,7 @@ export async function mountFloatingUi(
     // The card's cross leaves the pin as its icon; the icon click opens the card again.
     onCollapse: () => pin?.collapse(),
     jokeAllowed: () => gate.jokeAllowed(),
+    jokeSchedule: storedJokeSchedule(storage, () => Date.now()),
     onScanStatus: (status) => {
       lastScan = pinScanState(status);
       pin?.setStatus(lastScan);
