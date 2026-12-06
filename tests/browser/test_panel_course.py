@@ -34,7 +34,8 @@ def test_panel_course_page_with_version(browser_name: str, driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     open_panel(driver, browser_name)
     received: list[str] = []
-    routes: dict[str, Any] = {}
+    # The panel probes the server on open; an unanswered probe disables Open course.
+    routes: dict[str, Any] = {"/v1/health/deep": {"status": "ok", "checks": {}}}
     with stub_core(routes, received) as base_url:
         # The stub serves the same dict it was started with, so the course open_url can name the stub port now.
         course_url = f"{base_url}/c/{COURSE_ID}"
