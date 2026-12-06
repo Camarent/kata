@@ -62,7 +62,6 @@ const YES_IGNORE = REVIEW_TEXT.yesIgnore;
 const CANCEL = REVIEW_TEXT.cancel;
 const DELETE_NOTE = REVIEW_TEXT.deleteNote;
 const IGNORE_NOTE = REVIEW_TEXT.ignoreNote;
-const UNDO = PIN_TEXT.undo;
 
 /** Class of the block menu body: the card content, then the bulk row, concept rows or the list picker. */
 const BLOCK_MENU_BODY = "kata-block-body";
@@ -127,22 +126,22 @@ export function blockMenuBody(menu: HTMLElement): HTMLElement {
   return body;
 }
 
-/** Concept actions: Delete and Ignore. Each asks for confirmation, then offers one Undo. */
+/** Concept actions: Delete and Ignore. Each asks for confirmation, then commits after the window. */
 export type ConceptAction = "delete" | "ignore";
 
 export interface ConceptActionOptions {
-  /** Undo window in milliseconds before the change is committed. */
+  /** Window in milliseconds before the change is committed. */
   windowMs: number;
   /** Timer source; tests inject a fake one. Defaults to the window clock. */
   clock?: Clock;
-  /** Runs once the undo window has passed without Undo. */
+  /** Runs once the window has passed. */
   onCommit(action: ConceptAction): void;
 }
 
 /**
- * Builds the Delete / Ignore buttons. Only one change is pending at a time.
- * Stays plain DOM on purpose: it holds the pending and undo state machine with askConfirm and is not
- * one small function.
+ * Builds the Delete / Ignore buttons. Only one change is pending at a time. Undo is not offered here:
+ * the pin's Undo is the one undo of the content script.
+ * Stays plain DOM on purpose: it holds the pending state machine with askConfirm and is not one small function.
  */
 export function renderConceptActions(doc: Document, options: ConceptActionOptions): HTMLElement {
   const box = doc.createElement("div");
@@ -157,19 +156,7 @@ export function renderConceptActions(doc: Document, options: ConceptActionOption
     if (pending?.pending) return;
     const ok = await askOverlayConfirm(box, { message, confirmLabel, cancelLabel: CANCEL });
     if (!ok) return;
-    const undoButton = menuButton(doc, UNDO, "btn concept-undo", () => {
-      if (commit.undo()) undoButton.remove();
-    });
-    const commit = deferCommit(
-      () => {
-        undoButton.remove();
-        options.onCommit(action);
-      },
-      options.windowMs,
-      options.clock,
-    );
-    pending = commit;
-    box.append(undoButton);
+    pending = deferCommit(() => options.onCommit(action), options.windowMs, options.clock);
   };
 
   row.append(

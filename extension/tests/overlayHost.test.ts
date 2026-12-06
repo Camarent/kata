@@ -4,6 +4,7 @@ import { attachImageMenus, createOverlayHost } from "../src/overlayHost";
 import type { RuntimeLike } from "../src/messages";
 import type { ScanConceptItem } from "../src/coreClientTypes";
 import { BLOCK_ATTR } from "../src/scanner";
+import { createLastActionStore, undoMessages } from "../src/ui/undo";
 import { queryAllDeep, queryDeep } from "./helpers/shadow";
 
 const MENU = ".hl-hover-menu";
@@ -139,6 +140,81 @@ describe("overlay host", () => {
     ]);
     // The bulk row redraws after the press: the pressed button is now Known.
     expect(shadow.querySelector('.block-bulk button[aria-label="Known"]')?.getAttribute("aria-pressed")).toBe("true");
+    overlay.clear();
+  });
+
+  it("records the bulk press as one last action with each concept's previous state", () => {
+    const store = createLastActionStore();
+    const overlay = createOverlayHost(runtimeFake(), undefined, undefined, store);
+    const block = pageWithHighlight();
+    overlay.attach(document, [sectionResult([item({ state: "new" }), item({ conceptId: 8, label: "ACK", state: "learning" })])]);
+    block.dispatchEvent(new MouseEvent("mouseenter"));
+    const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
+    if (!shadow) throw new Error("block menu has no shadow root");
+    shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Known"]')?.click();
+    expect(store.current()).toEqual({
+      label: "Known",
+      changes: [
+        { conceptId: 7, previous: "new" },
+        { conceptId: 8, previous: "learning" },
+      ],
+    });
+    overlay.clear();
+  });
+
+  it("Undo of a bulk press sends each concept back to its previous state, then empties the record", () => {
+    const store = createLastActionStore();
+    const overlay = createOverlayHost(runtimeFake(), undefined, undefined, store);
+    const block = pageWithHighlight();
+    overlay.attach(document, [sectionResult([item({ state: "new" }), item({ conceptId: 8, label: "ACK", state: "learning" })])]);
+    block.dispatchEvent(new MouseEvent("mouseenter"));
+    const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
+    if (!shadow) throw new Error("block menu has no shadow root");
+    shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Known"]')?.click();
+    const action = store.take();
+    expect(action).not.toBeNull();
+    if (action === null) throw new Error("no action recorded");
+    expect(undoMessages(action)).toEqual([
+      { type: "panel:setConcept", conceptId: 7, state: "new" },
+      { type: "panel:setConcept", conceptId: 8, state: "learning" },
+    ]);
+    expect(store.current()).toBeNull();
+    overlay.clear();
+  });
+
+  it("a second bulk press records the states the first press set, not the ones before it", () => {
+    const store = createLastActionStore();
+    const overlay = createOverlayHost(runtimeFake(), undefined, undefined, store);
+    const block = pageWithHighlight();
+    overlay.attach(document, [sectionResult([item({ state: "new" }), item({ conceptId: 8, label: "ACK", state: "new" })])]);
+    block.dispatchEvent(new MouseEvent("mouseenter"));
+    const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
+    if (!shadow) throw new Error("block menu has no shadow root");
+    shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Known"]')?.click();
+    shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Learning"]')?.click();
+    expect(store.current()?.label).toBe("Learning");
+    expect(store.current()?.changes).toEqual([
+      { conceptId: 7, previous: "known" },
+      { conceptId: 8, previous: "known" },
+    ]);
+    overlay.clear();
+  });
+
+  it("a hover press after a bulk press records the bulk state as its previous, so Undo restores that state", () => {
+    const store = createLastActionStore();
+    const overlay = createOverlayHost(runtimeFake(), undefined, undefined, store);
+    const block = pageWithHighlight();
+    overlay.attach(document, [sectionResult([item({ state: "new" })])]);
+    block.dispatchEvent(new MouseEvent("mouseenter"));
+    const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
+    if (!shadow) throw new Error("block menu has no shadow root");
+    shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Known"]')?.click();
+    deep<HTMLButtonElement>(`${MENU} button[aria-label="Learning"]`)?.click();
+    expect(store.current()?.changes).toEqual([{ conceptId: 7, previous: "known" }]);
+    const action = store.take();
+    if (action === null) throw new Error("no action recorded");
+    expect(undoMessages(action)).toEqual([{ type: "panel:setConcept", conceptId: 7, state: "known" }]);
+    expect(store.stateOf(7)).toBe("known");
     overlay.clear();
   });
 

@@ -42,7 +42,8 @@ export interface ScanState {
 export interface PinViewState {
   collapsed: boolean;
   menuOpen: boolean;
-  canUndo: boolean;
+  /** Label of the last action Undo reverts; null when there is nothing to undo. */
+  lastAction: string | null;
   examOn: boolean;
   position: PinPosition | null;
   scan: ScanState;
@@ -136,11 +137,12 @@ export function PinView({ state, on }: { state: PinViewState; on: PinViewHandler
       </div>
       <div class="kata-popover" hidden={!state.menuOpen}>
         <div class="pin-menu" role="menu">
+          {state.lastAction !== null && <p class="menu-note">{state.lastAction}</p>}
           <button
             type="button"
             class="menu-undo"
-            disabled={!state.canUndo}
-            title={state.canUndo ? UNDO_LABEL : NOTHING_TO_UNDO_LABEL}
+            disabled={state.lastAction === null}
+            title={state.lastAction === null ? NOTHING_TO_UNDO_LABEL : `${UNDO_LABEL}: ${state.lastAction}`}
             onClick={() => on.onUndo()}
           >
             {UNDO_LABEL}

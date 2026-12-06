@@ -220,7 +220,7 @@ describe("concept Delete and Ignore", () => {
   it.each([
     [".concept-delete", "delete", TEXT_REVIEW[29]],
     [".concept-ignore", "ignore", TEXT_REVIEW[30]],
-  ] as const)("%s asks confirm first, then commits after one Undo window", async (cls, action: ConceptAction, yes) => {
+  ] as const)("%s asks confirm first, then commits after the window with no Undo button", async (cls, action: ConceptAction, yes) => {
     const clock = fakeClock();
     const onCommit = vi.fn();
     const box = renderConceptActions(document, { windowMs: 5000, clock, onCommit });
@@ -231,23 +231,9 @@ describe("concept Delete and Ignore", () => {
     queryDeep<HTMLButtonElement>(box, ".confirm-yes")?.click();
     await flush();
     expect(onCommit).not.toHaveBeenCalled();
-    expect(queryAllDeep(box, ".concept-undo")).toHaveLength(1);
+    expect(queryAllDeep(box, ".concept-undo")).toHaveLength(0);
     clock.fire();
     expect(onCommit).toHaveBeenCalledWith(action);
-    expect(queryDeep(box, ".concept-undo")).toBeNull();
-  });
-
-  it("Undo before the window cancels the commit", async () => {
-    const clock = fakeClock();
-    const onCommit = vi.fn();
-    const box = renderConceptActions(document, { windowMs: 5000, clock, onCommit });
-    await clickAction(box, ".concept-delete", true);
-    const undo = queryDeep<HTMLButtonElement>(box, ".concept-undo");
-    expect(undo?.textContent).toBe(TEXT_PIN[6]);
-    undo?.click();
-    clock.fire();
-    expect(onCommit).not.toHaveBeenCalled();
-    expect(queryDeep(box, ".concept-undo")).toBeNull();
   });
 
   it("Cancel in the confirm keeps the concept and offers no Undo", async () => {

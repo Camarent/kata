@@ -11,6 +11,8 @@ import { ExamModeFlag } from "./examMode";
 import { contentGate, failClosedFlag } from "./examModeGate";
 import { readExamQuestion, type ExamQuestion } from "./examModeReader";
 import { hideExamUnreadable, showExamUnreadable } from "./ui/overlay/examModeUnreadable";
+import { createLastActionStore, type LastActionStore, undoMessages } from "./ui/undo";
+import { TEXT_FOCUS_CONFIRM } from "./ui/strings";
 
 export type { ContentMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
 
@@ -190,10 +192,11 @@ export function registerContentScript(
   doc: Document,
   pageState?: () => PageState,
   gate: ContentGate = OPEN_GATE,
+  lastAction: LastActionStore = createLastActionStore(),
 ): void {
   let stopWatching: (() => void) | undefined;
-  const overlay = createOverlayHost(runtime, pageState, () => gate.quizPinAllowed());
-  attachImageMenus(doc, runtime);
+  const overlay = createOverlayHost(runtime, pageState, () => gate.quizPinAllowed(), lastAction);
+  attachImageMenus(doc, runtime, lastAction);
   runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!isContentMessage(message)) return false;
     if (message.type === "watch" || message.type === "unwatch") {
@@ -250,6 +253,7 @@ export async function mountFloatingUi(
   storage: StorageArea,
   runtime: CardRuntime,
   gate: ContentGate = OPEN_GATE,
+  lastAction: LastActionStore = createLastActionStore(),
 ): Promise<FloatingUi> {
   let stopWatching: (() => void) | undefined;
   let undoLast: (() => void) | null = null;
@@ -275,12 +279,17 @@ export async function mountFloatingUi(
       pin?.setStatus(lastScan);
     },
   });
-  // The pin's Undo reverts the last undoable card action (turning focus on).
+  // The pin's Undo reverts the last menu state change; turning focus on is the card's own undo, taken when no menu change is recorded.
   let mounted: Pin;
   try {
     mounted = await mountPin(cards.shadow, new PinPositionStore(storage), {
-      canUndo: () => undoLast !== null,
+      lastAction: () => lastAction.current()?.label ?? (undoLast === null ? null : TEXT_FOCUS_CONFIRM[0]),
       onUndo: () => {
+        const action = lastAction.take();
+        if (action !== null) {
+          for (const message of undoMessages(action)) void runtime.sendMessage(message).catch(() => undefined);
+          return;
+        }
         const undo = undoLast;
         undoLast = null;
         undo?.();
@@ -325,7 +334,9 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
   const flag = failClosedFlag(rawFlag);
   const gate = contentGate(flag);
   flag.load().catch(() => undefined);
-  registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate);
+  // One last-action record per page: the menus write it, the pin's Undo reads it.
+  const lastAction = createLastActionStore();
+  registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate, lastAction);
   // Readings are fire and forget: the content side never waits for the background to answer.
   watchExamQuestion(
     document,
@@ -333,7 +344,7 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
     (message) => void chrome.runtime.sendMessage(message).catch(() => undefined),
   );
   // A failed mount is already cleaned up; the page works without the floating UI.
-  mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate)
+  mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate, lastAction)
     .then((ui) => {
       floating = ui;
     })

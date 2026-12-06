@@ -87,7 +87,7 @@ function selectorStylesClass(selector: string, name: string): boolean {
  * own rules, so they are not listed here.
  */
 const JS_ONLY_CLASSES: readonly string[] = [
-  "back", "cancel","concept-delete", "concept-ignore", "concept-undo", "focus-confirm",
+  "back", "cancel","concept-delete", "concept-ignore", "focus-confirm",
   "kata-exam-unreadable", "list-picker-cancel", "pin-exam-dot", "list-picker-new", "open-in-panel", "open-panel", "page-changed",
   "quiz", "scan", "scan-again", "show-in-panel", "summary", "turn-off", "turn-on",
 ];

@@ -13,7 +13,8 @@ export type { ScanState } from "./pinView";
 
 /** Undo state and actions the mini-menu calls. */
 export interface PinActions {
-  canUndo(): boolean;
+  /** Label of the last action Undo would revert; null when there is nothing to undo. */
+  lastAction(): string | null;
   onUndo(): void;
   /** shortcut: no-op when absent. */
   onScan?(): void;
@@ -46,7 +47,7 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
   const state: PinViewState = {
     collapsed: false,
     menuOpen: false,
-    canUndo: actions.canUndo(),
+    lastAction: actions.lastAction(),
     examOn: exam.isOn(),
     position: null,
     scan: { status: "idle" },
@@ -63,7 +64,7 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
   };
   const openMenu = (): void => {
     if (state.menuOpen) return;
-    state.canUndo = actions.canUndo();
+    state.lastAction = actions.lastAction();
     state.menuOpen = true;
     document.addEventListener("keydown", onKeydown);
     document.addEventListener("mousedown", onOutside, true);
