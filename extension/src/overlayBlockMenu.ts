@@ -17,7 +17,7 @@ import { BLOCK_MENU_TEXT } from "./ui/strings";
 import type { LastActionStore } from "./ui/undo";
 import { panelData, placeBelow, sendPanel, setConcepts } from "./overlayActions";
 
-/** Undo window of the block menu's Delete / Ignore, in milliseconds before the change is sent. */
+/** Delay after confirm, in milliseconds, before the block menu's Delete / Ignore is sent. */
 const CONCEPT_UNDO_WINDOW_MS = 3000;
 
 /**

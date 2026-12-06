@@ -14,7 +14,7 @@ interface SettingsHomeHandlers {
 
 /**
  * Pages the settings tab mounts. The home shows one row per entry, so a row exists only for a mounted page.
- * renderSettingsView in sidepanel.ts must draw a screen for each entry; the sidepanel test clicks every row.
+ * renderSettingsView in sidepanelSettingsView.ts must draw a screen for each entry; the sidepanel test clicks every row.
  */
 export const MOUNTED_SETTINGS_PAGES: readonly SettingsPage[] = [
   "connection",
