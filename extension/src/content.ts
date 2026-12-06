@@ -46,7 +46,7 @@ const pageWatchers = new Set<PageWatcher>();
  * Runs a write of kata's own markup (word spans, classes, overlay) so its mutation records never
  * reach the page watchers. Records already pending before the write are delivered first, as page changes.
  */
-function ownWrite(write: () => void): void {
+export function ownWrite(write: () => void): void {
   for (const watcher of pageWatchers) {
     const pending = watcher.observer.takeRecords();
     if (pending.length > 0) watcher.deliver(pending);
