@@ -9,6 +9,9 @@ import {
   type RuntimeLike,
 } from "../src/content";
 import type { ScriptingLike } from "../src/bridgeRegister";
+import { scanBlocks } from "../src/scanner";
+import type { HighlightResult } from "../src/highlight";
+import type { ScanConceptItem } from "../src/coreClientTypes";
 import type { StorageArea } from "../src/tokenStore";
 import { PinPositionStore } from "../src/ui/card/pinPosition";
 import { mountPin } from "../src/ui/card/pin";
@@ -31,6 +34,11 @@ const INVENTORY: { id: string; surface: string }[] = JSON.parse(
 );
 
 const LONG = "This paragraph is long enough to count as a readable block of page text.";
+const TOPIC = { id: 1, category: "ts", label: "Generics" };
+
+function concept(word: string, conceptId: number | null): ScanConceptItem {
+  return { word, conceptId, label: word, definition: "", state: "new", candidates: [] };
+}
 
 /** In-memory storage area with the StorageArea shape. */
 function memoryArea(initial: Record<string, unknown> = {}): StorageArea {
@@ -176,6 +184,80 @@ describe("content script", () => {
       document.body.appendChild(document.createElement("p"));
       await vi.advanceTimersByTimeAsync(0);
       expect(sent).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("kata's own highlight writes, applied twice, send no page:mutated; a page edit still does", async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = `<p>${LONG}</p>`;
+      const [block] = scanBlocks(document);
+      if (block === undefined) throw new Error("no block scanned");
+      let listener: ((m: unknown, s: unknown, r: (x: unknown) => void) => boolean | void) | undefined;
+      const sent: unknown[] = [];
+      const runtime: RuntimeLike = {
+        onMessage: {
+          addListener(l) {
+            listener = l;
+          },
+        },
+        sendMessage: async (message) => {
+          sent.push(message);
+          return undefined;
+        },
+      };
+      registerContentScript(runtime, document);
+      listener?.({ type: "watch" }, {}, () => undefined);
+      const results: HighlightResult[] = [
+        { blockId: block.id, topic: TOPIC, known: false, concepts: [concept("readable", 7)] },
+      ];
+      listener?.({ type: "highlight", results }, {}, () => undefined);
+      expect(document.querySelectorAll("span.hl")).toHaveLength(1);
+      // The second apply unwraps the spans first: that normalizes the text nodes, a record with no span.
+      listener?.({ type: "highlight", results }, {}, () => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual([]);
+      document.body.appendChild(document.createElement("p"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual([{ type: "page:mutated" }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a page script that swaps a highlight span for text is a page change", async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = `<p>${LONG}</p>`;
+      const [block] = scanBlocks(document);
+      if (block === undefined) throw new Error("no block scanned");
+      let listener: ((m: unknown, s: unknown, r: (x: unknown) => void) => boolean | void) | undefined;
+      const sent: unknown[] = [];
+      const runtime: RuntimeLike = {
+        onMessage: {
+          addListener(l) {
+            listener = l;
+          },
+        },
+        sendMessage: async (message) => {
+          sent.push(message);
+          return undefined;
+        },
+      };
+      registerContentScript(runtime, document);
+      listener?.({ type: "watch" }, {}, () => undefined);
+      listener?.(
+        { type: "highlight", results: [{ blockId: block.id, topic: TOPIC, known: true, concepts: [concept("readable", 7)] }] },
+        {},
+        () => undefined,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual([]);
+      document.querySelector("span.hl")?.replaceWith(document.createTextNode("readable"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual([{ type: "page:mutated" }]);
     } finally {
       vi.useRealTimers();
     }

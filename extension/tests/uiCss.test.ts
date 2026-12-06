@@ -102,6 +102,12 @@ const ROOT_CLASSES: readonly string[] = ["kata-block-menu", "kata-image-pin-menu
 /** Properties a hover rule may not change, because the layout would shift. */
 const LAYOUT_PROPS = /^(width|height|min-width|min-height|max-width|max-height|margin(-[a-z]+)?|border|border-width|border-(top|right|bottom|left)(-width)?)$/;
 
+/** Highlight spans, their topic classes and the block wrapper: none may add a border, margin or padding, so the text does not move. */
+const HIGHLIGHT_SELECTOR = /\.(hl|kata-known|kata-new|block)(?![\w-])/;
+
+/** Box properties that would change the size or position of a highlighted word. */
+const BOX_PROPS = /^(border|border-width|border-(top|right|bottom|left)(-width)?|margin(-[a-z]+)?|padding(-[a-z]+)?)$/;
+
 /** Colour token pairs (text or icon colour, background) that must reach 4.5:1. */
 const PAIRS: Array<[string, string]> = [
   ["color-text", "color-bg"],
@@ -218,6 +224,15 @@ describe("panel and card stylesheets", () => {
       if (!rule.selectors.some((s) => s.includes(":hover"))) continue;
       for (const prop of rule.decls.keys()) {
         expect(prop, rule.selectors.join(", ")).not.toMatch(LAYOUT_PROPS);
+      }
+    }
+  });
+
+  it("keeps highlight spans, their topic classes and .block free of border-width, margin and padding", () => {
+    for (const rule of RULES) {
+      if (!rule.selectors.some((s) => HIGHLIGHT_SELECTOR.test(s))) continue;
+      for (const prop of rule.decls.keys()) {
+        expect(prop, rule.selectors.join(", ")).not.toMatch(BOX_PROPS);
       }
     }
   });

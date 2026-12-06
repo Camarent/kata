@@ -30,17 +30,48 @@ const OPEN_GATE: ContentGate = {
   quizPinAllowed: () => true,
 };
 
+/** A page observer of this content script and the batch handler it feeds. */
+interface PageWatcher {
+  observer: MutationObserver;
+  deliver: (records: MutationRecord[]) => void;
+}
+
+/** Every page observer now running; kata's own writes are dropped from each of them. */
+const pageWatchers = new Set<PageWatcher>();
+
+/**
+ * Runs a write of kata's own markup (word spans, classes, overlay) so its mutation records never
+ * reach the page watchers. Records already pending before the write are delivered first, as page changes.
+ */
+function ownWrite(write: () => void): void {
+  for (const watcher of pageWatchers) {
+    const pending = watcher.observer.takeRecords();
+    if (pending.length > 0) watcher.deliver(pending);
+  }
+  try {
+    write();
+  } finally {
+    for (const watcher of pageWatchers) watcher.observer.takeRecords();
+  }
+}
+
 /**
  * Starts a mutation observer on the page body; `onChange` runs on each batch of changes. Changes
  * inside `ignore` (the extension's own UI) do not count. Returns the stop function.
  */
 function watchPage(doc: Document, onChange: () => void, ignore?: Node): () => void {
-  const observer = new MutationObserver((records) => {
-    if (ignore && records.every((record) => ignore.contains(record.target))) return;
+  const deliver = (records: MutationRecord[]): void => {
+    if (records.every((record) => ignore?.contains(record.target) ?? false)) return;
     onChange();
-  });
+  };
+  const observer = new MutationObserver(deliver);
+  const watcher: PageWatcher = { observer, deliver };
+  pageWatchers.add(watcher);
   observer.observe(doc.body, { subtree: true, childList: true, characterData: true });
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+    pageWatchers.delete(watcher);
+  };
 }
 
 /** Quiet time after the last page change before the question is read again, in milliseconds. */
@@ -128,12 +159,16 @@ export function handleContentMessage(
     case "highlight":
       // Exam mode on: no highlight marks and no overlay on the page.
       if (!gate.highlightAllowed()) return undefined;
-      applyHighlights(doc, message.results);
-      if (gate.overlayAllowed()) overlay?.attach(doc, message.results);
+      ownWrite(() => {
+        applyHighlights(doc, message.results);
+        if (gate.overlayAllowed()) overlay?.attach(doc, message.results);
+      });
       return undefined;
     case "clear":
-      overlay?.clear();
-      clearHighlights(doc);
+      ownWrite(() => {
+        overlay?.clear();
+        clearHighlights(doc);
+      });
       return undefined;
     case "watch":
     case "unwatch":

@@ -115,6 +115,7 @@ describe("scanBlocks", () => {
     expect(blocks.length).toBeGreaterThan(1);
     expect(blocks.every((b) => b.text.length <= 120)).toBe(true);
     expect(blocks.map((b) => b.text).join(" ")).toBe(`Big section ${parts.join(" ")}`);
+    expect(blocks.every((b) => b.id === hashId(b.text))).toBe(true);
   });
 
   it("merges a short trailing neighbour into the previous block instead of dropping it", () => {
