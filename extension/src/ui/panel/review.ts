@@ -6,7 +6,7 @@ import { useRef, useState } from "preact/hooks";
 import { mountPreact } from "../jsx/mount";
 import { renderSortControl, type SortOrder } from "../sortControl";
 import { STATE_ORDER, renderStateMenu } from "../stateMenu";
-import { REVIEW_PENDING_COPY, REVIEW_TEXT } from "../strings";
+import { QUIZ_RUN_TEXT, REVIEW_PENDING_COPY, REVIEW_TEXT } from "../strings";
 import type { ReviewRow, ReviewState } from "../../messages";
 import type { ReviewHandlers } from "../../types";
 import {
@@ -18,6 +18,8 @@ import {
 const SEARCH_LABEL = REVIEW_TEXT.search;
 const COUNT_LABEL = REVIEW_TEXT.count;
 const ONLY_PAGE_LABEL = REVIEW_TEXT.onlyPage;
+const QUIZ_LABEL = REVIEW_TEXT.quiz;
+const QUIZ_OFF = QUIZ_RUN_TEXT.offline;
 const COLLAPSE_LABEL = REVIEW_TEXT.collapseAll;
 const EXPAND_LABEL = REVIEW_TEXT.expandAll;
 const STATE_TEXT: Record<ReviewState, string> = {
@@ -33,10 +35,12 @@ const KEY_STATE: Record<string, ReviewState> = {
   "3": "new",
 };
 
-/** Props of the review screen: its rows and the sort they are listed in. */
+/** Props of the review screen: its rows, the sort they are listed in, and the server state. */
 export interface ReviewScreenProps {
   rows: ReviewRow[];
   sort: ReviewSortChoice;
+  /** True while the server is down: Quiz me is disabled and says why. */
+  serverDown?: boolean;
 }
 
 /** Direct is the ascending order of the core; inverse is descending. */
@@ -51,8 +55,9 @@ export function renderReview(
   rows: ReviewRow[],
   handlers: ReviewHandlers,
   sort: ReviewSortChoice = DEFAULT_REVIEW_SORT,
+  serverDown = false,
 ): void {
-  root.replaceChildren(mountPreact(ReviewView, { rows, handlers, sort }));
+  root.replaceChildren(mountPreact(ReviewView, { rows, handlers, sort, serverDown }));
 }
 
 /** Move focus to the first button of the neighbouring row. */
@@ -138,10 +143,11 @@ interface ReviewViewProps {
   rows: ReviewRow[];
   handlers: ReviewHandlers;
   sort: ReviewSortChoice;
+  serverDown: boolean;
 }
 
-/** Review tree: toolbar (search, collapse and expand, state filters, only-on-page), total, then one details per area. */
-function ReviewView({ rows, handlers, sort }: ReviewViewProps): JSX.Element {
+/** Review tree: toolbar (search, quiz, collapse and expand, state filters, only-on-page), total, then one details per area. */
+function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.Element {
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<ReadonlySet<ReviewState>>(
     new Set(),
@@ -233,6 +239,16 @@ function ReviewView({ rows, handlers, sort }: ReviewViewProps): JSX.Element {
         "button",
         {
           type: "button",
+          class: "btn quiz",
+          disabled: serverDown,
+          onClick: () => handlers.onQuiz?.(),
+        },
+        QUIZ_LABEL,
+      ),
+      h(
+        "button",
+        {
+          type: "button",
           class: "btn collapse-all",
           onClick: () => setAll(false),
         },
@@ -274,6 +290,7 @@ function ReviewView({ rows, handlers, sort }: ReviewViewProps): JSX.Element {
         ONLY_PAGE_LABEL,
       ),
     ),
+    serverDown ? h("p", { class: "server-down" }, QUIZ_OFF) : null,
     h(
       "p",
       { class: "review-total" },

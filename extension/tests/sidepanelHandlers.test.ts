@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PanelMessage, ReviewRow } from "../src/messages";
+import type { MiniQuestion } from "../src/coreClientTypes";
 import type { PanelState } from "../src/sidepanel";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
@@ -167,5 +168,118 @@ describe("onReviewSort", () => {
     expect(state.reviewSort).toEqual(previous);
     expect(state.status).toEqual({ kind: "error", reason: "failed" });
     expect(draw).toHaveBeenCalled();
+  });
+});
+
+/** Panel handlers over a fake runtime whose sendMessage replies with `reply`; no track screen is open. */
+function reviewQuizHarness(reply: unknown) {
+  const api = { runtime: { sendMessage: vi.fn().mockResolvedValue(reply) } } as unknown as PanelChromeLike;
+  const state: PanelState = {
+    session: null,
+    rows: [],
+    status: { kind: "idle" },
+    knownBlocks: new Set(),
+    trackScreen: null,
+  };
+  const draw = vi.fn();
+  // onReviewQuiz never reads the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
+  const handlers = buildPanelHandlers({
+    api,
+    state,
+    tokens: {} as unknown as TokenStore,
+    draw,
+    send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+    examMode: {
+      handlers: {},
+      loadExamMode: () => Promise.resolve(),
+      endInFlight: () => false,
+    } as unknown as ExamModeWiring,
+  });
+  return { api, state, draw, handlers };
+}
+
+const miniQuestion = (id: number): MiniQuestion => ({
+  id,
+  question: `Question ${id}?`,
+  choices: ["a", "b", "c"],
+  source_url: "https://example.test/ref",
+  tier: 1,
+  licence: "CC-BY",
+});
+
+describe("onReviewQuiz", () => {
+  it("loads the mini quiz and opens its run on the Review tab with no track detail open", async () => {
+    const questions = [miniQuestion(1), miniQuestion(2)];
+    const { api, state, draw, handlers } = reviewQuizHarness({ ok: true, data: questions });
+
+    await handlers.onReviewQuiz?.();
+
+    expect(api.runtime.sendMessage).toHaveBeenCalledWith({ type: "panel:miniQuiz" });
+    expect(state.reviewQuiz).toEqual({ status: "ready", questions, index: 0 });
+    expect(state.trackScreen).toBeNull();
+    expect(draw).toHaveBeenCalled();
+  });
+
+  it("shows the no-questions state when the mini quiz is empty", async () => {
+    const { state, handlers } = reviewQuizHarness({ ok: true, data: [] });
+
+    await handlers.onReviewQuiz?.();
+
+    expect(state.reviewQuiz).toEqual({ status: "empty", questions: [], index: 0 });
+  });
+
+  it("shows the error state when the mini quiz request is refused", async () => {
+    const { state, handlers } = reviewQuizHarness({ ok: false, error: "down" });
+
+    await handlers.onReviewQuiz?.();
+
+    expect(state.reviewQuiz).toEqual({ status: "error", questions: [], index: 0 });
+  });
+
+  it("closes the Review quiz run on Stop and keeps the track screen unset", async () => {
+    const { state, handlers } = reviewQuizHarness({ ok: true, data: [miniQuestion(1)] });
+    await handlers.onReviewQuiz?.();
+
+    handlers.quizRun?.onStop();
+
+    expect(state.reviewQuiz).toBeNull();
+    expect(state.trackScreen).toBeNull();
+  });
+
+  it("a late mini quiz reply after Stop does not reopen the run", async () => {
+    let resolveReply: (value: unknown) => void = () => {};
+    const pending = new Promise((resolve) => {
+      resolveReply = resolve;
+    });
+    const { state, draw, handlers } = reviewQuizHarness(pending);
+
+    const loading = handlers.onReviewQuiz?.();
+    expect(state.reviewQuiz?.status).toBe("loading");
+    handlers.quizRun?.onStop();
+    expect(state.reviewQuiz).toBeNull();
+    const drawsAfterStop = draw.mock.calls.length;
+
+    resolveReply({ ok: true, data: [miniQuestion(1)] });
+    await loading;
+
+    expect(state.reviewQuiz).toBeNull();
+    expect(draw.mock.calls.length).toBe(drawsAfterStop);
+  });
+
+  it("the last Quiz press wins when an earlier mini quiz reply arrives after it", async () => {
+    let resolveFirst: (value: unknown) => void = () => {};
+    const first = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    const { api, state, handlers } = reviewQuizHarness({ ok: true, data: [] });
+    vi.mocked(api.runtime.sendMessage).mockReturnValueOnce(first);
+    const earlier = handlers.onReviewQuiz?.();
+    await handlers.onReviewQuiz?.();
+    expect(state.reviewQuiz).toEqual({ status: "empty", questions: [], index: 0 });
+
+    resolveFirst({ ok: true, data: [miniQuestion(1), miniQuestion(2)] });
+    await earlier;
+
+    expect(state.reviewQuiz).toEqual({ status: "empty", questions: [], index: 0 });
   });
 });

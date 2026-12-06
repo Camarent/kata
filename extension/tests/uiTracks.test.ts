@@ -233,7 +233,7 @@ describe("track create", () => {
 
 describe("track detail", () => {
   it("ready: shows the name, goal, deadline, progress, velocity and sources", () => {
-    const screen = renderTrackDetail({ state: "ready", track }, detailHandlers());
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, detailHandlers());
     expect(screen.querySelector(".name")?.textContent).toBe("Algebra");
     expect(screen.querySelector(".goal")?.textContent).toBe("Goal: Solve quadratics");
     expect(screen.querySelector(".deadline")?.textContent).toBe("Deadline: 2026-12-31");
@@ -248,6 +248,7 @@ describe("track detail", () => {
     const screen = renderTrackDetail(
       {
         state: "ready",
+        serverDown: false,
         track: {
           ...track,
           finishEarly: true,
@@ -267,37 +268,55 @@ describe("track detail", () => {
   });
 
   it("ready with no sources: shows This track has no sources yet.", () => {
-    const screen = renderTrackDetail({ state: "ready", track: { ...track, sources: [] } }, detailHandlers());
+    const screen = renderTrackDetail(
+      { state: "ready", track: { ...track, sources: [] }, serverDown: false },
+      detailHandlers(),
+    );
     expect(screen.querySelector(".sources .empty")?.textContent).toBe("This track has no sources yet.");
   });
 
   it("empty and loading: no track body", () => {
-    const empty = renderTrackDetail({ state: "empty", track: null }, detailHandlers());
+    const empty = renderTrackDetail({ state: "empty", track: null, serverDown: false }, detailHandlers());
     expect(empty.querySelector(".name")).toBeNull();
-    const loading = renderTrackDetail({ state: "loading", track: null }, detailHandlers());
+    const loading = renderTrackDetail({ state: "loading", track: null, serverDown: false }, detailHandlers());
     expect(loading.getAttribute("aria-busy")).toBe("true");
     expect(loading.querySelector(".name")).toBeNull();
   });
 
   it("error: shows Could not load the track.", () => {
-    const screen = renderTrackDetail({ state: "error", track: null }, detailHandlers());
+    const screen = renderTrackDetail({ state: "error", track: null, serverDown: false }, detailHandlers());
     expect(screen.querySelector(".error")?.textContent).toBe("Could not load the track.");
   });
 
   it("track detail offline: shows Server not reachable.", () => {
-    const screen = renderTrackDetail({ state: "offline", track: null }, detailHandlers());
+    const screen = renderTrackDetail({ state: "offline", track: null, serverDown: false }, detailHandlers());
     expect(screen.querySelector(".offline")?.textContent).toBe(UNREACHABLE);
   });
 
   it("Back, Add source and Quiz call their handlers", () => {
     const handlers = detailHandlers();
-    const screen = renderTrackDetail({ state: "ready", track }, handlers);
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, handlers);
     screen.querySelector<HTMLButtonElement>(".back")?.click();
     screen.querySelector<HTMLButtonElement>(".add-source")?.click();
     screen.querySelector<HTMLButtonElement>(".quiz")?.click();
     expect(handlers.onBack).toHaveBeenCalledOnce();
     expect(handlers.onAddSource).toHaveBeenCalledOnce();
     expect(handlers.onQuiz).toHaveBeenCalledOnce();
+  });
+
+  it("server up: Quiz is enabled and shows no server-down reason", () => {
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, detailHandlers());
+    expect(screen.querySelector<HTMLButtonElement>(".quiz")?.disabled).toBe(false);
+    expect(screen.querySelector(".server-down")).toBeNull();
+  });
+
+  it("server down: Quiz is disabled with the server-down reason, Back and Add source stay on", () => {
+    const handlers = detailHandlers();
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: true }, handlers);
+    expect(screen.querySelector<HTMLButtonElement>(".quiz")?.disabled).toBe(true);
+    expect(screen.querySelector(".server-down")?.textContent).toBe("Server down. Quiz is off.");
+    expect(screen.querySelector<HTMLButtonElement>(".back")?.disabled).toBe(false);
+    expect(screen.querySelector<HTMLButtonElement>(".add-source")?.disabled).toBe(false);
   });
 });
 

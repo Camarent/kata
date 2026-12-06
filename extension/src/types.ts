@@ -51,6 +51,8 @@ export interface ReviewHandlers {
   onSet(conceptId: number, state: ReviewState): Promise<void>;
   /** The owner changed the sort key or direction; the panel reloads the rows in that sort. */
   onSort?: (choice: ReviewSortChoice) => void | Promise<void>;
+  /** The owner pressed Quiz me; the panel opens the quiz run as the track detail does. */
+  onQuiz?: () => void;
 }
 
 /** Values typed into the sign-in form: the server URL only. */
@@ -82,6 +84,8 @@ export interface PanelHandlers {
   onSetConcept: (conceptId: number, state: ReviewState) => Promise<void>;
   /** The owner changed the review sort (panel:review with the new choice). */
   onReviewSort?: (choice: ReviewSortChoice) => Promise<void>;
+  /** Review tab: the owner pressed Quiz me; the panel opens the quiz run as the track detail does. */
+  onReviewQuiz?: () => void;
   onCloseReview: () => void;
   onOpenCourse: (courseId: number) => Promise<void>;
   /** Back from the course page to the Courses list. */

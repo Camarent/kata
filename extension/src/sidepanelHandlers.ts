@@ -6,7 +6,7 @@
  */
 
 import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewRow, ReviewState } from "./messages";
-import { DEFAULT_REVIEW_SORT, type ReviewSortChoice } from "./coreClientTypes";
+import { DEFAULT_REVIEW_SORT, type MiniQuestion, type ReviewSortChoice } from "./coreClientTypes";
 import type { PanelHandlers, PanelState, PanelTab } from "./sidepanel";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
@@ -110,6 +110,16 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
   const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(state, draw);
 
+  /** Finish or Stop: a Review quiz run closes back to the Review tab; otherwise the track detail is shown again. */
+  const closeQuizRun = (): void => {
+    if (state.reviewQuiz != null) {
+      state.reviewQuiz = null;
+      draw();
+      return;
+    }
+    backToDetail();
+  };
+
   /** Back from the ignored list page to the settings home. */
   const backToSettings = (): void => {
     state.settingsPage = null;
@@ -166,6 +176,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         return;
       }
       state.review = null;
+      state.reviewQuiz = null;
       state.tab = tab;
       state.settingsPage = null;
       state.examScreen = null;
@@ -267,6 +278,27 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
+    // Quiz me on the Review tab loads the mini quiz and opens its run on the Review tab; no open track is needed.
+    async onReviewQuiz() {
+      // Keep this loading object: a reply counts only while it is still the open run (Stop or a second Quiz press replaces it).
+      const loading = { status: "loading" as const, questions: [], index: 0 };
+      state.reviewQuiz = loading;
+      draw();
+      let next: NonNullable<PanelState["reviewQuiz"]>;
+      try {
+        const questions = await send<MiniQuestion[]>({ type: "panel:miniQuiz" });
+        next =
+          questions.length === 0
+            ? { status: "empty", questions: [], index: 0 }
+            : { status: "ready", questions, index: 0 };
+      } catch {
+        next = { status: "error", questions: [], index: 0 };
+      }
+      if (state.reviewQuiz !== loading) return;
+      state.reviewQuiz = next;
+      draw();
+    },
+
     async onSetConcept(conceptId: number, conceptState: ReviewState) {
       const reply = await api.runtime.sendMessage({ type: "panel:setConcept", conceptId, state: conceptState });
       if (!reply.ok) throw new Error(reply.error);
@@ -320,10 +352,15 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       onCancel: backToDetail,
     },
     quizRun: {
-      // Next is not wired yet: the run shows no questions until the quiz loads.
-      onNext: () => {},
-      onFinish: backToDetail,
-      onStop: backToDetail,
+      // Next moves through a Review quiz run; the track quiz run has no questions yet, so Next does nothing there.
+      onNext: () => {
+        const run = state.reviewQuiz;
+        if (run == null || run.index + 1 >= run.questions.length) return;
+        state.reviewQuiz = { ...run, index: run.index + 1 };
+        draw();
+      },
+      onFinish: closeQuizRun,
+      onStop: closeQuizRun,
     },
     trackCreate: trackCreateHandlers({ state, send, loadTracks, onCancel: backFromTrack }),
     onListConceptAliases: (conceptId) => send<ConceptAlias[]>({ type: "panel:listConceptAliases", conceptId }),

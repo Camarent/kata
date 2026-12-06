@@ -280,6 +280,7 @@ export const SCAN_RESULTS_TEXT = {
   courses: TEXT_SCAN_RESULTS[24],
   tracks: TEXT_SCAN_RESULTS[25],
   settings: TEXT_SCAN_RESULTS[26],
+  serverDown: TEXT_SCAN_RESULTS[30],
 } as const;
 
 export const TEXT_SUMMARY_PANEL = [
@@ -336,6 +337,7 @@ export const REVIEW_TEXT = {
   new: TEXT_REVIEW[14],
   learning: TEXT_REVIEW[15],
   known: TEXT_REVIEW[16],
+  quiz: TEXT_REVIEW[17],
   noConcepts: TEXT_REVIEW[19],
   loadFailed: TEXT_REVIEW[20],
   search: TEXT_REVIEW[22],
@@ -969,3 +971,6 @@ export const EXAM_MODE_TEXT = {
   errorIdle: TEXT_EM_ERROR[1],
 } as const;
 
+
+/** Review tab line when the mini quiz has no questions. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */
+export const REVIEW_QUIZ_EMPTY = "No quiz questions exist yet.";

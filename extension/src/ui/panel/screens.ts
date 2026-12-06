@@ -105,7 +105,7 @@ export const SCREENS: InventoryRegistry = {
   review: (props, handlers) => {
     // renderReview fills a root element rather than returning one: draw into a fresh div.
     const root = document.createElement("div");
-    renderReview(root, props.rows, handlers, props.sort);
+    renderReview(root, props.rows, handlers, props.sort, props.serverDown ?? false);
     return root;
   },
   "courses-tab": (props, handlers) => renderCoursesTab(handlers, props),

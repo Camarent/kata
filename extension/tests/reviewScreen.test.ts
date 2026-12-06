@@ -302,3 +302,33 @@ describe("review sort", () => {
     root.remove();
   });
 });
+
+describe("review quiz button", () => {
+  it("server up: Quiz me is enabled and shows no server-down reason", () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    renderReview(root, [row(1, "a")], handlers(), { sort: "name", order: "direct" }, false);
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(false);
+    expect(root.querySelector(".server-down")).toBeNull();
+    root.remove();
+  });
+
+  it("server down: Quiz me is disabled with the server-down reason", () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    renderReview(root, [row(1, "a")], handlers(), { sort: "name", order: "direct" }, true);
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(true);
+    expect(root.querySelector(".server-down")?.textContent).toBe("Server down. Quiz is off.");
+    root.remove();
+  });
+
+  it("server up: Quiz me calls onQuiz", () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const onQuiz = vi.fn();
+    renderReview(root, [row(1, "a")], handlers({ onQuiz }), { sort: "name", order: "direct" }, false);
+    root.querySelector<HTMLButtonElement>("button.quiz")?.click();
+    expect(onQuiz).toHaveBeenCalled();
+    root.remove();
+  });
+});

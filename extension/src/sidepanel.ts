@@ -4,9 +4,10 @@ import type { MarkOutcome } from "./offlineQueue";
 import type { ModelhostEngine } from "./coreClient";
 import type { Session } from "./types";
 import { button, el } from "./ui/dom";
-import { EXAM_MODE_TEXT } from "./ui/strings";
+import { EXAM_MODE_TEXT, REVIEW_QUIZ_EMPTY, SCAN_RESULTS_TEXT } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
-import type { ExamResult, ReviewSortChoice } from "./coreClientTypes";
+import type { ExamResult, MiniQuestion, ReviewSortChoice } from "./coreClientTypes";
+import type { QuizRunActions, QuizRunProps } from "./ui/panel/quizRun";
 import { DEFAULT_REVIEW_SORT } from "./coreClientTypes";
 import { renderConnection, type ConnectionDetailProps } from "./ui/panel/connection";
 import type { IgnoredRowView } from "./ui/panel/ignoredList";
@@ -94,6 +95,8 @@ export interface PanelState {
   pendingUrl?: string;
   tab?: PanelTab;
   review?: ReviewRow[] | null;
+  /** Quiz me run opened from the Review tab; null or unset when no such run is open. */
+  reviewQuiz?: ReviewQuizRun | null;
   /** Sort of the review list; unset means DEFAULT_REVIEW_SORT. */
   reviewSort?: ReviewSortChoice;
   courses?: CourseLink[];
@@ -318,10 +321,12 @@ function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLElement 
     ...(failure === null ? {} : { message: failure.message }),
   };
   const screen = routeScreen("scan-results", screenProps, handlers);
-  // A scan in flight disables the button; the boot script also ignores a second call.
+  // A scan in flight or a server down disables the button; the boot script also ignores a second call.
+  const serverDown = state.link?.serverUp === false;
   const scanButton = screen.querySelector<HTMLButtonElement>("button.scan-page");
-  if (scanButton !== null) scanButton.disabled = scanning;
+  if (scanButton !== null) scanButton.disabled = scanning || serverDown;
   tab.append(screen);
+  if (serverDown) tab.append(el("p", SCAN_RESULTS_TEXT.serverDown, "server-down"));
   // The scan strip and its failed-chunk rows sit above the results while a scan has run.
   if (state.scan !== undefined) {
     tab.prepend(
@@ -368,11 +373,36 @@ function renderCoursesView(state: PanelState, handlers: PanelHandlers): HTMLElem
   return routeScreen("courses-tab", props, handlers);
 }
 
+/** Review tab Quiz me run: its status, the mini quiz questions loaded and the index of the shown one. */
+export interface ReviewQuizRun {
+  status: "loading" | "ready" | "empty" | "error";
+  questions: MiniQuestion[];
+  index: number;
+}
+
+/** Quiz me run on the Review tab: the quiz-run screen with the loaded questions, or the plain no-questions line. */
+function renderReviewQuiz(run: ReviewQuizRun, quizRun: QuizRunActions): HTMLElement {
+  if (run.status === "empty") return el("p", REVIEW_QUIZ_EMPTY, "quiz-empty");
+  const question = run.questions[run.index];
+  const props: QuizRunProps =
+    run.status === "ready" && question !== undefined
+      ? {
+          state: "ready",
+          question: { text: question.question, choices: question.choices, quote: "" },
+          index: run.index + 1,
+          total: run.questions.length,
+          sourceLabel: question.source_url,
+        }
+      : { state: run.status === "error" ? "error" : "loading", index: 0, total: 0 };
+  return routeScreen("quiz-run", props, quizRun);
+}
+
 /** Tracks tab: the state the panel holds (loading until the panel:tracks reply arrives), with its rows. */
 function renderTracksView(state: PanelState, handlers: PanelHandlers): HTMLElement {
   if (state.trackScreen?.kind === "detail" && handlers.trackDetail !== undefined) {
     const track = state.trackViews?.[state.trackScreen.trackId] ?? null;
-    const props = track === null ? { state: "loading" as const, track } : { state: "ready" as const, track };
+    const serverDown = state.link?.serverUp === false;
+    const props = track === null ? { state: "loading" as const, track, serverDown } : { state: "ready" as const, track, serverDown };
     return routeScreen("track-detail", props, handlers.trackDetail);
   }
   if (state.trackScreen?.kind === "source-add" && handlers.sourceAdd !== undefined) {
@@ -574,13 +604,18 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
   if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
   root.append(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));
   if (tab === "review") {
-    root.append(
-      routeScreen(
-        "review",
-        { rows: state.review ?? [], sort: state.reviewSort ?? DEFAULT_REVIEW_SORT },
-        { onSet: handlers.onSetConcept, onSort: handlers.onReviewSort },
-      ),
-    );
+    const serverDown = state.link?.serverUp === false;
+    if (state.reviewQuiz != null && handlers.quizRun !== undefined) {
+      root.append(renderReviewQuiz(state.reviewQuiz, handlers.quizRun));
+    } else {
+      root.append(
+        routeScreen(
+          "review",
+          { rows: state.review ?? [], sort: state.reviewSort ?? DEFAULT_REVIEW_SORT, serverDown },
+          { onSet: handlers.onSetConcept, onSort: handlers.onReviewSort, onQuiz: handlers.onReviewQuiz },
+        ),
+      );
+    }
   } else if (tab === "courses") {
     root.append(renderCoursesView(state, handlers));
   } else if (tab === "tracks") {

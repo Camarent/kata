@@ -486,6 +486,18 @@ describe("renderPanel", () => {
     expect(root.querySelector("p.status")?.textContent).toBe("scanning");
   });
 
+  it("server up: Scan page is enabled and shows no server-down reason", () => {
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, link: { serverUp: true, unsynced: 0 } }, handlers());
+    expect(root.querySelector<HTMLButtonElement>("button.scan-page")?.disabled).toBe(false);
+    expect(root.querySelector("p.server-down")).toBeNull();
+  });
+
+  it("server down: Scan page is disabled with the server-down reason", () => {
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, link: { serverUp: false, unsynced: 0 } }, handlers());
+    expect(root.querySelector<HTMLButtonElement>("button.scan-page")?.disabled).toBe(true);
+    expect(root.querySelector("p.server-down")?.textContent).toBe("Server down. Scan is off.");
+  });
+
   it("calls onTab with the tab of the clicked tab button", () => {
     const h = handlers();
     renderPanel(root, { session, rows: [], status: { kind: "idle" } }, h);
@@ -514,6 +526,69 @@ describe("renderPanel", () => {
     expect(root.querySelector("section.group")).toBeNull();
     expect(root.querySelector("button.scan-page")).toBeNull();
     expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-review")).toBe(true);
+  });
+
+  const reviewState = (extra: Partial<PanelState> = {}): PanelState => ({
+    session,
+    rows: [],
+    status: { kind: "idle" },
+    review: [{ conceptId: 5, label: "ser", state: null, evidence: "" }],
+    ...extra,
+  });
+
+  it("server up: the review Quiz me button is enabled with no server-down reason", () => {
+    renderPanel(root, reviewState({ link: { serverUp: true, unsynced: 0 } }), handlers());
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(false);
+    expect(root.querySelector(".server-down")).toBeNull();
+  });
+
+  it("server down: the review Quiz me button is disabled with the server-down reason", () => {
+    renderPanel(root, reviewState({ link: { serverUp: false, unsynced: 0 } }), handlers());
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(true);
+    expect(root.querySelector(".server-down")?.textContent).toBe("Server down. Quiz is off.");
+  });
+
+  const trackDetailState = (serverUp: boolean): PanelState => ({
+    session,
+    rows: [],
+    status: { kind: "idle" },
+    tab: "tracks",
+    trackScreen: { kind: "detail", trackId: 7 },
+    trackViews: {
+      7: {
+        name: "Spanish",
+        goal: "",
+        deadline: "",
+        progress: "",
+        velocity: "",
+        finishEarly: false,
+        tooSlow: false,
+        dropReason: null,
+        sources: [],
+      },
+    },
+    link: { serverUp, unsynced: 0 },
+  });
+  const trackDetailHandlers = () =>
+    handlers({ trackDetail: { onBack: vi.fn(), onAddSource: vi.fn(), onQuiz: vi.fn() } });
+
+  it("server up: the track detail Quiz button is enabled with no server-down reason", () => {
+    renderPanel(root, trackDetailState(true), trackDetailHandlers());
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(false);
+    expect(root.querySelector(".server-down")).toBeNull();
+  });
+
+  it("server down: the track detail Quiz button is disabled with the server-down reason", () => {
+    renderPanel(root, trackDetailState(false), trackDetailHandlers());
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(true);
+    expect(root.querySelector(".server-down")?.textContent).toBe("Server down. Quiz is off.");
+  });
+
+  it("server up: clicking the review Quiz me button calls onReviewQuiz", () => {
+    const h = handlers({ onReviewQuiz: vi.fn() });
+    renderPanel(root, reviewState({ link: { serverUp: true, unsynced: 0 } }), h);
+    root.querySelector<HTMLButtonElement>("button.quiz")?.click();
+    expect(h.onReviewQuiz).toHaveBeenCalledTimes(1);
   });
 
   it("sends the chosen state to onSetConcept from a review row", async () => {
