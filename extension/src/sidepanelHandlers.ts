@@ -10,6 +10,7 @@ import { DEFAULT_REVIEW_SORT, type ReviewSortChoice } from "./coreClientTypes";
 import type { PanelHandlers, PanelState, PanelTab } from "./sidepanel";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
+import type { SettingsPageHandlers } from "./types";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -46,6 +47,7 @@ export interface PanelHandlerDeps {
   examMode: ExamModeWiring;
   localModel?: LocalModelHandlers;
   cloudKey?: CloudKeyHandlers;
+  settingsPages?: SettingsPageHandlers;
 }
 
 /** Sends one panel message and returns its data; a core refusal keeps its status and code. */
@@ -81,7 +83,7 @@ export function clearPanelSession(state: PanelState): void {
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
-  const { api, state, tokens, draw, send, examMode, localModel, cloudKey } = deps;
+  const { api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages } = deps;
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -123,6 +125,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   const handlers: PanelHandlers = {
     localModel,
     cloudKey,
+    settingsPages,
     ...examMode.handlers,
     ...signInHandlers({
       api,
@@ -190,9 +193,14 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         await cloudKey?.onOpen();
         return;
       }
-      // Only the ignored list and cloud key pages have a screen so far; the other settings pages keep the home.
-      if (page !== "ignored") return;
-      await openIgnoredPage(state, send, draw);
+      if (page === "ignored") {
+        await openIgnoredPage(state, send, draw);
+        return;
+      }
+      // Allowlist has no backend yet, so it is not mounted and keeps the home.
+      if (page === "connection" || page === "sites" || page === "jokes" || page === "appearance") {
+        await settingsPages?.open(page);
+      }
     },
 
     onOpenExamEntry() {

@@ -23,6 +23,7 @@ import type { ExamModeProposalsHandlers } from "./ui/panel/examModeProposals";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
+import type { ThemeChoice } from "./ui/panel/settingsPages";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackDetailHandlers } from "./ui/panel/trackDetail";
@@ -97,6 +98,8 @@ export interface PanelHandlers {
   localModel?: LocalModelHandlers;
   /** Cloud key page actions; unset in tests that draw the Settings tab without it. */
   cloudKey?: CloudKeyHandlers;
+  /** Connection, sites, jokes and appearance page actions; unset in tests that draw the Settings tab without it. */
+  settingsPages?: SettingsPageHandlers;
   /** Retry now on the connection detail and the queue screen; the button is hidden without it. */
   onRetry?: () => Promise<void>;
   /** Show unsynced marks on the connection detail; the button is hidden without it. */
@@ -157,4 +160,17 @@ export interface PanelHandlers {
   onCachedSummary?: (url: string, textSha256: string) => Promise<string | null>;
   onNextJoke?: () => Promise<Joke | null>;
   onListJokeSources?: () => Promise<JokeSource[]>;
+}
+
+/** Actions of the settings pages that read the settings store, and the connection page's sign-out confirm. */
+export interface SettingsPageHandlers {
+  open(page: SettingsPage): Promise<void>;
+  onRemoveSite(site: string): Promise<void>;
+  onToggleJokes(enabled: boolean): Promise<void>;
+  onJokeInterval(hours: number): Promise<void>;
+  onTheme(theme: ThemeChoice): Promise<void>;
+  onSignOutOpen(): void;
+  onSignOutCancel(): void;
+  onSignOutConfirm(): Promise<void>;
+  onBack(): void;
 }

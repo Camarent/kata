@@ -3,6 +3,8 @@ import type { PanelMessage, ReviewRow } from "../src/messages";
 import type { PanelState } from "../src/sidepanel";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
+import type { SettingsPageHandlers } from "../src/types";
+import type { SettingsPage } from "../src/ui/panel/settingsHome";
 import type { TokenStore } from "../src/tokenStore";
 import { buildPanelHandlers, clearPanelSession, panelSend } from "../src/sidepanelHandlers";
 
@@ -17,6 +19,63 @@ describe("clearPanelSession", () => {
     clearPanelSession(state);
     expect(state.knownBlocks?.has("b3")).toBe(false);
     expect(state.knownBlocks?.size ?? 0).toBe(0);
+  });
+});
+
+/** Settings page handlers with a given open; the other calls are never reached by these tests. */
+function settingsPageHandlers(open: (page: SettingsPage) => Promise<void>): SettingsPageHandlers {
+  return {
+    open,
+    onRemoveSite: vi.fn(() => Promise.resolve()),
+    onToggleJokes: vi.fn(() => Promise.resolve()),
+    onJokeInterval: vi.fn(() => Promise.resolve()),
+    onTheme: vi.fn(() => Promise.resolve()),
+    onSignOutOpen: vi.fn(),
+    onSignOutCancel: vi.fn(),
+    onSignOutConfirm: vi.fn(() => Promise.resolve()),
+    onBack: vi.fn(),
+  };
+}
+
+describe("onOpenSettingsPage", () => {
+  for (const page of ["connection", "sites", "jokes", "appearance"] as const) {
+    it(`opens the ${page} page through the settings page handlers`, async () => {
+      const open = vi.fn((_page: SettingsPage) => Promise.resolve());
+      const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+      const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+      const handlers = buildPanelHandlers({
+        api,
+        state,
+        tokens: {} as unknown as TokenStore,
+        draw: vi.fn(),
+        send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+        examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false } as unknown as ExamModeWiring,
+        settingsPages: settingsPageHandlers(open),
+      });
+
+      await handlers.onOpenSettingsPage?.(page);
+
+      expect(open).toHaveBeenCalledWith(page);
+    });
+  }
+
+  it("leaves the allowlist page to the settings home, so the page handlers are not opened", async () => {
+    const open = vi.fn((_page: SettingsPage) => Promise.resolve());
+    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw: vi.fn(),
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false } as unknown as ExamModeWiring,
+      settingsPages: settingsPageHandlers(open),
+    });
+
+    await handlers.onOpenSettingsPage?.("allowlist");
+
+    expect(open).not.toHaveBeenCalled();
   });
 });
 

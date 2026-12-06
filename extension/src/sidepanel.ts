@@ -27,6 +27,14 @@ import { renderScanStrip, type ScanStripChunk } from "./ui/panel/scanStrip";
 import { ERROR_TEXT, SCANNING_TEXT, partialText, type ErrorReason } from "./ui/panel/statusText";
 import { jobFailureText, renderLocalModelSettings, type LocalModelView } from "./sidepanelLocalModel";
 import { renderCloudKeySettings, type CloudKeyView } from "./ui/panel/CloudKeyForm";
+import {
+  renderSettingsAppearance,
+  renderSettingsConnection,
+  renderSettingsJokes,
+  renderSettingsSites,
+  renderSignOutConfirm,
+  type ThemeChoice,
+} from "./ui/panel/settingsPages";
 
 /** Panel-only exam texts: the Settings button that opens the entry form, and the score line label. */
 const EXAM_ENTRY_OPEN = "Enter exam result";
@@ -132,9 +140,21 @@ export interface PanelState {
   localModel?: LocalModelView;
   /** Cloud key page: masked key, today's add-on usage and notice; drawn when the cloud key settings page is open. */
   cloudKey?: CloudKeyView;
+  /** Values the store-backed settings pages show; read when one of those pages opens. */
+  settings?: SettingsView;
+  /** Sign-out confirm on the connection page: null or unset shows the page; failed after a refused sign-out. */
+  signOutConfirm?: { failed: boolean } | null;
 }
 
-import type { PanelHandlers, PanelTab, ServerFormInput, SignInInput } from "./types";
+/** Values of the store-backed settings pages: auto-scan sites, joke switch and theme. */
+export interface SettingsView {
+  sites: string[];
+  jokesEnabled: boolean;
+  jokeIntervalHours: number;
+  theme: ThemeChoice;
+}
+
+import type { PanelHandlers, PanelTab, ServerFormInput, SettingsPageHandlers, SignInInput } from "./types";
 export type { PanelHandlers, PanelTab, ServerFormInput, SignInInput } from "./types";
 
 /** Status line text; errors name the cause in plain words. */
@@ -374,7 +394,50 @@ function renderTracksView(state: PanelState, handlers: PanelHandlers): HTMLEleme
   return routeScreen("tracks-tab", props, actions);
 }
 
-/** Settings tab: the ignored list when its page is open, else the settings home then the local model section. */
+/** Device label the connection page shows: the panel keeps no per-device name, so it names the browser. */
+const CONNECTION_DEVICE_LABEL = "This browser";
+
+/** Source line of the jokes page: the jokes come from the core server. */
+const JOKE_SOURCE_LABEL = "Core server";
+
+/**
+ * A store-backed settings page (connection, sites, jokes, appearance) or the sign-out confirm; null when
+ * the open page is not one of them, so the caller falls through to the home.
+ */
+function settingsSubpage(state: PanelState, settings: SettingsView, handlers: SettingsPageHandlers): HTMLElement | null {
+  const onBack = () => handlers.onBack();
+  switch (state.settingsPage) {
+    case "connection": {
+      if (state.signOutConfirm != null) {
+        return renderSignOutConfirm(
+          { unsynced: state.queue?.length ?? 0, failed: state.signOutConfirm.failed },
+          { onConfirm: () => handlers.onSignOutConfirm(), onCancel: () => handlers.onSignOutCancel() },
+        );
+      }
+      return renderSettingsConnection(
+        { baseUrl: state.session?.baseUrl ?? "", deviceLabel: CONNECTION_DEVICE_LABEL, serverUp: state.link?.serverUp !== false },
+        { onSignOut: () => handlers.onSignOutOpen(), onBack },
+      );
+    }
+    case "sites":
+      return renderSettingsSites({ sites: settings.sites }, { onRemove: (site) => void handlers.onRemoveSite(site), onBack });
+    case "jokes":
+      return renderSettingsJokes(
+        { enabled: settings.jokesEnabled, intervalHours: settings.jokeIntervalHours, source: JOKE_SOURCE_LABEL },
+        {
+          onToggle: (enabled) => void handlers.onToggleJokes(enabled),
+          onInterval: (hours) => void handlers.onJokeInterval(hours),
+          onBack,
+        },
+      );
+    case "appearance":
+      return renderSettingsAppearance({ theme: settings.theme }, { onTheme: (theme) => void handlers.onTheme(theme), onBack });
+    default:
+      return null;
+  }
+}
+
+/** Settings tab: the ignored list or cloud key page when open, else the settings home then the local model section. */
 function renderSettingsView(state: PanelState, handlers: PanelHandlers): HTMLElement {
   const tab = el("div", undefined, "settings-tab");
   if (state.settingsPage === "ignored" && handlers.ignoredList !== undefined) {
@@ -384,6 +447,13 @@ function renderSettingsView(state: PanelState, handlers: PanelHandlers): HTMLEle
   if (state.settingsPage === "cloudKey" && handlers.cloudKey !== undefined) {
     tab.append(renderCloudKeySettings(state.cloudKey, handlers.cloudKey));
     return tab;
+  }
+  if (state.settings !== undefined && handlers.settingsPages !== undefined) {
+    const subpage = settingsSubpage(state, state.settings, handlers.settingsPages);
+    if (subpage !== null) {
+      tab.append(subpage);
+      return tab;
+    }
   }
   if (state.examScreen?.kind === "entry" && handlers.examEntry !== undefined) {
     tab.append(routeScreen("exam-result-entry", { failed: state.examScreen.failed }, handlers.examEntry));

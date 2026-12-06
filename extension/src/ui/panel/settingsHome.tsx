@@ -16,7 +16,14 @@ export interface SettingsHomeHandlers {
  * Pages the settings tab mounts. The home shows one row per entry, so a row exists only for a mounted page.
  * renderSettingsView in sidepanel.ts must draw a screen for each entry; the sidepanel test clicks every row.
  */
-export const MOUNTED_SETTINGS_PAGES: readonly SettingsPage[] = ["ignored", "cloudKey"];
+export const MOUNTED_SETTINGS_PAGES: readonly SettingsPage[] = [
+  "connection",
+  "sites",
+  "jokes",
+  "appearance",
+  "ignored",
+  "cloudKey",
+];
 
 /** Row label of every settings page; typed over all pages so a new page needs a label. */
 const PAGE_LABELS: Record<SettingsPage, string> = {

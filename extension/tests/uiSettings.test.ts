@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import type { PanelState } from "../src/sidepanel";
+import { settingsPageHandlers } from "../src/sidepanelSettings";
+import type { StorageArea } from "../src/tokenStore";
 import { ignoredClientHandlers, renderIgnoredList } from "../src/ui/panel/ignoredList";
 import { MOUNTED_SETTINGS_PAGES, renderSettingsHome } from "../src/ui/panel/settingsHome";
 import {
@@ -40,10 +43,11 @@ function allText(root: HTMLElement): string {
 describe("settings home", () => {
   it("renders only the rows whose page is mounted", () => {
     const screen = renderSettingsHome({ onOpen: vi.fn() });
-    expect(allText(screen)).toContain(TEXT_SETTINGS_HOME[6]);
-    for (const text of [TEXT_SETTINGS_HOME[1], TEXT_SETTINGS_HOME[2], TEXT_SETTINGS_HOME[3], TEXT_SETTINGS_HOME[4], TEXT_SETTINGS_HOME[5]]) {
-      expect(allText(screen)).not.toContain(text);
+    for (const text of [TEXT_SETTINGS_HOME[1], TEXT_SETTINGS_HOME[2], TEXT_SETTINGS_HOME[3], TEXT_SETTINGS_HOME[4], TEXT_SETTINGS_HOME[6], TEXT_SETTINGS_HOME[7]]) {
+      expect(allText(screen)).toContain(text);
     }
+    // Allowlist has no backend yet, so its row stays hidden.
+    expect(allText(screen)).not.toContain(TEXT_SETTINGS_HOME[5]);
     expect(screen.querySelectorAll("li.settings-row")).toHaveLength(MOUNTED_SETTINGS_PAGES.length);
   });
 
@@ -133,11 +137,11 @@ describe("settings sites", () => {
 });
 
 describe("settings jokes", () => {
-  it("shows the switch state and the source", () => {
+  it("shows the switch state, the interval and the source", () => {
     const onToggle = vi.fn();
-    const screen = renderSettingsJokes({ enabled: true, source: "kata" }, { onToggle });
+    const screen = renderSettingsJokes({ enabled: true, intervalHours: 2, source: "kata" }, { onToggle, onInterval: vi.fn() });
     expect(allText(screen)).toContain(TEXT_SETTINGS_JOKES[1]);
-    expect(allText(screen)).toContain(`${TEXT_SETTINGS_JOKES[2]} ${TEXT_SETTINGS_JOKES[3]}`);
+    expect(allText(screen)).toContain(`${TEXT_SETTINGS_JOKES[2]} 2 hours`);
     expect(allText(screen)).toContain("kata");
     const box = screen.querySelector<WaSwitch>("wa-switch");
     expect(box?.hasAttribute("checked")).toBe(true);
@@ -145,6 +149,17 @@ describe("settings jokes", () => {
     box.checked = false;
     box.dispatchEvent(new Event("change"));
     expect(onToggle).toHaveBeenCalledWith(false);
+  });
+
+  it("presses the interval preset and reports its hours", () => {
+    const onInterval = vi.fn();
+    const screen = renderSettingsJokes({ enabled: true, intervalHours: 2, source: "kata" }, { onToggle: vi.fn(), onInterval });
+    const four = screen.querySelector<HTMLElement>(".interval-4");
+    if (four === null) throw new Error("no interval preset for 4 hours");
+    expect(four.getAttribute("aria-pressed")).toBe("false");
+    four.dispatchEvent(new Event("click"));
+    expect(onInterval).toHaveBeenCalledWith(4);
+    expect(screen.querySelector<HTMLElement>(".interval-2")?.getAttribute("aria-pressed")).toBe("true");
   });
 });
 
@@ -325,5 +340,107 @@ describe("ignored list", () => {
     expect(onBack).toHaveBeenCalledOnce();
     const bare = renderIgnoredList({ rows: [] }, { onRestore: vi.fn(), onUndo: vi.fn() });
     expect(bare.querySelector(".back")).toBeNull();
+  });
+});
+
+/** In-memory storage area: the settings store reads and writes through get, set and remove. */
+function memoryArea(initial: Record<string, unknown>): StorageArea & { items: Record<string, unknown> } {
+  const items: Record<string, unknown> = { ...initial };
+  return {
+    items,
+    get: (key) => Promise.resolve(key in items ? { [key]: items[key] } : {}),
+    set: (update) => {
+      Object.assign(items, update);
+      return Promise.resolve();
+    },
+    remove: (key) => {
+      delete items[key];
+      return Promise.resolve();
+    },
+  };
+}
+
+/** A signed-in panel state with no settings loaded yet. */
+function panelState(): PanelState {
+  return { session: { baseUrl: "https://kata.example" }, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+}
+
+describe("settings page handlers", () => {
+  it("loads the stored sites on open and shows the empty list when none are stored", async () => {
+    const state = panelState();
+    const draw = vi.fn();
+    const handlers = settingsPageHandlers({ area: memoryArea({}), state, draw, disconnect: vi.fn() });
+    await handlers.open("sites");
+    expect(state.settingsPage).toBe("sites");
+    expect(state.settings).toEqual({ sites: [], jokesEnabled: true, jokeIntervalHours: 2, theme: "system" });
+    expect(draw).toHaveBeenCalled();
+  });
+
+  it("removes one site on a press and writes the store", async () => {
+    const area = memoryArea({ "kata.autoScanSites": ["https://a.example", "https://b.example"] });
+    const state = panelState();
+    const handlers = settingsPageHandlers({ area, state, draw: vi.fn(), disconnect: vi.fn() });
+    await handlers.open("sites");
+    expect(state.settings?.sites).toEqual(["https://a.example", "https://b.example"]);
+    await handlers.onRemoveSite("https://a.example");
+    expect(area.items["kata.autoScanSites"]).toEqual(["https://b.example"]);
+    expect(state.settings?.sites).toEqual(["https://b.example"]);
+  });
+
+  it("writes the joke switch and the theme through the store", async () => {
+    const area = memoryArea({});
+    const state = panelState();
+    const handlers = settingsPageHandlers({ area, state, draw: vi.fn(), disconnect: vi.fn() });
+    await handlers.open("jokes");
+    await handlers.onToggleJokes(false);
+    expect(area.items["kata.jokesEnabled"]).toBe(false);
+    expect(state.settings?.jokesEnabled).toBe(false);
+    await handlers.onJokeInterval(8);
+    expect(area.items["kata.jokeIntervalHours"]).toBe(8);
+    expect(state.settings?.jokeIntervalHours).toBe(8);
+    await handlers.onTheme("dark");
+    expect(area.items["kata.theme"]).toBe("dark");
+    expect(state.settings?.theme).toBe("dark");
+  });
+
+  it("asks before sign-out: cancel keeps the session and clears the confirm", () => {
+    const state = panelState();
+    const disconnect = vi.fn();
+    const handlers = settingsPageHandlers({ area: memoryArea({}), state, draw: vi.fn(), disconnect });
+    handlers.onSignOutOpen();
+    expect(state.signOutConfirm).toEqual({ failed: false });
+    handlers.onSignOutCancel();
+    expect(state.signOutConfirm).toBeNull();
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it("confirm disconnects and clears the confirm when the session is gone", async () => {
+    const state = panelState();
+    const disconnect = vi.fn(() => {
+      state.session = null;
+    });
+    const handlers = settingsPageHandlers({ area: memoryArea({}), state, draw: vi.fn(), disconnect });
+    handlers.onSignOutOpen();
+    await handlers.onSignOutConfirm();
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(state.signOutConfirm).toBeNull();
+  });
+
+  it("confirm marks the sign-out failed when the session survives", async () => {
+    const state = panelState();
+    const handlers = settingsPageHandlers({ area: memoryArea({}), state, draw: vi.fn(), disconnect: vi.fn() });
+    handlers.onSignOutOpen();
+    await handlers.onSignOutConfirm();
+    expect(state.signOutConfirm).toEqual({ failed: true });
+  });
+
+  it("back from a page clears the page and the confirm", () => {
+    const state = panelState();
+    state.settingsPage = "connection";
+    const handlers = settingsPageHandlers({ area: memoryArea({}), state, draw: vi.fn(), disconnect: vi.fn() });
+    handlers.onSignOutOpen();
+    handlers.onBack();
+    expect(state.settingsPage).toBeNull();
+    expect(state.signOutConfirm).toBeNull();
   });
 });

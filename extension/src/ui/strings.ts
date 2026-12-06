@@ -757,6 +757,9 @@ export const TEXT_SETTINGS_JOKES = [
   "Back",
 ] as const;
 
+/** Unit after the joke interval number on the jokes page. */
+export const TEXT_JOKE_INTERVAL_UNIT = "hours";
+
 export const TEXT_SETTINGS_APPEARANCE = [
   "Appearance",
   "Theme",

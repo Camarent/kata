@@ -10,6 +10,7 @@ import { loadPanelCourses } from "./sidepanelCourse";
 import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
 import { cloudKeyHandlers } from "./sidepanelCloudKey";
+import { settingsPageHandlers } from "./sidepanelSettings";
 import type { AddonModelUsage } from "./coreClientUsage";
 import { PANEL_CSS } from "./ui/panelCss";
 import { loadWebAwesome, WEB_AWESOME_DIR } from "./ui/jsx/webAwesome";
@@ -79,7 +80,14 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     draw,
     loadUsage: () => send<AddonModelUsage[]>({ type: "panel:cloudUsage" }),
   });
-  const handlers = buildPanelHandlers({ api, state, tokens, draw, send, examMode, localModel, cloudKey });
+  // The sign-out confirm calls the panel's onDisconnect, built next; it runs only on a click, after the build.
+  const settingsPages = settingsPageHandlers({
+    area: api.storage.local,
+    state,
+    draw,
+    disconnect: () => handlers.onDisconnect(),
+  });
+  const handlers = buildPanelHandlers({ api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages });
 
   // Chunk progress of a running scan updates the strip on the Scan tab as each event arrives.
   api.runtime.onMessage?.addListener((message) => {

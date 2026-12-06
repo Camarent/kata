@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelRow, type PanelState } from "../src/sidepanel";
+import type { SettingsPageHandlers } from "../src/types";
 import { MOUNTED_SETTINGS_PAGES } from "../src/ui/panel/settingsHome";
 import { rowsFromScanResult } from "../src/sidepanelScan";
 import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_ERRORS, TEXT_SCAN_RESULTS } from "../src/ui/strings";
@@ -36,7 +37,9 @@ describe("settings tab rows", () => {
     const root = document.createElement("main");
     document.body.append(root);
     try {
-      const state: PanelState = { session, rows: [], status: { kind: "idle" }, tab: "settings", ignored: [] };
+      // The store-backed pages draw from state.settings, which the page open loads in the app.
+      const settings = { sites: [], jokesEnabled: true, jokeIntervalHours: 2, theme: "system" as const };
+      const state: PanelState = { session, rows: [], status: { kind: "idle" }, tab: "settings", ignored: [], settings };
       const redraw = (): void => renderPanel(root, state, panelHandlers);
       const panelHandlers = handlers({
         onOpenSettingsPage: (page) => {
@@ -45,6 +48,17 @@ describe("settings tab rows", () => {
         },
         ignoredList: { onRestore: vi.fn(), onUndo: vi.fn() },
         cloudKey: { onOpen: vi.fn(), onSave: vi.fn(), onTest: vi.fn(), onClear: vi.fn(), onBack: vi.fn() },
+        settingsPages: {
+          open: vi.fn(() => Promise.resolve()),
+          onRemoveSite: vi.fn(() => Promise.resolve()),
+          onToggleJokes: vi.fn(() => Promise.resolve()),
+          onJokeInterval: vi.fn(() => Promise.resolve()),
+          onTheme: vi.fn(() => Promise.resolve()),
+          onSignOutOpen: vi.fn(),
+          onSignOutCancel: vi.fn(),
+          onSignOutConfirm: vi.fn(() => Promise.resolve()),
+          onBack: vi.fn(),
+        },
       });
       redraw();
       expect(root.querySelectorAll("li.settings-row")).toHaveLength(MOUNTED_SETTINGS_PAGES.length);
@@ -60,6 +74,98 @@ describe("settings tab rows", () => {
     } finally {
       root.remove();
     }
+  });
+});
+
+function settingsPageHandlers(): SettingsPageHandlers {
+  return {
+    open: vi.fn(() => Promise.resolve()),
+    onRemoveSite: vi.fn(() => Promise.resolve()),
+    onToggleJokes: vi.fn(() => Promise.resolve()),
+    onJokeInterval: vi.fn(() => Promise.resolve()),
+    onTheme: vi.fn(() => Promise.resolve()),
+    onSignOutOpen: vi.fn(),
+    onSignOutCancel: vi.fn(),
+    onSignOutConfirm: vi.fn(() => Promise.resolve()),
+    onBack: vi.fn(),
+  };
+}
+
+describe("settings pages", () => {
+  let root: HTMLElement;
+
+  /** Settings tab state with the given open page; the store-backed values default to none set. */
+  function settingsState(overrides: Partial<PanelState>): PanelState {
+    return {
+      session,
+      rows: [],
+      status: { kind: "idle" },
+      tab: "settings",
+      ignored: [],
+      settings: { sites: [], jokesEnabled: true, jokeIntervalHours: 2, theme: "system" },
+      ...overrides,
+    };
+  }
+
+  function drawPage(state: PanelState, pages: SettingsPageHandlers): void {
+    renderPanel(root, state, handlers({ settingsPages: pages }));
+  }
+
+  /** The element the page draws for the selector; a missing element fails the test. */
+  function must(selector: string): HTMLElement {
+    const el = root.querySelector<HTMLElement>(selector);
+    if (el === null) throw new Error(`no element for ${selector}`);
+    return el;
+  }
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("connection page shows the server and no confirm before Sign out", () => {
+    const pages = settingsPageHandlers();
+    drawPage(settingsState({ settingsPage: "connection" }), pages);
+    expect(must(".settings-connection .origin").textContent).toContain("http://localhost:8000");
+    expect(root.querySelector(".signout-confirm")).toBeNull();
+    must(".settings-connection .sign-out").click();
+    expect(pages.onSignOutOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("sign-out confirm replaces the connection page and calls confirm or cancel", () => {
+    const pages = settingsPageHandlers();
+    drawPage(settingsState({ settingsPage: "connection", signOutConfirm: { failed: false } }), pages);
+    expect(root.querySelector(".settings-connection")).toBeNull();
+    must(".cancel-sign-out").click();
+    expect(pages.onSignOutCancel).toHaveBeenCalledTimes(1);
+    must(".confirm-sign-out").click();
+    expect(pages.onSignOutConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("sign-out confirm shows the refused notice after a failed sign-out", () => {
+    drawPage(settingsState({ settingsPage: "connection", signOutConfirm: { failed: true } }), settingsPageHandlers());
+    expect(must(".signout-confirm .error").textContent?.trim()).not.toBe("");
+  });
+
+  it("sites page lists each auto-scan site with a remove button that passes its site", () => {
+    const pages = settingsPageHandlers();
+    const settings = { sites: ["a.example", "b.example"], jokesEnabled: true, jokeIntervalHours: 2, theme: "system" as const };
+    drawPage(settingsState({ settingsPage: "sites", settings }), pages);
+    const sites = [...root.querySelectorAll<HTMLElement>(".settings-sites .site")].map((el) => el.textContent);
+    expect(sites).toEqual(["a.example", "b.example"]);
+    const removeButtons = root.querySelectorAll<HTMLElement>(".settings-sites .remove-site");
+    removeButtons[0]?.click();
+    expect(pages.onRemoveSite).toHaveBeenCalledWith("a.example");
+  });
+
+  it("sites page with no sites shows the empty text and no rows", () => {
+    drawPage(settingsState({ settingsPage: "sites" }), settingsPageHandlers());
+    expect(must(".settings-sites .empty").textContent?.trim()).not.toBe("");
+    expect(root.querySelectorAll(".settings-sites .site-row")).toHaveLength(0);
   });
 });
 
