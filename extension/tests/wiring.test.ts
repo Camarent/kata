@@ -1300,6 +1300,33 @@ describe("content script floating UI mount", () => {
       ?.click();
   };
 
+  it("the card cross closes the card and leaves the pin as its icon, which opens the card again", async () => {
+    document.body.innerHTML = "";
+    const runtime = {
+      async sendMessage() {
+        return { ok: true, data: { areaId: 1, topicId: 1, area: "a", topic: "t", blocks: [] } };
+      },
+    };
+    const ui = await mountFloatingUi(document, memoryArea(), runtime);
+    try {
+      openMainCard(ui);
+      expect(deep(".card-main")).not.toBeNull();
+      deep<HTMLButtonElement>(".card-main .x")?.click();
+      // The card is gone, the pin is still there and now shows only its icon.
+      expect(deep(".card-main")).toBeNull();
+      expect(ui.cards.shadow.contains(ui.pin.element)).toBe(true);
+      expect(ui.pin.collapsed).toBe(true);
+      expect(ui.pin.element.dataset.screen).toBe("pin-collapsed");
+      // Clicking the pin icon opens the card again.
+      Array.from(ui.pin.element.querySelectorAll<HTMLButtonElement>(".pinbtn"))
+        .find((button) => !button.closest(".pinwrap"))
+        ?.click();
+      expect(deep(".card-main")).not.toBeNull();
+    } finally {
+      ui.dispose();
+    }
+  });
+
   it("mounts the card stylesheet in the shadow root, mounts the pin and cards into the page, then removes them", async () => {
     document.body.innerHTML = "";
     const styleCount = document.head.querySelectorAll("style").length;

@@ -273,6 +273,8 @@ export async function mountFloatingUi(
       stopWatching?.();
       stopWatching = watchPage(doc, () => cards.pageChanged(), cards.element);
     },
+    // The card's cross leaves the pin as its icon; the icon click opens the card again.
+    onCollapse: () => pin?.collapse(),
     jokeAllowed: () => gate.jokeAllowed(),
     onScanStatus: (status) => {
       lastScan = pinScanState(status);

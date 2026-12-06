@@ -30,6 +30,8 @@ export interface CardHostOptions {
   jokeAllowed?: () => boolean;
   /** Runs on each scan status the scan card shows (scanning, done, empty, error, serverDown). */
   onScanStatus?: (status: ScanStatus) => void;
+  /** Runs when the main card's cross closes the card: the pin collapses to its icon, which opens the card again. */
+  onCollapse?: () => void;
 }
 
 /** Page-wide state the cards hold: focus mode on, and the core unreachable (the last scan found it down). */
@@ -153,9 +155,14 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     draw(
       <CardMain
         state={{ counts, serverDown, focusOn: isFocusOn(focusEnds, Date.now) }}
-        actions={{ onScan: () => void scan(), onSummary: showSummary, onQuiz, onFocus: showFocus, onOpenPanel, onCollapse: host.close }}
+        actions={{ onScan: () => void scan(), onSummary: showSummary, onQuiz, onFocus: showFocus, onOpenPanel, onCollapse: collapseCard }}
       />,
     );
+  };
+  /** The main card's cross: the card closes and the pin goes to its icon. */
+  const collapseCard = (): void => {
+    host.close();
+    options.onCollapse?.();
   };
   const showFocus = (): void => {
     draw(
