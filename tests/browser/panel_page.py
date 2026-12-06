@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -18,8 +20,17 @@ PANEL_WAIT_SECONDS = 10
 
 
 def _chrome_extension_id(path: Path) -> str:
-    """The id Chrome gives an unpacked extension: first 32 hex digits of sha256(path), a-p."""
-    digest = hashlib.sha256(str(path).encode("utf-8")).hexdigest()[:32]
+    """The id Chrome gives an unpacked extension: first 32 hex digits of a sha256, mapped to a-p.
+
+    The digest is of the manifest `key` (DER public key) when the built manifest pins one, else of the
+    unpacked path. Chrome derives the same id from the key as the build does (manifest.mjs chromeExtensionId).
+    """
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+    key = manifest.get("key")
+    if key:
+        digest = hashlib.sha256(base64.b64decode(key)).hexdigest()[:32]
+    else:
+        digest = hashlib.sha256(str(path).encode("utf-8")).hexdigest()[:32]
     return "".join(chr(ord("a") + int(digit, 16)) for digit in digest)
 
 

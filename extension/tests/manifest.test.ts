@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { composeManifest } from "../build/manifest.mjs";
+import { afterEach, describe, expect, it } from "vitest";
+import { chromeExtensionId, composeManifest } from "../build/manifest.mjs";
+import { readChromeKey, writeManifest } from "../build/chromeKey.mjs";
 import { LOOPBACK_ORIGIN_PATTERNS } from "../src/localModelPermission";
 import { validateServerUrl } from "../src/serverUrl";
 
@@ -11,6 +13,9 @@ const EXTENSION_DIR = process.cwd();
 const base = JSON.parse(readFileSync(join(EXTENSION_DIR, "manifest.base.json"), "utf-8"));
 /** Version passed by the build; `composeManifest` writes it to `manifest.version`. */
 const VERSION = "1.2.3";
+/** The tracked public key (extension/chrome-key.pub) and the Chrome id it pins; both read from the repo. */
+const TRACKED_KEY = readFileSync(join(EXTENSION_DIR, "chrome-key.pub"), "utf-8").trim();
+const TRACKED_ID = "hjbjaogmeinpgcojhonmapjeebchmcbk";
 
 describe("composeManifest", () => {
   it("base has no <all_urls>; content script matches http(s) only", () => {
@@ -140,4 +145,64 @@ describe("composeManifest", () => {
     expect(() => composeManifest(base, "safari" as never, VERSION)).toThrow("unknown browser: safari");
   });
 
+  it("adds the key to the chrome manifest only when a chromeKey is given", () => {
+    const withKey = composeManifest(base, "chrome", VERSION, TRACKED_KEY);
+    expect(withKey.key).toBe(TRACKED_KEY);
+    expect(composeManifest(base, "chrome", VERSION).key).toBeUndefined();
+  });
+
+  it("never writes the key into the firefox manifest, even when a chromeKey is passed", () => {
+    const m = composeManifest(base, "firefox", VERSION, TRACKED_KEY);
+    expect(m.key).toBeUndefined();
+    expect(JSON.stringify(m)).not.toContain(TRACKED_KEY);
+  });
+
+  it("derives the pinned chrome id from the tracked key (known answer)", () => {
+    expect(chromeExtensionId(TRACKED_KEY)).toBe(TRACKED_ID);
+  });
+
+  it("derives a 32-letter a-p id from the tracked key", () => {
+    expect(chromeExtensionId(TRACKED_KEY)).toMatch(/^[a-p]{32}$/);
+  });
+});
+
+describe("chrome key wiring (build.mjs)", () => {
+  const tempDirs: string[] = [];
+
+  /** Makes a temp folder for one test; afterEach removes it. */
+  function tempDir(): string {
+    const dir = mkdtempSync(join(tmpdir(), "kata-manifest-"));
+    tempDirs.push(dir);
+    return dir;
+  }
+
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("readChromeKey returns the trimmed key from chrome-key.pub", async () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "chrome-key.pub"), `  ${TRACKED_KEY}\n`);
+    expect(await readChromeKey(dir)).toBe(TRACKED_KEY);
+  });
+
+  it.each(["", "   \n\t"])("readChromeKey throws on an empty key file (%j)", async (contents) => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "chrome-key.pub"), contents);
+    await expect(readChromeKey(dir)).rejects.toThrow("chrome-key.pub is empty");
+  });
+
+  it("writeManifest writes the key into the chrome manifest.json on disk", async () => {
+    const dir = tempDir();
+    await writeManifest(dir, "chrome", base, VERSION, TRACKED_KEY);
+    const written = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf-8"));
+    expect(written.key).toBe(TRACKED_KEY);
+  });
+
+  it("writeManifest leaves the key out of the firefox manifest.json on disk", async () => {
+    const dir = tempDir();
+    await writeManifest(dir, "firefox", base, VERSION, TRACKED_KEY);
+    const written = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf-8"));
+    expect(written.key).toBeUndefined();
+  });
 });
