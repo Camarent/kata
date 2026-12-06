@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyHighlights, clearHighlights, type HighlightResult } from "../src/highlight";
 import { attachImageMenus, createOverlayHost } from "../src/overlayHost";
+import { attachBlockMenu } from "../src/overlayBlockMenu";
 import type { RuntimeLike } from "../src/messages";
 import type { ScanConceptItem } from "../src/coreClientTypes";
 import { BLOCK_ATTR } from "../src/scanner";
@@ -287,5 +288,29 @@ describe("overlay host", () => {
     expect(deep(IMAGE_PIN)).not.toBeNull();
     detach();
     expect(deep(IMAGE_PIN)).toBeNull();
+  });
+
+  it("opens no block or image menu after their detaches, so no listener is left", () => {
+    const block = pageWithHighlight();
+    const runtime = runtimeFake();
+    const detachBlock = attachBlockMenu(document, runtime, createLastActionStore(), block, sectionResult());
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<img id="pic" alt="diagram" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`,
+    );
+    const img = document.querySelector<HTMLImageElement>("#pic");
+    if (!img) throw new Error("image missing");
+    const detachImage = attachImageMenus(document, runtime);
+    detachImages = detachImage;
+    detachBlock();
+    detachImage();
+    block.dispatchEvent(new MouseEvent("mouseenter"));
+    block.dispatchEvent(new FocusEvent("focusin"));
+    block.dispatchEvent(new MouseEvent("contextmenu"));
+    img.dispatchEvent(new MouseEvent("mouseenter"));
+    img.dispatchEvent(new MouseEvent("contextmenu"));
+    expect(deep(MENU)).toBeNull();
+    expect(deep(IMAGE_PIN)).toBeNull();
+    expect(deep(IMAGE_MENU)).toBeNull();
   });
 });
