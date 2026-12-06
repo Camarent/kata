@@ -77,7 +77,7 @@ def _model() -> dict:
                 "depends_on": {"core": {"condition": "service_healthy"}},
             },
             "caddy": {
-                "image": "caddy:2.8-alpine",
+                "image": "caddy:2.11-alpine",
                 "mem_limit": 134217728,
                 "ports": [{"target": 443, "published": "9443", "host_ip": "127.0.0.1"}],
             },
