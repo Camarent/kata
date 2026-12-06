@@ -27,6 +27,7 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
+import type { SortKey, SortOrder } from "./ui/sortControl";
 import { CoreHttpError } from "./coreClient";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
@@ -172,9 +173,15 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
-    onSortTracks(sort: TrackSortKey) {
+    onSortTracks(sort: TrackSortKey, order: SortOrder) {
       if (state.tracks === undefined) return;
-      state.tracks = { ...state.tracks, sort, rows: sortTrackRows(state.tracks.rows, sort) };
+      state.tracks = { ...state.tracks, sort, order, rows: sortTrackRows(state.tracks.rows, sort, order) };
+      draw();
+    },
+
+    onSortCourses(sort: SortKey, order: SortOrder) {
+      state.coursesSort = sort;
+      state.coursesOrder = order;
       draw();
     },
 

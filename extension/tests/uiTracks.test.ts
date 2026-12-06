@@ -3,12 +3,13 @@ import { CoreOfflineError, CoreTimeoutError } from "../src/coreClient";
 import { renderTrackCreate } from "../src/ui/panel/trackCreate";
 import { renderTrackDetail, type TrackDetailView } from "../src/ui/panel/trackDetail";
 import { renderTracksTab, type TrackRowView } from "../src/ui/panel/tracksTab";
+import { sortTrackRows } from "../src/sidepanelTracks";
 
 const UNREACHABLE = "Server not reachable.";
 
 const rows: TrackRowView[] = [
-  { id: 1, name: "Algebra", progress: "40%", tooSlow: true },
-  { id: 2, name: "Biology", progress: "10%", tooSlow: false },
+  { id: 1, name: "Algebra", progress: "40%", tooSlow: true, added: "2026-01-02", priority: 2 },
+  { id: 2, name: "Biology", progress: "10%", tooSlow: false, added: "2026-03-04", priority: 1 },
 ];
 
 const track: TrackDetailView = {
@@ -48,12 +49,23 @@ describe("tracks tab", () => {
     expect(screen.querySelector(".too-slow")?.textContent).toBe("Too slow for the deadline.");
     const sort = screen.querySelector<HTMLSelectElement>(".sort select");
     expect(sort?.value).toBe("name");
-    expect(Array.from(sort?.options ?? []).map((o) => o.textContent)).toEqual([
-      "Name",
-      "Added date",
-      "Last viewed",
-      "Relevance",
+    expect(Array.from(sort?.options ?? []).map((o) => o.textContent)).toEqual(["Name", "Added date", "Relevance"]);
+  });
+
+  it("ready: a sort key no row has is hidden; the direction toggle shows inverse when set", () => {
+    const bare: TrackRowView[] = [{ id: 1, name: "Algebra", progress: "40%", tooSlow: false }];
+    const screen = renderTracksTab({ state: "ready", rows: bare, sort: "name", order: "inverse" }, tabHandlers());
+    expect(Array.from(screen.querySelectorAll<HTMLOptionElement>(".sort select option")).map((o) => o.value)).toEqual([
+      "name",
     ]);
+    expect(screen.querySelector(".sort-order")?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("ready: the direction toggle calls onSort with the same key and the other direction", () => {
+    const handlers = tabHandlers();
+    const screen = renderTracksTab({ state: "ready", rows, sort: "name" }, handlers);
+    screen.querySelector<HTMLButtonElement>(".sort-order")?.click();
+    expect(handlers.onSort).toHaveBeenCalledWith("name", "inverse");
   });
 
   it("ready: Open track calls onOpen with the row id, New track calls onNew", () => {
@@ -71,10 +83,10 @@ describe("tracks tab", () => {
     const screen = renderTracksTab({ state: "ready", rows, sort: "name" }, handlers);
     const sort = screen.querySelector<HTMLSelectElement>(".sort select");
     if (sort) {
-      sort.value = "viewed";
+      sort.value = "added";
       sort.dispatchEvent(new Event("change"));
     }
-    expect(handlers.onSort).toHaveBeenCalledWith("viewed");
+    expect(handlers.onSort).toHaveBeenCalledWith("added", "direct");
   });
 
   it("empty: shows the empty text and New track, no list", () => {
@@ -286,5 +298,56 @@ describe("track detail", () => {
     expect(handlers.onBack).toHaveBeenCalledOnce();
     expect(handlers.onAddSource).toHaveBeenCalledOnce();
     expect(handlers.onQuiz).toHaveBeenCalledOnce();
+  });
+});
+
+describe("sortTrackRows", () => {
+  const sortRows: TrackRowView[] = [
+    { id: 1, name: "Biology", progress: "10%", tooSlow: false, added: "2026-03-04", priority: 1 },
+    { id: 2, name: "Algebra", progress: "40%", tooSlow: true, added: "2026-01-02", priority: 3 },
+    { id: 3, name: "Chemistry", progress: "5%", tooSlow: false, added: "2026-02-01", priority: 2 },
+  ];
+  const ids = (rowsOut: TrackRowView[]) => rowsOut.map((row) => row.id);
+
+  it("name: direct is ascending by name, inverse is descending", () => {
+    expect(ids(sortTrackRows(sortRows, "name"))).toEqual([2, 1, 3]);
+    expect(ids(sortTrackRows(sortRows, "name", "inverse"))).toEqual([3, 1, 2]);
+  });
+
+  it("added: direct is ascending by the core created date, inverse is descending", () => {
+    expect(ids(sortTrackRows(sortRows, "added"))).toEqual([2, 3, 1]);
+    expect(ids(sortTrackRows(sortRows, "added", "inverse"))).toEqual([1, 3, 2]);
+  });
+
+  it("relevance: direct is ascending by priority, inverse is descending", () => {
+    expect(ids(sortTrackRows(sortRows, "relevance"))).toEqual([1, 3, 2]);
+    expect(ids(sortTrackRows(sortRows, "relevance", "inverse"))).toEqual([2, 3, 1]);
+  });
+
+  it("viewed has no core field and keeps the core order", () => {
+    expect(ids(sortTrackRows(sortRows, "viewed"))).toEqual([1, 2, 3]);
+  });
+
+  it("an empty list stays empty for every key and order", () => {
+    expect(sortTrackRows([], "name")).toEqual([]);
+    expect(sortTrackRows([], "added", "inverse")).toEqual([]);
+    expect(sortTrackRows([], "relevance", "direct")).toEqual([]);
+  });
+
+  it("a row missing added or priority keeps its place at the end of the direct order", () => {
+    const partial: TrackRowView[] = [
+      { id: 1, name: "Biology", progress: "10%", tooSlow: false, priority: 1 },
+      { id: 2, name: "Algebra", progress: "40%", tooSlow: true, added: "2026-01-02" },
+      { id: 3, name: "Chemistry", progress: "5%", tooSlow: false, added: "2026-02-01", priority: 2 },
+    ];
+    expect(ids(sortTrackRows(partial, "added"))).toEqual([2, 3, 1]);
+    expect(ids(sortTrackRows(partial, "relevance"))).toEqual([1, 3, 2]);
+    expect(ids(sortTrackRows(partial, "added", "inverse"))).toEqual([1, 3, 2]);
+  });
+
+  it("does not change the rows it is given", () => {
+    const copy = [...sortRows];
+    sortTrackRows(sortRows, "name", "inverse");
+    expect(sortRows).toEqual(copy);
   });
 });

@@ -21,7 +21,12 @@ export function createPublishBackend({ api, requireSession, clientFor }: Publish
       const session = await requireSession();
       const list = await clientFor(session).courses.listCoursesMeta();
       return {
-        items: list.items.map((course) => ({ id: course.id, title: course.title, version: course.version })),
+        items: list.items.map((course) => ({
+          id: course.id,
+          title: course.title,
+          version: course.version,
+          created_at: course.created_at,
+        })),
         limit: list.limit,
         total: list.total,
       };

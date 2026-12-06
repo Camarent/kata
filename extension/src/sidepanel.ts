@@ -14,6 +14,7 @@ import type { QueuedMarkView } from "./ui/panel/offlineQueue";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TrackSortKey, TracksTabProps } from "./ui/panel/tracksTab";
+import type { SortKey, SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
 import { TabBar } from "./ui/panel/TabBar";
 import { mountPreact } from "./ui/jsx/mount";
@@ -90,6 +91,10 @@ export interface PanelState {
   courses?: CourseLink[];
   /** True when the courses could not be loaded; the Courses tab then shows its could-not-load text. */
   coursesFailed?: boolean;
+  /** Sort key of the courses list; unset means name. */
+  coursesSort?: SortKey;
+  /** Sort direction of the courses list; unset means direct. */
+  coursesOrder?: SortOrder;
   /** Course limit of the server; the Courses tab shows "n of limit" when it is above 0. */
   courseLimit?: number;
   /** Courses counted against the limit; defaults to the number of listed courses. */
@@ -335,6 +340,9 @@ function renderCoursesView(state: PanelState, handlers: PanelHandlers): HTMLElem
     courseTotal: state.courseTotal,
     loadFailed: state.coursesFailed === true,
     serverDown,
+    sort: state.coursesSort ?? "name",
+    order: state.coursesOrder ?? "direct",
+    onSort: (sort: SortKey, order: SortOrder) => handlers.onSortCourses?.(sort, order),
     onGenerate: () => handlers.onOpenGenerate?.(),
   };
   return routeScreen("courses-tab", props, handlers);
@@ -361,7 +369,7 @@ function renderTracksView(state: PanelState, handlers: PanelHandlers): HTMLEleme
   const actions = {
     onOpen: (trackId: number) => handlers.onOpenTrack?.(trackId),
     onNew: () => handlers.onNewTrack?.(),
-    onSort: (sort: TrackSortKey) => handlers.onSortTracks?.(sort),
+    onSort: (sort: TrackSortKey, order: SortOrder) => handlers.onSortTracks?.(sort, order),
   };
   return routeScreen("tracks-tab", props, actions);
 }

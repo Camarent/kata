@@ -403,3 +403,66 @@ describe("course page, one test per inventory state", () => {
     expect(root.querySelector("ul")).toBeNull();
   });
 });
+
+describe("courses tab sort", () => {
+  const two: CourseSummary[] = [
+    { ...course, id: 7, title: "Linear algebra", created_at: "2026-11-01T10:00:00Z" },
+    { ...course, id: 8, title: "Zoology", created_at: "2026-02-01T10:00:00Z" },
+  ];
+  const titles = (root: HTMLElement) => Array.from(root.querySelectorAll(".course-card > span:first-child")).map((n) => n.textContent);
+
+  it("offers name and added, and lists the courses by title when name is the sort", () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    const options = Array.from(root.querySelectorAll<HTMLOptionElement>(".sort select option")).map((o) => o.value);
+    expect(options).toEqual(["name", "added"]);
+    expect(titles(root)).toEqual(["Linear algebra", "Zoology"]);
+  });
+
+  it("reports the order toggle to onSort with the same key and the inverse order", () => {
+    const onSort = vi.fn();
+    const root = document.createElement("div");
+    document.body.append(root);
+    root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), onSort }));
+    root.querySelector<HTMLButtonElement>(".sort-order")?.click();
+    expect(onSort).toHaveBeenCalledWith("name", "inverse");
+  });
+
+  it("reports a change of the sort select to onSort with added", () => {
+    const onSort = vi.fn();
+    const root = document.createElement("div");
+    document.body.append(root);
+    root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), onSort }));
+    const sort = root.querySelector<HTMLSelectElement>(".sort select");
+    if (sort) {
+      sort.value = "added";
+      sort.dispatchEvent(new Event("change"));
+    }
+    expect(onSort).toHaveBeenCalledWith("added", "direct");
+  });
+
+  it("sorts by the core created date when added is the sort, inverse when the order is inverse", () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), sort: "added", order: "direct" }));
+    expect(titles(root)).toEqual(["Zoology", "Linear algebra"]);
+    const inverse = document.createElement("div");
+    document.body.append(inverse);
+    inverse.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), sort: "added", order: "inverse" }));
+    expect(titles(inverse)).toEqual(["Linear algebra", "Zoology"]);
+  });
+
+  it("a redraw with the stored sort and order keeps them", () => {
+    const props = { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), sort: "added" as const, order: "inverse" as const };
+    const first = document.createElement("div");
+    document.body.append(first);
+    first.append(renderCoursesTab(handlers(), props));
+    const redraw = document.createElement("div");
+    document.body.append(redraw);
+    redraw.append(renderCoursesTab(handlers(), props));
+    expect(titles(redraw)).toEqual(["Linear algebra", "Zoology"]);
+    expect(redraw.querySelector<HTMLSelectElement>(".sort select")?.value).toBe("added");
+    expect(redraw.querySelector(".sort-order")?.getAttribute("aria-pressed")).toBe("true");
+  });
+});

@@ -24,6 +24,7 @@ import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
+import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackDetailHandlers } from "./ui/panel/trackDetail";
 import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
 import type { SourceAddHandlers } from "./ui/panel/sourceAdd";
@@ -127,7 +128,9 @@ export interface PanelHandlers {
   /** Quiz run screen the track detail opened: stop and finish return to the detail. */
   quizRun?: QuizRunActions;
   /** Tracks tab: the user changed the sort key; the panel re-sorts the rows it holds. */
-  onSortTracks?: (sort: TrackSortKey) => void;
+  onSortTracks?: (sort: TrackSortKey, order: SortOrder) => void;
+  /** Courses tab: the user changed the sort key or direction; the panel keeps it and redraws the list. */
+  onSortCourses?: (sort: SortKey, order: SortOrder) => void;
   /** Tracks tab: the user opened one track; the panel draws its detail screen when it has one. */
   onOpenTrack?: (trackId: number) => void;
   /** Tracks tab: the user chose New track; the panel draws the create screen when it has one. */

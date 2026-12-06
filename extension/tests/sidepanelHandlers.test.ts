@@ -20,6 +20,33 @@ describe("clearPanelSession", () => {
   });
 });
 
+describe("onSortCourses", () => {
+  it("stores the courses sort and order on the state and redraws, so a later redraw keeps them", () => {
+    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+    const draw = vi.fn();
+    // onSortCourses never reads the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+
+    handlers.onSortCourses?.("added", "inverse");
+
+    expect(state.coursesSort).toBe("added");
+    expect(state.coursesOrder).toBe("inverse");
+    expect(draw).toHaveBeenCalled();
+  });
+});
+
 describe("onReviewSort", () => {
   it("stores the choice, sends it as panel:review and shows the reloaded rows", async () => {
     const row: ReviewRow = { conceptId: 3, label: "Gamma", state: "new", evidence: "", onPage: false };

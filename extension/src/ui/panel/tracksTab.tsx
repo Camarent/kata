@@ -1,17 +1,13 @@
 import type { JSX } from "preact";
 import { mountPreactRoot } from "../jsx/mount";
 import { SIGNIN_TEXT, TRACKS_TAB_TEXT } from "../strings";
+import { SortControl, type SortKey, type SortOrder } from "../sortControl";
 
 const {
   title: TITLE,
   empty: EMPTY,
   open: OPEN,
   newTrack: NEW_TRACK,
-  sortBy: SORT_BY,
-  nameSort: NAME_SORT,
-  addedSort: ADDED_SORT,
-  viewedSort: VIEWED_SORT,
-  relevanceSort: RELEVANCE_SORT,
   progress: PROGRESS,
   tooSlow: TOO_SLOW,
   loadFailed: LOAD_FAILED,
@@ -21,52 +17,45 @@ const UNREACHABLE = SIGNIN_TEXT.unreachable;
 /** What the tracks tab shows: a list, or one of the states from the inventory. */
 export type TrackScreenState = "ready" | "empty" | "loading" | "error" | "offline";
 
-/** Sort keys the tab offers; the caller sorts the rows it passes in. */
-export type TrackSortKey = "name" | "added" | "viewed" | "relevance";
+/** Sort keys the tab offers; the shared sort control holds the same keys. */
+export type TrackSortKey = SortKey;
 
-/** One row of the tracks tab: name, progress text and whether the pace is too slow. */
+/**
+ * One row of the tracks tab: name, progress text and whether the pace is too slow. `added` (the core
+ * created_at) and `priority` (the core priority) are set only when the core row carries them; a sort key
+ * whose field no row has is hidden.
+ */
 export interface TrackRowView {
   id: number;
   name: string;
   progress: string;
   tooSlow: boolean;
+  added?: string;
+  priority?: number;
 }
 
-/** Props of the tracks tab: its state, the rows (ready only) and the current sort key. */
+/** Props of the tracks tab: its state, the rows (ready only), the current sort key and its direction. */
 export interface TracksTabProps {
   state: TrackScreenState;
   rows: TrackRowView[];
   sort: TrackSortKey;
+  /** Sort direction; unset means direct. */
+  order?: SortOrder;
 }
 
-/** Handlers of the tracks tab: open one track, start a new one, change the sort key. */
+/** Handlers of the tracks tab: open one track, start a new one, change the sort key or its direction. */
 export interface TracksTabHandlers {
   onOpen: (trackId: number) => void;
   onNew: () => void;
-  onSort: (sort: TrackSortKey) => void;
+  onSort: (sort: TrackSortKey, order: SortOrder) => void;
 }
 
-const SORT_OPTIONS: ReadonlyArray<readonly [TrackSortKey, string]> = [
-  ["name", NAME_SORT],
-  ["added", ADDED_SORT],
-  ["viewed", VIEWED_SORT],
-  ["relevance", RELEVANCE_SORT],
-];
-
-/** Sort select: one option per sort key, the current one selected; a change calls onSort. */
-function SortControls({ sort, onSort }: { sort: TrackSortKey; onSort: (sort: TrackSortKey) => void }): JSX.Element {
-  return (
-    <label class="sort">
-      {SORT_BY}
-      <select onChange={(event) => onSort(event.currentTarget.value as TrackSortKey)}>
-        {SORT_OPTIONS.map(([key, text]) => (
-          <option key={key} value={key} selected={key === sort}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+/** Sort keys a track list cannot offer: viewed (the core has no viewed field), and each key whose field no row has. */
+export function hiddenTrackSortKeys(rows: TrackRowView[]): SortKey[] {
+  const hidden: SortKey[] = ["viewed"];
+  if (!rows.some((row) => row.added !== undefined)) hidden.push("added");
+  if (!rows.some((row) => row.priority !== undefined)) hidden.push("relevance");
+  return hidden;
 }
 
 /** Track list: one row per track, each a wa-card with its progress and an optional too-slow badge. */
@@ -92,7 +81,7 @@ function TrackList({ rows, onOpen }: { rows: TrackRowView[]; onOpen: (trackId: n
 type TracksTabViewProps = TracksTabProps & { readonly handlers: TracksTabHandlers };
 
 /** Tracks tab markup: the state message or the sort control and list, then the New track button. */
-function TracksTab({ state, rows, sort, handlers }: TracksTabViewProps): JSX.Element {
+function TracksTab({ state, rows, sort, order = "direct", handlers }: TracksTabViewProps): JSX.Element {
   let body: JSX.Element;
   if (state === "error") {
     body = <p class="error">{LOAD_FAILED}</p>;
@@ -101,9 +90,15 @@ function TracksTab({ state, rows, sort, handlers }: TracksTabViewProps): JSX.Ele
   } else if (state === "empty") {
     body = <p class="empty">{EMPTY}</p>;
   } else if (state === "ready") {
+    const hidden = hiddenTrackSortKeys(rows);
     body = (
       <>
-        <SortControls sort={sort} onSort={handlers.onSort} />
+        <SortControl
+          sort={hidden.includes(sort) ? "name" : sort}
+          order={order}
+          hidden={hidden}
+          onChange={(key, next) => handlers.onSort(key, next)}
+        />
         <TrackList rows={rows} onOpen={handlers.onOpen} />
       </>
     );

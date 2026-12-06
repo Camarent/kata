@@ -27,7 +27,7 @@ const KEY_OPTIONS: ReadonlyArray<readonly [SortKey, string]> = [
 ];
 
 /** Sort key select plus the direct/inverse toggle; a change calls onChange with the new key and direction. */
-function SortControl({ sort, order, hidden = [], onChange }: SortControlProps): JSX.Element {
+export function SortControl({ sort, order, hidden = [], onChange }: SortControlProps): JSX.Element {
   const options = KEY_OPTIONS.filter(([key]) => !hidden.includes(key));
   const toggled: SortOrder = order === "direct" ? "inverse" : "direct";
   return (

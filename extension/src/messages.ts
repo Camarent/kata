@@ -84,11 +84,13 @@ export interface ReviewRow {
   onPage?: boolean;
 }
 
-/** A ready course the panel can open: its id, title and version. */
+/** A ready course the panel can open: its id, title, version and, when the core sends it, its creation time. */
 export interface CourseLink {
   id: number;
   title: string;
   version: number;
+  /** Core creation time of the course; the Courses tab sorts by it as added. */
+  created_at?: string;
 }
 
 /** The Courses list: the ready courses, the course limit and the count against it. */
