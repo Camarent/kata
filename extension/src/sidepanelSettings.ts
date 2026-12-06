@@ -4,7 +4,7 @@
  * and re-read after a write; the handlers redraw through deps.draw.
  */
 
-import type { PanelState } from "./sidepanel";
+import type { PanelState } from "./sidepanelState";
 import { SettingsStore } from "./settingsStore";
 import type { StorageArea } from "./tokenStore";
 import type { SettingsPageHandlers } from "./types";

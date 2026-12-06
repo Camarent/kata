@@ -4,7 +4,8 @@
  */
 
 import type { PanelChromeLike } from "./sidepanelBoot";
-import type { PanelHandlers, PanelState, ServerFormInput } from "./sidepanel";
+import type { PanelHandlers, ServerFormInput } from "./types";
+import type { PanelState } from "./sidepanelState";
 import type { TokenStore } from "./tokenStore";
 import type { Session } from "./types";
 import { validateServerUrl } from "./serverUrl";

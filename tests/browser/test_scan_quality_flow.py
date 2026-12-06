@@ -18,15 +18,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-import pytest
-
 from browser.panel_page import PANEL_WAIT_SECONDS, deep_exists, deep_find, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import JOB_FAILED, scan_job_routes, stub_core
-
-# Selenium is an optional extra (requirements-browser.txt): resolve it once here instead of on
-# every wait; the driver fixture skips too when it is missing.
-webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+from browser.waits import wait_until
 
 PAGE_PATH = "/scan_quality.html"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
@@ -174,10 +169,6 @@ def _open_tabs(driver: Any, browser_name: str, page_server: str) -> _Tabs:
     return _Tabs(page=page, panel=panel)
 
 
-def _wait_until(driver: Any, seconds: int, condition: Any) -> None:
-    webdriver_support.WebDriverWait(driver, seconds).until(condition)
-
-
 def _in_window(driver: Any, handle: str, script: str, *args: Any) -> Any:
     driver.switch_to.window(handle)
     return driver.execute_script(script, *args)
@@ -201,7 +192,7 @@ def _start_panel_scan(driver: Any, browser_name: str, base_url: str, tabs: _Tabs
     _seed(driver, base_url)
     driver.switch_to.window(tabs.panel)
     driver.get(panel_url(browser_name))
-    _wait_until(
+    wait_until(
         driver,
         PANEL_WAIT_SECONDS,
         lambda d: d.execute_script(f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')"),
@@ -273,7 +264,7 @@ def test_scan_quality_streams_chunk_and_strip(
         # The panel was opened before the session existed: reload it so its strip hears the progress.
         driver.switch_to.window(tabs.panel)
         driver.get(panel_url(browser_name))
-        _wait_until(
+        wait_until(
             driver,
             PANEL_WAIT_SECONDS,
             lambda d: d.execute_script(
@@ -283,24 +274,24 @@ def test_scan_quality_streams_chunk_and_strip(
         _activate_page(driver, tabs)
         # The page loads its float after the session is seeded, so reload the page tab first.
         driver.refresh()
-        _wait_until(driver, FLOAT_WAIT_SECONDS, lambda d: deep_exists(d, FLOAT_EXPANDED_SELECTOR))
+        wait_until(driver, FLOAT_WAIT_SECONDS, lambda d: deep_exists(d, FLOAT_EXPANDED_SELECTOR))
         # The menu is closed at first: the mascot opens it, then the idle scan button starts the scan.
-        _wait_until(
+        wait_until(
             driver,
             FLOAT_WAIT_SECONDS,
             lambda d: _mouse_click(d, browser_name, FLOAT_MENU_TOGGLE_SELECTOR),
         )
-        _wait_until(
+        wait_until(
             driver, FLOAT_WAIT_SECONDS, lambda d: _mouse_click(d, browser_name, FLOAT_SCAN_SELECTOR)
         )
-        _wait_until(
+        wait_until(
             driver,
             FLOAT_WAIT_SECONDS,
             lambda d: "chunk 2 of 3" in _float_text(d, FLOAT_SCAN_STATUS_SELECTOR),
         )
         # Provider and model come with the chunk answers: the float and the panel strip both show them.
         # The model line arrives with a chunk answer, which may land after the running chunk shows: wait for it.
-        _wait_until(
+        wait_until(
             driver,
             FLOAT_WAIT_SECONDS,
             lambda d: (
@@ -311,12 +302,12 @@ def test_scan_quality_streams_chunk_and_strip(
         float_model = _float_text(driver, FLOAT_SCAN_MODEL_SELECTOR)
         assert PROVIDER in float_model and MODEL in float_model, float_model
         assert "Heat" in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
-        _wait_until(
+        wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: _strip(d, tabs)["chunk"] == "chunk 2 of 3",
         )
-        _wait_until(
+        wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: (
@@ -328,7 +319,7 @@ def test_scan_quality_streams_chunk_and_strip(
         assert PROVIDER in strip_model and MODEL in strip_model, strip_model
         # The float lives in the page tab: go back to it before pressing its Stop.
         driver.switch_to.window(tabs.page)
-        _wait_until(
+        wait_until(
             driver, FLOAT_WAIT_SECONDS, lambda d: _mouse_click(d, browser_name, FLOAT_STOP_SELECTOR)
         )
 
@@ -351,7 +342,7 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
     routes = scan_job_routes(bodies, CLASSIFY_OUTPUT, extract)
     with stub_core(routes, bodies=bodies) as base_url:
         _start_panel_scan(driver, browser_name, base_url, tabs)
-        _wait_until(
+        wait_until(
             driver,
             FAILED_CHUNK_WAIT_SECONDS,
             lambda d: _in_window(d, tabs.panel, FAILED_REASONS_SCRIPT) == ["job failed"],
@@ -359,7 +350,7 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
         # The strip's state text is the translated word ("Scan done"), so match the word inside it.
         assert "done" in _strip(driver, tabs)["state"]
         # The pin goes done as well once the last chunk failed (checked before the retry).
-        _wait_until(
+        wait_until(
             driver,
             FAILED_CHUNK_WAIT_SECONDS,
             lambda d: "done" in _float_in(d, tabs.page, FLOAT_SCAN_STATUS_SELECTOR),
@@ -375,18 +366,18 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
         )
         assert not (isinstance(reply, dict) and "error" in reply), reply
         # The retry is one more extract job; its done event drops the failed-chunk row and adds the chunk's row.
-        _wait_until(
+        wait_until(
             driver,
             RETRY_WAIT_SECONDS,
             lambda d: _in_window(d, tabs.panel, FAILED_REASONS_SCRIPT) == [],
         )
-        _wait_until(
+        wait_until(
             driver,
             RETRY_WAIT_SECONDS,
             lambda d: len(_in_window(d, tabs.panel, ROW_TEXTS_SCRIPT)) == 3,
         )
         # The float (in the page tab) shows the scan done once the retried chunk is in.
-        _wait_until(
+        wait_until(
             driver,
             RETRY_WAIT_SECONDS,
             lambda d: "done" in _float_in(d, tabs.page, FLOAT_SCAN_STATUS_SELECTOR),
@@ -411,9 +402,9 @@ def test_stop_ends_the_scan_and_keeps_highlights(
     )
     with stub_core(routes, bodies=bodies) as base_url:
         _start_panel_scan(driver, browser_name, base_url, tabs)
-        _wait_until(driver, SCAN_WAIT_SECONDS, lambda d: _strip(d, tabs)["chunk"] == "chunk 2 of 3")
+        wait_until(driver, SCAN_WAIT_SECONDS, lambda d: _strip(d, tabs)["chunk"] == "chunk 2 of 3")
         # The strip moves to chunk 2 before the page tab wraps chunk 1's word: wait for the highlight.
-        _wait_until(
+        wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: "Heat" in _in_window(d, tabs.page, HIGHLIGHT_WORDS_SCRIPT),
@@ -421,7 +412,7 @@ def test_stop_ends_the_scan_and_keeps_highlights(
 
         # Stop sets the stopped flag and sends panel:scanCancel in one handler; the scan then ends.
         _in_window(driver, tabs.panel, CLICK_SCRIPT, ".scan-stop")
-        _wait_until(driver, SCAN_WAIT_SECONDS, lambda d: _strip(d, tabs)["running"] is False)
+        wait_until(driver, SCAN_WAIT_SECONDS, lambda d: _strip(d, tabs)["running"] is False)
         # The strip's state text is the translated word ("Scan stopped"), so match the word inside it.
         assert "stopped" in _strip(driver, tabs)["state"]
         assert "Heat" in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
@@ -446,11 +437,12 @@ def test_rescan_keeps_a_known_concept_marked(
     with stub_core(routes, received=received, bodies=bodies) as base_url:
         _start_panel_scan(driver, browser_name, base_url, tabs)
         try:
-            _wait_until(
+            wait_until(
                 driver,
                 SCAN_WAIT_SECONDS,
                 lambda d: (
-                    _strip(d, tabs)["chunk"] == "chunk 3 of 3" and _strip(d, tabs)["running"] is False
+                    _strip(d, tabs)["chunk"] == "chunk 3 of 3"
+                    and _strip(d, tabs)["running"] is False
                 ),
             )
         except TimeoutException as err:
@@ -458,7 +450,7 @@ def test_rescan_keeps_a_known_concept_marked(
             raise AssertionError(f"first scan never ended; strip={_strip(driver, tabs)}") from err
 
         assert _in_window(driver, tabs.panel, MARK_KNOWN_SCRIPT, KNOW_THIS_TEXT) is True
-        _wait_until(
+        wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: len(_in_window(d, tabs.panel, KNOWN_ROW_TEXTS_SCRIPT)) == 1,
@@ -470,13 +462,13 @@ def test_rescan_keeps_a_known_concept_marked(
             ACTIVATE_PAGE_AND_CLICK, PAGE_PATH, SCAN_BUTTON_SELECTOR
         )
         assert not (isinstance(reply, dict) and "error" in reply), reply
-        _wait_until(
+        wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda _d: received.count(POSTED_JOB) >= posted_before + len(CHUNK_WORDS),
         )
         # The re-scan resets the strip to running; it ends with chunk 3 of 3 once its own replies are in.
-        _wait_until(
+        wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: (

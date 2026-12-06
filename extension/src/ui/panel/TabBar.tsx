@@ -21,7 +21,7 @@ const TABS: ReadonlyArray<readonly [PanelTab, string]> = [
   ["settings", SCAN_RESULTS_TEXT.settings],
 ];
 
-export type TabBarProps = {
+type TabBarProps = {
   readonly current: PanelTab;
   readonly onTab: (tab: PanelTab) => void | Promise<void>;
 };

@@ -8,23 +8,23 @@ import { TEXT_EXAM_RESULT_PROPOSALS } from "../strings";
 const [TITLE, NOTE, MOVE, KEEP, PICK_BY_HAND, DONE, NO_SCORES, FAILED] = TEXT_EXAM_RESULT_PROPOSALS;
 
 /** One proposed concept to review after an exam, with its domain label. */
-export interface ReviewProposal {
+interface ReviewProposal {
   conceptId: number;
   label: string;
   domain: string;
 }
 
 /** The choice of one proposal: move it to Learning or keep it Known. */
-export type ProposalChoice = Extract<ConceptMark["state"], "learning" | "known">;
+type ProposalChoice = Extract<ConceptMark["state"], "learning" | "known">;
 
 /** Props of the concepts-to-review screen. */
-export interface ExamProposalsProps {
+interface ExamProposalsProps {
   proposals: ReviewProposal[];
   failed: boolean;
 }
 
 /** Actions of the concepts-to-review screen. Only onDone changes any mark. */
-export interface ExamProposalsHandlers {
+interface ExamProposalsHandlers {
   onDone: (moves: { conceptId: number; state: ProposalChoice }[]) => void;
   onPickByHand: () => void;
 }

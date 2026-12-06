@@ -5,24 +5,8 @@ import { userMessage } from "./ui/userMessage";
 import { routeScreen } from "./ui/panel/router";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
 import { renderScanStrip } from "./ui/panel/scanStrip";
-import { ERROR_TEXT, SCANNING_TEXT, partialText, type ErrorReason } from "./ui/panel/statusText";
-import type { PanelRow, PanelState, PanelStatus } from "./sidepanelState";
-
-/** Status line text; errors name the cause in plain words. */
-export function statusText(status: PanelStatus): string {
-  switch (status.kind) {
-    case "idle":
-      return "";
-    case "scanning":
-      return SCANNING_TEXT;
-    case "partial":
-      return partialText(status.done, status.total);
-    case "error":
-      return ERROR_TEXT[status.reason];
-    case "notice":
-      return status.text;
-  }
-}
+import { statusText, type ErrorReason } from "./ui/panel/statusText";
+import type { PanelRow, PanelState } from "./sidepanelState";
 
 /** True for a block whose scan failed: no topic, with the reason the scan gave. Failed blocks are counted, not listed. */
 function isFailedRow(row: PanelRow): boolean {

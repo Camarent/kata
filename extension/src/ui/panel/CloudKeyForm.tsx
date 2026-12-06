@@ -26,7 +26,7 @@ export interface CloudKeyHandlers {
 }
 
 /** One usage line: the model and its add-on input and output tokens today. */
-export function usageLineText(row: AddonModelUsage): string {
+function usageLineText(row: AddonModelUsage): string {
   return `${row.model}: ${row.input_tokens} input, ${row.output_tokens} output tokens`;
 }
 

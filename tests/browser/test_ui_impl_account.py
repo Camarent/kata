@@ -13,15 +13,10 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
 from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
 from browser.signed_in import SESSION_KEY, grant_host_permission, seed_session
 from browser.stub_core import stub_core
-
-# Selenium is an optional extra (requirements-browser.txt): resolve it once here; the driver
-# fixture skips too when it is missing.
-webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+from browser.waits import wait_until
 
 # The probe repeats every LINK_PROBE_INTERVAL_MS (15 s, extension/src/config.ts): wait up to two ticks.
 PROBE_WAIT_SECONDS = 40
@@ -115,16 +110,12 @@ STATE_SCRIPT = (
 )
 
 
-def _wait(driver: Any, seconds: int, condition: Any) -> None:
-    webdriver_support.WebDriverWait(driver, seconds).until(condition)
-
-
 def _present(selector: str) -> Any:
     return lambda d: d.execute_script(f"return !!document.querySelector('{selector}')")
 
 
 def _click_when_present(driver: Any, selector: str) -> None:
-    _wait(driver, PANEL_WAIT_SECONDS, lambda d: d.execute_script(CLICK_SCRIPT, selector))
+    wait_until(driver, PANEL_WAIT_SECONDS, lambda d: d.execute_script(CLICK_SCRIPT, selector))
 
 
 def _open_tab(driver: Any, name: str) -> None:
@@ -161,7 +152,7 @@ def _sign_in(driver: Any, browser_name: str, base_url: str) -> None:
     seed_session(driver, base_url)
     grant_host_permission(driver, base_url)
     driver.get(panel_url(browser_name))
-    _wait(driver, PANEL_WAIT_SECONDS, _present("nav.tabs"))
+    wait_until(driver, PANEL_WAIT_SECONDS, _present("nav.tabs"))
 
 
 def test_offline_probe_disables_server_actions_and_shows_the_reason(
@@ -170,22 +161,22 @@ def test_offline_probe_disables_server_actions_and_shows_the_reason(
     routes: dict[str, Any] = {HEALTH_PATH: HEALTH_OK, "/v1/courses": COURSES, **REVIEW_ROUTES}
     with stub_core(routes) as base_url:
         _sign_in(driver, browser_name, base_url)
-        _wait(driver, PANEL_WAIT_SECONDS, _is_enabled(SCAN_BUTTON_SELECTOR))
+        wait_until(driver, PANEL_WAIT_SECONDS, _is_enabled(SCAN_BUTTON_SELECTOR))
         assert driver.execute_script(STATE_SCRIPT, SCAN_REASON_SELECTOR) is None
         # Opening Review and Courses needs the server, so load them now; the panel ends on Review.
         _open_tab(driver, "courses")
-        _wait(driver, PANEL_WAIT_SECONDS, _is_enabled(GENERATE_BUTTON_SELECTOR))
+        wait_until(driver, PANEL_WAIT_SECONDS, _is_enabled(GENERATE_BUTTON_SELECTOR))
         _open_tab(driver, "review")
-        _wait(driver, PANEL_WAIT_SECONDS, _is_enabled(QUIZ_BUTTON_SELECTOR))
+        wait_until(driver, PANEL_WAIT_SECONDS, _is_enabled(QUIZ_BUTTON_SELECTOR))
     # The probe marks the server down: the open Review tab (loaded while up) shows Quiz me off with its reason.
-    _wait(driver, PROBE_WAIT_SECONDS, _is_disabled(QUIZ_BUTTON_SELECTOR))
-    _wait(driver, PANEL_WAIT_SECONDS, _has_reason(REVIEW_REASON_SELECTOR))
+    wait_until(driver, PROBE_WAIT_SECONDS, _is_disabled(QUIZ_BUTTON_SELECTOR))
+    wait_until(driver, PANEL_WAIT_SECONDS, _has_reason(REVIEW_REASON_SELECTOR))
     _open_tab(driver, "courses")
-    _wait(driver, PANEL_WAIT_SECONDS, _is_disabled(GENERATE_BUTTON_SELECTOR))
-    _wait(driver, PANEL_WAIT_SECONDS, _has_reason(COURSES_REASON_SELECTOR))
+    wait_until(driver, PANEL_WAIT_SECONDS, _is_disabled(GENERATE_BUTTON_SELECTOR))
+    wait_until(driver, PANEL_WAIT_SECONDS, _has_reason(COURSES_REASON_SELECTOR))
     _open_tab(driver, "scan")
-    _wait(driver, PANEL_WAIT_SECONDS, _is_disabled(SCAN_BUTTON_SELECTOR))
-    _wait(driver, PANEL_WAIT_SECONDS, _has_reason(SCAN_REASON_SELECTOR))
+    wait_until(driver, PANEL_WAIT_SECONDS, _is_disabled(SCAN_BUTTON_SELECTOR))
+    wait_until(driver, PANEL_WAIT_SECONDS, _has_reason(SCAN_REASON_SELECTOR))
 
 
 def test_sign_out_clears_the_session_and_shows_the_sign_in_form(
@@ -197,7 +188,7 @@ def test_sign_out_clears_the_session_and_shows_the_sign_in_form(
         _click_when_present(driver, OPEN_CONNECTION_SELECTOR)
         _click_when_present(driver, SIGN_OUT_SELECTOR)
         _click_when_present(driver, CONFIRM_SIGN_OUT_SELECTOR)
-        _wait(driver, PANEL_WAIT_SECONDS, _present(SIGNIN_FORM_SELECTOR))
+        wait_until(driver, PANEL_WAIT_SECONDS, _present(SIGNIN_FORM_SELECTOR))
         assert driver.execute_async_script(READ_STORAGE_SCRIPT, SESSION_KEY) is None
 
 
@@ -210,10 +201,12 @@ def test_courses_sort_control_reorders_the_courses(browser_name: str, driver: An
     with stub_core(routes) as base_url:
         _sign_in(driver, browser_name, base_url)
         _open_tab(driver, "courses")
-        _wait(driver, PANEL_WAIT_SECONDS, lambda d: len(_course_titles(d)) == len(COURSES["items"]))
+        wait_until(
+            driver, PANEL_WAIT_SECONDS, lambda d: len(_course_titles(d)) == len(COURSES["items"])
+        )
         assert _course_titles(driver) == ["Alpha", "Zeta"]
         _click_when_present(driver, SORT_ORDER_SELECTOR)
-        _wait(driver, PANEL_WAIT_SECONDS, lambda d: _course_titles(d) == ["Zeta", "Alpha"])
+        wait_until(driver, PANEL_WAIT_SECONDS, lambda d: _course_titles(d) == ["Zeta", "Alpha"])
 
 
 def _site_texts(driver: Any) -> list[str]:
@@ -232,7 +225,7 @@ def test_settings_sites_remove_drops_the_entry(browser_name: str, driver: Any) -
         assert reply == {"ok": True}, reply
         _open_tab(driver, "settings")
         _click_when_present(driver, OPEN_SITES_SELECTOR)
-        _wait(driver, PANEL_WAIT_SECONDS, lambda d: _site_texts(d) == SITES)
+        wait_until(driver, PANEL_WAIT_SECONDS, lambda d: _site_texts(d) == SITES)
         _click_when_present(driver, REMOVE_SITE_SELECTOR)
-        _wait(driver, PANEL_WAIT_SECONDS, lambda d: _site_texts(d) == SITES[1:])
+        wait_until(driver, PANEL_WAIT_SECONDS, lambda d: _site_texts(d) == SITES[1:])
         assert driver.execute_async_script(READ_STORAGE_SCRIPT, AUTO_SCAN_SITES_KEY) == SITES[1:]

@@ -23,6 +23,7 @@ from typing import Any
 import pytest
 
 from browser.conftest import PAGES_DIR, REPO, TESTS_BROWSER, _QuietHandler
+from browser.waits import wait_until
 from browser.panel_page import deep_find
 
 ESBUILD = REPO / "extension" / "node_modules" / ".bin" / "esbuild"
@@ -75,10 +76,8 @@ def sample_site() -> Iterator[str]:
 
 
 def _wait(driver: Any, condition: str, seconds: float = WAIT_SECONDS) -> None:
-    support = pytest.importorskip("selenium.webdriver.support.ui")
-    support.WebDriverWait(driver, seconds).until(
-        lambda d: d.execute_script(f"return !!({condition})")
-    )
+    """Wait for a JS expression to be truthy; the expression form of browser.waits.wait_until."""
+    wait_until(driver, seconds, lambda d: d.execute_script(f"return !!({condition})"))
 
 
 def _open(driver: Any, base: str) -> None:
@@ -97,7 +96,9 @@ def _find(driver: Any, selector: str) -> Any:
 def _menu_shown(driver: Any, selector: str) -> bool:
     """True while the element is rendered (has a layout box)."""
     return bool(
-        driver.execute_script("return arguments[0].getClientRects().length > 0", _find(driver, selector))
+        driver.execute_script(
+            "return arguments[0].getClientRects().length > 0", _find(driver, selector)
+        )
     )
 
 

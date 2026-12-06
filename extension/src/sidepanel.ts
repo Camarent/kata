@@ -9,7 +9,8 @@ import type { PanelState } from "./sidepanelState";
 import { restoreInputs, snapshotInputs } from "./sidepanelInputs";
 import { renderCoursesView } from "./sidepanelCoursesView";
 import { renderReviewQuiz } from "./sidepanelReviewView";
-import { renderScanTab, statusText } from "./sidepanelViews";
+import { renderScanTab } from "./sidepanelViews";
+import { statusText } from "./ui/panel/statusText";
 import { renderSettingsView } from "./sidepanelSettingsView";
 import { renderTracksView } from "./sidepanelTracks";
 

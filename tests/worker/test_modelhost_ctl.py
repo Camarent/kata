@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
+import signal
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -24,7 +27,9 @@ import time
 
 argv = sys.argv[1:]
 if argv[:1] == ["measure"]:
-    subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    grandchild = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    with open("grandchild.pid", "w", encoding="utf-8") as pid_file:
+        pid_file.write(str(grandchild.pid))
     time.sleep(10)
 if argv[:1] == ["up"]:
     sys.stdout.write("x" * 1_000_000)
@@ -36,7 +41,9 @@ sys.stdout.write(json.dumps(argv))
 """
 MAX_TEXT_BYTES = 100
 TIMEOUT_SECONDS = 1
-GRANDCHILD_LIMIT_SECONDS = 5  # the fake's direct child sleeps 10s; a kill past timeout returns well before
+GRANDCHILD_LIMIT_SECONDS = (
+    5  # the fake's direct child sleeps 10s; a kill past timeout returns well before
+)
 INJECTION = "none; rm -rf /"
 NEVER_RUN = "a spawn must not happen"
 
@@ -66,8 +73,15 @@ def fake_modelctl(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def runner(fake_modelctl: Path, tmp_path: Path) -> ControlRunner:
-    return ControlRunner(_config(str(fake_modelctl), str(tmp_path), timeout=TIMEOUT_SECONDS))
+def runner(fake_modelctl: Path, tmp_path: Path) -> Iterator[ControlRunner]:
+    yield ControlRunner(_config(str(fake_modelctl), str(tmp_path), timeout=TIMEOUT_SECONDS))
+    # The fake's grandchild outlives the runner's kill of the direct child: stop it here.
+    pid_file = tmp_path / "grandchild.pid"
+    if pid_file.exists():
+        try:
+            os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
 
 def test_argv_per_kind_is_fixed(runner: ControlRunner) -> None:
@@ -80,7 +94,9 @@ def test_argv_per_kind_is_fixed(runner: ControlRunner) -> None:
 def test_run_spawns_argv_and_returns_ok(fake_modelctl: Path, tmp_path: Path) -> None:
     calls: list[tuple[list[str], str, int]] = []
 
-    def recorder(argv: list[str], cwd: str, timeout: int, limit: int) -> subprocess.CompletedProcess[bytes]:
+    def recorder(
+        argv: list[str], cwd: str, timeout: int, limit: int
+    ) -> subprocess.CompletedProcess[bytes]:
         calls.append((argv, cwd, timeout))
         return subprocess.CompletedProcess(argv, 0, stdout=b"done", stderr=b"")
 
@@ -90,7 +106,9 @@ def test_run_spawns_argv_and_returns_ok(fake_modelctl: Path, tmp_path: Path) -> 
     assert calls == [([str(fake_modelctl), "use", "strata"], str(tmp_path), 7)]
 
 
-def test_real_process_gets_argv_list_without_shell(runner: ControlRunner, fake_modelctl: Path) -> None:
+def test_real_process_gets_argv_list_without_shell(
+    runner: ControlRunner, fake_modelctl: Path
+) -> None:
     ok, text = runner.run(USE_KIND, '{"engine": "none"}')
     assert ok is True
     assert json.loads(text) == ["use", "none"]
@@ -119,16 +137,22 @@ def test_output_is_capped_at_max_text_bytes(runner: ControlRunner) -> None:
 
 
 def test_text_is_truncated_to_core_max_text(fake_modelctl: Path, tmp_path: Path) -> None:
-    def long_output(argv: list[str], cwd: str, timeout: int, limit: int) -> subprocess.CompletedProcess[bytes]:
+    def long_output(
+        argv: list[str], cwd: str, timeout: int, limit: int
+    ) -> subprocess.CompletedProcess[bytes]:
         return subprocess.CompletedProcess(argv, 0, stdout=b"x" * 5000, stderr=b"")
 
-    ok, text = ControlRunner(_config(str(fake_modelctl), str(tmp_path)), runner=long_output).run(UP_KIND, "{}")
+    ok, text = ControlRunner(_config(str(fake_modelctl), str(tmp_path)), runner=long_output).run(
+        UP_KIND, "{}"
+    )
     assert ok is True
     assert text == "x" * MAX_TEXT
 
 
 def test_injection_engine_rejected_before_spawn(fake_modelctl: Path, tmp_path: Path) -> None:
-    def refuse(argv: list[str], cwd: str, timeout: int, limit: int) -> subprocess.CompletedProcess[bytes]:
+    def refuse(
+        argv: list[str], cwd: str, timeout: int, limit: int
+    ) -> subprocess.CompletedProcess[bytes]:
         raise AssertionError(NEVER_RUN)
 
     runner = ControlRunner(_config(str(fake_modelctl), str(tmp_path)), runner=refuse)
@@ -150,7 +174,9 @@ def test_injection_engine_rejected_before_spawn(fake_modelctl: Path, tmp_path: P
 def test_bad_request_raises_before_spawn(
     kind: str, payload: str, fake_modelctl: Path, tmp_path: Path
 ) -> None:
-    def refuse(argv: list[str], cwd: str, timeout: int, limit: int) -> subprocess.CompletedProcess[bytes]:
+    def refuse(
+        argv: list[str], cwd: str, timeout: int, limit: int
+    ) -> subprocess.CompletedProcess[bytes]:
         raise AssertionError(NEVER_RUN)
 
     runner = ControlRunner(_config(str(fake_modelctl), str(tmp_path)), runner=refuse)
@@ -159,7 +185,9 @@ def test_bad_request_raises_before_spawn(
 
 
 def test_unset_modelctl_is_not_ok_without_spawn(tmp_path: Path) -> None:
-    def refuse(argv: list[str], cwd: str, timeout: int, limit: int) -> subprocess.CompletedProcess[bytes]:
+    def refuse(
+        argv: list[str], cwd: str, timeout: int, limit: int
+    ) -> subprocess.CompletedProcess[bytes]:
         raise AssertionError(NEVER_RUN)
 
     runner = ControlRunner(_config("", str(tmp_path)), runner=refuse)
@@ -174,9 +202,9 @@ def test_default_runner_reads_paths_from_config_file(
     config_file = tmp_path / "kata.toml"
     example = EXAMPLE_CONFIG.read_text(encoding="utf-8")
     config_file.write_text(
-        example.replace('modelctl_path = ""', f"modelctl_path = {json.dumps(str(fake_modelctl))}", 1).replace(
-            'modelhost_dir = ""', f"modelhost_dir = {json.dumps(str(tmp_path))}", 1
-        ),
+        example.replace(
+            'modelctl_path = ""', f"modelctl_path = {json.dumps(str(fake_modelctl))}", 1
+        ).replace('modelhost_dir = ""', f"modelhost_dir = {json.dumps(str(tmp_path))}", 1),
         encoding="utf-8",
     )
     monkeypatch.setenv(CONFIG_ENV, str(config_file))
@@ -189,7 +217,9 @@ def test_default_runner_reads_paths_from_config_file(
 
 
 def test_missing_modelhost_dir_is_not_ok_without_spawn(fake_modelctl: Path, tmp_path: Path) -> None:
-    def refuse(argv: list[str], cwd: str, timeout: int, limit: int) -> subprocess.CompletedProcess[bytes]:
+    def refuse(
+        argv: list[str], cwd: str, timeout: int, limit: int
+    ) -> subprocess.CompletedProcess[bytes]:
         raise AssertionError(NEVER_RUN)
 
     missing = str(tmp_path / "no-such-dir")
@@ -210,9 +240,13 @@ def test_missing_executable_is_not_ok(tmp_path: Path) -> None:
 def test_timeout_setting_is_passed_to_runner(fake_modelctl: Path, tmp_path: Path) -> None:
     seen: list[int] = []
 
-    def recorder(argv: list[str], cwd: str, timeout: int, limit: int) -> subprocess.CompletedProcess[bytes]:
+    def recorder(
+        argv: list[str], cwd: str, timeout: int, limit: int
+    ) -> subprocess.CompletedProcess[bytes]:
         seen.append(timeout)
         return subprocess.CompletedProcess(argv, 0, stdout=b"", stderr=b"")
 
-    ControlRunner(_config(str(fake_modelctl), str(tmp_path), timeout=42), runner=recorder).run(UP_KIND, "{}")
+    ControlRunner(_config(str(fake_modelctl), str(tmp_path), timeout=42), runner=recorder).run(
+        UP_KIND, "{}"
+    )
     assert seen == [42]

@@ -9,14 +9,14 @@ const [TITLE, DRAFT_NOTE, RENAME, DELETE, REMOVE, ADD_TOPIC, GENERATE, BACK, EMP
 export type ListDetailState = "ready" | "empty" | "error";
 
 /** Props of the list-detail screen: the list name, its state and its concept labels in order. */
-export interface ListDetailProps {
+interface ListDetailProps {
   name: string;
   state: ListDetailState;
   concepts: string[];
 }
 
 /** User actions on the list. Each button appears only when its handler is present. */
-export interface ListDetailActions {
+interface ListDetailActions {
   onRename?: () => void;
   onDelete?: () => void;
   onRemove?: (index: number) => void;

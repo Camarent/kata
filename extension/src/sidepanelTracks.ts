@@ -7,6 +7,7 @@ import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
 import type { TrackRowView, TrackSortKey, TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
+import { sortRows } from "./ui/panel/sortRows";
 
 /** One track as the Tracks tab draws it. The core sends no progress or pace, so the status stands in for progress. */
 export function trackRowView(track: Track): TrackRowView {
@@ -37,8 +38,7 @@ export function trackDetailView(track: Track): TrackDetailView {
  * Rows missing the key's field keep their place at the end of the direct order.
  */
 export function sortTrackRows(rows: TrackRowView[], sort: TrackSortKey, order: SortOrder = "direct"): TrackRowView[] {
-  const sorted = [...rows].sort(trackComparator(sort));
-  return order === "inverse" ? sorted.reverse() : sorted;
+  return sortRows(rows, trackComparator(sort), order);
 }
 
 /** Comparator for one sort key; a missing field sorts after every present one. */

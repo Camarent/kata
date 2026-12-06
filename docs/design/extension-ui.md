@@ -14,7 +14,7 @@ This page is the contract for the extension UI tasks. It comes from the owner's 
 
 ## Icon set
 
-Every menu that sets a concept state uses the same four icon buttons, in this order: New, Learning, Known, and New as a reset. Each icon has a tooltip and an accessible label. The order is New, Learning, Known everywhere (decision 56). Other icons: Add to list, Not this meaning (shown only when a definition is present), Ignore from now on, Undo.
+Every menu that sets a concept state uses the same four icon buttons, in this order: New, Learning, Known, and New as a reset. Each icon has a tooltip and an accessible label. The order is New, Learning, Known everywhere (decision 56). Other icons: Add to list, Not this meaning (shown only when a definition is present), Ignore from now on. The concept menu has no Undo icon.
 
 ## Layout rules
 
@@ -33,7 +33,7 @@ When the server is down, Scan, Quiz and Generate are disabled, each with a plain
 
 Screens: sign-in form, panel header with connection indicator, settings page.
 
-- Sign-in has three fields only: Server URL, Code, Device label (decision 31).
+- Sign-in asks for the Server URL only, then the browser signs in through OIDC. There is no enrolment code and no device label (decision 31 is superseded by the OIDC sign-in).
 - States: signed out (only the sign-in form is shown), signed in, server down.
 - Server down: Scan, Quiz and Generate are disabled with the reason "Server is down". Marks stay readable.
 
@@ -103,7 +103,7 @@ Screens: review tree, quiz card, end-of-quiz list.
 - A correct quiz answer moves New up to Learning. A wrong answer never moves a concept down (decision 19).
 - At the end of a quiz each concept has a "Mark as Known" button (decision 40) and the four state icons (decision 56).
 - Quiz questions never contain or imply the answer (decision 55 e). Quiz questions come from fetched reference text, and their source is labelled "general reference" for practice only (decisions 45, 46).
-- Wrong items: "Delete" removes the concept from data; a later scan may bring it back as New. "Ignore from now on" hides it and it is never detected again. Both have undo. The ignore list is managed in Settings with restore (decision 55 j).
+- Wrong items: "Delete" removes the concept from data; a later scan may bring it back as New. "Ignore from now on" hides it and it is never detected again. The block menu has no Undo button; the pin's Undo is the one undo (Journey 2). The ignore list is managed in Settings with restore (decision 55 j).
 - Search box, state filter icons and "Only this page" filter for 1000 or more concepts (decision 55 k).
 - Sort controls on the review tree: name, added date, last viewed, relevance, each direct or inverse. No pre-selection (decision 42).
 - Open: which concepts Review lists when nothing is due (decision 39).
@@ -160,6 +160,5 @@ These items depend on the backend and are later work:
 - Exam mode: a silent observer that reads exam questions on a page (decision 59).
 - Track confirmation tree for big uploads, with its size limits from configuration (decision 37).
 - Exam results import beyond the record step (decision 51).
-- The Chrome sign-in fix.
 - Scan quality.
 - Dependency bumps.

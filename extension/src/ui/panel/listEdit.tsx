@@ -10,13 +10,13 @@ const [LABEL, SAVE, CANCEL, SAVE_ERROR, DUPLICATE_ERROR] = TEXT_LIST_EDIT;
 export type ListEditError = null | "save" | "duplicate";
 
 /** Props of the name-a-list screen: the current name and the error from the last try, if any. */
-export interface ListEditProps {
+interface ListEditProps {
   name: string;
   error: ListEditError;
 }
 
 /** Save gets the typed name, trimmed; Cancel leaves the name as it was. */
-export interface ListEditActions {
+interface ListEditActions {
   onSave: (name: string) => void;
   onCancel: () => void;
 }

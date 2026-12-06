@@ -33,7 +33,7 @@ function BackButton({ label, onBack }: { label: string; onBack: (() => void) | u
 }
 
 /** Props of the connection page: the server, the device label and whether the server answers. */
-export interface SettingsConnectionProps {
+interface SettingsConnectionProps {
   baseUrl: string;
   deviceLabel: string;
   serverUp: boolean;
@@ -69,7 +69,7 @@ export function renderSettingsConnection(props: SettingsConnectionProps, handler
 }
 
 /** Props of the sign-out confirm: marks not yet synced, and whether the last sign-out failed. */
-export interface SignOutConfirmProps {
+interface SignOutConfirmProps {
   unsynced: number;
   failed: boolean;
 }
@@ -153,7 +153,7 @@ export function renderSettingsSites(props: SitesProps, handlers: SitesHandlers):
 }
 
 /** Hours between joke messages offered on the jokes page; the chosen one shows as pressed. */
-export const JOKE_INTERVAL_CHOICES = [1, 2, 4, 8, 12, 24] as const;
+const JOKE_INTERVAL_CHOICES = [1, 2, 4, 8, 12, 24] as const;
 
 /** Values of the jokes page: the switch, the interval in hours and the source. */
 interface JokesProps {
@@ -236,7 +236,7 @@ export function renderSettingsAppearance(props: { theme: ThemeChoice }, handlers
 }
 
 /** Props of the allowed sources: the Tier 1 and Tier 2 domains. */
-export interface AllowlistProps {
+interface AllowlistProps {
   tier1: string[];
   tier2: string[];
 }

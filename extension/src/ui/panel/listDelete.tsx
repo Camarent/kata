@@ -10,12 +10,12 @@ const { question: QUESTION, note: NOTE, delete: DELETE, cancel: CANCEL, error: E
 const UNDO = PIN_TEXT.undo;
 
 /** Props of the delete-list screen: whether the last delete failed. */
-export interface ListDeleteProps {
+interface ListDeleteProps {
   error: boolean;
 }
 
 /** Delete runs once the undo window passes; Cancel leaves the list as it is. */
-export interface ListDeleteActions {
+interface ListDeleteActions {
   onDelete: () => void;
   onCancel?: () => void;
   /** Undo window in milliseconds before the delete is committed. */

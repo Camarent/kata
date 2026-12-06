@@ -92,7 +92,7 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--color-surface); vertical-align: middle; overflow-wrap: anywhere; }
 .label { overflow-wrap: anywhere; }
-.back, .review-open { min-height: 36px; min-width: 36px; }
+.back { min-height: 36px; min-width: 36px; }
 .review-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); min-height: 36px; }
 `;
 

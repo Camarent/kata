@@ -4,6 +4,7 @@ import { EXAM_MODE_TEXT } from "./ui/strings";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import { routeScreen } from "./ui/panel/router";
 import { renderExamModeSwitch } from "./ui/panel/examModeSwitch";
+import { statusText } from "./ui/panel/statusText";
 import { drawScreen } from "./ui/panel/screens";
 import { renderCloudKeySettings } from "./ui/panel/CloudKeyForm";
 import {
@@ -15,7 +16,6 @@ import {
 } from "./ui/panel/settingsPages";
 import { renderLocalModel, renderLocalModelSettings } from "./sidepanelLocalModel";
 import type { PanelState, SettingsView } from "./sidepanelState";
-import { statusText } from "./sidepanelViews";
 
 /** Panel-only exam texts: the Settings button that opens the entry form, and the score line label. */
 const EXAM_ENTRY_OPEN = "Enter exam result";

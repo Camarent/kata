@@ -9,14 +9,14 @@ import { TEXT_QUIZ_END } from "../strings";
 const [, TITLE, NOTE, , SUMMARY, ADD_TO_LIST, DONE, NOT_SYNCED] = TEXT_QUIZ_END;
 
 /** One concept of the quiz result: its id, label and whether the core has the mark. */
-export interface QuizEndConcept {
+interface QuizEndConcept {
   id: number;
   label: string;
   synced: boolean;
 }
 
 /** Props of the quiz-end screen: the concepts the quiz touched, in order. */
-export interface QuizEndProps {
+interface QuizEndProps {
   concepts: QuizEndConcept[];
 }
 

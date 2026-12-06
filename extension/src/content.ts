@@ -6,7 +6,7 @@ import { attachImageMenus, createOverlayHost, type OverlayHost } from "./overlay
 import type { ScanStatus } from "./ui/card/cardScan";
 import { mountPin, type Pin, type ScanState } from "./ui/card/pin";
 import { PinPositionStore } from "./ui/card/pinPosition";
-import type { ContentMessage, ExamReadingMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
+import type { ContentMessage, ExamReadingMessage, RuntimeLike, ScanResponse } from "./messages";
 import { ExamModeFlag } from "./examMode";
 import { contentGate, failClosedFlag } from "./examModeGate";
 import { readExamQuestion, type ExamQuestion } from "./examModeReader";
@@ -46,7 +46,7 @@ const pageWatchers = new Set<PageWatcher>();
  * Runs a write of kata's own markup (word spans, classes, overlay) so its mutation records never
  * reach the page watchers. Records already pending before the write are delivered first, as page changes.
  */
-function ownWrite(write: () => void): void {
+export function ownWrite(write: () => void): void {
   for (const watcher of pageWatchers) {
     const pending = watcher.observer.takeRecords();
     if (pending.length > 0) watcher.deliver(pending);

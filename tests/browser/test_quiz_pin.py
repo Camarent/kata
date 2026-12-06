@@ -3,7 +3,7 @@
 The built extension runs against the stub core: the classification and the extraction job answer one
 "new" concept, "kata", for the only block, and `GET /quiz/mini` answers one question. The card's Scan
 button starts the scan; the block's end is in view on the short sample page, so the section quiz pin
-(ui/overlay/quizPin.ts, mounted by overlayHost.ts) shows "Quiz this section". Its button sends
+(ui/overlay/quizPin.tsx, mounted by overlayHost.ts) shows "Quiz this section". Its button sends
 `panel:miniQuiz`, which the background answers with `GET /quiz/mini` on the stub. Runs once per browser
 (browser_name param, see conftest.py); a missing browser, driver or selenium skips that case, and nothing
 here reaches beyond 127.0.0.1.

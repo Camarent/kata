@@ -1,6 +1,7 @@
 import { isScanProgressMessage, type PanelMessage, type PanelReply } from "./messages";
 import { applyScanProgress } from "./sidepanelScan";
-import { renderPanel, type PanelState } from "./sidepanel";
+import { renderPanel } from "./sidepanel";
+import type { PanelState } from "./sidepanelState";
 import { OIDC_KEY, TokenStore, type StorageArea } from "./tokenStore";
 import { EXAM_MODE_KEY, type StorageChangeSource } from "./examMode";
 import { examModeWiring } from "./sidepanelExamMode";

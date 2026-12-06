@@ -17,15 +17,15 @@ const {
 const UNREACHABLE = SIGNIN_TEXT.unreachable;
 
 /** What the create form shows: the form itself, a failed save, or an offline core. */
-export type TrackCreateState = "form" | "error" | "offline";
+type TrackCreateState = "form" | "error" | "offline";
 
 /** Props of the create form: the state of the last save attempt. */
-export interface TrackCreateProps {
+interface TrackCreateProps {
   state: TrackCreateState;
 }
 
 /** The values the form sends. `minutes` is the optional time budget and is absent when left empty. */
-export interface TrackCreateInput {
+interface TrackCreateInput {
   name: string;
   goal: string;
   deadline: string;

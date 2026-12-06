@@ -1,13 +1,13 @@
 import type { PanelMessage, ReviewState } from "../messages";
 
 /** One concept a menu changed, with the state it had before the change. */
-export interface ConceptChange {
+interface ConceptChange {
   conceptId: number;
   previous: ReviewState;
 }
 
 /** The last state change of the hover, block or image menus: its label and the states Undo restores. */
-export interface LastAction {
+interface LastAction {
   label: string;
   changes: readonly ConceptChange[];
 }

@@ -26,7 +26,7 @@ EDGE_GAP_PX = 8
 # Window size includes browser chrome, so the requested width is only approximate: fit_viewport
 # resizes by the difference until innerWidth matches. Tries are capped so a stuck browser fails.
 VIEWPORT_FIT_TRIES = 5
-# Tab names in tab bar order (extension/src/sidepanel.ts TABS); each wa-tab has the class tab-<name>.
+# Tab names in tab bar order (extension/src/ui/panel/TabBar.tsx TABS); each wa-tab has the class tab-<name>.
 TAB_NAMES = ["scan", "review", "courses", "tracks", "settings"]
 TAB_BAR_SELECTOR = "nav.tabs"
 TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"

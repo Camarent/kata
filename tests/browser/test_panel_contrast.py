@@ -16,7 +16,7 @@ from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel
 
 # WCAG 2.x AA minimum contrast ratio for normal text.
 MIN_RATIO = 4.5
-# Error paragraph of the sign-in form, rendered by renderSignIn (extension/src/ui/panel/signin.ts).
+# Error paragraph of the sign-in form, rendered by renderSignIn (extension/src/ui/panel/signin.tsx).
 ERROR_SELECTOR = "form.signin p.error"
 # wa-button keeps type as a property, not an attribute; the sign-in form has the one button.
 SUBMIT_SELECTOR = "form.signin wa-button"

@@ -22,6 +22,7 @@ from browser.fake_local_model import MODEL_NAME, fake_local_model
 from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
 from browser.stub_core import NO_CONTENT, RELAY_NEXT_PATH, relay_routes, stub_core
+from browser.waits import page_text, wait_text
 
 LOOPBACK = "127.0.0.1"
 # Storage keys: the local model settings (extension/src/localModel.ts LOCAL_MODEL_KEY) and the cloud key (extension/src/cloudKey.ts).
@@ -90,21 +91,6 @@ def _gated_relay_routes(call: dict[str, Any], lease_open: threading.Event) -> di
     return routes
 
 
-def _text(driver: Any, selector: str) -> str:
-    # Read in the page, not through a WebElement: the panel redraws the section, which makes a held element stale.
-    return str(
-        driver.execute_script(
-            f"return (document.querySelector('{selector}') || {{}}).textContent || ''"
-        )
-    )
-
-
-def _wait_text(driver: Any, selector: str, expected: str) -> None:
-    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-    wait.until(lambda _d: expected in _text(driver, selector))
-
-
 def _open_signed_in_panel(driver: Any, browser_name: str, core_base: str, local_base: str) -> None:
     """Load the panel with the local model on, the signed-in session, and the host grants the flow needs."""
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
@@ -162,12 +148,12 @@ def test_cloud_key_round_trip(browser_name: str, driver: Any) -> None:
         _open_cloud_key_page(driver)
         driver.find_element("css selector", CLOUD_KEY_INPUT_SELECTOR).send_keys(SENTINEL_KEY)
         driver.find_element("css selector", CLOUD_KEY_SAVE_SELECTOR).click()
-        _wait_text(driver, CLOUD_KEY_NOTICE_SELECTOR, KEY_SAVED_TEXT)
+        wait_text(driver, CLOUD_KEY_NOTICE_SELECTOR, KEY_SAVED_TEXT)
         input_value = driver.execute_script(
             f"return document.querySelector('{CLOUD_KEY_INPUT_SELECTOR}').value"
         )
         assert input_value == "", input_value
-        state = _text(driver, CLOUD_KEY_STATE_SELECTOR)
+        state = page_text(driver, CLOUD_KEY_STATE_SELECTOR)
         masked = f"{SENTINEL_KEY[:MASK_HEAD_CHARS]}...{SENTINEL_KEY[-MASK_TAIL_CHARS:]}"
         assert STORED_AS_TEXT in state and masked in state and SENTINEL_KEY not in state, state
 
@@ -189,8 +175,8 @@ def test_cloud_key_round_trip(browser_name: str, driver: Any) -> None:
         assert any(block.get("text") == ANSWER_TEXT for block in answer["content"]), answer
 
         driver.find_element("css selector", CLOUD_KEY_CLEAR_SELECTOR).click()
-        _wait_text(driver, CLOUD_KEY_NOTICE_SELECTOR, KEY_CLEARED_TEXT)
-        assert NO_KEY_TEXT in _text(driver, CLOUD_KEY_STATE_SELECTOR)
+        wait_text(driver, CLOUD_KEY_NOTICE_SELECTOR, KEY_CLEARED_TEXT)
+        assert NO_KEY_TEXT in page_text(driver, CLOUD_KEY_STATE_SELECTOR)
         polls_at_clear = len(queries)
         wait.until(lambda _d: len(queries) >= polls_at_clear + POLLS_AFTER_CLEAR)
         later_polls = queries[polls_at_clear + 1 :]

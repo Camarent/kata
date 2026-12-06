@@ -1,8 +1,8 @@
 """Browser proof: hovering a page image shows its pin, and hovering the pin opens the image menu.
 
 The built content.js runs on sample.html (no stub core, no harness bundle). Hovering the image
-(`#pic`) shows the image pin (`.kata-image-pin`, overlayHost.ts attachImageMenu); hovering the pin opens the
-image menu (ui/overlay/imageMenu.ts) with its heading. Runs once per browser (browser_name param, see
+(`#pic`) shows the image pin (`.kata-image-pin`, overlayImageMenu.ts attachImageMenu); hovering the pin opens the
+image menu (ui/overlay/imageMenu.tsx) with its heading. Runs once per browser (browser_name param, see
 conftest.py); a missing browser, driver or selenium skips that case, and nothing here reaches beyond
 127.0.0.1.
 """

@@ -7,7 +7,7 @@ const [TITLE, PAGE_SUMMARY, TOPICS, PER_TOPIC, EMPTY, LOADING, ERROR, BACK, ADD_
 const [, SERVER_DOWN] = TEXT_CONN_DETAIL;
 
 /** Screen state: empty (page not scanned), loading, error, offline, or ready with topics. */
-export type SummaryPanelStatus = "empty" | "loading" | "error" | "offline" | "ready";
+type SummaryPanelStatus = "empty" | "loading" | "error" | "offline" | "ready";
 
 /** One topic of the page with its concept count. */
 export interface SummaryTopicView {
@@ -16,7 +16,7 @@ export interface SummaryTopicView {
 }
 
 /** Props of the summary panel: the state, the topics, and the optional Back and Add-topic actions. */
-export interface SummaryPanelProps {
+interface SummaryPanelProps {
   status: SummaryPanelStatus;
   topics: SummaryTopicView[];
   onBack?: () => void;

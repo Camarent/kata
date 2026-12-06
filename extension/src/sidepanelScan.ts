@@ -1,6 +1,7 @@
 import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import { scanEnded, type PanelReply, type ScanProgressMessage } from "./messages";
-import type { PanelHandlers, PanelRow, PanelState } from "./sidepanel";
+import type { PanelHandlers } from "./types";
+import type { PanelRow, PanelState } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
 
 /** HTTP statuses the core answers when the stored sign-in is missing or expired. */

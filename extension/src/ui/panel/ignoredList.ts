@@ -59,7 +59,7 @@ export interface IgnoredRowView {
 }
 
 /** Props of the ignored list: the rows, and the concept restored last (its Undo stays until the next action). */
-export interface IgnoredListProps {
+interface IgnoredListProps {
   rows: IgnoredRowView[];
   restored?: IgnoredRowView;
 }

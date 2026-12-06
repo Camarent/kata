@@ -1,5 +1,5 @@
 // Test harness bundle for tests/browser/test_ui_flow.py: mounts the page overlay pieces that the
-// content script does not wire yet (hover menu, Delete/Ignore with Undo, review tree, pin) on sample.html.
+// content script does not wire yet (hover menu, Delete/Ignore buttons, review tree, pin) on sample.html. The pin's Undo is the only undo.
 // Built with esbuild by the test fixture; it is never part of the extension.
 import { renderReview } from "../../../extension/src/ui/panel/review";
 import type { ReviewRow } from "../../../extension/src/messages";

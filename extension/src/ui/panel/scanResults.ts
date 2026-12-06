@@ -43,7 +43,7 @@ const [
 ] = TEXT_SCAN_RESULTS;
 
 /** Concept state shown as a badge on a scan-result row. */
-export type ScanResultState = "new" | "learning" | "known";
+type ScanResultState = "new" | "learning" | "known";
 
 /**
  * One concept row: its label, the subject it is grouped under, and its state. Long labels clamp to
@@ -68,7 +68,7 @@ const CLAUSE_BOUNDARY = /[,;:()—–]| (?:is|are|which|that) /;
  * The label to show. A label over six words or ending in a period shows its first noun phrase, cut
  * at a clause boundary. Display only: the stored label is not changed.
  */
-export function displayLabel(label: string): string {
+function displayLabel(label: string): string {
   const trimmed = label.trim();
   if (trimmed.split(/\s+/).length <= LONG_LABEL_WORDS && !trimmed.endsWith(".")) return label;
   const phrase = (trimmed.split(CLAUSE_BOUNDARY)[0] ?? trimmed).trim().replace(/\.$/, "").trim();
@@ -83,7 +83,7 @@ export type ScanResultsStatus = "empty" | "loading" | "error" | "offline" | "rea
  * (mapped from the failure by the caller); unset shows the scan's own failure copy. `failedCount`
  * is the number of blocks that failed to scan; unset or 0 shows no failure line.
  */
-export interface ScanResultsProps {
+interface ScanResultsProps {
   status: ScanResultsStatus;
   rows: ScanResultRow[];
   message?: string;

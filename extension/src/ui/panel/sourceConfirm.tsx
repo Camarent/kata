@@ -6,13 +6,13 @@ import { TEXT_SOURCE_CONFIRM_TREE } from "../strings";
 const [TITLE, NOTE, REMOVE, ADD, CANCEL, FAILED] = TEXT_SOURCE_CONFIRM_TREE;
 
 /** Props of the confirm-new-topics screen: the proposed topic labels and whether the read failed. */
-export interface SourceConfirmProps {
+interface SourceConfirmProps {
   topics: string[];
   failed: boolean;
 }
 
 /** Actions of the confirm-new-topics screen; each runs only on a click. */
-export interface SourceConfirmHandlers {
+interface SourceConfirmHandlers {
   onRemove: (index: number) => void;
   onAddToTrack: () => void;
   onCancel: () => void;
