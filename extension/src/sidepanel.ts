@@ -7,14 +7,11 @@ import { mountPreact } from "./ui/jsx/mount";
 import type { PanelHandlers, PanelTab } from "./types";
 import type { PanelState } from "./sidepanelState";
 import { restoreInputs, snapshotInputs } from "./sidepanelInputs";
-import {
-  renderCoursesView,
-  renderReviewQuiz,
-  renderScanTab,
-  renderSettingsView,
-  renderTracksView,
-  statusText,
-} from "./sidepanelViews";
+import { renderCoursesView } from "./sidepanelCoursesView";
+import { renderReviewQuiz } from "./sidepanelReviewView";
+import { renderScanTab, statusText } from "./sidepanelViews";
+import { renderSettingsView } from "./sidepanelSettingsView";
+import { renderTracksView } from "./sidepanelTracks";
 
 export type {
   PanelRow,

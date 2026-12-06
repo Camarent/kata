@@ -1,10 +1,12 @@
 import type { PanelMessage } from "./messages";
-import type { PanelState } from "./sidepanel";
+import type { PanelHandlers } from "./types";
+import type { PanelState } from "./sidepanelState";
 import type { Track, TrackPage } from "./coreClientTypes";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
-import type { TrackRowView, TrackSortKey } from "./ui/panel/tracksTab";
+import type { TrackRowView, TrackSortKey, TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortOrder } from "./ui/sortControl";
+import { routeScreen } from "./ui/panel/router";
 
 /** One track as the Tracks tab draws it. The core sends no progress or pace, so the status stands in for progress. */
 export function trackRowView(track: Track): TrackRowView {
@@ -125,4 +127,31 @@ export function trackCreateHandlers(deps: TrackCreateDeps): TrackCreateHandlers 
     },
     onCancel: deps.onCancel,
   };
+}
+
+/** Tracks tab: the state the panel holds (loading until the panel:tracks reply arrives), with its rows. */
+export function renderTracksView(state: PanelState, handlers: PanelHandlers): HTMLElement {
+  if (state.trackScreen?.kind === "detail" && handlers.trackDetail !== undefined) {
+    const track = state.trackViews?.[state.trackScreen.trackId] ?? null;
+    const serverDown = state.link?.serverUp === false;
+    const props = track === null ? { state: "loading" as const, track, serverDown } : { state: "ready" as const, track, serverDown };
+    return routeScreen("track-detail", props, handlers.trackDetail);
+  }
+  if (state.trackScreen?.kind === "source-add" && handlers.sourceAdd !== undefined) {
+    return routeScreen("source-add", { status: "idle" }, handlers.sourceAdd);
+  }
+  if (state.trackScreen?.kind === "quiz" && handlers.quizRun !== undefined) {
+    // No quiz questions are loaded yet, so the run shows its loading line.
+    return routeScreen("quiz-run", { state: "loading", index: 0, total: 0 }, handlers.quizRun);
+  }
+  if (state.trackScreen?.kind === "create" && handlers.trackCreate !== undefined) {
+    return routeScreen("track-create", { state: "form" }, handlers.trackCreate);
+  }
+  const props: TracksTabProps = state.tracks ?? { state: "loading", rows: [], sort: "name" };
+  const actions = {
+    onOpen: (trackId: number) => handlers.onOpenTrack?.(trackId),
+    onNew: () => handlers.onNewTrack?.(),
+    onSort: (sort: TrackSortKey, order: SortOrder) => handlers.onSortTracks?.(sort, order),
+  };
+  return routeScreen("tracks-tab", props, actions);
 }
