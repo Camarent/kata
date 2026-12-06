@@ -94,6 +94,6 @@ if (localStorage.getItem(STORAGE_KEY) === null) {
 }
 
 const pinHost = createShadowHost(document, "h-pin");
-void mountPin(pinHost.shadow, new PinPositionStore(storage), { canUndo: () => false, onUndo: () => undefined }).then(() => {
+void mountPin(pinHost.shadow, new PinPositionStore(storage), { lastAction: () => null, onUndo: () => undefined }).then(() => {
   root.dataset.ready = "1";
 });

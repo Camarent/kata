@@ -1,7 +1,7 @@
 /**
  * Block menu: the page overlay menu for a text block (bulk add and status), plus the
  * Delete / Ignore actions for a concept. Text comes from the approved strings.
- * Delete and Ignore ask for confirmation, then offer one Undo before the change is committed.
+ * Delete and Ignore ask for confirmation, then commit the change after a short window.
  */
 import { h, type ComponentChild } from "preact";
 import { askOverlayConfirm } from "../confirm";
