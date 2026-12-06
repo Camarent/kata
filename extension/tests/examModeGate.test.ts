@@ -50,17 +50,27 @@ function countingFetch() {
 }
 
 /** A backend behind the gate, with the flag turned on or off and the fake core counted. */
-async function gatedBackend(flagOn: boolean) {
+async function gatedBackend(flagOn: boolean, extra: Record<string, unknown> = {}, api?: ChromeLike) {
   const fetchImpl = countingFetch();
   const flagValue = flagOn ? { [FLAG_KEY]: flagOnValue() } : {};
-  const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" }, ...flagValue });
+  const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" }, ...flagValue, ...extra });
   const flag = new ExamModeFlag(area, noChanges());
   await flag.load();
-  const backend = createBackend({} as unknown as ChromeLike, area, fetchImpl as unknown as typeof fetch);
+  const backend = createBackend(api ?? ({} as unknown as ChromeLike), area, fetchImpl as unknown as typeof fetch);
   return { backend: gateBackend(backend, flag), fetchImpl, flag, area };
 }
 
 describe("gateBackend with exam mode on", () => {
+  it("auto-scans no listed site while exam mode is on", async () => {
+    // A fake tab API: with the gate removed the scan reaches sendMessage, so the spy names the gate.
+    const sendMessage = vi.fn(async () => ({ blocks: [{ id: "b1", text: "a readable block of page text" }] }));
+    const api = { tabs: { query: vi.fn(async () => [{ id: 1 }]), sendMessage } } as unknown as ChromeLike;
+    const { backend, fetchImpl } = await gatedBackend(true, { "kata.autoScanSites": ["https://page.test"] }, api);
+    await expect(backend.autoScanPage(1, "https://page.test/lesson")).resolves.toBeUndefined();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(0);
+  });
+
   it("answers each gated method with its empty value and sends nothing to the core", async () => {
     const { backend, fetchImpl } = await gatedBackend(true);
     // Each call is followed by a zero-count check, so a dropped gate fails on its own line.

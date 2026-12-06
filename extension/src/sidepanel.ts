@@ -126,6 +126,8 @@ export interface PanelState {
   trackScreen?: TrackScreen | null;
   /** Settings page drawn in place of the settings home; null or unset shows the home. */
   settingsPage?: SettingsPage | null;
+  /** Reason the last "Add this site" was refused; shown on the sites page until the next try. */
+  sitesError?: string | null;
   /** Exam screen the Settings tab opened: the entry form (failed after a refused save) or a stored result. */
   examScreen?:
     | { kind: "entry"; failed: boolean }
@@ -450,7 +452,7 @@ function settingsSubpage(state: PanelState, settings: SettingsView, handlers: Se
       );
     }
     case "sites":
-      return renderSettingsSites({ sites: settings.sites }, { onRemove: (site) => void handlers.onRemoveSite(site), onBack });
+      return renderSettingsSites({ sites: settings.sites, error: state.sitesError ?? null }, { onRemove: (site) => void handlers.onRemoveSite(site), onAdd: () => void handlers.onAddSite(), onBack });
     case "jokes":
       return renderSettingsJokes(
         { enabled: settings.jokesEnabled, intervalHours: settings.jokeIntervalHours, source: JOKE_SOURCE_LABEL },

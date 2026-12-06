@@ -28,6 +28,7 @@ function settingsPageHandlers(open: (page: SettingsPage) => Promise<void>): Sett
   return {
     open,
     onRemoveSite: vi.fn(() => Promise.resolve()),
+    onAddSite: vi.fn(() => Promise.resolve()),
     onToggleJokes: vi.fn(() => Promise.resolve()),
     onJokeInterval: vi.fn(() => Promise.resolve()),
     onTheme: vi.fn(() => Promise.resolve()),

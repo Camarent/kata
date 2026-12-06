@@ -16,6 +16,7 @@ import type { StorageArea } from "../src/tokenStore";
 import { PinPositionStore } from "../src/ui/card/pinPosition";
 import { mountPin } from "../src/ui/card/pin";
 import type { ScanProgressMessage } from "../src/messages";
+import { SETTINGS_KEYS } from "../src/settingsStore";
 import type * as PinModule from "../src/ui/card/pin";
 import { queryDeep } from "./helpers/shadow";
 import { SCREENS } from "../src/ui/panel/screens";
@@ -59,7 +60,7 @@ function memoryArea(initial: Record<string, unknown> = {}): StorageArea {
 /** Fake `chrome` object: captures the listeners so tests can fire them. */
 function fakeChrome(overrides: Partial<ChromeLike["tabs"]> = {}) {
   let clickListener: ((tab: { windowId?: number }) => void) | undefined;
-  let updatedListener: ((tabId: number, changes: { url?: string }) => void) | undefined;
+  let updatedListener: ((tabId: number, changes: { url?: string; status?: string }, tab: { url?: string }) => void) | undefined;
   let messageListener:
     | ((message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void)
     | undefined;
@@ -110,8 +111,9 @@ function fakeChrome(overrides: Partial<ChromeLike["tabs"]> = {}) {
     open,
     calls,
     click: (tab: { windowId?: number }) => clickListener?.(tab),
-    /** Fires a tab update, as the browser does on navigation. */
-    updated: (tabId: number, changes: { url?: string }) => updatedListener?.(tabId, changes),
+    /** Fires a tab update, as the browser does on navigation; `tab` is the tab as it is now. */
+    updated: (tabId: number, changes: { url?: string; status?: string }, tab: { url?: string } = {}) =>
+      updatedListener?.(tabId, changes, tab),
     /** Sends the content script's page-changed report from tab `tabId`. */
     mutate: (tabId: number) => messageListener?.({ type: "page:mutated" }, { tab: { id: tabId } }, () => undefined),
     /** Sends a runtime message and resolves with what `sendResponse` got. */
@@ -1130,6 +1132,51 @@ const CONCEPT_OUTPUT = {
 /** Page scan answers with one block; any other content message gets no answer. */
 const pageBlocks = async (_tabId: number, message: ContentMessage) =>
   message.type === "scan" ? { blocks: [{ id: "b1", text: LONG }] } : undefined;
+
+describe("auto-scan on a finished page load", () => {
+  const AUTO = {
+    "kata.session": { baseUrl: "http://127.0.0.1:8080" },
+    [SETTINGS_KEYS.autoScanSites]: ["https://ex.test"],
+  };
+
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("a finished load of a listed site starts the scan of that tab", async () => {
+    const sendMessage = vi.fn(pageBlocks);
+    const chrome = fakeChrome({ sendMessage });
+    wireBackground(chrome.api, createBackend(chrome.api, memoryArea(AUTO), conceptFetch(CONCEPT_OUTPUT)));
+    chrome.updated(7, { status: "complete" }, { url: "https://ex.test/lesson" });
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(7, { type: "scan" }));
+    // The listener starts async work with no handle; let a second scan start before counting the scans.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const scans = sendMessage.mock.calls.filter(([, message]) => (message as { type?: string }).type === "scan");
+    expect(scans).toHaveLength(1);
+  });
+
+  it("a finished load of a page whose site is not listed starts no scan", async () => {
+    const sendMessage = vi.fn(pageBlocks);
+    const chrome = fakeChrome({ sendMessage });
+    wireBackground(chrome.api, createBackend(chrome.api, memoryArea(AUTO), conceptFetch(CONCEPT_OUTPUT)));
+    chrome.updated(7, { status: "complete" }, { url: "https://other.test/lesson" });
+    // The listener starts async work with no handle; let it finish before asserting nothing ran.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("a load that is not finished yet starts no scan", async () => {
+    const sendMessage = vi.fn(pageBlocks);
+    const chrome = fakeChrome({ sendMessage });
+    wireBackground(chrome.api, createBackend(chrome.api, memoryArea(AUTO), conceptFetch(CONCEPT_OUTPUT)));
+    chrome.updated(7, { status: "loading" }, { url: "https://ex.test/lesson" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+});
 
 describe("background concept scan and rescan", () => {
   const SESSION = { "kata.session": { baseUrl: "http://127.0.0.1:8080" } };

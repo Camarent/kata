@@ -51,6 +51,7 @@ describe("settings tab rows", () => {
         settingsPages: {
           open: vi.fn(() => Promise.resolve()),
           onRemoveSite: vi.fn(() => Promise.resolve()),
+          onAddSite: vi.fn(() => Promise.resolve()),
           onToggleJokes: vi.fn(() => Promise.resolve()),
           onJokeInterval: vi.fn(() => Promise.resolve()),
           onTheme: vi.fn(() => Promise.resolve()),
@@ -81,6 +82,7 @@ function settingsPageHandlers(): SettingsPageHandlers {
   return {
     open: vi.fn(() => Promise.resolve()),
     onRemoveSite: vi.fn(() => Promise.resolve()),
+    onAddSite: vi.fn(() => Promise.resolve()),
     onToggleJokes: vi.fn(() => Promise.resolve()),
     onJokeInterval: vi.fn(() => Promise.resolve()),
     onTheme: vi.fn(() => Promise.resolve()),

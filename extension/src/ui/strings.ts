@@ -747,6 +747,7 @@ export const TEXT_SETTINGS_SITES = [
   "Remove",
   "Back",
   "No sites yet.",
+  "Add this site",
 ] as const;
 
 export const TEXT_SETTINGS_JOKES = [

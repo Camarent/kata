@@ -170,6 +170,8 @@ export interface PanelHandlers {
 export interface SettingsPageHandlers {
   open(page: SettingsPage): Promise<void>;
   onRemoveSite(site: string): Promise<void>;
+  /** Adds the active tab's site to the auto-scan list. */
+  onAddSite(): Promise<void>;
   onToggleJokes(enabled: boolean): Promise<void>;
   onJokeInterval(hours: number): Promise<void>;
   onTheme(theme: ThemeChoice): Promise<void>;

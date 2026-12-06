@@ -61,7 +61,9 @@ export interface ChromeLike extends PanelOpenApi {
     query(query: { active: boolean; currentWindow: boolean }): Promise<{ id?: number; url?: string }[]>;
     sendMessage(tabId: number, message: ContentMessage | ScanProgressMessage): Promise<unknown>;
     create(properties: { url: string }): Promise<unknown>;
-    onUpdated: { addListener(listener: (tabId: number, changes: { url?: string }) => void): void };
+    onUpdated: {
+      addListener(listener: (tabId: number, changes: { url?: string; status?: string }, tab: { url?: string }) => void): void;
+    };
   };
   runtime: RuntimeLike;
   scripting: ScriptingLike;
@@ -144,6 +146,7 @@ export type PanelMessage =
   | { type: "panel:scan" }
   | { type: "panel:scanConcepts" }
   | { type: "panel:scanCancel" }
+  | { type: "panel:addCurrentSite"; origin: string }
   | { type: "panel:scanRetryChunk"; chunkId: number }
   | { type: "panel:chooseConcept"; topicId: number; word: string; conceptId: number }
   | { type: "panel:reassignConcept"; topicId: number; word: string; fromConceptId: number; toConceptId: number }

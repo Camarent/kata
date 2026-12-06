@@ -955,14 +955,16 @@ describe("bootPanel Tracks tab and settings home", () => {
   });
 
   /** Fake chrome that answers each panel message type from `replies`; other types get a bare ok reply. */
-  function chromeWith(replies: Record<string, PanelReply>) {
+  function chromeWith(replies: Record<string, PanelReply>, permissions = fakePermissions()) {
     const sendMessage = vi.fn(async (message: PanelMessage) => replies[message.type] ?? { ok: true });
     const api: PanelChromeLike = {
       runtime: { sendMessage },
       storage: { local: memoryArea({ "kata.session": session, "kata.oidc": OIDC_TOKENS }) },
-      permissions: fakePermissions(),
+      permissions,
+      // The active tab is a page of site.example; the add-site grant reads its origin.
+      tabs: { query: vi.fn(async () => [{ url: "https://site.example/lesson" }]) },
     };
-    return { api, sendMessage };
+    return { api, sendMessage, permissions };
   }
 
   /** Clicks the tab button of `tab` in the tab bar. */
@@ -1021,6 +1023,39 @@ describe("bootPanel Tracks tab and settings home", () => {
     root.querySelector<HTMLButtonElement>("section.ignored-list button.back")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
     expect(root.querySelector("section.ignored-list")).toBeNull();
+  });
+
+  it("Add this site asks for the active tab's origin, then sends that origin to the background", async () => {
+    root = document.createElement("main");
+    document.body.append(root);
+    const { api, sendMessage, permissions } = chromeWith({});
+    await bootPanel(root, api);
+    openTab("settings");
+    await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
+    root.querySelector<HTMLElement>("wa-button.open-sites")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.settings-sites")).not.toBeNull());
+    root.querySelector<HTMLElement>("wa-button.add-site")!.click();
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:addCurrentSite", origin: "https://site.example" }),
+    );
+    expect(permissions.request).toHaveBeenCalledWith({ origins: ["https://site.example/*"] });
+    const addIndex = sendMessage.mock.calls.findIndex(([message]) => message.type === "panel:addCurrentSite");
+    expect(permissions.request.mock.invocationCallOrder[0]).toBeLessThan(sendMessage.mock.invocationCallOrder[addIndex]);
+  });
+
+  it("Add this site shows the refusal and sends nothing when the origin grant is denied", async () => {
+    root = document.createElement("main");
+    document.body.append(root);
+    const { api, sendMessage, permissions } = chromeWith({}, fakePermissions(false));
+    await bootPanel(root, api);
+    openTab("settings");
+    await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
+    root.querySelector<HTMLElement>("wa-button.open-sites")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.settings-sites")).not.toBeNull());
+    root.querySelector<HTMLElement>("wa-button.add-site")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.settings-sites p.error")?.textContent).toMatch(/was refused/));
+    expect(permissions.request).toHaveBeenCalledTimes(1);
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "panel:addCurrentSite" }));
   });
 
   it("the settings tab opens the exam entry, saving imports the result and draws the result screen with its score", async () => {

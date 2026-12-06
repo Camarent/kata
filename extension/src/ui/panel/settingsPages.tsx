@@ -15,7 +15,7 @@ import {
 
 const [C_TITLE, SERVER_URL, DEVICE_LABEL, CONNECTED, SERVER_DOWN, SIGN_OUT, C_BACK] = TEXT_SETTINGS_CONNECTION;
 const [SO_TITLE, SO_UNSYNCED, SO_CONFIRM, SO_CANCEL, SO_FAILED] = TEXT_SIGNOUT_CONFIRM;
-const [S_TITLE, S_NOTE, S_REMOVE, S_BACK, S_EMPTY] = TEXT_SETTINGS_SITES;
+const [S_TITLE, S_NOTE, S_REMOVE, S_BACK, S_EMPTY, S_ADD] = TEXT_SETTINGS_SITES;
 // The pinned "2 hours" entry is the default label only; the page shows the stored interval with this unit.
 const [J_TITLE, J_SHOW, J_ONCE, , J_SOURCE, J_NOTE, J_BACK] = TEXT_SETTINGS_JOKES;
 const [A_TITLE, A_THEME, A_LIGHT, A_DARK, A_SYSTEM, A_BACK] = TEXT_SETTINGS_APPEARANCE;
@@ -110,14 +110,24 @@ export function renderSignOutConfirm(props: SignOutConfirmProps, handlers: SignO
   return mountPreact(SignOutConfirmView, { props, handlers });
 }
 
-type SitesHandlers = { onRemove: (site: string) => void; onBack?: () => void };
+type SitesHandlers = { onRemove: (site: string) => void; onAdd: () => void; onBack?: () => void };
 
-/** Auto-scan sites body: each site with Remove, or the empty line, then Back. */
-function SettingsSitesView({ props, handlers }: { props: { sites: string[] }; handlers: SitesHandlers }): JSX.Element {
+/** Sites page values: the auto-scan list and the refusal text of the last "Add this site" (null when none). */
+interface SitesProps {
+  sites: string[];
+  error: string | null;
+}
+
+/** Auto-scan sites body: each site with Remove, or the empty line, then Add this site and Back. */
+function SettingsSitesView({ props, handlers }: { props: SitesProps; handlers: SitesHandlers }): JSX.Element {
   return (
     <section class="settings-sites">
       <h2>{S_TITLE}</h2>
       <p class="note">{S_NOTE}</p>
+      <wa-button type="button" class="btn add-site" onClick={() => handlers.onAdd()}>
+        {S_ADD}
+      </wa-button>
+      {props.error === null ? null : <p class="error" role="alert">{props.error}</p>}
       {props.sites.length === 0 ? (
         <p class="empty">{S_EMPTY}</p>
       ) : (
@@ -138,7 +148,7 @@ function SettingsSitesView({ props, handlers }: { props: { sites: string[] }; ha
 }
 
 /** Auto-scan sites: each site with Remove; "No sites yet." when the list is empty. */
-export function renderSettingsSites(props: { sites: string[] }, handlers: SitesHandlers): HTMLElement {
+export function renderSettingsSites(props: SitesProps, handlers: SitesHandlers): HTMLElement {
   return mountPreact(SettingsSitesView, { props, handlers });
 }
 

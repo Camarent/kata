@@ -10,7 +10,7 @@ import { loadPanelCourses } from "./sidepanelCourse";
 import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
 import { cloudKeyHandlers } from "./sidepanelCloudKey";
-import { settingsPageHandlers } from "./sidepanelSettings";
+import { requestActiveSite, settingsPageHandlers } from "./sidepanelSettings";
 import { SETTINGS_KEYS, SettingsStore, type Theme } from "./settingsStore";
 import type { AddonModelUsage } from "./coreClientUsage";
 import { PANEL_CSS } from "./ui/panelCss";
@@ -39,6 +39,8 @@ export interface PanelChromeLike {
     remove(request: OriginsRequest): Promise<boolean>;
     onRemoved: { addListener(listener: (removed: { origins?: string[] }) => void): void };
   };
+  /** Reads the active tab's URL for the add-site grant; absent in tests that never add a site. */
+  tabs: { query(query: { active: boolean; currentWindow: boolean }): Promise<{ url?: string }[]> };
 }
 
 /**
@@ -97,6 +99,8 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     state,
     draw,
     disconnect: () => handlers.onDisconnect(),
+    requestCurrentSite: () => requestActiveSite(api),
+    addCurrentSite: (origin) => send<void>({ type: "panel:addCurrentSite", origin }),
   });
   const handlers = buildPanelHandlers({ api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages });
 
@@ -170,6 +174,7 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
         remove: (request) => chrome.permissions.remove(request),
         onRemoved: chrome.permissions.onRemoved,
       },
+      tabs: { query: (query) => chrome.tabs.query(query) },
     });
   }
 }
