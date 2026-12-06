@@ -13,7 +13,7 @@ import { build } from "esbuild";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { composeManifest } from "./manifest.mjs";
+import { readChromeKey, writeManifest } from "./chromeKey.mjs";
 import { licenseText } from "./licenses.mjs";
 
 const EXTENSION_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -119,12 +119,13 @@ async function copyWebAwesomeStyles(outDir) {
  * @param {object} base Parsed `manifest.base.json`.
  * @param {string} version Extension version for `manifest.version`.
  * @param {string} licenses Text written to THIRD_PARTY_LICENSES.
+ * @param {string} chromeKey Base64 public key passed to `composeManifest`.
  */
-async function buildBrowser(browser, base, version, licenses) {
+async function buildBrowser(browser, base, version, licenses, chromeKey) {
   const outDir = join(DIST_DIR, browser);
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
-  await writeFile(join(outDir, "manifest.json"), `${JSON.stringify(composeManifest(base, browser, version), null, 2)}\n`);
+  await writeManifest(outDir, browser, base, version, chromeKey);
   await copyFile(join(EXTENSION_DIR, PANEL_PAGE), join(outDir, PANEL_PAGE));
   await writeFile(join(outDir, LICENSES_FILE), licenses);
   await copyWebAwesomeStyles(outDir);
@@ -140,8 +141,9 @@ async function main() {
   const packageJson = JSON.parse(await readFile(join(EXTENSION_DIR, "package.json"), "utf8"));
   const version = resolveVersion(process.env, packageJson.version);
   const licenses = await licenseText(join(EXTENSION_DIR, "node_modules"));
+  const chromeKey = await readChromeKey(EXTENSION_DIR);
   for (const browser of selectedBrowsers(process.argv[2])) {
-    await buildBrowser(browser, base, version, licenses);
+    await buildBrowser(browser, base, version, licenses, chromeKey);
   }
 }
 
