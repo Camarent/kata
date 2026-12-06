@@ -69,6 +69,8 @@ Run the VM steps on the VM as a user with sudo. Run the dev steps on the dev mac
 
 A systemd user timer runs `deploy-web.sh --auto` every few minutes. Install it with `scripts/dev/install-auto-deploy.sh`, which copies the units, reloads the user systemd and enables the timer. Stop it with `scripts/dev/install-auto-deploy.sh --uninstall`, which disables the timer and removes the units.
 
+Image changes (`deploy/Dockerfile`, `deploy/versions.env`, `deploy/compose.yaml`) need a manual deploy on the web VM: run `scripts/dev/deploy-web.sh` on dev once the change is on `origin/master`, so the new images ship to the VM. The auto-deploy timer also does it once the `master` CI run is green, so the manual run only saves the wait.
+
 Settings live in an env file outside the repo, `~/.config/kata/deploy.env` by default; `KATA_DEPLOY_ENV_FILE` picks another path. The file holds `KEY=VALUE` lines and is parsed, never sourced. Keys:
 
 | Key | Meaning |
