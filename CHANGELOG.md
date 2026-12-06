@@ -5,6 +5,37 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.7] - 2026-12-06
+
+### Added
+
+- probe the server link on open and on a timer; Retry now re-probes
+- theme attribute on the page root; joke asks follow the joke interval
+- add settings store for auto-scan, jokes and theme
+- state buttons New, Learning, Known as icons with title and aria-label
+
+### Fixed
+
+- scan reply ends the strip on the last chunk even when its progress lands late
+- extension UI docs match shipped settings, auto-scan and server-down notices
+- create the shots directory before saving a screenshot
+- keep the watched tab's rescan when another listed tab's auto-scan fails
+- review quiz race guard, track detail server-down test, quiz empty text in strings
+- card cross leaves the pin as its icon
+- keep courses sort and order in panel state across redraws
+- harness pin uses lastAction; delete test drops removed concept Undo
+- one concept-state store so hover, bulk and Undo agree on previous state
+- redraw block bulk row after press; style bulk and concept rows
+- restore stage base text in hlMenu slot and uiHlMenu test helpers
+- drop border, margin and padding from block; test .block too
+
+### Changed
+
+- split sidepanelViews into courses, review, settings views and move tracks view to sidepanelTracks
+- split block and image menus out of overlayHost
+- panel course browser stub answers the health probe
+- add decisions 42, 53, 54 and open item 39 to design doc
+
 ## [0.4.6] - 2026-12-05
 
 ### Added
