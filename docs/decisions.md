@@ -187,7 +187,7 @@ The MV3 manifest is [extension/manifest.base.json](../extension/manifest.base.js
 
 ## Browser adapter picks sidePanel or sidebarAction
 
-Chrome opens the panel with `chrome.sidePanel`; Firefox opens it with `sidebarAction`. [extension/src/browser.ts](../extension/src/browser.ts) (`openPanel`) hides the difference behind one call and throws when neither API exists. Reason: the background script stays one code path for both browsers, and Firefox first (see the `extension` module doc) needs no separate background file.
+Chrome opens the panel with `chrome.sidePanel`; Firefox opens it with `sidebarAction`. [extension/src/browser.ts](../extension/src/browser.ts) (`openPanel`) hides the difference behind one call and throws when neither API exists. Reason: the background script stays one code path for both browsers, so no separate background file is needed.
 
 ## Content script matches http and https only
 
@@ -499,7 +499,7 @@ A split document is a main path whose body has `parts: k` (1..64, `MAX_PARTS` in
 
 The extension has no core URL at build time. `KATA_EXTENSION_BASE_URL` is gone from [extension/build/build.mjs](../extension/build/build.mjs), [extension/manifest.base.json](../extension/manifest.base.json) grants no host for one server, and [extension/src/config.ts](../extension/src/config.ts) has no default base URL. The user types the server URL in the side panel sign-in form. `validateServerUrl` ([extension/src/serverUrl.ts](../extension/src/serverUrl.ts)) accepts http and https only, with no credentials, query or fragment; it drops trailing slashes and keeps a base path. Reason: one build serves every core (a laptop, the VM over the private network, a port other than 8080). A build-time URL would need one zip per server, and the owner would have to rebuild to move a core.
 
-Runtime permission flow: Connect first asks the browser for the origin pattern `<origin>/*` ([extension/src/sidepanelBoot.ts](../extension/src/sidepanelBoot.ts), `onSignIn`). The request is the first awaited call, so it stays inside the click. A declined request saves nothing. Then the background `signIn` ([extension/src/background.ts](../extension/src/background.ts)) probes `GET /v1/health/deep` (the kata health document, or the error text), redeems the enrolment code once and saves `{baseUrl, token}`. The enrolment code is never stored. A failure after the grant removes the new origin, unless it is the current session's origin. Change server grants the new origin first and removes the old one after the new session is saved. Disconnect removes the origin and clears the session. Removing the origin in the browser UI drops the panel back to first run (`permissions.onRemoved`).
+Runtime permission flow: Connect first asks the browser for the origin pattern `<origin>/*` ([extension/src/sidepanelBoot.ts](../extension/src/sidepanelBoot.ts), `onSignIn`). The request is the first awaited call, so it stays inside the click. A declined request saves nothing. Then the background `signIn` ([extension/src/backgroundBackendSignIn.ts](../extension/src/backgroundBackendSignIn.ts)) probes `GET /v1/health/deep` (the kata health document, or the error text), runs the browser OIDC sign-in (tokens to the token store) and saves `{baseUrl}`; no enrolment code. A failure after the grant removes the new origin, unless it is the current session's origin. Change server grants the new origin first and removes the old one after the new session is saved. Disconnect removes the origin and clears the session. Removing the origin in the browser UI drops the panel back to first run (`permissions.onRemoved`).
 
 No default server: a fresh install has no saved session and no granted origin. The panel shows the sign-in form only, with no URL filled in.
 
@@ -730,7 +730,7 @@ The review routes are read-only: `GET /v1/review/tree` (areas > topics with new,
 
 The extension offline queue was a list of pending topic ids under `kata.pending`. It is now an ordered queue of marks, topic or concept, under `kata.markQueue` ([extension/src/offlineQueue.ts](../extension/src/offlineQueue.ts)). The legacy list is read once and converted, then removed ([extension/src/offlineQueue.ts](../extension/src/offlineQueue.ts)). A bad entry is skipped, and a mark made during a flush stays queued.
 
-The sign-in code the extension asks for is an enrolment code. The admin CLI `enrol` command printed it once ([core/kata_core/auth/admin.py](../core/kata_core/auth/admin.py); enrolment is removed, sign-in is Pocket ID OIDC).
+Before OIDC, the sign-in code the extension asked for was an enrolment code. The admin CLI `enrol` command printed it once ([core/kata_core/auth/admin.py](../core/kata_core/auth/admin.py); enrolment is removed, sign-in is Pocket ID OIDC).
 
 Focus mode auto-end default is 3 hours. Design only.
 
