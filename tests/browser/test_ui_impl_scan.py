@@ -19,8 +19,6 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import pytest
-
 from browser.panel_page import (
     PANEL_WAIT_SECONDS,
     deep_click,
@@ -31,10 +29,7 @@ from browser.panel_page import (
 )
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import scan_job_routes, stub_core
-
-# Selenium is an optional extra (requirements-browser.txt): resolve it once here instead of on
-# every wait; the driver fixture skips too when it is missing.
-webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+from browser.waits import wait_until
 
 PAGE_PATH = "/scan_quality.html"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
@@ -184,10 +179,6 @@ def _lesson_check_route(bodies: list[str]) -> dict[str, Any]:
     }
 
 
-def _wait_until(driver: Any, seconds: int, condition: Any) -> None:
-    webdriver_support.WebDriverWait(driver, seconds).until(condition)
-
-
 def _mouse_hover(driver: Any, selector: str) -> None:
     """Move the pointer onto the first element matching selector (real input)."""
     from selenium.webdriver.common.action_chains import ActionChains
@@ -240,7 +231,7 @@ def test_scan_highlights_mark_known_and_undo_on_the_sample_page(
         grant_host_permission(driver, base_url)
         driver.switch_to.window(panel)
         driver.get(panel_url(browser_name))
-        _wait_until(
+        wait_until(
             driver,
             PANEL_WAIT_SECONDS,
             lambda d: d.execute_script(
@@ -251,7 +242,7 @@ def test_scan_highlights_mark_known_and_undo_on_the_sample_page(
         # session is seeded, so reload the page tab first.
         driver.switch_to.window(page)
         driver.refresh()
-        _wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_exists(d, FLOAT_EXPANDED_SELECTOR))
+        wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_exists(d, FLOAT_EXPANDED_SELECTOR))
         before_boxes = driver.execute_script(PARAGRAPH_BOXES_SCRIPT)
 
         # Start the scan from the panel: the button click activates the page tab first.
@@ -269,7 +260,7 @@ def test_scan_highlights_mark_known_and_undo_on_the_sample_page(
             found = d.execute_script(HIGHLIGHTS_SCRIPT)
             return [CHUNK_WORDS[0], CONCEPT_ID_TEXT] in [list(item) for item in found]
 
-        _wait_until(driver, SCAN_WAIT_SECONDS, highlighted)
+        wait_until(driver, SCAN_WAIT_SECONDS, highlighted)
         highlights: list[list[str]] = driver.execute_script(HIGHLIGHTS_SCRIPT)
         assert [CHUNK_WORDS[0], CONCEPT_ID_TEXT] in highlights, highlights
 
@@ -278,14 +269,14 @@ def test_scan_highlights_mark_known_and_undo_on_the_sample_page(
 
         # The hover menu opens on the first highlight; its Known icon button marks the concept.
         _mouse_hover(driver, "span[data-kata-hl]")
-        _wait_until(driver, HOVER_WAIT_SECONDS, _hover_popover_shown)
+        wait_until(driver, HOVER_WAIT_SECONDS, _hover_popover_shown)
         assert driver.execute_script(PARAGRAPH_BOXES_SCRIPT) == before_boxes
-        _wait_until(driver, HOVER_WAIT_SECONDS, lambda d: deep_click(d, HOVER_KNOWN_SELECTOR))
+        wait_until(driver, HOVER_WAIT_SECONDS, lambda d: deep_click(d, HOVER_KNOWN_SELECTOR))
 
         # C1: the panel's Review tab lists the concept in state Known.
         driver.switch_to.window(panel)
-        _wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_click(d, REVIEW_TAB_SELECTOR))
-        _wait_until(
+        wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_click(d, REVIEW_TAB_SELECTOR))
+        wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: any(
@@ -295,7 +286,7 @@ def test_scan_highlights_mark_known_and_undo_on_the_sample_page(
 
         # Wait for the first scan to queue all its jobs (one classify plus one extract per chunk), so the
         # count below is the rescan's jobs only.
-        _wait_until(
+        wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: received.count(POSTED_JOB) >= 1 + len(CHUNK_WORDS),
@@ -310,15 +301,15 @@ def test_scan_highlights_mark_known_and_undo_on_the_sample_page(
             "p.textContent = 'A hotter object cools faster when the room air moves over its fins and vents.';"
             "document.querySelector('main').appendChild(p);"
         )
-        _wait_until(
+        wait_until(
             driver,
             RESCAN_WAIT_SECONDS,
             lambda d: received.count(POSTED_JOB) >= posted_before + len(CHUNK_WORDS),
         )
         driver.switch_to.window(panel)
-        _wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_click(d, SCAN_TAB_SELECTOR))
-        _wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_click(d, REVIEW_TAB_SELECTOR))
-        _wait_until(
+        wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_click(d, SCAN_TAB_SELECTOR))
+        wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_click(d, REVIEW_TAB_SELECTOR))
+        wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: any(
@@ -329,17 +320,17 @@ def test_scan_highlights_mark_known_and_undo_on_the_sample_page(
         # The pin Undo reverts the mark: the Review tab lists the row again, not in state Known. Wait
         # for that positive row first, so the negative check below cannot pass on an empty list.
         driver.switch_to.window(page)
-        _wait_until(driver, HOVER_WAIT_SECONDS, lambda d: deep_click(d, PIN_TOGGLE_SELECTOR))
-        _wait_until(driver, HOVER_WAIT_SECONDS, lambda d: deep_click(d, PIN_UNDO_SELECTOR))
+        wait_until(driver, HOVER_WAIT_SECONDS, lambda d: deep_click(d, PIN_TOGGLE_SELECTOR))
+        wait_until(driver, HOVER_WAIT_SECONDS, lambda d: deep_click(d, PIN_UNDO_SELECTOR))
         driver.switch_to.window(panel)
-        _wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_click(d, SCAN_TAB_SELECTOR))
-        _wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_click(d, REVIEW_TAB_SELECTOR))
-        _wait_until(
+        wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_click(d, SCAN_TAB_SELECTOR))
+        wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_click(d, REVIEW_TAB_SELECTOR))
+        wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: any(d.execute_script(NOT_KNOWN_REVIEW_ROWS_SCRIPT, CHUNK_WORDS[0])),
         )
-        _wait_until(
+        wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: (
