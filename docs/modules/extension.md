@@ -153,6 +153,7 @@ Separate from the dojo course exam above. Exam mode records the owner's answers 
 ## Key files
 - [extension/manifest.base.json](../../extension/manifest.base.json) - shared manifest fields and permissions; change only with the feature that needs them.
 - [extension/build/manifest.mjs](../../extension/build/manifest.mjs) - per-browser keys (Chrome side panel, Firefox sidebar and gecko id). See [docs/decisions.md](../decisions.md).
+- Chrome extension id: `composeManifest` adds the `key` field to the Chrome manifest only, from the public key in `extension/chrome-key.pub` (read by `readChromeKey` in [extension/build/chromeKey.mjs](../../extension/build/chromeKey.mjs)). `chromeExtensionId` in [extension/build/manifest.mjs](../../extension/build/manifest.mjs) derives the id from that key, so an unpacked load gets the same id from any folder. The tracked key is a throwaway; [scripts/dev/gen-chrome-key.sh](../../scripts/dev/gen-chrome-key.sh) makes a new private key outside the repo and prints its public key, which replaces `chrome-key.pub` and changes the id.
 - [extension/build/build.mjs](../../extension/build/build.mjs) - writes `dist/<browser>/` for each browser.
 - [extension/package.json](../../extension/package.json) - build and test commands.
 - [extension/tsconfig.json](../../extension/tsconfig.json) - compiler settings.
