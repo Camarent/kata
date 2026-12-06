@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import threading
+from collections import ChainMap
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,6 +25,10 @@ NO_CONTENT_STATUS = 204
 # An extract_output answer of scan_job_routes: the job fails at once (no 30 s wait for a timeout).
 JOB_FAILED: Any = object()
 RELAY_NEXT_PATH = "/relay/next"
+# The panel probes the server link on open; an unanswered probe leaves the panel offline. A route a test
+# passes for this path wins over the default answer.
+HEALTH_PATH = "/v1/health/deep"
+HEALTH_REPLY: Any = {"status": "ok", "checks": {}}
 
 
 def relay_routes(call: Mapping[str, Any]) -> dict[str, Any]:
@@ -116,6 +121,9 @@ def _handler_for(
     appended under one lock, so concurrent requests cannot interleave between them and keep them index-aligned.
     """
     record_lock = threading.Lock()
+    # ChainMap keeps the test's dict live (a test may add a route after the stub started); the health
+    # default is the fallback, so a route a test passes for HEALTH_PATH wins.
+    routes = ChainMap(routes, {HEALTH_PATH: HEALTH_REPLY})
 
     class _StubHandler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
