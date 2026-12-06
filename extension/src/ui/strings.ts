@@ -430,7 +430,12 @@ export const TEXT_COURSES_TAB = [
 /** Named courses-tab strings: read these by key, not by TEXT_COURSES_TAB position. Each value is one TEXT_COURSES_TAB entry. */
 export const COURSES_TAB_TEXT = {
   courses: TEXT_COURSES_TAB[0],
+  lists: TEXT_COURSES_TAB[1],
+  listsNote: TEXT_COURSES_TAB[2],
   noCourses: TEXT_COURSES_TAB[3],
+  noLists: TEXT_COURSES_TAB[4],
+  openList: TEXT_COURSES_TAB[6],
+  newList: TEXT_COURSES_TAB[7],
   openCourse: TEXT_COURSES_TAB[5],
   generate: TEXT_COURSES_TAB[8],
   loadFailed: TEXT_COURSES_TAB[23],

@@ -34,7 +34,7 @@ import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
 import { signInHandlers } from "./sidepanelSignIn";
 import { loadTrackList, sortTrackRows, trackCreateHandlers, trackScreenNav } from "./sidepanelTracks";
-import { courseHandlers, loadPanelCourses } from "./sidepanelCourse";
+import { courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { scanHandlers } from "./sidepanelScan";
 
 /** Everything the handlers read or change; bootPanel owns each of them. */
@@ -74,6 +74,8 @@ export function clearPanelSession(state: PanelState): void {
   state.coursesFailed = false;
   state.coursePage = null;
   state.courseGenerate = false;
+  state.lists = undefined;
+  state.listScreen = null;
   state.tracks = undefined;
   state.trackViews = undefined;
   state.settingsPage = null;
@@ -91,7 +93,14 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     draw();
   };
 
-  const loadCourses = (): Promise<void> => loadPanelCourses(api, state);
+  /** Courses and the Lists section load together; lists load even when the courses call throws. */
+  const loadCourses = async (): Promise<void> => {
+    try {
+      await loadPanelCourses(api, state);
+    } finally {
+      await loadPanelLists(api, state);
+    }
+  };
 
   /** Tracks for the Tracks tab from the panel:tracks reply; a refused list shows the could-not-load state. */
   const loadTracks = (): Promise<void> => loadTrackList(state, send, draw);
@@ -243,6 +252,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     examResult: {
+      // Back leaves the result without marking anything; the settings home shows again.
+      onBack: closeExam,
       onConfirm(conceptIds) {
         const shown = state.examScreen;
         if (shown?.kind !== "result") return;

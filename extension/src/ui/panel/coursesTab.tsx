@@ -7,10 +7,15 @@ import { SortControl, type SortKey, type SortOrder } from "../sortControl";
 import { mountPreactRoot } from "../jsx/mount";
 import { COURSE_VERSION_LABEL, COURSES_TAB_TEXT } from "../strings";
 import type { CourseLink } from "../../messages";
+import type { NamedList } from "../../coreClientTypes";
 import { userMessage } from "../userMessage";
 
 const COURSES = COURSES_TAB_TEXT.courses;
+const LISTS = COURSES_TAB_TEXT.lists;
+const LISTS_NOTE = COURSES_TAB_TEXT.listsNote;
 const NO_COURSES = COURSES_TAB_TEXT.noCourses;
+const NO_LISTS = COURSES_TAB_TEXT.noLists;
+const OPEN_LIST = COURSES_TAB_TEXT.openList;
 const OPEN_COURSE = COURSES_TAB_TEXT.openCourse;
 const GENERATE = COURSES_TAB_TEXT.generate;
 const LOAD_FAILED = COURSES_TAB_TEXT.loadFailed;
@@ -74,6 +79,10 @@ export interface CoursesTabProps {
   order?: SortOrder;
   /** The owner changed the sort key or direction; the panel stores it and redraws. */
   onSort?: (sort: SortKey, order: SortOrder) => void;
+  /** Named lists of the Lists section below the courses; unset or empty shows the no-lists text. */
+  lists?: NamedList[];
+  /** Opens one list's detail screen (handlers.onOpenList). */
+  onOpenList?: (listName: string) => void;
 }
 
 /** Sort keys the courses list cannot offer: a course has no view count and no relevance, so both are hidden. */
@@ -89,6 +98,34 @@ function courseComparator(sort: SortKey): (a: CourseLink, b: CourseLink) => numb
 function sortCourses(courses: readonly CourseLink[], sort: SortKey, order: SortOrder): CourseLink[] {
   const sorted = [...courses].sort(courseComparator(sort));
   return order === "inverse" ? sorted.reverse() : sorted;
+}
+
+/** Lists section below the courses: one row per named list with its Open list button. */
+function ListsSection(props: CoursesTabProps): JSX.Element {
+  const lists = props.lists ?? [];
+  return (
+    <section class="lists-section">
+      <h3>{LISTS}</h3>
+      <p class="lists-note">{LISTS_NOTE}</p>
+      {lists.length === 0 ? (
+        <p class="empty">{NO_LISTS}</p>
+      ) : (
+        <ul class="lists-list">
+          {lists.map((list) => (
+            <li key={list.id}>
+              <wa-card class="list-card">
+                <span>{list.name}</span>
+                <span class="list-count">{list.item_count}</span>
+                <button type="button" class="btn" onClick={() => props.onOpenList?.(list.name)}>
+                  {OPEN_LIST}
+                </button>
+              </wa-card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 type CoursesTabViewProps = CoursesTabProps & { readonly handlers: PanelHandlers };
@@ -158,13 +195,15 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
       {(props.courseLimit ?? 0) > 0 && <p class="course-limit">{`${total} of ${props.courseLimit}`}</p>}
       {props.serverDown && <p class="notice">{SERVER_DOWN}</p>}
       {body}
+      <ListsSection {...props} />
     </section>
   );
 }
 
 /**
  * Courses tab: the ready courses, each with Open course (handlers.onOpenCourse) and Delete (confirmed,
- * then handlers.onDeleteCourse), and Generate course.
+ * then handlers.onDeleteCourse), and Generate course. Below them the Lists section lists the named
+ * lists, each with Open list (props.onOpenList).
  * With no courses the tab shows the empty text; with a failed load it shows the could-not-load text.
  */
 export function renderCoursesTab(handlers: PanelHandlers, props: CoursesTabProps): HTMLElement {

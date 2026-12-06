@@ -2,9 +2,12 @@ import type { JSX } from "preact";
 import type { ExamResult } from "../../coreClientTypes";
 import { mountPreact } from "../jsx/mount";
 import "../jsx/webAwesomeTags";
-import { TEXT_EXAM_RESULT } from "../strings";
+import { TEXT_COURSE_PAGE, TEXT_EXAM_RESULT } from "../strings";
 
-const [TITLE, KNOWN, NEEDS_PRACTICE, EXPLAIN, OPEN_ITEMS, DONE, LOAD_FAILED] = TEXT_EXAM_RESULT;
+const [TITLE, KNOWN, NEEDS_PRACTICE, EXPLAIN, OPEN_ITEMS, DONE, LOAD_FAILED] =
+  TEXT_EXAM_RESULT;
+/** The shared Back label; kept out of TEXT_EXAM_RESULT, which is pinned to the screen inventory. */
+const BACK = TEXT_COURSE_PAGE[2];
 /** Shown under Done after a refused confirm. Kept out of TEXT_EXAM_RESULT: that array is pinned to the screen inventory. */
 const CONFIRM_FAILED = "Could not confirm the result. Press Done to try again.";
 
@@ -22,10 +25,12 @@ export interface ExamResultProps {
  * Callbacks of the exam result screen. D58: nothing is marked until the user presses Done;
  * onConfirm gets the ids of the right answers still awaiting confirmation (the only writes).
  * onOpenItems is optional: without it the "Open course items" button is not drawn.
+ * onBack is optional: without it the Back button is not drawn; Back leaves the result without marking anything.
  */
 export interface ExamResultHandlers {
   onConfirm(conceptIds: number[]): void;
   onOpenItems?(conceptIds: number[]): void;
+  onBack?(): void;
 }
 
 /** The result body: the known and needs-practice lists, then Done and the refused-confirm notice. */
@@ -63,13 +68,21 @@ function ExamResultBody({
             ))}
           </ul>
           {openItems !== undefined && (
-            <wa-button class="btn exam-open-items" type="button" onClick={() => openItems(wrongIds)}>
+            <wa-button
+              class="btn exam-open-items"
+              type="button"
+              onClick={() => openItems(wrongIds)}
+            >
               {OPEN_ITEMS}
             </wa-button>
           )}
         </>
       )}
-      <wa-button class="btn exam-done" type="button" onClick={() => handlers.onConfirm(pending)}>
+      <wa-button
+        class="btn exam-done"
+        type="button"
+        onClick={() => handlers.onConfirm(pending)}
+      >
         {DONE}
       </wa-button>
       {failed === true && (
@@ -82,7 +95,13 @@ function ExamResultBody({
 }
 
 /** Exam result screen: the title, then the body, or the load-failed line when no result came back. */
-function ExamResultScreen({ props, handlers }: { props: ExamResultProps; handlers: ExamResultHandlers }): JSX.Element {
+function ExamResultScreen({
+  props,
+  handlers,
+}: {
+  props: ExamResultProps;
+  handlers: ExamResultHandlers;
+}): JSX.Element {
   return (
     <section class="exam-result">
       <h2>{TITLE}</h2>
@@ -90,6 +109,15 @@ function ExamResultScreen({ props, handlers }: { props: ExamResultProps; handler
         <p class="exam-result-error">{LOAD_FAILED}</p>
       ) : (
         <ExamResultBody {...props} result={props.result} handlers={handlers} />
+      )}
+      {handlers.onBack !== undefined && (
+        <wa-button
+          class="btn back"
+          type="button"
+          onClick={() => handlers.onBack?.()}
+        >
+          {BACK}
+        </wa-button>
       )}
     </section>
   );
@@ -99,6 +127,9 @@ function ExamResultScreen({ props, handlers }: { props: ExamResultProps; handler
  * Exam result: right answers under Known (confirmed by Done), wrong ones under Needs practice
  * with a link to their course items when wired. Wrong concepts stay Learning; nothing is lowered.
  */
-export function renderExamResult(props: ExamResultProps, handlers: ExamResultHandlers): HTMLElement {
+export function renderExamResult(
+  props: ExamResultProps,
+  handlers: ExamResultHandlers,
+): HTMLElement {
   return mountPreact(ExamResultScreen, { props, handlers });
 }

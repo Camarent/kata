@@ -1,4 +1,5 @@
 import type { CourseList } from "./messages";
+import type { NamedList } from "./coreClientTypes";
 import type { PanelHandlers, PanelState } from "./sidepanel";
 import { CoreHttpError } from "./coreClient";
 import type { PanelChromeLike } from "./sidepanelBoot";
@@ -7,6 +8,12 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 export function closeCourse(state: PanelState, draw: () => void): void {
   state.coursePage = null;
   draw();
+}
+
+/** Named lists for the Courses tab Lists section; a refused list leaves it empty. */
+export async function loadPanelLists(api: Pick<PanelChromeLike, "runtime">, state: PanelState): Promise<void> {
+  const reply = await api.runtime.sendMessage({ type: "panel:lists" });
+  state.lists = reply.ok ? (reply.data as NamedList[] | undefined) ?? [] : [];
 }
 
 /** Ready courses for the Courses tab; a refused list leaves it empty and marks the load as failed. */
@@ -26,7 +33,15 @@ export function courseHandlers(deps: {
   draw: () => void;
 }): Pick<
   PanelHandlers,
-  "onOpenCourse" | "onCloseCourse" | "onOpenGenerate" | "onCloseGenerate" | "onCreateCourse" | "onRegenerateCourse" | "onDeleteCourse"
+  | "onOpenCourse"
+  | "onCloseCourse"
+  | "onOpenGenerate"
+  | "onCloseGenerate"
+  | "onCreateCourse"
+  | "onRegenerateCourse"
+  | "onDeleteCourse"
+  | "onOpenList"
+  | "onCloseList"
 > {
   const { api, state, draw } = deps;
   const loadCourses = (): Promise<void> => loadPanelCourses(api, state);
@@ -48,6 +63,14 @@ export function courseHandlers(deps: {
       draw();
     },
     onCloseCourse: () => closeCourse(state, draw),
+    onOpenList(listName: string) {
+      state.listScreen = { name: listName };
+      draw();
+    },
+    onCloseList() {
+      state.listScreen = null;
+      draw();
+    },
     async onCreateCourse(title: string) {
       const reply = await api.runtime.sendMessage({ type: "panel:createCourse", title });
       // A core refusal keeps its status and code so the panel can show the matching text.

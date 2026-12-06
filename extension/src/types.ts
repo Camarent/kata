@@ -138,6 +138,10 @@ export interface PanelHandlers {
   onSortTracks?: (sort: TrackSortKey, order: SortOrder) => void;
   /** Courses tab: the user changed the sort key or direction; the panel keeps it and redraws the list. */
   onSortCourses?: (sort: SortKey, order: SortOrder) => void;
+  /** Courses tab Lists section: the user opened one list; the panel draws its list-detail screen. */
+  onOpenList?: (listName: string) => void;
+  /** Back from the list-detail screen to the Courses tab. */
+  onCloseList?: () => void;
   /** Tracks tab: the user opened one track; the panel draws its detail screen when it has one. */
   onOpenTrack?: (trackId: number) => void;
   /** Tracks tab: the user chose New track; the panel draws the create screen when it has one. */

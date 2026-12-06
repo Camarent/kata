@@ -90,9 +90,30 @@ describe("courses tab, one test per inventory state", () => {
     expect(textsOf(root, "li span")).toEqual(["Linear algebra", "Version 3"]);
   });
 
-  it("shows the empty text when there are no courses", () => {
+  it("shows the empty text when there are no courses and no lists", () => {
     root.append(renderCoursesTab(handlers(), { courses: [], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
-    expect(textsOf(root, "p.empty")).toEqual([TEXT_COURSES_TAB[3]]);
+    expect(textsOf(root, "p.empty")).toEqual([TEXT_COURSES_TAB[3], TEXT_COURSES_TAB[4]]);
+  });
+
+  it("lists each named list in the Lists section with an Open list button that calls onOpenList", () => {
+    const onOpenList = vi.fn();
+    root.append(
+      renderCoursesTab(handlers(), {
+        courses: [],
+        loadFailed: false,
+        serverDown: false,
+        onGenerate: vi.fn(),
+        lists: [
+          { id: 1, name: "Week 1", item_count: 3 },
+          { id: 2, name: "Week 2", item_count: 0 },
+        ],
+        onOpenList,
+      }),
+    );
+    expect(root.querySelector("section.lists-section h3")?.textContent).toBe(TEXT_COURSES_TAB[1]);
+    expect(textsOf(root, ".lists-list .list-card > span:first-child")).toEqual(["Week 1", "Week 2"]);
+    buttonNamed(root, TEXT_COURSES_TAB[6]).click();
+    expect(onOpenList).toHaveBeenCalledWith("Week 1");
   });
 
   it("deletes a course after confirm and calls onDeleteCourse", async () => {

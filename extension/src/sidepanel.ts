@@ -6,7 +6,7 @@ import type { Session } from "./types";
 import { button, el } from "./ui/dom";
 import { EXAM_MODE_TEXT, REVIEW_QUIZ_EMPTY, SCAN_RESULTS_TEXT } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
-import type { ExamResult, MiniQuestion, ReviewSortChoice } from "./coreClientTypes";
+import type { ExamResult, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { QuizRunActions, QuizRunProps } from "./ui/panel/quizRun";
 import { DEFAULT_REVIEW_SORT } from "./coreClientTypes";
 import { renderConnection, type ConnectionDetailProps } from "./ui/panel/connection";
@@ -114,6 +114,10 @@ export interface PanelState {
   coursePage?: { title: string; version: number } | null;
   /** True while the generate-course screen is open; it replaces the Courses tab. */
   courseGenerate?: boolean;
+  /** Named lists of the Courses tab Lists section; unset means still loading. */
+  lists?: NamedList[];
+  /** The list the Courses tab opened: its list-detail screen replaces the tab; null or unset shows the tab. */
+  listScreen?: { name: string } | null;
   /** Server link and unsynced count; when set, the connection detail shows under the header. */
   link?: ConnectionDetailProps;
   /** Marks waiting in the offline queue; non-null means the Not synced marks screen. */
@@ -361,6 +365,18 @@ function renderCoursesView(state: PanelState, handlers: PanelHandlers): HTMLElem
     };
     return routeScreen("course-generate", props, handlers);
   }
+  if (state.listScreen) {
+    // No list-items read exists in the core client yet, so concepts never load: a list with items
+    // shows the could-not-load line, an empty list shows the empty line. Never "ready" with no rows.
+    const { name } = state.listScreen;
+    const itemCount = state.lists?.find((list) => list.name === name)?.item_count;
+    const listState = itemCount === 0 ? ("empty" as const) : ("error" as const);
+    return routeScreen(
+      "list-detail",
+      { name, state: listState, concepts: [] },
+      { onBack: () => handlers.onCloseList?.() },
+    );
+  }
   const props = {
     courses: state.courses ?? [],
     courseLimit: state.courseLimit,
@@ -371,6 +387,8 @@ function renderCoursesView(state: PanelState, handlers: PanelHandlers): HTMLElem
     order: state.coursesOrder ?? "direct",
     onSort: (sort: SortKey, order: SortOrder) => handlers.onSortCourses?.(sort, order),
     onGenerate: () => handlers.onOpenGenerate?.(),
+    lists: state.lists,
+    onOpenList: (listName: string) => handlers.onOpenList?.(listName),
   };
   return routeScreen("courses-tab", props, handlers);
 }
