@@ -1,0 +1,146 @@
+import type { CourseLink, ReviewRow } from "./messages";
+import type { ScanTopic } from "./scanSession";
+import type { ExamResult, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
+import type { PanelTab, Session } from "./types";
+import type { ConnectionDetailProps } from "./ui/panel/connection";
+import type { CloudKeyView } from "./ui/panel/CloudKeyForm";
+import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
+import type { ExamModeResultProps } from "./ui/panel/examModeResult";
+import type { IgnoredRowView } from "./ui/panel/ignoredList";
+import type { LocalModelView } from "./ui/panel/LocalModelForm";
+import type { QueuedMarkView } from "./ui/panel/offlineQueue";
+import type { ScanStripChunk } from "./ui/panel/scanStrip";
+import type { SettingsPage } from "./ui/panel/settingsHome";
+import type { ThemeChoice } from "./ui/panel/settingsPages";
+import type { TrackDetailView } from "./ui/panel/trackDetail";
+import type { TracksTabProps } from "./ui/panel/tracksTab";
+import type { SortKey, SortOrder } from "./ui/sortControl";
+
+/** One scanned block: its topic when tagged, and whether the user already knows it. */
+export interface PanelRow {
+  blockId: string;
+  topic: ScanTopic | null;
+  known: boolean | null;
+  reason?: string;
+  /** Text of the page heading the block sits under; the results group by it. */
+  heading?: string;
+  /** Concept the block's state icons set; absent when no concept of the block matched. */
+  conceptId?: number;
+}
+
+/** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */
+export interface ScanProgress {
+  running: boolean;
+  /** Set by Stop (panel:scanCancel); a new scan starts without it. */
+  stopped?: boolean;
+  chunks: ScanStripChunk[];
+}
+
+/** Status line shown above the results. */
+export type PanelStatus =
+  | { kind: "idle" }
+  | { kind: "scanning" }
+  | { kind: "partial"; done: number; total: number }
+  | { kind: "error"; reason: "timeout" | "auth" | "failed" }
+  | { kind: "notice"; text: string };
+
+/**
+ * A track screen the Tracks tab opened: the detail of one track, the create form, or the add-source
+ * and quiz screens the detail opened for that track.
+ */
+export type TrackScreen =
+  | { kind: "detail"; trackId: number }
+  | { kind: "create" }
+  | { kind: "source-add"; trackId: number }
+  | { kind: "quiz"; trackId: number };
+
+/** Review tab Quiz me run: its status, the mini quiz questions loaded and the index of the shown one. */
+export interface ReviewQuizRun {
+  status: "loading" | "ready" | "empty" | "error";
+  questions: MiniQuestion[];
+  index: number;
+}
+
+/**
+ * Everything the panel draws. `session` null means signed out. `changing` true shows the
+ * sign-in form over a live session (change server). `tab` is the current tab (default scan);
+ * `review` non-null shows the Review tab with those rows.
+ */
+export interface PanelState {
+  session: Session | null;
+  rows: PanelRow[];
+  status: PanelStatus;
+  /** Chunk progress of the scan in flight or the last one; unset before the first scan. */
+  scan?: ScanProgress;
+  changing?: boolean;
+  /** The server URL the owner typed in the last sign-in try; re-filled on failure. */
+  pendingUrl?: string;
+  tab?: PanelTab;
+  review?: ReviewRow[] | null;
+  /** Quiz me run opened from the Review tab; null or unset when no such run is open. */
+  reviewQuiz?: ReviewQuizRun | null;
+  /** Sort of the review list; unset means DEFAULT_REVIEW_SORT. */
+  reviewSort?: ReviewSortChoice;
+  courses?: CourseLink[];
+  /** True when the courses could not be loaded; the Courses tab then shows its could-not-load text. */
+  coursesFailed?: boolean;
+  /** Sort key of the courses list; unset means name. */
+  coursesSort?: SortKey;
+  /** Sort direction of the courses list; unset means direct. */
+  coursesOrder?: SortOrder;
+  /** Course limit of the server; the Courses tab shows "n of limit" when it is above 0. */
+  courseLimit?: number;
+  /** Courses counted against the limit; defaults to the number of listed courses. */
+  courseTotal?: number;
+  /** Course the Courses tab opened: its course page replaces the list; null or unset shows the list. */
+  coursePage?: { title: string; version: number } | null;
+  /** True while the generate-course screen is open; it replaces the Courses tab. */
+  courseGenerate?: boolean;
+  /** Named lists of the Courses tab Lists section; unset means still loading. */
+  lists?: NamedList[];
+  /** The list the Courses tab opened: its list-detail screen replaces the tab; null or unset shows the tab. */
+  listScreen?: { name: string } | null;
+  /** Server link and unsynced count; when set, the connection detail shows under the header. */
+  link?: ConnectionDetailProps;
+  /** Marks waiting in the offline queue; non-null means the Not synced marks screen. */
+  queue?: QueuedMarkView[] | null;
+  /** Tracks tab state and rows; unset means still loading. */
+  tracks?: TracksTabProps;
+  /** Loaded tracks by id for the detail screen; a track missing here shows the detail's loading state. */
+  trackViews?: Record<number, TrackDetailView>;
+  /** Track screen the Tracks tab opened: one track's detail, or the create form; null or unset shows the list. */
+  trackScreen?: TrackScreen | null;
+  /** Settings page drawn in place of the settings home; null or unset shows the home. */
+  settingsPage?: SettingsPage | null;
+  /** Reason the last "Add this site" was refused; shown on the sites page until the next try. */
+  sitesError?: string | null;
+  /** Exam screen the Settings tab opened: the entry form (failed after a refused save) or a stored result. */
+  examScreen?:
+    | { kind: "entry"; failed: boolean }
+    | { kind: "result"; result: ExamResult; confirmFailed?: boolean }
+    | { kind: "em-result"; result: ExamModeResultProps }
+    | { kind: "em-proposals"; rows: ExamModeProposalRow[] }
+    | null;
+  /** Block ids the user marked "I know this" this session; their rows stay known across a re-scan. */
+  knownBlocks?: Set<string>;
+  /** Ignored concepts for the ignored list page. */
+  ignored?: IgnoredRowView[];
+  /** Exam mode is on; the settings tab draws its switch in this state. */
+  examMode?: boolean;
+  /** Local model settings, last probe and notice; the settings tab draws its section from this. */
+  localModel?: LocalModelView;
+  /** Cloud key page: masked key, today's add-on usage and notice; drawn when the cloud key settings page is open. */
+  cloudKey?: CloudKeyView;
+  /** Values the store-backed settings pages show; read when one of those pages opens. */
+  settings?: SettingsView;
+  /** Sign-out confirm on the connection page: null or unset shows the page; failed after a refused sign-out. */
+  signOutConfirm?: { failed: boolean } | null;
+}
+
+/** Values of the store-backed settings pages: auto-scan sites, joke switch and theme. */
+export interface SettingsView {
+  sites: string[];
+  jokesEnabled: boolean;
+  jokeIntervalHours: number;
+  theme: ThemeChoice;
+}
