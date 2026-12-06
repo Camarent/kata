@@ -9,6 +9,7 @@ import { COURSE_VERSION_LABEL, COURSES_TAB_TEXT } from "../strings";
 import type { CourseLink } from "../../messages";
 import type { NamedList } from "../../coreClientTypes";
 import { userMessage } from "../userMessage";
+import { sortRows } from "./sortRows";
 
 const COURSES = COURSES_TAB_TEXT.courses;
 const LISTS = COURSES_TAB_TEXT.lists;
@@ -96,8 +97,7 @@ function courseComparator(sort: SortKey): (a: CourseLink, b: CourseLink) => numb
 
 /** Courses by the sort key, direct or inverse; the list is copied, the props are left as they are. */
 function sortCourses(courses: readonly CourseLink[], sort: SortKey, order: SortOrder): CourseLink[] {
-  const sorted = [...courses].sort(courseComparator(sort));
-  return order === "inverse" ? sorted.reverse() : sorted;
+  return sortRows(courses, courseComparator(sort), order);
 }
 
 /** Lists section below the courses: one row per named list with its Open list button. */
