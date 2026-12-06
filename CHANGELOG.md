@@ -5,6 +5,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.8] - 2026-12-06
+
+### Fixed
+
+- derive the Chrome panel id from the manifest key
+- reject empty chrome key and test key wiring
+- refuse to overwrite an existing Chrome private key
+
+### Changed
+
+- document pinned Chrome id, key script and id tests
+- add Chrome redirect URL and pinned key id
+
 ## [0.4.7] - 2026-12-06
 
 ### Added
