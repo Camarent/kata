@@ -19,10 +19,10 @@ def test_project_metadata() -> None:
     assert re.fullmatch(SEMVER, project["version"])
     assert project["requires-python"] == ">=3.11"
     assert project["dependencies"] == [
-        "fastapi==0.165.0",
+        "fastapi==0.165.2",
         "psycopg[binary]==3.3.9",
-        "httpx==0.28.1",
-        "uvicorn==0.54.0",
+        "httpx==0.29.0",
+        "uvicorn==0.55.0",
         "PyJWT[crypto]==2.15.1",
     ]
 
