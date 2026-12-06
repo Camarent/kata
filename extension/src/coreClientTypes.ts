@@ -142,6 +142,15 @@ export type ReviewSort = "name" | "added" | "viewed" | "relevance";
 /** Sort order of the review concept list. */
 export type ReviewOrder = "asc" | "desc";
 
+/** Sort key and order of the review list; the panel sends it with each review load. */
+export interface ReviewSortChoice {
+  sort: ReviewSort;
+  order: ReviewOrder;
+}
+
+/** Review list sort before the owner picks one: name, ascending. */
+export const DEFAULT_REVIEW_SORT: ReviewSortChoice = { sort: "name", order: "asc" };
+
 /** New, learning and known counts of a review tree node. */
 export interface ReviewCounts {
   new: number;

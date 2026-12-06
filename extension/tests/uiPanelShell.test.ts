@@ -288,14 +288,14 @@ describe("panel shell screens, one test per inventory state", () => {
 
   it("review: rows without an area group under the Other concepts heading", () => {
     const row = { conceptId: 1, label: "Loose", state: null, evidence: "" };
-    const screen = routeScreen("review", [row], handlers());
+    const screen = routeScreen("review", { rows: [row], sort: { sort: "name", order: "asc" } }, handlers());
     const summaries = textsOf(screen, "details.review-area > summary");
     expect(summaries).toHaveLength(1);
     expect(summaries[0]?.startsWith("Other concepts (1)")).toBe(true);
   });
 
   it("review: an empty list shows No concepts to review", () => {
-    const screen = routeScreen("review", [], handlers());
+    const screen = routeScreen("review", { rows: [], sort: { sort: "name", order: "asc" } }, handlers());
     expect(screen.querySelector("p")?.textContent).toBe("No concepts to review");
   });
 });

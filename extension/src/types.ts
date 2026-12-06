@@ -1,4 +1,5 @@
 import type { ModelhostRequest, ModelhostResult, ReviewState } from "./messages";
+import type { ReviewSortChoice } from "./coreClientTypes";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -46,6 +47,8 @@ export interface Session {
 /** User actions on the review screen. */
 export interface ReviewHandlers {
   onSet(conceptId: number, state: ReviewState): Promise<void>;
+  /** The owner changed the sort key or direction; the panel reloads the rows in that sort. */
+  onSort?: (choice: ReviewSortChoice) => void | Promise<void>;
 }
 
 /** Values typed into the sign-in form: the server URL only. */
@@ -75,6 +78,8 @@ export interface PanelHandlers {
   onScanRetryChunk?: (chunkId: number) => void | Promise<void>;
   onReview: () => Promise<void>;
   onSetConcept: (conceptId: number, state: ReviewState) => Promise<void>;
+  /** The owner changed the review sort (panel:review with the new choice). */
+  onReviewSort?: (choice: ReviewSortChoice) => Promise<void>;
   onCloseReview: () => void;
   onOpenCourse: (courseId: number) => Promise<void>;
   /** Back from the course page to the Courses list. */

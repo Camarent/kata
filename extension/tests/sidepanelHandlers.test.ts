@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { PanelMessage, ReviewRow } from "../src/messages";
 import type { PanelState } from "../src/sidepanel";
-import { clearPanelSession } from "../src/sidepanelHandlers";
+import type { PanelChromeLike } from "../src/sidepanelBoot";
+import type { ExamModeWiring } from "../src/sidepanelExamMode";
+import type { TokenStore } from "../src/tokenStore";
+import { buildPanelHandlers, clearPanelSession, panelSend } from "../src/sidepanelHandlers";
 
 describe("clearPanelSession", () => {
   it("forgets the blocks marked known in the dropped session", () => {
@@ -13,5 +17,69 @@ describe("clearPanelSession", () => {
     clearPanelSession(state);
     expect(state.knownBlocks?.has("b3")).toBe(false);
     expect(state.knownBlocks?.size ?? 0).toBe(0);
+  });
+});
+
+describe("onReviewSort", () => {
+  it("stores the choice, sends it as panel:review and shows the reloaded rows", async () => {
+    const row: ReviewRow = { conceptId: 3, label: "Gamma", state: "new", evidence: "", onPage: false };
+    const sendMessage = vi.fn((_message: PanelMessage) => Promise.resolve({ ok: true as const, data: [row] }));
+    const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
+    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+    const draw = vi.fn();
+    // onReviewSort never reads the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+
+    await handlers.onReviewSort?.({ sort: "added", order: "desc" });
+
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:review", choice: { sort: "added", order: "desc" } });
+    expect(state.reviewSort).toEqual({ sort: "added", order: "desc" });
+    expect(state.review).toEqual([row]);
+    expect(state.tab).toBe("review");
+    expect(draw).toHaveBeenCalled();
+  });
+
+  it("keeps the previous sort choice and shows an error when the reload fails", async () => {
+    const sendMessage = vi.fn((_message: PanelMessage) => Promise.resolve({ ok: false as const, error: "down" }));
+    const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
+    const previous = { sort: "name", order: "asc" } as const;
+    const state: PanelState = {
+      session: null,
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+      reviewSort: previous,
+    };
+    const draw = vi.fn();
+    // onReviewSort never reads the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+
+    await handlers.onReviewSort?.({ sort: "added", order: "desc" });
+
+    expect(state.reviewSort).toEqual(previous);
+    expect(state.status).toEqual({ kind: "error", reason: "failed" });
+    expect(draw).toHaveBeenCalled();
   });
 });

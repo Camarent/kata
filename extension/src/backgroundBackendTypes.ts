@@ -1,4 +1,5 @@
 import type { ConceptMark, TopicOverview } from "./coreClient";
+import type { ReviewSortChoice } from "./coreClientTypes";
 import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSignalIn, ExamModeSignalOutcome } from "./coreClientExamMode";
 import type { ExamSessionReply } from "./examMode";
 import type { AddonModelUsage } from "./coreClientUsage";
@@ -40,7 +41,7 @@ export interface Backend {
   tabNavigated(tabId: number): void;
   markKnown(topicId: number): Promise<MarkOutcome>;
   flush(): Promise<FlushResult | null>;
-  review(): Promise<ReviewRow[]>;
+  review(choice?: ReviewSortChoice): Promise<ReviewRow[]>;
   /** Sets one concept mark; offline it is queued (see OfflineQueue), not an error. */
   setConcept(conceptId: number, state: ConceptMark["state"]): Promise<void>;
   /** Marks waiting in the offline queue; the panel shows them in its connection indicator. */

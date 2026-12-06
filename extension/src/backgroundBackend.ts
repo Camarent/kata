@@ -14,6 +14,7 @@ import { OfflineQueue } from "./offlineQueue";
 import { createProgressBridge } from "./progressBridge";
 import { runScan } from "./scanSession";
 import type { ChromeLike, ReviewRow, ScanProgressMessage, ScanResponse } from "./messages";
+import type { ReviewSortChoice } from "./coreClientTypes";
 import { TokenStore, type StorageArea } from "./tokenStore";
 import type { Session } from "./types";
 
@@ -218,7 +219,7 @@ export function createBackend(
       return new OfflineQueue(area, clientFor(session)).flush();
     },
 
-    async review() {
+    async review(choice?: ReviewSortChoice) {
       const session = await requireSession();
       const client = clientFor(session);
       const marks = await client.listConceptMarks();
@@ -235,7 +236,7 @@ export function createBackend(
       for (const block of scan?.blocks ?? []) {
         for (const item of block.concepts) if (item.conceptId !== null) pageIds.add(item.conceptId);
       }
-      return checks.map((check): ReviewRow => {
+      const rows = checks.map((check): ReviewRow => {
         const mark = markById.get(check.concept_id);
         const onPage = pageIds.has(check.concept_id);
         // A stored mark wins; with no mark, an abstaining check leaves the state null.
@@ -251,6 +252,12 @@ export function createBackend(
           onPage,
         };
       });
+      if (choice === undefined) return rows;
+      // The core orders the concept list; rows keep their area and state, concepts it does not list go last.
+      const ordered = await client.reviewConcepts({ sort: choice.sort, order: choice.order });
+      const rank = new Map(ordered.map((concept, index) => [concept.concept_id, index] as const));
+      const last = Number.MAX_SAFE_INTEGER;
+      return rows.sort((a, b) => (rank.get(a.conceptId) ?? last) - (rank.get(b.conceptId) ?? last));
     },
 
     async setConcept(conceptId, state) {

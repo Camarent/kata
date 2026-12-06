@@ -4,7 +4,7 @@ import type { HighlightResult } from "./highlight";
 import type { ServerSignIn } from "./backgroundBackend";
 import type { IdentityArea } from "./oidcAuth";
 import type { ModelhostEngine, ModelhostFailure, ModelhostOutput } from "./coreClient";
-import type { ConceptMark, PointIn, TrackIn, TrackPatch } from "./coreClientTypes";
+import type { ConceptMark, PointIn, ReviewSortChoice, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
 import type { StorageChangeSource } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
@@ -147,7 +147,7 @@ export type PanelMessage =
   | { type: "panel:reassignConcept"; topicId: number; word: string; fromConceptId: number; toConceptId: number }
   | { type: "panel:topicOverview"; topicId: number }
   | { type: "panel:known"; topicId: number }
-  | { type: "panel:review" }
+  | { type: "panel:review"; choice?: ReviewSortChoice }
   | { type: "panel:setConcept"; conceptId: number; state: ConceptMark["state"] }
   | { type: "panel:pending" }
   | { type: "panel:courses" }

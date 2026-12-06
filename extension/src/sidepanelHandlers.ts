@@ -6,6 +6,7 @@
  */
 
 import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewRow, ReviewState } from "./messages";
+import { DEFAULT_REVIEW_SORT, type ReviewSortChoice } from "./coreClientTypes";
 import type { PanelHandlers, PanelState, PanelTab } from "./sidepanel";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
@@ -91,6 +92,18 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
   /** Tracks for the Tracks tab from the panel:tracks reply; a refused list shows the could-not-load state. */
   const loadTracks = (): Promise<void> => loadTrackList(state, send, draw);
+
+  /** Loads the review rows for a sort choice; true when the panel:review reply was ok. */
+  const fetchReview = async (choice: ReviewSortChoice): Promise<boolean> => {
+    const reply = await api.runtime.sendMessage({ type: "panel:review", choice });
+    if (!reply.ok) {
+      state.status = { kind: "error", reason: "failed" };
+      return false;
+    }
+    state.review = reply.data as ReviewRow[];
+    state.tab = "review";
+    return true;
+  };
 
   const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(state, draw);
 
@@ -229,13 +242,13 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     async onReview() {
-      const reply = await api.runtime.sendMessage({ type: "panel:review" });
-      if (reply.ok) {
-        state.review = reply.data as ReviewRow[];
-        state.tab = "review";
-      } else {
-        state.status = { kind: "error", reason: "failed" };
-      }
+      await fetchReview(state.reviewSort ?? DEFAULT_REVIEW_SORT);
+      draw();
+    },
+
+    /** The sort choice is kept only when the reload succeeds; a failed reply keeps the previous sort. */
+    async onReviewSort(choice: ReviewSortChoice) {
+      if (await fetchReview(choice)) state.reviewSort = choice;
       draw();
     },
 

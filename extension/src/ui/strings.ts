@@ -881,6 +881,12 @@ export const TRACKS_TAB_TEXT = {
   loadFailed: TEXT_TRACKS_TAB[20],
 } as const;
 
+/** Direction toggle labels of the sort control; not a TEXT_ table, so the inventory test skips it. */
+export const SORT_DIRECTION_LABEL = {
+  direct: "Direct",
+  inverse: "Inverse",
+} as const;
+
 export const TRACK_CREATE_TEXT = {
   title: TEXT_TRACK_CREATE[0],
   nameLabel: TEXT_TRACK_CREATE[1],

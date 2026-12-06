@@ -658,7 +658,7 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     openTab("review");
     await vi.waitFor(() => expect(root.querySelector("li.review-row")).not.toBeNull());
-    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:review" });
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:review", choice: { sort: "name", order: "asc" } });
     expect(root.querySelector("span.label")?.textContent).toBe("ser");
     expect(root.querySelector("button.scan-page")).toBeNull();
   });

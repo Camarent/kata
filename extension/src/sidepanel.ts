@@ -6,7 +6,8 @@ import type { Session } from "./types";
 import { button, el } from "./ui/dom";
 import { EXAM_MODE_TEXT } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
-import type { ExamResult } from "./coreClientTypes";
+import type { ExamResult, ReviewSortChoice } from "./coreClientTypes";
+import { DEFAULT_REVIEW_SORT } from "./coreClientTypes";
 import { renderConnection, type ConnectionDetailProps } from "./ui/panel/connection";
 import type { IgnoredRowView } from "./ui/panel/ignoredList";
 import type { QueuedMarkView } from "./ui/panel/offlineQueue";
@@ -82,6 +83,8 @@ export interface PanelState {
   pendingUrl?: string;
   tab?: PanelTab;
   review?: ReviewRow[] | null;
+  /** Sort of the review list; unset means DEFAULT_REVIEW_SORT. */
+  reviewSort?: ReviewSortChoice;
   courses?: CourseLink[];
   /** True when the courses could not be loaded; the Courses tab then shows its could-not-load text. */
   coursesFailed?: boolean;
@@ -490,7 +493,13 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
   if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
   root.append(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));
   if (tab === "review") {
-    root.append(routeScreen("review", state.review ?? [], { onSet: handlers.onSetConcept }));
+    root.append(
+      routeScreen(
+        "review",
+        { rows: state.review ?? [], sort: state.reviewSort ?? DEFAULT_REVIEW_SORT },
+        { onSet: handlers.onSetConcept, onSort: handlers.onReviewSort },
+      ),
+    );
   } else if (tab === "courses") {
     root.append(renderCoursesView(state, handlers));
   } else if (tab === "tracks") {

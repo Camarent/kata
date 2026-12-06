@@ -87,7 +87,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   },
   "panel:topicOverview": async (backend, message) => ({ ok: true, data: await backend.topicOverview(message.topicId) }),
   "panel:known": async (backend, message) => ({ ok: true, data: await backend.markKnown(message.topicId) }),
-  "panel:review": async (backend) => ({ ok: true, data: await backend.review() }),
+  "panel:review": async (backend, message) => ({ ok: true, data: await backend.review(message.choice) }),
   "panel:setConcept": async (backend, message) => {
     await backend.setConcept(message.conceptId, message.state);
     return { ok: true };

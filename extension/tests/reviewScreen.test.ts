@@ -70,6 +70,13 @@ describe("renderReview", () => {
     expect(rowButtons(items[0]).map((b) => b.getAttribute("aria-label"))).toEqual(["New", "Learning", "Known"]);
   });
 
+  it("a row in state known shows its .state-known button pressed", () => {
+    renderReview(root, [row(1, "a", "known")], handlers());
+    const item = root.querySelector("li");
+    expect(item?.querySelector(".state-known")?.getAttribute("aria-pressed")).toBe("true");
+    expect(item?.querySelector(".state-new")?.getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("click calls onSet and updates aria-pressed", async () => {
     const h = handlers();
     renderReview(root, [row(7, "a")], h);
@@ -258,5 +265,40 @@ describe("renderReview", () => {
     byText(root.querySelector(".review-toolbar") as Element, "New").click();
     await flush();
     expect(labels()).toEqual(["b"]);
+  });
+});
+
+describe("review sort", () => {
+  it("shows the sort control with the given key and direction", () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    renderReview(root, [row(1, "a")], handlers(), { sort: "viewed", order: "desc" });
+    const select = root.querySelector<HTMLSelectElement>(".review-sort .sort select");
+    expect(select?.value).toBe("viewed");
+    expect(root.querySelector(".review-sort .sort-order")?.getAttribute("aria-pressed")).toBe("true");
+    root.remove();
+  });
+
+  it("choosing a key calls onSort with that key in the current order", () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const onSort = vi.fn();
+    renderReview(root, [row(1, "a")], handlers({ onSort }), { sort: "name", order: "desc" });
+    const select = root.querySelector<HTMLSelectElement>(".review-sort .sort select");
+    if (!select) throw new Error("no sort select");
+    select.value = "added";
+    select.dispatchEvent(new Event("change"));
+    expect(onSort).toHaveBeenCalledWith({ sort: "added", order: "desc" });
+    root.remove();
+  });
+
+  it("the direction toggle calls onSort with the flipped order and the same key", () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const onSort = vi.fn();
+    renderReview(root, [row(1, "a")], handlers({ onSort }), { sort: "relevance", order: "asc" });
+    root.querySelector<HTMLButtonElement>(".review-sort .sort-order")?.click();
+    expect(onSort).toHaveBeenCalledWith({ sort: "relevance", order: "desc" });
+    root.remove();
   });
 });
