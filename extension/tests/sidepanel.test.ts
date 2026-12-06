@@ -804,6 +804,22 @@ describe("rowsFromScanResult", () => {
     expect(rows.map((row) => row.heading)).toEqual(["Virtual memory", undefined]);
   });
 
+  it("carries the first matched concept's id onto its row, and no id when no concept matched", () => {
+    const rows = rowsFromScanResult({
+      areaId: 1,
+      topicId: 2,
+      area: "cs",
+      topic: "Memory",
+      blocks: [
+        { blockId: "r1", concepts: [{ conceptId: null }, { conceptId: 5 }] },
+        { blockId: "r2", concepts: [{ conceptId: null }] },
+      ],
+      chunks: [],
+    } as never);
+    expect(rows[0]?.conceptId).toBe(5);
+    expect(rows[1]).not.toHaveProperty("conceptId");
+  });
+
   it("gives no panel row for a failed chunk", () => {
     const rows = rowsFromScanResult({
       areaId: 1,

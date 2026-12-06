@@ -51,10 +51,17 @@ export function rowsFromScanResult(result: ConceptScanResult): PanelRow[] {
   return result.blocks.map((block) => rowOf(block, topic));
 }
 
-/** One panel row for a scanned block under `topic`, carrying the block's heading when it has one. */
+/** The concept of a block's state icons: its first matched concept, when one matched. */
+function conceptIdOf(block: ChunkBlock): number | undefined {
+  return block.concepts.find((concept) => concept.conceptId !== null)?.conceptId ?? undefined;
+}
+
+/** One panel row for a scanned block under `topic`, carrying the block's heading and concept when it has them. */
 function rowOf(block: ChunkBlock, topic: PanelRow["topic"]): PanelRow {
   const heading = block.heading === undefined ? {} : { heading: block.heading };
-  return { blockId: block.blockId, topic, known: knownOf(block), ...heading };
+  const conceptId = conceptIdOf(block);
+  const concept = conceptId === undefined ? {} : { conceptId };
+  return { blockId: block.blockId, topic, known: knownOf(block), ...heading, ...concept };
 }
 
 /** Panel rows of one done chunk event (a retry's outcome), under the chunk's target topic. */

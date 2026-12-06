@@ -41,7 +41,8 @@ export const CARD_RULES_CSS = `
 .kata-popover h2 { font-size: 15px; margin: 0; }
 .title { margin: 0; font-size: 15px; font-weight: 600; }
 .concept, .word { margin: 0; font-weight: 600; }
-.definition { margin: 0; font-size: 13px; }
+.definition { margin: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.not-this-meaning-icon { width: 18px; height: 18px; }
 .no-scan, .server-down, .needs-scan, .queued, .offline, .no-meaning, .panel-note, .focus-note, .page-text, .ends-after, .duration, .ends-at, .joke, .menu-status, .menu-note { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .candidates, .topics, .menu-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .card-main, .card-scan, .card-summary, .concept-actions, .pin-menu, .hl-which-one, .hl-hover-menu, .list-picker, .joke-cloud { display: flex; flex-direction: column; gap: var(--space-2); }

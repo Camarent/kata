@@ -568,7 +568,7 @@ describe("bootPanel", () => {
         TEXT_SCAN_RESULTS[15],
         TEXT_SCAN_RESULTS[17],
       ]);
-      expect(root.querySelectorAll("li.rrow wa-button")).toHaveLength(1);
+      expect(root.querySelectorAll("li.rrow wa-button.btn")).toHaveLength(1);
       expect(root.querySelector("p.status")?.textContent).toBe("");
     });
 

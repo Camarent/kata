@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement, render } from "preact";
 import type { PanelHandlers } from "../src/sidepanel";
-import { renderScanResults, type ScanResultRow } from "../src/ui/panel/scanResults";
+import { renderScanResults, ScanResultsView, type ScanResultRow } from "../src/ui/panel/scanResults";
 import { renderSummaryPanel, type SummaryTopicView } from "../src/ui/panel/summaryPanel";
 import { PANEL_CSS } from "../src/ui/panelCss";
+import { userMessage } from "../src/ui/userMessage";
 import {
   INLINE_PENDING_COPY,
   TEXT_CONN_DETAIL,
@@ -119,6 +121,104 @@ describe("scan results screen", () => {
     expect(h.onKnown).toHaveBeenCalledWith(7, undefined);
     expect(root.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[15]);
     expect(root.querySelector("li.rrow wa-button")).toBeNull();
+  });
+
+  it("a row with a conceptId shows the state icons; a state icon calls onSetConcept with the concept and state", async () => {
+    const h = handlers();
+    root.append(
+      renderScanResults(
+        {
+          status: "ready",
+          rows: [{ label: "Subnet mask", subject: "Networking basics", state: "new", conceptId: 5 }],
+        },
+        h,
+      ),
+    );
+    const icons = [...root.querySelectorAll<HTMLElement>("li.rrow .state-icons wa-button")];
+    expect(icons.map((button) => button.getAttribute("aria-label"))).toEqual(["New", "Learning", "Known"]);
+    icons[1]?.click();
+    await vi.waitFor(() => expect(h.onSetConcept).toHaveBeenCalledWith(5, "learning"));
+  });
+
+  it("pressing the Known icon on a tagged new row removes the I know this button", async () => {
+    const h = handlers();
+    root.append(
+      renderScanResults(
+        {
+          status: "ready",
+          rows: [{ label: "Subnet mask", subject: "Networking basics", state: "new", topicId: 7, conceptId: 5 }],
+        },
+        h,
+      ),
+    );
+    expect(root.querySelector("li.rrow wa-button.btn")).not.toBeNull();
+    root.querySelector<HTMLElement>("li.rrow .state-icons wa-button[aria-label='Known']")?.click();
+    await vi.waitFor(() => expect(h.onSetConcept).toHaveBeenCalledWith(5, "known"));
+    await vi.waitFor(() => expect(root.querySelector("li.rrow wa-button.btn")).toBeNull());
+    expect(root.querySelector(".badge.known")).not.toBeNull();
+  });
+
+  it("a known tagged row pressed New shows the I know this button again", async () => {
+    const h = handlers();
+    root.append(
+      renderScanResults(
+        {
+          status: "ready",
+          rows: [{ label: "Subnet mask", subject: "Networking basics", state: "known", topicId: 7, conceptId: 5 }],
+        },
+        h,
+      ),
+    );
+    expect(root.querySelector("li.rrow wa-button.btn")).toBeNull();
+    root.querySelector<HTMLElement>("li.rrow .state-icons wa-button[aria-label='New']")?.click();
+    await vi.waitFor(() => expect(h.onSetConcept).toHaveBeenCalledWith(5, "new"));
+    await vi.waitFor(() => expect(root.querySelector("li.rrow wa-button.btn")).not.toBeNull());
+    expect(root.querySelector(".badge.new")).not.toBeNull();
+  });
+
+  it("a state icon press that fails shows an error note and keeps the badge unchanged", async () => {
+    const h = handlers({
+      onSetConcept: vi.fn(async () => {
+        throw new Error("core down");
+      }),
+    });
+    root.append(
+      renderScanResults(
+        {
+          status: "ready",
+          rows: [{ label: "Subnet mask", subject: "Networking basics", state: "new", conceptId: 5 }],
+        },
+        h,
+      ),
+    );
+    root.querySelector<HTMLElement>("li.rrow .state-icons wa-button[aria-label='Known']")?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector(".state-icons .note")?.textContent).toBe(userMessage(new Error("core down"))),
+    );
+    expect(root.querySelector(".badge.new")).not.toBeNull();
+    expect(root.querySelector(".badge.known")).toBeNull();
+  });
+
+  it("a re-render with the same state and a new conceptId writes the state icon press to the new concept", async () => {
+    const h = handlers();
+    const host = document.createElement("div");
+    root.append(host);
+    const row = (conceptId: number): ScanResultRow => ({
+      label: "Subnet mask",
+      subject: "Networking basics",
+      state: "new",
+      conceptId,
+    });
+    render(createElement(ScanResultsView, { status: "ready", rows: [row(5)], handlers: h }), host);
+    render(createElement(ScanResultsView, { status: "ready", rows: [row(9)], handlers: h }), host);
+    root.querySelector<HTMLElement>("li.rrow .state-icons wa-button[aria-label='Known']")?.click();
+    await vi.waitFor(() => expect(h.onSetConcept).toHaveBeenCalledWith(9, "known"));
+    expect(h.onSetConcept).not.toHaveBeenCalledWith(5, "known");
+  });
+
+  it("a row without a conceptId shows no state icons", () => {
+    root.append(renderScanResults({ status: "ready", rows: ROWS }, handlers()));
+    expect(root.querySelector(".state-icons")).toBeNull();
   });
 
   it("failedCount above 0 shows one failure line with the count", () => {

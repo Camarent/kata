@@ -39,6 +39,8 @@ export interface PanelRow {
   reason?: string;
   /** Text of the page heading the block sits under; the results group by it. */
   heading?: string;
+  /** Concept the block's state icons set; absent when no concept of the block matched. */
+  conceptId?: number;
 }
 
 /** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */
@@ -250,6 +252,7 @@ function scanResultRow(row: PanelRow, knownBlocks?: Set<string>): ScanResultRow 
     state: row.known === true || knownBlocks?.has(row.blockId) === true ? "known" : "new",
     blockId: row.blockId,
     ...(topicId === undefined ? {} : { topicId }),
+    ...(row.conceptId === undefined ? {} : { conceptId: row.conceptId }),
   };
 }
 

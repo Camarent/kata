@@ -1,7 +1,8 @@
 import { h, type JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
+import { renderStateMenu } from "../stateMenu";
 import { INLINE_PENDING_COPY, TEXT_SCAN_RESULTS } from "../strings";
 import { groupBySubject, type SubjectGroup } from "./subjectGroups";
 
@@ -53,6 +54,8 @@ export interface ScanResultRow {
   subject: string;
   state: ScanResultState;
   topicId?: number;
+  /** Concept of the row (the block's first matched concept); the state icons set it. */
+  conceptId?: number;
   /** Page block id of the row; the "I know this" mark is keyed by it so it survives a re-scan. */
   blockId?: string;
 }
@@ -103,12 +106,47 @@ function ScanRow({
   const [known, setKnown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  const state: ScanResultState = known ? "known" : row.state;
+  const [chosen, setChosen] = useState<ScanResultState | null>(null);
+  // A local pick belongs to the state the row had when it was made: a re-scan that changes the state drops it.
+  const seenState = useRef(row.state);
+  useEffect(() => {
+    if (seenState.current === row.state) return;
+    seenState.current = row.state;
+    setKnown(false);
+    setChosen(null);
+    setNote("");
+  }, [row.state]);
+  const state: ScanResultState = chosen ?? (known ? "known" : row.state);
   const badge = h("wa-badge", { class: `badge sg ${state}` }, BADGE[state]);
   const label = h("span", { class: "nm clamp2" }, displayLabel(row.label));
   const topicId = row.topicId;
-  if (topicId === undefined || row.state === "known")
-    return h("li", { class: "rrow" }, label, badge);
+  const conceptId = row.conceptId;
+  const chooseState = async (next: ScanResultState): Promise<void> => {
+    if (conceptId === undefined) return;
+    await handlers.onSetConcept(conceptId, next);
+    setChosen(next);
+  };
+  // The state icons: rebuilt when the state or the concept changes, so aria-pressed follows the state
+  // and a press always writes to the concept the row shows now (the closure holds that concept id).
+  const attachStateMenu = (host: HTMLElement | null): void => {
+    const concept = String(conceptId);
+    if (
+      host === null ||
+      (host.dataset.state === state && host.dataset.concept === concept)
+    )
+      return;
+    host.dataset.state = state;
+    host.dataset.concept = concept;
+    host.replaceChildren(renderStateMenu(state, chooseState, "wa-button"));
+  };
+  const icons =
+    conceptId === undefined
+      ? null
+      : h("span", { class: "state-icons", ref: attachStateMenu });
+  // A known row with no local pick has no button; a New or Learning press on it brings the button back.
+  // (The button itself is hidden whenever the computed state is known.)
+  if (topicId === undefined || (row.state === "known" && chosen === null))
+    return h("li", { class: "rrow" }, label, badge, icons);
   const markKnown = async (): Promise<void> => {
     setBusy(true);
     try {
@@ -125,23 +163,26 @@ function ScanRow({
     }
   };
   // Success turns the badge to known and removes the button in place; the note stays.
-  const button = known
-    ? null
-    : h(
-        "wa-button",
-        {
-          class: "btn",
-          type: "button",
-          disabled: busy,
-          onClick: () => void markKnown(),
-        },
-        INLINE_PENDING_COPY.knownIKnowThis,
-      );
+  // Hidden once the computed state is known, so a Known icon press also removes it.
+  const button =
+    state === "known"
+      ? null
+      : h(
+          "wa-button",
+          {
+            class: "btn",
+            type: "button",
+            disabled: busy,
+            onClick: () => void markKnown(),
+          },
+          INLINE_PENDING_COPY.knownIKnowThis,
+        );
   return h(
     "li",
     { class: "rrow" },
     label,
     badge,
+    icons,
     button,
     h("span", { class: "note" }, note),
   );
@@ -170,7 +211,7 @@ function SubjectGroupView({
   );
 }
 
-function ScanResultsView({
+export function ScanResultsView({
   status,
   rows,
   message,

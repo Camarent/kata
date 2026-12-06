@@ -2,6 +2,7 @@ import { queryAllDeep, queryDeep } from "./helpers/shadow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { attachHlHover, renderHlMenu } from "../src/ui/overlay/hlMenu";
 import type { HlMenuOptions } from "../src/ui/overlay/hlMenu";
+import { renderWhichOne } from "../src/ui/overlay/whichOne";
 import type { ScanConceptItem } from "../src/coreClientTypes";
 import type { ReviewState } from "../src/messages";
 import { TEXT_ERRORS, TEXT_HL_HOVER_MENU, TEXT_HL_WHICH_ONE } from "../src/ui/strings";
@@ -55,6 +56,20 @@ describe("renderHlMenu", () => {
     const root = renderHlMenu(optsOf(), vi.fn());
     expect(queryDeep(root, ".concept")?.textContent).toBe("SYN");
     expect(queryDeep(root, ".definition")?.textContent).toBe("first step of the TCP handshake");
+  });
+
+  it("Not this meaning is an icon button with title and aria-label when a definition is present", () => {
+    const root = renderHlMenu(optsOf(), vi.fn());
+    const button = queryDeep<HTMLButtonElement>(root, ".not-this-meaning");
+    expect(button?.getAttribute("title")).toBe(TEXT_HL_HOVER_MENU[4]);
+    expect(button?.getAttribute("aria-label")).toBe(TEXT_HL_HOVER_MENU[4]);
+    expect(button?.textContent).toBe("");
+  });
+
+  it("shows no Not this meaning icon without a definition", () => {
+    const root = renderHlMenu(optsOf({ item: item({ definition: "" }) }), vi.fn());
+    expect(queryDeep(root, ".not-this-meaning")).toBeNull();
+    expect(queryDeep(root, ".definition")).toBeNull();
   });
 
   it("offline shows the Not synced note", () => {
@@ -164,6 +179,50 @@ describe("renderHlMenu", () => {
     const root = renderHlMenu(optsOf({ word: "a$&b$'c" }), (content) => shown.push(content));
     queryDeep<HTMLButtonElement>(root, ".not-this-meaning")?.click();
     expect(queryDeep(shown[0], ".word")?.textContent).toBe("Word on the page: a$&b$'c");
+  });
+
+  it("Which one? offline shows the offline note and no candidate button", () => {
+    const shown: HTMLElement[] = [];
+    const root = renderHlMenu(optsOf({ offline: true }), (content) => shown.push(content));
+    queryDeep<HTMLButtonElement>(root, ".not-this-meaning")?.click();
+    expect(queryDeep(shown[0], ".hl-which-one .offline")?.textContent).toBe(TEXT_HL_HOVER_MENU[6]);
+    expect(queryDeep(shown[0], "button.candidate")).toBeNull();
+  });
+
+  it("Which one? with no candidates draws no candidate button", () => {
+    const which = renderWhichOne({
+      topicId: 3,
+      word: "SYN",
+      candidates: [],
+      client: { chooseConcept: vi.fn(async () => {}) },
+      onPick: vi.fn(),
+    });
+    expect(queryDeep(which, ".hl-which-one")).not.toBeNull();
+    expect(queryAllDeep(which, "button.candidate")).toHaveLength(0);
+  });
+
+  it("Which one? while a pick is saved marks the list busy and disables candidates, then enables them", async () => {
+    let finish: () => void = () => {};
+    const client = {
+      chooseConcept: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+      reassignConcept: vi.fn(async () => {}),
+    };
+    const shown: HTMLElement[] = [];
+    const root = renderHlMenu(optsOf({ client }), (content) => shown.push(content));
+    queryDeep<HTMLButtonElement>(root, ".not-this-meaning")?.click();
+    queryDeep<HTMLButtonElement>(shown[0], "button.candidate")?.click();
+    await settle();
+    expect(queryDeep(shown[0], ".candidates")?.getAttribute("aria-busy")).toBe("true");
+    expect(queryDeep<HTMLButtonElement>(shown[0], "button.candidate")?.disabled).toBe(true);
+    finish();
+    await settle();
+    expect(queryDeep(shown[0], ".candidates")?.getAttribute("aria-busy")).toBeNull();
+    expect(queryDeep<HTMLButtonElement>(shown[0], "button.candidate")?.disabled).toBe(false);
   });
 });
 

@@ -19,6 +19,13 @@ function buttonNamed(root: HTMLElement, text: string): HTMLElement {
   return found;
 }
 
+/** State icon button of a quiz row (state-new, state-learning or state-known); fails when there is none. */
+function stateIcon(root: HTMLElement, state: "new" | "learning" | "known"): HTMLElement {
+  const found = root.querySelector<HTMLElement>(`button.state-${state}, wa-button.state-${state}`);
+  if (found === null) throw new Error(`no state icon "${state}"`);
+  return found;
+}
+
 describe("quiz run", () => {
   it("shows the question, its counter, choices and source line when ready", () => {
     const screen = renderQuizRun({ state: "ready", question: QUESTION, index: 2, total: 5 }, ACTIONS);
@@ -83,6 +90,16 @@ describe("quiz end", () => {
     expect(screen.querySelectorAll(".concept")).toHaveLength(2);
   });
 
+  it("shows New, Learning and Known as state icons in that order, one set per row", () => {
+    const screen = renderQuizEnd({ concepts }, end());
+    const row = screen.querySelector(".concept") as HTMLElement;
+    const labels = [...row.querySelectorAll("button.state-button, wa-button.state-button")].map((b) =>
+      b.getAttribute("aria-label"),
+    );
+    expect(labels).toEqual(["New", "Learning", "Known"]);
+    expect(row.querySelectorAll(".state-menu")).toHaveLength(1);
+  });
+
   it("shows Not synced only for unsynced marks", () => {
     const screen = renderQuizEnd({ concepts }, end());
     const badges = [...screen.querySelectorAll(".concept")].map((row) => row.querySelector(".badge")?.textContent ?? null);
@@ -93,8 +110,8 @@ describe("quiz end", () => {
     const onSet = vi.fn(async () => {});
     const screen = renderQuizEnd({ concepts }, end({ onSet }));
     const firstRow = screen.querySelector(".concept") as HTMLElement;
-    buttonNamed(firstRow, TEXT_QUIZ_END[0]).click();
-    buttonNamed(firstRow, TEXT_QUIZ_END[3]).click();
+    stateIcon(firstRow, "new").click();
+    stateIcon(firstRow, "known").click();
     expect(onSet).toHaveBeenNthCalledWith(1, 7, "new");
     expect(onSet).toHaveBeenNthCalledWith(2, 7, "known");
   });
@@ -104,11 +121,11 @@ describe("quiz end", () => {
     const screen = renderQuizEnd({ concepts: [concepts[0]] }, end({ onSet }));
     const row = screen.querySelector(".concept") as HTMLElement;
     expect(row.querySelector(".badge")).toBeNull();
-    buttonNamed(row, TEXT_QUIZ_END[3]).click();
+    stateIcon(row, "known").click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(onSet).toHaveBeenCalledOnce();
     expect(row.querySelector(".badge")?.textContent).toBe(TEXT_QUIZ_END[7]);
-    buttonNamed(row, TEXT_QUIZ_END[0]).click();
+    stateIcon(row, "new").click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(row.querySelectorAll(".badge")).toHaveLength(1);
   });
@@ -117,9 +134,18 @@ describe("quiz end", () => {
     const screen = renderQuizEnd({ concepts: [concepts[1]] }, end());
     const row = screen.querySelector(".concept") as HTMLElement;
     expect(row.querySelector(".badge")).not.toBeNull();
-    buttonNamed(row, TEXT_QUIZ_END[3]).click();
+    stateIcon(row, "known").click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(row.querySelector(".badge")).toBeNull();
+  });
+
+  it("marks the state icon of the saved state as pressed after a successful mark", async () => {
+    const screen = renderQuizEnd({ concepts: [concepts[1]] }, end());
+    const row = screen.querySelector(".concept") as HTMLElement;
+    expect(stateIcon(row, "known").getAttribute("aria-pressed")).toBe("false");
+    stateIcon(row, "known").click();
+    await vi.waitFor(() => expect(stateIcon(row, "known").getAttribute("aria-pressed")).toBe("true"));
+    expect(stateIcon(row, "new").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("calls onAddToList with the concept id from Add to list", () => {
