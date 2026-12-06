@@ -48,6 +48,8 @@ export interface PanelHandlerDeps {
   localModel?: LocalModelHandlers;
   cloudKey?: CloudKeyHandlers;
   settingsPages?: SettingsPageHandlers;
+  /** Re-runs the server link probe at once (the connection detail's Retry now). */
+  onRetry?: () => Promise<void>;
 }
 
 /** Sends one panel message and returns its data; a core refusal keeps its status and code. */
@@ -85,7 +87,7 @@ export function clearPanelSession(state: PanelState): void {
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
-  const { api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages } = deps;
+  const { api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry } = deps;
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -145,6 +147,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     localModel,
     cloudKey,
     settingsPages,
+    ...(onRetry === undefined ? {} : { onRetry }),
     ...examMode.handlers,
     ...signInHandlers({
       api,
