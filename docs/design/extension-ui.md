@@ -114,7 +114,7 @@ Screens: review tree, quiz card, end-of-quiz list.
 
 Screens: settings page, floating card, panel header.
 
-- Settings page: connection and sign-out; auto-scan site list with remove; jokes (on or off, interval, source); appearance; ignore list with restore (decisions 44, 50, 55 j).
+- Settings page: connection and sign-out; auto-scan site list with remove; jokes (on or off, interval, read-only source label); appearance; ignore list with restore (decisions 44, 50, 55 j).
 - Jokes default ON, at most once per 2 hours. They never show during a quiz, while marking, or in Focus mode. A cross closes a joke at once (decisions 30, 50).
 - Focus mode: one toggle on the floating card and the panel. While on, distractions are off and results show only in the panel. It ends automatically after a chosen time, default 3 hours (decision 50).
 - Summary: the floating card has one Summary button. Its view holds the knowledge summary and the page text summary, each labelled (decision 52).
@@ -140,6 +140,16 @@ The panel has its own tabs for Scan, Review, Courses (with the Lists section bel
 - Floating card: Scan page, Summary, Quiz this page, Open panel, Focus mode toggle.
 - From the floating card, Open panel opens the matching panel screen. Edits happen only in the panel.
 - From a scan result row, Add to list opens the list picker beside the button.
+
+## Shipped modules
+
+The module that draws each part, by symbol (see the extension module doc for the files):
+
+- Icon state buttons: `renderStateMenu`, order from `STATE_ORDER`.
+- Sort controls: `SortControl`, `renderSortControl`.
+- Settings pages: `MOUNTED_SETTINGS_PAGES`; settings values in `SETTINGS_DEFAULTS`.
+- Pin mini-menu Undo: `PinActions.onUndo`.
+- Panel and card screens: the registry `SCREENS`.
 
 ## Out of scope
 
