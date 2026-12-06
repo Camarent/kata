@@ -9,7 +9,10 @@ import { buildPanelHandlers, clearPanelSession, panelSend } from "./sidepanelHan
 import { loadPanelCourses } from "./sidepanelCourse";
 import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
+import { linkProbe } from "./sidepanelLink";
 import { cloudKeyHandlers } from "./sidepanelCloudKey";
+import { requestActiveSite, settingsPageHandlers } from "./sidepanelSettings";
+import { SETTINGS_KEYS, SettingsStore, type Theme } from "./settingsStore";
 import type { AddonModelUsage } from "./coreClientUsage";
 import { PANEL_CSS } from "./ui/panelCss";
 import { loadWebAwesome, WEB_AWESOME_DIR } from "./ui/jsx/webAwesome";
@@ -37,6 +40,18 @@ export interface PanelChromeLike {
     remove(request: OriginsRequest): Promise<boolean>;
     onRemoved: { addListener(listener: (removed: { origins?: string[] }) => void): void };
   };
+  /** Fetch for the server link probe; absent in tests that never probe, so the panel then shows no link state. */
+  fetchFn?: typeof fetch;
+  /** Reads the active tab's URL for the add-site grant; absent in tests that never add a site. */
+  tabs: { query(query: { active: boolean; currentWindow: boolean }): Promise<{ url?: string }[]> };
+}
+
+/**
+ * Sets the theme attribute on the page root (the html element `:root`), which the dark token sets in
+ * TOKENS_CSS match. `system` leaves the colours to the browser's prefers-color-scheme.
+ */
+export function applyPanelTheme(root: HTMLElement, theme: Theme): void {
+  root.ownerDocument.documentElement.setAttribute("data-theme", theme);
 }
 
 /**
@@ -57,6 +72,8 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     courses: [],
     localModel: { settings: await loadLocalModelSettings(api.storage.local), probe: null },
   };
+  const settings = new SettingsStore(api.storage.local);
+  applyPanelTheme(root, await settings.theme());
   const draw = (): void => renderPanel(root, state, handlers);
   const send = <T>(message: PanelMessage): Promise<T> => panelSend<T>(api, message);
   const examMode = examModeWiring({
@@ -79,7 +96,17 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     draw,
     loadUsage: () => send<AddonModelUsage[]>({ type: "panel:cloudUsage" }),
   });
-  const handlers = buildPanelHandlers({ api, state, tokens, draw, send, examMode, localModel, cloudKey });
+  // The sign-out confirm calls the panel's onDisconnect, built next; it runs only on a click, after the build.
+  const settingsPages = settingsPageHandlers({
+    area: api.storage.local,
+    state,
+    draw,
+    disconnect: () => handlers.onDisconnect(),
+    requestCurrentSite: () => requestActiveSite(api),
+    addCurrentSite: (origin) => send<void>({ type: "panel:addCurrentSite", origin }),
+  });
+  const link = api.fetchFn === undefined ? undefined : linkProbe({ state, area: api.storage.local, draw, fetchFn: api.fetchFn });
+  const handlers = buildPanelHandlers({ api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages, ...(link === undefined ? {} : { onRetry: link.run }) });
 
   // Chunk progress of a running scan updates the strip on the Scan tab as each event arrives.
   api.runtime.onMessage?.addListener((message) => {
@@ -92,6 +119,12 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   api.storage.onChanged?.addListener((changes) => {
     if (changes[EXAM_MODE_KEY] === undefined) return;
     void examMode.loadExamMode(examMode.endInFlight()).then(draw);
+  });
+
+  // The theme was chosen here or in another context: apply it now, without a reload.
+  api.storage.onChanged?.addListener((changes) => {
+    if (changes[SETTINGS_KEYS.theme] === undefined) return;
+    void settings.theme().then((theme) => applyPanelTheme(root, theme));
   });
 
   // The tokens were removed (refresh refused, or a failed sign-in cleared them): the open panel
@@ -115,6 +148,11 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   });
 
   draw();
+  // The probe runs while the panel is open; closing the page ends its timer.
+  if (link !== undefined) {
+    link.start();
+    root.ownerDocument.defaultView?.addEventListener("pagehide", () => link.stop());
+  }
 }
 
 /**
@@ -145,6 +183,8 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
         remove: (request) => chrome.permissions.remove(request),
         onRemoved: chrome.permissions.onRemoved,
       },
+      tabs: { query: (query) => chrome.tabs.query(query) },
+      fetchFn: (input, init) => fetch(input, init),
     });
   }
 }

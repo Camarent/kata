@@ -9,10 +9,14 @@ import {
   type RuntimeLike,
 } from "../src/content";
 import type { ScriptingLike } from "../src/bridgeRegister";
+import { scanBlocks } from "../src/scanner";
+import type { HighlightResult } from "../src/highlight";
+import type { ScanConceptItem } from "../src/coreClientTypes";
 import type { StorageArea } from "../src/tokenStore";
 import { PinPositionStore } from "../src/ui/card/pinPosition";
 import { mountPin } from "../src/ui/card/pin";
 import type { ScanProgressMessage } from "../src/messages";
+import { SETTINGS_KEYS } from "../src/settingsStore";
 import type * as PinModule from "../src/ui/card/pin";
 import { queryDeep } from "./helpers/shadow";
 import { SCREENS } from "../src/ui/panel/screens";
@@ -31,6 +35,11 @@ const INVENTORY: { id: string; surface: string }[] = JSON.parse(
 );
 
 const LONG = "This paragraph is long enough to count as a readable block of page text.";
+const TOPIC = { id: 1, category: "ts", label: "Generics" };
+
+function concept(word: string, conceptId: number | null): ScanConceptItem {
+  return { word, conceptId, label: word, definition: "", state: "new", candidates: [] };
+}
 
 /** In-memory storage area with the StorageArea shape. */
 function memoryArea(initial: Record<string, unknown> = {}): StorageArea {
@@ -51,7 +60,7 @@ function memoryArea(initial: Record<string, unknown> = {}): StorageArea {
 /** Fake `chrome` object: captures the listeners so tests can fire them. */
 function fakeChrome(overrides: Partial<ChromeLike["tabs"]> = {}) {
   let clickListener: ((tab: { windowId?: number }) => void) | undefined;
-  let updatedListener: ((tabId: number, changes: { url?: string }) => void) | undefined;
+  let updatedListener: ((tabId: number, changes: { url?: string; status?: string }, tab: { url?: string }) => void) | undefined;
   let messageListener:
     | ((message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void)
     | undefined;
@@ -102,8 +111,9 @@ function fakeChrome(overrides: Partial<ChromeLike["tabs"]> = {}) {
     open,
     calls,
     click: (tab: { windowId?: number }) => clickListener?.(tab),
-    /** Fires a tab update, as the browser does on navigation. */
-    updated: (tabId: number, changes: { url?: string }) => updatedListener?.(tabId, changes),
+    /** Fires a tab update, as the browser does on navigation; `tab` is the tab as it is now. */
+    updated: (tabId: number, changes: { url?: string; status?: string }, tab: { url?: string } = {}) =>
+      updatedListener?.(tabId, changes, tab),
     /** Sends the content script's page-changed report from tab `tabId`. */
     mutate: (tabId: number) => messageListener?.({ type: "page:mutated" }, { tab: { id: tabId } }, () => undefined),
     /** Sends a runtime message and resolves with what `sendResponse` got. */
@@ -176,6 +186,80 @@ describe("content script", () => {
       document.body.appendChild(document.createElement("p"));
       await vi.advanceTimersByTimeAsync(0);
       expect(sent).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("kata's own highlight writes, applied twice, send no page:mutated; a page edit still does", async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = `<p>${LONG}</p>`;
+      const [block] = scanBlocks(document);
+      if (block === undefined) throw new Error("no block scanned");
+      let listener: ((m: unknown, s: unknown, r: (x: unknown) => void) => boolean | void) | undefined;
+      const sent: unknown[] = [];
+      const runtime: RuntimeLike = {
+        onMessage: {
+          addListener(l) {
+            listener = l;
+          },
+        },
+        sendMessage: async (message) => {
+          sent.push(message);
+          return undefined;
+        },
+      };
+      registerContentScript(runtime, document);
+      listener?.({ type: "watch" }, {}, () => undefined);
+      const results: HighlightResult[] = [
+        { blockId: block.id, topic: TOPIC, known: false, concepts: [concept("readable", 7)] },
+      ];
+      listener?.({ type: "highlight", results }, {}, () => undefined);
+      expect(document.querySelectorAll("span.hl")).toHaveLength(1);
+      // The second apply unwraps the spans first: that normalizes the text nodes, a record with no span.
+      listener?.({ type: "highlight", results }, {}, () => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual([]);
+      document.body.appendChild(document.createElement("p"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual([{ type: "page:mutated" }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a page script that swaps a highlight span for text is a page change", async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = `<p>${LONG}</p>`;
+      const [block] = scanBlocks(document);
+      if (block === undefined) throw new Error("no block scanned");
+      let listener: ((m: unknown, s: unknown, r: (x: unknown) => void) => boolean | void) | undefined;
+      const sent: unknown[] = [];
+      const runtime: RuntimeLike = {
+        onMessage: {
+          addListener(l) {
+            listener = l;
+          },
+        },
+        sendMessage: async (message) => {
+          sent.push(message);
+          return undefined;
+        },
+      };
+      registerContentScript(runtime, document);
+      listener?.({ type: "watch" }, {}, () => undefined);
+      listener?.(
+        { type: "highlight", results: [{ blockId: block.id, topic: TOPIC, known: true, concepts: [concept("readable", 7)] }] },
+        {},
+        () => undefined,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual([]);
+      document.querySelector("span.hl")?.replaceWith(document.createTextNode("readable"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual([{ type: "page:mutated" }]);
     } finally {
       vi.useRealTimers();
     }
@@ -413,13 +497,13 @@ describe("background wiring", () => {
   }
   const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
 
-  it("courses lists only the ready courses, as id and title, with the limit and total", async () => {
+  it("courses lists only the ready courses, as id, title and created_at, with the limit and total", async () => {
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), courseFetch("http://127.0.0.1:8080/c/4/")));
     const reply = (await chrome.send({ type: "panel:courses" })) as PanelReply;
     expect(reply).toEqual({
       ok: true,
-      data: { items: [{ id: 4, title: "Course 4" }], limit: 5, total: 2 },
+      data: { items: [{ id: 4, title: "Course 4", created_at: "" }], limit: 5, total: 2 },
     });
   });
 
@@ -1049,6 +1133,51 @@ const CONCEPT_OUTPUT = {
 const pageBlocks = async (_tabId: number, message: ContentMessage) =>
   message.type === "scan" ? { blocks: [{ id: "b1", text: LONG }] } : undefined;
 
+describe("auto-scan on a finished page load", () => {
+  const AUTO = {
+    "kata.session": { baseUrl: "http://127.0.0.1:8080" },
+    [SETTINGS_KEYS.autoScanSites]: ["https://ex.test"],
+  };
+
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("a finished load of a listed site starts the scan of that tab", async () => {
+    const sendMessage = vi.fn(pageBlocks);
+    const chrome = fakeChrome({ sendMessage });
+    wireBackground(chrome.api, createBackend(chrome.api, memoryArea(AUTO), conceptFetch(CONCEPT_OUTPUT)));
+    chrome.updated(7, { status: "complete" }, { url: "https://ex.test/lesson" });
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(7, { type: "scan" }));
+    // The listener starts async work with no handle; let a second scan start before counting the scans.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const scans = sendMessage.mock.calls.filter(([, message]) => (message as { type?: string }).type === "scan");
+    expect(scans).toHaveLength(1);
+  });
+
+  it("a finished load of a page whose site is not listed starts no scan", async () => {
+    const sendMessage = vi.fn(pageBlocks);
+    const chrome = fakeChrome({ sendMessage });
+    wireBackground(chrome.api, createBackend(chrome.api, memoryArea(AUTO), conceptFetch(CONCEPT_OUTPUT)));
+    chrome.updated(7, { status: "complete" }, { url: "https://other.test/lesson" });
+    // The listener starts async work with no handle; let it finish before asserting nothing ran.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("a load that is not finished yet starts no scan", async () => {
+    const sendMessage = vi.fn(pageBlocks);
+    const chrome = fakeChrome({ sendMessage });
+    wireBackground(chrome.api, createBackend(chrome.api, memoryArea(AUTO), conceptFetch(CONCEPT_OUTPUT)));
+    chrome.updated(7, { status: "loading" }, { url: "https://ex.test/lesson" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+});
+
 describe("background concept scan and rescan", () => {
   const SESSION = { "kata.session": { baseUrl: "http://127.0.0.1:8080" } };
   const PAGE = [{ id: 7, url: "https://ex.test/page?x=1#top" }];
@@ -1218,6 +1347,33 @@ describe("content script floating UI mount", () => {
       ?.click();
   };
 
+  it("the card cross closes the card and leaves the pin as its icon, which opens the card again", async () => {
+    document.body.innerHTML = "";
+    const runtime = {
+      async sendMessage() {
+        return { ok: true, data: { areaId: 1, topicId: 1, area: "a", topic: "t", blocks: [] } };
+      },
+    };
+    const ui = await mountFloatingUi(document, memoryArea(), runtime);
+    try {
+      openMainCard(ui);
+      expect(deep(".card-main")).not.toBeNull();
+      deep<HTMLButtonElement>(".card-main .x")?.click();
+      // The card is gone, the pin is still there and now shows only its icon.
+      expect(deep(".card-main")).toBeNull();
+      expect(ui.cards.shadow.contains(ui.pin.element)).toBe(true);
+      expect(ui.pin.collapsed).toBe(true);
+      expect(ui.pin.element.dataset.screen).toBe("pin-collapsed");
+      // Clicking the pin icon opens the card again.
+      Array.from(ui.pin.element.querySelectorAll<HTMLButtonElement>(".pinbtn"))
+        .find((button) => !button.closest(".pinwrap"))
+        ?.click();
+      expect(deep(".card-main")).not.toBeNull();
+    } finally {
+      ui.dispose();
+    }
+  });
+
   it("mounts the card stylesheet in the shadow root, mounts the pin and cards into the page, then removes them", async () => {
     document.body.innerHTML = "";
     const styleCount = document.head.querySelectorAll("style").length;
@@ -1269,8 +1425,9 @@ describe("content script floating UI mount", () => {
       // Scan asks the background and shows the counts.
       deep<HTMLButtonElement>(".card-main .scan")?.click();
       await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
-      // The scan also asks for a joke to show while it runs.
-      expect(sent).toEqual([{ type: "panel:nextJoke" }, { type: "panel:scanConcepts" }]);
+      // The scan also asks for a joke to show while it runs; the joke waits for its due check, so the order is not fixed.
+      expect(sent).toHaveLength(2);
+      expect(sent).toEqual(expect.arrayContaining([{ type: "panel:nextJoke" }, { type: "panel:scanConcepts" }]));
       expect(deep(".card-scan .status")?.textContent).toContain("2");
 
       // A page change after the scan shows the page-changed prompt.

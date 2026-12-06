@@ -1,17 +1,12 @@
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { ReviewState } from "../../messages";
 import { mountPreact } from "../jsx/mount";
 import "../jsx/webAwesomeTags";
+import { renderStateMenu } from "../stateMenu";
 import { TEXT_QUIZ_END } from "../strings";
 
-const [MARK_NEW, TITLE, NOTE, MARK_KNOWN, SUMMARY, ADD_TO_LIST, DONE, NOT_SYNCED] = TEXT_QUIZ_END;
-
-/** The two mark buttons of a concept row, in button order. */
-const MARKS = [
-  [MARK_NEW, "new"],
-  [MARK_KNOWN, "known"],
-] as const;
+const [, TITLE, NOTE, , SUMMARY, ADD_TO_LIST, DONE, NOT_SYNCED] = TEXT_QUIZ_END;
 
 /** One concept of the quiz result: its id, label and whether the core has the mark. */
 export interface QuizEndConcept {
@@ -38,20 +33,35 @@ export interface QuizEndActions {
 /** One concept row. A failed mark shows the Not synced badge; a mark that saves clears it. */
 function QuizEndRow({ concept, actions }: { concept: QuizEndConcept; actions: QuizEndActions }): JSX.Element {
   const [unsynced, setUnsynced] = useState(!concept.synced);
+  // The last state the core saved for this row; the pressed icon shows it.
+  const [pressed, setPressed] = useState<ReviewState | null>(null);
   const mark = (state: ReviewState): void => {
     actions.onSet(concept.id, state).then(
-      () => setUnsynced(false),
+      () => {
+        setUnsynced(false);
+        setPressed(state);
+      },
       () => setUnsynced(true),
     );
+  };
+  // The state icons (New, Learning, Known) are built in the ref (not during render), and rebuilt only when the
+  // pressed state changes; the latest mark handler is read on each press.
+  const latestMark = useRef(mark);
+  latestMark.current = mark;
+  const menu = useRef<HTMLElement | null>(null);
+  const menuState = useRef<ReviewState | null | undefined>(undefined);
+  const attachMenu = (slot: HTMLElement | null): void => {
+    if (slot === null) return;
+    if (menu.current === null || menuState.current !== pressed) {
+      menu.current = renderStateMenu(pressed, (state) => latestMark.current(state), "wa-button");
+      menuState.current = pressed;
+    }
+    slot.replaceChildren(menu.current);
   };
   return (
     <li class="concept">
       <span class="label">{concept.label}</span>
-      {MARKS.map(([text, state]) => (
-        <wa-button key={state} class="btn mark" type="button" onClick={() => mark(state)}>
-          {text}
-        </wa-button>
-      ))}
+      <span class="states" ref={attachMenu} />
       <wa-button class="btn add-to-list" type="button" onClick={() => actions.onAddToList(concept.id)}>
         {ADD_TO_LIST}
       </wa-button>

@@ -1,7 +1,13 @@
 import { queryAllDeep, queryDeep } from "./helpers/shadow";
 import { describe, expect, it, vi } from "vitest";
-import { type ConceptAction, renderBlockMenu, renderConceptActions } from "../src/ui/overlay/blockMenu";
-import { renderImageMenu } from "../src/ui/overlay/imageMenu";
+import {
+  blockBulkRow,
+  type ConceptAction,
+  renderBlockMenu,
+  renderConceptActions,
+  sharedReviewState,
+} from "../src/ui/overlay/blockMenu";
+import { type ImageMenuActions, renderImageMenu } from "../src/ui/overlay/imageMenu";
 import { renderListPicker } from "../src/ui/overlay/listPicker";
 import { TEXT_BLOCK_MENU, TEXT_IMAGE_PIN_MENU, TEXT_LIST_PICKER, TEXT_PIN, TEXT_REVIEW } from "../src/ui/strings";
 import type { Clock } from "../src/ui/undo";
@@ -44,64 +50,109 @@ function statusText(root: HTMLElement): string {
 }
 
 describe("block menu", () => {
-  it("renders the inventory heading, bulk labels and notes", () => {
-    const menu = renderBlockMenu(document, "ready", { onBulk: vi.fn() });
+  it("renders the inventory heading and notes, and no bulk row by itself", () => {
+    const menu = renderBlockMenu(document, "ready");
     expect(queryDeep(menu, "h2")?.textContent).toBe(TEXT_BLOCK_MENU[5]);
-    expect(buttonLabels(menu)).toEqual([TEXT_BLOCK_MENU[0], TEXT_BLOCK_MENU[1], TEXT_BLOCK_MENU[2], TEXT_BLOCK_MENU[3]]);
     const notes = [...queryAllDeep(menu, ".menu-note")].map((p) => p.textContent);
     expect(notes).toEqual([TEXT_BLOCK_MENU[4], TEXT_BLOCK_MENU[6]]);
     expect(statusText(menu)).toBe("");
+    expect(queryDeep(menu, ".block-bulk")).toBeNull();
   });
 
-  it("hides the bulk buttons until onBulk is wired", () => {
-    const menu = renderBlockMenu(document, "ready", {});
-    expect(queryDeep(menu, ".menu-list")).toBeNull();
-    expect(queryAllDeep(menu, "button")).toHaveLength(0);
-    expect(queryDeep(menu, "h2")?.textContent).toBe(TEXT_BLOCK_MENU[5]);
+  it.each(["empty", "error", "offline"] as const)("%s state shows its line", (state) => {
+    const menu = renderBlockMenu(document, state);
+    const expected = { empty: TEXT_REVIEW[19], error: TEXT_REVIEW[20], offline: TEXT_PIN[4] }[state];
+    expect(statusText(menu)).toBe(expected);
   });
 
-  it("shows the empty, error and offline line and disables buttons while loading", () => {
-    expect(statusText(renderBlockMenu(document, "empty", { onBulk: vi.fn() }))).toBe(TEXT_REVIEW[19]);
-    expect(statusText(renderBlockMenu(document, "error", { onBulk: vi.fn() }))).toBe(TEXT_REVIEW[20]);
-    expect(statusText(renderBlockMenu(document, "offline", { onBulk: vi.fn() }))).toBe(TEXT_PIN[4]);
-    const loading = renderBlockMenu(document, "loading", { onBulk: vi.fn() });
-    expect(statusText(loading)).toBe("");
-    expect([...queryAllDeep(loading, "button")].every((b) => b.disabled)).toBe(true);
+  it("loading shows no line", () => {
+    expect(statusText(renderBlockMenu(document, "loading"))).toBe("");
+  });
+});
+
+describe("block bulk row", () => {
+  it("shows the New, Learning and Known icon buttons, named by aria-label", () => {
+    const row = blockBulkRow(document, null, vi.fn());
+    expect([...queryAllDeep(row, "button")].map((b) => b.getAttribute("aria-label"))).toEqual(["New", "Learning", "Known"]);
   });
 
-  it("a bulk button passes its inventory label to onBulk", () => {
+  it("marks the shared state as pressed and passes the picked state to onBulk", () => {
     const onBulk = vi.fn();
-    const menu = renderBlockMenu(document, "ready", { onBulk });
-    [...queryAllDeep(menu, "button")][1].click();
-    expect(onBulk).toHaveBeenCalledWith(TEXT_BLOCK_MENU[1]);
+    const row = blockBulkRow(document, "learning", onBulk);
+    expect(queryDeep(row, 'button[aria-pressed="true"]')?.getAttribute("aria-label")).toBe("Learning");
+    queryDeep<HTMLButtonElement>(row, 'button[aria-label="Known"]')?.click();
+    expect(onBulk).toHaveBeenCalledWith("known");
+  });
+
+  it("shows no pressed button when the block's states differ", () => {
+    const row = blockBulkRow(document, sharedReviewState(["known", "new"]), vi.fn());
+    expect(queryAllDeep(row, 'button[aria-pressed="true"]')).toHaveLength(0);
+    expect(queryAllDeep(row, "button")).toHaveLength(3);
+  });
+
+  it("disables every bulk button while the block is loading", () => {
+    const onBulk = vi.fn();
+    const row = blockBulkRow(document, null, onBulk, true);
+    const buttons = [...queryAllDeep<HTMLButtonElement>(row, "button")];
+    expect(buttons).toHaveLength(3);
+    expect(buttons.every((b) => b.disabled)).toBe(true);
+    buttons[0]?.click();
+    expect(onBulk).not.toHaveBeenCalled();
+  });
+});
+
+describe("shared review state", () => {
+  it("is the state all items share, and null when they differ or there are none", () => {
+    expect(sharedReviewState(["known", "known"])).toBe("known");
+    expect(sharedReviewState(["known", "new"])).toBeNull();
+    expect(sharedReviewState([])).toBeNull();
   });
 });
 
 describe("image pin menu", () => {
-  it("renders the inventory heading, note and action labels", () => {
-    const menu = renderImageMenu(document, "ready", { onPick: vi.fn() });
+  const actions = (): ImageMenuActions => ({ onBulk: vi.fn(), onConcept: vi.fn() });
+
+  it("renders the inventory heading and note, and no state rows without concepts", () => {
+    const menu = renderImageMenu(document, "empty", [], actions());
     expect(queryDeep(menu, "h2")?.textContent).toBe(TEXT_IMAGE_PIN_MENU[3]);
     expect(queryDeep(menu, ".menu-note")?.textContent).toBe(TEXT_IMAGE_PIN_MENU[2]);
-    expect(buttonLabels(menu)).toEqual([0, 1, 4, 5, 6, 7, 8, 9].map((i) => TEXT_IMAGE_PIN_MENU[i]));
+    expect(queryAllDeep(menu, ".state-button")).toHaveLength(0);
   });
 
   it.each(STATES.filter((s) => s !== "loading"))("%s state shows its line", (state) => {
-    const menu = renderImageMenu(document, state, { onPick: vi.fn() });
+    const menu = renderImageMenu(document, state, [], actions());
     const expected = { empty: TEXT_REVIEW[19], error: TEXT_IMAGE_PIN_MENU[10], offline: TEXT_PIN[4] }[state];
     expect(statusText(menu)).toBe(expected);
   });
 
-  it("loading disables every button and shows no line", () => {
-    const menu = renderImageMenu(document, "loading", { onPick: vi.fn() });
-    expect(statusText(menu)).toBe("");
-    expect([...queryAllDeep(menu, "button")].every((b) => b.disabled)).toBe(true);
+  it("loading shows no line", () => {
+    expect(statusText(renderImageMenu(document, "loading", [], actions()))).toBe("");
   });
 
-  it("a button passes its label to onPick", () => {
-    const onPick = vi.fn();
-    const menu = renderImageMenu(document, "ready", { onPick });
-    [...queryAllDeep(menu, "button")][0].click();
-    expect(onPick).toHaveBeenCalledWith(TEXT_IMAGE_PIN_MENU[0]);
+  it("loading disables the bulk and concept buttons", () => {
+    const concepts = [{ conceptId: 4, label: "SYN", state: "new" }] as const;
+    const menu = renderImageMenu(document, "loading", concepts, actions());
+    const buttons = [...queryAllDeep<HTMLButtonElement>(menu, ".state-button")];
+    expect(buttons).toHaveLength(6);
+    expect(buttons.every((b) => b.disabled)).toBe(true);
+  });
+
+  it("with concepts, adds the bulk row and one row of state buttons per concept", () => {
+    const concepts = [
+      { conceptId: 4, label: "SYN", state: "new" },
+      { conceptId: 5, label: "ACK", state: "known" },
+    ] as const;
+    const menu = renderImageMenu(document, "ready", concepts, actions());
+    expect(queryAllDeep(menu, ".concept-row")).toHaveLength(2);
+    expect(queryAllDeep(menu, ".state-button")).toHaveLength(9);
+  });
+
+  it("a concept's state button passes its concept id and state to onConcept", () => {
+    const callbacks = actions();
+    const concepts = [{ conceptId: 4, label: "SYN", state: "new" }] as const;
+    const menu = renderImageMenu(document, "ready", concepts, callbacks);
+    queryDeep<HTMLButtonElement>(menu, '.concept-row button[aria-label="Learning"]')?.click();
+    expect(callbacks.onConcept).toHaveBeenCalledWith(4, "learning");
   });
 });
 
@@ -169,7 +220,7 @@ describe("concept Delete and Ignore", () => {
   it.each([
     [".concept-delete", "delete", TEXT_REVIEW[29]],
     [".concept-ignore", "ignore", TEXT_REVIEW[30]],
-  ] as const)("%s asks confirm first, then commits after one Undo window", async (cls, action: ConceptAction, yes) => {
+  ] as const)("%s asks confirm first, then commits after the window with no Undo button", async (cls, action: ConceptAction, yes) => {
     const clock = fakeClock();
     const onCommit = vi.fn();
     const box = renderConceptActions(document, { windowMs: 5000, clock, onCommit });
@@ -180,23 +231,9 @@ describe("concept Delete and Ignore", () => {
     queryDeep<HTMLButtonElement>(box, ".confirm-yes")?.click();
     await flush();
     expect(onCommit).not.toHaveBeenCalled();
-    expect(queryAllDeep(box, ".concept-undo")).toHaveLength(1);
+    expect(queryAllDeep(box, ".concept-undo")).toHaveLength(0);
     clock.fire();
     expect(onCommit).toHaveBeenCalledWith(action);
-    expect(queryDeep(box, ".concept-undo")).toBeNull();
-  });
-
-  it("Undo before the window cancels the commit", async () => {
-    const clock = fakeClock();
-    const onCommit = vi.fn();
-    const box = renderConceptActions(document, { windowMs: 5000, clock, onCommit });
-    await clickAction(box, ".concept-delete", true);
-    const undo = queryDeep<HTMLButtonElement>(box, ".concept-undo");
-    expect(undo?.textContent).toBe(TEXT_PIN[6]);
-    undo?.click();
-    clock.fire();
-    expect(onCommit).not.toHaveBeenCalled();
-    expect(queryDeep(box, ".concept-undo")).toBeNull();
   });
 
   it("Cancel in the confirm keeps the concept and offers no Undo", async () => {

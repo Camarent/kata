@@ -52,6 +52,8 @@ def save_shot(driver: Any, name: str) -> Path | None:
     if not directory:
         return None
     path = Path(directory) / f"{name}.png"
+    # The driver's save_screenshot returns False without raising when the directory is missing.
+    path.parent.mkdir(parents=True, exist_ok=True)
     driver.save_screenshot(str(path))
     return path
 

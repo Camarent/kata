@@ -5,7 +5,7 @@ import { el } from "../src/ui/dom";
 import { createPopover } from "../src/ui/popover";
 import { renderWhichOne } from "../src/ui/overlay/whichOne";
 import { renderStateMenu } from "../src/ui/stateMenu";
-import { INLINE_PENDING_COPY, TEXT_ERRORS } from "../src/ui/strings";
+import { HL_HOVER_MENU_TEXT, INLINE_PENDING_COPY, TEXT_ERRORS } from "../src/ui/strings";
 import { type Clock, deferCommit } from "../src/ui/undo";
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -69,14 +69,61 @@ describe("renderWhichOne", () => {
     await flush();
     expect(queryDeep(root, ".note")?.textContent).toBe(TEXT_ERRORS.other);
   });
+
+  it("ready: lists every candidate as a button, enabled, with no offline copy", () => {
+    const root = renderWhichOne({
+      ...options(() => Promise.resolve()),
+      candidates: [
+        { conceptId: 9, label: "river bank" },
+        { conceptId: 10, label: "money bank" },
+      ],
+    });
+    const buttons = [...queryAllDeep<HTMLButtonElement>(root, "button.candidate")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["river bank", "money bank"]);
+    expect(buttons.map((b) => b.disabled)).toEqual([false, false]);
+    expect(queryDeep(root, ".offline")).toBeNull();
+  });
+
+  it("empty: draws no candidate button", () => {
+    const root = renderWhichOne({ ...options(() => Promise.resolve()), candidates: [] });
+    expect(queryDeep(root, "button.candidate")).toBeNull();
+    expect(queryDeep(root, ".offline")).toBeNull();
+  });
+
+  it("offline: shows the offline copy in place of the list", () => {
+    const root = renderWhichOne({ ...options(() => Promise.resolve()), offline: true });
+    expect(queryDeep(root, ".offline")?.textContent).toBe(HL_HOVER_MENU_TEXT.offline);
+    expect(queryDeep(root, "button.candidate")).toBeNull();
+  });
+
+  it("loading: disables the candidates and sets aria-busy while a pick is saved", async () => {
+    let finish: () => void = () => {};
+    const root = renderWhichOne(options(() => new Promise<void>((resolve) => (finish = resolve))));
+    queryDeep<HTMLButtonElement>(root, "button.candidate")?.click();
+    await flush();
+    expect(queryDeep<HTMLButtonElement>(root, "button.candidate")?.disabled).toBe(true);
+    expect(queryDeep(root, "ul.candidates")?.getAttribute("aria-busy")).toBe("true");
+    finish();
+    await flush();
+    expect(queryDeep<HTMLButtonElement>(root, "button.candidate")?.disabled).toBe(false);
+    expect(queryDeep(root, "ul.candidates")?.hasAttribute("aria-busy")).toBe(false);
+  });
 });
 
 describe("renderStateMenu", () => {
   it("renders New, Learning, Known in order and marks the current state", () => {
     const menu = renderStateMenu("learning", vi.fn());
     const buttons = [...queryAllDeep(menu, "button")];
-    expect(buttons.map((b) => b.textContent)).toEqual(["New", "Learning", "Known"]);
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["New", "Learning", "Known"]);
+    expect(buttons.map((b) => b.getAttribute("title"))).toEqual(["New", "Learning", "Known"]);
     expect(buttons.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true", "false"]);
+  });
+
+  it("draws each state as an aria-hidden icon with no visible text", () => {
+    const menu = renderStateMenu(null, vi.fn());
+    const buttons = [...queryAllDeep(menu, "button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["", "", ""]);
+    expect(buttons.map((b) => b.querySelector("svg")?.getAttribute("aria-hidden"))).toEqual(["true", "true", "true"]);
   });
 
   it("marks no state when current is null and passes the chosen state on click", () => {

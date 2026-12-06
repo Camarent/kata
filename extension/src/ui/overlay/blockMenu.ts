@@ -1,11 +1,13 @@
 /**
  * Block menu: the page overlay menu for a text block (bulk add and status), plus the
  * Delete / Ignore actions for a concept. Text comes from the approved strings.
- * Delete and Ignore ask for confirmation, then offer one Undo before the change is committed.
+ * Delete and Ignore ask for confirmation, then commit the change after a short window.
  */
 import { h, type ComponentChild } from "preact";
 import { askOverlayConfirm } from "../confirm";
+import type { ReviewState } from "../../messages";
 import { BLOCK_MENU_TEXT, PIN_TEXT, REVIEW_TEXT } from "../strings";
+import { renderStateMenu } from "../stateMenu";
 import { type Clock, deferCommit, type DeferredCommit } from "../undo";
 import { createShadowHost } from "./shadowHost";
 
@@ -48,10 +50,6 @@ export function statusParagraph(doc: Document, text: string | null): HTMLElement
   return p;
 }
 
-const BLOCK_ALL_NEW = BLOCK_MENU_TEXT.allNew;
-const BLOCK_ALL_KNOWN = BLOCK_MENU_TEXT.allKnown;
-const BLOCK_ALL_LEARNING = BLOCK_MENU_TEXT.allLearning;
-const BLOCK_ADD_ALL = BLOCK_MENU_TEXT.addAll;
 const BLOCK_MIXED = BLOCK_MENU_TEXT.mixed;
 const BLOCK_TITLE = BLOCK_MENU_TEXT.title;
 const BLOCK_NOT_IN_TEXT = BLOCK_MENU_TEXT.notInText;
@@ -64,21 +62,12 @@ const YES_IGNORE = REVIEW_TEXT.yesIgnore;
 const CANCEL = REVIEW_TEXT.cancel;
 const DELETE_NOTE = REVIEW_TEXT.deleteNote;
 const IGNORE_NOTE = REVIEW_TEXT.ignoreNote;
-const UNDO = PIN_TEXT.undo;
 
-/** Bulk actions shown in the block menu, in the inventory order. */
-const BULK_LABELS = [BLOCK_ALL_NEW, BLOCK_ALL_KNOWN, BLOCK_ALL_LEARNING, BLOCK_ADD_ALL] as const;
-
-/** Callbacks of the block menu: `onBulk` gets the chosen bulk label. Without it the bulk buttons are not shown. */
-export interface BlockMenuActions {
-  onBulk?(label: string): void;
-}
-
-/** Class of the block menu body: the card content, then the concept rows or the list picker that replace it. */
+/** Class of the block menu body: the card content, then the bulk row, concept rows or the list picker. */
 const BLOCK_MENU_BODY = "kata-block-body";
 
-/** Block menu card as a Preact component: heading, bulk buttons (only with `onBulk`), notes, state line. */
-function BlockMenuCard({ state, onBulk }: { state: OverlayState } & BlockMenuActions): ComponentChild {
+/** Block menu card as a Preact component: heading, notes, state line. The bulk row is added by blockBulkRow. */
+function BlockMenuCard({ state }: { state: OverlayState }): ComponentChild {
   return h(
     "div",
     { className: "kata-block-menu" },
@@ -86,18 +75,6 @@ function BlockMenuCard({ state, onBulk }: { state: OverlayState } & BlockMenuAct
       "div",
       { className: BLOCK_MENU_BODY },
       h("h2", null, BLOCK_TITLE),
-      onBulk !== undefined &&
-        h(
-          "div",
-          { className: "menu-list" },
-          BULK_LABELS.map((label) =>
-            h(
-              "button",
-              { type: "button", className: "btn", disabled: state === "loading", onClick: () => onBulk(label) },
-              label,
-            ),
-          ),
-        ),
       h("p", { className: "menu-note" }, BLOCK_MIXED),
       h("p", { className: "menu-note" }, BLOCK_NOT_IN_TEXT),
       h(
@@ -110,10 +87,33 @@ function BlockMenuCard({ state, onBulk }: { state: OverlayState } & BlockMenuAct
 }
 
 /** Builds the block menu card in its own open shadow root; the returned host holds that root. */
-export function renderBlockMenu(doc: Document, state: OverlayState, actions: BlockMenuActions): HTMLElement {
+export function renderBlockMenu(doc: Document, state: OverlayState): HTMLElement {
   const overlay = createShadowHost(doc, BLOCK_MENU_HOST_ID);
-  overlay.mount(h(BlockMenuCard, { state, ...actions }));
+  overlay.mount(h(BlockMenuCard, { state }));
   return overlay.host;
+}
+
+/** The state all items share, or null when they differ or there are none: the state the bulk row shows. */
+export function sharedReviewState(states: readonly ReviewState[]): ReviewState | null {
+  const [first] = states;
+  return first !== undefined && states.every((state) => state === first) ? first : null;
+}
+
+/**
+ * Bulk row of a block menu: one icon button per review state (New, Learning, Known), each with its name
+ * as tooltip and aria-label. `current` is the pressed state (see sharedReviewState); `onBulk` gets the picked state.
+ * `disabled` disables the buttons while the block's state is loading.
+ */
+export function blockBulkRow(
+  doc: Document,
+  current: ReviewState | null,
+  onBulk: (state: ReviewState) => void,
+  disabled = false,
+): HTMLElement {
+  const row = doc.createElement("div");
+  row.className = "block-bulk";
+  row.append(renderStateMenu(current, onBulk, "button", disabled));
+  return row;
 }
 
 /**
@@ -126,22 +126,22 @@ export function blockMenuBody(menu: HTMLElement): HTMLElement {
   return body;
 }
 
-/** Concept actions: Delete and Ignore. Each asks for confirmation, then offers one Undo. */
+/** Concept actions: Delete and Ignore. Each asks for confirmation, then commits after the window. */
 export type ConceptAction = "delete" | "ignore";
 
 export interface ConceptActionOptions {
-  /** Undo window in milliseconds before the change is committed. */
+  /** Window in milliseconds before the change is committed. */
   windowMs: number;
   /** Timer source; tests inject a fake one. Defaults to the window clock. */
   clock?: Clock;
-  /** Runs once the undo window has passed without Undo. */
+  /** Runs once the window has passed. */
   onCommit(action: ConceptAction): void;
 }
 
 /**
- * Builds the Delete / Ignore buttons. Only one change is pending at a time.
- * Stays plain DOM on purpose: it holds the pending and undo state machine with askConfirm and is not
- * one small function.
+ * Builds the Delete / Ignore buttons. Only one change is pending at a time. Undo is not offered here:
+ * the pin's Undo is the one undo of the content script.
+ * Stays plain DOM on purpose: it holds the pending state machine with askConfirm and is not one small function.
  */
 export function renderConceptActions(doc: Document, options: ConceptActionOptions): HTMLElement {
   const box = doc.createElement("div");
@@ -156,19 +156,7 @@ export function renderConceptActions(doc: Document, options: ConceptActionOption
     if (pending?.pending) return;
     const ok = await askOverlayConfirm(box, { message, confirmLabel, cancelLabel: CANCEL });
     if (!ok) return;
-    const undoButton = menuButton(doc, UNDO, "btn concept-undo", () => {
-      if (commit.undo()) undoButton.remove();
-    });
-    const commit = deferCommit(
-      () => {
-        undoButton.remove();
-        options.onCommit(action);
-      },
-      options.windowMs,
-      options.clock,
-    );
-    pending = commit;
-    box.append(undoButton);
+    pending = deferCommit(() => options.onCommit(action), options.windowMs, options.clock);
   };
 
   row.append(

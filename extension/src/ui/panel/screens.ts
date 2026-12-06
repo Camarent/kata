@@ -3,9 +3,8 @@
  * draws one screen from its props and its actions (ctx); the props and ctx types come from the
  * render function itself, so a render signature change reaches this file at compile time.
  */
-import type { ReviewRow } from "../../messages";
 import type { ReviewHandlers } from "../../types";
-import { renderReview } from "./review";
+import { renderReview, type ReviewScreenProps } from "./review";
 import { renderConnectionDetail } from "./connection";
 import { renderSignIn, renderSignedOut } from "./signin";
 import { renderOfflineQueue } from "./offlineQueue";
@@ -56,7 +55,7 @@ export interface ScreenArgs {
   "offline-queue": { props: Arg<typeof renderOfflineQueue, 0>; ctx: Arg<typeof renderOfflineQueue, 1> };
   "scan-results": { props: Arg<typeof renderScanResults, 0>; ctx: Arg<typeof renderScanResults, 1> };
   "summary-panel": { props: Arg<typeof renderSummaryPanel, 0>; ctx: undefined };
-  review: { props: ReviewRow[]; ctx: ReviewHandlers };
+  review: { props: ReviewScreenProps; ctx: ReviewHandlers };
   "courses-tab": { props: Arg<typeof renderCoursesTab, 1>; ctx: Arg<typeof renderCoursesTab, 0> };
   "list-detail": { props: Arg<typeof renderListDetail, 0>; ctx: Arg<typeof renderListDetail, 1> };
   "list-edit": { props: Arg<typeof renderListEdit, 0>; ctx: Arg<typeof renderListEdit, 1> };
@@ -103,10 +102,10 @@ export const SCREENS: InventoryRegistry = {
   "offline-queue": (props, handlers) => renderOfflineQueue(props, handlers),
   "scan-results": (props, handlers) => renderScanResults(props, handlers),
   "summary-panel": (props) => renderSummaryPanel(props),
-  review: (rows, handlers) => {
+  review: (props, handlers) => {
     // renderReview fills a root element rather than returning one: draw into a fresh div.
     const root = document.createElement("div");
-    renderReview(root, rows, handlers);
+    renderReview(root, props.rows, handlers, props.sort, props.serverDown ?? false);
     return root;
   },
   "courses-tab": (props, handlers) => renderCoursesTab(handlers, props),

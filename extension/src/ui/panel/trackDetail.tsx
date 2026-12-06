@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { mountPreactRoot } from "../jsx/mount";
-import { SIGNIN_TEXT, TRACK_DETAIL_TEXT } from "../strings";
+import { QUIZ_RUN_TEXT, SIGNIN_TEXT, TRACK_DETAIL_TEXT } from "../strings";
 import type { TrackScreenState } from "./tracksTab";
 
 // The sort and exam labels of TRACK_DETAIL_TEXT are not used on this screen.
@@ -21,6 +21,7 @@ const {
   loadFailed: LOAD_FAILED,
 } = TRACK_DETAIL_TEXT;
 const UNREACHABLE = SIGNIN_TEXT.unreachable;
+const QUIZ_OFF = QUIZ_RUN_TEXT.offline;
 
 /** The track as the detail screen shows it. Progress and velocity are display text from the core. */
 export interface TrackDetailView {
@@ -40,6 +41,8 @@ export interface TrackDetailView {
 export interface TrackDetailProps {
   state: TrackScreenState;
   track: TrackDetailView | null;
+  /** True while the server is down: Quiz is disabled and says why. */
+  serverDown: boolean;
 }
 
 /** Handlers of the detail screen: go back, add a source, start a quiz. */
@@ -86,7 +89,7 @@ function Sources({ sources }: { sources: string[] }): JSX.Element {
 type TrackDetailViewProps = TrackDetailProps & { readonly handlers: TrackDetailHandlers };
 
 /** Track detail markup: the state message or the track facts and sources, then the action buttons. */
-function TrackDetail({ state, track, handlers }: TrackDetailViewProps): JSX.Element {
+function TrackDetail({ state, track, serverDown, handlers }: TrackDetailViewProps): JSX.Element {
   let body: JSX.Element = <></>;
   if (state === "error") {
     body = <p class="error">{LOAD_FAILED}</p>;
@@ -104,6 +107,7 @@ function TrackDetail({ state, track, handlers }: TrackDetailViewProps): JSX.Elem
     <section class="track-detail" data-state={state} aria-busy={state === "loading" ? "true" : undefined}>
       <h2>{TITLE}</h2>
       {body}
+      {serverDown && <p class="server-down">{QUIZ_OFF}</p>}
       <div class="actions">
         <button type="button" class="btn back" onClick={() => handlers.onBack()}>
           {BACK}
@@ -111,7 +115,7 @@ function TrackDetail({ state, track, handlers }: TrackDetailViewProps): JSX.Elem
         <button type="button" class="btn add-source" onClick={() => handlers.onAddSource()}>
           {ADD_SOURCE}
         </button>
-        <button type="button" class="btn quiz" onClick={() => handlers.onQuiz()}>
+        <button type="button" class="btn quiz" disabled={serverDown} onClick={() => handlers.onQuiz()}>
           {QUIZ}
         </button>
       </div>

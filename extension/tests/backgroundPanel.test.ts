@@ -168,6 +168,11 @@ describe("background panel handler", () => {
     expect(reply).toEqual({ ok: false, error: "image concepts are not available yet" });
   });
 
+  it("an add of the current site that the backend refuses replies with the error, not a throw", async () => {
+    const backend = { addCurrentSite: async () => Promise.reject(new TypeError("Invalid URL")) } as unknown as Backend;
+    expect(await handlePanelMessage(backend, { type: "panel:addCurrentSite", origin: "https://a.example" })).toEqual({ ok: false, error: "Invalid URL" });
+  });
+
   it("a cancel aborts the running backend scan and replies scan cancelled", async () => {
     const { backend, scans } = scanBackend();
     const scan = handlePanelMessage(backend, { type: "panel:scanConcepts" });

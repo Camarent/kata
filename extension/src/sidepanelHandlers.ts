@@ -6,9 +6,11 @@
  */
 
 import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewRow, ReviewState } from "./messages";
+import { DEFAULT_REVIEW_SORT, type MiniQuestion, type ReviewSortChoice } from "./coreClientTypes";
 import type { PanelHandlers, PanelState, PanelTab } from "./sidepanel";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
+import type { SettingsPageHandlers } from "./types";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -26,12 +28,13 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
+import type { SortKey, SortOrder } from "./ui/sortControl";
 import { CoreHttpError } from "./coreClient";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
 import { signInHandlers } from "./sidepanelSignIn";
 import { loadTrackList, sortTrackRows, trackCreateHandlers, trackScreenNav } from "./sidepanelTracks";
-import { courseHandlers, loadPanelCourses } from "./sidepanelCourse";
+import { courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { scanHandlers } from "./sidepanelScan";
 
 /** Everything the handlers read or change; bootPanel owns each of them. */
@@ -44,6 +47,9 @@ export interface PanelHandlerDeps {
   examMode: ExamModeWiring;
   localModel?: LocalModelHandlers;
   cloudKey?: CloudKeyHandlers;
+  settingsPages?: SettingsPageHandlers;
+  /** Re-runs the server link probe at once (the connection detail's Retry now). */
+  onRetry?: () => Promise<void>;
 }
 
 /** Sends one panel message and returns its data; a core refusal keeps its status and code. */
@@ -70,6 +76,8 @@ export function clearPanelSession(state: PanelState): void {
   state.coursesFailed = false;
   state.coursePage = null;
   state.courseGenerate = false;
+  state.lists = undefined;
+  state.listScreen = null;
   state.tracks = undefined;
   state.trackViews = undefined;
   state.settingsPage = null;
@@ -79,7 +87,7 @@ export function clearPanelSession(state: PanelState): void {
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
-  const { api, state, tokens, draw, send, examMode, localModel, cloudKey } = deps;
+  const { api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry } = deps;
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -87,12 +95,41 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     draw();
   };
 
-  const loadCourses = (): Promise<void> => loadPanelCourses(api, state);
+  /** Courses and the Lists section load together; lists load even when the courses call throws. */
+  const loadCourses = async (): Promise<void> => {
+    try {
+      await loadPanelCourses(api, state);
+    } finally {
+      await loadPanelLists(api, state);
+    }
+  };
 
   /** Tracks for the Tracks tab from the panel:tracks reply; a refused list shows the could-not-load state. */
   const loadTracks = (): Promise<void> => loadTrackList(state, send, draw);
 
+  /** Loads the review rows for a sort choice; true when the panel:review reply was ok. */
+  const fetchReview = async (choice: ReviewSortChoice): Promise<boolean> => {
+    const reply = await api.runtime.sendMessage({ type: "panel:review", choice });
+    if (!reply.ok) {
+      state.status = { kind: "error", reason: "failed" };
+      return false;
+    }
+    state.review = reply.data as ReviewRow[];
+    state.tab = "review";
+    return true;
+  };
+
   const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(state, draw);
+
+  /** Finish or Stop: a Review quiz run closes back to the Review tab; otherwise the track detail is shown again. */
+  const closeQuizRun = (): void => {
+    if (state.reviewQuiz != null) {
+      state.reviewQuiz = null;
+      draw();
+      return;
+    }
+    backToDetail();
+  };
 
   /** Back from the ignored list page to the settings home. */
   const backToSettings = (): void => {
@@ -109,6 +146,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   const handlers: PanelHandlers = {
     localModel,
     cloudKey,
+    settingsPages,
+    ...(onRetry === undefined ? {} : { onRetry }),
     ...examMode.handlers,
     ...signInHandlers({
       api,
@@ -149,6 +188,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         return;
       }
       state.review = null;
+      state.reviewQuiz = null;
       state.tab = tab;
       state.settingsPage = null;
       state.examScreen = null;
@@ -159,9 +199,15 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
-    onSortTracks(sort: TrackSortKey) {
+    onSortTracks(sort: TrackSortKey, order: SortOrder) {
       if (state.tracks === undefined) return;
-      state.tracks = { ...state.tracks, sort, rows: sortTrackRows(state.tracks.rows, sort) };
+      state.tracks = { ...state.tracks, sort, order, rows: sortTrackRows(state.tracks.rows, sort, order) };
+      draw();
+    },
+
+    onSortCourses(sort: SortKey, order: SortOrder) {
+      state.coursesSort = sort;
+      state.coursesOrder = order;
       draw();
     },
 
@@ -170,9 +216,14 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         await cloudKey?.onOpen();
         return;
       }
-      // Only the ignored list and cloud key pages have a screen so far; the other settings pages keep the home.
-      if (page !== "ignored") return;
-      await openIgnoredPage(state, send, draw);
+      if (page === "ignored") {
+        await openIgnoredPage(state, send, draw);
+        return;
+      }
+      // Allowlist has no backend yet, so it is not mounted and keeps the home.
+      if (page === "connection" || page === "sites" || page === "jokes" || page === "appearance") {
+        await settingsPages?.open(page);
+      }
     },
 
     onOpenExamEntry() {
@@ -204,6 +255,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     examResult: {
+      // Back leaves the result without marking anything; the settings home shows again.
+      onBack: closeExam,
       onConfirm(conceptIds) {
         const shown = state.examScreen;
         if (shown?.kind !== "result") return;
@@ -229,13 +282,34 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     async onReview() {
-      const reply = await api.runtime.sendMessage({ type: "panel:review" });
-      if (reply.ok) {
-        state.review = reply.data as ReviewRow[];
-        state.tab = "review";
-      } else {
-        state.status = { kind: "error", reason: "failed" };
+      await fetchReview(state.reviewSort ?? DEFAULT_REVIEW_SORT);
+      draw();
+    },
+
+    /** The sort choice is kept only when the reload succeeds; a failed reply keeps the previous sort. */
+    async onReviewSort(choice: ReviewSortChoice) {
+      if (await fetchReview(choice)) state.reviewSort = choice;
+      draw();
+    },
+
+    // Quiz me on the Review tab loads the mini quiz and opens its run on the Review tab; no open track is needed.
+    async onReviewQuiz() {
+      // Keep this loading object: a reply counts only while it is still the open run (Stop or a second Quiz press replaces it).
+      const loading = { status: "loading" as const, questions: [], index: 0 };
+      state.reviewQuiz = loading;
+      draw();
+      let next: NonNullable<PanelState["reviewQuiz"]>;
+      try {
+        const questions = await send<MiniQuestion[]>({ type: "panel:miniQuiz" });
+        next =
+          questions.length === 0
+            ? { status: "empty", questions: [], index: 0 }
+            : { status: "ready", questions, index: 0 };
+      } catch {
+        next = { status: "error", questions: [], index: 0 };
       }
+      if (state.reviewQuiz !== loading) return;
+      state.reviewQuiz = next;
       draw();
     },
 
@@ -292,10 +366,15 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       onCancel: backToDetail,
     },
     quizRun: {
-      // Next is not wired yet: the run shows no questions until the quiz loads.
-      onNext: () => {},
-      onFinish: backToDetail,
-      onStop: backToDetail,
+      // Next moves through a Review quiz run; the track quiz run has no questions yet, so Next does nothing there.
+      onNext: () => {
+        const run = state.reviewQuiz;
+        if (run == null || run.index + 1 >= run.questions.length) return;
+        state.reviewQuiz = { ...run, index: run.index + 1 };
+        draw();
+      },
+      onFinish: closeQuizRun,
+      onStop: closeQuizRun,
     },
     trackCreate: trackCreateHandlers({ state, send, loadTracks, onCancel: backFromTrack }),
     onListConceptAliases: (conceptId) => send<ConceptAlias[]>({ type: "panel:listConceptAliases", conceptId }),

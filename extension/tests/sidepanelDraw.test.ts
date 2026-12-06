@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
+
+const session = { baseUrl: "http://localhost:8000", token: "t" };
+
+function handlers(): PanelHandlers {
+  return {
+    onTab: vi.fn(),
+    onSignIn: vi.fn(),
+    onDisconnect: vi.fn(),
+    onChangeServer: vi.fn(),
+    onCancelChange: vi.fn(),
+    onKnown: vi.fn(async () => "saved" as const),
+    onScan: vi.fn(async () => {}),
+    onReview: vi.fn(async () => {}),
+    onSetConcept: vi.fn(async () => {}),
+    onCloseReview: vi.fn(),
+    onOpenCourse: vi.fn(async () => {}),
+    onDeleteCourse: vi.fn(async () => {}),
+    onCreateCourse: vi.fn(async () => {}),
+    onRegenerateCourse: vi.fn(async () => {}),
+    onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),
+  };
+}
+
+type TabName = "scan" | "courses" | "review" | "tracks" | "settings";
+
+/** The screen root each tab draws under the tab bar. */
+const TAB_SCREENS: Record<TabName, string> = {
+  scan: ".scan-tab",
+  courses: ".courses-tab",
+  review: ".review-toolbar",
+  tracks: ".tracks-tab",
+  settings: ".settings-tab",
+};
+
+const TABS = Object.keys(TAB_SCREENS) as TabName[];
+
+function stateFor(tab: TabName): PanelState {
+  const base: PanelState = { session, rows: [], status: { kind: "idle" } };
+  if (tab === "scan") return { ...base, tab: "scan" };
+  if (tab === "courses") return { ...base, tab: "courses", courses: [], lists: [] };
+  if (tab === "review") {
+    return { ...base, tab: "review", review: [{ conceptId: 1, label: "Recursion", state: null, evidence: "" }] };
+  }
+  if (tab === "tracks") return { ...base, tab: "tracks", tracks: { state: "loading", rows: [], sort: "name" } };
+  return {
+    ...base,
+    tab: "settings",
+    ignored: [],
+    settings: { sites: [], jokesEnabled: true, jokeIntervalHours: 2, theme: "system" },
+  };
+}
+
+/** Lets Preact mount the screens it draws on a later tick before the DOM is read. */
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("panel draw", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it.each(TABS)("marks the %s tab as the current tab", (tab) => {
+    renderPanel(root, stateFor(tab), handlers());
+
+    expect(root.querySelector(`.tab-${tab}[aria-current="page"]`)).not.toBeNull();
+  });
+
+  it.each(TABS)("draws the %s tab screen into the root", async (tab) => {
+    renderPanel(root, stateFor(tab), handlers());
+    await settle();
+
+    expect(root.innerHTML).toMatchSnapshot();
+    expect(root.querySelector(TAB_SCREENS[tab])).not.toBeNull();
+  });
+
+  it.each(TABS)("draws only the %s tab screen", async (tab) => {
+    renderPanel(root, stateFor(tab), handlers());
+    await settle();
+
+    for (const other of TABS) {
+      if (other === tab) continue;
+      expect(root.querySelector(TAB_SCREENS[other]), `${other} screen drawn on ${tab} tab`).toBeNull();
+    }
+  });
+
+  it("replaces the previous draw instead of appending to it", () => {
+    renderPanel(root, stateFor("scan"), handlers());
+    renderPanel(root, stateFor("scan"), handlers());
+
+    expect(root.querySelectorAll(".scan-tab")).toHaveLength(1);
+  });
+});

@@ -48,6 +48,9 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
     tabNavigated(tabId: number): void {
       if (!flag.isOn()) backend.tabNavigated(tabId);
     },
+    async autoScanPage(tabId: number, url: string): Promise<void> {
+      if (!flag.isOn()) await backend.autoScanPage(tabId, url);
+    },
     async topicOverview(topicId: number): Promise<TopicOverview> {
       if (flag.isOn()) return { topicId, area: "", topic: "", counts: { new: 0, learning: 0, known: 0 }, concepts: [] };
       return backend.topicOverview(topicId);

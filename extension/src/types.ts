@@ -1,4 +1,5 @@
 import type { ModelhostRequest, ModelhostResult, ReviewState } from "./messages";
+import type { ReviewSortChoice } from "./coreClientTypes";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -22,7 +23,9 @@ import type { ExamModeProposalsHandlers } from "./ui/panel/examModeProposals";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
+import type { ThemeChoice } from "./ui/panel/settingsPages";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
+import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackDetailHandlers } from "./ui/panel/trackDetail";
 import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
 import type { SourceAddHandlers } from "./ui/panel/sourceAdd";
@@ -46,6 +49,10 @@ export interface Session {
 /** User actions on the review screen. */
 export interface ReviewHandlers {
   onSet(conceptId: number, state: ReviewState): Promise<void>;
+  /** The owner changed the sort key or direction; the panel reloads the rows in that sort. */
+  onSort?: (choice: ReviewSortChoice) => void | Promise<void>;
+  /** The owner pressed Quiz me; the panel opens the quiz run as the track detail does. */
+  onQuiz?: () => void;
 }
 
 /** Values typed into the sign-in form: the server URL only. */
@@ -75,6 +82,10 @@ export interface PanelHandlers {
   onScanRetryChunk?: (chunkId: number) => void | Promise<void>;
   onReview: () => Promise<void>;
   onSetConcept: (conceptId: number, state: ReviewState) => Promise<void>;
+  /** The owner changed the review sort (panel:review with the new choice). */
+  onReviewSort?: (choice: ReviewSortChoice) => Promise<void>;
+  /** Review tab: the owner pressed Quiz me; the panel opens the quiz run as the track detail does. */
+  onReviewQuiz?: () => void;
   onCloseReview: () => void;
   onOpenCourse: (courseId: number) => Promise<void>;
   /** Back from the course page to the Courses list. */
@@ -91,6 +102,8 @@ export interface PanelHandlers {
   localModel?: LocalModelHandlers;
   /** Cloud key page actions; unset in tests that draw the Settings tab without it. */
   cloudKey?: CloudKeyHandlers;
+  /** Connection, sites, jokes and appearance page actions; unset in tests that draw the Settings tab without it. */
+  settingsPages?: SettingsPageHandlers;
   /** Retry now on the connection detail and the queue screen; the button is hidden without it. */
   onRetry?: () => Promise<void>;
   /** Show unsynced marks on the connection detail; the button is hidden without it. */
@@ -122,7 +135,13 @@ export interface PanelHandlers {
   /** Quiz run screen the track detail opened: stop and finish return to the detail. */
   quizRun?: QuizRunActions;
   /** Tracks tab: the user changed the sort key; the panel re-sorts the rows it holds. */
-  onSortTracks?: (sort: TrackSortKey) => void;
+  onSortTracks?: (sort: TrackSortKey, order: SortOrder) => void;
+  /** Courses tab: the user changed the sort key or direction; the panel keeps it and redraws the list. */
+  onSortCourses?: (sort: SortKey, order: SortOrder) => void;
+  /** Courses tab Lists section: the user opened one list; the panel draws its list-detail screen. */
+  onOpenList?: (listName: string) => void;
+  /** Back from the list-detail screen to the Courses tab. */
+  onCloseList?: () => void;
   /** Tracks tab: the user opened one track; the panel draws its detail screen when it has one. */
   onOpenTrack?: (trackId: number) => void;
   /** Tracks tab: the user chose New track; the panel draws the create screen when it has one. */
@@ -149,4 +168,19 @@ export interface PanelHandlers {
   onCachedSummary?: (url: string, textSha256: string) => Promise<string | null>;
   onNextJoke?: () => Promise<Joke | null>;
   onListJokeSources?: () => Promise<JokeSource[]>;
+}
+
+/** Actions of the settings pages that read the settings store, and the connection page's sign-out confirm. */
+export interface SettingsPageHandlers {
+  open(page: SettingsPage): Promise<void>;
+  onRemoveSite(site: string): Promise<void>;
+  /** Adds the active tab's site to the auto-scan list. */
+  onAddSite(): Promise<void>;
+  onToggleJokes(enabled: boolean): Promise<void>;
+  onJokeInterval(hours: number): Promise<void>;
+  onTheme(theme: ThemeChoice): Promise<void>;
+  onSignOutOpen(): void;
+  onSignOutCancel(): void;
+  onSignOutConfirm(): Promise<void>;
+  onBack(): void;
 }

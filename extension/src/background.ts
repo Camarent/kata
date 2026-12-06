@@ -94,8 +94,12 @@ export function wireBackground(api: ChromeLike, backend: Backend, exam?: ExamRea
     backend.flush().catch(() => undefined);
   });
 
-  api.tabs.onUpdated.addListener((tabId, changes) => {
+  api.tabs.onUpdated.addListener((tabId, changes, tab) => {
     if (changes.url !== undefined) backend.tabNavigated(tabId);
+    // A finished load of a listed site starts its scan; the backend decides whether the page is scanned.
+    if (changes.status === "complete" && tab?.url !== undefined) {
+      backend.autoScanPage(tabId, tab.url).catch((err: unknown) => console.error(err));
+    }
   });
 
   api.runtime.onMessage.addListener((message, sender, sendResponse) => {

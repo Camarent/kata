@@ -4,14 +4,22 @@
 import { h, type JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { mountPreact } from "../jsx/mount";
+import { renderSortControl, type SortOrder } from "../sortControl";
 import { STATE_ORDER, renderStateMenu } from "../stateMenu";
-import { REVIEW_PENDING_COPY, REVIEW_TEXT } from "../strings";
+import { QUIZ_RUN_TEXT, REVIEW_PENDING_COPY, REVIEW_TEXT } from "../strings";
 import type { ReviewRow, ReviewState } from "../../messages";
 import type { ReviewHandlers } from "../../types";
+import {
+  DEFAULT_REVIEW_SORT,
+  type ReviewOrder,
+  type ReviewSortChoice,
+} from "../../coreClientTypes";
 
 const SEARCH_LABEL = REVIEW_TEXT.search;
 const COUNT_LABEL = REVIEW_TEXT.count;
 const ONLY_PAGE_LABEL = REVIEW_TEXT.onlyPage;
+const QUIZ_LABEL = REVIEW_TEXT.quiz;
+const QUIZ_OFF = QUIZ_RUN_TEXT.offline;
 const COLLAPSE_LABEL = REVIEW_TEXT.collapseAll;
 const EXPAND_LABEL = REVIEW_TEXT.expandAll;
 const STATE_TEXT: Record<ReviewState, string> = {
@@ -21,16 +29,41 @@ const STATE_TEXT: Record<ReviewState, string> = {
 };
 const OTHER_AREA = REVIEW_PENDING_COPY.otherArea;
 const NO_CONCEPTS = REVIEW_PENDING_COPY.noConceptsToReview;
-const KEY_STATE: Record<string, ReviewState> = { "1": "known", "2": "learning", "3": "new" };
+const KEY_STATE: Record<string, ReviewState> = {
+  "1": "known",
+  "2": "learning",
+  "3": "new",
+};
+
+/** Props of the review screen: its rows, the sort they are listed in, and the server state. */
+export interface ReviewScreenProps {
+  rows: ReviewRow[];
+  sort: ReviewSortChoice;
+  /** True while the server is down: Quiz me is disabled and says why. */
+  serverDown?: boolean;
+}
+
+/** Direct is the ascending order of the core; inverse is descending. */
+const toSortOrder = (order: ReviewOrder): SortOrder =>
+  order === "asc" ? "direct" : "inverse";
+const toReviewOrder = (order: SortOrder): ReviewOrder =>
+  order === "direct" ? "asc" : "desc";
 
 /** Render the review tree into `root`, replacing its content: areas start collapsed with counts. */
-export function renderReview(root: HTMLElement, rows: ReviewRow[], handlers: ReviewHandlers): void {
-  root.replaceChildren(mountPreact(ReviewView, { rows, handlers }));
+export function renderReview(
+  root: HTMLElement,
+  rows: ReviewRow[],
+  handlers: ReviewHandlers,
+  sort: ReviewSortChoice = DEFAULT_REVIEW_SORT,
+  serverDown = false,
+): void {
+  root.replaceChildren(mountPreact(ReviewView, { rows, handlers, sort, serverDown }));
 }
 
 /** Move focus to the first button of the neighbouring row. */
 function focusNeighbour(item: HTMLElement, step: -1 | 1): void {
-  const sibling = step === 1 ? item.nextElementSibling : item.previousElementSibling;
+  const sibling =
+    step === 1 ? item.nextElementSibling : item.previousElementSibling;
   sibling?.querySelector("wa-button")?.focus();
 }
 
@@ -42,7 +75,12 @@ interface ReviewRowItemProps {
 }
 
 /** One concept row: its label, and the state menu drawn once into the menu host. */
-function ReviewRowItem({ row, state, handlers, onSaved }: ReviewRowItemProps): JSX.Element {
+function ReviewRowItem({
+  row,
+  state,
+  handlers,
+  onSaved,
+}: ReviewRowItemProps): JSX.Element {
   const itemRef = useRef<HTMLLIElement>(null);
   const saving = useRef(false);
   const current = useRef(state);
@@ -60,7 +98,10 @@ function ReviewRowItem({ row, state, handlers, onSaved }: ReviewRowItemProps): J
       saving.current = false;
       for (const button of buttons) {
         button.toggleAttribute("disabled", false);
-        button.setAttribute("aria-pressed", String(button.classList.contains(`state-${current.current ?? ""}`)));
+        button.setAttribute(
+          "aria-pressed",
+          String(button.classList.contains(`state-${current.current ?? ""}`)),
+        );
       }
     }
   };
@@ -68,7 +109,7 @@ function ReviewRowItem({ row, state, handlers, onSaved }: ReviewRowItemProps): J
   // Ref callbacks run on every render; the menu is appended only the first time.
   const attachMenu = (host: HTMLElement | null): void => {
     if (host === null || host.childElementCount > 0) return;
-    const menu = renderStateMenu(current.current, choose, "wa-button");
+    const menu = renderStateMenu(state, choose, "wa-button");
     menu.setAttribute("aria-label", `State of ${row.label}`);
     host.append(menu);
   };
@@ -76,14 +117,17 @@ function ReviewRowItem({ row, state, handlers, onSaved }: ReviewRowItemProps): J
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (itemRef.current) focusNeighbour(itemRef.current, event.key === "ArrowDown" ? 1 : -1);
+      if (itemRef.current)
+        focusNeighbour(itemRef.current, event.key === "ArrowDown" ? 1 : -1);
       return;
     }
     const keyState = KEY_STATE[event.key];
     if (keyState !== undefined) {
       event.preventDefault();
       // The state button's click runs the menu's own handler, so a rejected key shows its note there.
-      itemRef.current?.querySelector<HTMLElement>(`.state-${keyState}`)?.click();
+      itemRef.current
+        ?.querySelector<HTMLElement>(`.state-${keyState}`)
+        ?.click();
     }
   };
 
@@ -98,29 +142,38 @@ function ReviewRowItem({ row, state, handlers, onSaved }: ReviewRowItemProps): J
 interface ReviewViewProps {
   rows: ReviewRow[];
   handlers: ReviewHandlers;
+  sort: ReviewSortChoice;
+  serverDown: boolean;
 }
 
-/** Review tree: toolbar (search, collapse and expand, state filters, only-on-page), total, then one details per area. */
-function ReviewView({ rows, handlers }: ReviewViewProps): JSX.Element {
+/** Review tree: toolbar (search, quiz, collapse and expand, state filters, only-on-page), total, then one details per area. */
+function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.Element {
   const [query, setQuery] = useState("");
-  const [stateFilter, setStateFilter] = useState<ReadonlySet<ReviewState>>(new Set());
+  const [stateFilter, setStateFilter] = useState<ReadonlySet<ReviewState>>(
+    new Set(),
+  );
   const [onlyPage, setOnlyPage] = useState(false);
   const [openAreas, setOpenAreas] = useState<ReadonlySet<string>>(new Set());
   // Rows saved since the last filter change stay listed, so a row does not vanish under the keyboard focus.
   const [pinned, setPinned] = useState<ReadonlySet<number>>(new Set());
   // Current states live here, so a redraw keeps saved changes without mutating the caller's rows.
   const [states, setStates] = useState<ReadonlyMap<number, ReviewState | null>>(
-    () => new Map<number, ReviewState | null>(rows.map((row) => [row.conceptId, row.state] as const)),
+    () =>
+      new Map<number, ReviewState | null>(
+        rows.map((row) => [row.conceptId, row.state] as const),
+      ),
   );
 
   if (rows.length === 0) return h("p", null, NO_CONCEPTS);
 
-  const stateOf = (row: ReviewRow): ReviewState | null => states.get(row.conceptId) ?? null;
+  const stateOf = (row: ReviewRow): ReviewState | null =>
+    states.get(row.conceptId) ?? null;
   const matches = (row: ReviewRow): boolean => {
     if (pinned.has(row.conceptId)) return true;
     const state = stateOf(row);
     if (onlyPage && row.onPage !== true) return false;
-    if (stateFilter.size > 0 && (state === null || !stateFilter.has(state))) return false;
+    if (stateFilter.size > 0 && (state === null || !stateFilter.has(state)))
+      return false;
     return row.label.toLowerCase().includes(query.trim().toLowerCase());
   };
   const visible = rows.filter(matches);
@@ -137,7 +190,8 @@ function ReviewView({ rows, handlers }: ReviewViewProps): JSX.Element {
       return next;
     });
   };
-  const setAll = (open: boolean): void => setOpenAreas(new Set(open ? byArea.keys() : []));
+  const setAll = (open: boolean): void =>
+    setOpenAreas(new Set(open ? byArea.keys() : []));
   const toggleState = (state: ReviewState): void => {
     setPinned(new Set());
     setStateFilter((previous) => {
@@ -146,6 +200,18 @@ function ReviewView({ rows, handlers }: ReviewViewProps): JSX.Element {
       else next.add(state);
       return next;
     });
+  };
+  // The sort control is drawn once into its host; a sort change reloads the rows, which redraws this view.
+  const attachSort = (host: HTMLElement | null): void => {
+    if (host === null || host.childElementCount > 0) return;
+    host.append(
+      renderSortControl({
+        sort: sort.sort,
+        order: toSortOrder(sort.order),
+        onChange: (key, order) =>
+          void handlers.onSort?.({ sort: key, order: toReviewOrder(order) }),
+      }),
+    );
   };
   const onSaved = (conceptId: number, state: ReviewState): void => {
     setStates((previous) => new Map(previous).set(conceptId, state));
@@ -168,8 +234,35 @@ function ReviewView({ rows, handlers }: ReviewViewProps): JSX.Element {
           setQuery((event.currentTarget as HTMLInputElement).value);
         },
       }),
-      h("button", { type: "button", class: "btn collapse-all", onClick: () => setAll(false) }, COLLAPSE_LABEL),
-      h("button", { type: "button", class: "btn expand-all", onClick: () => setAll(true) }, EXPAND_LABEL),
+      h("div", { class: "review-sort", ref: attachSort }),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "btn quiz",
+          disabled: serverDown,
+          onClick: () => handlers.onQuiz?.(),
+        },
+        QUIZ_LABEL,
+      ),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "btn collapse-all",
+          onClick: () => setAll(false),
+        },
+        COLLAPSE_LABEL,
+      ),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "btn expand-all",
+          onClick: () => setAll(true),
+        },
+        EXPAND_LABEL,
+      ),
       ...STATE_ORDER.map((state) =>
         h(
           "button",
@@ -197,17 +290,22 @@ function ReviewView({ rows, handlers }: ReviewViewProps): JSX.Element {
         ONLY_PAGE_LABEL,
       ),
     ),
+    serverDown ? h("p", { class: "server-down" }, QUIZ_OFF) : null,
     h(
       "p",
       { class: "review-total" },
-      COUNT_LABEL.replace("N", String(visible.length)).replace("M", String(rows.length)),
+      COUNT_LABEL.replace("N", String(visible.length)).replace(
+        "M",
+        String(rows.length),
+      ),
     ),
     h(
       "div",
       { class: "review-tree" },
       ...[...byArea].map(([name, areaRows]) => {
         const counts = STATE_ORDER.map(
-          (state) => `${STATE_TEXT[state]} ${areaRows.filter((r) => stateOf(r) === state).length}`,
+          (state) =>
+            `${STATE_TEXT[state]} ${areaRows.filter((r) => stateOf(r) === state).length}`,
         ).join(", ");
         return h(
           "details",
@@ -215,7 +313,11 @@ function ReviewView({ rows, handlers }: ReviewViewProps): JSX.Element {
             key: name,
             class: "review-area",
             open: openAreas.has(name),
-            onToggle: (event: Event) => setAreaOpen(name, (event.currentTarget as HTMLDetailsElement).open),
+            onToggle: (event: Event) =>
+              setAreaOpen(
+                name,
+                (event.currentTarget as HTMLDetailsElement).open,
+              ),
           },
           h("summary", null, `${name} (${areaRows.length}) ${counts}`),
           h(

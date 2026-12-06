@@ -1,3 +1,63 @@
+import type { PanelMessage, ReviewState } from "../messages";
+
+/** One concept a menu changed, with the state it had before the change. */
+export interface ConceptChange {
+  conceptId: number;
+  previous: ReviewState;
+}
+
+/** The last state change of the hover, block or image menus: its label and the states Undo restores. */
+export interface LastAction {
+  label: string;
+  changes: readonly ConceptChange[];
+}
+
+/**
+ * The one record of the page's concept states: the last action (the pin's Undo reads it and empties it)
+ * and the state each concept holds now, seeded from the scan and set by every menu change.
+ */
+export interface LastActionStore {
+  current(): LastAction | null;
+  record(action: LastAction): void;
+  /** Empties the record and puts each concept of it back to its previous state. */
+  take(): LastAction | null;
+  /** The state the page holds for a concept; undefined for a concept the page has not seen. */
+  stateOf(conceptId: number): ReviewState | undefined;
+  /** Sets the state the page holds for a concept: a scan result or a menu change. */
+  seed(conceptId: number, state: ReviewState): void;
+}
+
+/** Records only actions that changed at least one concept; an empty change list is not an action. */
+export function createLastActionStore(): LastActionStore {
+  let last: LastAction | null = null;
+  const states = new Map<number, ReviewState>();
+  return {
+    current: () => last,
+    record(action) {
+      if (action.changes.length > 0) last = action;
+    },
+    take() {
+      const taken = last;
+      last = null;
+      for (const change of taken?.changes ?? []) states.set(change.conceptId, change.previous);
+      return taken;
+    },
+    stateOf: (conceptId) => states.get(conceptId),
+    seed(conceptId, state) {
+      states.set(conceptId, state);
+    },
+  };
+}
+
+/** The panel messages that put every concept of `action` back to its previous state. */
+export function undoMessages(action: LastAction): PanelMessage[] {
+  return action.changes.map((change) => ({
+    type: "panel:setConcept",
+    conceptId: change.conceptId,
+    state: change.previous,
+  }));
+}
+
 /** Timer source; injected so tests drive time by hand. */
 export interface Clock {
   setTimeout(run: () => void, ms: number): number;

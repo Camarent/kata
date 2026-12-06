@@ -41,8 +41,10 @@ export const CARD_RULES_CSS = `
 .kata-popover h2 { font-size: 15px; margin: 0; }
 .title { margin: 0; font-size: 15px; font-weight: 600; }
 .concept, .word { margin: 0; font-weight: 600; }
-.definition { margin: 0; font-size: 13px; }
+.definition { margin: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.not-this-meaning-icon { width: 18px; height: 18px; }
 .no-scan, .server-down, .needs-scan, .queued, .offline, .no-meaning, .panel-note, .focus-note, .page-text, .ends-after, .duration, .ends-at, .joke, .menu-status, .menu-note { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
+.block-bulk, .concept-row { display: flex; flex-direction: column; gap: var(--space-2); }
 .candidates, .topics, .menu-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .card-main, .card-scan, .card-summary, .concept-actions, .pin-menu, .hl-which-one, .hl-hover-menu, .list-picker, .joke-cloud { display: flex; flex-direction: column; gap: var(--space-2); }
 .quiz-pin-count { font-size: 13px; font-weight: 600; }
@@ -56,7 +58,7 @@ export const CARD_RULES_CSS = `
  * approved page-element styles.
  */
 export const PAGE_RULES_CSS = `
-.block { position: relative; border: 2px solid transparent; border-radius: 6px; padding: 2px 44px 2px 6px; margin: 4px -8px; }
+.block { position: relative; border-radius: 6px; }
 .block:hover, .block:focus-within { outline: 2px solid var(--color-border); outline-offset: -2px; }
 .block[data-bstate="known"]:hover, .block[data-bstate="known"]:focus-within { outline-color: var(--color-known); }
 .block[data-bstate="learning"]:hover, .block[data-bstate="learning"]:focus-within { outline-color: var(--color-learning); outline-style: dashed; }
@@ -74,12 +76,12 @@ export const PAGE_RULES_CSS = `
 .fig svg { display: block; width: 100%; max-width: 560px; height: auto; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); }
 .fig svg text { fill: var(--color-text); font-family: var(--font-body); paint-order: stroke; stroke: var(--color-surface); stroke-width: 4px; stroke-linejoin: round; }
 .fig svg .ln { stroke: var(--color-text); }
-.hl { border-radius: 3px; padding: 0 2px; cursor: pointer; border-bottom: 2px solid transparent; }
-.hl[data-state="known"] { background: var(--color-known-tint); border-bottom-color: var(--color-known); }
-.hl[data-state="learning"] { background: var(--color-learning-tint); border-bottom-color: var(--color-learning); border-bottom-style: dashed; }
-.hl[data-state="new"] { background: var(--color-new-tint); border-bottom-color: var(--color-new); border-bottom-style: dotted; }
-.hl[data-state="ambiguous"] { border-bottom-color: var(--color-text-muted); border-bottom-style: dashed; }
-.hl[data-state="ambiguous"]::after { content: "?"; font-size: 0.75em; vertical-align: super; margin-left: 1px; color: var(--color-text-muted); }
+.hl { border-radius: 3px; cursor: pointer; text-decoration: underline solid transparent 2px; }
+.hl[data-state="known"] { background: var(--color-known-tint); text-decoration-color: var(--color-known); }
+.hl[data-state="learning"] { background: var(--color-learning-tint); text-decoration-color: var(--color-learning); text-decoration-style: dashed; }
+.hl[data-state="new"] { background: var(--color-new-tint); text-decoration-color: var(--color-new); text-decoration-style: dotted; }
+.hl[data-state="ambiguous"] { text-decoration-color: var(--color-text-muted); text-decoration-style: dashed; }
+.hl[data-state="ambiguous"]::after { content: "?"; font-size: 0.75em; vertical-align: super; color: var(--color-text-muted); }
 .hl.sync { position: relative; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--color-warning); vertical-align: middle; margin-left: 3px; }
 .dot.up { background: var(--color-known); }

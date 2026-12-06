@@ -3,48 +3,75 @@
  * inside the page's overlay shadow root. Text comes from the approved strings.
  */
 import { render, type JSX } from "preact";
-import { IMAGE_PIN_MENU_TEXT, REVIEW_TEXT, TEXT_IMAGE_PIN_MENU } from "../strings";
-import { type OverlayState, overlayStatus } from "./blockMenu";
+import type { ReviewState } from "../../messages";
+import { IMAGE_PIN_MENU_TEXT, REVIEW_TEXT } from "../strings";
+import { blockBulkRow, type OverlayState, overlayStatus, sharedReviewState } from "./blockMenu";
+import { renderStateMenu } from "../stateMenu";
 import { overlayMount } from "./shadowHost";
 
 const NOTE = IMAGE_PIN_MENU_TEXT.note;
 const HEADER = IMAGE_PIN_MENU_TEXT.header;
 const ERROR_IMAGE = IMAGE_PIN_MENU_TEXT.error;
-/** Menu buttons by inventory index: every label except the note, the header and the error line. */
-const BUTTON_INDEXES = [0, 1, 4, 5, 6, 7, 8, 9] as const;
 
-/** Callbacks of the image menu: `onPick` gets the chosen label. */
-export interface ImageMenuActions {
-  onPick(label: string): void;
+/** One concept of the image: its label and its review state, shown as one row with its state buttons. */
+export interface ImageConcept {
+  readonly conceptId: number;
+  readonly label: string;
+  readonly state: ReviewState;
 }
 
-/** The image pin menu card: heading, note, one button per action, and the state line. */
-export function ImageMenu({ state, actions }: { state: OverlayState; actions: ImageMenuActions }): JSX.Element {
+/** Callbacks of the image menu: `onBulk` sets every concept of the image's block, `onConcept` one concept. */
+export interface ImageMenuActions {
+  onBulk(state: ReviewState): void;
+  onConcept(conceptId: number, state: ReviewState): void;
+}
+
+/** The image pin menu card: heading, note, and the state line. The state rows are added by renderImageMenu. */
+export function ImageMenu({ state }: { state: OverlayState }): JSX.Element {
   return (
     <div class="kata-image-pin-menu">
       <h2>{HEADER}</h2>
       <p class="menu-note">{NOTE}</p>
-      <div class="menu-list">
-        {BUTTON_INDEXES.map((index) => (
-          <button
-            type="button"
-            class="btn"
-            disabled={state === "loading"}
-            onClick={() => actions.onPick(TEXT_IMAGE_PIN_MENU[index])}
-          >
-            {TEXT_IMAGE_PIN_MENU[index]}
-          </button>
-        ))}
-      </div>
       <p class="menu-status">{overlayStatus(state, { empty: REVIEW_TEXT.noConcepts, error: ERROR_IMAGE }) ?? ""}</p>
     </div>
   );
 }
 
-/** Mounts the image pin menu into the page's overlay shadow root; returns the mount container. */
-export function renderImageMenu(doc: Document, state: OverlayState, actions: ImageMenuActions): HTMLElement {
+/**
+ * Mounts the image pin menu into the page's overlay shadow root; returns the mount container. With concepts,
+ * the menu adds the block's bulk row and one row per concept, each with the New, Learning, Known icon buttons.
+ * An image without concepts is one block with no rows: only the state line shows.
+ */
+export function renderImageMenu(
+  doc: Document,
+  state: OverlayState,
+  concepts: readonly ImageConcept[],
+  actions: ImageMenuActions,
+): HTMLElement {
   const container = overlayMount(doc);
-  render(<ImageMenu state={state} actions={actions} />, container);
+  render(<ImageMenu state={state} />, container);
+  const card = container.firstElementChild;
+  if (!(card instanceof HTMLElement) || concepts.length === 0) return container;
+  const loading = state === "loading";
+  const bulk = blockBulkRow(
+    doc,
+    sharedReviewState(concepts.map((concept) => concept.state)),
+    (next) => actions.onBulk(next),
+    loading,
+  );
+  card.append(bulk);
+  for (const concept of concepts) {
+    const row = doc.createElement("div");
+    row.className = "concept-row";
+    const label = doc.createElement("p");
+    label.className = "menu-note";
+    label.textContent = concept.label;
+    row.append(
+      label,
+      renderStateMenu(concept.state, (next) => actions.onConcept(concept.conceptId, next), "button", loading),
+    );
+    card.append(row);
+  }
   return container;
 }
 

@@ -14,7 +14,10 @@ import { OfflineQueue } from "./offlineQueue";
 import { createProgressBridge } from "./progressBridge";
 import { runScan } from "./scanSession";
 import type { ChromeLike, ReviewRow, ScanProgressMessage, ScanResponse } from "./messages";
+import type { ReviewSortChoice } from "./coreClientTypes";
+import { SettingsStore } from "./settingsStore";
 import { TokenStore, type StorageArea } from "./tokenStore";
+import { webOriginOf } from "./webOrigin";
 import type { Session } from "./types";
 
 export type { Backend, ServerSignIn } from "./backgroundBackendTypes";
@@ -137,6 +140,18 @@ export function createBackend(
   });
   const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());
 
+  /** Scans one tab's page and starts its rescan when the scan succeeds; the Scan button and a page load both use it. */
+  const scanTabPage = async (session: Session, tabId: number, url: string, signal?: AbortSignal) => {
+    const pageKey = pageKeyOf(url);
+    const result = await scanner.scanPage(session, tabId, pageKey, signal, reportChunks(api, tabId));
+    if (!("error" in result)) {
+      // No concept in this scan: clear the marks an earlier scan left on the tab.
+      if (result.blocks.length === 0) api.tabs.sendMessage(tabId, { type: "highlight", results: [] }).catch(() => undefined);
+      scanner.startRescan(tabId, pageKey, result);
+    }
+    return result;
+  };
+
   return {
     ...createExamModeBackend({ examClient, examFlag, stopRescan: () => scanner.stopRescan() }),
     ...createSignInBackend({
@@ -169,14 +184,22 @@ export function createBackend(
       const [tab] = await api.tabs.query({ active: true, currentWindow: true });
       if (tab?.id === undefined) throw new Error("no active tab");
       if (tab.url === undefined) throw new Error("page has no URL");
-      const pageKey = pageKeyOf(tab.url);
-      const result = await scanner.scanPage(session, tab.id, pageKey, signal, reportChunks(api, tab.id));
-      if (!("error" in result)) {
-        // No concept in this scan: clear the marks an earlier scan left on the tab.
-        if (result.blocks.length === 0) api.tabs.sendMessage(tab.id, { type: "highlight", results: [] }).catch(() => undefined);
-        scanner.startRescan(tab.id, pageKey, result);
-      }
-      return result;
+      return scanTabPage(session, tab.id, tab.url, signal);
+    },
+
+    async autoScanPage(tabId: number, url: string) {
+      const origin = webOriginOf(url);
+      if (origin === null || !(await new SettingsStore(area).autoScanSites()).includes(origin)) return;
+      const session = await tokens.loadSession();
+      if (!session) return;
+      // No stopRescan here: a failed scan of this tab must leave the rescan of another watched tab running.
+      await scanTabPage(session, tabId, url);
+    },
+
+    async addCurrentSite(origin: string) {
+      // The origin comes from the panel's grant; only a web origin (not a chrome:// or file: page) is listed.
+      if (webOriginOf(origin) !== origin) throw new Error("page has no usable URL");
+      await new SettingsStore(area).addAutoScanSite(origin);
     },
 
     async retryScanChunk(chunkId, signal) {
@@ -218,7 +241,7 @@ export function createBackend(
       return new OfflineQueue(area, clientFor(session)).flush();
     },
 
-    async review() {
+    async review(choice?: ReviewSortChoice) {
       const session = await requireSession();
       const client = clientFor(session);
       const marks = await client.listConceptMarks();
@@ -235,7 +258,7 @@ export function createBackend(
       for (const block of scan?.blocks ?? []) {
         for (const item of block.concepts) if (item.conceptId !== null) pageIds.add(item.conceptId);
       }
-      return checks.map((check): ReviewRow => {
+      const rows = checks.map((check): ReviewRow => {
         const mark = markById.get(check.concept_id);
         const onPage = pageIds.has(check.concept_id);
         // A stored mark wins; with no mark, an abstaining check leaves the state null.
@@ -251,6 +274,12 @@ export function createBackend(
           onPage,
         };
       });
+      if (choice === undefined) return rows;
+      // The core orders the concept list; rows keep their area and state, concepts it does not list go last.
+      const ordered = await client.reviewConcepts({ sort: choice.sort, order: choice.order });
+      const rank = new Map(ordered.map((concept, index) => [concept.concept_id, index] as const));
+      const last = Number.MAX_SAFE_INTEGER;
+      return rows.sort((a, b) => (rank.get(a.conceptId) ?? last) - (rank.get(b.conceptId) ?? last));
     },
 
     async setConcept(conceptId, state) {

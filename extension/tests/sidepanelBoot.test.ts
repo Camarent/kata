@@ -7,7 +7,7 @@ import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike }
 import type { PanelMessage, PanelReply } from "../src/messages";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
-import { COURSE_VERSION_LABEL, TEXT_COURSE_PAGE, TEXT_ERRORS, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_PAGE, TEXT_ERRORS, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 
 /** The handlers bootPanel hands to renderPanel; the courses regenerate action has no other DOM entry point yet. */
 const captured = vi.hoisted(() => ({ handlers: undefined as PanelHandlers | undefined }));
@@ -420,6 +420,47 @@ describe("bootPanel", () => {
     });
   });
 
+  describe("theme", () => {
+    afterEach(() => {
+      document.documentElement.removeAttribute("data-theme");
+    });
+
+    /** Fake chrome with the stored theme (none when undefined); `fire` runs the storage.onChanged listeners. */
+    function themeChrome(theme: string | undefined) {
+      const items: Record<string, unknown> = { "kata.session": signedIn, "kata.oidc": OIDC_TOKENS };
+      if (theme !== undefined) items["kata.theme"] = theme;
+      const area = memoryArea(items);
+      const listeners: Array<(changes: Record<string, { newValue?: unknown }>) => void> = [];
+      const api: PanelChromeLike = {
+        runtime: { sendMessage: vi.fn(async (): Promise<PanelReply> => ({ ok: true, data: null })) },
+        storage: { local: area, onChanged: { addListener: (listener) => void listeners.push(listener) } },
+        permissions: fakePermissions(),
+      };
+      const fire = (changes: Record<string, { newValue?: unknown }>) => listeners.forEach((listener) => listener(changes));
+      return { api, area, fire };
+    }
+
+    it.each(["light", "dark", "system"])("boot sets the data-theme of the page root to the stored %s choice", async (theme) => {
+      const { api } = themeChrome(theme);
+      await bootPanel(mountPoint(), api);
+      expect(document.documentElement.getAttribute("data-theme")).toBe(theme);
+    });
+
+    it("boot uses system when no theme is stored", async () => {
+      const { api } = themeChrome(undefined);
+      await bootPanel(mountPoint(), api);
+      expect(document.documentElement.getAttribute("data-theme")).toBe("system");
+    });
+
+    it("a stored theme change applies to the page root without a reload", async () => {
+      const { api, area, fire } = themeChrome("light");
+      await bootPanel(mountPoint(), api);
+      await area.set({ "kata.theme": "dark" });
+      fire({ "kata.theme": { newValue: "dark" } });
+      await vi.waitFor(() => expect(document.documentElement.getAttribute("data-theme")).toBe("dark"));
+    });
+  });
+
   describe("exam mode switch", () => {
     /** Fake chrome whose background keeps exam mode in `background.on`; `fire` runs the storage.onChanged listeners. */
     function examChrome(initiallyOn: boolean) {
@@ -568,7 +609,7 @@ describe("bootPanel", () => {
         TEXT_SCAN_RESULTS[15],
         TEXT_SCAN_RESULTS[17],
       ]);
-      expect(root.querySelectorAll("li.rrow wa-button")).toHaveLength(1);
+      expect(root.querySelectorAll("li.rrow wa-button.btn")).toHaveLength(1);
       expect(root.querySelector("p.status")?.textContent).toBe("");
     });
 
@@ -651,6 +692,36 @@ describe("bootPanel", () => {
       // The retried chunk is done in the strip: no failed-chunk row and no Retry button stays.
       expect(root.querySelectorAll("button.scan-retry")).toHaveLength(0);
     });
+
+    it("a reply that lands before the last progress event still ends the strip on the last chunk", async () => {
+      const listeners: Array<(message: unknown) => void> = [];
+      const { api, sendMessage } = fakeChrome({ ok: true, data: scanResult }, connected);
+      api.runtime.onMessage = { addListener: (listener) => void listeners.push(listener) };
+      // The scan reply answers before the last chunk's progress events arrive (separate runtime messages).
+      let finishScan: (reply: PanelReply) => void = () => {};
+      const answer = sendMessage.getMockImplementation()!;
+      sendMessage.mockImplementation((message: PanelMessage) =>
+        message.type === "panel:scanConcepts"
+          ? new Promise<PanelReply>((resolve) => { finishScan = resolve; })
+          : answer(message),
+      );
+      await bootPanel(mountPoint(), api);
+      root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanConcepts" }));
+      listeners[0]!({ type: "scan:progress", chunkId: 0, state: "waiting", index: 0, total: 2 });
+      listeners[0]!({ type: "scan:progress", chunkId: 1, state: "waiting", index: 1, total: 2 });
+      listeners[0]!({ type: "scan:progress", chunkId: 0, state: "done", index: 0, total: 2, provider: "stub-provider", model: "stub-model" });
+      finishScan({ ok: true, data: scanResult });
+      await vi.waitFor(() => expect(root.querySelector(".scan-stop")).toBeNull());
+      // The last chunk's done event lands after the reply: an ended scan drops it, so the reply's
+      // chunk states must have ended the strip on chunk 2 of 2 already.
+      listeners[0]!({ type: "scan:progress", chunkId: 1, state: "done", index: 1, total: 2 });
+      const strip = root.querySelector(".scan-strip");
+      expect(strip).not.toBeNull();
+      expect(strip!.querySelector(".scan-strip-chunk")?.textContent).toBe(`${PIN_TEXT.chunk} 2 ${PIN_TEXT.of} 2`);
+      expect(strip!.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.done);
+      expect(strip!.querySelector(".scan-strip-model")?.textContent).toContain("stub-provider");
+    });
   });
 
   it("the Review tab sends panel:review and draws the returned rows", async () => {
@@ -658,7 +729,7 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     openTab("review");
     await vi.waitFor(() => expect(root.querySelector("li.review-row")).not.toBeNull());
-    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:review" });
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:review", choice: { sort: "name", order: "asc" } });
     expect(root.querySelector("span.label")?.textContent).toBe("ser");
     expect(root.querySelector("button.scan-page")).toBeNull();
   });
@@ -678,7 +749,7 @@ describe("bootPanel", () => {
     openTab("review");
     await vi.waitFor(() => expect(root.querySelector("li.review-row")).not.toBeNull());
     const known = [...root.querySelectorAll<HTMLElement>("wa-button.state-button")].find(
-      (b) => b.textContent === "Known",
+      (b) => b.getAttribute("aria-label") === "Known",
     )!;
     known.click();
     await vi.waitFor(() =>
@@ -914,14 +985,16 @@ describe("bootPanel Tracks tab and settings home", () => {
   });
 
   /** Fake chrome that answers each panel message type from `replies`; other types get a bare ok reply. */
-  function chromeWith(replies: Record<string, PanelReply>) {
+  function chromeWith(replies: Record<string, PanelReply>, permissions = fakePermissions()) {
     const sendMessage = vi.fn(async (message: PanelMessage) => replies[message.type] ?? { ok: true });
     const api: PanelChromeLike = {
       runtime: { sendMessage },
       storage: { local: memoryArea({ "kata.session": session, "kata.oidc": OIDC_TOKENS }) },
-      permissions: fakePermissions(),
+      permissions,
+      // The active tab is a page of site.example; the add-site grant reads its origin.
+      tabs: { query: vi.fn(async () => [{ url: "https://site.example/lesson" }]) },
     };
-    return { api, sendMessage };
+    return { api, sendMessage, permissions };
   }
 
   /** Clicks the tab button of `tab` in the tab bar. */
@@ -980,6 +1053,39 @@ describe("bootPanel Tracks tab and settings home", () => {
     root.querySelector<HTMLButtonElement>("section.ignored-list button.back")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
     expect(root.querySelector("section.ignored-list")).toBeNull();
+  });
+
+  it("Add this site asks for the active tab's origin, then sends that origin to the background", async () => {
+    root = document.createElement("main");
+    document.body.append(root);
+    const { api, sendMessage, permissions } = chromeWith({});
+    await bootPanel(root, api);
+    openTab("settings");
+    await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
+    root.querySelector<HTMLElement>("wa-button.open-sites")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.settings-sites")).not.toBeNull());
+    root.querySelector<HTMLElement>("wa-button.add-site")!.click();
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:addCurrentSite", origin: "https://site.example" }),
+    );
+    expect(permissions.request).toHaveBeenCalledWith({ origins: ["https://site.example/*"] });
+    const addIndex = sendMessage.mock.calls.findIndex(([message]) => message.type === "panel:addCurrentSite");
+    expect(permissions.request.mock.invocationCallOrder[0]).toBeLessThan(sendMessage.mock.invocationCallOrder[addIndex]);
+  });
+
+  it("Add this site shows the refusal and sends nothing when the origin grant is denied", async () => {
+    root = document.createElement("main");
+    document.body.append(root);
+    const { api, sendMessage, permissions } = chromeWith({}, fakePermissions(false));
+    await bootPanel(root, api);
+    openTab("settings");
+    await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
+    root.querySelector<HTMLElement>("wa-button.open-sites")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.settings-sites")).not.toBeNull());
+    root.querySelector<HTMLElement>("wa-button.add-site")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.settings-sites p.error")?.textContent).toMatch(/was refused/));
+    expect(permissions.request).toHaveBeenCalledTimes(1);
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "panel:addCurrentSite" }));
   });
 
   it("the settings tab opens the exam entry, saving imports the result and draws the result screen with its score", async () => {

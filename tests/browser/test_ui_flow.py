@@ -1,4 +1,4 @@
-"""Component tests of the page overlay pieces on a sample page: hover menu, Delete/Undo, pin, review tree.
+"""Component tests of the page overlay pieces on a sample page: hover menu, Delete/Ignore, pin, review tree.
 
 These are component tests, not production tests: the content script does not wire the hover menu or
 the concept actions on a page yet, so the page loads a harness bundle (tests/browser/harness/entry.ts,
@@ -162,16 +162,13 @@ def test_component_page_changed_prompt_floats_bottom_right(driver: Any, sample_s
     assert box["rightEdge"] <= box["innerWidth"] and box["bottomEdge"] <= box["innerHeight"], box
 
 
-def test_component_delete_confirm_then_undo_then_commit(driver: Any, sample_site: str) -> None:
+def test_component_delete_confirm_then_cancel_then_commit(driver: Any, sample_site: str) -> None:
     _open(driver, sample_site)
     _find(driver, ".concept-delete").click()
     assert driver.execute_script("return !!document.querySelector('.confirm')")
-    _find(driver, ".confirm-yes").click()
-    _wait(driver, "document.querySelector('.concept-undo')")
-    _find(driver, ".concept-undo").click()
-    assert driver.execute_script("return !document.querySelector('.concept-undo')")
+    _find(driver, ".confirm-no").click()
     assert driver.execute_script("return window.harnessLog.commits") == []
-    # A second Delete that is not undone commits once the undo window has passed.
+    # A confirmed Delete commits once the window has passed; the pin's Undo is the only undo.
     _find(driver, ".concept-delete").click()
     _find(driver, ".confirm-yes").click()
     _wait(driver, "window.harnessLog.commits.length === 1", COMMIT_WAIT_SECONDS)

@@ -3009,6 +3009,11 @@
         "target": "none"
       },
       {
+        "label": "Add this site",
+        "action": "add the active tab's site",
+        "target": "none"
+      },
+      {
         "label": "Back",
         "action": "return",
         "target": "settings-home"
@@ -3029,7 +3034,8 @@
       "These sites are scanned when you open them.",
       "Remove",
       "Back",
-      "No sites yet."
+      "No sites yet.",
+      "Add this site"
     ]
   },
   {

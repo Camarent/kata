@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { bootPanel, type PanelChromeLike } from "../src/sidepanelBoot";
+import type { PanelMessage, PanelReply } from "../src/messages";
+import type { StorageArea } from "../src/tokenStore";
+import { LINK_PROBE_INTERVAL_MS } from "../src/config";
+import { TEXT_COURSES_TAB } from "../src/ui/strings";
+
+const OIDC_TOKENS = { accessToken: "acc", refreshToken: "ref", expiresAt: Date.now() + 3600_000 };
+const HEALTH_OK = { status: "ok", checks: { db: true } };
+
+/** In-memory storage area with the StorageArea shape. */
+function memoryArea(initial: Record<string, unknown>): StorageArea {
+  const items = new Map<string, unknown>(Object.entries(initial));
+  return {
+    async get(key) {
+      return items.has(key) ? { [key]: items.get(key) } : {};
+    },
+    async set(values) {
+      for (const [key, value] of Object.entries(values)) items.set(key, value);
+    },
+    async remove(key) {
+      items.delete(key);
+    },
+  };
+}
+
+/** A health answer: 200 with the kata document, or 503 with a failing one. */
+const health = (up: boolean): Response =>
+  new Response(JSON.stringify(up ? HEALTH_OK : { status: "fail", checks: { db: false } }), { status: up ? 200 : 503 });
+
+describe("panel server link probe", () => {
+  let root: HTMLElement;
+  let up: boolean;
+  let network: boolean;
+  let fetchFn: ReturnType<typeof vi.fn<typeof fetch>>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    up = true;
+    network = true;
+    fetchFn = vi.fn<typeof fetch>(async () => {
+      if (!network) throw new TypeError("network down");
+      return health(up);
+    });
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+    vi.useRealTimers();
+  });
+
+  async function boot(queue: unknown[] = []): Promise<void> {
+    const reply: PanelReply = { ok: true, data: [{ conceptId: 5, label: "ser", state: null, evidence: "" }] };
+    const api: PanelChromeLike = {
+      runtime: { sendMessage: vi.fn(async (_m: PanelMessage) => reply) },
+      storage: { local: memoryArea({ "kata.session": { baseUrl: "http://localhost:8000" }, "kata.oidc": OIDC_TOKENS, "kata.markQueue": queue }) },
+      permissions: { request: async () => true, remove: async () => true, onRemoved: { addListener: () => undefined } },
+      tabs: { query: async () => [] },
+      fetchFn,
+    };
+    await bootPanel(root, api);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  const scan = (): HTMLButtonElement | null => root.querySelector<HTMLButtonElement>("button.scan-page");
+  const indicator = (): string | undefined => root.querySelector(".connind")?.textContent ?? undefined;
+  const clickTab = async (name: string): Promise<void> => {
+    root.querySelector(`.tab-${name}`)!.dispatchEvent(new MouseEvent("click"));
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  it("probes the deep health route on open; up leaves Scan on", async () => {
+    await boot();
+    expect(fetchFn).toHaveBeenCalledWith("http://localhost:8000/v1/health/deep", expect.anything());
+    expect(scan()?.disabled).toBe(false);
+    expect(indicator()).toBeDefined();
+  });
+
+  it("down (non-2xx): Scan, Quiz and Generate are disabled, the unsynced count shows", async () => {
+    up = false;
+    await boot([{ kind: "topic", id: 1, state: "known" }]);
+    expect(scan()?.disabled).toBe(true);
+    expect(indicator()).toContain("1");
+    await clickTab("review");
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(true);
+    await clickTab("courses");
+    const generate = [...root.querySelectorAll<HTMLButtonElement>("section.courses-tab button")].find(
+      (b) => b.textContent === TEXT_COURSES_TAB[8],
+    );
+    expect(generate?.disabled).toBe(true);
+  });
+
+  it("a network error counts as down", async () => {
+    network = false;
+    await boot();
+    expect(scan()?.disabled).toBe(true);
+  });
+
+  it("down then back up: the repeat timer re-enables Scan", async () => {
+    up = false;
+    await boot();
+    expect(scan()?.disabled).toBe(true);
+    up = true;
+    await vi.advanceTimersByTimeAsync(LINK_PROBE_INTERVAL_MS);
+    expect(scan()?.disabled).toBe(false);
+  });
+
+  it("Retry now re-runs the probe at once", async () => {
+    up = false;
+    await boot();
+    up = true;
+    const calls = fetchFn.mock.calls.length;
+    root.querySelector(".retry-now")!.dispatchEvent(new MouseEvent("click"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchFn.mock.calls.length).toBe(calls + 1);
+    expect(scan()?.disabled).toBe(false);
+  });
+
+  it("the timer stops when the page closes", async () => {
+    await boot();
+    window.dispatchEvent(new Event("pagehide"));
+    const calls = fetchFn.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(LINK_PROBE_INTERVAL_MS * 3);
+    expect(fetchFn.mock.calls.length).toBe(calls);
+  });
+});

@@ -73,6 +73,16 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     if (typeof message.chunkId !== "number") return { ok: false, error: "chunk id is not a number" };
     return runCancellableScan((signal) => backend.retryScanChunk(message.chunkId, signal));
   },
+  "panel:addCurrentSite": async (backend, message) => {
+    if (typeof message.origin !== "string") return { ok: false, error: "origin is not a string" };
+    try {
+      await backend.addCurrentSite(message.origin);
+      return { ok: true };
+    } catch (err) {
+      // A page with no usable URL (no tab, or not an http page) refuses the add; the panel shows the reason.
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  },
   "panel:scanCancel": async () => {
     for (const cancel of runningScanCancels) cancel();
     return { ok: true };
@@ -87,7 +97,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   },
   "panel:topicOverview": async (backend, message) => ({ ok: true, data: await backend.topicOverview(message.topicId) }),
   "panel:known": async (backend, message) => ({ ok: true, data: await backend.markKnown(message.topicId) }),
-  "panel:review": async (backend) => ({ ok: true, data: await backend.review() }),
+  "panel:review": async (backend, message) => ({ ok: true, data: await backend.review(message.choice) }),
   "panel:setConcept": async (backend, message) => {
     await backend.setConcept(message.conceptId, message.state);
     return { ok: true };

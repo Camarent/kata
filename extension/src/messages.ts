@@ -4,7 +4,7 @@ import type { HighlightResult } from "./highlight";
 import type { ServerSignIn } from "./backgroundBackend";
 import type { IdentityArea } from "./oidcAuth";
 import type { ModelhostEngine, ModelhostFailure, ModelhostOutput } from "./coreClient";
-import type { ConceptMark, PointIn, TrackIn, TrackPatch } from "./coreClientTypes";
+import type { ConceptMark, PointIn, ReviewSortChoice, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
 import type { StorageChangeSource } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
@@ -61,7 +61,9 @@ export interface ChromeLike extends PanelOpenApi {
     query(query: { active: boolean; currentWindow: boolean }): Promise<{ id?: number; url?: string }[]>;
     sendMessage(tabId: number, message: ContentMessage | ScanProgressMessage): Promise<unknown>;
     create(properties: { url: string }): Promise<unknown>;
-    onUpdated: { addListener(listener: (tabId: number, changes: { url?: string }) => void): void };
+    onUpdated: {
+      addListener(listener: (tabId: number, changes: { url?: string; status?: string }, tab: { url?: string }) => void): void;
+    };
   };
   runtime: RuntimeLike;
   scripting: ScriptingLike;
@@ -84,11 +86,13 @@ export interface ReviewRow {
   onPage?: boolean;
 }
 
-/** A ready course the panel can open: its id, title and version. */
+/** A ready course the panel can open: its id, title, version and, when the core sends it, its creation time. */
 export interface CourseLink {
   id: number;
   title: string;
   version: number;
+  /** Core creation time of the course; the Courses tab sorts by it as added. */
+  created_at?: string;
 }
 
 /** The Courses list: the ready courses, the course limit and the count against it. */
@@ -142,12 +146,13 @@ export type PanelMessage =
   | { type: "panel:scan" }
   | { type: "panel:scanConcepts" }
   | { type: "panel:scanCancel" }
+  | { type: "panel:addCurrentSite"; origin: string }
   | { type: "panel:scanRetryChunk"; chunkId: number }
   | { type: "panel:chooseConcept"; topicId: number; word: string; conceptId: number }
   | { type: "panel:reassignConcept"; topicId: number; word: string; fromConceptId: number; toConceptId: number }
   | { type: "panel:topicOverview"; topicId: number }
   | { type: "panel:known"; topicId: number }
-  | { type: "panel:review" }
+  | { type: "panel:review"; choice?: ReviewSortChoice }
   | { type: "panel:setConcept"; conceptId: number; state: ConceptMark["state"] }
   | { type: "panel:pending" }
   | { type: "panel:courses" }

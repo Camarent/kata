@@ -1,13 +1,16 @@
 import type { PanelMessage } from "./messages";
-import type { PanelState } from "./sidepanel";
+import type { PanelHandlers } from "./types";
+import type { PanelState } from "./sidepanelState";
 import type { Track, TrackPage } from "./coreClientTypes";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
-import type { TrackRowView, TrackSortKey } from "./ui/panel/tracksTab";
+import type { TrackRowView, TrackSortKey, TracksTabProps } from "./ui/panel/tracksTab";
+import type { SortOrder } from "./ui/sortControl";
+import { routeScreen } from "./ui/panel/router";
 
 /** One track as the Tracks tab draws it. The core sends no progress or pace, so the status stands in for progress. */
 export function trackRowView(track: Track): TrackRowView {
-  return { id: track.id, name: track.name, progress: track.status, tooSlow: false };
+  return { id: track.id, name: track.name, progress: track.status, tooSlow: false, added: track.created_at, priority: track.priority };
 }
 
 /**
@@ -28,9 +31,28 @@ export function trackDetailView(track: Track): TrackDetailView {
   };
 }
 
-/** Rows in the order the sort key asks for; only the name sort reorders, the others keep the core order. */
-export function sortTrackRows(rows: TrackRowView[], sort: TrackSortKey): TrackRowView[] {
-  return sort === "name" ? [...rows].sort((a, b) => a.name.localeCompare(b.name)) : rows;
+/**
+ * Rows in the order the sort key asks for, direct or inverse. Name sorts by text, added by the core
+ * created_at, relevance by the core priority; viewed has no field and keeps the core order.
+ * Rows missing the key's field keep their place at the end of the direct order.
+ */
+export function sortTrackRows(rows: TrackRowView[], sort: TrackSortKey, order: SortOrder = "direct"): TrackRowView[] {
+  const sorted = [...rows].sort(trackComparator(sort));
+  return order === "inverse" ? sorted.reverse() : sorted;
+}
+
+/** Comparator for one sort key; a missing field sorts after every present one. */
+function trackComparator(sort: TrackSortKey): (a: TrackRowView, b: TrackRowView) => number {
+  if (sort === "name") return (a, b) => a.name.localeCompare(b.name);
+  if (sort === "added") return (a, b) => compareMissingLast(a.added, b.added, (x, y) => x.localeCompare(y));
+  if (sort === "relevance") return (a, b) => compareMissingLast(a.priority, b.priority, (x, y) => x - y);
+  return () => 0;
+}
+
+/** Compares two optional values; an undefined value sorts after a defined one. */
+function compareMissingLast<T>(a: T | undefined, b: T | undefined, compare: (x: T, y: T) => number): number {
+  if (a === undefined || b === undefined) return (a === undefined ? 1 : 0) - (b === undefined ? 1 : 0);
+  return compare(a, b);
 }
 
 /**
@@ -43,15 +65,16 @@ export async function loadTrackList(
   draw: () => void,
 ): Promise<void> {
   const sort = state.tracks?.sort ?? "name";
-  state.tracks = { state: "loading", rows: [], sort };
+  const order = state.tracks?.order ?? "direct";
+  state.tracks = { state: "loading", rows: [], sort, order };
   draw();
   try {
     const page = await send<TrackPage>({ type: "panel:tracks" });
     const rows = page.items.map(trackRowView);
     state.trackViews = Object.fromEntries(page.items.map((track) => [track.id, trackDetailView(track)]));
-    state.tracks = { state: rows.length === 0 ? "empty" : "ready", rows: sortTrackRows(rows, sort), sort };
+    state.tracks = { state: rows.length === 0 ? "empty" : "ready", rows: sortTrackRows(rows, sort, order), sort, order };
   } catch {
-    state.tracks = { state: "error", rows: [], sort };
+    state.tracks = { state: "error", rows: [], sort, order };
   }
   draw();
 }
@@ -104,4 +127,31 @@ export function trackCreateHandlers(deps: TrackCreateDeps): TrackCreateHandlers 
     },
     onCancel: deps.onCancel,
   };
+}
+
+/** Tracks tab: the state the panel holds (loading until the panel:tracks reply arrives), with its rows. */
+export function renderTracksView(state: PanelState, handlers: PanelHandlers): HTMLElement {
+  if (state.trackScreen?.kind === "detail" && handlers.trackDetail !== undefined) {
+    const track = state.trackViews?.[state.trackScreen.trackId] ?? null;
+    const serverDown = state.link?.serverUp === false;
+    const props = track === null ? { state: "loading" as const, track, serverDown } : { state: "ready" as const, track, serverDown };
+    return routeScreen("track-detail", props, handlers.trackDetail);
+  }
+  if (state.trackScreen?.kind === "source-add" && handlers.sourceAdd !== undefined) {
+    return routeScreen("source-add", { status: "idle" }, handlers.sourceAdd);
+  }
+  if (state.trackScreen?.kind === "quiz" && handlers.quizRun !== undefined) {
+    // No quiz questions are loaded yet, so the run shows its loading line.
+    return routeScreen("quiz-run", { state: "loading", index: 0, total: 0 }, handlers.quizRun);
+  }
+  if (state.trackScreen?.kind === "create" && handlers.trackCreate !== undefined) {
+    return routeScreen("track-create", { state: "form" }, handlers.trackCreate);
+  }
+  const props: TracksTabProps = state.tracks ?? { state: "loading", rows: [], sort: "name" };
+  const actions = {
+    onOpen: (trackId: number) => handlers.onOpenTrack?.(trackId),
+    onNew: () => handlers.onNewTrack?.(),
+    onSort: (sort: TrackSortKey, order: SortOrder) => handlers.onSortTracks?.(sort, order),
+  };
+  return routeScreen("tracks-tab", props, actions);
 }

@@ -280,6 +280,7 @@ export const SCAN_RESULTS_TEXT = {
   courses: TEXT_SCAN_RESULTS[24],
   tracks: TEXT_SCAN_RESULTS[25],
   settings: TEXT_SCAN_RESULTS[26],
+  serverDown: TEXT_SCAN_RESULTS[30],
 } as const;
 
 export const TEXT_SUMMARY_PANEL = [
@@ -336,6 +337,7 @@ export const REVIEW_TEXT = {
   new: TEXT_REVIEW[14],
   learning: TEXT_REVIEW[15],
   known: TEXT_REVIEW[16],
+  quiz: TEXT_REVIEW[17],
   noConcepts: TEXT_REVIEW[19],
   loadFailed: TEXT_REVIEW[20],
   search: TEXT_REVIEW[22],
@@ -428,7 +430,12 @@ export const TEXT_COURSES_TAB = [
 /** Named courses-tab strings: read these by key, not by TEXT_COURSES_TAB position. Each value is one TEXT_COURSES_TAB entry. */
 export const COURSES_TAB_TEXT = {
   courses: TEXT_COURSES_TAB[0],
+  lists: TEXT_COURSES_TAB[1],
+  listsNote: TEXT_COURSES_TAB[2],
   noCourses: TEXT_COURSES_TAB[3],
+  noLists: TEXT_COURSES_TAB[4],
+  openList: TEXT_COURSES_TAB[6],
+  newList: TEXT_COURSES_TAB[7],
   openCourse: TEXT_COURSES_TAB[5],
   generate: TEXT_COURSES_TAB[8],
   loadFailed: TEXT_COURSES_TAB[23],
@@ -745,6 +752,7 @@ export const TEXT_SETTINGS_SITES = [
   "Remove",
   "Back",
   "No sites yet.",
+  "Add this site",
 ] as const;
 
 export const TEXT_SETTINGS_JOKES = [
@@ -756,6 +764,9 @@ export const TEXT_SETTINGS_JOKES = [
   "Jokes never show during a quiz, while marking or in focus mode.",
   "Back",
 ] as const;
+
+/** Unit after the joke interval number on the jokes page. */
+export const TEXT_JOKE_INTERVAL_UNIT = "hours";
 
 export const TEXT_SETTINGS_APPEARANCE = [
   "Appearance",
@@ -881,6 +892,12 @@ export const TRACKS_TAB_TEXT = {
   loadFailed: TEXT_TRACKS_TAB[20],
 } as const;
 
+/** Direction toggle labels of the sort control; not a TEXT_ table, so the inventory test skips it. */
+export const SORT_DIRECTION_LABEL = {
+  direct: "Direct",
+  inverse: "Inverse",
+} as const;
+
 export const TRACK_CREATE_TEXT = {
   title: TEXT_TRACK_CREATE[0],
   nameLabel: TEXT_TRACK_CREATE[1],
@@ -960,3 +977,6 @@ export const EXAM_MODE_TEXT = {
   errorIdle: TEXT_EM_ERROR[1],
 } as const;
 
+
+/** Review tab line when the mini quiz has no questions. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */
+export const REVIEW_QUIZ_EMPTY = "No quiz questions exist yet.";

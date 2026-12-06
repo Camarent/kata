@@ -11,6 +11,9 @@ import { ExamModeFlag } from "./examMode";
 import { contentGate, failClosedFlag } from "./examModeGate";
 import { readExamQuestion, type ExamQuestion } from "./examModeReader";
 import { hideExamUnreadable, showExamUnreadable } from "./ui/overlay/examModeUnreadable";
+import { createLastActionStore, type LastActionStore, undoMessages } from "./ui/undo";
+import { TEXT_FOCUS_CONFIRM } from "./ui/strings";
+import { storedJokeSchedule } from "./settingsStore";
 
 export type { ContentMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
 
@@ -30,17 +33,48 @@ const OPEN_GATE: ContentGate = {
   quizPinAllowed: () => true,
 };
 
+/** A page observer of this content script and the batch handler it feeds. */
+interface PageWatcher {
+  observer: MutationObserver;
+  deliver: (records: MutationRecord[]) => void;
+}
+
+/** Every page observer now running; kata's own writes are dropped from each of them. */
+const pageWatchers = new Set<PageWatcher>();
+
+/**
+ * Runs a write of kata's own markup (word spans, classes, overlay) so its mutation records never
+ * reach the page watchers. Records already pending before the write are delivered first, as page changes.
+ */
+function ownWrite(write: () => void): void {
+  for (const watcher of pageWatchers) {
+    const pending = watcher.observer.takeRecords();
+    if (pending.length > 0) watcher.deliver(pending);
+  }
+  try {
+    write();
+  } finally {
+    for (const watcher of pageWatchers) watcher.observer.takeRecords();
+  }
+}
+
 /**
  * Starts a mutation observer on the page body; `onChange` runs on each batch of changes. Changes
  * inside `ignore` (the extension's own UI) do not count. Returns the stop function.
  */
 function watchPage(doc: Document, onChange: () => void, ignore?: Node): () => void {
-  const observer = new MutationObserver((records) => {
-    if (ignore && records.every((record) => ignore.contains(record.target))) return;
+  const deliver = (records: MutationRecord[]): void => {
+    if (records.every((record) => ignore?.contains(record.target) ?? false)) return;
     onChange();
-  });
+  };
+  const observer = new MutationObserver(deliver);
+  const watcher: PageWatcher = { observer, deliver };
+  pageWatchers.add(watcher);
   observer.observe(doc.body, { subtree: true, childList: true, characterData: true });
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+    pageWatchers.delete(watcher);
+  };
 }
 
 /** Quiet time after the last page change before the question is read again, in milliseconds. */
@@ -128,12 +162,16 @@ export function handleContentMessage(
     case "highlight":
       // Exam mode on: no highlight marks and no overlay on the page.
       if (!gate.highlightAllowed()) return undefined;
-      applyHighlights(doc, message.results);
-      if (gate.overlayAllowed()) overlay?.attach(doc, message.results);
+      ownWrite(() => {
+        applyHighlights(doc, message.results);
+        if (gate.overlayAllowed()) overlay?.attach(doc, message.results);
+      });
       return undefined;
     case "clear":
-      overlay?.clear();
-      clearHighlights(doc);
+      ownWrite(() => {
+        overlay?.clear();
+        clearHighlights(doc);
+      });
       return undefined;
     case "watch":
     case "unwatch":
@@ -155,10 +193,11 @@ export function registerContentScript(
   doc: Document,
   pageState?: () => PageState,
   gate: ContentGate = OPEN_GATE,
+  lastAction: LastActionStore = createLastActionStore(),
 ): void {
   let stopWatching: (() => void) | undefined;
-  const overlay = createOverlayHost(runtime, pageState, () => gate.quizPinAllowed());
-  attachImageMenus(doc, runtime);
+  const overlay = createOverlayHost(runtime, pageState, () => gate.quizPinAllowed(), lastAction);
+  attachImageMenus(doc, runtime, lastAction);
   runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!isContentMessage(message)) return false;
     if (message.type === "watch" || message.type === "unwatch") {
@@ -215,6 +254,7 @@ export async function mountFloatingUi(
   storage: StorageArea,
   runtime: CardRuntime,
   gate: ContentGate = OPEN_GATE,
+  lastAction: LastActionStore = createLastActionStore(),
 ): Promise<FloatingUi> {
   let stopWatching: (() => void) | undefined;
   let undoLast: (() => void) | null = null;
@@ -234,18 +274,26 @@ export async function mountFloatingUi(
       stopWatching?.();
       stopWatching = watchPage(doc, () => cards.pageChanged(), cards.element);
     },
+    // The card's cross leaves the pin as its icon; the icon click opens the card again.
+    onCollapse: () => pin?.collapse(),
     jokeAllowed: () => gate.jokeAllowed(),
+    jokeSchedule: storedJokeSchedule(storage, () => Date.now()),
     onScanStatus: (status) => {
       lastScan = pinScanState(status);
       pin?.setStatus(lastScan);
     },
   });
-  // The pin's Undo reverts the last undoable card action (turning focus on).
+  // The pin's Undo reverts the last menu state change; turning focus on is the card's own undo, taken when no menu change is recorded.
   let mounted: Pin;
   try {
     mounted = await mountPin(cards.shadow, new PinPositionStore(storage), {
-      canUndo: () => undoLast !== null,
+      lastAction: () => lastAction.current()?.label ?? (undoLast === null ? null : TEXT_FOCUS_CONFIRM[0]),
       onUndo: () => {
+        const action = lastAction.take();
+        if (action !== null) {
+          for (const message of undoMessages(action)) void runtime.sendMessage(message).catch(() => undefined);
+          return;
+        }
         const undo = undoLast;
         undoLast = null;
         undo?.();
@@ -290,7 +338,9 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
   const flag = failClosedFlag(rawFlag);
   const gate = contentGate(flag);
   flag.load().catch(() => undefined);
-  registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate);
+  // One last-action record per page: the menus write it, the pin's Undo reads it.
+  const lastAction = createLastActionStore();
+  registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate, lastAction);
   // Readings are fire and forget: the content side never waits for the background to answer.
   watchExamQuestion(
     document,
@@ -298,7 +348,7 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
     (message) => void chrome.runtime.sendMessage(message).catch(() => undefined),
   );
   // A failed mount is already cleaned up; the page works without the floating UI.
-  mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate)
+  mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate, lastAction)
     .then((ui) => {
       floating = ui;
     })

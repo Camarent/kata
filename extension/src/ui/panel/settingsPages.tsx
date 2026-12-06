@@ -6,6 +6,7 @@ import {
   TEXT_SETTINGS_ALLOWLIST,
   TEXT_SETTINGS_APPEARANCE,
   TEXT_SETTINGS_CONNECTION,
+  TEXT_JOKE_INTERVAL_UNIT,
   TEXT_SETTINGS_JOKES,
   TEXT_SETTINGS_SITES,
   SETTINGS_DOMAIN_FIELD_NAME,
@@ -14,8 +15,9 @@ import {
 
 const [C_TITLE, SERVER_URL, DEVICE_LABEL, CONNECTED, SERVER_DOWN, SIGN_OUT, C_BACK] = TEXT_SETTINGS_CONNECTION;
 const [SO_TITLE, SO_UNSYNCED, SO_CONFIRM, SO_CANCEL, SO_FAILED] = TEXT_SIGNOUT_CONFIRM;
-const [S_TITLE, S_NOTE, S_REMOVE, S_BACK, S_EMPTY] = TEXT_SETTINGS_SITES;
-const [J_TITLE, J_SHOW, J_ONCE, J_HOURS, J_SOURCE, J_NOTE, J_BACK] = TEXT_SETTINGS_JOKES;
+const [S_TITLE, S_NOTE, S_REMOVE, S_BACK, S_EMPTY, S_ADD] = TEXT_SETTINGS_SITES;
+// The pinned "2 hours" entry is the default label only; the page shows the stored interval with this unit.
+const [J_TITLE, J_SHOW, J_ONCE, , J_SOURCE, J_NOTE, J_BACK] = TEXT_SETTINGS_JOKES;
 const [A_TITLE, A_THEME, A_LIGHT, A_DARK, A_SYSTEM, A_BACK] = TEXT_SETTINGS_APPEARANCE;
 const [L_TITLE, TIER1, TIER2, GENERAL_NOTE, ADD_DOMAIN, START_NOTE, MAKE_TIER1, L_REMOVE, FREE_NOTE, L_BACK] =
   TEXT_SETTINGS_ALLOWLIST;
@@ -108,14 +110,24 @@ export function renderSignOutConfirm(props: SignOutConfirmProps, handlers: SignO
   return mountPreact(SignOutConfirmView, { props, handlers });
 }
 
-type SitesHandlers = { onRemove: (site: string) => void; onBack?: () => void };
+type SitesHandlers = { onRemove: (site: string) => void; onAdd: () => void; onBack?: () => void };
 
-/** Auto-scan sites body: each site with Remove, or the empty line, then Back. */
-function SettingsSitesView({ props, handlers }: { props: { sites: string[] }; handlers: SitesHandlers }): JSX.Element {
+/** Sites page values: the auto-scan list and the refusal text of the last "Add this site" (null when none). */
+interface SitesProps {
+  sites: string[];
+  error: string | null;
+}
+
+/** Auto-scan sites body: each site with Remove, or the empty line, then Add this site and Back. */
+function SettingsSitesView({ props, handlers }: { props: SitesProps; handlers: SitesHandlers }): JSX.Element {
   return (
     <section class="settings-sites">
       <h2>{S_TITLE}</h2>
       <p class="note">{S_NOTE}</p>
+      <wa-button type="button" class="btn add-site" onClick={() => handlers.onAdd()}>
+        {S_ADD}
+      </wa-button>
+      {props.error === null ? null : <p class="error" role="alert">{props.error}</p>}
       {props.sites.length === 0 ? (
         <p class="empty">{S_EMPTY}</p>
       ) : (
@@ -136,14 +148,24 @@ function SettingsSitesView({ props, handlers }: { props: { sites: string[] }; ha
 }
 
 /** Auto-scan sites: each site with Remove; "No sites yet." when the list is empty. */
-export function renderSettingsSites(props: { sites: string[] }, handlers: SitesHandlers): HTMLElement {
+export function renderSettingsSites(props: SitesProps, handlers: SitesHandlers): HTMLElement {
   return mountPreact(SettingsSitesView, { props, handlers });
 }
 
-type JokesHandlers = { onToggle: (enabled: boolean) => void; onBack?: () => void };
+/** Hours between joke messages offered on the jokes page; the chosen one shows as pressed. */
+export const JOKE_INTERVAL_CHOICES = [1, 2, 4, 8, 12, 24] as const;
 
-/** Jokes settings body: the Show jokes switch, the frequency line, the source and Back. */
-function SettingsJokesView({ props, handlers }: { props: { enabled: boolean; source: string }; handlers: JokesHandlers }): JSX.Element {
+/** Values of the jokes page: the switch, the interval in hours and the source. */
+interface JokesProps {
+  enabled: boolean;
+  intervalHours: number;
+  source: string;
+}
+
+type JokesHandlers = { onToggle: (enabled: boolean) => void; onInterval: (hours: number) => void; onBack?: () => void };
+
+/** Jokes settings body: the Show jokes switch, the frequency with its presets, the source and Back. */
+function SettingsJokesView({ props, handlers }: { props: JokesProps; handlers: JokesHandlers }): JSX.Element {
   const box = useRef<WaControl>(null);
   return (
     <section class="settings-jokes">
@@ -152,7 +174,18 @@ function SettingsJokesView({ props, handlers }: { props: { enabled: boolean; sou
         <wa-switch ref={box} checked={props.enabled} onChange={() => handlers.onToggle(box.current?.checked ?? false)} />
         <span>{J_SHOW}</span>
       </label>
-      <p class="frequency">{`${J_ONCE} ${J_HOURS}`}</p>
+      <p class="frequency">{`${J_ONCE} ${props.intervalHours} ${TEXT_JOKE_INTERVAL_UNIT}`}</p>
+      {JOKE_INTERVAL_CHOICES.map((hours) => (
+        <wa-button
+          key={hours}
+          type="button"
+          class={`btn interval-${hours}`}
+          aria-pressed={props.intervalHours === hours}
+          onClick={() => handlers.onInterval(hours)}
+        >
+          {`${hours}`}
+        </wa-button>
+      ))}
       <p class="source">{`${J_SOURCE}: ${props.source}`}</p>
       <p class="note">{J_NOTE}</p>
       <BackButton label={J_BACK} onBack={handlers.onBack} />
@@ -160,8 +193,8 @@ function SettingsJokesView({ props, handlers }: { props: { enabled: boolean; sou
   );
 }
 
-/** Jokes settings: the Show jokes switch, the frequency line and the source. */
-export function renderSettingsJokes(props: { enabled: boolean; source: string }, handlers: JokesHandlers): HTMLElement {
+/** Jokes settings: the Show jokes switch, the frequency with its presets and the source. */
+export function renderSettingsJokes(props: JokesProps, handlers: JokesHandlers): HTMLElement {
   return mountPreact(SettingsJokesView, { props, handlers });
 }
 

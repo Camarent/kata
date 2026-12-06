@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createBackend, reportChunks } from "../src/backgroundBackend";
 import type { ChromeLike } from "../src/messages";
+import type { ConceptMark, ReviewConcept } from "../src/coreClientTypes";
 import type { StorageArea } from "../src/tokenStore";
 
 const BASE_URL = "https://core.test";
@@ -226,5 +227,166 @@ describe("scanConcepts over a fake tab", () => {
     } finally {
       backend.tabNavigated(TAB);
     }
+  });
+});
+
+describe("auto-scan of listed sites", () => {
+  const SITES_KEY = "kata.autoScanSites";
+  const LISTED_ORIGIN = "https://ex.test";
+
+  /** A fake tab that counts the page-block requests; the core answers every call with 404. */
+  function autoScanFixture(sites: string[], pageUrl: string = PAGE_URL) {
+    const asked: number[] = [];
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: pageUrl }]),
+        sendMessage(_tabId: number, message: { type: string }) {
+          if (message.type === "scan") {
+            asked.push(TAB);
+            return Promise.resolve({ blocks: PAGE_BLOCKS });
+          }
+          return Promise.resolve(undefined);
+        },
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const core = vi.fn(async () => json({ detail: "not in fake" }, 404));
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+      [SITES_KEY]: sites,
+    });
+    const backend = createBackend(api, area, core as unknown as typeof fetch);
+    return { asked, core, area, backend };
+  }
+
+  it("scans a page whose origin is in the auto-scan list", async () => {
+    const { asked, backend } = autoScanFixture([LISTED_ORIGIN]);
+    try {
+      await backend.autoScanPage(TAB, PAGE_URL);
+      expect(asked).toEqual([TAB]);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("never scans a page whose origin is not in the auto-scan list", async () => {
+    const { asked, core, backend } = autoScanFixture([LISTED_ORIGIN]);
+    await backend.autoScanPage(TAB, "https://other.test/lesson");
+    expect(asked).toEqual([]);
+    expect(core).not.toHaveBeenCalled();
+  });
+
+  it("a failed auto-scan of another tab leaves the rescan of the watched tab running", async () => {
+    const OTHER_TAB = 8;
+    const sent: { tabId: number; type: string }[] = [];
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage(tabId: number, message: { type: string }) {
+          sent.push({ tabId, type: message.type });
+          // The other tab's page gives no blocks, so its scan fails.
+          if (message.type === "scan") return Promise.resolve(tabId === OTHER_TAB ? {} : { blocks: PAGE_BLOCKS });
+          return Promise.resolve(undefined);
+        },
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+      [SITES_KEY]: [LISTED_ORIGIN],
+    });
+    // Every extract job fails, so the scan of the watched tab succeeds with no done chunk.
+    const failingCore = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "POST" && url === `${BASE_URL}/jobs`) return json({ id: 1 });
+      if (method === "GET" && /\/jobs\/\d+$/.test(url))
+        return json({ status: "failed", topic: null, known: null, output: undefined });
+      if (method === "GET" && url.includes("/scan/classification")) {
+        return json({ area_id: 3, topic_id: 7, area: "Networking", topic: "Transport", candidates: [] });
+      }
+      return json({ detail: "not in fake" }, 404);
+    });
+    const backend = createBackend(api, area, failingCore as unknown as typeof fetch);
+    try {
+      await backend.scanConcepts();
+      expect(sent).toContainEqual({ tabId: TAB, type: "watch" });
+      sent.length = 0;
+      await backend.autoScanPage(OTHER_TAB, "https://ex.test/other");
+      expect(sent).toContainEqual({ tabId: OTHER_TAB, type: "scan" });
+      expect(sent).not.toContainEqual({ tabId: TAB, type: "unwatch" });
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("adds the granted origin to the list once", async () => {
+    const { area, backend } = autoScanFixture([]);
+    await backend.addCurrentSite(LISTED_ORIGIN);
+    await backend.addCurrentSite(LISTED_ORIGIN);
+    expect(await area.get(SITES_KEY)).toEqual({ [SITES_KEY]: [LISTED_ORIGIN] });
+  });
+
+  it("refuses a granted value that is not a web origin and leaves the list empty", async () => {
+    const { area, backend } = autoScanFixture([]);
+    await expect(backend.addCurrentSite("chrome://settings")).rejects.toThrow("page has no usable URL");
+    expect(await area.get(SITES_KEY)).toEqual({ [SITES_KEY]: [] });
+  });
+});
+
+const REVIEW_MARKS: ConceptMark[] = [
+  { concept_id: 1, label: "Alpha", state: "known", evidence: "", created_at: "", updated_at: "" },
+  { concept_id: 2, label: "Beta", state: "learning", evidence: "", created_at: "", updated_at: "" },
+  { concept_id: 3, label: "Gamma", state: "new", evidence: "", created_at: "", updated_at: "" },
+];
+
+/** Fake core for review(): the marks, a lesson check of each mark, and the core's own concept order from `ordered`. */
+function reviewFetch(ordered: ReviewConcept[]) {
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === `${BASE_URL}/concepts/marks`) return json(REVIEW_MARKS);
+    if (url === `${BASE_URL}/lesson-check`) {
+      return json({
+        results: REVIEW_MARKS.map((mark) => ({
+          concept_id: mark.concept_id,
+          label: mark.label,
+          state: "abstain",
+          source: "",
+          evidence: "",
+        })),
+      });
+    }
+    if (url.startsWith(`${BASE_URL}/v1/review/concepts`)) return json(ordered);
+    return json({ detail: "not in fake" }, 404);
+  });
+}
+
+describe("review", () => {
+  const reviewApi = { tabs: { query: () => Promise.resolve([]) } } as unknown as ChromeLike;
+
+  it("orders the rows by the core's concept order and sends the sort and order", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const core = reviewFetch([
+      { concept_id: 3, label: "Gamma", state: "new", added_at: "", last_viewed_at: null, relevance: 0 },
+      { concept_id: 1, label: "Alpha", state: "known", added_at: "", last_viewed_at: null, relevance: 0 },
+    ]);
+    const backend = createBackend(reviewApi, area, core as unknown as typeof fetch);
+    const rows = await backend.review({ sort: "added", order: "desc" });
+    // Concept 2 is not in the core's list, so it goes last.
+    expect(rows.map((row) => row.conceptId)).toEqual([3, 1, 2]);
+    const reviewCall = core.mock.calls
+      .map(([input]) => new URL(String(input)))
+      .find((url) => url.pathname === "/v1/review/concepts");
+    expect(reviewCall?.searchParams.get("sort")).toBe("added");
+    expect(reviewCall?.searchParams.get("order")).toBe("desc");
+  });
+
+  it("keeps the marks order when no choice is given and asks the core for nothing", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const core = reviewFetch([]);
+    const backend = createBackend(reviewApi, area, core as unknown as typeof fetch);
+    const rows = await backend.review();
+    expect(rows.map((row) => row.conceptId)).toEqual([1, 2, 3]);
+    expect(core.mock.calls.some(([input]) => String(input).includes("/v1/review/concepts"))).toBe(false);
   });
 });

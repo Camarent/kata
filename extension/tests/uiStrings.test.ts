@@ -95,7 +95,12 @@ describe("ui strings pinned to the screen inventory", () => {
     const courses = screens.find((s) => s.id === "courses-tab")?.text ?? [];
     const coursesNamed: Record<keyof typeof strings.COURSES_TAB_TEXT, string> = {
       courses: "Courses",
+      lists: "Lists",
+      listsNote: "Lists are drafts. A list becomes a course when you generate it.",
       noCourses: "You have no courses yet.",
+      noLists: "You have no lists yet.",
+      openList: "Open list",
+      newList: "New list",
       openCourse: "Open course",
       generate: "Generate course",
       loadFailed: "Could not load courses.",

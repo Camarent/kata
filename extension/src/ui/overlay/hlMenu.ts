@@ -33,11 +33,28 @@ function HlMenuBody({ item, offline, stateMenu, onNotThisMeaning }: HlMenuBodyPr
     offline && h("p", { className: "offline" }, HL_HOVER_MENU_TEXT.offline),
     onNotThisMeaning === undefined
       ? h("p", { className: "no-meaning" }, HL_HOVER_MENU_TEXT.noMeaning)
-      : h(
-          "button",
-          { type: "button", className: "not-this-meaning", onClick: () => onNotThisMeaning() },
-          HL_HOVER_MENU_TEXT.notThisMeaning,
-        ),
+      : // The icon button is drawn only with a definition; its name is in title and aria-label.
+        item.definition !== "" &&
+          h(
+            "button",
+            {
+              type: "button",
+              className: "not-this-meaning",
+              title: HL_HOVER_MENU_TEXT.notThisMeaning,
+              "aria-label": HL_HOVER_MENU_TEXT.notThisMeaning,
+              onClick: () => onNotThisMeaning(),
+            },
+            h(
+              "svg",
+              {
+                class: "not-this-meaning-icon",
+                viewBox: "0 0 24 24",
+                "aria-hidden": "true",
+                focusable: "false",
+              },
+              h("path", { d: "M6 6l12 12M18 6L6 18" }),
+            ),
+          ),
   );
 }
 
@@ -68,6 +85,7 @@ export function renderHlMenu(opts: HlMenuOptions, showPanel: (content: HTMLEleme
               topicId: opts.topicId,
               word: opts.word,
               candidates: item.candidates,
+              offline: opts.offline,
               client: opts.client,
               onPick: async (candidate) => {
                 // Move this highlight only when it has a concept now and the pick is another one.

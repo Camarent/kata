@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelRow, type PanelState } from "../src/sidepanel";
+import type { SettingsPageHandlers } from "../src/types";
 import { MOUNTED_SETTINGS_PAGES } from "../src/ui/panel/settingsHome";
 import { rowsFromScanResult } from "../src/sidepanelScan";
 import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_ERRORS, TEXT_SCAN_RESULTS } from "../src/ui/strings";
@@ -36,7 +37,9 @@ describe("settings tab rows", () => {
     const root = document.createElement("main");
     document.body.append(root);
     try {
-      const state: PanelState = { session, rows: [], status: { kind: "idle" }, tab: "settings", ignored: [] };
+      // The store-backed pages draw from state.settings, which the page open loads in the app.
+      const settings = { sites: [], jokesEnabled: true, jokeIntervalHours: 2, theme: "system" as const };
+      const state: PanelState = { session, rows: [], status: { kind: "idle" }, tab: "settings", ignored: [], settings };
       const redraw = (): void => renderPanel(root, state, panelHandlers);
       const panelHandlers = handlers({
         onOpenSettingsPage: (page) => {
@@ -45,6 +48,18 @@ describe("settings tab rows", () => {
         },
         ignoredList: { onRestore: vi.fn(), onUndo: vi.fn() },
         cloudKey: { onOpen: vi.fn(), onSave: vi.fn(), onTest: vi.fn(), onClear: vi.fn(), onBack: vi.fn() },
+        settingsPages: {
+          open: vi.fn(() => Promise.resolve()),
+          onRemoveSite: vi.fn(() => Promise.resolve()),
+          onAddSite: vi.fn(() => Promise.resolve()),
+          onToggleJokes: vi.fn(() => Promise.resolve()),
+          onJokeInterval: vi.fn(() => Promise.resolve()),
+          onTheme: vi.fn(() => Promise.resolve()),
+          onSignOutOpen: vi.fn(),
+          onSignOutCancel: vi.fn(),
+          onSignOutConfirm: vi.fn(() => Promise.resolve()),
+          onBack: vi.fn(),
+        },
       });
       redraw();
       expect(root.querySelectorAll("li.settings-row")).toHaveLength(MOUNTED_SETTINGS_PAGES.length);
@@ -60,6 +75,99 @@ describe("settings tab rows", () => {
     } finally {
       root.remove();
     }
+  });
+});
+
+function settingsPageHandlers(): SettingsPageHandlers {
+  return {
+    open: vi.fn(() => Promise.resolve()),
+    onRemoveSite: vi.fn(() => Promise.resolve()),
+    onAddSite: vi.fn(() => Promise.resolve()),
+    onToggleJokes: vi.fn(() => Promise.resolve()),
+    onJokeInterval: vi.fn(() => Promise.resolve()),
+    onTheme: vi.fn(() => Promise.resolve()),
+    onSignOutOpen: vi.fn(),
+    onSignOutCancel: vi.fn(),
+    onSignOutConfirm: vi.fn(() => Promise.resolve()),
+    onBack: vi.fn(),
+  };
+}
+
+describe("settings pages", () => {
+  let root: HTMLElement;
+
+  /** Settings tab state with the given open page; the store-backed values default to none set. */
+  function settingsState(overrides: Partial<PanelState>): PanelState {
+    return {
+      session,
+      rows: [],
+      status: { kind: "idle" },
+      tab: "settings",
+      ignored: [],
+      settings: { sites: [], jokesEnabled: true, jokeIntervalHours: 2, theme: "system" },
+      ...overrides,
+    };
+  }
+
+  function drawPage(state: PanelState, pages: SettingsPageHandlers): void {
+    renderPanel(root, state, handlers({ settingsPages: pages }));
+  }
+
+  /** The element the page draws for the selector; a missing element fails the test. */
+  function must(selector: string): HTMLElement {
+    const el = root.querySelector<HTMLElement>(selector);
+    if (el === null) throw new Error(`no element for ${selector}`);
+    return el;
+  }
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("connection page shows the server and no confirm before Sign out", () => {
+    const pages = settingsPageHandlers();
+    drawPage(settingsState({ settingsPage: "connection" }), pages);
+    expect(must(".settings-connection .origin").textContent).toContain("http://localhost:8000");
+    expect(root.querySelector(".signout-confirm")).toBeNull();
+    must(".settings-connection .sign-out").click();
+    expect(pages.onSignOutOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("sign-out confirm replaces the connection page and calls confirm or cancel", () => {
+    const pages = settingsPageHandlers();
+    drawPage(settingsState({ settingsPage: "connection", signOutConfirm: { failed: false } }), pages);
+    expect(root.querySelector(".settings-connection")).toBeNull();
+    must(".cancel-sign-out").click();
+    expect(pages.onSignOutCancel).toHaveBeenCalledTimes(1);
+    must(".confirm-sign-out").click();
+    expect(pages.onSignOutConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("sign-out confirm shows the refused notice after a failed sign-out", () => {
+    drawPage(settingsState({ settingsPage: "connection", signOutConfirm: { failed: true } }), settingsPageHandlers());
+    expect(must(".signout-confirm .error").textContent?.trim()).not.toBe("");
+  });
+
+  it("sites page lists each auto-scan site with a remove button that passes its site", () => {
+    const pages = settingsPageHandlers();
+    const settings = { sites: ["a.example", "b.example"], jokesEnabled: true, jokeIntervalHours: 2, theme: "system" as const };
+    drawPage(settingsState({ settingsPage: "sites", settings }), pages);
+    const sites = [...root.querySelectorAll<HTMLElement>(".settings-sites .site")].map((el) => el.textContent);
+    expect(sites).toEqual(["a.example", "b.example"]);
+    const removeButtons = root.querySelectorAll<HTMLElement>(".settings-sites .remove-site");
+    removeButtons[0]?.click();
+    expect(pages.onRemoveSite).toHaveBeenCalledWith("a.example");
+  });
+
+  it("sites page with no sites shows the empty text and no rows", () => {
+    drawPage(settingsState({ settingsPage: "sites" }), settingsPageHandlers());
+    expect(must(".settings-sites .empty").textContent?.trim()).not.toBe("");
+    expect(root.querySelectorAll(".settings-sites .site-row")).toHaveLength(0);
   });
 });
 
@@ -380,6 +488,18 @@ describe("renderPanel", () => {
     expect(root.querySelector("p.status")?.textContent).toBe("scanning");
   });
 
+  it("server up: Scan page is enabled and shows no server-down reason", () => {
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, link: { serverUp: true, unsynced: 0 } }, handlers());
+    expect(root.querySelector<HTMLButtonElement>("button.scan-page")?.disabled).toBe(false);
+    expect(root.querySelector("p.server-down")).toBeNull();
+  });
+
+  it("server down: Scan page is disabled with the server-down reason", () => {
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, link: { serverUp: false, unsynced: 0 } }, handlers());
+    expect(root.querySelector<HTMLButtonElement>("button.scan-page")?.disabled).toBe(true);
+    expect(root.querySelector("p.server-down")?.textContent).toBe("Server down. Scan is off.");
+  });
+
   it("calls onTab with the tab of the clicked tab button", () => {
     const h = handlers();
     renderPanel(root, { session, rows: [], status: { kind: "idle" } }, h);
@@ -410,6 +530,69 @@ describe("renderPanel", () => {
     expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-review")).toBe(true);
   });
 
+  const reviewState = (extra: Partial<PanelState> = {}): PanelState => ({
+    session,
+    rows: [],
+    status: { kind: "idle" },
+    review: [{ conceptId: 5, label: "ser", state: null, evidence: "" }],
+    ...extra,
+  });
+
+  it("server up: the review Quiz me button is enabled with no server-down reason", () => {
+    renderPanel(root, reviewState({ link: { serverUp: true, unsynced: 0 } }), handlers());
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(false);
+    expect(root.querySelector(".server-down")).toBeNull();
+  });
+
+  it("server down: the review Quiz me button is disabled with the server-down reason", () => {
+    renderPanel(root, reviewState({ link: { serverUp: false, unsynced: 0 } }), handlers());
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(true);
+    expect(root.querySelector(".server-down")?.textContent).toBe("Server down. Quiz is off.");
+  });
+
+  const trackDetailState = (serverUp: boolean): PanelState => ({
+    session,
+    rows: [],
+    status: { kind: "idle" },
+    tab: "tracks",
+    trackScreen: { kind: "detail", trackId: 7 },
+    trackViews: {
+      7: {
+        name: "Spanish",
+        goal: "",
+        deadline: "",
+        progress: "",
+        velocity: "",
+        finishEarly: false,
+        tooSlow: false,
+        dropReason: null,
+        sources: [],
+      },
+    },
+    link: { serverUp, unsynced: 0 },
+  });
+  const trackDetailHandlers = () =>
+    handlers({ trackDetail: { onBack: vi.fn(), onAddSource: vi.fn(), onQuiz: vi.fn() } });
+
+  it("server up: the track detail Quiz button is enabled with no server-down reason", () => {
+    renderPanel(root, trackDetailState(true), trackDetailHandlers());
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(false);
+    expect(root.querySelector(".server-down")).toBeNull();
+  });
+
+  it("server down: the track detail Quiz button is disabled with the server-down reason", () => {
+    renderPanel(root, trackDetailState(false), trackDetailHandlers());
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(true);
+    expect(root.querySelector(".server-down")?.textContent).toBe("Server down. Quiz is off.");
+  });
+
+  it("server up: clicking the review Quiz me button calls onReviewQuiz", () => {
+    const h = handlers({ onReviewQuiz: vi.fn() });
+    renderPanel(root, reviewState({ link: { serverUp: true, unsynced: 0 } }), h);
+    root.querySelector<HTMLButtonElement>("button.quiz")?.click();
+    expect(h.onReviewQuiz).toHaveBeenCalledTimes(1);
+  });
+
   it("sends the chosen state to onSetConcept from a review row", async () => {
     const h = handlers();
     const state: PanelState = {
@@ -420,7 +603,7 @@ describe("renderPanel", () => {
     };
     renderPanel(root, state, h);
     const learning = [...root.querySelectorAll<HTMLElement>("wa-button.state-button")].find(
-      (b) => b.textContent === "Learning",
+      (b) => b.getAttribute("aria-label") === "Learning",
     )!;
     learning.click();
     await vi.waitFor(() => expect(h.onSetConcept).toHaveBeenCalledTimes(1));
@@ -802,6 +985,22 @@ describe("rowsFromScanResult", () => {
       chunks: [],
     } as never);
     expect(rows.map((row) => row.heading)).toEqual(["Virtual memory", undefined]);
+  });
+
+  it("carries the first matched concept's id onto its row, and no id when no concept matched", () => {
+    const rows = rowsFromScanResult({
+      areaId: 1,
+      topicId: 2,
+      area: "cs",
+      topic: "Memory",
+      blocks: [
+        { blockId: "r1", concepts: [{ conceptId: null }, { conceptId: 5 }] },
+        { blockId: "r2", concepts: [{ conceptId: null }] },
+      ],
+      chunks: [],
+    } as never);
+    expect(rows[0]?.conceptId).toBe(5);
+    expect(rows[1]).not.toHaveProperty("conceptId");
   });
 
   it("gives no panel row for a failed chunk", () => {

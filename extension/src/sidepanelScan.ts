@@ -51,10 +51,17 @@ export function rowsFromScanResult(result: ConceptScanResult): PanelRow[] {
   return result.blocks.map((block) => rowOf(block, topic));
 }
 
-/** One panel row for a scanned block under `topic`, carrying the block's heading when it has one. */
+/** The concept of a block's state icons: its first matched concept, when one matched. */
+function conceptIdOf(block: ChunkBlock): number | undefined {
+  return block.concepts.find((concept) => concept.conceptId !== null)?.conceptId ?? undefined;
+}
+
+/** One panel row for a scanned block under `topic`, carrying the block's heading and concept when it has them. */
 function rowOf(block: ChunkBlock, topic: PanelRow["topic"]): PanelRow {
   const heading = block.heading === undefined ? {} : { heading: block.heading };
-  return { blockId: block.blockId, topic, known: knownOf(block), ...heading };
+  const conceptId = conceptIdOf(block);
+  const concept = conceptId === undefined ? {} : { conceptId };
+  return { blockId: block.blockId, topic, known: knownOf(block), ...heading, ...concept };
 }
 
 /** Panel rows of one done chunk event (a retry's outcome), under the chunk's target topic. */
@@ -103,6 +110,33 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
   }
 }
 
+/**
+ * Reconciles the strip's chunks with a finished scan result's chunk states. The scan reply and the
+ * `scan:progress` broadcasts travel as separate runtime messages, so the reply can land before the
+ * last progress events; a late event of an ended scan is dropped, and without this the strip would
+ * stay on the last chunk that arrived. The result's states are the authoritative end of the strip:
+ * index and total come from the chunk id and the chunk count, provider and model stay where an
+ * arrived progress event carried them.
+ */
+function applyResultChunks(state: PanelState, result: ConceptScanResult): void {
+  const scan = state.scan;
+  if (scan === undefined) return;
+  const total = result.chunks.length;
+  const chunks = result.chunks.map((status) => {
+    const seen = scan.chunks.find((chunk) => chunk.chunkId === status.chunkId);
+    return {
+      chunkId: status.chunkId,
+      state: status.state,
+      index: seen?.index ?? status.chunkId,
+      total: seen?.total ?? total,
+      ...(seen?.provider === undefined ? {} : { provider: seen.provider }),
+      ...(seen?.model === undefined ? {} : { model: seen.model }),
+      ...(status.reason === undefined ? {} : { failedReason: status.reason }),
+    };
+  });
+  state.scan = { ...scan, chunks };
+}
+
 /** The scan handlers of the Scan tab: chunk scan, its strip actions, all over the panel state. */
 export function scanHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
@@ -119,6 +153,7 @@ export function scanHandlers(deps: {
         state.status = { kind: "error", reason: resultErrorReason(data) };
       } else if (isScanResult(data)) {
         state.rows = rowsFromScanResult(data);
+        applyResultChunks(state, data);
         state.status = { kind: "idle" };
       } else {
         state.status = { kind: "error", reason: "failed" };

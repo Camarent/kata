@@ -126,10 +126,14 @@ describe("mountPin", () => {
     setViewport(savedWidth, savedHeight);
   });
 
-  const mount = async (store: PinPositionStore, canUndo = true, scan: Pick<PinActions, "onScan" | "onStop"> = {}) => {
+  const mount = async (
+    store: PinPositionStore,
+    lastAction: string | null = "Known",
+    scan: Pick<PinActions, "onScan" | "onStop"> = {},
+  ) => {
     const calls = { undo: 0 };
     const pin = await mountPin(parent, store, {
-      canUndo: () => canUndo,
+      lastAction: () => lastAction,
       onUndo: () => {
         calls.undo += 1;
       },
@@ -265,12 +269,39 @@ describe("mountPin", () => {
     expect(pin.menuOpen).toBe(false);
   });
 
-  it("disables Undo with the nothing-to-undo title when there is nothing to undo", async () => {
-    const { pin } = await mount(new PinPositionStore(fakeArea()), false);
+  it("with no action: Undo is disabled, titled nothing to undo, and no action text shows", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()), null);
     pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
-    const undo = pin.element.querySelector<HTMLButtonElement>(".pin-menu button");
+    const undo = pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-undo");
     expect(undo?.disabled).toBe(true);
     expect(undo?.title).toBe("Nothing to undo");
+    expect(pin.element.querySelector(".pin-menu .menu-note")).toBeNull();
+  });
+
+  it("with one action: the action text shows and Undo is enabled", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()), "Known");
+    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
+    const undo = pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-undo");
+    expect(undo?.disabled).toBe(false);
+    expect(undo?.title).toBe("Undo: Known");
+    expect(pin.element.querySelector(".pin-menu .menu-note")?.textContent).toBe("Known");
+  });
+
+  it("after Undo the record is empty: Undo is disabled again", async () => {
+    // A fake store: onUndo empties the record, as the content script does.
+    let last: string | null = "Known";
+    const pin = await mountPin(parent, new PinPositionStore(fakeArea()), {
+      lastAction: () => last,
+      onUndo: () => {
+        last = null;
+      },
+    });
+    pins.push(pin);
+    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
+    pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-undo")?.click();
+    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
+    const undo = pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-undo");
+    expect(undo?.disabled).toBe(true);
   });
 
   it("closes the mini-menu on Escape", async () => {
@@ -370,7 +401,7 @@ describe("mountPin exam-mode dot and menu entry", () => {
 
   const mount = async (): Promise<Pin> => {
     const pin = await mountPin(parent, new PinPositionStore(fakeArea()), {
-      canUndo: () => true,
+      lastAction: () => "Known",
       onUndo: () => undefined,
     });
     pins.push(pin);
