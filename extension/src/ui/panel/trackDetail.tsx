@@ -38,7 +38,7 @@ export interface TrackDetailView {
 }
 
 /** Props of the detail screen: its state and the track (ready only). */
-export interface TrackDetailProps {
+interface TrackDetailProps {
   state: TrackScreenState;
   track: TrackDetailView | null;
   /** True while the server is down: Quiz is disabled and says why. */

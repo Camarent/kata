@@ -22,7 +22,7 @@ const [
 ] = TEXT_COURSE_GENERATE;
 
 /** Props of the generate screen: whether the core is down and how to leave the screen. */
-export interface CourseGenerateProps {
+interface CourseGenerateProps {
   serverDown: boolean;
   onCancel: () => void;
   /** Called after the course is queued; the caller leaves the screen. */

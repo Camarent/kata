@@ -3,12 +3,12 @@ import { mountPreact } from "../jsx/mount";
 import { EXAM_MODE_TEXT } from "../strings";
 
 /** What the switch shows: whether exam mode is on now. */
-export interface ExamModeSwitchProps {
+interface ExamModeSwitchProps {
   on: boolean;
 }
 
 /** The user flipped the switch; `next` is the value to switch to. */
-export interface ExamModeSwitchHandlers {
+interface ExamModeSwitchHandlers {
   onToggle: (next: boolean) => void;
 }
 

@@ -32,7 +32,7 @@ const {
 const SERVER_DOWN_LABEL = COURSE_GENERATE_TEXT.serverDown;
 
 /** Props of the course preview: the course and the two screen exits. */
-export interface CourseDetailProps {
+interface CourseDetailProps {
   course: CourseSummary;
   loadFailed: boolean;
   onBack: () => void;
@@ -90,7 +90,7 @@ export function renderCourseDetail(handlers: PanelHandlers, props: CourseDetailP
 }
 
 /** Props of the regenerate screen: the course to rebuild, the Cancel exit and the success exit. */
-export interface CourseRegenerateProps {
+interface CourseRegenerateProps {
   course: CourseSummary;
   onCancel: () => void;
   /** Called after the request is accepted; the caller leaves the screen. */

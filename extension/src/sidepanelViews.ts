@@ -5,7 +5,7 @@ import { userMessage } from "./ui/userMessage";
 import { routeScreen } from "./ui/panel/router";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
 import { renderScanStrip } from "./ui/panel/scanStrip";
-import { ERROR_TEXT, statusText, type ErrorReason } from "./ui/panel/statusText";
+import { statusText, type ErrorReason } from "./ui/panel/statusText";
 import type { PanelRow, PanelState } from "./sidepanelState";
 
 /** True for a block whose scan failed: no topic, with the reason the scan gave. Failed blocks are counted, not listed. */

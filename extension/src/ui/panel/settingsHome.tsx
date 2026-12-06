@@ -8,7 +8,7 @@ const [TITLE, CONNECTION, SITES, JOKES, APPEARANCE, ALLOWLIST, IGNORED, CLOUD_KE
 export type SettingsPage = "connection" | "sites" | "jokes" | "appearance" | "allowlist" | "ignored" | "cloudKey";
 
 /** Opens one settings page; the caller swaps the screen. */
-export interface SettingsHomeHandlers {
+interface SettingsHomeHandlers {
   onOpen: (page: SettingsPage) => void;
 }
 

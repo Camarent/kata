@@ -6,7 +6,7 @@ import { attachImageMenus, createOverlayHost, type OverlayHost } from "./overlay
 import type { ScanStatus } from "./ui/card/cardScan";
 import { mountPin, type Pin, type ScanState } from "./ui/card/pin";
 import { PinPositionStore } from "./ui/card/pinPosition";
-import type { ContentMessage, ExamReadingMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
+import type { ContentMessage, ExamReadingMessage, RuntimeLike, ScanResponse } from "./messages";
 import { ExamModeFlag } from "./examMode";
 import { contentGate, failClosedFlag } from "./examModeGate";
 import { readExamQuestion, type ExamQuestion } from "./examModeReader";

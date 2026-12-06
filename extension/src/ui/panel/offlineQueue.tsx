@@ -15,7 +15,7 @@ export interface QueuedMarkView {
 }
 
 /** Props of the offline-queue screen: the marks in send order. */
-export interface OfflineQueueProps {
+interface OfflineQueueProps {
   marks: QueuedMarkView[];
 }
 

@@ -22,13 +22,13 @@ export function signInFailureText(err: unknown): string {
 }
 
 /** Props of the sign-in screen: the URL to prefill and whether Cancel shows (change server). */
-export interface SignInScreenProps {
+interface SignInScreenProps {
   prefill: string;
   canCancel: boolean;
 }
 
 /** Props of the signed-out screen: the URL the sign-in form opens with. */
-export interface SignedOutScreenProps {
+interface SignedOutScreenProps {
   prefill: string;
 }
 

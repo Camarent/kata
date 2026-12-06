@@ -16,7 +16,7 @@ export interface ScanStripChunk {
 }
 
 /** Props of the scan strip: the running flag, the chunk states in arrival order and the two actions. */
-export interface ScanStripProps {
+interface ScanStripProps {
   running: boolean;
   /** True once Stop was pressed: the strip then reads "Scan stopped" after the scan ends. */
   stopped?: boolean;

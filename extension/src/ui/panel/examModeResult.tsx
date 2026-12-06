@@ -5,7 +5,7 @@ import { mountPreact } from "../jsx/mount";
 import { EXAM_MODE_TEXT } from "../strings";
 
 /** One topic to choose from on the exam mode result; `picked` marks the topics the owner picked by hand. */
-export interface ExamModeTopic {
+interface ExamModeTopic {
   id: number;
   name: string;
   picked: boolean;

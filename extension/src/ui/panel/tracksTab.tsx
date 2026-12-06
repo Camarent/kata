@@ -44,14 +44,14 @@ export interface TracksTabProps {
 }
 
 /** Handlers of the tracks tab: open one track, start a new one, change the sort key or its direction. */
-export interface TracksTabHandlers {
+interface TracksTabHandlers {
   onOpen: (trackId: number) => void;
   onNew: () => void;
   onSort: (sort: TrackSortKey, order: SortOrder) => void;
 }
 
 /** Sort keys a track list cannot offer: viewed (the core has no viewed field), and each key whose field no row has. */
-export function hiddenTrackSortKeys(rows: TrackRowView[]): SortKey[] {
+function hiddenTrackSortKeys(rows: TrackRowView[]): SortKey[] {
   const hidden: SortKey[] = ["viewed"];
   if (!rows.some((row) => row.added !== undefined)) hidden.push("added");
   if (!rows.some((row) => row.priority !== undefined)) hidden.push("relevance");

@@ -48,7 +48,7 @@ import { renderTracksTab } from "./tracksTab";
 type Arg<F extends (...args: never[]) => unknown, N extends 0 | 1 | 2> = Parameters<F>[N];
 
 /** Props and actions each inventory screen id takes. */
-export interface ScreenArgs {
+interface ScreenArgs {
   signin: { props: Arg<typeof renderSignIn, 1>; ctx: Arg<typeof renderSignIn, 0> };
   "signed-out": { props: Arg<typeof renderSignedOut, 0>; ctx: Arg<typeof renderSignedOut, 1> };
   "conn-detail": { props: Arg<typeof renderConnectionDetail, 0>; ctx: Arg<typeof renderConnectionDetail, 1> };
@@ -90,7 +90,7 @@ export interface ScreenArgs {
 export type InventoryScreenId = keyof ScreenArgs;
 
 /** Screen id to render function: one entry for every inventory screen id. */
-export type InventoryRegistry = {
+type InventoryRegistry = {
   [K in InventoryScreenId]: (props: ScreenArgs[K]["props"], ctx: ScreenArgs[K]["ctx"]) => HTMLElement;
 };
 

@@ -15,7 +15,7 @@ const CONFIRM_FAILED = "Could not confirm the result. Press Done to try again.";
  * Props of the exam result screen: the stored result (null when it did not load), optional concept
  * names, and `failed` when the last Done was refused (the result stays on screen).
  */
-export interface ExamResultProps {
+interface ExamResultProps {
   result: ExamResult | null;
   names?: ReadonlyMap<number, string>;
   failed?: boolean;

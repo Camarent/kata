@@ -5,17 +5,17 @@ import type { PanelStatus } from "../../sidepanelState";
 export type ErrorReason = "timeout" | "auth" | "failed";
 
 /** User-facing text for each error reason. */
-export const ERROR_TEXT: Record<ErrorReason, string> = {
+const ERROR_TEXT: Record<ErrorReason, string> = {
   timeout: "Core did not answer in time",
   auth: "Sign-in failed or expired",
   failed: "Something went wrong",
 };
 
 /** Status line text while a scan runs. */
-export const SCANNING_TEXT = "scanning";
+const SCANNING_TEXT = "scanning";
 
 /** Status line text for a scan that returned part of its blocks. */
-export function partialText(done: number, total: number): string {
+function partialText(done: number, total: number): string {
   return `partial: ${done} of ${total}`;
 }
 

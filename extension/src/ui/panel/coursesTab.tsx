@@ -62,7 +62,7 @@ async function openCourse(
 }
 
 /** Props of the courses tab: the ready courses and the state of the core connection. */
-export interface CoursesTabProps {
+interface CoursesTabProps {
   courses: (Pick<CourseSummary, "id" | "title" | "version"> & { created_at?: string })[];
   /** Course limit of the server; the tab shows "n of limit" when it is above 0. */
   courseLimit?: number;

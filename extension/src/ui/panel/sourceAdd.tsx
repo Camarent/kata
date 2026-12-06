@@ -6,10 +6,10 @@ import { TEXT_SOURCE_ADD } from "../strings";
 const [TITLE, PASTE, CHOOSE_FILE, USE_PAGE, USE_COURSE, SUBMIT, CANCEL, READING, FAILED, NOT_TEACHING] = TEXT_SOURCE_ADD;
 
 /** Where the add-source screen stands: idle, reading the chosen source, or a read that failed or found no teaching content. */
-export type SourceAddStatus = "idle" | "reading" | "failed" | "not-teaching";
+type SourceAddStatus = "idle" | "reading" | "failed" | "not-teaching";
 
 /** Props of the add-source screen. */
-export interface SourceAddProps {
+interface SourceAddProps {
   status: SourceAddStatus;
 }
 

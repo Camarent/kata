@@ -10,13 +10,13 @@ const [TITLE, DATE, PASSED, NOT_PASSED, SCORE, DOMAINS_LABEL, ADD_DOMAIN, SAVE, 
   TEXT_EXAM_RESULT_ENTRY;
 
 /** One domain score row of the exam form. */
-export interface DomainScoreInput {
+interface DomainScoreInput {
   domain: string;
   score: string;
 }
 
 /** What the exam form submits: date, result, overall score text and the optional domain scores. */
-export interface ExamResultInput {
+interface ExamResultInput {
   date: string;
   passed: boolean;
   score: string;
@@ -24,7 +24,7 @@ export interface ExamResultInput {
 }
 
 /** Props of the exam-result entry screen: whether the last save failed. */
-export interface ExamEntryProps {
+interface ExamEntryProps {
   failed: boolean;
 }
 

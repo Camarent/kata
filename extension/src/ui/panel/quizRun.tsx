@@ -20,7 +20,7 @@ export interface QuizQuestion {
 }
 
 /** Quiz run state: loading and error show one status line; offline shows the off notice. */
-export type QuizRunState = "ready" | "loading" | "error" | "offline";
+type QuizRunState = "ready" | "loading" | "error" | "offline";
 
 /** Props of the quiz-run screen: the state, and the question shown when the state is ready. */
 export interface QuizRunProps {

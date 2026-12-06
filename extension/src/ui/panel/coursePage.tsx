@@ -9,7 +9,7 @@ const LOAD_FAILED = TEXT_COURSE_PAGE[3];
 const NO_ITEMS = TEXT_COURSE_PAGE[4];
 
 /** Props of the course page: the course title, its version, its items and the Back exit. */
-export interface CoursePageProps {
+interface CoursePageProps {
   title: string;
   /** Course version; shown as the version label under the title when set. */
   version?: number;
