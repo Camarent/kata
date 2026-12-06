@@ -23,6 +23,7 @@ interface StateMenuProps {
   readonly current: ReviewState | null;
   readonly onChoose: (state: ReviewState) => void | Promise<void>;
   readonly tag: StateButtonTag;
+  readonly disabled: boolean;
 }
 
 /** The state buttons and the note line; the note holds the message of a rejected choice. */
@@ -36,6 +37,7 @@ function StateMenu(props: StateMenuProps): JSX.Element {
       {
         key: state,
         type: "button",
+        disabled: props.disabled,
         class: `state-button state-${state}`,
         title: label,
         "aria-label": label,
@@ -65,14 +67,16 @@ function StateMenu(props: StateMenuProps): JSX.Element {
 /**
  * Row of icon-style state buttons in STATE_ORDER. The current state button has aria-pressed="true",
  * the others "false"; a null current marks none. Click calls onChoose with that state. The tag picks the
- * button element; the default is the native button used by the page overlay.
+ * button element; the default is the native button used by the page overlay. `disabled` disables every
+ * state button (a menu still loading its state).
  */
 export function renderStateMenu(
   current: ReviewState | null,
   onChoose: (state: ReviewState) => void | Promise<void>,
   tag: StateButtonTag = "button",
+  disabled = false,
 ): HTMLElement {
-  const menu = mountPreact(StateMenu, { current, onChoose, tag });
+  const menu = mountPreact(StateMenu, { current, onChoose, tag, disabled });
   menu.className = "state-menu";
   menu.setAttribute("role", "group");
   return menu;

@@ -7,12 +7,15 @@ import type { NamedList, ScanConceptItem } from "./coreClientTypes";
 import {
   type ConceptAction,
   menuButton,
+  blockBulkRow,
   blockMenuBody,
   renderBlockMenu,
   renderConceptActions,
+  sharedReviewState,
   type OverlayState,
 } from "./ui/overlay/blockMenu";
-import { renderImageMenu, renderImagePin } from "./ui/overlay/imageMenu";
+import { type ImageMenuActions, renderImageMenu, renderImagePin, type ImageConcept } from "./ui/overlay/imageMenu";
+import type { ReviewState } from "./messages";
 import { renderQuizPin } from "./ui/overlay/quizPin";
 import { overlayRoot } from "./ui/overlay/shadowHost";
 import type { PageState } from "./cardHost";
@@ -72,6 +75,13 @@ function blockState(result: HighlightResult): OverlayState {
   return (result.concepts ?? []).length > 0 ? "ready" : "empty";
 }
 
+/** Sets the state of every concept in `conceptIds`, one panel message each. A failed send is dropped, as the other menu actions do. */
+function setConcepts(runtime: RuntimeLike, conceptIds: readonly number[], state: ReviewState): void {
+  for (const conceptId of conceptIds) {
+    sendPanel(runtime, { type: "panel:setConcept", conceptId, state }).catch(() => undefined);
+  }
+}
+
 /** Places the menu under its block, in page coordinates. */
 function placeBelow(menu: HTMLElement, block: HTMLElement): void {
   const rect = block.getBoundingClientRect();
@@ -115,9 +125,33 @@ function openListPicker(
 
 /** The block menu: the bulk card, then one row per concept with its Delete / Ignore actions. */
 function blockMenuCard(doc: Document, runtime: RuntimeLike, result: HighlightResult, close: () => void): HTMLElement {
-  // Bulk actions are not wired yet, so the card omits the bulk buttons (renderBlockMenu without onBulk).
-  const menu = renderBlockMenu(doc, blockState(result), {});
+  const state = blockState(result);
+  const menu = renderBlockMenu(doc, state);
   const body = blockMenuBody(menu);
+  // The bulk row sets every linked concept of the block; it shows the state the concepts share, if any.
+  const linked = (result.concepts ?? []).flatMap((item) =>
+    item.conceptId === null ? [] : [{ conceptId: item.conceptId, state: item.state }],
+  );
+  if (linked.length > 0) {
+    const conceptIds = linked.map((concept) => concept.conceptId);
+    // A press sends the state to every concept, then redraws the row so the pressed button follows it.
+    let bulk: HTMLElement | null = null;
+    const showBulk = (current: ReviewState | null): void => {
+      const next = blockBulkRow(
+        doc,
+        current,
+        (picked) => {
+          setConcepts(runtime, conceptIds, picked);
+          showBulk(picked);
+        },
+        state === "loading",
+      );
+      if (bulk) bulk.replaceWith(next);
+      else body.append(next);
+      bulk = next;
+    };
+    showBulk(sharedReviewState(linked.map((concept) => concept.state)));
+  }
   for (const item of result.concepts ?? []) {
     if (item.conceptId === null) continue;
     const conceptId = item.conceptId;
@@ -232,7 +266,7 @@ function attachQuizPin(
 /**
  * Image pin: a small pin button shown over a page image while the pointer is on the image; hovering
  * the pin (or pressing it) opens the image menu under the image. Image concepts need a vision model (D33), so the menu shows
- * its empty state and its actions reach the background as `panel:imageAction`.
+ * its empty state. Its bulk and concept buttons send `panel:setConcept` through setConcepts; with no concepts, they send nothing.
  */
 function attachImageMenu(doc: Document, runtime: RuntimeLike, img: HTMLImageElement): () => void {
   let pin: HTMLElement | null = null;
@@ -248,12 +282,13 @@ function attachImageMenu(doc: Document, runtime: RuntimeLike, img: HTMLImageElem
   const openMenu = (): void => {
     hidePin();
     if (menu !== null) return;
-    const actions = {
-      onPick: (label: string) => {
-        sendPanel(runtime, { type: "panel:imageAction", label }).catch(() => undefined);
-      },
+    // Image concepts need a vision model (D33): no image has concepts yet, so the menu shows its empty state.
+    const concepts: ImageConcept[] = [];
+    const actions: ImageMenuActions = {
+      onBulk: (state) => setConcepts(runtime, concepts.map((concept) => concept.conceptId), state),
+      onConcept: (conceptId, state) => setConcepts(runtime, [conceptId], state),
     };
-    menu = renderImageMenu(doc, "empty", actions);
+    menu = renderImageMenu(doc, "empty", concepts, actions);
     // Leaving the menu closes it, unless the pointer moves back onto the image.
     menu.addEventListener("mouseleave", (event) => {
       const next = (event as MouseEvent).relatedTarget;

@@ -4,7 +4,6 @@ import { attachImageMenus, createOverlayHost } from "../src/overlayHost";
 import type { RuntimeLike } from "../src/messages";
 import type { ScanConceptItem } from "../src/coreClientTypes";
 import { BLOCK_ATTR } from "../src/scanner";
-import { TEXT_IMAGE_PIN_MENU } from "../src/ui/strings";
 import { queryAllDeep, queryDeep } from "./helpers/shadow";
 
 const MENU = ".hl-hover-menu";
@@ -125,6 +124,24 @@ describe("overlay host", () => {
     expect(shadow.querySelector(".kata-block-body")?.children).toHaveLength(1);
   });
 
+  it("sends one setConcept per concept when a bulk state button is pressed", () => {
+    const runtime = runtimeFake();
+    const overlay = createOverlayHost(runtime);
+    const block = pageWithHighlight();
+    overlay.attach(document, [sectionResult([item(), item({ conceptId: 8, label: "ACK" })])]);
+    block.dispatchEvent(new MouseEvent("mouseenter"));
+    const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
+    if (!shadow) throw new Error("block menu has no shadow root");
+    shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Known"]')?.click();
+    expect(runtime.sendMessage.mock.calls.map((call) => call[0])).toEqual([
+      { type: "panel:setConcept", conceptId: 7, state: "known" },
+      { type: "panel:setConcept", conceptId: 8, state: "known" },
+    ]);
+    // The bulk row redraws after the press: the pressed button is now Known.
+    expect(shadow.querySelector('.block-bulk button[aria-label="Known"]')?.getAttribute("aria-pressed")).toBe("true");
+    overlay.clear();
+  });
+
   it("attaches one hover menu per highlighted word and removes it on clear", () => {
     const runtime = runtimeFake();
     const overlay = createOverlayHost(runtime);
@@ -157,7 +174,7 @@ describe("overlay host", () => {
     expect(runtime.sendMessage.mock.calls[0]?.[0]).toMatchObject({ type: "panel:setConcept", conceptId: 7 });
   });
 
-  it("opens the image menu when its pin is hovered, and sends the picked action as a panel message", async () => {
+  it("opens the image menu when its pin is hovered; an image without concepts shows no state buttons", () => {
     const runtime = runtimeFake();
     document.body.innerHTML = `<img id="pic" alt="diagram" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`;
     const img = document.querySelector<HTMLImageElement>("#pic");
@@ -169,10 +186,8 @@ describe("overlay host", () => {
     expect(deep(IMAGE_MENU)).toBeNull();
     pin.dispatchEvent(new MouseEvent("mouseenter"));
     expect(deep(IMAGE_MENU)).not.toBeNull();
-    const action = deep<HTMLButtonElement>(`${IMAGE_MENU} .btn`);
-    action?.click();
-    await vi.waitFor(() => expect(runtime.sendMessage).toHaveBeenCalled());
-    expect(runtime.sendMessage.mock.calls[0]?.[0]).toEqual({ type: "panel:imageAction", label: TEXT_IMAGE_PIN_MENU[0] });
+    expect(queryAllDeep(document, ".state-button")).toHaveLength(0);
+    expect(runtime.sendMessage).not.toHaveBeenCalled();
   });
 
   it("gives the image menu to an image added after the attach", async () => {
