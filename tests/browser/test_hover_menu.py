@@ -107,5 +107,10 @@ def test_hover_menu_opens_on_highlighted_word(
         assert menu is not None
         menu_text = menu.text
         assert CONCEPT_LABEL in menu_text
+        # The state buttons are icons: their names live in aria-label (stateMenu.ts), not in the text.
+        state_names = driver.execute_script(
+            "return [...arguments[0].querySelectorAll('[aria-label]')].map(e => e.getAttribute('aria-label'))",
+            menu,
+        )
         for label in STATE_LABELS:
-            assert label in menu_text
+            assert label in state_names
