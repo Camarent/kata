@@ -20,6 +20,7 @@ from browser.fake_local_model import MODEL_NAME, fake_local_model
 from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, panel_url
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
 from browser.stub_core import stub_core
+from browser.waits import wait_text, wait_until
 from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, shoot
 
 LOOPBACK = "127.0.0.1"
@@ -108,18 +109,8 @@ def _local_settings(port: int, enabled: bool) -> dict[str, Any]:
 
 
 def _wait_until(driver: Any, script: str, *args: Any) -> None:
-    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-    wait.until(lambda d: d.execute_script(script, *args))
-
-
-def _wait_text(driver: Any, selector: str, expected: str) -> None:
-    _wait_until(
-        driver,
-        "const node = document.querySelector(arguments[0]); return !!node && node.textContent.includes(arguments[1]);",
-        selector,
-        expected,
-    )
+    """Wait for a JS script (with arguments) to return a truthy value; the script form of browser.waits.wait_until."""
+    wait_until(driver, PANEL_WAIT_SECONDS, lambda d: d.execute_script(script, *args))
 
 
 def _open_signed_in(
@@ -180,7 +171,7 @@ def _scan_screen(
                 driver, "return !document.body.textContent.includes(arguments[0]);", SCANNING_TEXT
             )
         else:
-            _wait_text(driver, "body", ready_text)
+            wait_text(driver, "body", ready_text)
         yield
 
 
@@ -217,7 +208,7 @@ def _local_model_ok(driver: Any, browser_name: str, page_server: str) -> Generat
         )
         _open_settings_tab(driver)
         driver.find_element("css selector", CHECK_SELECTOR).click()
-        _wait_text(driver, STATUS_SELECTOR, ANSWERING_TEXT)
+        wait_text(driver, STATUS_SELECTOR, ANSWERING_TEXT)
         yield
 
 
@@ -234,7 +225,7 @@ def _local_model_failed(driver: Any, browser_name: str, page_server: str) -> Gen
         )
         _open_settings_tab(driver)
         driver.find_element("css selector", CHECK_SELECTOR).click()
-        _wait_text(driver, STATUS_SELECTOR, OFFLINE_PROBE_TEXT)
+        wait_text(driver, STATUS_SELECTOR, OFFLINE_PROBE_TEXT)
         yield
 
 

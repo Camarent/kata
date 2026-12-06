@@ -27,5 +27,5 @@ def wait_text(driver: Any, selector: str, expected: str) -> None:
     wait.until(lambda _d: expected in page_text(driver, selector))
 
 
-def wait_until(driver: Any, seconds: int, condition: Any) -> None:
+def wait_until(driver: Any, seconds: float, condition: Any) -> None:
     webdriver_support.WebDriverWait(driver, seconds).until(condition)
