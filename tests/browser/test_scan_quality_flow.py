@@ -431,6 +431,9 @@ def test_rescan_keeps_a_known_concept_marked(
     driver: Any, browser_name: str, page_server: str
 ) -> None:
     """C4: a concept marked "I know this" stays known after a second scan of the same page."""
+    # Imported here: the driver fixture skips first when selenium is missing.
+    from selenium.common.exceptions import TimeoutException
+
     driver.set_window_size(*VIEWPORT)
     tabs = _open_tabs(driver, browser_name, page_server)
     bodies: list[str] = []
@@ -442,13 +445,17 @@ def test_rescan_keeps_a_known_concept_marked(
     routes[MARK_PATH] = {"status": "known"}
     with stub_core(routes, received=received, bodies=bodies) as base_url:
         _start_panel_scan(driver, browser_name, base_url, tabs)
-        _wait_until(
-            driver,
-            SCAN_WAIT_SECONDS,
-            lambda d: (
-                _strip(d, tabs)["chunk"] == "chunk 3 of 3" and _strip(d, tabs)["running"] is False
-            ),
-        )
+        try:
+            _wait_until(
+                driver,
+                SCAN_WAIT_SECONDS,
+                lambda d: (
+                    _strip(d, tabs)["chunk"] == "chunk 3 of 3" and _strip(d, tabs)["running"] is False
+                ),
+            )
+        except TimeoutException as err:
+            # Diagnostic: the strip state at the timeout, so a flake shows which state the scan stopped in.
+            raise AssertionError(f"first scan never ended; strip={_strip(driver, tabs)}") from err
 
         assert _in_window(driver, tabs.panel, MARK_KNOWN_SCRIPT, KNOW_THIS_TEXT) is True
         _wait_until(

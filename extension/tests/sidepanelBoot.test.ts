@@ -7,7 +7,7 @@ import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike }
 import type { PanelMessage, PanelReply } from "../src/messages";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
-import { COURSE_VERSION_LABEL, TEXT_COURSE_PAGE, TEXT_ERRORS, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_PAGE, TEXT_ERRORS, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 
 /** The handlers bootPanel hands to renderPanel; the courses regenerate action has no other DOM entry point yet. */
 const captured = vi.hoisted(() => ({ handlers: undefined as PanelHandlers | undefined }));
@@ -691,6 +691,36 @@ describe("bootPanel", () => {
       expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanRetryChunk", chunkId: 3 });
       // The retried chunk is done in the strip: no failed-chunk row and no Retry button stays.
       expect(root.querySelectorAll("button.scan-retry")).toHaveLength(0);
+    });
+
+    it("a reply that lands before the last progress event still ends the strip on the last chunk", async () => {
+      const listeners: Array<(message: unknown) => void> = [];
+      const { api, sendMessage } = fakeChrome({ ok: true, data: scanResult }, connected);
+      api.runtime.onMessage = { addListener: (listener) => void listeners.push(listener) };
+      // The scan reply answers before the last chunk's progress events arrive (separate runtime messages).
+      let finishScan: (reply: PanelReply) => void = () => {};
+      const answer = sendMessage.getMockImplementation()!;
+      sendMessage.mockImplementation((message: PanelMessage) =>
+        message.type === "panel:scanConcepts"
+          ? new Promise<PanelReply>((resolve) => { finishScan = resolve; })
+          : answer(message),
+      );
+      await bootPanel(mountPoint(), api);
+      root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanConcepts" }));
+      listeners[0]!({ type: "scan:progress", chunkId: 0, state: "waiting", index: 0, total: 2 });
+      listeners[0]!({ type: "scan:progress", chunkId: 1, state: "waiting", index: 1, total: 2 });
+      listeners[0]!({ type: "scan:progress", chunkId: 0, state: "done", index: 0, total: 2, provider: "stub-provider", model: "stub-model" });
+      finishScan({ ok: true, data: scanResult });
+      await vi.waitFor(() => expect(root.querySelector(".scan-stop")).toBeNull());
+      // The last chunk's done event lands after the reply: an ended scan drops it, so the reply's
+      // chunk states must have ended the strip on chunk 2 of 2 already.
+      listeners[0]!({ type: "scan:progress", chunkId: 1, state: "done", index: 1, total: 2 });
+      const strip = root.querySelector(".scan-strip");
+      expect(strip).not.toBeNull();
+      expect(strip!.querySelector(".scan-strip-chunk")?.textContent).toBe(`${PIN_TEXT.chunk} 2 ${PIN_TEXT.of} 2`);
+      expect(strip!.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.done);
+      expect(strip!.querySelector(".scan-strip-model")?.textContent).toContain("stub-provider");
     });
   });
 
