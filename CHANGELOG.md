@@ -5,6 +5,20 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.9] - 2026-12-06
+
+### Changed
+
+- document shared browser wait helpers and shipped panel controls
+- name chrome.identity and backgroundBackendSignIn.ts
+- drop unused review-open css selector
+- drop unused exports and an unused import
+- reuse browser.waits helpers in shots and ui flow tests
+- import sidepanel types from sidepanelState and types
+- share browser panel wait helpers in waits.py
+- share one sortRows helper for tracks and courses
+- move statusText into ui/panel/statusText
+
 ## [0.4.8] - 2026-12-06
 
 ### Fixed
