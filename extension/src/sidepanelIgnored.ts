@@ -1,6 +1,6 @@
 import type { IgnoredConcept } from "./coreClientTypes";
 import type { PanelMessage } from "./messages";
-import type { PanelState } from "./sidepanel";
+import type { PanelState } from "./sidepanelState";
 import type { IgnoredClient, IgnoredRowView } from "./ui/panel/ignoredList";
 
 /** Sends one panel message and returns its data; the same sender the boot module uses. */

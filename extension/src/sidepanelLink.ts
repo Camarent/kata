@@ -1,7 +1,7 @@
 import { CoreClient } from "./coreClient";
 import { LINK_PROBE_INTERVAL_MS, REQUEST_TIMEOUT_MS } from "./config";
 import { OfflineQueue } from "./offlineQueue";
-import type { PanelState } from "./sidepanel";
+import type { PanelState } from "./sidepanelState";
 import type { StorageArea } from "./tokenStore";
 
 /** What the link probe needs; bootPanel passes the panel's own state, storage and redraw. */

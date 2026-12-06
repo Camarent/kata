@@ -7,10 +7,10 @@
 
 import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewRow, ReviewState } from "./messages";
 import { DEFAULT_REVIEW_SORT, type MiniQuestion, type ReviewSortChoice } from "./coreClientTypes";
-import type { PanelHandlers, PanelState, PanelTab } from "./sidepanel";
+import type { PanelState } from "./sidepanelState";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
-import type { SettingsPageHandlers } from "./types";
+import type { PanelHandlers, PanelTab, SettingsPageHandlers } from "./types";
 import type {
   ConceptAlias,
   DecisionPoint,

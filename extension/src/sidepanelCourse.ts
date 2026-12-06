@@ -1,6 +1,7 @@
 import type { CourseList } from "./messages";
 import type { NamedList } from "./coreClientTypes";
-import type { PanelHandlers, PanelState } from "./sidepanel";
+import type { PanelHandlers } from "./types";
+import type { PanelState } from "./sidepanelState";
 import { CoreHttpError } from "./coreClient";
 import type { PanelChromeLike } from "./sidepanelBoot";
 

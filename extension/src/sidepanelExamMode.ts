@@ -1,7 +1,8 @@
 import { CoreHttpError } from "./coreClient";
 import type { PanelMessage, PanelReply } from "./messages";
 import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn } from "./coreClientExamMode";
-import type { PanelHandlers, PanelState } from "./sidepanel";
+import type { PanelHandlers } from "./types";
+import type { PanelState } from "./sidepanelState";
 import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
 import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import { EXAM_MODE_TEXT } from "./ui/strings";

@@ -9,7 +9,7 @@ import { clearCloudKey, loadCloudKey, maskKey, saveCloudKey } from "./cloudKey";
 import { ANTHROPIC_BASE_URL } from "./config";
 import type { AddonModelUsage } from "./coreClientUsage";
 import type { LoopbackPermissionsApi } from "./localModelPermission";
-import type { PanelState } from "./sidepanel";
+import type { PanelState } from "./sidepanelState";
 import type { StorageArea } from "./tokenStore";
 import type { CloudKeyHandlers, CloudKeyView } from "./ui/panel/CloudKeyForm";
 import { TEXT_CLOUD_KEY } from "./ui/strings";
