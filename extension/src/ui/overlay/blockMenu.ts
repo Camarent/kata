@@ -139,8 +139,8 @@ export interface ConceptActionOptions {
 }
 
 /**
- * Builds the Delete / Ignore buttons. Only one change is pending at a time. Undo is not offered here:
- * the pin's Undo is the one undo of the content script.
+ * Builds the Delete / Ignore buttons. Only one change is pending at a time. The block menu has no Undo
+ * button: the pin's Undo is the one undo of the content script.
  * Stays plain DOM on purpose: it holds the pending state machine with askConfirm and is not one small function.
  */
 export function renderConceptActions(doc: Document, options: ConceptActionOptions): HTMLElement {

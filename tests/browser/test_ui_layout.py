@@ -66,7 +66,7 @@ document.getElementById('layout-rows')?.remove();
 # from the source, so dropping `clamp2` there turns the test red.
 SCAN_RESULTS_TS = Path(__file__).resolve().parents[2] / "extension/src/ui/panel/scanResults.ts"
 LABEL_CLASS_RE = re.compile(r'h\("span", \{ class: "([^"]+)" \}, (?:displayLabel\()?row\.label\)')
-# Signed-in views: the tab bar entries, each wa-tab has the class tab-<name> (extension/src/sidepanel.ts TABS).
+# Signed-in views: the tab bar entries, each wa-tab has the class tab-<name> (extension/src/ui/panel/TabBar.tsx TABS).
 SIGNIN_VIEW = "signin"
 SIGNED_IN_TABS = ["scan", "courses", "settings"]
 TARGET_VIEWS = [SIGNIN_VIEW, *SIGNED_IN_TABS]

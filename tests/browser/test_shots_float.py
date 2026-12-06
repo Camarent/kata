@@ -1,7 +1,7 @@
 """Floating menu proof: screenshots of the floating pin in both states, and a real-mouse drag.
 
 The built content.js runs on float.html (no stub core, no harness bundle). The pin root is
-`.kata-float` (extension/src/ui/card/pin.ts); its data-screen is "pin" when expanded and
+`.kata-float` (extension/src/ui/card/pin.tsx); its data-screen is "pin" when expanded and
 "pin-collapsed" when collapsed. The shots write only when KATA_BROWSER_SHOTS_DIR is set (shots.py).
 The drag moves the pin with ActionChains (click_and_hold, move_by_offset, release) and checks that
 its rect moved and stays inside the window. Runs once per browser (browser_name param, see conftest.py).
