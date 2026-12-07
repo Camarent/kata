@@ -50,7 +50,7 @@ def test_scan_quality_shots(
     force_scheme(driver, browser_name, color_scheme)
     set_viewport(driver, *PANEL_SIZE)
     prefix = f"scan-quality-{state}-{browser_name}-{color_scheme}"
-    with _scan_screen(driver, browser_name, page_server, routes, ready_text):
+    with _scan_screen(driver, browser_name, page_server, routes, ready_text, color_scheme):
         panel = save_shot(driver, f"{prefix}-panel")
         driver.switch_to.window(driver.window_handles[LESSON_HANDLE_INDEX])
         set_viewport(driver, *PAGE_SIZE)

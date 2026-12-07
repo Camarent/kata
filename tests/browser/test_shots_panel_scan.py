@@ -146,16 +146,20 @@ def _scan_screen(
     page_server: str,
     routes: dict[str, Any],
     ready_text: str | None,
+    color_scheme: str | None = None,
 ) -> Generator[None]:
     """Signed-in panel with one scan started from the lesson tab; yields once the scan state is drawn.
 
     The job poll is the signal that the scan ran: the stub records it. A ready_text waits for that text in
     the page; None waits for the scanning text to clear (the failed job ends the scan without a status line).
+    color_scheme, when given, is forced on the panel tab: Chrome emulation is per tab, and this tab is new.
     """
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     received: list[str] = []
     driver.get(f"{page_server}{LESSON_PATH}")
     driver.switch_to.new_window("tab")
+    if color_scheme is not None:
+        force_scheme(driver, browser_name, color_scheme)
     open_panel(driver, browser_name)
     with stub_core(routes, received) as core_base:
         seed_session(driver, core_base)
