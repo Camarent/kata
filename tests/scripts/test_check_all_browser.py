@@ -95,8 +95,12 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
     BROWSERS_PRESENT makes the install-browsers stub report browsers as installed (--status exits 0).
     """
     (root / "scripts" / "dev").mkdir(parents=True)
-    (root / "scripts" / "dev" / "check-all.sh").write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
-    browsers = STUB_BROWSERS.replace("*) exit 1", "*) exit 0") if browsers_present else STUB_BROWSERS
+    (root / "scripts" / "dev" / "check-all.sh").write_text(
+        SCRIPT.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    browsers = (
+        STUB_BROWSERS.replace("*) exit 1", "*) exit 0") if browsers_present else STUB_BROWSERS
+    )
     for rel, text in (
         ("scripts/dev/pg.sh", STUB_PG),
         ("scripts/dev/install-browsers.sh", browsers),
@@ -105,7 +109,10 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
         (root / rel).chmod(0o755)
     (root / "qrun.py").write_text(STUB_QRUN, encoding="utf-8")
     (root / ".venv" / "bin").mkdir(parents=True)
-    (root / ".venv" / "bin" / "python").write_text("", encoding="utf-8")
+    # A venv on the 3.14 pin: setup_python keeps it, so no uv venv call runs in the sandbox.
+    (root / ".venv" / "bin" / "python").write_text(
+        '#!/usr/bin/env bash\necho "Python 3.14.0"\n', encoding="utf-8"
+    )
     (root / ".venv" / "bin" / "python").chmod(0o755)
     for rel in ("extension/node_modules", "editor/node_modules", "extension/tools-js/node_modules"):
         (root / rel).mkdir(parents=True)
@@ -114,7 +121,9 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
 def _run_merge_sandbox(
     root: Path, fail_arg: str | None, mode: str = "--merge"
 ) -> subprocess.CompletedProcess[str]:
-    env = dict(os.environ, KATA_QRUN=str(root / "qrun.py"), TMPDIR=str(root), XDG_STATE_HOME=str(root))
+    env = dict(
+        os.environ, KATA_QRUN=str(root / "qrun.py"), TMPDIR=str(root), XDG_STATE_HOME=str(root)
+    )
     env.pop("STUB_FAIL", None)
     env["STUB_MARK_ARG"] = "editor"
     env["STUB_MARK_FILE"] = str(root / "editor-marker")
@@ -181,7 +190,7 @@ def test_browser_pytest_step_runs_under_xdist_with_a_worker_cap() -> None:
 def test_browser_step_runs_after_extension_build_in_every_mode() -> None:
     # The browser cases load extension/dist: the build must finish before any browser step starts.
     script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
-    body = script.split("\ncase \"$MODE\" in\n", 1)[1]
+    body = script.split('\ncase "$MODE" in\n', 1)[1]
     merge_line = next(line for line in body.splitlines() if line.lstrip().startswith("merge)"))
     assert merge_line.index("build_extension") < merge_line.index("run_parallel"), merge_line
     full_line = next(line for line in body.splitlines() if line.lstrip().startswith("full)"))

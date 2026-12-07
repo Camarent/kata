@@ -122,8 +122,15 @@ step() {
 }
 
 setup_python() {
-  [ -x .venv/bin/python ] && return 0
-  uv venv -q --python 3.14 .venv
+  if [ -x .venv/bin/python ]; then
+    # A venv on another minor than the 3.14 pin is stale: rebuild it. A matching one is kept.
+    case "$(.venv/bin/python --version 2>&1)" in
+      "Python 3.14."*) return 0 ;;
+    esac
+    uv venv -q --clear --python 3.14 .venv
+  else
+    uv venv -q --python 3.14 .venv
+  fi
   python3 - > .venv/requirements.txt <<'PY'
 import tomllib
 
