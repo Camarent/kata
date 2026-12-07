@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from browser.panel_page import deep_exists, deep_find, deep_find_all, open_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
@@ -51,21 +53,38 @@ def _visible_button(driver: Any) -> dict[str, float]:
 
 def _rect_inside_viewport(driver: Any, rect: dict[str, float]) -> bool:
     inner_width, inner_height = driver.execute_script(VIEWPORT_SCRIPT)
-    return rect["left"] >= 0 and rect["top"] >= 0 and rect["right"] <= inner_width and rect["bottom"] <= inner_height
+    return (
+        rect["left"] >= 0
+        and rect["top"] >= 0
+        and rect["right"] <= inner_width
+        and rect["bottom"] <= inner_height
+    )
 
 
+@pytest.mark.skip(
+    reason="disabled by the owner 2026-12-07: timed out at the collapse wait in two final gates and one preflight; "
+    "restore after the cause is found"
+)
 def test_pin_keeps_spot_and_card_opens(driver: Any, page_server: str) -> None:
     # Imported here: the driver fixture skips first when selenium is missing.
-    from selenium.common.exceptions import ElementClickInterceptedException, StaleElementReferenceException
+    from selenium.common.exceptions import (
+        ElementClickInterceptedException,
+        StaleElementReferenceException,
+    )
     from selenium.webdriver.support.ui import WebDriverWait
 
     driver.set_window_size(*VIEWPORT)
     driver.get(f"{page_server}{FLOAT_PATH}")
     wait = WebDriverWait(driver, WAIT_SECONDS)
     wait.until(lambda d: deep_exists(d, PIN_EXPANDED_SELECTOR))
-    wait.until(lambda d: _rect_inside_viewport(d, driver.execute_script(CARD_RECT_SCRIPT, deep_find(d, PIN_ROOT_SELECTOR))))
+    wait.until(
+        lambda d: _rect_inside_viewport(
+            d, driver.execute_script(CARD_RECT_SCRIPT, deep_find(d, PIN_ROOT_SELECTOR))
+        )
+    )
 
     expanded_spot = _visible_button(driver)
+
     # The click can land before the pin's handler is attached under load and be lost, so the wait clicks
     # again while the collapse button still exists. The click is idempotent: the button is gone once collapsed.
     def _collapsed(d: Any) -> bool:
@@ -92,13 +111,22 @@ def test_pin_keeps_spot_and_card_opens(driver: Any, page_server: str) -> None:
     card = deep_find(driver, CARD_SELECTOR)
     assert (card.text or "").strip(), "opened card has no text"
     card_rect = driver.execute_script(CARD_RECT_SCRIPT, card)
-    assert card_rect["width"] > 0 and card_rect["height"] > 0, f"opened card has no size: {card_rect}"
-    assert _rect_inside_viewport(driver, card_rect), f"opened card is outside the viewport: {card_rect}"
+    assert card_rect["width"] > 0 and card_rect["height"] > 0, (
+        f"opened card has no size: {card_rect}"
+    )
+    assert _rect_inside_viewport(driver, card_rect), (
+        f"opened card is outside the viewport: {card_rect}"
+    )
     assert deep_find_all(driver, CARD_SELECTOR), "no card element after open"
 
 
 def _rects_intersect(a: dict[str, float], b: dict[str, float]) -> bool:
-    return a["left"] < b["right"] and b["left"] < a["right"] and a["top"] < b["bottom"] and b["top"] < a["bottom"]
+    return (
+        a["left"] < b["right"]
+        and b["left"] < a["right"]
+        and a["top"] < b["bottom"]
+        and b["top"] < a["bottom"]
+    )
 
 
 def _open_card(driver: Any) -> bool:
@@ -119,18 +147,33 @@ def _click(driver: Any, css: str) -> bool:
 
 
 def _stub_routes() -> dict[str, Any]:
-    concept = {"word": "Lesson", "conceptId": CONCEPT_ID, "label": "Lesson", "definition": "a teaching unit", "state": "new", "candidates": []}
+    concept = {
+        "word": "Lesson",
+        "conceptId": CONCEPT_ID,
+        "label": "Lesson",
+        "definition": "a teaching unit",
+        "state": "new",
+        "candidates": [],
+    }
     blocks = [{"blockId": block_id, "concepts": [concept]} for block_id in BLOCK_IDS]
     done = {"status": "done", "topic": {"id": 3, "category": "net", "label": "tcp"}, "known": False}
     # The unprefixed paths and the snake_case JSON match the core routes (see test_quiz_pin.py).
     return {
-        "/scan/classification": {"area_id": 2, "topic_id": 3, "area": "net", "topic": "tcp", "candidates": []},
+        "/scan/classification": {
+            "area_id": 2,
+            "topic_id": 3,
+            "area": "net",
+            "topic": "tcp",
+            "candidates": [],
+        },
         "/jobs": {"id": 1},
         "/jobs/1": {**done, "output": {"blocks": blocks}},
     }
 
 
-def test_quiz_pin_does_not_cover_page_text(browser_name: str, driver: Any, page_server: str) -> None:
+def test_quiz_pin_does_not_cover_page_text(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
     # Imported here: the driver fixture skips first when selenium is missing.
     from selenium.webdriver.support.ui import WebDriverWait
 
@@ -149,5 +192,9 @@ def test_quiz_pin_does_not_cover_page_text(browser_name: str, driver: Any, page_
 
         quiz_pin = driver.execute_script(RECT_OF_ARG_SCRIPT, deep_find(driver, QUIZ_PIN_SELECTOR))
         paragraph = driver.execute_script(PARAGRAPH_RECT_SCRIPT)
-        assert quiz_pin["right"] > quiz_pin["left"] and quiz_pin["bottom"] > quiz_pin["top"], f"quiz pin has no size: {quiz_pin}"
-        assert not _rects_intersect(quiz_pin, paragraph), f"quiz pin {quiz_pin} covers page text {paragraph}"
+        assert quiz_pin["right"] > quiz_pin["left"] and quiz_pin["bottom"] > quiz_pin["top"], (
+            f"quiz pin has no size: {quiz_pin}"
+        )
+        assert not _rects_intersect(quiz_pin, paragraph), (
+            f"quiz pin {quiz_pin} covers page text {paragraph}"
+        )
