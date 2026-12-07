@@ -43,6 +43,12 @@ export function localModelStatusText(probe: ProbeResult | null): string {
   return probe.ok ? `Answers: yes (model ${probe.model})` : `Answers: no. ${probe.errorText}`;
 }
 
+/** Class of the answer line: a failed check gets the error colour (`err`), so it stands out from the ok state. */
+export function localModelStatusClass(probe: ProbeResult | null): string {
+  if (probe === null) return "local-model-status";
+  return probe.ok ? "local-model-status ok" : "local-model-status err";
+}
+
 /**
  * Local model section of the Settings tab: address, port, model name, the answer line, a check
  * button, the settings form and the permission button. Each button calls one handler.
@@ -79,7 +85,7 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
       <p class="local-model-address">{`Address: ${localModelUrl(settings, "")}`}</p>
       <p class="local-model-port">{`Port: ${settings.port}`}</p>
       <p class="local-model-name">{`Model: ${settings.modelName === "" ? "none chosen" : settings.modelName}`}</p>
-      <p class="local-model-status">{localModelStatusText(view?.probe ?? null)}</p>
+      <p class={localModelStatusClass(view?.probe ?? null)}>{localModelStatusText(view?.probe ?? null)}</p>
       <button type="button" class="btn local-model-check" onClick={() => void handlers.onCheck()}>
         Check model
       </button>
