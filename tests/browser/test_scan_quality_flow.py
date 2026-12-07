@@ -192,9 +192,11 @@ def _start_panel_scan(driver: Any, browser_name: str, base_url: str, tabs: _Tabs
     _seed(driver, base_url)
     driver.switch_to.window(tabs.panel)
     driver.get(panel_url(browser_name))
+    # The full gate loads the box while this runs and firefox is the slower browser there: the panel
+    # reload needs the same headroom as the scan waits, not the short idle-box panel wait.
     wait_until(
         driver,
-        PANEL_WAIT_SECONDS,
+        SCAN_WAIT_SECONDS,
         lambda d: d.execute_script(f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')"),
     )
     reply = driver.execute_async_script(ACTIVATE_PAGE_AND_CLICK, PAGE_PATH, SCAN_BUTTON_SELECTOR)
@@ -411,7 +413,13 @@ def test_stop_ends_the_scan_and_keeps_highlights(
         )
 
         # Stop sets the stopped flag and sends panel:scanCancel in one handler; the scan then ends.
-        _in_window(driver, tabs.panel, CLICK_SCRIPT, ".scan-stop")
+        # Retry the click: the panel redraws the strip, so a one-shot click can miss the stop button
+        # and the scan would never end.
+        wait_until(
+            driver,
+            SCAN_WAIT_SECONDS,
+            lambda d: _in_window(d, tabs.panel, CLICK_SCRIPT, ".scan-stop") is True,
+        )
         wait_until(driver, SCAN_WAIT_SECONDS, lambda d: _strip(d, tabs)["running"] is False)
         # The strip's state text is the translated word ("Scan stopped"), so match the word inside it.
         assert "stopped" in _strip(driver, tabs)["state"]
