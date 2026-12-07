@@ -21,7 +21,7 @@ from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, pan
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
 from browser.stub_core import stub_core
 from browser.waits import wait_text, wait_until
-from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, shoot
+from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
 
 LOOPBACK = "127.0.0.1"
 LESSON_PATH = "/lesson.html"
@@ -300,7 +300,7 @@ def test_panel_screen_shot(
 ) -> None:
     width, height = size
     force_scheme(driver, browser_name, color_scheme)
-    driver.set_window_size(width, height)
+    set_viewport(driver, width, height)
     with SCREEN_SETUPS[screen](driver, browser_name, page_server):
         saved = shoot(driver, f"{screen}-{color_scheme}", browser_name, width)
     if os.environ.get(SHOTS_DIR_ENV):

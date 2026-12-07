@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from browser.panel_page import force_scheme
-from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, save_shot
+from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, save_shot, set_viewport
 from tests.browser.test_shots_panel_scan import (
     SCAN_LABEL,
     SCANNING_TEXT,
@@ -48,16 +48,18 @@ def test_scan_quality_shots(
 ) -> None:
     routes, ready_text = SCAN_STATES[state]
     force_scheme(driver, browser_name, color_scheme)
-    driver.set_window_size(*PANEL_SIZE)
+    set_viewport(driver, *PANEL_SIZE)
     prefix = f"scan-quality-{state}-{browser_name}-{color_scheme}"
     with _scan_screen(driver, browser_name, page_server, routes, ready_text):
         panel = save_shot(driver, f"{prefix}-panel")
         driver.switch_to.window(driver.window_handles[LESSON_HANDLE_INDEX])
-        driver.set_window_size(*PAGE_SIZE)
+        set_viewport(driver, *PAGE_SIZE)
         page = save_shot(driver, f"{prefix}-page")
     if os.environ.get(SHOTS_DIR_ENV):
         for saved in (panel, page):
             assert saved is not None and saved.is_file(), f"no shot written: {saved}"
             assert saved.stat().st_size > 0, f"empty shot: {saved}"
     else:
-        assert panel is None and page is None, "shoot wrote a file although the shots directory is unset"
+        assert panel is None and page is None, (
+            "shoot wrote a file although the shots directory is unset"
+        )

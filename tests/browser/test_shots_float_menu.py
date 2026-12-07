@@ -18,7 +18,7 @@ import pytest
 from browser.panel_page import deep_exists, deep_find, open_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
-from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, shoot
+from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
 
 PLAN = load_shot_plan()
 FLOAT_PATH = "/float.html"
@@ -69,7 +69,7 @@ def test_float_menu_scan_shots(
     # The driver fixture skips first when selenium is missing, so these imports are reached only with it.
     from selenium.webdriver.support.ui import WebDriverWait
 
-    driver.set_window_size(width, height)
+    set_viewport(driver, width, height)
     open_panel(driver, browser_name)
     received: list[str] = []
     with stub_core(SCAN_ROUTES[scan_state], received) as core_base:

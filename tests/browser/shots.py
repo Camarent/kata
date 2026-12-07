@@ -14,6 +14,7 @@ from typing import Any
 
 SHOTS_DIR_ENV = "KATA_BROWSER_SHOTS_DIR"
 SHOT_PLAN_PATH = Path(__file__).resolve().parent / "shot_screens.json"
+VIEWPORT_RESIZE_ROUNDS = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +57,35 @@ def save_shot(driver: Any, name: str) -> Path | None:
     path.parent.mkdir(parents=True, exist_ok=True)
     driver.save_screenshot(str(path))
     return path
+
+
+def _inner_size(driver: Any) -> tuple[int, int]:
+    width, height = driver.execute_script("return [window.innerWidth, window.innerHeight];")
+    return int(width), int(height)
+
+
+def set_viewport(driver: Any, width: int, height: int) -> None:
+    """Make the page viewport (innerWidth x innerHeight) exactly width x height.
+
+    set_window_size sets the outer window, and Firefox headless leaves the viewport at a different width,
+    so the outer size is corrected by the difference until the viewport matches. Raises AssertionError
+    naming both sizes when it still differs after VIEWPORT_RESIZE_ROUNDS corrections.
+    """
+    driver.set_window_size(width, height)
+    for _ in range(VIEWPORT_RESIZE_ROUNDS):
+        inner_width, inner_height = _inner_size(driver)
+        if (inner_width, inner_height) == (width, height):
+            return
+        outer = driver.get_window_size()
+        driver.set_window_size(
+            outer["width"] + width - inner_width, outer["height"] + height - inner_height
+        )
+    inner_width, inner_height = _inner_size(driver)
+    if (inner_width, inner_height) != (width, height):
+        raise AssertionError(
+            f"viewport is {inner_width}x{inner_height}, requested {width}x{height} "
+            f"after {VIEWPORT_RESIZE_ROUNDS} resize rounds"
+        )
 
 
 def shoot(driver: Any, screen: str, browser_name: str, width: int) -> Path | None:

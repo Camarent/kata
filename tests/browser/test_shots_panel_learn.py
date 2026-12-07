@@ -16,7 +16,7 @@ import pytest
 from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
-from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, shoot
+from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
 
 PLAN = load_shot_plan()
 
@@ -140,7 +140,7 @@ def test_panel_learn_shots(browser_name: str, color_scheme: str, screen: str, dr
         grant_host_permission(driver, base_url)
         wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
         for width, height in PLAN.sizes:
-            driver.set_window_size(width, height)
+            set_viewport(driver, width, height)
             driver.get(panel_url(browser_name))
             _wait_present(wait, "nav.tabs")
             panel_window = driver.current_window_handle
