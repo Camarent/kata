@@ -71,7 +71,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .mc.learning { color: var(--color-learning); }
 .mc.new { color: var(--color-new); }
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.rrow { display: flex; }
+.rrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.rrow > .nm { flex: 1 1 auto; min-width: 0; }
 .rrow .rname { flex: 1; display: flex; align-items: center; gap: var(--gap); text-align: left; border-color: transparent; background: transparent; min-height: 36px; min-width: 36px; padding: 0 var(--gap); }
 .rrow .rname .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rrow.sel .rname { background: var(--color-surface); border-color: var(--color-border); }
@@ -106,4 +107,5 @@ export const STATUS_RULES_CSS = `
 `;
 
 /** Panel styles: tokens, the shared base, the status rules, then the panel rules. */
-export const PANEL_CSS = TOKENS_CSS + SHARED_RULES_CSS + STATUS_RULES_CSS + PANEL_RULES_CSS;
+export const PANEL_CSS =
+  TOKENS_CSS + SHARED_RULES_CSS + STATUS_RULES_CSS + PANEL_RULES_CSS;

@@ -362,8 +362,8 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
             FAILED_CHUNK_WAIT_SECONDS,
             lambda d: _in_window(d, tabs.panel, FAILED_REASONS_SCRIPT) == ["job failed"],
         )
-        # The strip's state text is the translated word ("Scan done"), so match the word inside it.
-        assert "done" in _strip(driver, tabs)["state"]
+        # A scan with a failed chunk reads the translated failed word ("Scan failed"), not "Scan done".
+        assert "failed" in _strip(driver, tabs)["state"]
         # The pin goes done as well once the last chunk failed (checked before the retry).
         wait_until(
             driver,
