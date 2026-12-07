@@ -18,6 +18,8 @@ p { margin: 0 0 var(--space-2); }
 a { color: var(--color-accent); }
 :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .stack > * + * { margin-top: var(--space-2); }
+.course-card > span, .track-row .name, .track-row .progress { display: block; margin: 0 0 var(--space-1); }
+.course-card > .btn, .track-row .btn { margin-top: var(--space-1); }
 
 label { display: block; font-size: var(--font-size-small); color: var(--color-text-muted); margin: 0 0 var(--space-1); }
 input[type=text], input[type=number], input[type=date], input[type=password], textarea, select {

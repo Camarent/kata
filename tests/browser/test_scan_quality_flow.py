@@ -363,7 +363,12 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
             lambda d: _in_window(d, tabs.panel, FAILED_REASONS_SCRIPT) == ["job failed"],
         )
         # A scan with a failed chunk reads the translated failed word ("Scan failed"), not "Scan done".
-        assert "failed" in _strip(driver, tabs)["state"]
+        # The panel strip and rows update after the float's event, so each check waits for its own state.
+        wait_until(
+            driver,
+            FAILED_CHUNK_WAIT_SECONDS,
+            lambda d: "failed" in _strip(d, tabs)["state"],
+        )
         # The pin goes done as well once the last chunk failed (checked before the retry).
         wait_until(
             driver,
@@ -371,6 +376,11 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
             lambda d: "done" in _float_in(d, tabs.page, FLOAT_SCAN_STATUS_SELECTOR),
         )
         # Chunks 1 and 2 are done: one result row each. The failed chunk 3 adds no topic row.
+        wait_until(
+            driver,
+            FAILED_CHUNK_WAIT_SECONDS,
+            lambda d: len(_in_window(d, tabs.panel, ROW_TEXTS_SCRIPT)) == 2,
+        )
         rows = _in_window(driver, tabs.panel, ROW_TEXTS_SCRIPT)
         assert len(rows) == 2, rows
         assert "disk" not in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)

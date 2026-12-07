@@ -210,6 +210,7 @@ describe("ui strings pinned to the screen inventory", () => {
       back: "Back",
       noSources: "This track has no sources yet.",
       loadFailed: "Could not load the track.",
+      notSet: "Not set yet.",
     };
     const tracksTabNamed: Record<keyof typeof strings.TRACKS_TAB_TEXT, string> = {
       title: "Tracks",
