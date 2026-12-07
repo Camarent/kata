@@ -73,6 +73,7 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .mc.learning { color: var(--color-learning); }
 .mc.new { color: var(--color-new); }
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.settings-home ul { list-style: none; margin: 0; padding: 0; }
 .rrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
 .rrow > .nm { flex: 1 1 auto; min-width: 0; }
 .rrow .rname { flex: 1; display: flex; align-items: center; gap: var(--gap); text-align: left; border-color: transparent; background: transparent; min-height: 36px; min-width: 36px; padding: 0 var(--gap); }
