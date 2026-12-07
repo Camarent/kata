@@ -4,6 +4,9 @@ import { PIN_TEXT } from "../strings";
 
 // The inventory (ui/strings.ts) pins every TEXT_ array, so the strip reads its words from PIN_TEXT.
 
+/** Text between the parts of the strip line (state, chunk, model). */
+const STRIP_SEPARATOR = " · ";
+
 /** Latest progress of one scan chunk, as the strip shows it. */
 export interface ScanStripChunk {
   chunkId: number;
@@ -41,10 +44,10 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   const wrap = el("div", undefined, "scan-strip-wrap");
   const strip = el("div", undefined, "scan-strip");
   const stateText = props.running ? PIN_TEXT.scanning : props.stopped === true ? PIN_TEXT.stopped : PIN_TEXT.done;
-  strip.append(el("span", stateText, "scan-strip-state"));
+  const parts: HTMLElement[] = [el("span", stateText, "scan-strip-state")];
   const latest = props.chunks[props.chunks.length - 1];
   if (latest !== undefined) {
-    strip.append(
+    parts.push(
       // The event index is 0-based (the page block position); the strip counts chunks from 1, as the float menu does.
       el("span", `${PIN_TEXT.chunk} ${latest.index + 1} ${PIN_TEXT.of} ${latest.total}`, "scan-strip-chunk"),
     );
@@ -53,8 +56,13 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   if (answered !== undefined) {
     const provider = answered.provider ?? "";
     const model = answered.model ?? "";
-    strip.append(el("span", `${PIN_TEXT.provider}: ${provider} ${PIN_TEXT.model}: ${model}`, "scan-strip-model"));
+    parts.push(el("span", `${PIN_TEXT.provider}: ${provider} ${PIN_TEXT.model}: ${model}`, "scan-strip-model"));
   }
+  // Parts are separated by a text node, so the strip reads "Scan done · chunk 1 of 1" as text.
+  parts.forEach((part, position) => {
+    if (position > 0) strip.append(document.createTextNode(STRIP_SEPARATOR));
+    strip.append(part);
+  });
   if (props.running) strip.append(button(PIN_TEXT.stop, props.onStop, "scan-stop"));
   wrap.append(strip);
   const failed = props.chunks.filter((chunk) => chunk.state === "failed");

@@ -3,7 +3,8 @@ import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepan
 import { button } from "../src/ui/dom";
 import { routeScreen } from "../src/ui/panel/router";
 import { SCREENS } from "../src/ui/panel/screens";
-import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
+import { INLINE_PENDING_COPY, PIN_TEXT, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
+import { renderScanStrip } from "../src/ui/panel/scanStrip";
 import { OidcSettingsError } from "../src/oidcSettings";
 import type { PanelReply } from "../src/messages";
 import { signInHandlers } from "../src/sidepanelSignIn";
@@ -297,5 +298,22 @@ describe("panel shell screens, one test per inventory state", () => {
   it("review: an empty list shows No concepts to review", () => {
     const screen = routeScreen("review", { rows: [], sort: { sort: "name", order: "asc" } }, handlers());
     expect(screen.querySelector("p")?.textContent).toBe("No concepts to review");
+  });
+
+  it("tab bar: only the current tab is marked selected, not the first one", () => {
+    const root = document.createElement("div");
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "settings" }, handlers());
+    const selected = [...root.querySelectorAll("nav.tabs wa-tab")].map((tab) => tab.getAttribute("aria-selected"));
+    expect(selected).toEqual(["false", "false", "false", "false", "true"]);
+    expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-settings")).toBe(true);
+  });
+
+  it("scan strip: state, chunk and model parts are joined by a separator", () => {
+    const chunk = { chunkId: 0, state: "done" as const, index: 0, total: 1, provider: "ollama", model: "m" };
+    const strip = renderScanStrip({ running: false, chunks: [chunk], onStop: () => {}, onRetryChunk: () => {} });
+    const state = strip.querySelector(".scan-strip-state")?.textContent ?? "";
+    const chunkText = strip.querySelector(".scan-strip-chunk")?.textContent ?? "";
+    expect(state).toBe(PIN_TEXT.done);
+    expect(strip.textContent).toContain(`${state} · ${chunkText}`);
   });
 });
