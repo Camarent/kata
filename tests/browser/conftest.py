@@ -219,7 +219,7 @@ def driver(
             drv = webdriver.Firefox(service=service, options=options)
             try:
                 # Firefox loads the built manifest: its default origins already cover loopback.
-                drv.install_addon(str(extension), temporary=True)
+                drv.install_web_extension(str(extension), permanent=False)
                 yield drv
             finally:
                 drv.quit()
