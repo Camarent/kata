@@ -15,7 +15,7 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - Nightly encrypted dump: `deploy/systemd/kata-backup.timer` runs [deploy/backup.sh](../../deploy/backup.sh) at 02:30.
 
 ## Public surface
-- `deploy/Dockerfile` base stage `FROM ${PY_BASE_IMAGE}@${PY_BASE_DIGEST}` (base stage); runtime stage; `USER kata`; `CMD ["python", "-m", "kata_core"]`.
+- `deploy/Dockerfile` base stage `FROM ${PY_BASE_IMAGE}@${PY_BASE_DIGEST}` (base stage; the image runs Python 3.14, the `PY_BASE_IMAGE` pin); runtime stage; `USER kata`; `CMD ["python", "-m", "kata_core"]`.
 - `deploy/Dockerfile` `RUN test -n` guard: build stops when `GITLEAKS_*` or `TRAINER_*` is empty.
 - [deploy/compose.build.yaml](../../deploy/compose.build.yaml) build override (`services` with `build:` for `migrate`, `core`, `worker`; the tag is `KATA_IMAGE_TAG`); run on dev only.
 - [deploy/compose.yaml](../../deploy/compose.yaml) service `postgres`; service `migrate` (command runs `python -m kata_core.migrate`); service `core`; service `worker` (command runs `python -m kata_worker`); service `caddy`.

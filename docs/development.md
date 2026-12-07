@@ -4,7 +4,7 @@ Everything below works from a clean clone. Nothing depends on files from another
 
 ## Requirements
 
-- Python 3.11 or newer and [`uv`](https://docs.astral.sh/uv/)
+- Python 3.11 or newer and [`uv`](https://docs.astral.sh/uv/). 3.11 is the floor; the deploy image and the gate run Python 3.14.
 - Node.js and npm (extension build, extension tests and the end-to-end tests)
 - Postgres 17 binaries (`initdb`, `pg_ctl`) **or** Docker
 

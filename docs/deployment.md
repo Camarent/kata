@@ -2,7 +2,7 @@
 
 This runbook takes a fresh Ubuntu Server VM to a running kata: core, worker, migrate, Postgres and a Caddy reverse proxy with a certificate for the node name. The owner built the VM; the first ship follows this runbook. Decisions behind the stack are in [docs/decisions.md](decisions.md).
 
-The VM builds nothing. The image is built on the dev machine, shipped over SSH, and started on the VM. The VM holds only finished images and the small deploy files.
+The VM builds nothing. The image is built on the dev machine, shipped over SSH, and started on the VM. The VM holds only finished images and the small deploy files. The image runs Python 3.14, from the `PY_BASE_IMAGE` pin in `deploy/versions.env`.
 
 ## Where things run
 
