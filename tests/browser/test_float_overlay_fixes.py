@@ -56,6 +56,7 @@ def _rect_inside_viewport(driver: Any, rect: dict[str, float]) -> bool:
 
 def test_pin_keeps_spot_and_card_opens(driver: Any, page_server: str) -> None:
     # Imported here: the driver fixture skips first when selenium is missing.
+    from selenium.common.exceptions import ElementClickInterceptedException, StaleElementReferenceException
     from selenium.webdriver.support.ui import WebDriverWait
 
     driver.set_window_size(*VIEWPORT)
@@ -65,8 +66,17 @@ def test_pin_keeps_spot_and_card_opens(driver: Any, page_server: str) -> None:
     wait.until(lambda d: _rect_inside_viewport(d, driver.execute_script(CARD_RECT_SCRIPT, deep_find(d, PIN_ROOT_SELECTOR))))
 
     expanded_spot = _visible_button(driver)
-    deep_find(driver, COLLAPSE_SELECTOR).click()
-    wait.until(lambda d: deep_exists(d, PIN_COLLAPSED_SELECTOR))
+    # The click can land before the pin's handler is attached under load and be lost, so the wait clicks
+    # again while the collapse button still exists. The click is idempotent: the button is gone once collapsed.
+    def _collapsed(d: Any) -> bool:
+        if deep_exists(d, COLLAPSE_SELECTOR):
+            try:
+                deep_find(d, COLLAPSE_SELECTOR).click()
+            except (StaleElementReferenceException, ElementClickInterceptedException):
+                pass  # the pin re-rendered under the click: the next poll finds the new button
+        return bool(deep_exists(d, PIN_COLLAPSED_SELECTOR))
+
+    wait.until(_collapsed)
     collapsed_spot = _visible_button(driver)
     assert abs(collapsed_spot["left"] - expanded_spot["left"]) <= SPOT_TOLERANCE_PX, (
         f"collapsed icon moved horizontally: {expanded_spot} -> {collapsed_spot}"
