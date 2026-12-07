@@ -28,15 +28,33 @@ dev = ["ruff"]
 BROWSER_REQUIREMENTS = "selenium==4.0.0\n"
 
 
-def _setup_run(root: Path, browser_requirements: bool) -> tuple[subprocess.CompletedProcess[str], str]:
-    """Run check-all.sh --setup in ROOT with no .venv yet; return the result and the uv call log."""
+# Stub python: answers "--version" with the given version, as the real .venv/bin/python does.
+STUB_PYTHON = """#!/usr/bin/env bash
+echo "Python $VENV_PY_VERSION"
+"""
+
+
+def _setup_run(
+    root: Path, browser_requirements: bool, venv_python_version: str | None = None
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    """Run check-all.sh --setup in ROOT; return the result and the uv call log.
+
+    With venv_python_version set, a stub .venv/bin/python reporting that version exists before the run.
+    """
     (root / "scripts" / "dev").mkdir(parents=True)
-    (root / "scripts" / "dev" / "check-all.sh").write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+    (root / "scripts" / "dev" / "check-all.sh").write_text(
+        SCRIPT.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     (root / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
     if browser_requirements:
         (root / "requirements-browser.txt").write_text(BROWSER_REQUIREMENTS, encoding="utf-8")
     for rel in ("extension/node_modules", "editor/node_modules"):
         (root / rel).mkdir(parents=True)
+    if venv_python_version is not None:
+        (root / ".venv" / "bin").mkdir(parents=True)
+        venv_python = root / ".venv" / "bin" / "python"
+        venv_python.write_text(STUB_PYTHON, encoding="utf-8")
+        venv_python.chmod(0o755)
     (root / "bin").mkdir()
     uv = root / "bin" / "uv"
     uv.write_text(STUB_UV, encoding="utf-8")
@@ -46,6 +64,7 @@ def _setup_run(root: Path, browser_requirements: bool) -> tuple[subprocess.Compl
         os.environ,
         PATH=f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}",
         UV_STUB_LOG=str(log),
+        VENV_PY_VERSION=venv_python_version or "",
         TMPDIR=str(root),
         XDG_STATE_HOME=str(root),
     )
@@ -81,3 +100,24 @@ def test_setup_without_browser_requirements_installs_no_browser_deps() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "-r .venv/requirements.txt" in calls, calls
     assert "requirements-browser.txt" not in calls, calls
+
+
+def test_setup_rebuilds_a_venv_on_the_wrong_python_minor() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        result, calls = _setup_run(
+            Path(tmp), browser_requirements=False, venv_python_version="3.11.9"
+        )
+    assert result.returncode == 0, result.stdout + result.stderr
+    venv_calls = [line for line in calls.splitlines() if line.startswith("venv ")]
+    assert len(venv_calls) == 1, calls
+    assert "--clear" in venv_calls[0], calls
+    assert "--python 3.14" in venv_calls[0], calls
+
+
+def test_setup_leaves_a_venv_on_the_pinned_python_minor_untouched() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        result, calls = _setup_run(
+            Path(tmp), browser_requirements=False, venv_python_version="3.14.2"
+        )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not [line for line in calls.splitlines() if line.startswith("venv ")], calls

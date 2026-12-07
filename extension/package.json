@@ -1,6 +1,6 @@
 {
   "name": "kata-extension",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -9,7 +9,7 @@
     "test:cov": "vitest run --coverage"
   },
   "devDependencies": {
-    "@types/chrome": "^0.3.9",
+    "@types/chrome": "^0.3.10",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "^0.28.2",
     "jscpd": "5.4.3",
@@ -19,6 +19,6 @@
   },
   "dependencies": {
     "@awesome.me/webawesome": "3.15.0",
-    "preact": "11.2.0"
+    "preact": "11.3.0"
   }
 }

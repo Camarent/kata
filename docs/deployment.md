@@ -2,7 +2,7 @@
 
 This runbook takes a fresh Ubuntu Server VM to a running kata: core, worker, migrate, Postgres and a Caddy reverse proxy with a certificate for the node name. The owner built the VM; the first ship follows this runbook. Decisions behind the stack are in [docs/decisions.md](decisions.md).
 
-The VM builds nothing. The image is built on the dev machine, shipped over SSH, and started on the VM. The VM holds only finished images and the small deploy files.
+The VM builds nothing. The image is built on the dev machine, shipped over SSH, and started on the VM. The VM holds only finished images and the small deploy files. The image runs Python 3.14, from the `PY_BASE_IMAGE` pin in `deploy/versions.env`.
 
 ## Where things run
 
@@ -68,6 +68,8 @@ Run the VM steps on the VM as a user with sudo. Run the dev steps on the dev mac
 [scripts/dev/deploy-web.sh](../scripts/dev/deploy-web.sh) deploys `origin/master` to the VM from the dev machine. A run does this: it fetches `origin/master` and skips when that commit is already the recorded deployed one. Otherwise it requires the latest `master` CI run to be green, checks the VM host config, ships from a temporary worktree of that commit with [deploy/ship.sh](../deploy/ship.sh), checks that the core answers on `/v1/oidc/extension-settings`, and records the commit. Run it by hand with `scripts/dev/deploy-web.sh`. Flags: `--force` deploys even when the commit is already recorded, `--skip-ci-check` skips the CI gate, `--auto` exits quietly while a `cs-wave` run is active.
 
 A systemd user timer runs `deploy-web.sh --auto` every few minutes. Install it with `scripts/dev/install-auto-deploy.sh`, which copies the units, reloads the user systemd and enables the timer. Stop it with `scripts/dev/install-auto-deploy.sh --uninstall`, which disables the timer and removes the units.
+
+Image changes (`deploy/Dockerfile`, `deploy/versions.env`, `deploy/compose.yaml`) need a manual deploy on the web VM: run `scripts/dev/deploy-web.sh` on dev once the change is on `origin/master`, so the new images ship to the VM. The auto-deploy timer also does it once the `master` CI run is green, so the manual run only saves the wait.
 
 Settings live in an env file outside the repo, `~/.config/kata/deploy.env` by default; `KATA_DEPLOY_ENV_FILE` picks another path. The file holds `KEY=VALUE` lines and is parsed, never sourced. Keys:
 

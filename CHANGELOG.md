@@ -5,6 +5,15 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.10] - 2026-12-07
+
+### Changed
+
+- record python 3.14 image base
+- pin versions after deps update
+- fix Preact pin in development doc, note manual deploy for image changes
+- add editor npm rows, revert stray uv.lock bump
+
 ## [0.4.9] - 2026-12-06
 
 ### Changed

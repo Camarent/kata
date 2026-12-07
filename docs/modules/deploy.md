@@ -15,7 +15,7 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - Nightly encrypted dump: `deploy/systemd/kata-backup.timer` runs [deploy/backup.sh](../../deploy/backup.sh) at 02:30.
 
 ## Public surface
-- `deploy/Dockerfile` base stage `FROM ${PY_BASE_IMAGE}@${PY_BASE_DIGEST}` (base stage); runtime stage; `USER kata`; `CMD ["python", "-m", "kata_core"]`.
+- `deploy/Dockerfile` base stage `FROM ${PY_BASE_IMAGE}@${PY_BASE_DIGEST}` (base stage; the image runs Python 3.14, the `PY_BASE_IMAGE` pin); runtime stage; `USER kata`; `CMD ["python", "-m", "kata_core"]`.
 - `deploy/Dockerfile` `RUN test -n` guard: build stops when `GITLEAKS_*` or `TRAINER_*` is empty.
 - [deploy/compose.build.yaml](../../deploy/compose.build.yaml) build override (`services` with `build:` for `migrate`, `core`, `worker`; the tag is `KATA_IMAGE_TAG`); run on dev only.
 - [deploy/compose.yaml](../../deploy/compose.yaml) service `postgres`; service `migrate` (command runs `python -m kata_core.migrate`); service `core`; service `worker` (command runs `python -m kata_worker`); service `caddy`.
@@ -29,7 +29,7 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - `deploy/Caddyfile` site on the node name variable; `tls` with host-written cert files under the Caddy cert directory.
 - [deploy/ship.sh](../../deploy/ship.sh) `ship_files` (the only files copied to the VM; never `secrets/` or the Dockerfile); `--rollback <tag>`; `--dry-run`; `build_image`; `docker save | ssh docker load`; `write_tag` (`KATA_IMAGE_TAG` into the VM env file); `deep_health`.
 - `deploy/systemd/kata-cert.timer` `OnUnitActiveSec=30d`; `deploy/systemd/kata-cert.service` `EnvironmentFile=/etc/kata/cert.env`; the network client's cert command into `KATA_CERT_DIR`; caddy reload.
-- `deploy/versions.env` `PY_BASE_IMAGE`; `PY_BASE_DIGEST`; `GITLEAKS_VERSION`; `TRAINER_URL`; `EMBED_MODEL_ID`. Empty values are filled by hand. The trainer is pinned to the dojo-kit v0.5.1 tarball; repin it after each dojo-kit release. No job runs the trainer since `course.publish` replaced `course.build`.
+- `deploy/versions.env` `PY_BASE_IMAGE`; `PY_BASE_DIGEST`; `GITLEAKS_VERSION`; `TRAINER_URL`; `EMBED_MODEL_ID`. Empty values are filled by hand. The trainer is pinned to the dojo-kit v0.6.1 tarball; repin it after each dojo-kit release. No job runs the trainer since `course.publish` replaced `course.build`.
 - [deploy/compose.yaml](../../deploy/compose.yaml) and pin the postgres and caddy images by tag and manifest digest (`POSTGRES_DIGEST`, `CADDY_DIGEST` in `deploy/versions.env`); compose stops while a digest is empty.
 - `deploy/env/small.env` (`KATA_MEM_CORE=768m`, default for the 3 GB VM); `deploy/env/large.env`.
 - [deploy/kata.host.toml](../../deploy/kata.host.toml) `[core]`: host config template, same keys as [config/kata.example.toml](../../config/kata.example.toml). Includes the `[models]`, `[provider_openai]` and `vision` keys, and the `[exam_mode]` section, and the `[oidc]`, `[learn_api]` and `[term]` sections with the worker OAuth client keys. The `[auth]` token keys and the worker `token_env` key are gone.

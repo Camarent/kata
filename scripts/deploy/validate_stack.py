@@ -54,7 +54,7 @@ HOST_VARS = {
     "KATA_TAILNET_NAME": "validate.example.ts.net",
     "POSTGRES_IMAGE": "postgres:17",
     "POSTGRES_DIGEST": PLACEHOLDER_DIGEST,
-    "CADDY_IMAGE": "caddy:2.8-alpine",
+    "CADDY_IMAGE": "caddy:2.11-alpine",
     "CADDY_DIGEST": PLACEHOLDER_DIGEST,
 }
 MIGRATE = "migrate"
