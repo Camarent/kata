@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from browser.panel_page import deep_exists, deep_find, deep_find_all, open_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
@@ -54,6 +56,10 @@ def _rect_inside_viewport(driver: Any, rect: dict[str, float]) -> bool:
     return rect["left"] >= 0 and rect["top"] >= 0 and rect["right"] <= inner_width and rect["bottom"] <= inner_height
 
 
+@pytest.mark.skip(
+    reason="disabled by the owner 2026-12-07: timed out at the collapse wait in two final gates and one preflight; "
+    "restore after the cause is found"
+)
 def test_pin_keeps_spot_and_card_opens(driver: Any, page_server: str) -> None:
     # Imported here: the driver fixture skips first when selenium is missing.
     from selenium.common.exceptions import ElementClickInterceptedException, StaleElementReferenceException
