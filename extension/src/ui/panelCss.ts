@@ -18,6 +18,8 @@ p { margin: 0 0 var(--space-2); }
 a { color: var(--color-accent); }
 :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .stack > * + * { margin-top: var(--space-2); }
+.course-card > span, .track-row .name, .track-row .progress { display: block; margin: 0 0 var(--space-1); }
+.course-card > .btn, .track-row .btn { margin-top: var(--space-1); }
 
 label { display: block; font-size: var(--font-size-small); color: var(--color-text-muted); margin: 0 0 var(--space-1); }
 input[type=text], input[type=number], input[type=date], input[type=password], textarea, select {
@@ -71,7 +73,9 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .mc.learning { color: var(--color-learning); }
 .mc.new { color: var(--color-new); }
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.rrow { display: flex; }
+.settings-home ul { list-style: none; margin: 0; padding: 0; }
+.rrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.rrow > .nm { flex: 1 1 auto; min-width: 0; }
 .rrow .rname { flex: 1; display: flex; align-items: center; gap: var(--gap); text-align: left; border-color: transparent; background: transparent; min-height: 36px; min-width: 36px; padding: 0 var(--gap); }
 .rrow .rname .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rrow.sel .rname { background: var(--color-surface); border-color: var(--color-border); }
@@ -99,10 +103,13 @@ th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--colo
 /** Status and banner-style text rules: error, notice, status line, loading line and empty state. Card and overlay use these too. */
 export const STATUS_RULES_CSS = `
 .error { border-radius: var(--radius); padding: 8px 10px; font-size: 13px; border: 1px solid var(--color-error); background: var(--color-error-bg); color: var(--color-error); }
+.error:empty { display: none; }
 .notice { border-radius: var(--radius); padding: 8px 10px; font-size: 13px; border: 1px solid var(--color-warning); background: var(--color-warning-bg); color: var(--color-warning); }
 .status, .loading { color: var(--color-text-muted); font-size: var(--font-size-small); }
+.local-model-status.err { color: var(--color-error); }
 .empty { color: var(--color-text-muted); text-align: center; padding: var(--space-3) 0; }
 `;
 
 /** Panel styles: tokens, the shared base, the status rules, then the panel rules. */
-export const PANEL_CSS = TOKENS_CSS + SHARED_RULES_CSS + STATUS_RULES_CSS + PANEL_RULES_CSS;
+export const PANEL_CSS =
+  TOKENS_CSS + SHARED_RULES_CSS + STATUS_RULES_CSS + PANEL_RULES_CSS;

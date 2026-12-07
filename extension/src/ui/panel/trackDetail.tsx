@@ -19,9 +19,15 @@ const {
   back: BACK,
   noSources: NO_SOURCES,
   loadFailed: LOAD_FAILED,
+  notSet: NOT_SET,
 } = TRACK_DETAIL_TEXT;
 const UNREACHABLE = SIGNIN_TEXT.unreachable;
 const QUIZ_OFF = QUIZ_RUN_TEXT.offline;
+
+/** A fact's value, or the "not set" placeholder when the core sent no text for it. */
+function factValue(value: string): string {
+  return value.trim() === "" ? NOT_SET : value;
+}
 
 /** The track as the detail screen shows it. Progress and velocity are display text from the core. */
 export interface TrackDetailView {
@@ -57,10 +63,10 @@ function TrackFacts({ track }: { track: TrackDetailView }): JSX.Element {
   return (
     <wa-card>
       <h3 class="name">{track.name}</h3>
-      <p class="goal">{`${GOAL_LABEL}: ${track.goal}`}</p>
+      <p class="goal">{`${GOAL_LABEL}: ${factValue(track.goal)}`}</p>
       <p class="deadline">{`${DEADLINE_LABEL}: ${track.deadline}`}</p>
-      <p class="progress">{`${PROGRESS_LABEL}: ${track.progress}`}</p>
-      <p class="velocity">{`${VELOCITY_LABEL}: ${track.velocity}`}</p>
+      <p class="progress">{`${PROGRESS_LABEL}: ${factValue(track.progress)}`}</p>
+      <p class="velocity">{`${VELOCITY_LABEL}: ${factValue(track.velocity)}`}</p>
       {track.finishEarly && <p class="finish-early">{FINISH_EARLY}</p>}
       {track.tooSlow && <wa-badge class="too-slow">{TOO_SLOW}</wa-badge>}
       {track.dropReason !== null && <p class="drop-reason">{DROP_REASON}</p>}

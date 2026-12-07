@@ -5,6 +5,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.11] - 2026-12-07
+
+### Fixed
+
+- replace deprecated install_addon with install_web_extension in Firefox driver
+- apply forced colour scheme to the scan panel tab
+- list the Settings home rows without bullets
+- show failed local model status in error colour and pin sign-in field count
+- let scan row label take its own line and prove no clipping at 390 px
+- place section quiz pin clear of page text
+- hide the empty sign-in error strip
+- set Firefox viewport to the shot width with set_viewport
+
 ## [0.4.10] - 2026-12-07
 
 ### Changed

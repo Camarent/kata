@@ -646,6 +646,7 @@ export const TEXT_TRACK_DETAIL = [
   "Back",
   "This track has no sources yet.",
   "Could not load the track.",
+  "Not set yet.",
 ] as const;
 
 export const TEXT_SOURCE_ADD = [
@@ -875,6 +876,7 @@ export const TRACK_DETAIL_TEXT = {
   back: TEXT_TRACK_DETAIL[27],
   noSources: TEXT_TRACK_DETAIL[28],
   loadFailed: TEXT_TRACK_DETAIL[29],
+  notSet: TEXT_TRACK_DETAIL[30],
 } as const;
 
 export const TRACKS_TAB_TEXT = {

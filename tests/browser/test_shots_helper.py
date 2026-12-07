@@ -1,15 +1,22 @@
-"""Unit checks for the screenshot helper: file name, opt-out when unset, and no stray files."""
+"""Checks for the screenshot helper: file name, opt-out when unset, no stray files, and in a real browser
+that set_viewport makes the viewport and the saved PNG match the width in the shot name."""
 
 from __future__ import annotations
 
 import json
+import struct
 import tempfile
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests.browser.shots import SHOT_PLAN_PATH, SHOTS_DIR_ENV, load_shot_plan, shoot
+from tests.browser.shots import SHOT_PLAN_PATH, SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+# IHDR follows the 8-byte signature and the 8-byte chunk length and type; width is its first 4 bytes.
+PNG_WIDTH_OFFSET = 16
+VIEWPORT_CASES = ((390, 844), (1280, 800))
 
 
 class FakeDriver:
@@ -50,6 +57,29 @@ def test_shoot_writes_nothing_when_env_empty(monkeypatch: pytest.MonkeyPatch) ->
     result = shoot(driver, "panel", "firefox", 1280)
     assert result is None
     assert driver.saved == []
+
+
+def _png_width(path: Path) -> int:
+    header = path.read_bytes()[: PNG_WIDTH_OFFSET + 4]
+    if header[:8] != PNG_SIGNATURE:
+        raise AssertionError(f"not a PNG file: {path}")
+    (width,) = struct.unpack(">I", header[PNG_WIDTH_OFFSET:])
+    return width
+
+
+@pytest.mark.parametrize("width,height", VIEWPORT_CASES)
+def test_set_viewport_sets_inner_width_and_shot_png_width(
+    driver: Any, browser_name: str, monkeypatch: pytest.MonkeyPatch, width: int, height: int
+) -> None:
+    with tempfile.TemporaryDirectory() as shots_dir:
+        monkeypatch.setenv(SHOTS_DIR_ENV, shots_dir)
+        set_viewport(driver, width, height)
+        inner_width = driver.execute_script("return window.innerWidth;")
+        path = shoot(driver, "viewport", browser_name, width)
+        assert path is not None
+        png_width = _png_width(path)
+    assert inner_width == width
+    assert png_width == width
 
 
 def test_load_shot_plan_sizes_are_int_tuples_matching_json() -> None:

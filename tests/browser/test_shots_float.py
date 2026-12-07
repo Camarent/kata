@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from browser.panel_page import deep_exists, deep_find, deep_find_all
-from tests.browser.shots import load_shot_plan, shoot
+from tests.browser.shots import load_shot_plan, set_viewport, shoot
 
 PLAN = load_shot_plan()
 FLOAT_PATH = "/float.html"
@@ -67,7 +67,7 @@ def test_float_shots(
     # The driver fixture skips first when selenium is missing, so these imports are reached only with it.
     from selenium.webdriver.support.ui import WebDriverWait
 
-    driver.set_window_size(width, height)
+    set_viewport(driver, width, height)
     driver.get(f"{page_server}{FLOAT_PATH}")
     wait = WebDriverWait(driver, WAIT_SECONDS)
     _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)

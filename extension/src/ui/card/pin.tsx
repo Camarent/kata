@@ -86,6 +86,21 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     state.position = clampPinPosition({ x, y }, viewport, size);
     draw();
   };
+  // The button the user sees in the current state: the mascot when expanded, the icon when collapsed.
+  const visibleButtonRect = (): DOMRect | null => {
+    const visible = [...root().querySelectorAll<HTMLElement>(".pinbtn")].find((button) => button.offsetWidth > 0);
+    return visible ? visible.getBoundingClientRect() : null;
+  };
+  // Changes the screen and keeps the visible button on the same spot: the pin does not jump on collapse or expand.
+  const switchScreen = (change: () => void): void => {
+    const before = visibleButtonRect();
+    change();
+    draw();
+    const after = visibleButtonRect();
+    if (!before || !after) return;
+    const rect = root().getBoundingClientRect();
+    place(rect.left + before.left - after.left, rect.top + before.top - after.top);
+  };
   const onResize = (): void => {
     if (state.position) place(state.position.x, state.position.y);
   };
@@ -175,13 +190,15 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     collapse(): void {
       if (state.collapsed) return;
       closeMenu();
-      state.collapsed = true;
-      draw();
+      switchScreen(() => {
+        state.collapsed = true;
+      });
     },
     expand(): void {
       if (!state.collapsed) return;
-      state.collapsed = false;
-      draw();
+      switchScreen(() => {
+        state.collapsed = false;
+      });
     },
     setStatus(next: ScanState): void {
       state.scan = next;

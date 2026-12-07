@@ -41,6 +41,23 @@ export function QuizPin(props: QuizPinProps & { actions: QuizPinActions }): JSX.
   );
 }
 
+/** Gap in CSS pixels between the following page text and the section quiz pin. */
+const QUIZ_PIN_GAP_PX = 8;
+
+/**
+ * Places the section quiz pin in page coordinates below its block and below the block's next
+ * sibling (the text that follows it), so the pin never sits over that text.
+ */
+export function placeQuizPin(card: HTMLElement, block: HTMLElement): void {
+  const view = block.ownerDocument.defaultView;
+  const below = block.nextElementSibling ?? block;
+  const top = below.getBoundingClientRect().bottom + QUIZ_PIN_GAP_PX;
+  const rect = block.getBoundingClientRect();
+  card.style.position = "absolute";
+  card.style.top = `${top + (view?.scrollY ?? 0)}px`;
+  card.style.left = `${rect.left + (view?.scrollX ?? 0)}px`;
+}
+
 /**
  * Mounts the section quiz pin into the page's overlay shadow root; returns the mount container, or
  * null in focus mode, in exam mode (`blocked`) or with no new concepts.

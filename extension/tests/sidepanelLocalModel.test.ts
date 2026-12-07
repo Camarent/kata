@@ -450,6 +450,18 @@ describe("renderLocalModelSettings", () => {
     expect(section.querySelector(".local-model-status")?.textContent).toBe("Answers: yes (model llama3)");
   });
 
+  it("marks a failed check with the error class and leaves an ok check plain", () => {
+    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() };
+    const settings = { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "llama3", useLocalModel: false };
+    const failed = renderLocalModelSettings(
+      { settings, probe: { ok: false as const, errorText: "local model server is offline" } },
+      handlers,
+    );
+    expect(failed.querySelector(".local-model-status")?.classList.contains("err")).toBe(true);
+    const ok = renderLocalModelSettings({ settings, probe: { ok: true as const, model: "llama3" } }, handlers);
+    expect(ok.querySelector(".local-model-status")?.classList.contains("err")).toBe(false);
+  });
+
   it("submits the form with the host and model name trimmed", async () => {
     const view = {
       settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "", useLocalModel: false },

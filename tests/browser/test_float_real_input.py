@@ -46,6 +46,8 @@ DRAG_VIEWPORT = (1280, 800)
 RESIZE_VIEWPORT = (390, 844)
 DRAG_DX = -40
 DRAG_DY = -40
+# Pixels of slack for the moved offset: the drag lands on the requested spot, with rounding.
+DRAG_TOLERANCE_PX = 2
 # WCAG 2.x AA minimum contrast ratio for normal text.
 MIN_RATIO = 4.5
 
@@ -157,6 +159,11 @@ def test_float_real_mouse_drag_and_content(
     after = _rect(driver, deep_find(driver, PIN_ROOT_SELECTOR))
     assert (after["left"], after["top"]) != (before["left"], before["top"]), (
         f"real mouse drag did not move the float: {before} -> {after}"
+    )
+    moved_x = after["left"] - before["left"]
+    moved_y = after["top"] - before["top"]
+    assert abs(moved_x - DRAG_DX) <= DRAG_TOLERANCE_PX and abs(moved_y - DRAG_DY) <= DRAG_TOLERANCE_PX, (
+        f"real mouse drag moved by ({moved_x}, {moved_y}), expected ({DRAG_DX}, {DRAG_DY}): {before} -> {after}"
     )
     _assert_inside_viewport(driver, after)
     _assert_visible_content(driver)

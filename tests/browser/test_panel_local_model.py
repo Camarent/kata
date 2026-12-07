@@ -92,7 +92,12 @@ def _open_signed_in_panel(
 
 def _open_settings_tab(driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    driver.find_element("css selector", SETTINGS_TAB_SELECTOR).click()
+    stale = pytest.importorskip("selenium.common.exceptions").StaleElementReferenceException
+    # The panel can redraw right after its tabs appear; retry the click when it hits a detached node.
+    clicker = webdriver_support.WebDriverWait(
+        driver, PANEL_WAIT_SECONDS, ignored_exceptions=(stale,)
+    )
+    clicker.until(lambda d: d.find_element("css selector", SETTINGS_TAB_SELECTOR).click() or True)
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{ADDRESS_SELECTOR}')"))
 

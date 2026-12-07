@@ -7,7 +7,7 @@ declare module "preact" {
   namespace JSX {
     interface IntrinsicElements {
       "wa-tab-group": HTMLAttributes<HTMLElement>;
-      "wa-tab": HTMLAttributes<HTMLElement>;
+      "wa-tab": HTMLAttributes<HTMLElement> & { active?: boolean };
     }
   }
 }
@@ -35,6 +35,9 @@ export function TabBar({ current, onTab }: TabBarProps): JSX.Element {
           <wa-tab
             key={tab}
             class={`tab tab-${tab}`}
+            active={tab === current}
+            // wa-tab-group draws its selection from the active flag, and a remount starts on the first tab: set both per render.
+            aria-selected={tab === current ? "true" : "false"}
             aria-current={tab === current ? "page" : undefined}
             onClick={() => void onTab(tab)}
             onKeyDown={(event) => {

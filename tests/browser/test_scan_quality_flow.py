@@ -18,6 +18,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import pytest
+
 from browser.panel_page import PANEL_WAIT_SECONDS, deep_exists, deep_find, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import JOB_FAILED, scan_job_routes, stub_core
@@ -207,6 +209,17 @@ def _strip(driver: Any, tabs: _Tabs) -> dict[str, Any]:
     return _in_window(driver, tabs.panel, STRIP_SCRIPT)
 
 
+def _wait_strip(driver: Any, tabs: _Tabs, condition: Any, what: str, seconds: float) -> None:
+    """Wait until condition holds for the panel strip reading; on timeout fail with that reading."""
+    # Imported here: the driver fixture skips first when selenium is missing.
+    from selenium.common.exceptions import TimeoutException
+
+    try:
+        wait_until(driver, seconds, lambda d: condition(_strip(d, tabs)))
+    except TimeoutException as err:
+        raise AssertionError(f"timed out waiting for {what}; strip={_strip(driver, tabs)}") from err
+
+
 def _mouse_click(driver: Any, browser_name: str, css: str) -> bool:
     """Click the visible float element matching css with real input; False while it is missing or hidden."""
     # Imported here: the driver fixture skips first when selenium is missing.
@@ -349,8 +362,13 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
             FAILED_CHUNK_WAIT_SECONDS,
             lambda d: _in_window(d, tabs.panel, FAILED_REASONS_SCRIPT) == ["job failed"],
         )
-        # The strip's state text is the translated word ("Scan done"), so match the word inside it.
-        assert "done" in _strip(driver, tabs)["state"]
+        # A scan with a failed chunk reads the translated failed word ("Scan failed"), not "Scan done".
+        # The panel strip and rows update after the float's event, so each check waits for its own state.
+        wait_until(
+            driver,
+            FAILED_CHUNK_WAIT_SECONDS,
+            lambda d: "failed" in _strip(d, tabs)["state"],
+        )
         # The pin goes done as well once the last chunk failed (checked before the retry).
         wait_until(
             driver,
@@ -358,6 +376,11 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
             lambda d: "done" in _float_in(d, tabs.page, FLOAT_SCAN_STATUS_SELECTOR),
         )
         # Chunks 1 and 2 are done: one result row each. The failed chunk 3 adds no topic row.
+        wait_until(
+            driver,
+            FAILED_CHUNK_WAIT_SECONDS,
+            lambda d: len(_in_window(d, tabs.panel, ROW_TEXTS_SCRIPT)) == 2,
+        )
         rows = _in_window(driver, tabs.panel, ROW_TEXTS_SCRIPT)
         assert len(rows) == 2, rows
         assert "disk" not in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
@@ -430,9 +453,6 @@ def test_rescan_keeps_a_known_concept_marked(
     driver: Any, browser_name: str, page_server: str
 ) -> None:
     """C4: a concept marked "I know this" stays known after a second scan of the same page."""
-    # Imported here: the driver fixture skips first when selenium is missing.
-    from selenium.common.exceptions import TimeoutException
-
     driver.set_window_size(*VIEWPORT)
     tabs = _open_tabs(driver, browser_name, page_server)
     bodies: list[str] = []
@@ -444,18 +464,14 @@ def test_rescan_keeps_a_known_concept_marked(
     routes[MARK_PATH] = {"status": "known"}
     with stub_core(routes, received=received, bodies=bodies) as base_url:
         _start_panel_scan(driver, browser_name, base_url, tabs)
-        try:
-            wait_until(
-                driver,
-                SCAN_WAIT_SECONDS,
-                lambda d: (
-                    _strip(d, tabs)["chunk"] == "chunk 3 of 3"
-                    and _strip(d, tabs)["running"] is False
-                ),
-            )
-        except TimeoutException as err:
-            # Diagnostic: the strip state at the timeout, so a flake shows which state the scan stopped in.
-            raise AssertionError(f"first scan never ended; strip={_strip(driver, tabs)}") from err
+        # The strip reads chunk 3 of 3 with the stop button gone; a timeout reports the strip reading then.
+        _wait_strip(
+            driver,
+            tabs,
+            lambda s: s["chunk"] == "chunk 3 of 3" and s["running"] is False,
+            "first scan ended",
+            SCAN_WAIT_SECONDS,
+        )
 
         assert _in_window(driver, tabs.panel, MARK_KNOWN_SCRIPT, KNOW_THIS_TEXT) is True
         wait_until(
@@ -487,3 +503,35 @@ def test_rescan_keeps_a_known_concept_marked(
         known_rows = _in_window(driver, tabs.panel, KNOWN_ROW_TEXTS_SCRIPT)
         assert len(known_rows) == 1, known_rows
         assert "Heat" in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
+
+
+class _StripDriver:
+    """A fake driver: the window switch does nothing and every script reads the same strip."""
+
+    def __init__(self, strip: dict[str, Any]) -> None:
+        self._strip = strip
+        self.switch_to = self
+
+    def window(self, handle: str) -> None:
+        return None
+
+    def execute_script(self, script: str, *args: Any) -> dict[str, Any]:
+        return self._strip
+
+
+def test_strip_wait_timeout_reports_the_strip_text() -> None:
+    """A strip wait that never holds fails, and the message carries the strip text read at the timeout."""
+    strip = {"state": "Scanning", "chunk": "chunk 2 of 3", "model": None, "running": True}
+    driver = _StripDriver(strip)
+    tabs = _Tabs(page="page", panel="panel")
+    with pytest.raises(
+        AssertionError, match="timed out waiting for first scan ended; strip=.*chunk 2 of 3"
+    ) as info:
+        _wait_strip(
+            driver,
+            tabs,
+            lambda s: s["chunk"] == "chunk 9 of 9",
+            "first scan ended",
+            0.2,
+        )
+    assert "Scanning" in str(info.value)

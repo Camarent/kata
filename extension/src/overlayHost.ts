@@ -4,10 +4,10 @@ import { attachHlHover } from "./ui/overlay/hlMenu";
 import { BLOCK_ATTR } from "./scanner";
 import type { RuntimeLike } from "./messages";
 import type { ScanConceptItem } from "./coreClientTypes";
-import { renderQuizPin } from "./ui/overlay/quizPin";
+import { placeQuizPin, renderQuizPin } from "./ui/overlay/quizPin";
 import type { PageState } from "./cardHost";
 import { createLastActionStore, type LastActionStore } from "./ui/undo";
-import { placeBelow, sendPanel, setConcepts } from "./overlayActions";
+import { sendPanel, setConcepts } from "./overlayActions";
 import { attachBlockMenu } from "./overlayBlockMenu";
 
 export { attachImageMenus } from "./overlayImageMenu";
@@ -81,8 +81,7 @@ function attachQuizPin(
       },
     });
     if (card === null) return;
-    card.style.position = "absolute";
-    placeBelow(card, block);
+    placeQuizPin(card, block);
     pin = card;
   };
   view?.addEventListener("scroll", update);

@@ -77,9 +77,11 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
       renderScanStrip({
         running: state.scan.running,
         stopped: state.scan.stopped === true,
+        failed: failure !== null,
         chunks: state.scan.chunks,
         onStop: () => void handlers.onScanStop?.(),
         onRetryChunk: (chunkId) => void handlers.onScanRetryChunk?.(chunkId),
+        onRetryScan: () => void handlers.onScan(),
       }),
     );
   }

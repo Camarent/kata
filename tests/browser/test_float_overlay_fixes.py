@@ -1,0 +1,143 @@
+"""Floating pin: the spot holds across collapse and expand, and an opened card shows on screen.
+
+The built content.js runs on float.html (no stub core, no harness bundle), as in
+test_float_real_input.py. The pin root is `.kata-float`; the collapsed icon is the `.pinbtn` that
+is visible while the pin is collapsed; the main card is `.card-main` inside the card host.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from browser.panel_page import deep_exists, deep_find, deep_find_all, open_panel
+from browser.signed_in import grant_host_permission, seed_session
+from browser.stub_core import stub_core
+
+FLOAT_PATH = "/float.html"
+PIN_ROOT_SELECTOR = ".kata-float"
+PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
+PIN_COLLAPSED_SELECTOR = ".kata-float[data-screen='pin-collapsed']"
+COLLAPSE_SELECTOR = ".kata-float .pinwrap .x"
+CARD_SELECTOR = ".card-main"
+VISIBLE_BUTTON_SCRIPT = """
+const visible = [...arguments[0].querySelectorAll('.pinbtn')].find((b) => b.offsetWidth > 0);
+const r = visible.getBoundingClientRect();
+return {left: r.left, top: r.top};
+"""
+CARD_RECT_SCRIPT = "const r = arguments[0].getBoundingClientRect();return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height};"
+VIEWPORT_SCRIPT = "return [window.innerWidth, window.innerHeight];"
+WAIT_SECONDS = 10
+VIEWPORT = (1280, 800)
+# Pixels of slack for the visible button's top-left between the two screens.
+SPOT_TOLERANCE_PX = 2
+# The quiz pin test runs on the lesson page: an h1 block with its paragraph right under it.
+SAMPLE_PATH = "/lesson.html"
+PIN_BUTTON_SELECTOR = ".kata-float .pinbtn"
+SCAN_BUTTON_SELECTOR = "button.scan"
+HL_SELECTOR = "span.hl"
+QUIZ_PIN_SELECTOR = ".kata-quiz-pin"
+PARAGRAPH_SELECTOR = "main p"
+EXISTS_SCRIPT = "return !!document.querySelector(arguments[0])"
+RECT_OF_ARG_SCRIPT = "const r = arguments[0].getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom};"
+PARAGRAPH_RECT_SCRIPT = f"const r = document.querySelector('{PARAGRAPH_SELECTOR}').getBoundingClientRect(); return {{left: r.left, top: r.top, right: r.right, bottom: r.bottom}};"
+CONCEPT_ID = 7
+# The core answers the chunk index as the block id; hover.html's one paragraph is chunk 0.
+BLOCK_IDS = [0]
+
+
+def _visible_button(driver: Any) -> dict[str, float]:
+    return driver.execute_script(VISIBLE_BUTTON_SCRIPT, deep_find(driver, PIN_ROOT_SELECTOR))
+
+
+def _rect_inside_viewport(driver: Any, rect: dict[str, float]) -> bool:
+    inner_width, inner_height = driver.execute_script(VIEWPORT_SCRIPT)
+    return rect["left"] >= 0 and rect["top"] >= 0 and rect["right"] <= inner_width and rect["bottom"] <= inner_height
+
+
+def test_pin_keeps_spot_and_card_opens(driver: Any, page_server: str) -> None:
+    # Imported here: the driver fixture skips first when selenium is missing.
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    driver.set_window_size(*VIEWPORT)
+    driver.get(f"{page_server}{FLOAT_PATH}")
+    wait = WebDriverWait(driver, WAIT_SECONDS)
+    wait.until(lambda d: deep_exists(d, PIN_EXPANDED_SELECTOR))
+    wait.until(lambda d: _rect_inside_viewport(d, driver.execute_script(CARD_RECT_SCRIPT, deep_find(d, PIN_ROOT_SELECTOR))))
+
+    expanded_spot = _visible_button(driver)
+    deep_find(driver, COLLAPSE_SELECTOR).click()
+    wait.until(lambda d: deep_exists(d, PIN_COLLAPSED_SELECTOR))
+    collapsed_spot = _visible_button(driver)
+    assert abs(collapsed_spot["left"] - expanded_spot["left"]) <= SPOT_TOLERANCE_PX, (
+        f"collapsed icon moved horizontally: {expanded_spot} -> {collapsed_spot}"
+    )
+    assert abs(collapsed_spot["top"] - expanded_spot["top"]) <= SPOT_TOLERANCE_PX, (
+        f"collapsed icon moved vertically: {expanded_spot} -> {collapsed_spot}"
+    )
+
+    # The collapsed icon opens the main card: the card exists, has text and sits inside the viewport.
+    # Direct child: the expanded mascot button is also a .pinbtn, but it sits hidden inside .pinwrap.
+    deep_find(driver, f"{PIN_COLLAPSED_SELECTOR} > .pinbtn").click()
+    wait.until(lambda d: deep_exists(d, CARD_SELECTOR))
+    card = deep_find(driver, CARD_SELECTOR)
+    assert (card.text or "").strip(), "opened card has no text"
+    card_rect = driver.execute_script(CARD_RECT_SCRIPT, card)
+    assert card_rect["width"] > 0 and card_rect["height"] > 0, f"opened card has no size: {card_rect}"
+    assert _rect_inside_viewport(driver, card_rect), f"opened card is outside the viewport: {card_rect}"
+    assert deep_find_all(driver, CARD_SELECTOR), "no card element after open"
+
+
+def _rects_intersect(a: dict[str, float], b: dict[str, float]) -> bool:
+    return a["left"] < b["right"] and b["left"] < a["right"] and a["top"] < b["bottom"] and b["top"] < a["bottom"]
+
+
+def _open_card(driver: Any) -> bool:
+    """Click the collapsed pin icon (not the expanded mascot in .pinwrap), then report the card's Scan button."""
+    for button in deep_find_all(driver, PIN_BUTTON_SELECTOR):
+        if driver.execute_script("return !arguments[0].closest('.pinwrap')", button):
+            driver.execute_script("arguments[0].click()", button)
+            break
+    return deep_exists(driver, SCAN_BUTTON_SELECTOR)
+
+
+def _click(driver: Any, css: str) -> bool:
+    button = deep_find(driver, css)
+    if button is None:
+        return False
+    driver.execute_script("arguments[0].click()", button)
+    return True
+
+
+def _stub_routes() -> dict[str, Any]:
+    concept = {"word": "Lesson", "conceptId": CONCEPT_ID, "label": "Lesson", "definition": "a teaching unit", "state": "new", "candidates": []}
+    blocks = [{"blockId": block_id, "concepts": [concept]} for block_id in BLOCK_IDS]
+    done = {"status": "done", "topic": {"id": 3, "category": "net", "label": "tcp"}, "known": False}
+    # The unprefixed paths and the snake_case JSON match the core routes (see test_quiz_pin.py).
+    return {
+        "/scan/classification": {"area_id": 2, "topic_id": 3, "area": "net", "topic": "tcp", "candidates": []},
+        "/jobs": {"id": 1},
+        "/jobs/1": {**done, "output": {"blocks": blocks}},
+    }
+
+
+def test_quiz_pin_does_not_cover_page_text(browser_name: str, driver: Any, page_server: str) -> None:
+    # Imported here: the driver fixture skips first when selenium is missing.
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    # The extension APIs exist only on an extension page: open the panel first, then seed the session.
+    open_panel(driver, browser_name)
+    received: list[str] = []
+    with stub_core(_stub_routes(), received) as base_url:
+        seed_session(driver, base_url)
+        grant_host_permission(driver, base_url)
+        driver.get(f"{page_server}{SAMPLE_PATH}")
+        wait = WebDriverWait(driver, WAIT_SECONDS)
+        wait.until(lambda d: _open_card(d))
+        wait.until(lambda d: _click(d, SCAN_BUTTON_SELECTOR))
+        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, HL_SELECTOR))
+        wait.until(lambda d: deep_find(d, QUIZ_PIN_SELECTOR))
+
+        quiz_pin = driver.execute_script(RECT_OF_ARG_SCRIPT, deep_find(driver, QUIZ_PIN_SELECTOR))
+        paragraph = driver.execute_script(PARAGRAPH_RECT_SCRIPT)
+        assert quiz_pin["right"] > quiz_pin["left"] and quiz_pin["bottom"] > quiz_pin["top"], f"quiz pin has no size: {quiz_pin}"
+        assert not _rects_intersect(quiz_pin, paragraph), f"quiz pin {quiz_pin} covers page text {paragraph}"

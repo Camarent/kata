@@ -21,7 +21,7 @@ from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, pan
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
 from browser.stub_core import stub_core
 from browser.waits import wait_text, wait_until
-from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, shoot
+from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
 
 LOOPBACK = "127.0.0.1"
 LESSON_PATH = "/lesson.html"
@@ -37,6 +37,8 @@ SCAN_LABEL = "pan"
 SCANNING_TEXT = "scanning"
 OFFLINE_PROBE_TEXT = "Answers: no. local model server is offline"
 ANSWERING_TEXT = f"Answers: yes (model {MODEL_NAME})"
+# The connection detail text of a core that does not answer its health probe (extension/src/ui/strings.ts TEXT_CONN_DETAIL).
+SERVER_DOWN_TEXT = "Server down"
 
 
 def _done_routes(concept_state: str) -> dict[str, Any]:
@@ -144,16 +146,20 @@ def _scan_screen(
     page_server: str,
     routes: dict[str, Any],
     ready_text: str | None,
+    color_scheme: str | None = None,
 ) -> Generator[None]:
     """Signed-in panel with one scan started from the lesson tab; yields once the scan state is drawn.
 
     The job poll is the signal that the scan ran: the stub records it. A ready_text waits for that text in
     the page; None waits for the scanning text to clear (the failed job ends the scan without a status line).
+    color_scheme, when given, is forced on the panel tab: Chrome emulation is per tab, and this tab is new.
     """
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     received: list[str] = []
     driver.get(f"{page_server}{LESSON_PATH}")
     driver.switch_to.new_window("tab")
+    if color_scheme is not None:
+        force_scheme(driver, browser_name, color_scheme)
     open_panel(driver, browser_name)
     with stub_core(routes, received) as core_base:
         seed_session(driver, core_base)
@@ -244,6 +250,15 @@ def _local_model_off(driver: Any, browser_name: str, page_server: str) -> Genera
 
 
 @contextmanager
+def _server_down(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
+    # The session points at a loopback port with nothing listening: the link probe fails and the panel shows the server down.
+    port = _closed_port()
+    _open_signed_in(driver, browser_name, f"http://{LOOPBACK}:{port}")
+    wait_text(driver, "body", SERVER_DOWN_TEXT)
+    yield
+
+
+@contextmanager
 def _scan_running(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
     with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_RUNNING, SCANNING_TEXT):
         yield
@@ -279,12 +294,18 @@ SCREEN_SETUPS: dict[str, Callable[[Any, str, str], AbstractContextManager[None]]
     "local-model-ok": _local_model_ok,
     "local-model-failed": _local_model_failed,
     "local-model-off": _local_model_off,
+    "server-down": _server_down,
 }
 SHOT_PLAN = load_shot_plan()
 _MISSING_SCREENS = sorted(set(SCREEN_SETUPS) - set(SHOT_PLAN.screens))
 # A panel screen with a setup but no entry in shot_screens.json must fail here, not vanish from the run (shots-report expects it too).
 assert not _MISSING_SCREENS, f"shot_screens.json lacks panel screens: {', '.join(_MISSING_SCREENS)}"
 PANEL_SCREENS = [screen for screen in SHOT_PLAN.screens if screen in SCREEN_SETUPS]
+
+
+def test_server_down_screen_has_a_setup() -> None:
+    # Without this, dropping the server-down entry from SCREEN_SETUPS shoots nothing and no test fails.
+    assert "server-down" in PANEL_SCREENS
 
 
 @pytest.mark.parametrize("color_scheme", SHOT_PLAN.schemes, indirect=True)
@@ -300,7 +321,7 @@ def test_panel_screen_shot(
 ) -> None:
     width, height = size
     force_scheme(driver, browser_name, color_scheme)
-    driver.set_window_size(width, height)
+    set_viewport(driver, width, height)
     with SCREEN_SETUPS[screen](driver, browser_name, page_server):
         saved = shoot(driver, f"{screen}-{color_scheme}", browser_name, width)
     if os.environ.get(SHOTS_DIR_ENV):
