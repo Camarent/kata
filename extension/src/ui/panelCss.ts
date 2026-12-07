@@ -99,6 +99,7 @@ th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--colo
 /** Status and banner-style text rules: error, notice, status line, loading line and empty state. Card and overlay use these too. */
 export const STATUS_RULES_CSS = `
 .error { border-radius: var(--radius); padding: 8px 10px; font-size: 13px; border: 1px solid var(--color-error); background: var(--color-error-bg); color: var(--color-error); }
+.error:empty { display: none; }
 .notice { border-radius: var(--radius); padding: 8px 10px; font-size: 13px; border: 1px solid var(--color-warning); background: var(--color-warning-bg); color: var(--color-warning); }
 .status, .loading { color: var(--color-text-muted); font-size: var(--font-size-small); }
 .empty { color: var(--color-text-muted); text-align: center; padding: var(--space-3) 0; }
