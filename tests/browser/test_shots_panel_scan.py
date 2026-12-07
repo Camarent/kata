@@ -37,6 +37,8 @@ SCAN_LABEL = "pan"
 SCANNING_TEXT = "scanning"
 OFFLINE_PROBE_TEXT = "Answers: no. local model server is offline"
 ANSWERING_TEXT = f"Answers: yes (model {MODEL_NAME})"
+# The connection detail text of a core that does not answer its health probe (extension/src/ui/strings.ts TEXT_CONN_DETAIL).
+SERVER_DOWN_TEXT = "Server down"
 
 
 def _done_routes(concept_state: str) -> dict[str, Any]:
@@ -244,6 +246,15 @@ def _local_model_off(driver: Any, browser_name: str, page_server: str) -> Genera
 
 
 @contextmanager
+def _server_down(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
+    # The session points at a loopback port with nothing listening: the link probe fails and the panel shows the server down.
+    port = _closed_port()
+    _open_signed_in(driver, browser_name, f"http://{LOOPBACK}:{port}")
+    wait_text(driver, "body", SERVER_DOWN_TEXT)
+    yield
+
+
+@contextmanager
 def _scan_running(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
     with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_RUNNING, SCANNING_TEXT):
         yield
@@ -279,12 +290,18 @@ SCREEN_SETUPS: dict[str, Callable[[Any, str, str], AbstractContextManager[None]]
     "local-model-ok": _local_model_ok,
     "local-model-failed": _local_model_failed,
     "local-model-off": _local_model_off,
+    "server-down": _server_down,
 }
 SHOT_PLAN = load_shot_plan()
 _MISSING_SCREENS = sorted(set(SCREEN_SETUPS) - set(SHOT_PLAN.screens))
 # A panel screen with a setup but no entry in shot_screens.json must fail here, not vanish from the run (shots-report expects it too).
 assert not _MISSING_SCREENS, f"shot_screens.json lacks panel screens: {', '.join(_MISSING_SCREENS)}"
 PANEL_SCREENS = [screen for screen in SHOT_PLAN.screens if screen in SCREEN_SETUPS]
+
+
+def test_server_down_screen_has_a_setup() -> None:
+    # Without this, dropping the server-down entry from SCREEN_SETUPS shoots nothing and no test fails.
+    assert "server-down" in PANEL_SCREENS
 
 
 @pytest.mark.parametrize("color_scheme", SHOT_PLAN.schemes, indirect=True)
