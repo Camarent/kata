@@ -123,7 +123,7 @@ step() {
 
 setup_python() {
   [ -x .venv/bin/python ] && return 0
-  uv venv -q .venv
+  uv venv -q --python 3.14 .venv
   python3 - > .venv/requirements.txt <<'PY'
 import tomllib
 
