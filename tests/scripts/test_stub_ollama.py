@@ -150,14 +150,87 @@ def test_ok_mode_classifies_a_recognised_classification_prompt(
     assert _message(body)["content"] == "label: stub-class"
 
 
-def test_ok_mode_returns_tags_for_a_recognised_tag_prompt(make_stub: Callable[..., Any]) -> None:
+def test_ok_mode_returns_tag_json_for_a_recognised_tag_prompt(
+    make_stub: Callable[..., Any],
+) -> None:
     stub = make_stub(mode="ok")
 
     _, body = _request(
         stub, "POST", "/v1/chat/completions", body=_chat(content="TAGS for this note")
     )
 
-    assert _message(body)["content"] == "tags: stub, test"
+    assert json.loads(_message(body)["content"]) == {
+        "category": "stub-category",
+        "topic": "stub-topic",
+    }
+
+
+def _worker_model_module() -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        "kata_worker_model", REPO_ROOT / "worker" / "kata_worker" / "model.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_ok_mode_answers_the_worker_tag_prompt_with_parseable_tag_json(
+    make_stub: Callable[..., Any],
+) -> None:
+    # The worker's real SYSTEM_PROMPT (kata_worker.model), loaded so a prompt change fails here.
+    system_prompt = str(_worker_model_module().SYSTEM_PROMPT)
+    stub = make_stub(mode="ok")
+    body = json.dumps(
+        {
+            "model": "stub-model",
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": "A ratio compares two quantities."},
+            ],
+        }
+    ).encode("utf-8")
+
+    _, reply = _request(stub, "POST", "/v1/chat/completions", body=body)
+
+    category, topic = _worker_model_module().parse_tag(_message(reply)["content"])
+    assert (category, topic) == ("stub-category", "stub-topic")
+
+
+def test_ok_mode_answers_the_worker_scan_prompt_with_parseable_classification_json(
+    make_stub: Callable[..., Any],
+) -> None:
+    stub = make_stub(mode="ok")
+
+    _, body = _request(
+        stub,
+        "POST",
+        "/v1/chat/completions",
+        body=_chat(content="You classify one scanned page of course material for a trainer."),
+    )
+
+    assert json.loads(_message(body)["content"]) == {
+        "area": "stub-area",
+        "topic": "stub-topic",
+        "candidates": [],
+    }
+
+
+def test_handled_requests_are_logged_in_order(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(mode="ok")
+
+    _request(stub, "GET", "/api/tags")
+    _request(stub, "POST", "/v1/chat/completions", body=_chat(content="TAGS a", model="stub-model"))
+
+    assert stub.requests == [
+        {"method": "GET", "path": "/api/tags"},
+        {
+            "method": "POST",
+            "path": "/v1/chat/completions",
+            "model": "stub-model",
+            "prompt": "TAGS a",
+        },
+    ]
 
 
 def test_ok_mode_gives_fixed_text_for_an_unrecognised_prompt(make_stub: Callable[..., Any]) -> None:

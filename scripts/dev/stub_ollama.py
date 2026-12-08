@@ -2,7 +2,9 @@
 
 Routes: GET /api/tags and POST /v1/chat/completions. The reply depends on the mode, set at start or
 per request with the X-Stub-Mode header:
-  ok         classification or tag reply when the prompt has the marker, else fixed text
+  ok         classification or tag reply when the prompt has the marker, else fixed text; the worker's
+             real tag and scan prompts get the JSON replies parse_tag and parse_classification read
+Every handled request is appended to StubOllama.requests, so a test can assert what the client sent.
   garbage    200 with a body that is not JSON
   reasoning  empty content, a reasoning field and finish_reason 'length' when max_tokens is small
   error500   500 with a JSON error body
@@ -31,8 +33,14 @@ DEFAULT_MODEL = "stub-model"
 REASONING_MAX_TOKENS = 64
 CLASSIFY_MARKER = "CLASSIFY"
 TAG_MARKER = "TAGS"
+# Substrings of the worker's real system prompts (kata_worker.model.SYSTEM_PROMPT and
+# kata_worker.handlers.scan_classify.SCAN_SYSTEM_PROMPT); the JSON replies match what parse_tag and
+# parse_classification read back.
+WORKER_TAG_MARKER = '"category"'
+WORKER_SCAN_MARKER = "classify one scanned page"
 CLASSIFY_REPLY = "label: stub-class"
-TAG_REPLY = "tags: stub, test"
+TAG_REPLY = json.dumps({"category": "stub-category", "topic": "stub-topic"})
+SCAN_REPLY = json.dumps({"area": "stub-area", "topic": "stub-topic", "candidates": []})
 FIXED_REPLY = "stub reply"
 REASONING_TEXT = "stub reasoning"
 GARBAGE_BODY = b"<<not json>>"
@@ -50,7 +58,9 @@ def _prompt_text(request: dict[str, Any]) -> str:
 def _ok_content(prompt: str) -> str:
     if CLASSIFY_MARKER in prompt:
         return CLASSIFY_REPLY
-    if TAG_MARKER in prompt:
+    if WORKER_SCAN_MARKER in prompt:
+        return SCAN_REPLY
+    if TAG_MARKER in prompt or WORKER_TAG_MARKER in prompt:
         return TAG_REPLY
     return FIXED_REPLY
 
@@ -89,6 +99,7 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path != TAGS_PATH:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"no route: {self.path}"})
             return
+        self._stub._record({"method": "GET", "path": TAGS_PATH})
         models = [{"name": name, "model": name} for name in self._stub.models]
         self._send_json(HTTPStatus.OK, {"models": models})
 
@@ -122,6 +133,14 @@ class _Handler(BaseHTTPRequestHandler):
         if mode not in MODES:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"unknown {MODE_HEADER}: {mode}"})
             return
+        self._stub._record(
+            {
+                "method": "POST",
+                "path": CHAT_PATH,
+                "model": model,
+                "prompt": _prompt_text(request),
+            }
+        )
         if mode == "error500":
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "stub internal error"})
             return
@@ -163,8 +182,16 @@ class StubOllama:
         self.models = tuple(models)
         self.slow_gate = threading.Event()
         self.slow_entered = threading.Event()
+        # Every handled request, in order: {"method", "path"} for GET /api/tags, plus "model" and
+        # "prompt" for POST /v1/chat/completions. Guarded by a lock: request threads append from many.
+        self.requests: list[dict[str, Any]] = []
+        self._requests_lock = threading.Lock()
         self._server: _Server | None = None
         self._thread: threading.Thread | None = None
+
+    def _record(self, entry: dict[str, Any]) -> None:
+        with self._requests_lock:
+            self.requests.append(entry)
 
     @property
     def host(self) -> str:
