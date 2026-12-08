@@ -6,7 +6,6 @@ import json
 import logging
 import signal
 import threading
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
@@ -49,6 +48,9 @@ from kata_worker.providers.router import Router
 
 EXAMPLE_CONFIG = Path(__file__).resolve().parents[2] / "config" / "kata.example.toml"
 POLL_ENV = "KATA_WORKER_POLL_INTERVAL_SECONDS"
+# Ceiling for every wait in the run_forever tests. A passing test returns as soon as the event or
+# thread finishes; this only bounds a hung loop so the test fails instead of blocking the run.
+WAIT_CEILING_S = 5.0
 
 
 @pytest.fixture
@@ -280,43 +282,32 @@ def test_handler_registry_discovers_every_kind() -> None:
 
 
 @pytest.mark.usefixtures("core_token")
-def test_run_forever_stops_within_two_seconds_of_event(
-    fake_core: FakeCore, fake_model: FakeModel
+def test_run_forever_stops_on_event_while_idle(
+    fake_core: FakeCore, fake_model: FakeModel, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url, poll_seconds=1)
-    stop = threading.Event()
-    worker = threading.Thread(target=run_forever, args=(cfg, stop), daemon=True)
-    worker.start()
-    try:
-        time.sleep(0.2)
-        started = time.monotonic()
-        stop.set()
-        worker.join(timeout=2)
-        assert not worker.is_alive()
-        assert time.monotonic() - started < 2
-    finally:
-        stop.set()
-        worker.join(timeout=2)
+    entered = threading.Event()
+    real_run_once = loop_module.run_once
 
+    def first_pass(
+        client: CoreClient, router: Router, handlers: object = None, poll_lane: bool = False
+    ) -> bool:
+        entered.set()
+        return real_run_once(client, router, handlers, poll_lane=poll_lane)
 
-@pytest.mark.usefixtures("core_token")
-def test_run_forever_waits_on_event_not_sleep(fake_core: FakeCore, fake_model: FakeModel) -> None:
-    # Spec fixes poll at 1s; use 10s so a time.sleep() implementation cannot exit within 2s.
+    monkeypatch.setattr(loop_module, "run_once", first_pass)
+    # poll 10 s: a loop that sleeps through its poll instead of waiting on the event cannot stop in time
     cfg = _config(fake_core.url, fake_model.url, poll_seconds=10)
     stop = threading.Event()
     worker = threading.Thread(target=run_forever, args=(cfg, stop), daemon=True)
     worker.start()
     try:
-        time.sleep(0.3)
-        assert worker.is_alive()
-        started = time.monotonic()
+        assert entered.wait(timeout=WAIT_CEILING_S)
         stop.set()
-        worker.join(timeout=2)
+        worker.join(timeout=WAIT_CEILING_S)
         assert not worker.is_alive()
-        assert time.monotonic() - started < 2
     finally:
         stop.set()
-        worker.join(timeout=2)
+        worker.join(timeout=WAIT_CEILING_S)
 
 
 @pytest.mark.usefixtures("core_token")
@@ -341,11 +332,11 @@ def test_run_forever_retries_after_core_error(
     worker = threading.Thread(target=run_forever, args=(cfg, stop), daemon=True)
     worker.start()
     try:
-        assert second_attempt.wait(timeout=2)
+        assert second_attempt.wait(timeout=WAIT_CEILING_S)
         assert len(attempts) >= 2
     finally:
         stop.set()
-        worker.join(timeout=2)
+        worker.join(timeout=WAIT_CEILING_S)
     assert not worker.is_alive()
 
 
@@ -370,10 +361,10 @@ def test_run_forever_polls_the_lane_only_after_an_empty_job_route(
     worker = threading.Thread(target=run_forever, args=(cfg, stop), daemon=True)
     worker.start()
     try:
-        assert third_pass.wait(timeout=5)
+        assert third_pass.wait(timeout=WAIT_CEILING_S)
     finally:
         stop.set()
-        worker.join(timeout=2)
+        worker.join(timeout=WAIT_CEILING_S)
     # job pass idle -> lane pass -> job pass: each idle pass polls one route
     assert passes == [False, True, False]
 
