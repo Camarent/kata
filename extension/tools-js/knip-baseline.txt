@@ -8,3 +8,5 @@ src/cloudKey.ts
 src/cloudCall.ts
 # ui-impl task-4: settings store, unmounted by design; the Settings pages and Auto-scan mount it (remove this line then)
 src/settingsStore.ts
+# error-messages: failure message table, unmounted until the failure copy is shown in the UI (remove this line then)
+src/ui/failureMessages.ts
