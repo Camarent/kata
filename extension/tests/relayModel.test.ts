@@ -156,6 +156,7 @@ describe("fillModel", () => {
 
   it("gives up on a held tags request at the timeout passed in, not before", async () => {
     const timeoutMs = 40;
+    const TIMER_SLACK_MS = 10;
     const held = (
       _input: RequestInfo | URL,
       init?: RequestInit,
@@ -175,7 +176,8 @@ describe("fillModel", () => {
     );
     expect(out).toBe(NO_MODEL_BODY);
     const elapsed = performance.now() - started;
-    expect(elapsed).toBeGreaterThanOrEqual(timeoutMs);
+    // AbortSignal.timeout and performance.now use separate clocks: allow their granularity.
+    expect(elapsed).toBeGreaterThanOrEqual(timeoutMs - TIMER_SLACK_MS);
     expect(elapsed).toBeLessThan(timeoutMs + 1000);
   });
 
