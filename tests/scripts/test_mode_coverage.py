@@ -229,3 +229,49 @@ def test_browser_engine_jobs_select_each_browser_case_exactly_once():
                 f"{path.name}::{func}[{engine}] runs in {len(picked)} engine jobs, want 1"
             )
     assert not problems, "\n".join(problems)
+
+
+def _full_mode_line(text: str) -> str:
+    """Return the commands of the full) case of check-all.sh, up to its closing ;;."""
+    match = re.search(r"^[ \t]*full\)(.*);;", text, re.M)
+    assert match is not None, "check-all.sh has no full) mode line"
+    return match.group(1)
+
+
+def _runs_both_engines(mode_line: str) -> bool:
+    """Return True when the mode line runs both the firefox and the chrome browser job."""
+    engines = set(re.findall(r"\brun_browser_(\w+)", mode_line))
+    return {"firefox", "chrome"} <= engines
+
+
+def test_full_mode_runs_both_browser_engine_jobs():
+    """The full gate runs run_browser_firefox and run_browser_chrome, so both engines run there."""
+    mode_line = _full_mode_line(CHECK_ALL.read_text(encoding="utf-8"))
+    assert _runs_both_engines(mode_line)
+
+
+def test_full_mode_check_rejects_decoy_line_without_chrome():
+    """Mutation check: a copy of the full line without run_browser_chrome fails the engine check."""
+    mode_line = _full_mode_line(CHECK_ALL.read_text(encoding="utf-8"))
+    decoy = mode_line.replace("browser_chrome=run_browser_chrome", "")
+    assert decoy != mode_line
+    assert not _runs_both_engines(decoy)
+
+
+def test_each_non_smoke_browser_file_is_selected_by_an_engine_job():
+    """Every browser file except the smoke file is selected by an engine job with its own marks.
+
+    Each engine job selects a case by the file's marks plus that engine's marks (set by
+    tests/browser/conftest.py). A file no engine job selects would run in no full-gate browser job.
+    """
+    registered = _registered_markers()
+    engine_marks = _engine_marks()
+    problems = []
+    for path in sorted(BROWSER_DIR.rglob("test_*.py")):
+        marks = _file_marks(path, registered)
+        if _selects(MERGE_BROWSER_M_EXPR, marks):
+            continue
+        picked = [job for job, expr in ENGINE_JOBS if _selects(expr, marks | engine_marks[job])]
+        if not picked:
+            problems.append(f"{path.name}: selected by no engine job (firefox or chrome)")
+    assert not problems, "\n".join(problems)
