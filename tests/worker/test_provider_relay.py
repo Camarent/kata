@@ -13,6 +13,7 @@ from kata_worker.providers.breaker import CircuitBreaker
 from kata_worker.providers.policy import Policy
 from kata_worker.providers.relay import (
     FAILED_MESSAGE,
+    MODEL_REJECTED_MESSAGE,
     NO_USER_MESSAGE,
     REASONING_ONLY_MESSAGE,
     UNREACHABLE_MESSAGE,
@@ -236,6 +237,18 @@ def test_failed_call_raises_even_when_an_answer_is_present() -> None:
     assert not isinstance(info.value, ProviderUnreachable)
 
 
+def test_model_rejected_call_raises_its_own_fixed_message() -> None:
+    client = FakeRelayClient([RelayCallState(state="failed", reason="model_rejected")])
+    provider = _provider(client, FakeClock())
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        provider.complete(SYSTEM, USER)
+
+    assert str(info.value) == MODEL_REJECTED_MESSAGE
+    assert MODEL_REJECTED_MESSAGE != FAILED_MESSAGE
+    assert info.value.code == "model_error"
+
+
 def test_unreachable_core_raises_fixed_message() -> None:
     client = FakeRelayClient(enqueue_error=CoreError("POST /relay/calls -> 503"))
     provider = _provider(client, FakeClock())
@@ -264,6 +277,28 @@ def test_chain_falls_through_to_next_provider_on_relay_failure() -> None:
     sections = {**base.sections, "provider_relay": {"task_classes": "explain"}}
     policy = Policy.from_config(Config(sections=sections), {})
     client = FakeRelayClient([RelayCallState(state="failed", reason="add_on_error")])
+    router = Router(
+        {"explain": ("relay", "local")},
+        {
+            "relay": _provider(client, FakeClock()),
+            "local": FakeProvider(name="local", script=["local says"]),
+        },
+        policy,
+        lambda _: None,
+    )
+
+    with current_job_user(JOB_USER):
+        routed = router.route("explain", SYSTEM, USER)
+
+    assert routed.reply == "local says"
+    assert routed.provider == "local"
+
+
+def test_chain_falls_through_to_next_provider_on_model_rejected() -> None:
+    base = load_config(EXAMPLE_PATH, env={})
+    sections = {**base.sections, "provider_relay": {"task_classes": "explain"}}
+    policy = Policy.from_config(Config(sections=sections), {})
+    client = FakeRelayClient([RelayCallState(state="failed", reason="model_rejected")])
     router = Router(
         {"explain": ("relay", "local")},
         {

@@ -1419,7 +1419,8 @@
           "timeout",
           "refused",
           "no_key",
-          "auth"
+          "auth",
+          "model_rejected"
         ],
         "title": "FailureReason",
         "type": "string"

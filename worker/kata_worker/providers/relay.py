@@ -27,6 +27,8 @@ POLL_INTERVAL_SECONDS = 0.5
 NO_USER_MESSAGE = "relay call needs a job user: no user is set for this job"
 UNREACHABLE_MESSAGE = "relay add-on unreachable: the core did not take or report the call"
 FAILED_MESSAGE = "relay add-on reported a failure for the call"
+MODEL_REJECTED_REASON = "model_rejected"
+MODEL_REJECTED_MESSAGE = "relay add-on reported that the model rejected the call"
 NO_ANSWER_MESSAGE = "relay call is done but carries no answer"
 TIMEOUT_MESSAGE = "relay add-on did not answer within the [relay] timeout_seconds"
 REASONING_ONLY_MESSAGE = (
@@ -67,8 +69,10 @@ class RelayPoller(Protocol):
     def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState: ...
 
 
-def _relay_failure(_state: RelayCallState) -> ProviderError:
-    """The error for a failed relay call of the plain relay: a fixed message, model_error."""
+def _relay_failure(state: RelayCallState) -> ProviderError:
+    """The error for a failed relay call: a model rejection gets its own fixed message, others the generic one."""
+    if state.reason == MODEL_REJECTED_REASON:
+        return ProviderError(MODEL_REJECTED_MESSAGE, code="model_error")
     return ProviderError(FAILED_MESSAGE, code="model_error")
 
 
