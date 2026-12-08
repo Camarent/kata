@@ -25,7 +25,9 @@ import pytest
 
 TESTS_BROWSER = Path(__file__).resolve().parent
 REPO = TESTS_BROWSER.parents[1]
-EXTENSION_DIST = REPO / "extension" / "dist"
+# check-all.sh sets KATA_BROWSER_EXTENSION_DIST to a private copy of the built dist, so a concurrent
+# extension rebuild cannot race these cases. Unset, the cases read the built dist itself.
+EXTENSION_DIST = Path(os.environ.get("KATA_BROWSER_EXTENSION_DIST") or REPO / "extension" / "dist")
 PAGES_DIR = TESTS_BROWSER / "pages"
 INSTALL_SCRIPT = REPO / "scripts" / "dev" / "install-browsers.sh"
 PRINT_DIR_TIMEOUT_SECONDS = 10

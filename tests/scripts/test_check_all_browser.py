@@ -113,7 +113,13 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
         '#!/usr/bin/env bash\necho "Python 3.14.0"\n', encoding="utf-8"
     )
     (root / ".venv" / "bin" / "python").chmod(0o755)
-    for rel in ("extension/node_modules", "editor/node_modules", "extension/tools-js/node_modules"):
+    # extension/dist: build_extension copies it into RUN_TMP after the (stubbed) build.
+    for rel in (
+        "extension/node_modules",
+        "extension/dist",
+        "editor/node_modules",
+        "extension/tools-js/node_modules",
+    ):
         (root / rel).mkdir(parents=True)
 
 
@@ -195,6 +201,29 @@ def test_browser_step_runs_after_extension_build_in_every_mode() -> None:
     assert full_line.index("build_extension") < full_line.index("run_parallel"), full_line
     browser_line = next(line for line in body.splitlines() if line.lstrip().startswith("browser)"))
     assert browser_line.index("build_extension") < browser_line.index("run_browser"), browser_line
+
+
+def test_browser_job_runs_beside_the_extension_job_in_merge_and_full() -> None:
+    # Sequential browser-after-extension is gone: the browser cases are their own concurrent job.
+    script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
+    assert "run_extension_then_browser" not in script
+    body = script.split('\ncase "$MODE" in\n', 1)[1]
+    for prefix in ("merge)", "full)"):
+        line = next(line for line in body.splitlines() if line.lstrip().startswith(prefix))
+        assert "extension=run_extension_tests" in line, line
+        assert "browser=run_browser" in line, line
+
+
+def test_browser_job_loads_a_copy_of_the_extension_taken_after_the_build() -> None:
+    # The extension job rebuilds extension/dist; the browser job must load a copy made before that.
+    script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
+    build = script.split("build_extension() {\n", 1)[1].split("\n}\n", 1)[0]
+    assert build.index("step extension-build") < build.index(
+        'cp -R extension/dist "$BROWSER_EXTENSION_DIST"'
+    ), build
+    assert 'export KATA_BROWSER_EXTENSION_DIST="$BROWSER_EXTENSION_DIST"' in build, build
+    conftest = (REPO_ROOT / "tests" / "browser" / "conftest.py").read_text(encoding="utf-8")
+    assert 'os.environ.get("KATA_BROWSER_EXTENSION_DIST")' in conftest
 
 
 def test_browser_mode_without_browsers_exits_zero_without_building() -> None:
