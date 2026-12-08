@@ -67,10 +67,90 @@ here; the merge run does not print per-test times). Source for every row: that t
 | 14 | tests/worker/test_loop.py (run_forever, run_once) | about 2.0 each + 1.0 teardown |
 | 16 | tests/core/test_api_progress_wire + course_progress | 1.42, 1.01 |
 | 17 | tests/worker/test_providers.py::test_local_timeout_raises_provider_error | 1.01 |
+| 18 | relaxed `match=` pins (test_providers, test_core_client, test_quiz_fetch) | audit sum <0.1 each (audit C5 row 18, est wall ~0) |
+| 19 | per-file `importorskip("selenium")` removal (browser tests) | audit sum 0 in gate (audit C5 row 19, est wall 0) |
 | flaky | float test | no value: the test is skipped on master by the owner; the lead accepts this, so no before-time is recorded |
+
+## After
+
+Three consecutive `scripts/dev/check-all.sh --merge` runs on this worktree, each green (`CHECK-ALL OK (merge)`, exit 0).
+Wall is measured from the start to the end of each `cs-qrun` call.
+
+| Run | Wall (s) | pytest (s) | extension-test (s) | browser (s) |
+|---|---|---|---|---|
+| 1 | 377 | 152 | 66 | 372 |
+| 2 | 376 | 152 | 66 | 373 |
+| 3 | 376 | 147 | 67 | 373 |
+
+Median wall: 376 s. Max wall: 377 s. The target median under 300 s is not met. The browser job (about 373 s) is the
+longest concurrent job, so the wall stays above 370 s with the current setup.
+
+### Before-after per touched test and mode
+
+Per-test after times come from one timing run of the touched files (`pytest --durations=0`, qrun log
+`.work/test-speed-build/tmp/qrun-3104669-1796701175421310089.log`, 216 passed in the default-marker files and 17 passed, 2 skipped in the browser files).
+Browser tests run only with exactly `-m browser` (`tests/conftest.py`), so the browser files ran in a second pytest call of the same
+run, with `-m ""` for the other files. The 2 skipped cases are the float test that the owner disabled (reason in the log).
+Pytest hides durations under 0.005 s; a cell "under 0.005" means that case. The before values are the Baseline values above.
+Row 4 before is three tests (11.09, 3.63, 2.46); after is one test: the rows compare unlike sets.
+
+| Test or group | Mode | Before (s) | After (s) |
+|---|---|---|---|
+| C5 row 3 UI test_ui_impl_account offline probe | browser | 31.9 | 5.77 (firefox setup 0.81, call 2.70, teardown 0.36; chrome setup 0.16, call 1.71, teardown 0.03) |
+| C5 row 4 test_conftest_tiers | default | 17.2 (11.09, 3.63, 2.46: three tests) | 4.67 (setup 4.66, call 0.01; one test) |
+| C5 row 5 vitest oidcSettings abort | extension-test | 5.01 | open: vitest after time not measured |
+| C5 row 8 vitest sidepanelBoot | extension-test | 3.55 | open: vitest after time not measured |
+| C5 row 10 vitest sidepanel + wiring | extension-test | 2.19 | open: vitest after time not measured |
+| C5 row 11 test_shots_helper (four cases) | browser | 3-5 | 4.17 (setup 1.96, call 1.44, teardown 0.77) |
+| C5 row 12 tests/e2e lesson round trip | e2e | 4.3 | 3.10 (setup 0.22, call 2.18, teardown 0.70) |
+| C5 row 13 test_check_all_browser merge tests | default | 4.1 | 0.13 (two calls, 0.07 and 0.06) |
+| C5 row 14 tests/worker/test_loop.py run_forever and run_once | default | about 2.0 each + 1.0 teardown | run_forever polls lane 2.50 (call 2.00, teardown 0.50); run_forever retries 2.00 (call 1.00, teardown 1.00); run_once tags job 0.55 (call 0.05, teardown 0.50) |
+| C5 row 16 test_api_progress_wire + course_progress | default | 2.43 (1.42, 1.01) | 2.43 (wire call 1.42, course progress call 1.01) |
+| C5 row 17 test_local_timeout_raises_provider_error | default | 1.01 | under 0.005 (hidden by pytest) |
+| C5 row 18 relaxed `match=` pins (test_providers, test_core_client, test_quiz_fetch) | default | audit sum <0.1 each | not timed separately: the pin edits change wording only; the per-file lines for test_providers and test_core_client are 0.50 s fixture teardowns, not isolated to the pins |
+| C5 row 19 per-file `importorskip("selenium")` removal | browser | audit sum 0 in gate | not timed separately: removing the guard lines changes no test body; the browser files are timed in rows 3 and 11 |
+| flaky float test (`test_pin_keeps_spot_and_card_opens[firefox]`) | browser | no value (skipped on master by the owner) | not measured: owner-disabled, 2 cases skipped in the run |
+
+Vitest rows need npm (the `extension-test` job), not the pytest run; they stay open items for the lead.
+
+### Coverage
+
+Coverage before: 97% Python, 10177 statements, 355 missed (TOTAL line, pytest coverage table of the second `--merge`
+run, qrun log `.work/test-speed-build/tmp/qrun-3572958-1796691050155261347.log`, line 329). That run was red: 1 failed
+(`test_editor_mode_is_a_flag_and_runs_in_full_merge_and_ext`), 3300 passed of 3301 tests. The after run passed all tests,
+so the test sets differ; the TOTAL values are identical. Extension before: 93.87% (from `docs/development.md`, not measured in this stage).
+Extension after: not measured in this stage.
+
+Coverage after: 97% Python, 10177 statements, 355 missed. TOTAL line of the merge pytest step with coverage
+(`-m "not e2e and not browser"`, 3304 passed, no failures; qrun log `.work/test-speed-build/tmp/qrun-3109172-1796701265222786202.log`,
+line 300). The value equals the before value. The gate floor is not enforced (see the Coverage table above).
+
+### Dropped items
+
+Dropped by the lead, with reasons (from the stage prompt, Dropped by the lead section):
+
+- C5 row 1 (one browser engine per task gate): medium risk of missing an engine-specific bug; the owner wants coverage.
+- C5 row 2 (dedupe screenshot matrix): dropping it drops visual combinations.
+- C5 rows 6, 7, 9, 15, 20: overlap with row 1, or medium risk for 1 to 4 s saved.
+- C4 items 1 to 10 (pipeline tools outside this repo: gate-runs duration field, driver duplicate gates, caps): the lead
+  sends them to the owner as a proposal list; not built here.
+
+Removed and relaxed tests are logged in `docs/test-removal-log.md`.
+
+### End-to-end flows
+
+The `browser` step (`pytest tests/browser -m browser` in Firefox and Chrome; the other tests/e2e files run in the merge pytest step, except tests/e2e/test_relay_point_to_point.py, which is browser-marked and not part of this step) passed in all three merge runs. Step result lines
+(`CHECK-ALL OK (merge)` and `check-all: step browser took <N>s`) per run:
+
+- Run 1, `qrun-2814178-1796699348010353097.log`: `check-all: step browser took 372s`, then `CHECK-ALL OK (merge)`.
+- Run 2, `qrun-2902993-1796699731826382414.log`: `check-all: step browser took 373s`, then `CHECK-ALL OK (merge)`.
+- Run 3, `qrun-2991930-1796700110491336320.log`: `check-all: step browser took 373s`, then `CHECK-ALL OK (merge)`.
 
 ## Skipped/unchecked
 
 - Cold setup seconds (fresh `.venv` and `node_modules`): not measured.
-- Full `--merge` wall with the current change: not measured; the second run stopped at pytest.
-- Per-test times for rows 11 and the flaky float test: no re-timing.
+- Per-test after times for vitest rows (5, 8, 10): not measured, open item for the lead (npm, not pytest).
+- Per-test after time for row 18: not isolated (see the before-after table).
+- Extension coverage after: not measured in this stage.
+- Coverage after: measured, see `### Coverage`.
+- Baseline coverage 97% is cited from qrun-3572958 line 329; the Baseline section's first run has no kept log.
