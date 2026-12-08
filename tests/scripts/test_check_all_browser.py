@@ -6,14 +6,18 @@ temp sandbox with stub tools (no venv, npm or Postgres). The sandbox is removed 
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import subprocess
 import tempfile
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "dev" / "check-all.sh"
+CONFTEST = REPO_ROOT / "tests" / "conftest.py"
 
 # Stub for KATA_QRUN: each step runs nothing and exits 0, except a step whose argument list
 # holds the STUB_FAIL value, which exits 1.
@@ -59,7 +63,37 @@ def _m_args(text: str) -> list[str]:
 
 def _excludes_browser(value: str) -> bool:
     """True when a -m value is the browser selection itself or excludes the browser marker."""
-    return value.strip("'") == BROWSER_VALUE or "not browser" in value
+    return value.strip("'") == BROWSER_VALUE or "not browser" in value or "not (browser)" in value
+
+
+def _load_browser_opt_in_pattern() -> re.Pattern[str]:
+    """BROWSER_OPT_IN_PATTERN from tests/conftest.py, loaded by path (tests/ is not a package)."""
+    spec = importlib.util.spec_from_file_location("kata_tests_root_conftest", CONFTEST)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    pattern = module.BROWSER_OPT_IN_PATTERN
+    assert isinstance(pattern, re.Pattern)
+    return pattern
+
+
+@pytest.mark.parametrize(
+    ("markexpr", "opted_in"),
+    [
+        ("browser", True),
+        ("browser and firefox", True),
+        ("browser and chrome", True),
+        ("not browser", False),
+        ("not (browser)", False),
+        ("not browser and not flaky", False),
+        ("unit", False),
+    ],
+)
+def test_browser_opt_in_pattern_matches_only_a_selected_browser_marker(
+    markexpr: str, opted_in: bool
+) -> None:
+    pattern = _load_browser_opt_in_pattern()
+    assert (pattern.search(markexpr) is not None) is opted_in
 
 
 def test_browser_mode_cannot_combine_with_another_mode() -> None:
@@ -86,6 +120,20 @@ def test_every_other_pytest_marker_excludes_browser() -> None:
     assert values.count(ENGINE_STEP_VALUE) == 1, values
     engines = re.findall(r"run_browser_engine \w+ '([^']*)'", text)
     assert sorted(engines) == sorted(ENGINE_EXPRESSIONS), engines
+
+
+@pytest.mark.parametrize(
+    ("value", "excludes"),
+    [
+        ("'not browser'", True),
+        ("'not (browser)'", True),
+        ("'browser'", True),
+        ("'(browser)'", False),
+        ("'not flaky'", False),
+    ],
+)
+def test_excludes_browser_matches_the_browser_opt_in_forms(value: str, excludes: bool) -> None:
+    assert _excludes_browser(value) is excludes
 
 
 def test_check_detects_a_marker_without_browser_exclusion() -> None:
