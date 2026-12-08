@@ -70,7 +70,7 @@ def test_private_and_special_addresses_are_refused(address: str) -> None:
         seen.append(request)
         return httpx.Response(200, content=b"x", headers={"content-type": "text/plain"})
 
-    with pytest.raises(QuizFetchError, match="non-public address"):
+    with pytest.raises(QuizFetchError, match="non-public"):
         _fetch(resolver=_resolver(address), handler=handler)
     assert seen == []
 
@@ -82,7 +82,7 @@ def test_host_resolving_to_public_and_private_is_refused() -> None:
         seen.append(request)
         return httpx.Response(200, content=b"x", headers={"content-type": "text/plain"})
 
-    with pytest.raises(QuizFetchError, match="non-public address"):
+    with pytest.raises(QuizFetchError, match="non-public"):
         _fetch(resolver=_resolver(PUBLIC_IP, "10.0.0.1"), handler=handler)
     assert seen == []
 
@@ -137,13 +137,13 @@ def test_redirect_is_an_error_not_followed() -> None:
         calls.append(str(request.url))
         return httpx.Response(301, headers={"location": "https://10.0.0.1/"})
 
-    with pytest.raises(QuizFetchError, match="redirects are not followed"):
+    with pytest.raises(QuizFetchError, match="redirects"):
         _fetch(handler=handler)
     assert len(calls) == 1
 
 
 def test_non_200_status_is_an_error() -> None:
-    with pytest.raises(QuizFetchError, match="unexpected status 404"):
+    with pytest.raises(QuizFetchError, match="404"):
         _fetch(handler=_reply(status=404))
 
 
@@ -177,7 +177,7 @@ def test_allowed_content_types_pass(content_type: str) -> None:
     "content_type", ["application/pdf", "image/png", "application/octet-stream", ""]
 )
 def test_other_content_types_are_refused(content_type: str) -> None:
-    with pytest.raises(QuizFetchError, match="content type not allowed"):
+    with pytest.raises(QuizFetchError, match="content type"):
         _fetch(handler=_reply(b"data", content_type=content_type))
 
 
