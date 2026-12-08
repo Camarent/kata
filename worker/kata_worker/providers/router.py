@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from kata_core.config import TEMPERATURE_SECTION, TEMPERATURE_UNSET, Config
-from kata_core.jobs.failure import FailureCode
+from kata_core.jobs.failure import FailureCode, FailureOutcome
 
 from kata_worker.providers import anthropic
 from kata_worker.providers.base import (
@@ -23,6 +23,7 @@ from kata_worker.providers.base import (
     AvailableProvider,
     ImageInput,
     Provider,
+    ProviderAttempt,
     ProviderError,
     ProviderUnreachable,
     VisionProvider,
@@ -54,7 +55,8 @@ class RouteExhausted(ProviderError):
 
     `no_vision` is true when every provider in the chain was text-only (no image support).
     `skipped_models` names the models of the providers skipped for lacking images (provider names
-    for text-only ones), so the caller can say which model to change.
+    for text-only ones), so the caller can say which model to change. `attempts` is the outcome
+    of each provider in the chain, in chain order.
     """
 
     def __init__(
@@ -64,8 +66,9 @@ class RouteExhausted(ProviderError):
         no_vision: bool = False,
         skipped_models: tuple[str, ...] = (),
         code: FailureCode = PROVIDER_UNAVAILABLE,
+        attempts: tuple[ProviderAttempt, ...] = (),
     ) -> None:
-        super().__init__(message, code=code)
+        super().__init__(message, code=code, attempts=attempts)
         self.no_vision = no_vision
         self.skipped_models = skipped_models
 
@@ -199,21 +202,27 @@ class Router:
         refused_models: list[str] = []
         # The reason code of the first provider that failed; the chain's first failure names the job's reason.
         failure_codes: list[FailureCode] = []
+        # One entry per provider in chain order: the stored outcome, never message text.
+        attempts: list[ProviderAttempt] = []
         for name in self._chains.get(task_class, ()):
             provider = self._providers.get(name)
             if provider is None:
                 outcomes.append((f"{name}={SKIPPED}", False))
+                attempts.append(ProviderAttempt(name, "not_configured"))
                 self._log(f"route {task_class}: {name}={SKIPPED} (not configured)")
                 continue
             if not self._policy.allows(provider, task_class):
                 outcomes.append((f"{name}={SKIPPED}", False))
+                attempts.append(ProviderAttempt(name, "class_not_allowed"))
                 self._log(f"route {task_class}: {name}={SKIPPED} (class not allowed)")
                 continue
             if self._is_skipped_silently(provider):
                 outcomes.append((f"{name}={SKIPPED}", False))
+                attempts.append(ProviderAttempt(name, "skipped"))
                 continue
             if not can_answer(provider):
                 outcomes.append((f"{name}={NO_VISION}", True))
+                attempts.append(ProviderAttempt(name, "no_vision"))
                 refused_models.append(_model_label(provider))
                 self._log(f"route {task_class}: {name}={NO_VISION}")
                 continue
@@ -225,6 +234,7 @@ class Router:
                     self._trip(provider)
                 failure_codes.append(exc.code)
                 outcomes.append((f"{name}={kind}", False))
+                attempts.append(ProviderAttempt(name, _failure_outcome(exc)))
                 self._log(f"route {task_class}: provider {name} failed: {kind}")
                 continue
             self._log(f"route {task_class}: answered by {name}")
@@ -235,7 +245,17 @@ class Router:
             no_vision=no_vision,
             skipped_models=tuple(refused_models),
             code=failure_codes[0] if failure_codes else PROVIDER_UNAVAILABLE,
+            attempts=tuple(attempts),
         )
+
+
+def _failure_outcome(exc: ProviderError) -> FailureOutcome:
+    """The stored outcome of a provider call that raised: from the error's class and code only."""
+    if isinstance(exc, ProviderUnreachable):
+        return "timeout" if exc.code == "relay_timeout" else "unreachable"
+    if exc.code == "no_cloud_key":
+        return "no_cloud_key"
+    return "model_error"
 
 
 def _build_providers(

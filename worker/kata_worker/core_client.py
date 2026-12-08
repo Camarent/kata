@@ -296,9 +296,21 @@ class CoreClient:
         if status != NO_CONTENT:
             raise CoreError(f"POST /jobs/{job_id}/output -> {status}")
 
-    def fail(self, job_id: int, error: str | None = None) -> None:
-        """Mark a leased job as failed; `error` is a fixed reason code the core stores as the job output."""
-        body = None if error is None else {"error": error}
+    def fail(
+        self,
+        job_id: int,
+        error: str | None = None,
+        detail: Sequence[Mapping[str, str]] | None = None,
+    ) -> None:
+        """Mark a leased job as failed. `error` is a fixed reason code and `detail` the per-provider
+        outcomes; the core stores both as the job output. `detail` is posted only when non-empty."""
+        body: dict[str, Any] | None = None
+        if error is not None or detail:
+            body = {}
+            if error is not None:
+                body["error"] = error
+            if detail:
+                body["detail"] = [dict(entry) for entry in detail]
         status, _ = self._call("POST", self._leased_path(job_id, "fail"), body)
         self._leases.pop(job_id, None)
         if status != NO_CONTENT:
