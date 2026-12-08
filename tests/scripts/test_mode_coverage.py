@@ -1,11 +1,12 @@
 """scripts/dev/check-all.sh: each test file runs in exactly one merge-side group.
 
 The merge-side groups are the pytest job (the merge pytest expression over tests/) and the browser
-job (its -m expression over tests/browser). The expressions are read from check-all.sh, so a change
-to a mode is checked here without editing this file. A file's marks are its tier mark (set from its
-directory by tests/conftest.py) plus the registered markers it names. This is a file-level
+smoke job (its -m expression over tests/browser). The expressions are read from check-all.sh, so a
+change to a mode is checked here without editing this file. A file's marks are its tier mark (set
+from its directory by tests/conftest.py) plus the registered markers it names. This is a file-level
 approximation: all marks of a file count as one set. Files under tests/e2e run in no merge-side
-group (they run in the full gate only) and must run in none.
+group (they run in the full gate only) and must run in none. Browser files run in the merge-side
+group only when the smoke expression selects them; the rest run in the full gate.
 
 Each test file is also selected by at least one of the unit, merge or final gate: the gate
 expressions nest, so the first of them (in unit, merge, final order) that selects a file owns
@@ -55,6 +56,8 @@ FIREFOX_M_EXPR = _expression(r"run_browser_firefox\(\) \{ run_browser_engine \w+
 CHROME_M_EXPR = _expression(r"run_browser_chrome\(\) \{ run_browser_engine \w+ '([^']*)'")
 ENGINE_JOBS = (("firefox", FIREFOX_M_EXPR), ("chrome", CHROME_M_EXPR))
 BROWSER_ENGINES = tuple(job for job, _ in ENGINE_JOBS)
+# The -m expression of the merge browser job (run_browser_smoke): the one browser case in --merge.
+MERGE_BROWSER_M_EXPR = _expression(r"run_browser_smoke\(\) \{ run_browser_engine \w+ '([^']*)'")
 
 
 def _registered_markers() -> frozenset[str]:
@@ -89,11 +92,9 @@ def _file_marks(path: Path, registered: frozenset[str]) -> frozenset[str]:
 
 
 def _merge_groups(path: Path, marks: frozenset[str]) -> int:
-    """Count the merge-side groups (pytest job, browser job) that select the file."""
+    """Count the merge-side groups (pytest job, browser smoke job) that select the file."""
     pytest_job = _selects(MERGE_PYTEST_EXPR, marks)
-    browser_job = path.is_relative_to(BROWSER_DIR) and any(
-        _selects(expr, marks | {engine}) for engine, expr in ENGINE_JOBS
-    )
+    browser_job = path.is_relative_to(BROWSER_DIR) and _selects(MERGE_BROWSER_M_EXPR, marks)
     return int(pytest_job) + int(browser_job)
 
 
@@ -110,9 +111,31 @@ def test_each_test_file_runs_in_exactly_one_merge_side_group():
         if path.is_relative_to(E2E_DIR):
             if merge_groups:
                 problems.append(f"{rel}: e2e file runs in a merge-side group")
+        elif path.is_relative_to(BROWSER_DIR):
+            # Only the smoke file runs in --merge; every other browser file runs in the full gate.
+            if merge_groups != int(_selects(MERGE_BROWSER_M_EXPR, _file_marks(path, registered))):
+                problems.append(
+                    f"{rel}: merge-side groups {merge_groups} do not match the smoke job"
+                )
         elif merge_groups != 1:
             problems.append(f"{rel}: runs in {merge_groups} merge-side groups, want 1")
     assert not problems, "\n".join(problems)
+
+
+def test_merge_browser_smoke_selects_exactly_the_named_smoke_file():
+    """--merge runs only the browser smoke file named in the gate-fit report, and it is not empty.
+
+    An empty selection would make the merge browser job run zero cases and still pass, so the
+    selected set is pinned to exactly the named file.
+    """
+    registered = _registered_markers()
+    selected = {
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in _test_files()
+        if path.is_relative_to(BROWSER_DIR)
+        and _selects(MERGE_BROWSER_M_EXPR, _file_marks(path, registered))
+    }
+    assert selected == {"tests/browser/test_panel_flow.py"}
 
 
 def _owning_gate(marks: frozenset[str]) -> str | None:

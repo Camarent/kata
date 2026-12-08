@@ -38,6 +38,7 @@ const done = arguments[arguments.length - 1];
 """
 
 
+@pytest.mark.smoke  # the one browser case in the --merge gate (check-all.sh run_browser_smoke)
 def test_panel_flow(browser_name: str, driver: Any, page_server: str) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     driver.get(f"{page_server}{LESSON_PATH}")
@@ -58,4 +59,6 @@ def test_panel_flow(browser_name: str, driver: Any, page_server: str) -> None:
 
     driver.switch_to.window(panel_handle)
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-    wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{PANEL_INPUT_SELECTOR}')"))
+    wait.until(
+        lambda d: d.execute_script(f"return !!document.querySelector('{PANEL_INPUT_SELECTOR}')")
+    )

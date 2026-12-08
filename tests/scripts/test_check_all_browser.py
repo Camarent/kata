@@ -48,7 +48,7 @@ M_ARG = re.compile(r"(?<!python)\s-m\s+('[^']*'|\S+)")
 BROWSER_VALUE = "browser"
 # The -m value of the browser engine step: a shell variable filled by run_browser_engine's caller.
 ENGINE_STEP_VALUE = '"$expr"'
-ENGINE_EXPRESSIONS = ("browser and firefox", "browser and chrome")
+ENGINE_EXPRESSIONS = ("browser and firefox", "browser and chrome", "browser and smoke")
 
 
 def _m_args(text: str) -> list[str]:
@@ -180,7 +180,7 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
 
 
 def _run_merge_sandbox(
-    root: Path, fail_arg: str | None, mode: str = "--merge", editor_exit: int = 0
+    root: Path, fail_arg: str | None, mode: str | None = "--merge", editor_exit: int = 0
 ) -> subprocess.CompletedProcess[str]:
     env = dict(
         os.environ, KATA_QRUN=str(root / "qrun.py"), TMPDIR=str(root), XDG_STATE_HOME=str(root)
@@ -191,7 +191,7 @@ def _run_merge_sandbox(
     if fail_arg is not None:
         env["STUB_FAIL"] = fail_arg
     return subprocess.run(
-        ["bash", str(root / "scripts" / "dev" / "check-all.sh"), mode],
+        ["bash", str(root / "scripts" / "dev" / "check-all.sh"), *([mode] if mode else [])],
         capture_output=True,
         text=True,
         timeout=120,
@@ -238,12 +238,12 @@ def test_merge_green_run_skips_browser_without_ending_the_run() -> None:
 
 
 def test_chrome_job_runs_without_the_firefox_gate() -> None:
-    # Browsers absent: the chrome step still runs (STUB_FAIL turns that step red), and only the
-    # firefox job prints the skip line.
+    # Browsers absent, full run (no mode flag): the chrome step still runs (STUB_FAIL turns that step red), and only
+    # the firefox job prints the skip line. --merge runs the smoke job instead, which needs firefox.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         _sandbox(root)
-        result = _run_merge_sandbox(root, fail_arg="browser and chrome")
+        result = _run_merge_sandbox(root, fail_arg="browser and chrome", mode=None)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "CHECK-ALL FAILED at browser_chrome" in result.stdout
     assert result.stdout.count("browser tests skipped") == 1, result.stdout
@@ -277,11 +277,17 @@ def test_browser_job_runs_beside_the_extension_job_in_merge_and_full() -> None:
     script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
     assert "run_extension_then_browser" not in script
     body = script.split('\ncase "$MODE" in\n', 1)[1]
-    for prefix in ("merge)", "full)"):
-        line = next(line for line in body.splitlines() if line.lstrip().startswith(prefix))
+    lines = {
+        prefix: next(x for x in body.splitlines() if x.lstrip().startswith(prefix))
+        for prefix in ("merge)", "full)")
+    }
+    for line in lines.values():
         assert "extension=run_extension_tests" in line, line
-        assert "browser_firefox=run_browser_firefox" in line, line
-        assert "browser_chrome=run_browser_chrome" in line, line
+    # --merge runs only the browser smoke (one job); --full runs every browser case in two engine jobs.
+    assert "browser_smoke=run_browser_smoke" in lines["merge)"], lines["merge)"]
+    assert "browser_firefox" not in lines["merge)"], lines["merge)"]
+    assert "browser_firefox=run_browser_firefox" in lines["full)"], lines["full)"]
+    assert "browser_chrome=run_browser_chrome" in lines["full)"], lines["full)"]
 
 
 def test_browser_job_loads_a_copy_of_the_extension_taken_after_the_build() -> None:
