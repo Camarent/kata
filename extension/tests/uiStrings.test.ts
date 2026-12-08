@@ -45,8 +45,8 @@ const BANNED: { pattern: RegExp; why: string }[] = [
 
 describe("ui strings pinned to the screen inventory", () => {
   it("exports one const per inventory screen id", () => {
-    expect(screens).toHaveLength(54);
-    expect(Object.keys(table)).toHaveLength(54);
+    expect(screens).toHaveLength(55);
+    expect(Object.keys(table)).toHaveLength(55);
     for (const screen of screens) {
       expect(table).toHaveProperty([constName(screen.id)]);
     }
@@ -318,6 +318,35 @@ describe("ui strings pinned to the screen inventory", () => {
     for (const id of ["quiz-run", "inline-quiz-pin", "quiz-end"]) {
       const hits = table[constName(id)].filter((text) => /\bexam\b/i.test(text));
       expect(hits, id).toEqual([]);
+    }
+  });
+});
+
+describe("FAILURE_PENDING_COPY pinned to the screen inventory", () => {
+  const inventory = new Set(screens.flatMap((screen) => screen.text));
+  const entries = Object.entries(strings.FAILURE_PENDING_COPY).filter(
+    (entry): entry is [string, { happened: string; cause: string; next: string }] =>
+      typeof entry[1] === "object",
+  );
+
+  it("every FAILURE_PENDING_COPY entry is in the screen inventory fixture", () => {
+    expect(inventory.has(strings.FAILURE_PENDING_COPY.succeededCount)).toBe(true);
+    for (const [code, copy] of entries) {
+      for (const part of [copy.happened, copy.cause, copy.next]) {
+        expect(inventory.has(part), `${code}: ${part}`).toBe(true);
+      }
+    }
+  });
+
+  it("each entry is three one-sentence parts without code names", () => {
+    for (const [code, copy] of entries) {
+      expect(Object.keys(copy).sort(), code).toEqual(["cause", "happened", "next"]);
+      for (const part of [copy.happened, copy.cause, copy.next]) {
+        expect(part.match(/[.!?]/g), `${code}: ${part}`).toHaveLength(1);
+        expect(part.endsWith("."), `${code}: ${part}`).toBe(true);
+        expect(part, `${code}: ${part}`).not.toContain(code);
+        expect(part, `${code}: ${part}`).not.toMatch(/\b[a-z]+(?:_[a-z]+)+\b/);
+      }
     }
   });
 });

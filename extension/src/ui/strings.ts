@@ -444,10 +444,15 @@ export const FAILURE_PENDING_COPY = {
   unknown: {
     happened: "Unexpected error.",
     cause: "The failure gave no reason we can show.",
-    next: "Try again. If it keeps happening, report it with the Details.",
+    next: "Try again, and report it with the Details if it keeps happening.",
   },
   succeededCount: "chunks succeeded",
 } as const;
+
+/** Inventory pin of the failure-pending screen: every FAILURE_PENDING_COPY part flattened, verbatim from tests/fixtures/screen-inventory.json. */
+export const TEXT_FAILURE_PENDING: readonly string[] = Object.values(FAILURE_PENDING_COPY).flatMap(
+  (entry) => (typeof entry === "string" ? [entry] : [entry.happened, entry.cause, entry.next]),
+);
 
 /**
  * Scan-strip copy that is not a failure row: the label of a failed chunk's Details.

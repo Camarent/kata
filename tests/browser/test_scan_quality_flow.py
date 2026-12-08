@@ -409,7 +409,7 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
             lambda d: _in_window(d, tabs.panel, FAILED_REASONS_SCRIPT)
             == [
                 "Unexpected error. The failure gave no reason we can show. "
-                "Try again. If it keeps happening, report it with the Details."
+                "Try again, and report it with the Details if it keeps happening."
             ],
         )
         # A scan with a failed chunk reads the translated failed word ("Scan failed"), not "Scan done".
