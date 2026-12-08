@@ -189,8 +189,12 @@ def _seed(driver: Any, base_url: str) -> None:
     grant_host_permission(driver, base_url)
 
 
-def _start_panel_scan(driver: Any, browser_name: str, base_url: str, tabs: _Tabs) -> None:
-    """Seed the session, reload the panel, and start a scan of the fixture page from the panel."""
+def _start_panel_scan(
+    driver: Any, browser_name: str, base_url: str, tabs: _Tabs, received: list[str]
+) -> None:
+    """Seed the session, reload the panel, and start a scan of the fixture page from the panel.
+
+    Returns once the scan's first job POST reached the core (`received` is the stub_core request list)."""
     _seed(driver, base_url)
     driver.switch_to.window(tabs.panel)
     driver.get(panel_url(browser_name))
@@ -201,8 +205,13 @@ def _start_panel_scan(driver: Any, browser_name: str, base_url: str, tabs: _Tabs
         SCAN_WAIT_SECONDS,
         lambda d: d.execute_script(f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')"),
     )
+    # Only POST /jobs counts: the panel's GET polls (health, cached classification) are requests too.
+    jobs_before = received.count(POSTED_JOB)
     reply = driver.execute_async_script(ACTIVATE_PAGE_AND_CLICK, PAGE_PATH, SCAN_BUTTON_SELECTOR)
     assert not (isinstance(reply, dict) and "error" in reply), reply
+    # The background scans the active tab, and a later switch_to.window makes the panel tab active again:
+    # stay off the panel until the first job is posted, which is after the active-tab check.
+    wait_until(driver, SCAN_WAIT_SECONDS, lambda _d: received.count(POSTED_JOB) > jobs_before)
 
 
 def _strip(driver: Any, tabs: _Tabs) -> dict[str, Any]:
@@ -346,6 +355,7 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
     driver.set_window_size(*VIEWPORT)
     tabs = _open_tabs(driver, browser_name, page_server)
     bodies: list[str] = []
+    received: list[str] = []
 
     def extract(chunk: int, attempt: int) -> Mapping[str, Any] | None:
         # Chunk 3 (index 2): its first extract job fails at once, the retry's job answers. A job that only
@@ -355,8 +365,8 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
         return _chunk_output(chunk)
 
     routes = scan_job_routes(bodies, CLASSIFY_OUTPUT, extract)
-    with stub_core(routes, bodies=bodies) as base_url:
-        _start_panel_scan(driver, browser_name, base_url, tabs)
+    with stub_core(routes, received=received, bodies=bodies) as base_url:
+        _start_panel_scan(driver, browser_name, base_url, tabs, received)
         wait_until(
             driver,
             FAILED_CHUNK_WAIT_SECONDS,
@@ -386,10 +396,17 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
         assert "disk" not in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
 
         driver.switch_to.window(tabs.panel)
+        posted_before = received.count(POSTED_JOB)
         reply = driver.execute_async_script(
             ACTIVATE_PAGE_AND_CLICK, PAGE_PATH, RETRY_BUTTON_SELECTOR
         )
         assert not (isinstance(reply, dict) and "error" in reply), reply
+        # The background refuses a retry unless the page tab is the active one ("page changed since the
+        # scan"), and every switch_to.window of a wait below makes the panel tab active again. So stay off
+        # the panel until the retry's extract job POST reaches the core: the page check is behind it by then.
+        wait_until(
+            driver, FAILED_CHUNK_WAIT_SECONDS, lambda _d: received.count(POSTED_JOB) > posted_before
+        )
         # The retry is one more extract job; its done event drops the failed-chunk row and adds the chunk's row.
         wait_until(
             driver,
@@ -420,13 +437,14 @@ def test_stop_ends_the_scan_and_keeps_highlights(
     driver.set_window_size(*VIEWPORT)
     tabs = _open_tabs(driver, browser_name, page_server)
     bodies: list[str] = []
+    received: list[str] = []
     routes = scan_job_routes(
         bodies,
         CLASSIFY_OUTPUT,
         lambda chunk, _attempt: _chunk_output(chunk) if chunk == 0 else None,
     )
-    with stub_core(routes, bodies=bodies) as base_url:
-        _start_panel_scan(driver, browser_name, base_url, tabs)
+    with stub_core(routes, received=received, bodies=bodies) as base_url:
+        _start_panel_scan(driver, browser_name, base_url, tabs, received)
         wait_until(driver, SCAN_WAIT_SECONDS, lambda d: _strip(d, tabs)["chunk"] == "chunk 2 of 3")
         # The strip moves to chunk 2 before the page tab wraps chunk 1's word: wait for the highlight.
         wait_until(
@@ -463,7 +481,7 @@ def test_rescan_keeps_a_known_concept_marked(
     routes["/scan/classification"] = CACHED_CLASSIFICATION
     routes[MARK_PATH] = {"status": "known"}
     with stub_core(routes, received=received, bodies=bodies) as base_url:
-        _start_panel_scan(driver, browser_name, base_url, tabs)
+        _start_panel_scan(driver, browser_name, base_url, tabs, received)
         # The strip reads chunk 3 of 3 with the stop button gone; a timeout reports the strip reading then.
         _wait_strip(
             driver,
