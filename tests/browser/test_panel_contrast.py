@@ -98,6 +98,13 @@ def test_panel_signin_theme_contrast(browser_name: str, color_scheme: str, drive
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     force_scheme(driver, browser_name, color_scheme)
     open_panel(driver, browser_name)
+    # Web Awesome fades colours in (a CSS transition); under load a read can land mid-fade and read
+    # a halfway colour. Disable transitions so the computed colours are final on the first read.
+    driver.execute_script(
+        "const s = document.createElement('style');"
+        "s.textContent = '* {transition: none !important; animation: none !important}';"
+        "document.head.append(s);"
+    )
     observed = driver.execute_script(COLOURS, TEXT_TARGETS, color_scheme)
     if not observed["scheme"]:
         pytest.skip(

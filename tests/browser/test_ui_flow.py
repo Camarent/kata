@@ -111,6 +111,20 @@ def _pin_box(driver: Any) -> dict[str, float]:
     return box
 
 
+def _stored_bag(driver: Any) -> str | None:
+    """Raw harness storage string; it changes each time the pin position is saved."""
+    stored: str | None = driver.execute_script(
+        "return localStorage.getItem(arguments[0])", STORAGE_KEY
+    )
+    return stored
+
+
+def _bag_settled(driver: Any, expected: str | None) -> bool:
+    """True when two reads agree with the expected load-time bag, so no write is still in flight."""
+    first = _stored_bag(driver)
+    return first == expected and first == _stored_bag(driver)
+
+
 def _actions(driver: Any) -> Any:
     from selenium.webdriver.common.action_chains import ActionChains
 
@@ -179,6 +193,10 @@ def test_component_delete_confirm_then_cancel_then_commit(driver: Any, sample_si
 def test_component_pin_drag_is_kept_after_reload(driver: Any, sample_site: str) -> None:
     _open(driver, sample_site)
     before = _pin_box(driver)
+    stored_before = _stored_bag(driver)
+    # Confirm the load-time bag is settled before the drag: a load-time write landing later would
+    # make the change-wait below pass on that write instead of on the drag's save.
+    wait_until(driver, WAIT_SECONDS, lambda d: _bag_settled(d, stored_before))
     grip = _find(driver, f"{PIN} .drag")
     # Approach from above the word: a straight path from the page origin crosses #word, which opens the
     # hover menu over the pin grip and the press lands on the menu instead.
@@ -192,7 +210,13 @@ def test_component_pin_drag_is_kept_after_reload(driver: Any, sample_site: str) 
     )
     moved = _pin_box(driver)
     assert moved["left"] < before["left"] and moved["top"] < before["top"]
-    _wait(driver, f"localStorage.getItem('{STORAGE_KEY}')")
+    # The pin position is saved asynchronously; the harness seeds the storage key at load, so wait for the
+    # bag to change from its load-time value, not for the key to exist, before the reload.
+    wait_until(
+        driver,
+        WAIT_SECONDS,
+        lambda d: _stored_bag(d) != stored_before,
+    )
     driver.refresh()
     _wait(driver, "document.querySelector('#h[data-ready]')")
     again = _pin_box(driver)

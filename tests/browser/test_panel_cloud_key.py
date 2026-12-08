@@ -168,6 +168,8 @@ def test_cloud_key_round_trip(browser_name: str, driver: Any) -> None:
         assert sent.method == "POST" and sent.path == MESSAGES_PATH, sent
         assert sent.headers.get("x-api-key") == SENTINEL_KEY, sent.headers
         assert sent.headers.get(DIRECT_BROWSER_HEADER) == "true", sent.headers
+        # bodies and received are appended under one lock in stub_core._handler_for, so the index
+        # lookup stays aligned even when overlapping requests arrive on the threading server.
         result_body = bodies[received.index(f"POST /relay/{RELAY_CALL_ID}/result")]
         # The answer is a JSON string inside the posted JSON: parse both, then check the parsed answer.
         answer = json.loads(json.loads(result_body)["answer"])
