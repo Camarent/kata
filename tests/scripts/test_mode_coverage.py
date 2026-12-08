@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).parents[2]
@@ -33,6 +34,11 @@ def _expression(pattern: str) -> str:
 
 MERGE_PYTEST_EXPR = _expression(r"run_merge_tests\(\) \{ run_tests -m '([^']*)'")
 BROWSER_EXPR = _expression(r"tests/browser -m (\w+)")
+# The -k expression of each engine job (run_browser_firefox, run_browser_chrome).
+FIREFOX_K_EXPR = _expression(r"run_browser_firefox\(\) \{ run_browser_engine \w+ '([^']*)'")
+CHROME_K_EXPR = _expression(r"run_browser_chrome\(\) \{ run_browser_engine \w+ '([^']*)'")
+ENGINE_JOBS = (("firefox", FIREFOX_K_EXPR), ("chrome", CHROME_K_EXPR))
+BROWSER_ENGINES = ("firefox", "chrome")
 
 
 def _registered_markers() -> frozenset[str]:
@@ -42,18 +48,26 @@ def _registered_markers() -> frozenset[str]:
 
 def _selects(expression: str, marks: frozenset[str]) -> bool:
     """Evaluate a pytest -m expression (only names, not, and, or) over a set of marks."""
-    return _evaluate(ast.parse(expression, mode="eval").body, marks)
+    return _evaluate(ast.parse(expression, mode="eval").body, lambda name: name in marks)
 
 
-def _evaluate(node: ast.expr, marks: frozenset[str]) -> bool:
+def _k_selects(expression: str, keywords: tuple[str, ...]) -> bool:
+    """Evaluate a pytest -k expression: a name selects a case when it is a substring of a keyword."""
+    return _evaluate(
+        ast.parse(expression, mode="eval").body,
+        lambda name: any(name.lower() in keyword.lower() for keyword in keywords),
+    )
+
+
+def _evaluate(node: ast.expr, has: Callable[[str], bool]) -> bool:
     if isinstance(node, ast.BoolOp):
-        results = [_evaluate(value, marks) for value in node.values]
+        results = [_evaluate(value, has) for value in node.values]
         return all(results) if isinstance(node.op, ast.And) else any(results)
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
-        return not _evaluate(node.operand, marks)
+        return not _evaluate(node.operand, has)
     if isinstance(node, ast.Name):
-        return node.id in marks
-    raise ValueError(f"unsupported node in a check-all.sh -m expression: {ast.dump(node)}")
+        return has(node.id)
+    raise ValueError(f"unsupported node in a check-all.sh expression: {ast.dump(node)}")
 
 
 def _file_marks(path: Path, registered: frozenset[str]) -> frozenset[str]:
@@ -88,4 +102,29 @@ def test_each_test_file_runs_in_exactly_one_merge_side_group():
                 problems.append(f"{rel}: e2e file runs in a merge-side group")
         elif merge_groups != 1:
             problems.append(f"{rel}: runs in {merge_groups} merge-side groups, want 1")
+    assert not problems, "\n".join(problems)
+
+
+def _browser_cases() -> list[tuple[Path, str, str]]:
+    """Return (file, test function, engine) for every browser test function, once per engine."""
+    return [
+        (path, node.name, engine)
+        for path in sorted(BROWSER_DIR.rglob("test_*.py"))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+        for engine in BROWSER_ENGINES
+    ]
+
+
+def test_browser_engine_jobs_select_each_browser_case_exactly_once():
+    cases = _browser_cases()
+    assert cases, "no browser test functions found under tests/browser"
+    problems = []
+    for path, func, engine in cases:
+        keywords = (path.stem, func, engine)
+        picked = [job for job, expr in ENGINE_JOBS if _k_selects(expr, keywords)]
+        if len(picked) != 1:
+            problems.append(
+                f"{path.name}::{func}[{engine}] runs in {len(picked)} engine jobs, want 1"
+            )
     assert not problems, "\n".join(problems)

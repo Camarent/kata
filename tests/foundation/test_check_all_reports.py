@@ -42,7 +42,7 @@ def test_jscpd_report_runs_in_full_mode_and_never_fails_the_gate():
     assert "step " not in lines[0]
     assert "|| echo" in text
     assert (
-        "full)  start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_tests browser=run_browser editor=run_editor; run_reports ;;"
+        "full)  start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor; run_reports ;;"
         in text
     )
     py_arm = _lines_with(text, "  py)")
@@ -66,7 +66,7 @@ def test_editor_mode_is_a_flag_and_runs_in_full_merge_and_ext():
     assert "  editor) run_editor ;;" in text
     assert "  ext)   run_extension; run_editor ;;" in text
     assert (
-        "merge) start_postgres; run_lint; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_tests browser=run_browser editor=run_editor ;;"
+        "merge) start_postgres; run_lint; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor ;;"
         in text
     )
     assert "run_merge_tests() { run_tests -m 'not e2e and not browser'; }" in text
@@ -77,7 +77,7 @@ def test_browser_job_is_separate_and_loads_a_private_extension_copy():
     # by build_extension, so it can run beside the extension job.
     text = SCRIPT.read_text(encoding="utf-8")
     assert "run_extension_then_browser" not in text
-    assert "browser=run_browser" in text
+    assert "browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome" in text
     assert 'cp -R extension/dist "$BROWSER_EXTENSION_DIST"' in text
     assert 'export KATA_BROWSER_EXTENSION_DIST="$BROWSER_EXTENSION_DIST"' in text
 

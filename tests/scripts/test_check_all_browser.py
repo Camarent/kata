@@ -211,7 +211,8 @@ def test_browser_job_runs_beside_the_extension_job_in_merge_and_full() -> None:
     for prefix in ("merge)", "full)"):
         line = next(line for line in body.splitlines() if line.lstrip().startswith(prefix))
         assert "extension=run_extension_tests" in line, line
-        assert "browser=run_browser" in line, line
+        assert "browser_firefox=run_browser_firefox" in line, line
+        assert "browser_chrome=run_browser_chrome" in line, line
 
 
 def test_browser_job_loads_a_copy_of_the_extension_taken_after_the_build() -> None:
