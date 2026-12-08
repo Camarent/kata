@@ -19,16 +19,15 @@ SCRIPT = REPO_ROOT / "scripts" / "dev" / "check-all.sh"
 # holds the STUB_FAIL value, which exits 1.
 STUB_QRUN = """import os
 import sys
-import time
 
 if os.environ.get("STUB_FAIL") in sys.argv[2:]:
     sys.exit(1)
-# A step whose argument list holds STUB_MARK_ARG is slow, then writes STUB_MARK_FILE: the file proves
-# the run waited for that job.
+# A step whose argument list holds STUB_MARK_ARG prints STUB_MARK_LINE and exits STUB_MARK_EXIT.
+# run_parallel prints a red job's whole log only after it waits for that job, so the line shows
+# the run waited for the job. No sleep or polling is needed.
 if os.environ.get("STUB_MARK_ARG") in sys.argv[2:]:
-    time.sleep(1)
-    with open(os.environ["STUB_MARK_FILE"], "w", encoding="utf-8") as marker:
-        marker.write("done")
+    print("STUB_MARK_LINE", flush=True)
+    sys.exit(int(os.environ.get("STUB_MARK_EXIT", "0")))
 """
 STUB_PG = "#!/usr/bin/env bash\nexit 0\n"
 # install-browsers.sh: --print-dir prints a path, --status fails (browsers missing).
@@ -119,14 +118,14 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
 
 
 def _run_merge_sandbox(
-    root: Path, fail_arg: str | None, mode: str = "--merge"
+    root: Path, fail_arg: str | None, mode: str = "--merge", editor_exit: int = 0
 ) -> subprocess.CompletedProcess[str]:
     env = dict(
         os.environ, KATA_QRUN=str(root / "qrun.py"), TMPDIR=str(root), XDG_STATE_HOME=str(root)
     )
     env.pop("STUB_FAIL", None)
     env["STUB_MARK_ARG"] = "editor"
-    env["STUB_MARK_FILE"] = str(root / "editor-marker")
+    env["STUB_MARK_EXIT"] = str(editor_exit)
     if fail_arg is not None:
         env["STUB_FAIL"] = fail_arg
     return subprocess.run(
@@ -144,11 +143,10 @@ def test_merge_red_job_fails_the_run_after_waiting() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         _sandbox(root)
-        result = _run_merge_sandbox(root, fail_arg="-n")
-        # The editor job is slower than the red pytest job: its marker exists only if the run waited.
-        marker_written = (root / "editor-marker").exists()
+        # The editor job is red too: its log is printed only once the run has waited for it.
+        result = _run_merge_sandbox(root, fail_arg="-n", editor_exit=1)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert marker_written, "run ended before the slower editor job finished"
+    assert "STUB_MARK_LINE" in result.stdout, "run ended before the slower editor job finished"
     assert "CHECK-ALL FAILED at pytest" in result.stdout
     assert "CHECK-ALL OK" not in result.stdout
     # The failing job's log shows its step once, and the run prints the FAILED line once.
