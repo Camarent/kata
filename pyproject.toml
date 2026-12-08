@@ -38,6 +38,8 @@ markers = [
     "smoke: quick end-to-end sanity check, selected by hand",
     "flaky: known intermittent test, kept out of the gate until fixed",
     "browser: real Firefox/Chrome through selenium (tests/browser), needs scripts/dev/install-browsers.sh",
+    "firefox: a browser case that runs in Firefox, set by tests/browser/conftest.py",
+    "chrome: a browser case that runs in Chrome, set by tests/browser/conftest.py",
     "real_dojo: runs the real dojo binary named by KATA_TEST_DOJO, deselected when that is not an executable",
 ]
 

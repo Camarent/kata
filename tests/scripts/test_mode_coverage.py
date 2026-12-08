@@ -11,9 +11,12 @@ group (they run in the full gate only) and must run in none.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import re
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 REPO_ROOT = Path(__file__).parents[2]
 CHECK_ALL = REPO_ROOT / "scripts" / "dev" / "check-all.sh"
@@ -33,12 +36,11 @@ def _expression(pattern: str) -> str:
 
 
 MERGE_PYTEST_EXPR = _expression(r"run_merge_tests\(\) \{ run_tests -m '([^']*)'")
-BROWSER_EXPR = _expression(r"tests/browser -m (\w+)")
-# The -k expression of each engine job (run_browser_firefox, run_browser_chrome).
-FIREFOX_K_EXPR = _expression(r"run_browser_firefox\(\) \{ run_browser_engine \w+ '([^']*)'")
-CHROME_K_EXPR = _expression(r"run_browser_chrome\(\) \{ run_browser_engine \w+ '([^']*)'")
-ENGINE_JOBS = (("firefox", FIREFOX_K_EXPR), ("chrome", CHROME_K_EXPR))
-BROWSER_ENGINES = ("firefox", "chrome")
+# The -m expression of each engine job (run_browser_firefox, run_browser_chrome).
+FIREFOX_M_EXPR = _expression(r"run_browser_firefox\(\) \{ run_browser_engine \w+ '([^']*)'")
+CHROME_M_EXPR = _expression(r"run_browser_chrome\(\) \{ run_browser_engine \w+ '([^']*)'")
+ENGINE_JOBS = (("firefox", FIREFOX_M_EXPR), ("chrome", CHROME_M_EXPR))
+BROWSER_ENGINES = tuple(job for job, _ in ENGINE_JOBS)
 
 
 def _registered_markers() -> frozenset[str]:
@@ -49,14 +51,6 @@ def _registered_markers() -> frozenset[str]:
 def _selects(expression: str, marks: frozenset[str]) -> bool:
     """Evaluate a pytest -m expression (only names, not, and, or) over a set of marks."""
     return _evaluate(ast.parse(expression, mode="eval").body, lambda name: name in marks)
-
-
-def _k_selects(expression: str, keywords: tuple[str, ...]) -> bool:
-    """Evaluate a pytest -k expression: a name selects a case when it is a substring of a keyword."""
-    return _evaluate(
-        ast.parse(expression, mode="eval").body,
-        lambda name: any(name.lower() in keyword.lower() for keyword in keywords),
-    )
 
 
 def _evaluate(node: ast.expr, has: Callable[[str], bool]) -> bool:
@@ -83,7 +77,9 @@ def _file_marks(path: Path, registered: frozenset[str]) -> frozenset[str]:
 def _merge_groups(path: Path, marks: frozenset[str]) -> int:
     """Count the merge-side groups (pytest job, browser job) that select the file."""
     pytest_job = _selects(MERGE_PYTEST_EXPR, marks)
-    browser_job = path.is_relative_to(BROWSER_DIR) and _selects(BROWSER_EXPR, marks)
+    browser_job = path.is_relative_to(BROWSER_DIR) and any(
+        _selects(expr, marks | {engine}) for engine, expr in ENGINE_JOBS
+    )
     return int(pytest_job) + int(browser_job)
 
 
@@ -116,13 +112,41 @@ def _browser_cases() -> list[tuple[Path, str, str]]:
     ]
 
 
+class _CaseItem:
+    """A collected browser case stand-in: its callspec parameters and the markers added to it."""
+
+    def __init__(self, engine: str) -> None:
+        self.callspec = SimpleNamespace(params={"browser_name": engine})
+        self.marks: list[str] = []
+
+    def add_marker(self, marker: Any) -> None:
+        self.marks.append(marker.name)
+
+
+def _engine_marks() -> dict[str, frozenset[str]]:
+    """Return the marks tests/browser/conftest.py adds to one case of each engine."""
+    spec = importlib.util.spec_from_file_location("browser_conftest", BROWSER_DIR / "conftest.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    marks: dict[str, frozenset[str]] = {}
+    for engine in BROWSER_ENGINES:
+        item = _CaseItem(engine)
+        module.pytest_collection_modifyitems([item])
+        marks[engine] = frozenset(item.marks)
+    return marks
+
+
 def test_browser_engine_jobs_select_each_browser_case_exactly_once():
     cases = _browser_cases()
     assert cases, "no browser test functions found under tests/browser"
+    registered = _registered_markers()
+    engine_marks = _engine_marks()
     problems = []
     for path, func, engine in cases:
-        keywords = (path.stem, func, engine)
-        picked = [job for job, expr in ENGINE_JOBS if _k_selects(expr, keywords)]
+        # A case's marks: its file's marks plus the engine marks conftest.py gives it.
+        marks = _file_marks(path, registered) | engine_marks[engine]
+        picked = [job for job, expr in ENGINE_JOBS if _selects(expr, marks)]
         if len(picked) != 1:
             problems.append(
                 f"{path.name}::{func}[{engine}] runs in {len(picked)} engine jobs, want 1"

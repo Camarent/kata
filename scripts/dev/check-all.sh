@@ -252,24 +252,27 @@ prepare_browser() {
   fi
 }
 
-# run_browser_engine <name> <-k expression>: the browser cases of one engine, as one job. The two
-# engines are complementary -k selections, so every browser case runs in exactly one of them.
+# run_browser_engine <name> <-m expression>: the browser cases of one engine, as one job. Each case
+# carries its engine marker (tests/browser/conftest.py), so the two engine expressions select every
+# browser case in exactly one job. Only the firefox job needs install-browsers.sh (Firefox and
+# geckodriver); the chrome job runs without that gate.
 run_browser_engine() {
   local name="$1" expr="$2" dir
-  dir="$(scripts/dev/install-browsers.sh --print-dir)"
-  if ! scripts/dev/install-browsers.sh --status; then
+  if [ "$name" = firefox ] && ! scripts/dev/install-browsers.sh --status; then
+    dir="$(scripts/dev/install-browsers.sh --print-dir)"
     echo "check-all: browser tests skipped: firefox or geckodriver missing from $dir; run scripts/dev/install-browsers.sh"
     return 0
   fi
   # One xdist worker per core, at most BROWSER_MAX_WORKERS. Each driver fixture owns its profile dir,
   # driver port and temp dir (tests/browser/conftest.py), so workers do not share browser state.
-  step "browser_$name" .venv/bin/python -m pytest tests/browser -m browser -k "$expr" -n auto --maxprocesses "$BROWSER_MAX_WORKERS"
+  step "browser_$name" .venv/bin/python -m pytest tests/browser -m "$expr" -n auto --maxprocesses "$BROWSER_MAX_WORKERS"
 }
 
-run_browser_firefox() { run_browser_engine firefox 'not chrome'; }
-run_browser_chrome() { run_browser_engine chrome 'chrome'; }
+run_browser_firefox() { run_browser_engine firefox 'browser and firefox'; }
+run_browser_chrome() { run_browser_engine chrome 'browser and chrome'; }
 
-# --browser mode: the two engine jobs one after the other (step exits the script on red).
+# --browser mode: the firefox job prints its skip line when browsers are missing. Chrome runs
+# only with the browser build and deps prepared (the browser arm of the mode case gates it).
 run_browser() {
   run_browser_firefox
   run_browser_chrome
@@ -324,7 +327,7 @@ case "$MODE" in
   merge) start_postgres; run_lint; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor ;;
   ext)   run_extension; run_editor ;;
   editor) run_editor ;;
-  browser) if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; fi; run_browser ;;
+  browser) if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; run_browser; else run_browser_firefox; fi ;;
   full)  start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor; run_reports ;;
 esac
 echo "CHECK-ALL OK ($MODE)"

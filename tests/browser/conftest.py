@@ -59,6 +59,18 @@ def browser_name(request: pytest.FixtureRequest) -> str:
     return name
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Mark each browser case with its engine (firefox or chrome) from its browser_name parameter.
+
+    check-all.sh selects the engine jobs with -m, so each case needs its engine as a marker.
+    """
+    for item in items:
+        callspec = getattr(item, "callspec", None)
+        if callspec is None or "browser_name" not in callspec.params:
+            continue
+        item.add_marker(getattr(pytest.mark, callspec.params["browser_name"]))
+
+
 @pytest.fixture
 def color_scheme(request: pytest.FixtureRequest) -> str:
     """The prefers-color-scheme the driver forces: 'dark' unless a test parametrizes it indirectly."""

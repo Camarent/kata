@@ -42,6 +42,9 @@ esac
 # The lookbehind skips the interpreter flag in "python -m pytest".
 M_ARG = re.compile(r"(?<!python)\s-m\s+('[^']*'|\S+)")
 BROWSER_VALUE = "browser"
+# The -m value of the browser engine step: a shell variable filled by run_browser_engine's caller.
+ENGINE_STEP_VALUE = '"$expr"'
+ENGINE_EXPRESSIONS = ("browser and firefox", "browser and chrome")
 
 
 def _m_args(text: str) -> list[str]:
@@ -72,12 +75,17 @@ def test_browser_mode_cannot_combine_with_another_mode() -> None:
 
 
 def test_every_other_pytest_marker_excludes_browser() -> None:
-    values = _m_args(SCRIPT.read_text(encoding="utf-8"))
+    text = SCRIPT.read_text(encoding="utf-8")
+    values = _m_args(text)
     # Non-vacuous: the script has the unit, smoke, py, merge, full and browser selections.
     assert len(values) >= 6, values
-    offenders = [value for value in values if not _excludes_browser(value)]
+    # The engine step passes its expression through ENGINE_STEP_VALUE; the engine expressions are
+    # checked at their run_browser_firefox and run_browser_chrome calls below.
+    offenders = [v for v in values if v != ENGINE_STEP_VALUE and not _excludes_browser(v)]
     assert offenders == [], offenders
-    assert [v for v in values if v.strip("'") == BROWSER_VALUE] == [BROWSER_VALUE]
+    assert values.count(ENGINE_STEP_VALUE) == 1, values
+    engines = re.findall(r"run_browser_engine \w+ '([^']*)'", text)
+    assert sorted(engines) == sorted(ENGINE_EXPRESSIONS), engines
 
 
 def test_check_detects_a_marker_without_browser_exclusion() -> None:
@@ -179,6 +187,19 @@ def test_merge_green_run_skips_browser_without_ending_the_run() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "check-all: browser tests skipped" in result.stdout
     assert "CHECK-ALL OK (merge)" in result.stdout
+
+
+def test_chrome_job_runs_without_the_firefox_gate() -> None:
+    # Browsers absent: the chrome step still runs (STUB_FAIL turns that step red), and only the
+    # firefox job prints the skip line.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _sandbox(root)
+        result = _run_merge_sandbox(root, fail_arg="browser and chrome")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "CHECK-ALL FAILED at browser_chrome" in result.stdout
+    assert result.stdout.count("browser tests skipped") == 1, result.stdout
+    assert "browser tests skipped: firefox or geckodriver missing" in result.stdout
 
 
 def test_browser_pytest_step_runs_under_xdist_with_a_worker_cap() -> None:
