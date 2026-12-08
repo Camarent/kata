@@ -4,7 +4,6 @@
  * Every failure returns the request unchanged, so the model server answers its own error.
  */
 
-import { LOCAL_MODEL_TIMEOUT_MS } from "./config";
 import { localModelUrl, type LocalModelSettings } from "./localModel";
 
 /** The first model the local server listed, kept for the session. Absent until one is read. */
@@ -30,6 +29,7 @@ async function serverModelName(
   settings: LocalModelSettings,
   fetchFn: typeof fetch,
   cache: ModelCache,
+  timeoutMs: number,
 ): Promise<string | null> {
   if (cache.model !== undefined) return cache.model;
   let answer: unknown;
@@ -37,7 +37,7 @@ async function serverModelName(
     const res = await fetchFn(localModelUrl(settings, "/api/tags"), {
       method: "GET",
       redirect: "error",
-      signal: AbortSignal.timeout(LOCAL_MODEL_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
     answer = await res.json();
@@ -52,13 +52,14 @@ async function serverModelName(
 /**
  * Returns the request text with a model name set. A request that already names a model, or that is not
  * a JSON object, comes back unchanged with no fetch. Otherwise the saved settings name is used, then the
- * server list (through `cache`).
+ * server list (through `cache`), with the tags request given `timeoutMs` milliseconds to answer.
  */
 export async function fillModel(
   body: string,
   settings: LocalModelSettings,
   fetchFn: typeof fetch,
   cache: ModelCache,
+  timeoutMs: number,
 ): Promise<string> {
   let parsed: unknown;
   try {
@@ -71,7 +72,7 @@ export async function fillModel(
   const name =
     settings.modelName !== ""
       ? settings.modelName
-      : await serverModelName(settings, fetchFn, cache);
+      : await serverModelName(settings, fetchFn, cache, timeoutMs);
   if (name === null) return body;
   return JSON.stringify({ ...parsed, model: name });
 }

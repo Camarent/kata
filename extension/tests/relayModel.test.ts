@@ -9,6 +9,8 @@ const NO_MODEL_BODY = JSON.stringify({
   messages: [{ role: "user", content: "hi" }],
 });
 
+const TIMEOUT_MS = 5000;
+
 function settingsWith(modelName: string): LocalModelSettings {
   return { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName };
 }
@@ -34,7 +36,13 @@ describe("fillModel", () => {
   it("returns a body that already names a model unchanged, with no fetch", async () => {
     const body = JSON.stringify({ model: "given", messages: [] });
     const { fetchFn, urls } = fakeFetch(() => tagsAnswer(["server"]));
-    const out = await fillModel(body, settingsWith(""), fetchFn, {});
+    const out = await fillModel(
+      body,
+      settingsWith(""),
+      fetchFn,
+      {},
+      TIMEOUT_MS,
+    );
     expect(out).toBe(body);
     expect(urls).toEqual([]);
   });
@@ -46,6 +54,7 @@ describe("fillModel", () => {
       settingsWith("saved-model"),
       fetchFn,
       {},
+      TIMEOUT_MS,
     );
     expect(JSON.parse(out)).toMatchObject({ model: "saved-model" });
     expect(urls).toEqual([]);
@@ -59,6 +68,7 @@ describe("fillModel", () => {
       settingsWith(""),
       fetchFn,
       cache,
+      TIMEOUT_MS,
     );
     expect(JSON.parse(first)).toMatchObject({ model: "first" });
     expect(urls).toEqual([
@@ -69,6 +79,7 @@ describe("fillModel", () => {
       settingsWith(""),
       fetchFn,
       cache,
+      TIMEOUT_MS,
     );
     expect(JSON.parse(second)).toMatchObject({ model: "first" });
     expect(urls).toHaveLength(1);
@@ -84,10 +95,17 @@ describe("fillModel", () => {
       settingsWith(""),
       fetchFn,
       cache,
+      TIMEOUT_MS,
     );
     expect(out).toBe(NO_MODEL_BODY);
     expect(cache.model).toBeUndefined();
-    await fillModel(NO_MODEL_BODY, settingsWith(""), fetchFn, cache);
+    await fillModel(
+      NO_MODEL_BODY,
+      settingsWith(""),
+      fetchFn,
+      cache,
+      TIMEOUT_MS,
+    );
     expect(urls).toHaveLength(2);
   });
 
@@ -99,6 +117,7 @@ describe("fillModel", () => {
       settingsWith(""),
       fetchFn,
       cache,
+      TIMEOUT_MS,
     );
     expect(out).toBe(NO_MODEL_BODY);
     expect(cache.model).toBeUndefined();
@@ -114,6 +133,7 @@ describe("fillModel", () => {
       settingsWith(""),
       fetchFn,
       cache,
+      TIMEOUT_MS,
     );
     expect(out).toBe(NO_MODEL_BODY);
     expect(cache.model).toBeUndefined();
@@ -128,14 +148,44 @@ describe("fillModel", () => {
       settingsWith(""),
       fetchFn,
       cache,
+      TIMEOUT_MS,
     );
     expect(out).toBe(NO_MODEL_BODY);
     expect(cache.model).toBeUndefined();
   });
 
+  it("gives up on a held tags request at the timeout passed in, not before", async () => {
+    const timeoutMs = 40;
+    const held = (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ): Promise<Response> =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+          reject(new DOMException("aborted", "AbortError")),
+        );
+      });
+    const started = performance.now();
+    const out = await fillModel(
+      NO_MODEL_BODY,
+      settingsWith(""),
+      held,
+      {},
+      timeoutMs,
+    );
+    expect(out).toBe(NO_MODEL_BODY);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(timeoutMs);
+  });
+
   it("returns a request text that is not a JSON object unchanged, with no fetch", async () => {
     const { fetchFn, urls } = fakeFetch(() => tagsAnswer(["server"]));
-    const out = await fillModel("not json {", settingsWith(""), fetchFn, {});
+    const out = await fillModel(
+      "not json {",
+      settingsWith(""),
+      fetchFn,
+      {},
+      TIMEOUT_MS,
+    );
     expect(out).toBe("not json {");
     expect(urls).toEqual([]);
   });

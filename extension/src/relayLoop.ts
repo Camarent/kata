@@ -77,7 +77,7 @@ async function askModel(
   request: string,
 ): Promise<ModelOutcome> {
   if (!(await hasHostPermission(deps.permissions, settings))) return { kind: "failed", reason: "refused" };
-  const body = await fillModel(request, settings, deps.fetchFn, deps.modelCache);
+  const body = await fillModel(request, settings, deps.fetchFn, deps.modelCache, deps.localModelTimeoutMs);
   const signal = AbortSignal.timeout(deps.localModelTimeoutMs);
   let res: Response;
   try {
