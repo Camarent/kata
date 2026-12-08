@@ -211,7 +211,10 @@ def test_no_addon_poll_gives_no_cloud_key_error(
     token = enrolled(USER, ADD_ON_LABEL)
     failed = _tag_job(live_core, token, LESSON_TEXT)
     assert failed["status"] == "failed", failed
-    assert failed["output"] == {"error": NO_CLOUD_KEY_CODE}, failed
+    assert failed["output"] == {
+        "error": NO_CLOUD_KEY_CODE,
+        "detail": [{"provider": "anthropic_addon", "outcome": NO_CLOUD_KEY_CODE}],
+    }, failed
 
 
 def test_poll_without_kind_never_leases_a_cloud_call(
