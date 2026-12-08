@@ -20,26 +20,36 @@ from kata_worker.user_context import get_job_user
 
 RELAY_SECTION = "relay"
 TIMEOUT_KEY = "timeout_seconds"
+MAX_TOKENS_KEY = "max_tokens"
 DONE = "done"
 FAILED = "failed"
 POLL_INTERVAL_SECONDS = 0.5
 NO_USER_MESSAGE = "relay call needs a job user: no user is set for this job"
 UNREACHABLE_MESSAGE = "relay add-on unreachable: the core did not take or report the call"
 FAILED_MESSAGE = "relay add-on reported a failure for the call"
+MODEL_REJECTED_REASON = "model_rejected"
+MODEL_REJECTED_MESSAGE = "relay add-on reported that the model rejected the call"
 NO_ANSWER_MESSAGE = "relay call is done but carries no answer"
 TIMEOUT_MESSAGE = "relay add-on did not answer within the [relay] timeout_seconds"
+REASONING_ONLY_MESSAGE = (
+    "relay answer has no reply text: the model returned only reasoning; raise [relay] max_tokens"
+)
 
 
 def _message_text(answer: str) -> str:
     """The reply text of a chat-completions answer body; any other answer text comes back unchanged.
 
     The add-on posts the model server's raw answer body, so a real model's reply sits in
-    choices[0].message.content.
+    choices[0].message.content. Empty content next to a reasoning field raises ProviderError:
+    the reply was cut off in the reasoning, with no text to return.
     """
     try:
-        content = json.loads(answer)["choices"][0]["message"]["content"]
+        message = json.loads(answer)["choices"][0]["message"]
+        content = message["content"]
     except (ValueError, KeyError, IndexError, TypeError):
         return answer
+    if content in (None, "") and "reasoning" in message:
+        raise ProviderError(REASONING_ONLY_MESSAGE, code="model_error")
     return content if isinstance(content, str) else answer
 
 
@@ -59,8 +69,10 @@ class RelayPoller(Protocol):
     def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState: ...
 
 
-def _relay_failure(_state: RelayCallState) -> ProviderError:
-    """The error for a failed relay call of the plain relay: a fixed message, model_error."""
+def _relay_failure(state: RelayCallState) -> ProviderError:
+    """The error for a failed relay call: a model rejection gets its own fixed message, others the generic one."""
+    if state.reason == MODEL_REJECTED_REASON:
+        return ProviderError(MODEL_REJECTED_MESSAGE, code="model_error")
     return ProviderError(FAILED_MESSAGE, code="model_error")
 
 
@@ -122,6 +134,7 @@ class RelayProvider:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._timeout = float(config.get(RELAY_SECTION, TIMEOUT_KEY))
+        self._max_tokens = int(config.get(RELAY_SECTION, MAX_TOKENS_KEY))
         self._client = client
         self._clock = clock
         self._sleep = sleep
@@ -136,13 +149,19 @@ class RelayProvider:
     def complete(self, system: str, user: str, temperature: float | None = None) -> str:
         """Return the add-on answer for one system and one user message; raise ProviderError on failure.
 
-        `temperature` is accepted so the router can pass it, and is not sent: the relay request is text only.
+        The queued request is a JSON chat-completions body without a model: the add-on fills the model in.
+        `temperature` is sent only when not None.
         """
-        # shortcut: relay request is one text field, so the class temperature is dropped, upgrade when core relay takes a temperature field
         user_id = get_job_user()
         if user_id is None:
             raise ProviderError(NO_USER_MESSAGE)
-        request = f"{system}\n\n{user}"
+        body: dict[str, object] = {
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "max_tokens": self._max_tokens,
+        }
+        if temperature is not None:
+            body["temperature"] = temperature
+        request = json.dumps(body)
         answer = await_relay_answer(
             lambda: self._client.enqueue_relay_call(user_id, request),
             self._client,

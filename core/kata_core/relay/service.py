@@ -44,6 +44,7 @@ class FailureReason(StrEnum):
     REFUSED = "refused"
     NO_KEY = "no_key"
     AUTH = "auth"
+    MODEL_REJECTED = "model_rejected"
 
 
 def enqueue_call(

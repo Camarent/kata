@@ -10,7 +10,7 @@ from kata_core.config import EXAMPLE_PATH, Config, load_config
 from kata_worker.providers import anthropic
 from kata_worker.providers import router as router_module
 from kata_worker.providers.addon_cloud import CLOUD_KIND
-from kata_worker.providers.base import ProviderError, ProviderUnreachable
+from kata_worker.providers.base import ProviderAttempt, ProviderError, ProviderUnreachable
 from kata_worker.core_client import CoreError
 from kata_worker.providers.breaker import CircuitBreaker
 from kata_worker.providers.cost import LedgerAfterCallError, capped
@@ -139,9 +139,45 @@ def test_failing_provider_falls_to_next() -> None:
     )
     assert router.route(EXPLAIN, SYSTEM, USER) == Routed(reply=CLOUD_REPLY, provider="anthropic")
     assert log == [
-        "route explain: provider local failed: ProviderError",
+        "route explain: provider local failed: ProviderError (provider_unavailable)",
         "route explain: answered by anthropic",
     ]
+
+
+def test_unusable_reply_falls_to_next_provider() -> None:
+    def _require_known_reply(reply: str) -> None:
+        if reply != CLOUD_REPLY:
+            raise ProviderError("unusable reply", code="model_error")
+
+    log: list[str] = []
+    router = _router(
+        {EXPLAIN: ("local", "anthropic")},
+        {"local": _local(["not json"]), "anthropic": _cloud()},
+        log=log,
+    )
+    assert router.route(EXPLAIN, SYSTEM, USER, validate=_require_known_reply) == Routed(
+        reply=CLOUD_REPLY, provider="anthropic"
+    )
+    assert log == [
+        "route explain: provider local failed: ProviderError (model_error)",
+        "route explain: answered by anthropic",
+    ]
+
+
+def test_unusable_reply_from_every_provider_exhausts_with_model_error_attempts() -> None:
+    def _require_known_reply(reply: str) -> None:
+        raise ProviderError("unusable reply", code="model_error")
+
+    router = _router(
+        {EXPLAIN: ("local", "anthropic")},
+        {"local": _local(["not json"]), "anthropic": _cloud()},
+    )
+    with pytest.raises(RouteExhausted) as excinfo:
+        router.route(EXPLAIN, SYSTEM, USER, validate=_require_known_reply)
+    assert excinfo.value.attempts == (
+        ProviderAttempt("local", "model_error"),
+        ProviderAttempt("anthropic", "model_error"),
+    )
 
 
 def test_local_failure_falls_to_allowed_cloud_with_room() -> None:
@@ -284,7 +320,7 @@ def test_build_router_guard_runs_before_cap(monkeypatch: pytest.MonkeyPatch) -> 
     log: list[str] = []
     router = build_router(cfg, ledger, {key_env: "test-key"}, lambda _: None, log.append)
     assert router.route(EXPLAIN, SYSTEM, f"key {AWS_KEY} end").provider == "local"
-    assert "route explain: provider anthropic failed: SecretBlocked" in log
+    assert "route explain: provider anthropic failed: SecretBlocked (provider_unavailable)" in log
     assert ledger.reads == 0
 
 

@@ -62,7 +62,7 @@ def test_editor_step_runs_build_and_coverage_script():
 
 def test_editor_mode_is_a_flag_and_runs_in_full_merge_and_ext():
     text = SCRIPT.read_text(encoding="utf-8")
-    assert "--ext|--editor|--setup|--browser)" in text
+    assert "--ext|--editor|--setup|--browser|--relay)" in text
     assert "  editor) run_editor ;;" in text
     assert "  ext)   run_extension; run_editor ;;" in text
     assert (

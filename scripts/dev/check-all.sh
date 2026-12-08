@@ -29,8 +29,14 @@
 #                                     Needs scripts/dev/install-browsers.sh; without it nothing is
 #                                     built or installed, the step prints a skip line and exits 0.
 #                                     Starts the shared Postgres: the OIDC sign-in test runs a real core.
+#   scripts/dev/check-all.sh --relay  the relay stub e2e files (tests/e2e/test_relay_stub_ok.py and
+#                                     tests/e2e/test_relay_stub_cases.py, -m browser) through the browser
+#                                     opt-in. Builds the extension and starts the shared Postgres. Without
+#                                     firefox or geckodriver it exits 1 (never a skip: a relay gate with no run is red).
+#                                     Not part of merge, unit, py or full: the relay changes gate it by path
+#                                     (scripts/dev/relay_changed.py, scripts/dev/relay-paths.txt).
 #   Modes unit and py, and the smoke and pytest steps of full, exclude the browser marker
-#   (-m 'not browser'); only merge, full and --browser run the browser tests.
+#   (-m 'not browser'); only merge, full, --browser and --relay run the browser tests.
 #   Coverage prints term tables into the log. The jscpd report prints a duplicate summary and
 #   never fails the gate: it has no threshold and its exit code is ignored.
 #   scripts/dev/check-all.sh --setup  create .venv and extension/node_modules when missing, run nothing
@@ -67,7 +73,7 @@ MODE_FLAG=""
 PYTEST_TARGETS=()
 for arg in "$@"; do
   case "$arg" in
-    --unit|--py|--merge|--ext|--editor|--setup|--browser)
+    --unit|--py|--merge|--ext|--editor|--setup|--browser|--relay)
       if [ -n "$MODE_FLAG" ]; then
         echo "check-all: mode flags cannot be combined: $MODE_FLAG $arg" >&2
         exit 2
@@ -282,6 +288,18 @@ run_browser() {
   run_browser_chrome
 }
 
+# The relay stub e2e files: they need the browser opt-in (-m browser) and the built extension. Unlike
+# run_browser_engine, without firefox or geckodriver it fails (exit 1): the relay gate must never pass
+# with zero relay e2e run, so a missing browser is red here.
+run_relay() {
+  if ! scripts/dev/install-browsers.sh --status; then
+    echo "check-all: relay e2e cannot run: firefox or geckodriver missing; run scripts/dev/install-browsers.sh" >&2
+    echo "CHECK-ALL FAILED at relay_e2e"
+    exit 1
+  fi
+  step relay_e2e .venv/bin/python -m pytest tests/e2e/test_relay_stub_ok.py tests/e2e/test_relay_stub_cases.py -m browser
+}
+
 # run_parallel <label=function>...: run each function as a background job, wait for every job, then
 # exit 1 with CHECK-ALL FAILED at <label> for the first red job in argument order. Each job logs to
 # RUN_TMP/<label>.log: a red job's log is printed in full, a green job's only its "check-all:" lines.
@@ -332,6 +350,7 @@ case "$MODE" in
   ext)   run_extension; run_editor ;;
   editor) run_editor ;;
   browser) if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; run_browser; else run_browser_firefox; fi ;;
+  relay) start_postgres; build_extension; prepare_browser; run_relay ;;
   full)  start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor; run_reports ;;
 esac
 echo "CHECK-ALL OK ($MODE)"

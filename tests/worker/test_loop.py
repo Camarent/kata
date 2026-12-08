@@ -134,7 +134,10 @@ def test_model_error_fails_job_and_loop_continues(
         (
             "/jobs/1/fail",
             json.dumps(
-                {"error": "provider_unavailable", "detail": [{"provider": "local", "outcome": "model_error"}]}
+                {
+                    "error": "provider_unavailable",
+                    "detail": [{"provider": "local", "outcome": "model_error"}],
+                }
             ).encode(),
         ),
         ("/jobs/2/result", json.dumps({"category": "news", "topic": "election"}).encode()),
@@ -217,6 +220,30 @@ def test_failing_first_provider_falls_to_second_and_reports_its_tag(
     assert posts == [("/jobs/3/result", {"category": "food", "topic": "pasta"})]
 
 
+def test_unparseable_first_provider_reply_falls_to_second_and_reports_its_tag(
+    fake_core: FakeCore, core_token: str
+) -> None:
+    cfg = _config(
+        fake_core.url, "http://127.0.0.1:9"
+    )  # unused: both providers are in-process fakes
+    cloud = FakeProvider(name="anthropic", is_cloud=True, script=["not json at all"])
+    local = FakeProvider(name="local", script=[_tag_reply("food", "pasta")])
+    router = Router(
+        {TAG_CLASS: ("anthropic", "local")},
+        {"anthropic": cloud, "local": local},
+        _cloud_tag_policy(cfg),
+        [].append,
+    )
+    fake_core.enqueue({"id": 8, "payload": "pasta recipe text"})
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
+
+    assert run_once(client, router) is True
+
+    assert local.calls == [(SYSTEM_PROMPT, "pasta recipe text")]
+    posts = [(r.path, json.loads(r.body)) for r in fake_core.requests if r.method == "POST"]
+    assert posts == [("/jobs/8/result", {"category": "food", "topic": "pasta"})]
+
+
 def test_route_exhausted_fails_job(fake_core: FakeCore, core_token: str) -> None:
     cfg = _config(fake_core.url, "http://127.0.0.1:9")  # unused: the only provider is a fake
     local = FakeProvider(name="local", script=[ProviderError("local down")])
@@ -230,7 +257,9 @@ def test_route_exhausted_fails_job(fake_core: FakeCore, core_token: str) -> None
 
     posts = [(r.path, r.body) for r in fake_core.requests if r.method == "POST"]
     detail = [{"provider": "local", "outcome": "model_error"}]
-    assert posts == [("/jobs/4/fail", json.dumps({"error": "provider_unavailable", "detail": detail}).encode())]
+    assert posts == [
+        ("/jobs/4/fail", json.dumps({"error": "provider_unavailable", "detail": detail}).encode())
+    ]
 
 
 def test_run_once_claims_only_handled_kinds_and_leaves_other_jobs_queued(

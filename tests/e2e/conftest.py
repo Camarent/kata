@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,7 @@ import psycopg
 import pytest
 import uvicorn
 from kata_core.api.app import create_app
-from kata_core.api.deps import get_conn, get_validator
+from kata_core.api.deps import get_cfg, get_conn, get_validator
 from kata_core.config import Config, load_config
 
 TESTS_DIR = Path(__file__).resolve().parents[1]
@@ -81,6 +82,7 @@ color_scheme = _browser_conftest.color_scheme
 driver = _browser_conftest.driver
 loopback_grant = _browser_conftest.loopback_grant
 page_server = _browser_conftest.page_server
+granted_hosts = _browser_conftest.granted_hosts
 
 
 @pytest.fixture
@@ -95,6 +97,12 @@ def live_core(cfg: Config, db: _core_conftest.ScratchDatabase) -> Iterator[str]:
     app.dependency_overrides[get_conn] = _test_conn
     # The live core takes fake OIDC bearer tokens (`fake-oidc:<sub>`), no real issuer.
     app.dependency_overrides[get_validator] = FakeOidcValidator
+    # The deep health check opens its own connection from the config: point it at the scratch database,
+    # or the panel sees a failing health check and turns its Scan button off.
+    scratch_cfg = replace(
+        cfg, sections={**cfg.sections, "database": {**cfg.sections["database"], "name": db.name}}
+    )
+    app.dependency_overrides[get_cfg] = lambda: scratch_cfg
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
     thread = threading.Thread(target=server.run, name="e2e-live-core", daemon=True)
     thread.start()

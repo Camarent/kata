@@ -5,6 +5,27 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.15] - 2026-12-08
+
+### Added
+
+- model_rejected failure reason, worker maps it to its own message
+- fill relay model from local server tags, cached per session
+
+### Fixed
+
+- key cached model by server, bound timeout test
+- tags fetch uses the injected local model timeout
+- relay diff sees renamed-out paths; missing browser fails relay mode
+- fill relay model, report model_rejected for 400 and 404, injected model timeout
+- drop stale cloud and settings baseline lines, baseline new relayModel until task-5 mounts it
+- clear slow gate on restart so slow replies hold again
+- add relay.max_tokens to host config and config row
+
+### Changed
+
+- JSON chat body, model from add-on, dev stub note
+
 ## [0.4.14] - 2026-12-08
 
 ### Added

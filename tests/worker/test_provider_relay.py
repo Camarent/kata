@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fakes.fake_provider import FakeProvider
 from kata_core.config import EXAMPLE_PATH, Config, load_config
@@ -11,7 +13,9 @@ from kata_worker.providers.breaker import CircuitBreaker
 from kata_worker.providers.policy import Policy
 from kata_worker.providers.relay import (
     FAILED_MESSAGE,
+    MODEL_REJECTED_MESSAGE,
     NO_USER_MESSAGE,
+    REASONING_ONLY_MESSAGE,
     UNREACHABLE_MESSAGE,
     RelayProvider,
 )
@@ -24,6 +28,8 @@ ANSWER = "TCP is a reliable byte stream."
 JOB_ID = 42
 JOB_USER = 7
 TIMEOUT_SECONDS = 2.0
+MAX_TOKENS = 4096
+TEMPERATURE = 0.2
 COOLDOWN_SECONDS = 120.0
 JOBS_AFTER_FAILURE = 5
 PENDING = RelayCallState(state="pending")
@@ -40,6 +46,17 @@ class FakeClock:
 
     def sleep(self, seconds: float) -> None:
         self.now += seconds
+
+
+class JumpingClock:
+    """Reads 0 for the deadline, then a time past it: the first poll already sees the timeout."""
+
+    def __init__(self) -> None:
+        self._reads = 0
+
+    def __call__(self) -> float:
+        self._reads += 1
+        return 0.0 if self._reads == 1 else TIMEOUT_SECONDS + 1.0
 
 
 class FakeRelayClient:
@@ -74,7 +91,7 @@ class FakeRelayClient:
 
 
 def _config(timeout: float = TIMEOUT_SECONDS) -> Config:
-    return Config(sections={"relay": {"timeout_seconds": timeout}})
+    return Config(sections={"relay": {"timeout_seconds": timeout, "max_tokens": MAX_TOKENS}})
 
 
 def _provider(
@@ -99,7 +116,50 @@ def test_answer_returned_for_the_job_user_after_waiting() -> None:
         reply = provider.complete(SYSTEM, USER)
 
     assert reply == ANSWER
-    assert client.enqueued == [(JOB_USER, f"{SYSTEM}\n\n{USER}")]
+    assert [user_id for user_id, _ in client.enqueued] == [JOB_USER]
+
+
+def test_queued_request_is_a_chat_body_without_model_and_with_max_tokens() -> None:
+    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER)])
+
+    with current_job_user(JOB_USER):
+        _provider(client, FakeClock()).complete(SYSTEM, USER)
+
+    ((_, request),) = client.enqueued
+    assert json.loads(request) == {
+        "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": USER}],
+        "max_tokens": MAX_TOKENS,
+    }
+
+
+def test_queued_request_carries_the_temperature_when_given() -> None:
+    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER)])
+
+    with current_job_user(JOB_USER):
+        _provider(client, FakeClock()).complete(SYSTEM, USER, TEMPERATURE)
+
+    ((_, request),) = client.enqueued
+    assert json.loads(request)["temperature"] == TEMPERATURE
+
+
+def test_reasoning_only_answer_raises_model_error_without_reply_text() -> None:
+    body = json.dumps(
+        {
+            "choices": [
+                {"message": {"role": "assistant", "content": "", "reasoning": "secret chain"}}
+            ]
+        }
+    )
+    client = FakeRelayClient([RelayCallState(state="done", answer=body)])
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        _provider(client, FakeClock()).complete(SYSTEM, USER)
+
+    assert str(info.value) == REASONING_ONLY_MESSAGE
+    assert info.value.code == "model_error"
+    assert "reasoning" in str(info.value)
+    assert "secret chain" not in str(info.value)
+    assert USER not in str(info.value)
 
 
 def test_chat_completion_answer_body_yields_its_message_text() -> None:
@@ -123,6 +183,41 @@ def test_timeout_raises_when_the_add_on_never_answers() -> None:
     assert clock.now >= TIMEOUT_SECONDS
 
 
+def test_clock_past_the_deadline_is_a_relay_timeout_with_no_sleep() -> None:
+    sleeps: list[float] = []
+    provider = RelayProvider(
+        _config(), FakeRelayClient([PENDING]), clock=JumpingClock(), sleep=sleeps.append
+    )
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderUnreachable) as info:
+        provider.complete(SYSTEM, USER)
+
+    assert info.value.code == "relay_timeout"
+    assert sleeps == []
+
+
+def test_clock_past_the_deadline_falls_through_to_next_provider() -> None:
+    sleeps: list[float] = []
+    relay = RelayProvider(
+        _config(), FakeRelayClient([PENDING]), clock=JumpingClock(), sleep=sleeps.append
+    )
+    base = load_config(EXAMPLE_PATH, env={})
+    sections = {**base.sections, "provider_relay": {"task_classes": "explain"}}
+    router = Router(
+        {"explain": ("relay", "local")},
+        {"relay": relay, "local": FakeProvider(name="local", script=["local says"])},
+        Policy.from_config(Config(sections=sections), {}),
+        lambda _: None,
+    )
+
+    with current_job_user(JOB_USER):
+        routed = router.route("explain", SYSTEM, USER)
+
+    assert routed.provider == "local"
+    assert routed.reply == "local says"
+    assert sleeps == []
+
+
 def test_timeout_is_unreachable_so_the_breaker_counts_it() -> None:
     provider = _provider(FakeRelayClient([PENDING]), FakeClock())
 
@@ -140,6 +235,18 @@ def test_failed_call_raises_even_when_an_answer_is_present() -> None:
     assert str(info.value) == FAILED_MESSAGE
     assert info.value.code == "model_error"
     assert not isinstance(info.value, ProviderUnreachable)
+
+
+def test_model_rejected_call_raises_its_own_fixed_message() -> None:
+    client = FakeRelayClient([RelayCallState(state="failed", reason="model_rejected")])
+    provider = _provider(client, FakeClock())
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        provider.complete(SYSTEM, USER)
+
+    assert str(info.value) == MODEL_REJECTED_MESSAGE
+    assert MODEL_REJECTED_MESSAGE != FAILED_MESSAGE
+    assert info.value.code == "model_error"
 
 
 def test_unreachable_core_raises_fixed_message() -> None:
@@ -170,6 +277,28 @@ def test_chain_falls_through_to_next_provider_on_relay_failure() -> None:
     sections = {**base.sections, "provider_relay": {"task_classes": "explain"}}
     policy = Policy.from_config(Config(sections=sections), {})
     client = FakeRelayClient([RelayCallState(state="failed", reason="add_on_error")])
+    router = Router(
+        {"explain": ("relay", "local")},
+        {
+            "relay": _provider(client, FakeClock()),
+            "local": FakeProvider(name="local", script=["local says"]),
+        },
+        policy,
+        lambda _: None,
+    )
+
+    with current_job_user(JOB_USER):
+        routed = router.route("explain", SYSTEM, USER)
+
+    assert routed.reply == "local says"
+    assert routed.provider == "local"
+
+
+def test_chain_falls_through_to_next_provider_on_model_rejected() -> None:
+    base = load_config(EXAMPLE_PATH, env={})
+    sections = {**base.sections, "provider_relay": {"task_classes": "explain"}}
+    policy = Policy.from_config(Config(sections=sections), {})
+    client = FakeRelayClient([RelayCallState(state="failed", reason="model_rejected")])
     router = Router(
         {"explain": ("relay", "local")},
         {

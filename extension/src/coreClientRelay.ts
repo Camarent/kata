@@ -18,7 +18,7 @@ export interface RelayCall {
 }
 
 /** Fixed failure reason codes the add-on may post for a leased call. */
-export type RelayFailureReason = "model_error" | "timeout" | "refused" | "no_key" | "auth";
+export type RelayFailureReason = "model_error" | "model_rejected" | "timeout" | "refused" | "no_key" | "auth";
 
 /** The relay calls of one CoreClient. */
 export interface RelayApi {

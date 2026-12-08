@@ -86,6 +86,25 @@ def test_failure_stores_the_fixed_reason_code(
     assert status.json() == {"status": "failed", "output": {"reason": "timeout"}}
 
 
+def test_failure_stores_the_model_rejected_reason_code(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = _queue(client, _worker(cfg), ana_id, "hello")
+    lease = _next(client, ana).json()["lease_expires_at"]
+
+    resp = client.post(
+        f"/relay/{job_id}/fail",
+        json={"reason": "model_rejected"},
+        headers=ana,
+        params={"lease_expires_at": lease},
+    )
+    status = client.get(f"/relay/calls/{job_id}", params={"user_id": ana_id}, headers=_worker(cfg))
+
+    assert resp.status_code == 204
+    assert status.json() == {"status": "failed", "output": {"reason": "model_rejected"}}
+
+
 def test_failure_with_an_unknown_reason_is_422(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:

@@ -431,6 +431,8 @@ max_chunk_bytes = 6144
 max_answer_bytes = 65536
 # Seconds a relay caller waits for an answer before it gives up; the cloud fallback starts after it.
 timeout_seconds = 15
+# Output token cap per relay reply; large enough for a reasoning model, which spends it on reasoning before any reply text.
+max_tokens = 4096
 # Seconds since the add-on last polled for relay work that still count as online; an offline add-on is skipped.
 presence_window_seconds = 20
 

@@ -97,6 +97,19 @@ function depsOver(
     cloudKey: async () => options.cloudKey ?? null,
     fetchFn: net.fn,
     permissions: { request: async () => false, contains: async () => options.hostGranted ?? false },
+    localModelTimeoutMs: LOCAL_MODEL_TIMEOUT_MS,
+    modelCache: {},
+  };
+}
+
+/** Relay deps whose local server lists `models` on GET /api/tags; every other request goes to the fake network. */
+function depsWithTags(net: ReturnType<typeof fakeNetwork>, settings: LocalModelSettings, models: unknown): RelayDeps {
+  return {
+    ...depsOver(net, { settings }),
+    fetchFn: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      if (new URL(String(input)).pathname === "/api/tags") return Response.json(models);
+      return net.fn(input, init);
+    },
   };
 }
 
@@ -146,12 +159,35 @@ describe("relayPass answers a leased call", () => {
     expect(JSON.parse(result?.body ?? "null")).toEqual({ answer: "raw answer" });
   });
 
-  it("sends the call body to the local chat endpoint as is", async () => {
+  it("sends the call body to the local chat endpoint with the saved model name", async () => {
     const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
     await relayPass(depsOver(net));
     const [model] = net.sent.filter((s) => originOf(s.url) === MODEL_ORIGIN);
     expect(model?.url).toBe(`${MODEL}/v1/chat/completions`);
-    expect(model?.body).toBe('{"prompt":"hi"}');
+    expect(model?.body).toBe('{"prompt":"hi","model":"m"}');
+  });
+
+  it("fills the model from the server list when the saved name is empty", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
+    const deps = depsWithTags(net, { ...SETTINGS, modelName: "" }, { models: [{ name: "llama3" }] });
+    await relayPass(deps);
+    const [model] = net.sent.filter((s) => originOf(s.url) === MODEL_ORIGIN);
+    expect(JSON.parse(model?.body ?? "null")).toEqual({ prompt: "hi", model: "llama3" });
+  });
+
+  it("fills the model with the saved name over the server list", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("ok", { status: 200 }) });
+    await relayPass(depsWithTags(net, SETTINGS, { models: [{ name: "llama3" }] }));
+    const [model] = net.sent.filter((s) => originOf(s.url) === MODEL_ORIGIN);
+    expect(JSON.parse(model?.body ?? "null")).toEqual({ prompt: "hi", model: "m" });
+  });
+
+  it("sends a body that names its model untouched", async () => {
+    const request = '{"model":"x","prompt":"hi"}';
+    const net = fakeNetwork({ next: [leased({ request })], model: new Response("ok", { status: 200 }) });
+    await relayPass(depsWithTags(net, { ...SETTINGS, modelName: "" }, { models: [{ name: "llama3" }] }));
+    const [model] = net.sent.filter((s) => originOf(s.url) === MODEL_ORIGIN);
+    expect(model?.body).toBe(request);
   });
 
   it("sends the user token on core calls and no credential to the model", async () => {
@@ -282,6 +318,42 @@ describe("relayPass posts a failure reason", () => {
       expect(timeoutSpy).toHaveBeenCalledWith(LOCAL_MODEL_TIMEOUT_MS);
     } finally {
       timeoutSpy.mockRestore();
+    }
+  });
+
+  it("model_rejected when the model answers 400", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("bad body", { status: 400 }) });
+    await relayPass(depsOver(net));
+    const [failure] = postsTo(net.sent, "/relay/7/fail");
+    expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "model_rejected" });
+  });
+
+  it("model_rejected when the model answers 404", async () => {
+    const net = fakeNetwork({ next: [leased()], model: new Response("no such model", { status: 404 }) });
+    await relayPass(depsOver(net));
+    const [failure] = postsTo(net.sent, "/relay/7/fail");
+    expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "model_rejected" });
+  });
+
+  it("timeout at the injected local model timeout, not before", async () => {
+    vi.useFakeTimers();
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("The operation timed out.", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    try {
+      const net = fakeNetwork({ next: [leased()], model: "hang" });
+      const pass = relayPass({ ...depsOver(net), localModelTimeoutMs: 500 });
+      await vi.advanceTimersByTimeAsync(499);
+      expect(postsTo(net.sent, "/relay/7/fail")).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pass).toBe("served");
+      const [failure] = postsTo(net.sent, "/relay/7/fail");
+      expect(JSON.parse(failure?.body ?? "null")).toEqual({ reason: "timeout" });
+    } finally {
+      timeoutSpy.mockRestore();
+      vi.useRealTimers();
     }
   });
 
