@@ -12,14 +12,15 @@ import type { LoopbackPermissionsApi } from "./localModelPermission";
 import type { PanelState } from "./sidepanelState";
 import type { StorageArea } from "./tokenStore";
 import type { CloudKeyHandlers, CloudKeyView } from "./ui/panel/CloudKeyForm";
+import { failureMessage } from "./ui/failureMessages";
 import { TEXT_CLOUD_KEY } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
 
 /** Notice text for each key test result. */
 const TEST_NOTICE: Record<CloudKeyTest, string> = {
   ok: TEXT_CLOUD_KEY.testOk,
-  auth: TEXT_CLOUD_KEY.testAuth,
-  unreachable: TEXT_CLOUD_KEY.testUnreachable,
+  auth: failureMessage("bad_key").message,
+  unreachable: failureMessage("network").message,
 };
 
 /** Dependencies of the page: storage, the test fetch, the permission API, the panel state, redraw and the usage read. */

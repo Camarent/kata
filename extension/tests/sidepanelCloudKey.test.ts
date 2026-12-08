@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { ANTHROPIC_BASE_URL } from "../src/config";
 import { cloudKeyHandlers } from "../src/sidepanelCloudKey";
-import { jobFailureText } from "../src/sidepanelLocalModel";
 import type { PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
+import { failureMessage } from "../src/ui/failureMessages";
 import { renderCloudKeySettings } from "../src/ui/panel/CloudKeyForm";
 import { TEXT_CLOUD_KEY } from "../src/ui/strings";
 import { userMessage } from "../src/ui/userMessage";
@@ -137,7 +137,23 @@ describe("cloudKeyHandlers clear and test", () => {
     });
     await handlers.onSave(RAW_KEY);
     await handlers.onTest();
-    expect(state.cloudKey?.notice).toBe(TEXT_CLOUD_KEY.testAuth);
+    expect(state.cloudKey?.notice).toBe(failureMessage("bad_key").message);
+  });
+
+  it("test shows the network text when the test request cannot reach Anthropic", async () => {
+    const area = memoryArea();
+    const state = panelState();
+    const handlers = cloudKeyHandlers({
+      area,
+      fetchFn: (() => Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch,
+      permissions: permissionsApi(true),
+      state,
+      draw: () => {},
+      loadUsage: () => Promise.resolve([]),
+    });
+    await handlers.onSave(RAW_KEY);
+    await handlers.onTest();
+    expect(state.cloudKey?.notice).toBe(failureMessage("network").message);
   });
 });
 
@@ -194,10 +210,20 @@ describe("cloudKeyHandlers open", () => {
   });
 });
 
-describe("jobFailureText no_cloud_key", () => {
-  it("names the Settings, Cloud key field", () => {
-    expect(jobFailureText("no_cloud_key")).toBe(
-      "No Anthropic key: add yours in the add-on under Settings, Cloud key.",
-    );
+describe("cloudKeyHandlers save failure", () => {
+  it("shows the network entry when the save cannot reach the server", async () => {
+    const area = memoryArea();
+    const offlineArea: StorageArea = { ...area, set: () => Promise.reject(new TypeError("Failed to fetch")) };
+    const state = panelState();
+    const handlers = cloudKeyHandlers({
+      area: offlineArea,
+      fetchFn: answeringStatus(200),
+      permissions: permissionsApi(true),
+      state,
+      draw: () => {},
+      loadUsage: () => Promise.resolve([]),
+    });
+    await handlers.onSave(RAW_KEY);
+    expect(state.cloudKey?.notice).toBe(failureMessage("network").message);
   });
 });

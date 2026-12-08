@@ -6,8 +6,15 @@
  */
 
 import type { ModelhostRequest } from "./messages";
-import type { ModelhostEngine } from "./coreClient";
+import type { ModelhostEngine, ModelhostFailureDetail } from "./coreClient";
 import { el } from "./ui/dom";
+import {
+  FAILURE_OUTCOMES,
+  failureMessage,
+  type FailureMessage,
+  type FailureOutcome,
+  type ProviderOutcome,
+} from "./ui/failureMessages";
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
 import {
@@ -40,22 +47,34 @@ export const LOCAL_MODEL_SAVED_NOTICE = "Saved.";
 /** Notice shown when the form turns the local model on without a model name. */
 const NEEDS_MODEL_NAME_NOTICE = "Pick a model name before you turn on the local model.";
 
-/** Text for each failure code the core stores on a failed modelhost job. */
-const JOB_FAILURE_TEXT = new Map<string, string>([
-  ["relay_offline", "The PC worker is offline. Start it and try again."],
-  ["relay_timeout", "The PC worker did not answer in time."],
-  ["model_error", "The local model returned an error."],
-  ["provider_unavailable", "No local model provider is available on the PC worker."],
-  ["no_cloud_key", "No Anthropic key: add yours in the add-on under Settings, Cloud key."],
-]);
+/** Failure code of a failed modelhost job that stored no code: the unknown row of the failure table. */
+const NO_FAILURE_CODE = "unknown";
 
-/** Text for a failed job whose code is missing or not in JOB_FAILURE_TEXT. */
-const UNKNOWN_FAILURE_TEXT = "The job failed and gave no reason.";
+/** Notice when the browser refuses the loopback host permission. */
+const PERMISSION_REFUSED_NOTICE = failureMessage("permission_refused").message;
 
-/** Panel text for a failed modelhost job: the mapped reason for its code, else the unknown-reason text. */
-export function jobFailureText(code: string | null): string {
-  if (code === null) return UNKNOWN_FAILURE_TEXT;
-  return JOB_FAILURE_TEXT.get(code) ?? UNKNOWN_FAILURE_TEXT;
+/** Notice when the local model server does not answer the model check. */
+const PROBE_FAILED_NOTICE = failureMessage("probe_failed").message;
+
+/** True only for an outcome the failure table has copy for; free text from the core is refused. */
+function isFailureOutcome(value: string): value is FailureOutcome {
+  return FAILURE_OUTCOMES.some((outcome) => outcome === value);
+}
+
+/** The job's per-provider outcomes that the failure table knows; any other outcome is dropped, and no detail means none. */
+function knownOutcomes(detail: readonly ModelhostFailureDetail[] | undefined): ProviderOutcome[] {
+  const known: ProviderOutcome[] = [];
+  for (const item of detail ?? []) {
+    if (isFailureOutcome(item.outcome)) known.push({ provider: item.provider, outcome: item.outcome });
+  }
+  return known;
+}
+
+/** A closed Details disclosure that holds the copyable detail text of a failure. */
+function failureDetails(message: FailureMessage): HTMLElement {
+  const block = el("details", undefined, "modelhost-details");
+  block.append(el("summary", "Details"), el("pre", message.details));
+  return block;
 }
 
 /** Engines the "Use engine" choice offers, in menu order. */
@@ -108,8 +127,9 @@ export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
         text.textContent = "waiting for the PC worker";
         models.replaceChildren();
       } else if ("failed" in result) {
-        text.textContent = jobFailureText(result.reason);
-        models.replaceChildren();
+        const message = failureMessage(result.reason ?? NO_FAILURE_CODE, knownOutcomes(result.detail));
+        text.textContent = message.message;
+        models.replaceChildren(failureDetails(message));
       } else {
         text.textContent = result.text;
         models.replaceChildren(renderModelFits(result.capabilities));
@@ -157,7 +177,7 @@ async function checkTurnOn(
   if (!settings.useLocalModel) return { probe: null, refusal: null };
   if (settings.modelName === "") return { probe: null, refusal: NEEDS_MODEL_NAME_NOTICE };
   const probe = await probeModel(settings, fetchFn);
-  return { probe, refusal: probe.ok ? null : probe.errorText };
+  return { probe, refusal: probe.ok ? null : PROBE_FAILED_NOTICE };
 }
 
 /** Builds the section's handlers over the stored settings, the probe, the permission API and the panel state. */
@@ -195,7 +215,7 @@ export function localModelHandlers(deps: {
     async onCheck() {
       const view = current();
       const probe = await probeModel(view.settings, fetchFn);
-      state.localModel = { ...view, probe, notice: probe.ok ? undefined : probe.errorText };
+      state.localModel = { ...view, probe, notice: probe.ok ? undefined : PROBE_FAILED_NOTICE };
       draw();
     },
 
@@ -204,11 +224,11 @@ export function localModelHandlers(deps: {
       // requestHostPermission calls the browser before any await: the click gesture stays valid.
       void requestHostPermission(permissions, { ...view.settings, host }).then(
         (granted) => {
-          state.localModel = { ...current(), notice: granted ? "Access granted." : "Access not granted." };
+          state.localModel = { ...current(), notice: granted ? "Access granted." : PERMISSION_REFUSED_NOTICE };
           draw();
         },
         () => {
-          state.localModel = { ...current(), notice: "Access not granted." };
+          state.localModel = { ...current(), notice: PERMISSION_REFUSED_NOTICE };
           draw();
         },
       );

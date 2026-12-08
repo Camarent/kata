@@ -39,7 +39,7 @@ RELAY_LEASE = "2026-12-31T00:00:00Z"
 RELAY_REQUEST = '{"model":"fake-model","messages":[{"role":"user","content":"hi"}]}'
 # A job the core fails with the relay_offline reason (extension/src/localModel.ts JOB_FAILURE_TEXT map).
 FAILED_JOB_ID = 7
-OFFLINE_JOB_TEXT = "The PC worker is offline. Start it and try again."
+OFFLINE_JOB_TEXT = "The PC worker is offline. It is not running or cannot reach the server. Start the PC worker, then try again."
 OFFLINE_PROBE_TEXT = "Answers: no. local model server is offline"
 BAD_HOST = "user@nas.lan"
 TYPED_HOST = "10.1.2.3"

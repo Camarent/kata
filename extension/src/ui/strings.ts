@@ -808,8 +808,6 @@ export const TEXT_CLOUD_KEY = {
   cleared: "Key cleared.",
   noKeyToTest: "No key saved to test.",
   testOk: "The key works.",
-  testAuth: "Anthropic refused the key. Check it and save it again.",
-  testUnreachable: "Could not reach Anthropic. Check the connection and try again.",
 } as const;
 
 export const TEXT_SETTINGS_CONNECTION = [

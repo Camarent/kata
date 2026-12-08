@@ -929,7 +929,7 @@ describe("renderPanel", () => {
       const h = handlers({ onModelhost: vi.fn(async () => ({ failed: true as const, reason: "relay_offline" })) });
       draw(h);
       modelButton("modelhost-start").click();
-      await vi.waitFor(() => expect(modelText()).toBe("The PC worker is offline. Start it and try again."));
+      await vi.waitFor(() => expect(modelText()).toBe(failureMessage("relay_offline").message));
       expect(modelRows()).toEqual([]);
     });
   });
