@@ -84,7 +84,7 @@ Which [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) flag runs which ti
 - `--merge`: ruff and mypy, extension build, then pytest `-m 'not e2e and not browser'` with coverage, extension and editor tests and browser tests as concurrent jobs.
 - `--ext`: extension build and tests, then editor build and tests.
 - `--editor`: editor build and tests only.
-- `--browser`: the `browser` tier only, through selenium, as two jobs: `browser_firefox` (`-k 'not chrome'`) then `browser_chrome` (`-k chrome`); in `--merge` and full they run beside the other jobs. It needs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh);
+- `--browser`: the `browser` tier only, through selenium, as two jobs: `browser_firefox` (`-m 'browser and firefox'`) then `browser_chrome` (`-m 'browser and chrome'`); in `--merge` and full they run beside the other jobs. It needs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh);
   without it the step prints a skip line and exits 0. See "Browser tests" in [docs/modules/tests.md](modules/tests.md) (a11y, contrast and layout checks; the layout test probes the page body, no `.panel` host). The tier runs under pytest-xdist: `-n auto`, capped by `BROWSER_MAX_WORKERS` in [scripts/dev/check-all.sh](../scripts/dev/check-all.sh).
 
 [tools/gates.json](../tools/gates.json) lists the same gates as the full chain (ruff, mypy, smoke, pytest with

@@ -35,10 +35,10 @@ Source for the setup and lint rows: qrun log `.work/test-speed-build/tmp/qrun-35
 |---|---|
 | pytest | 320.64 (wall of the failed run, with coverage) |
 | vitest (`extension-test` step) | 143 |
-| browser (`browser` step) | 553 |
+| browser (single `browser` step, before the split into `browser_firefox` and `browser_chrome`) | 553 |
 | editor (`editor-build` 1 + `editor-test` 3) | 4 |
 
-The extension job is `extension-test` (143 s) followed by `browser` (553 s). Its wall is about 696 s here, so this run
+The extension job is `extension-test` (143 s) followed by `browser` (553 s, the single step measured before the split). Its wall is about 696 s here, so this run
 is slower than the audit estimate (402 s): the vitest step alone is 143 s, not 47 s.
 
 ### Coverage
@@ -142,7 +142,7 @@ Removed and relaxed tests are logged in `docs/test-removal-log.md`.
 
 ### End-to-end flows
 
-The `browser` step (`pytest tests/browser -m browser` in Firefox and Chrome; the other tests/e2e files run in the merge pytest step, except tests/e2e/test_relay_point_to_point.py, which is browser-marked and not part of this step) passed in all three merge runs. Step result lines
+Before the split, the single `browser` step ran `pytest tests/browser -m browser` in Firefox and Chrome. Since the split, the browser tests run as `browser_firefox` (`-m 'browser and firefox'`) and `browser_chrome` (`-m 'browser and chrome'`). The other tests/e2e files run in the merge pytest step, except tests/e2e/test_relay_point_to_point.py, which is browser-marked and not part of these jobs. The three merge runs below were measured before the split and passed. Step result lines
 (`CHECK-ALL OK (merge)` and `check-all: step browser took <N>s`) per run:
 
 - Run 1, `qrun-2814178-1796699348010353097.log`: `check-all: step browser took 372s`, then `CHECK-ALL OK (merge)`.
