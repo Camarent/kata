@@ -174,7 +174,43 @@ describe("fillModel", () => {
       timeoutMs,
     );
     expect(out).toBe(NO_MODEL_BODY);
-    expect(performance.now() - started).toBeGreaterThanOrEqual(timeoutMs);
+    const elapsed = performance.now() - started;
+    expect(elapsed).toBeGreaterThanOrEqual(timeoutMs);
+    expect(elapsed).toBeLessThan(timeoutMs + 1000);
+  });
+
+  it("does not reuse a model cached for another server", async () => {
+    const cache: ModelCache = {};
+    const hostA: LocalModelSettings = {
+      ...settingsWith(""),
+      host: "10.0.0.1",
+    };
+    const hostB: LocalModelSettings = {
+      ...settingsWith(""),
+      host: "10.0.0.2",
+    };
+    const fetchFn = (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input);
+      return Promise.resolve(
+        tagsAnswer(url.includes("10.0.0.2") ? ["model-b"] : ["model-a"]),
+      );
+    };
+    const outA = await fillModel(
+      NO_MODEL_BODY,
+      hostA,
+      fetchFn,
+      cache,
+      TIMEOUT_MS,
+    );
+    const outB = await fillModel(
+      NO_MODEL_BODY,
+      hostB,
+      fetchFn,
+      cache,
+      TIMEOUT_MS,
+    );
+    expect(JSON.parse(outA)).toMatchObject({ model: "model-a" });
+    expect(JSON.parse(outB)).toMatchObject({ model: "model-b" });
   });
 
   it("returns a request text that is not a JSON object unchanged, with no fetch", async () => {

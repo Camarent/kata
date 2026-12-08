@@ -6,9 +6,13 @@
 
 import { localModelUrl, type LocalModelSettings } from "./localModel";
 
-/** The first model the local server listed, kept for the session. Absent until one is read. */
+/**
+ * The first model the local server listed, kept for the session, with the server URL it was read from.
+ * Absent until one is read; a different server is a cache miss.
+ */
 export interface ModelCache {
   model?: string;
+  server?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -31,7 +35,8 @@ async function serverModelName(
   cache: ModelCache,
   timeoutMs: number,
 ): Promise<string | null> {
-  if (cache.model !== undefined) return cache.model;
+  const server = localModelUrl(settings, "");
+  if (cache.model !== undefined && cache.server === server) return cache.model;
   let answer: unknown;
   try {
     const res = await fetchFn(localModelUrl(settings, "/api/tags"), {
@@ -45,7 +50,10 @@ async function serverModelName(
     return null;
   }
   const name = firstModelName(answer);
-  if (name !== null) cache.model = name;
+  if (name !== null) {
+    cache.model = name;
+    cache.server = server;
+  }
   return name;
 }
 
