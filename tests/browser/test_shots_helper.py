@@ -31,18 +31,6 @@ class FakeDriver:
         return True
 
 
-def test_shoot_writes_screen_browser_width_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    driver = FakeDriver()
-    with tempfile.TemporaryDirectory() as shots_dir:
-        monkeypatch.setenv(SHOTS_DIR_ENV, shots_dir)
-        path = shoot(driver, "panel", "chrome", 360)
-        names = sorted(p.name for p in Path(shots_dir).iterdir())
-    assert path is not None
-    assert path.name == "panel-chrome-360.png"
-    assert names == ["panel-chrome-360.png"]
-    assert driver.saved == [str(path)]
-
-
 def test_shoot_writes_nothing_when_env_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     driver: Any = FakeDriver()
     monkeypatch.delenv(SHOTS_DIR_ENV, raising=False)
@@ -71,6 +59,7 @@ def _png_width(path: Path) -> int:
 def test_set_viewport_sets_inner_width_and_shot_png_width(
     driver: Any, browser_name: str, monkeypatch: pytest.MonkeyPatch, width: int, height: int
 ) -> None:
+    # Public behaviour: shoot names the PNG after the browser and width, and the PNG is that wide.
     with tempfile.TemporaryDirectory() as shots_dir:
         monkeypatch.setenv(SHOTS_DIR_ENV, shots_dir)
         set_viewport(driver, width, height)
@@ -78,6 +67,9 @@ def test_set_viewport_sets_inner_width_and_shot_png_width(
         path = shoot(driver, "viewport", browser_name, width)
         assert path is not None
         png_width = _png_width(path)
+        names = sorted(p.name for p in Path(shots_dir).iterdir())
+    assert path.name == f"viewport-{browser_name}-{width}.png"
+    assert names == [path.name]
     assert inner_width == width
     assert png_width == width
 
