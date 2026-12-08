@@ -3,7 +3,29 @@
  * Each call goes through the CoreClient's one request path (auth, timeout, error mapping).
  */
 
-import type { CoreClient, ModelhostEngine, ModelhostFailure, ModelhostOutput } from "./coreClient";
+import type {
+  CoreClient,
+  ModelhostEngine,
+  ModelhostFailure,
+  ModelhostFailureDetail,
+  ModelhostOutput,
+} from "./coreClient";
+
+const isFailureDetail = (entry: unknown): entry is ModelhostFailureDetail =>
+  typeof entry === "object" &&
+  entry !== null &&
+  "provider" in entry &&
+  typeof entry.provider === "string" &&
+  "outcome" in entry &&
+  typeof entry.outcome === "string";
+
+/** Reads a failed job's `detail` list; entries without a string provider and outcome are dropped. */
+export function readFailureDetail(raw: unknown): ModelhostFailureDetail[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isFailureDetail)
+    .map((entry) => ({ provider: entry.provider, outcome: entry.outcome }));
+}
 
 /** The model host calls of one CoreClient. Each `modelhost*` queue call returns the job id. */
 export interface ModelhostApi {
@@ -42,7 +64,11 @@ export function modelhostApi(client: CoreClient): ModelhostApi {
       const status = await client.jobStatus(id);
       if (status.status === "failed") {
         const code = status.output?.error;
-        return { failed: true, reason: typeof code === "string" ? code : null };
+        return {
+          failed: true,
+          reason: typeof code === "string" ? code : null,
+          detail: readFailureDetail(status.output?.detail),
+        };
       }
       if (status.status !== "done" || !status.output) return "pending";
       return status.output as unknown as ModelhostOutput;

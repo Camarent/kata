@@ -583,13 +583,27 @@ describe("CoreClient modelhost jobs", () => {
   it("modelhostResult returns the failure code of a failed job", async () => {
     const { fn } = fakeFetch(200, { status: "failed", topic: null, known: null, output: { error: "relay_offline" } });
     const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.modelhost.modelhostResult(13)).toEqual({ failed: true, reason: "relay_offline" });
+    expect(await client.modelhost.modelhostResult(13)).toEqual({ failed: true, reason: "relay_offline", detail: [] });
   });
 
   it("modelhostResult returns a null reason when a failed job stored no code", async () => {
     const { fn } = fakeFetch(200, { status: "failed", topic: null, known: null, output: null });
     const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.modelhost.modelhostResult(14)).toEqual({ failed: true, reason: null });
+    expect(await client.modelhost.modelhostResult(14)).toEqual({ failed: true, reason: null, detail: [] });
+  });
+
+  it("modelhostResult returns the per-provider detail of a failed job, dropping malformed entries", async () => {
+    const output = {
+      error: "relay_offline",
+      detail: [{ provider: "ollama", outcome: "timeout" }, { provider: 3, outcome: "x" }, "junk"],
+    };
+    const { fn } = fakeFetch(200, { status: "failed", topic: null, known: null, output });
+    const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
+    expect(await client.modelhost.modelhostResult(15)).toEqual({
+      failed: true,
+      reason: "relay_offline",
+      detail: [{ provider: "ollama", outcome: "timeout" }],
+    });
   });
 });
 

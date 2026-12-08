@@ -2,12 +2,14 @@ import { SCAN_CHUNK_CAP, SCAN_CHUNK_HEAD_CHARS } from "./config";
 import type {
   CoreClient,
   JobStatus,
+  ModelhostFailureDetail,
   ScanBlockOutput,
   ScanChunkHead,
   ScanClassification,
   ScanExtractInput,
   ScanTopicCandidate,
 } from "./coreClient";
+import { readFailureDetail } from "./coreClientModelhost";
 
 /** The part of `CoreClient` the concept scan needs; tests pass a fake with the same methods. */
 export type ConceptScanClient = Pick<
@@ -27,11 +29,16 @@ export interface ConceptScanPage {
  */
 export type ScanChunkState = "waiting" | "running" | "done" | "failed" | "skipped";
 
-/** The state of one chunk (one text block of the page); `chunkId` is its index in the page. */
+/**
+ * The state of one chunk (one text block of the page); `chunkId` is its index in the page.
+ * `code` and `detail` are set only on a failed chunk whose job stored a failure code: the code and the per-provider outcomes.
+ */
 export interface ScanChunkStatus {
   chunkId: number;
   state: ScanChunkState;
   reason?: string;
+  code?: string;
+  detail?: ModelhostFailureDetail[];
 }
 
 /** An extract block as the scan reports it: `blockId` is the page's block id (the DOM id), not the core's integer. */
@@ -89,6 +96,20 @@ export interface ConceptScanError {
 /** Thrown by `waitForOutput` when a job runs past `maxWaitMs`; a chunk retries on it, other failures do not. */
 class JobTimedOut extends Error {}
 
+/**
+ * Thrown by `waitForOutput` when a job failed. `failure` holds the stored `code` and `detail` when the job
+ * stored a failure code; it is empty otherwise.
+ */
+class JobFailed extends Error {
+  readonly failure: Pick<ScanChunkStatus, "code" | "detail">;
+
+  constructor(output: Record<string, unknown> | null | undefined) {
+    super("job failed");
+    const code = output?.error;
+    this.failure = typeof code === "string" ? { code, detail: readFailureDetail(output?.detail) } : {};
+  }
+}
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -108,7 +129,7 @@ async function waitForOutput(
       if (!status.output) throw new Error("job has no output");
       return status.output;
     }
-    if (status.status === "failed") throw new Error("job failed");
+    if (status.status === "failed") throw new JobFailed(status.output);
     if (Date.now() - started >= opts.maxWaitMs) throw new JobTimedOut("timed out");
     await sleep(opts.pollMs);
   }
@@ -276,7 +297,10 @@ export async function runConceptScan(
   const total = page.blocks.length;
   const chunks: ScanChunkStatus[] = [];
   const emit = (index: number, state: ScanChunkState, extra: Omit<ScanChunkEvent, "chunkId" | "state" | "index" | "total"> = {}): void => {
-    const status: ScanChunkStatus = extra.reason === undefined ? { chunkId: index, state } : { chunkId: index, state, reason: extra.reason };
+    const status: ScanChunkStatus = { chunkId: index, state };
+    if (extra.reason !== undefined) status.reason = extra.reason;
+    if (extra.code !== undefined) status.code = extra.code;
+    if (extra.detail !== undefined) status.detail = extra.detail;
     chunks[index] = status;
     opts.onChunk?.({ ...status, index, total, ...extra });
   };
@@ -304,7 +328,8 @@ export async function runConceptScan(
         blocks.push(...extract.blocks);
       } catch (err) {
         if (opts.signal?.aborted) throw err;
-        emit(index, "failed", { reason: err instanceof Error ? err.message : String(err) });
+        const reason = err instanceof Error ? err.message : String(err);
+        emit(index, "failed", err instanceof JobFailed ? { reason, ...err.failure } : { reason });
       }
     }
 
