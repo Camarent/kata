@@ -5,6 +5,22 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.12] - 2026-12-08
+
+### Fixed
+
+- opt browser cases in when -m selects the browser marker
+- select browser engines by marker, firefox-only browser gate
+
+### Changed
+
+- correct the run 1 start time
+- name browser_firefox and browser_chrome jobs
+- record coverage-after pointer from task-16
+- fix extension coverage row, cold setup and vitest log cites
+- correct the end-to-end flow scope and mark vitest after times open
+- label first-run and warm-run setup timings
+
 ## [0.4.11] - 2026-12-07
 
 ### Fixed
