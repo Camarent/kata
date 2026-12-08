@@ -1,0 +1,343 @@
+"""scripts/dev/stub_ollama.py: routes, status codes, reply modes, loopback binding, clean stop, stdlib only."""
+
+from __future__ import annotations
+
+import ast
+import http.client
+import importlib.util
+import json
+import queue
+import sys
+import threading
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+REPO_ROOT = Path(__file__).parents[2]
+SCRIPT = REPO_ROOT / "scripts" / "dev" / "stub_ollama.py"
+TIMEOUT_SECONDS = 10
+LOOPBACK = "127.0.0.1"
+MODE_HEADER = "X-Stub-Mode"
+
+
+def _load_script() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("stub_ollama", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+stub_ollama = _load_script()
+StubOllama = stub_ollama.StubOllama
+
+
+@pytest.fixture
+def make_stub() -> Iterator[Callable[..., Any]]:
+    started: list[Any] = []
+
+    def make(**kwargs: Any) -> Any:
+        stub = StubOllama(**kwargs)
+        stub.start()
+        started.append(stub)
+        return stub
+
+    yield make
+    for stub in started:
+        stub.stop()
+
+
+def _request(
+    stub: Any,
+    method: str,
+    path: str,
+    body: bytes | None = None,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, bytes]:
+    connection = http.client.HTTPConnection(LOOPBACK, stub.port, timeout=TIMEOUT_SECONDS)
+    try:
+        connection.request(method, path, body=body, headers=headers or {})
+        response = connection.getresponse()
+        return response.status, response.read()
+    finally:
+        connection.close()
+
+
+def _chat(content: str = "hello", model: str = "stub-model", **extra: Any) -> bytes:
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": [{"role": "user", "content": content}],
+        **extra,
+    }
+    return json.dumps(payload).encode("utf-8")
+
+
+def _message(body: bytes) -> dict[str, Any]:
+    choice = json.loads(body)["choices"][0]
+    message: dict[str, Any] = choice["message"]
+    return message
+
+
+def test_tags_lists_default_model(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub()
+
+    status, body = _request(stub, "GET", "/api/tags")
+
+    assert status == 200
+    assert [model["name"] for model in json.loads(body)["models"]] == ["stub-model"]
+
+
+def test_tags_lists_the_models_given_as_argument(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(models=["alpha", "beta"])
+
+    status, body = _request(stub, "GET", "/api/tags")
+
+    assert status == 200
+    assert [model["name"] for model in json.loads(body)["models"]] == ["alpha", "beta"]
+
+
+def test_chat_rejects_non_json_body_with_400(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub()
+
+    status, body = _request(stub, "POST", "/v1/chat/completions", body=b"{not json")
+
+    assert status == 400
+    assert json.loads(body)["error"] == "request body is not JSON"
+
+
+def test_chat_rejects_json_without_model_with_400(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub()
+    body_without_model = json.dumps({"messages": [{"role": "user", "content": "hi"}]}).encode(
+        "utf-8"
+    )
+
+    status, body = _request(stub, "POST", "/v1/chat/completions", body=body_without_model)
+
+    assert status == 400
+    assert json.loads(body)["error"] == "model is required"
+
+
+def test_chat_unknown_model_gives_404(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub()
+
+    status, body = _request(stub, "POST", "/v1/chat/completions", body=_chat(model="no-such-model"))
+
+    assert status == 404
+    assert json.loads(body)["error"] == "model not found: no-such-model"
+
+
+def test_chat_valid_request_returns_content_in_first_choice(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub()
+
+    status, body = _request(stub, "POST", "/v1/chat/completions", body=_chat())
+
+    assert status == 200
+    assert _message(body)["content"] == "stub reply"
+
+
+def test_ok_mode_classifies_a_recognised_classification_prompt(
+    make_stub: Callable[..., Any],
+) -> None:
+    stub = make_stub(mode="ok")
+
+    _, body = _request(
+        stub, "POST", "/v1/chat/completions", body=_chat(content="CLASSIFY this page")
+    )
+
+    assert _message(body)["content"] == "label: stub-class"
+
+
+def test_ok_mode_returns_tags_for_a_recognised_tag_prompt(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(mode="ok")
+
+    _, body = _request(
+        stub, "POST", "/v1/chat/completions", body=_chat(content="TAGS for this note")
+    )
+
+    assert _message(body)["content"] == "tags: stub, test"
+
+
+def test_ok_mode_gives_fixed_text_for_an_unrecognised_prompt(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(mode="ok")
+
+    _, body = _request(stub, "POST", "/v1/chat/completions", body=_chat(content="write a poem"))
+
+    assert _message(body)["content"] == "stub reply"
+
+
+def test_garbage_mode_returns_200_with_a_body_that_is_not_json(
+    make_stub: Callable[..., Any],
+) -> None:
+    stub = make_stub(mode="garbage")
+
+    status, body = _request(stub, "POST", "/v1/chat/completions", body=_chat())
+
+    assert status == 200
+    with pytest.raises(json.JSONDecodeError):
+        json.loads(body)
+
+
+def test_reasoning_mode_small_max_tokens_gives_empty_content_and_length(
+    make_stub: Callable[..., Any],
+) -> None:
+    stub = make_stub(mode="reasoning")
+
+    _, body = _request(stub, "POST", "/v1/chat/completions", body=_chat(max_tokens=8))
+
+    choice = json.loads(body)["choices"][0]
+    assert choice["message"]["content"] == ""
+    assert choice["message"]["reasoning"] == "stub reasoning"
+    assert choice["finish_reason"] == "length"
+
+
+def test_reasoning_mode_large_max_tokens_gives_normal_reply(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(mode="reasoning")
+
+    _, body = _request(stub, "POST", "/v1/chat/completions", body=_chat(max_tokens=4096))
+
+    choice = json.loads(body)["choices"][0]
+    assert choice["message"]["content"] == "stub reply"
+    assert choice["finish_reason"] == "stop"
+
+
+def test_error500_mode_returns_500_with_json_error(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(mode="error500")
+
+    status, body = _request(stub, "POST", "/v1/chat/completions", body=_chat())
+
+    assert status == 500
+    assert json.loads(body)["error"] == "stub internal error"
+
+
+def test_slow_mode_holds_the_reply_until_the_test_sets_the_gate(
+    make_stub: Callable[..., Any],
+) -> None:
+    stub = make_stub(mode="slow")
+    outcome: queue.Queue[tuple[int, bytes]] = queue.Queue()
+    caller = threading.Thread(
+        target=lambda: outcome.put(_request(stub, "POST", "/v1/chat/completions", body=_chat()))
+    )
+    caller.start()
+
+    assert stub.slow_entered.wait(TIMEOUT_SECONDS)
+    assert outcome.empty()
+    stub.slow_gate.set()
+    status, body = outcome.get(timeout=TIMEOUT_SECONDS)
+    caller.join(TIMEOUT_SECONDS)
+
+    assert status == 200
+    assert _message(body)["content"] == "stub reply"
+
+
+def test_header_overrides_the_startup_mode(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(mode="ok")
+
+    status, _ = _request(
+        stub, "POST", "/v1/chat/completions", body=_chat(), headers={MODE_HEADER: "error500"}
+    )
+
+    assert status == 500
+
+
+def test_unknown_header_mode_gives_400(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(mode="ok")
+
+    status, body = _request(
+        stub, "POST", "/v1/chat/completions", body=_chat(), headers={MODE_HEADER: "nope"}
+    )
+
+    assert status == 400
+    assert json.loads(body)["error"] == f"unknown {MODE_HEADER}: nope"
+
+
+def test_unknown_startup_mode_is_rejected() -> None:
+    with pytest.raises(ValueError, match="unknown stub mode 'nope'"):
+        StubOllama(mode="nope")
+
+
+def test_binds_loopback_on_an_ephemeral_port(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub()
+
+    assert stub.host == LOOPBACK
+    assert stub.port != 0
+    assert _request(stub, "GET", "/api/tags")[0] == 200
+
+
+def test_chat_rejects_negative_content_length_with_400(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub()
+
+    status, body = _request(stub, "POST", "/v1/chat/completions", headers={"Content-Length": "-1"})
+
+    assert status == 400
+    assert json.loads(body)["error"] == "Content-Length is negative"
+
+
+def test_same_request_gives_equal_bytes(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(mode="ok")
+
+    first = _request(stub, "POST", "/v1/chat/completions", body=_chat(content="TAGS a"))
+    second = _request(stub, "POST", "/v1/chat/completions", body=_chat(content="TAGS a"))
+
+    assert first == second
+
+
+def test_stop_leaves_no_thread_and_no_listening_socket() -> None:
+    threads_before = set(threading.enumerate())
+    stub = StubOllama()
+    stub.start()
+    port = stub.port
+
+    stub.stop()
+
+    assert set(threading.enumerate()) - threads_before == set()
+    with pytest.raises(OSError):
+        http.client.HTTPConnection(LOOPBACK, port, timeout=TIMEOUT_SECONDS).request(
+            "GET", "/api/tags"
+        )
+
+
+def test_stop_releases_a_held_slow_reply() -> None:
+    stub = StubOllama(mode="slow")
+    stub.start()
+    outcome: queue.Queue[int] = queue.Queue()
+    caller = threading.Thread(
+        target=lambda: outcome.put(_request(stub, "POST", "/v1/chat/completions", body=_chat())[0])
+    )
+    caller.start()
+    assert stub.slow_entered.wait(TIMEOUT_SECONDS)
+
+    stub.stop()
+    caller.join(TIMEOUT_SECONDS)
+
+    assert not caller.is_alive()
+    assert outcome.get_nowait() == 200
+
+
+def test_restart_clears_the_slow_gate_so_slow_replies_are_held_again() -> None:
+    stub = StubOllama(mode="slow")
+    stub.start()
+    stub.stop()
+
+    stub.start()
+
+    assert not stub.slow_gate.is_set()
+    assert not stub.slow_entered.is_set()
+    stub.stop()
+
+
+def test_module_imports_only_the_standard_library() -> None:
+    tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level == 0, "relative import in a standalone script"
+            assert node.module is not None
+            imported.add(node.module.split(".")[0])
+
+    outside = sorted(name for name in imported if name not in sys.stdlib_module_names)
+    assert outside == []
