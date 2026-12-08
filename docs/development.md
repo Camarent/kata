@@ -27,6 +27,19 @@ runs the extension build and tests, then the editor build and tests; `--editor` 
 and tests only; `--setup` only creates `.venv`, `extension/node_modules` and `editor/node_modules` when they are missing
 (and installs [requirements-browser.txt](../requirements-browser.txt) into a fresh `.venv` when that file exists; no tests, no Postgres), so a fresh git checkout can be made ready in a couple of seconds.
 
+### Modes
+
+Each mode of `check-all.sh` runs one part of the chain:
+
+- `full` (no flag): the whole chain: ruff, mypy, smoke tests, the extension and editor steps, and the parallel pytest, extension, browser and editor jobs.
+- `--unit`: ruff, mypy and the pytest tests that need no database, end-to-end or browser setup.
+- `--py`: ruff, mypy and pytest with coverage, the Python part of the full run.
+- `--merge`: the merge gate: ruff, mypy, the extension and editor build, then the parallel pytest, browser, extension and editor jobs.
+- `--ext`: the extension build and tests, then the editor build and tests.
+- `--editor`: the editor build and tests only.
+- `--browser`: the browser tests (`tests/browser`) through selenium, as their own job.
+- `--setup`: creates `.venv`, `extension/node_modules` and `editor/node_modules` when they are missing, and runs no tests.
+
 ### Output of the full run
 
 - pytest runs with coverage (`--cov=core --cov=worker`): a term table per package is printed into
