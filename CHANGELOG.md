@@ -5,6 +5,31 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.14] - 2026-12-08
+
+### Added
+
+- userMessage maps errors to failure table copy, drop TEXT_ERRORS
+- pass per-provider failure detail on scan and reader job fails
+- carry failure code and detail from job result to chunk status
+- collect per-provider failure detail in router and post it with fail
+- accept and store per-provider failure detail on fail call
+
+### Fixed
+
+- drop stale knip baseline entry for failureMessages
+- track save and course generate timeout, unreachable and 5xx failures show table copy
+- cloud key test shows bad_key and network copy
+- succeeded count copy moves into FAILURE_PENDING_COPY, tests pin the row text
+- baseline unmounted failureMessages module so knip gate passes
+
+### Changed
+
+- reuse providerOutcomes in local model failure copy
+- describe failure detail list on job fail call
+- mark explain and list save open items, note relay loop
+- failure message table and copy for codes
+
 ## [0.4.13] - 2026-12-08
 
 ### Fixed
