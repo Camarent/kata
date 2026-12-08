@@ -2,6 +2,9 @@
 add-on seeded with an EMPTY model name and the local model on, and waits on observable state (the
 core's saved classification, the job status, the stub's request log), never on a guessed delay.
 
+The `_PAUSE.wait(POLL_SECONDS)` between polls is a poll pause only: every wait here ends on
+observable state or a deadline, and no outcome depends on how long the pause lasts.
+
 Nothing here reaches beyond 127.0.0.1: the stub, the live core, the page server and the browser.
 """
 
@@ -10,7 +13,7 @@ from __future__ import annotations
 import importlib.util
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
@@ -68,10 +71,16 @@ def load_stub_module() -> ModuleType:
 
 
 @contextmanager
-def stub_ollama() -> Iterator[Any]:
-    """Start the stub in ok mode on 127.0.0.1 port 0; stop it and join its thread at exit."""
+def stub_ollama(mode: str = "ok", models: Sequence[str] | None = None) -> Iterator[Any]:
+    """Start the stub in `mode` on 127.0.0.1 port 0; `models` None keeps the stub's default list.
+
+    Stop it and join its thread at exit.
+    """
     module = load_stub_module()
-    stub = module.StubOllama(mode="ok")
+    if models is None:
+        stub = module.StubOllama(mode=mode)
+    else:
+        stub = module.StubOllama(mode=mode, models=tuple(models))
     stub.start()
     try:
         yield stub
@@ -142,28 +151,83 @@ def wait_for_classification(core_base: str, token: str, page_key: str) -> dict[s
         _PAUSE.wait(POLL_SECONDS)
 
 
-def run_tag_job(core_base: str, token: str, payload: str) -> dict[str, Any]:
-    """Enqueue one tag job for the token's user and wait until it is done or failed. Returns its status."""
-    headers = {"Authorization": f"Bearer {token}"}
+def enqueue_tag_job(core_base: str, token: str, payload: str) -> int:
+    """Enqueue one tag job for the token's user; returns its job id."""
     enqueued = httpx.post(
         f"{core_base}/jobs",
         json={"payload": payload, "kind": TAG_KIND},
-        headers=headers,
+        headers={"Authorization": f"Bearer {token}"},
         timeout=HTTP_TIMEOUT_SECONDS,
     )
     assert enqueued.status_code == 200, enqueued.text
-    job_id = enqueued.json()["id"]
+    job_id: int = enqueued.json()["id"]
+    return job_id
+
+
+def job_status(core_base: str, token: str, job_id: int) -> dict[str, Any]:
+    """The current status of one job of the token's user, read once."""
+    response = httpx.get(
+        f"{core_base}/jobs/{job_id}",
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=HTTP_TIMEOUT_SECONDS,
+    )
+    assert response.status_code == 200, response.text
+    status: dict[str, Any] = response.json()
+    return status
+
+
+def wait_for_job(core_base: str, token: str, job_id: int) -> dict[str, Any]:
+    """Poll one job until it is done or failed; returns its status."""
     deadline = time.monotonic() + WAIT_SECONDS
     while True:
-        status = httpx.get(
-            f"{core_base}/jobs/{job_id}", headers=headers, timeout=HTTP_TIMEOUT_SECONDS
-        ).json()
+        status = job_status(core_base, token, job_id)
         if status["status"] in TERMINAL_STATUSES:
             return status
         assert time.monotonic() < deadline, f"job {job_id} not finished: {status}"
         _PAUSE.wait(POLL_SECONDS)
 
 
+def run_tag_job(core_base: str, token: str, payload: str) -> dict[str, Any]:
+    """Enqueue one tag job for the token's user and wait until it is done or failed. Returns its status."""
+    return wait_for_job(core_base, token, enqueue_tag_job(core_base, token, payload))
+
+
+def wait_for_stub_chat_post(stub: Any, chat_path: str) -> None:
+    """Wait until the stub's request log holds a chat POST. The reply itself may still be held."""
+    deadline = time.monotonic() + WAIT_SECONDS
+    while not stub_chat_posts(stub, chat_path):
+        assert time.monotonic() < deadline, f"no chat call reached the stub: {stub.requests}"
+        _PAUSE.wait(POLL_SECONDS)
+
+
 def stub_chat_posts(stub: Any, chat_path: str) -> list[dict[str, Any]]:
     """The stub request log entries of POST chat calls."""
     return [r for r in stub.requests if r["method"] == "POST" and r["path"] == chat_path]
+
+
+# How many job ids above a tag job to scan for the relay call the worker queued for it.
+RELAY_CALL_SCAN_IDS = 8
+
+
+def relay_call_record(core_base: str, token: str, after_job_id: int) -> dict[str, Any]:
+    """Poll for the relay call the worker queued while handling job `after_job_id`; return its record.
+
+    The worker queues one relay.chat call per relay attempt on the same jobs sequence, so the call
+    is a job id just above `after_job_id` whose stored output is set (the add-on's answer or failure
+    reason). 404 ids are skipped; the wait ends on that record, not on a timer.
+    """
+    headers = {"Authorization": f"Bearer {token}"}
+    deadline = time.monotonic() + WAIT_SECONDS
+    while True:
+        for job_id in range(after_job_id + 1, after_job_id + 1 + RELAY_CALL_SCAN_IDS):
+            response = httpx.get(
+                f"{core_base}/jobs/{job_id}", headers=headers, timeout=HTTP_TIMEOUT_SECONDS
+            )
+            if response.status_code == 404:
+                continue
+            assert response.status_code == 200, response.text
+            record: dict[str, Any] = response.json()
+            if record.get("output") is not None:
+                return record
+        assert time.monotonic() < deadline, f"no relay call record after job {after_job_id}"
+        _PAUSE.wait(POLL_SECONDS)

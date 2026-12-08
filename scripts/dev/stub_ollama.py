@@ -8,7 +8,8 @@ Every handled request is appended to StubOllama.requests, so a test can assert w
   garbage    200 with a body that is not JSON
   reasoning  empty content, a reasoning field and finish_reason 'length' when max_tokens is small
   error500   500 with a JSON error body
-  slow       holds the reply until the test sets StubOllama.slow_gate
+  slow       holds the reply until the test sets StubOllama.slow_gate; slow_held is set while the
+             reply is held and cleared once it is written
 Replies are deterministic: the same request gives the same bytes.
 Response shapes follow the worker's own chat client. They are not verified against a running Ollama.
 """
@@ -133,6 +134,8 @@ class _Handler(BaseHTTPRequestHandler):
         if mode not in MODES:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"unknown {MODE_HEADER}: {mode}"})
             return
+        if mode == "slow":
+            self._stub.slow_held.set()
         self._stub._record(
             {
                 "method": "POST",
@@ -151,6 +154,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._stub.slow_entered.set()
             self._stub.slow_gate.wait()
         self._send_json(HTTPStatus.OK, _chat_body(model, request, mode))
+        if mode == "slow":
+            self._stub.slow_held.clear()
 
     def _send_json(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
         self._send(status, json.dumps(payload, sort_keys=True).encode("utf-8"))
@@ -182,6 +187,7 @@ class StubOllama:
         self.models = tuple(models)
         self.slow_gate = threading.Event()
         self.slow_entered = threading.Event()
+        self.slow_held = threading.Event()
         # Every handled request, in order: {"method", "path"} for GET /api/tags, plus "model" and
         # "prompt" for POST /v1/chat/completions. Guarded by a lock: request threads append from many.
         self.requests: list[dict[str, Any]] = []
@@ -213,6 +219,7 @@ class StubOllama:
         # stop() sets slow_gate to release held replies; a restart must hold slow replies again.
         self.slow_gate.clear()
         self.slow_entered.clear()
+        self.slow_held.clear()
         self._server = _Server(self)
         self._thread = threading.Thread(
             target=self._server.serve_forever, name=SERVER_THREAD_NAME, daemon=True

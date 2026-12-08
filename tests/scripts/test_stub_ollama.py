@@ -296,11 +296,13 @@ def test_slow_mode_holds_the_reply_until_the_test_sets_the_gate(
     caller.start()
 
     assert stub.slow_entered.wait(TIMEOUT_SECONDS)
+    assert stub.slow_held.is_set()
     assert outcome.empty()
     stub.slow_gate.set()
     status, body = outcome.get(timeout=TIMEOUT_SECONDS)
     caller.join(TIMEOUT_SECONDS)
 
+    assert not stub.slow_held.is_set()
     assert status == 200
     assert _message(body)["content"] == "stub reply"
 

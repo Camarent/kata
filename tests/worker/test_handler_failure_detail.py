@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from types import ModuleType
 from typing import cast
@@ -37,7 +38,9 @@ class RecordingClient:
 class ExhaustedRouter:
     """A router whose every provider was tried and failed; route raises RouteExhausted."""
 
-    def route(self, task_class: str, system: str, user: str) -> None:
+    def route(
+        self, task_class: str, system: str, user: str, validate: Callable[[str], None] | None = None
+    ) -> None:
         raise RouteExhausted(
             "route exhausted",
             attempts=(ProviderAttempt("local", "unreachable"),),
@@ -48,7 +51,9 @@ class ExhaustedRouter:
 class BrokenRouter:
     """A router that fails with a plain error, not a provider error."""
 
-    def route(self, task_class: str, system: str, user: str) -> None:
+    def route(
+        self, task_class: str, system: str, user: str, validate: Callable[[str], None] | None = None
+    ) -> None:
         raise RuntimeError("boom")
 
 

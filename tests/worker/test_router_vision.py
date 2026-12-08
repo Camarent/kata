@@ -77,7 +77,7 @@ def test_failing_vision_provider_falls_through_to_the_next() -> None:
     assert routed.reply == "recovered"
     assert routed.provider == "anthropic"
     assert log == [
-        "route vision: provider local failed: ProviderError",
+        "route vision: provider local failed: ProviderError (provider_unavailable)",
         "route vision: answered by anthropic",
     ]
 

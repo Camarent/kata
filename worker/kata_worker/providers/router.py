@@ -3,8 +3,10 @@
 `Router.route` walks the chain of a task class. A provider missing from `providers`, or one the
 policy does not allow for the class, is skipped without a call. A `ProviderError` (cost cap,
 secret block, transport failure) is logged by name and the next provider is tried. The first
-reply wins. When every provider is skipped or fails, `RouteExhausted` is raised. A local provider
-is a fallback only when the chain lists it. `build_router` builds the providers from the config.
+reply wins; `validate`, when given, checks that reply inside the walk, so a reply the caller
+cannot use also counts as a failure and the next provider is tried. When every provider is
+skipped or fails, `RouteExhausted` is raised. A local provider is a fallback only when the chain
+lists it. `build_router` builds the providers from the config.
 """
 
 from __future__ import annotations
@@ -149,11 +151,18 @@ class Router:
         # Task class -> temperature; a class absent here sends no temperature field.
         self._temperatures = dict(temperatures or {})
 
-    def route(self, task_class: str, system: str, user: str) -> Routed:
+    def route(
+        self,
+        task_class: str,
+        system: str,
+        user: str,
+        validate: Callable[[str], None] | None = None,
+    ) -> Routed:
         temperature = self._temperatures.get(task_class)
         return self._walk(
             task_class,
             lambda provider: with_temperature(provider.complete, temperature, system, user),
+            validate=validate,
         )
 
     def route_vision(
@@ -193,8 +202,13 @@ class Router:
         task_class: str,
         call: Callable[[Provider], str],
         can_answer: Callable[[Provider], bool] = lambda _provider: True,
+        validate: Callable[[str], None] | None = None,
     ) -> Routed:
-        """Try the chain in order: first reply wins. Skips, failures and unsuited providers are logged."""
+        """Try the chain in order: first usable reply wins. Skips, failures and unsuited providers are logged.
+
+        `validate` checks a reply before it wins; a ProviderError from it is handled like a provider
+        failure, so the next provider in the chain is tried.
+        """
         if task_class not in TASK_CLASSES:
             raise PolicyError(f"unknown task class: {task_class}")
         # Each outcome: (text for the message, True when the provider was skipped for lacking vision).
@@ -228,6 +242,8 @@ class Router:
                 continue
             try:
                 reply = call(provider)
+                if validate is not None:
+                    validate(reply)
             except ProviderError as exc:
                 kind = type(exc).__name__
                 if isinstance(exc, ProviderUnreachable):
@@ -235,7 +251,7 @@ class Router:
                 failure_codes.append(exc.code)
                 outcomes.append((f"{name}={kind}", False))
                 attempts.append(ProviderAttempt(name, _failure_outcome(exc)))
-                self._log(f"route {task_class}: provider {name} failed: {kind}")
+                self._log(f"route {task_class}: provider {name} failed: {kind} ({exc.code})")
                 continue
             self._log(f"route {task_class}: answered by {name}")
             return Routed(reply=reply, provider=name, model=_configured_model(provider))
