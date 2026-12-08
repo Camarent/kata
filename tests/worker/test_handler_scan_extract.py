@@ -51,7 +51,9 @@ class FakeClient:
     def output(self, job_id: int, obj: dict[str, Any]) -> None:
         self.outputs.append((job_id, obj))
 
-    def fail(self, job_id: int, error: str | None = None) -> None:
+    def fail(
+        self, job_id: int, error: str | None = None, detail: list[dict[str, str]] | None = None
+    ) -> None:
         self.failed.append(job_id)
 
 
