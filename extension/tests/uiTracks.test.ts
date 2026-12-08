@@ -4,6 +4,7 @@ import { renderTrackCreate } from "../src/ui/panel/trackCreate";
 import { renderTrackDetail, type TrackDetailView } from "../src/ui/panel/trackDetail";
 import { renderTracksTab, type TrackRowView } from "../src/ui/panel/tracksTab";
 import { sortTrackRows } from "../src/sidepanelTracks";
+import { failureMessage } from "../src/ui/failureMessages";
 
 const UNREACHABLE = "Server not reachable.";
 
@@ -177,7 +178,7 @@ describe("track create", () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
-  it("submit: a failed save shows Could not create the track.", async () => {
+  it("submit: a failed save shows the unknown table copy", async () => {
     const onCreate = vi.fn(async () => {
       throw new Error("boom");
     });
@@ -186,11 +187,11 @@ describe("track create", () => {
     fill(form as HTMLFormElement, { name: "Algebra", deadline: "2026-12-31" });
     form.dispatchEvent(new Event("submit", { cancelable: true }));
     await vi.waitFor(() =>
-      expect(form.querySelector(".error")?.textContent).toBe("Could not create the track."),
+      expect(form.querySelector(".error")?.textContent).toBe(failureMessage("unknown").message),
     );
   });
 
-  it("submit: an offline or timed-out save shows Server not reachable.", async () => {
+  it("submit: an offline or timed-out save shows the network table copy", async () => {
     const onCreate = vi.fn(async () => {
       throw new CoreOfflineError("offline");
     });
@@ -198,7 +199,7 @@ describe("track create", () => {
     document.body.append(form);
     fill(form as HTMLFormElement, { name: "Algebra", deadline: "2026-12-31" });
     form.dispatchEvent(new Event("submit", { cancelable: true }));
-    await vi.waitFor(() => expect(form.querySelector(".error")?.textContent).toBe(UNREACHABLE));
+    await vi.waitFor(() => expect(form.querySelector(".error")?.textContent).toBe(failureMessage("network").message));
     const timeout = vi.fn(async () => {
       throw new CoreTimeoutError("slow");
     });
@@ -206,7 +207,7 @@ describe("track create", () => {
     document.body.append(second);
     fill(second as HTMLFormElement, { name: "Algebra", deadline: "2026-12-31" });
     second.dispatchEvent(new Event("submit", { cancelable: true }));
-    await vi.waitFor(() => expect(second.querySelector(".error")?.textContent).toBe(UNREACHABLE));
+    await vi.waitFor(() => expect(second.querySelector(".error")?.textContent).toBe(failureMessage("network").message));
   });
 
   it("error state: shows Could not create the track. before any submit", () => {

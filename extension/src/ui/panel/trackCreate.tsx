@@ -1,8 +1,8 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
-import { CoreOfflineError, CoreTimeoutError } from "../../coreClient";
 import { mountPreactRoot } from "../jsx/mount";
 import { SIGNIN_TEXT, TRACK_CREATE_TEXT } from "../strings";
+import { userMessage } from "../userMessage";
 
 const {
   title: TITLE,
@@ -70,8 +70,7 @@ function TrackCreate({ state, handlers }: TrackCreateViewProps): JSX.Element {
     try {
       await handlers.onCreate(input);
     } catch (err) {
-      const offline = err instanceof CoreOfflineError || err instanceof CoreTimeoutError;
-      setMessage(offline ? UNREACHABLE : FAILED);
+      setMessage(userMessage(err));
     } finally {
       setBusy(false);
     }

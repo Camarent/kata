@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import * as strings from "../src/ui/strings";
 import { signInFailureText } from "../src/ui/panel/signin";
+import { CoreAuthError } from "../src/coreClientErrors";
 import { failureMessage } from "../src/ui/failureMessages";
 import { userMessage } from "../src/ui/userMessage";
 
@@ -346,9 +347,9 @@ describe("userMessage", () => {
 });
 
 describe("signInFailureText", () => {
-  it("shows the unreachable sign-in copy for a plain Error saying the core is unreachable", () => {
-    const unreachable = strings.TEXT_SIGNIN[5];
-    expect(signInFailureText(new Error("core is unreachable"))).toBe(unreachable);
+  it("shows the network table copy for a plain Error saying the core is unreachable", () => {
+    expect(signInFailureText(new Error("core is unreachable"))).toBe(failureMessage("network").message);
+    expect(signInFailureText(new CoreAuthError())).toBe(failureMessage("http_401").message);
     expect(signInFailureText(new Error("something else"))).toBe(strings.TEXT_SIGNIN[4]);
   });
 });
