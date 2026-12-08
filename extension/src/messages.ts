@@ -3,7 +3,7 @@ import type { ScriptingLike } from "./bridgeRegister";
 import type { HighlightResult } from "./highlight";
 import type { ServerSignIn } from "./backgroundBackend";
 import type { IdentityArea } from "./oidcAuth";
-import type { ModelhostEngine, ModelhostFailure, ModelhostOutput } from "./coreClient";
+import type { ModelhostEngine, ModelhostFailure, ModelhostFailureDetail, ModelhostOutput } from "./coreClient";
 import type { ConceptMark, PointIn, ReviewSortChoice, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
 import type { StorageChangeSource } from "./examMode";
@@ -119,7 +119,10 @@ export interface ScanProgressMessage {
   total: number;
   provider?: string | undefined;
   model?: string | undefined;
-  failedReason?: string | undefined;
+  /** Failure code the core stored for a failed chunk; absent when the job stored none. */
+  failedCode?: string | undefined;
+  /** Per-provider outcomes the core stored for a failed chunk. */
+  failedDetail?: ModelhostFailureDetail[] | undefined;
   /** Topic of a done chunk, with its blocks: the panel shows these rows while the scan runs. */
   target?: ChunkTarget | undefined;
   blocks?: ChunkBlock[] | undefined;

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderReview } from "../src/ui/panel/review";
 import type { ReviewHandlers } from "../src/types";
 import type { ReviewRow } from "../src/messages";
-import { TEXT_ERRORS } from "../src/ui/strings";
+import { failureMessage } from "../src/ui/failureMessages";
 
 function handlers(overrides: Partial<ReviewHandlers> = {}): ReviewHandlers {
   return { onSet: vi.fn(async () => undefined), ...overrides };
@@ -91,7 +91,7 @@ describe("renderReview", () => {
     renderReview(root, [row(1, "a", "known")], h);
     rowButtons(root)[0].click();
     await flush();
-    expect(root.querySelector(".state-menu .note")?.textContent).toBe(TEXT_ERRORS.offline);
+    expect(root.querySelector(".state-menu .note")?.textContent).toBe(failureMessage("network").message);
     expect(pressed(root)).toEqual(["false", "false", "true"]);
     expect(rowButtons(root).every((b) => !b.disabled)).toBe(true);
   });
@@ -224,7 +224,7 @@ describe("renderReview", () => {
     const item = root.querySelector("li") as Element;
     key(item, "1");
     await flush();
-    expect(item.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.offline);
+    expect(item.querySelector(".note")?.textContent).toBe(failureMessage("network").message);
     expect(pressed(item)).toEqual(["true", "false", "false"]);
   });
 
@@ -239,10 +239,10 @@ describe("renderReview", () => {
     const item = root.querySelector("li") as Element;
     key(item, "1");
     await flush();
-    expect(item.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.offline);
+    expect(item.querySelector(".note")?.textContent).toBe(failureMessage("network").message);
     (item.querySelector(".state-new") as HTMLElement).click();
     await flush();
-    expect(item.querySelector(".note")?.textContent).toBe(TEXT_ERRORS.other);
+    expect(item.querySelector(".note")?.textContent).toBe(failureMessage("unknown").message);
   });
 
   it("Only this page keeps rows of the page", async () => {

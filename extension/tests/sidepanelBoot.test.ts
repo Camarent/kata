@@ -7,7 +7,8 @@ import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike }
 import type { PanelMessage, PanelReply } from "../src/messages";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
-import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_PAGE, TEXT_ERRORS, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_PAGE, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { failureMessage } from "../src/ui/failureMessages";
 
 /** The handlers bootPanel hands to renderPanel; the courses regenerate action has no other DOM entry point yet. */
 const captured = vi.hoisted(() => ({ handlers: undefined as PanelHandlers | undefined }));
@@ -246,7 +247,7 @@ describe("bootPanel", () => {
     const { api } = fakeChrome({ ok: false, error: "core is unreachable" });
     await bootPanel(mountPoint(), api);
     submitSignIn(root, "https://kata.example.org");
-    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
+    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(failureMessage("network").message));
     expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("https://kata.example.org");
   });
 
@@ -256,7 +257,7 @@ describe("bootPanel", () => {
     root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     submitSignIn(root, "https://kata.example.org");
-    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
+    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(failureMessage("network").message));
     [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === "Cancel")!.click();
     await vi.waitFor(() => expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000"));
     root.querySelector<HTMLElement>("wa-button.change-server")!.click();
@@ -266,7 +267,7 @@ describe("bootPanel", () => {
 
   it("shows the mapped text for each server error the background sends, never the raw text", async () => {
     const cases: Array<[string, string]> = [
-      ["core is unreachable", TEXT_SIGNIN[5]],
+      ["core is unreachable", failureMessage("network").message],
       ["address does not answer as a kata core", TEXT_SIGNIN[4]],
     ];
     for (const [error, text] of cases) {
@@ -420,7 +421,7 @@ describe("bootPanel", () => {
       const mounted = mountPoint();
       await bootPanel(mounted, api);
       submitSignIn(mounted, "https://kata.example.org");
-      await vi.waitFor(() => expect(mounted.querySelector("form.signin p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
+      await vi.waitFor(() => expect(mounted.querySelector("form.signin p.error")?.textContent).toBe(failureMessage("network").message));
       // signIn saved the tokens, then a later step failed and cleared them: the watcher sees the removal.
       listeners.forEach((listener) => listener({ "kata.oidc": {} }));
       expect(mounted.querySelector<HTMLInputElement>('wa-input')!.value).toBe("https://kata.example.org");
@@ -624,7 +625,7 @@ describe("bootPanel", () => {
       const { api } = fakeChrome({ ok: false, error: "core down" }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.other));
+      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(failureMessage("unknown").message));
       expect(root.querySelector("p.status")).toBeNull();
       expect(root.querySelector("li.rrow")).toBeNull();
     });
@@ -633,7 +634,7 @@ describe("bootPanel", () => {
       const { api } = fakeChrome({ ok: false, error: "expired", status: 401 }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.auth));
+      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(failureMessage("http_401").message));
     });
 
     it("a second click while the scan is in flight sends one message", async () => {
@@ -675,7 +676,7 @@ describe("bootPanel", () => {
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
       await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanConcepts" }));
-      listeners[0]!({ type: "scan:progress", chunkId: 3, state: "failed", index: 1, total: 1, failedReason: "timed out" });
+      listeners[0]!({ type: "scan:progress", chunkId: 3, state: "failed", index: 1, total: 1, failedCode: "relay_timeout" });
       finishScan({ ok: true, data: { ...scanResult, blocks: [] } });
       const retry = await vi.waitFor(() => {
         const found = root.querySelector<HTMLButtonElement>("button.scan-retry");
@@ -745,7 +746,7 @@ describe("bootPanel", () => {
     const { api } = fakeChrome({ ok: false, error: "core down" }, signedIn);
     await bootPanel(mountPoint(), api);
     openTab("review");
-    await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.other));
+    await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(failureMessage("unknown").message));
     expect(root.querySelector("li.review-row")).toBeNull();
     expect(root.querySelector("button.scan-page")).not.toBeNull();
   });
@@ -845,7 +846,7 @@ describe("bootPanel", () => {
     openTab("courses");
     const open = root.querySelector<HTMLButtonElement>("section.courses-tab li button")!;
     open.click();
-    await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_ERRORS.other));
+    await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(failureMessage("unknown").message));
     expect(open.disabled).toBe(false);
   });
 
@@ -1308,7 +1309,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     root.querySelector<HTMLButtonElement>("button.new-track")!.click();
     submitTrackCreate("Beta", "2027-03-01");
     await vi.waitFor(() =>
-      expect(root.querySelector("form.track-create p.error")?.textContent).toBe("Could not create the track."),
+      expect(root.querySelector("form.track-create p.error")?.textContent).toBe(failureMessage("unknown").message),
     );
     expect(root.querySelector("form.track-create button[type=submit]")).not.toBeNull();
     expect((root.querySelector("form.track-create button[type=submit]") as HTMLButtonElement).disabled).toBe(false);

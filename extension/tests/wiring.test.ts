@@ -1851,7 +1851,7 @@ describe("content script floating UI mount", () => {
       openMainCard(ui);
       deep<HTMLButtonElement>(".card-main .scan")?.click();
       await vi.waitFor(() => expect(scanStatus()).toBe("running"));
-      progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 2, failedReason: "timeout" });
+      progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 2, failedCode: "relay_timeout" });
       progress?.({ type: "scan:progress", chunkId: 1, state: "running", index: 1, total: 2 });
       await vi.waitFor(() => expect(ui.pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning chunk 2 of 2"));
       expect(scanStatus()).toBe("running");
@@ -1894,8 +1894,8 @@ describe("content script floating UI mount", () => {
       openMainCard(ui);
       deep<HTMLButtonElement>(".card-main .scan")?.click();
       await vi.waitFor(() => expect(scanStatus()).toBe("running"));
-      progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 2, failedReason: "timeout" });
-      progress?.({ type: "scan:progress", chunkId: 1, state: "failed", index: 1, total: 2, failedReason: "timeout" });
+      progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 2, failedCode: "relay_timeout" });
+      progress?.({ type: "scan:progress", chunkId: 1, state: "failed", index: 1, total: 2, failedCode: "relay_timeout" });
       // Both chunks final (failed): the scan is over, so the pin reads done before the reply arrives.
       await vi.waitFor(() => expect(scanStatus()).toBe("done"));
       answerScan?.({

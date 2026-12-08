@@ -6,6 +6,7 @@ import { SCREENS } from "../src/ui/panel/screens";
 import { INLINE_PENDING_COPY, PIN_TEXT, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
 import { renderScanStrip } from "../src/ui/panel/scanStrip";
 import { OidcSettingsError } from "../src/oidcSettings";
+import { failureMessage } from "../src/ui/failureMessages";
 import type { PanelReply } from "../src/messages";
 import { signInHandlers } from "../src/sidepanelSignIn";
 import { TokenStore, type StorageArea } from "../src/tokenStore";
@@ -140,35 +141,35 @@ describe("panel shell screens, one test per inventory state", () => {
       expect(root.textContent).not.toContain("HTTP 500 bad code");
     });
 
-    it("error: offline sign-in shows Server not reachable., keeps the typed URL and never the raw text", async () => {
+    it("error: offline sign-in shows the network table copy, keeps the typed URL and never the raw text", async () => {
       const real = realSignIn({ ok: false, error: "Failed to fetch" });
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
       root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(failureMessage("network").message));
       expect(real.state.pendingUrl).toBe("https://kata.example.org");
       expect(root.textContent).not.toContain("Failed to fetch");
       expect(real.notice).not.toHaveBeenCalled();
       expect(real.draw).not.toHaveBeenCalled();
     });
 
-    it("error: a core that is offline (rejection with core is unreachable) shows Server not reachable.", async () => {
+    it("error: a core that is offline (rejection with core is unreachable) shows the network table copy", async () => {
       const real = realSignIn(new Error("core is unreachable"));
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
       root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(failureMessage("network").message));
       expect(real.state.pendingUrl).toBe("https://kata.example.org");
       expect(real.notice).not.toHaveBeenCalled();
     });
 
-    it("error: a timeout shows Server not reachable. (rejection from sendMessage, real path)", async () => {
+    it("error: a timeout shows the network table copy (rejection from sendMessage, real path)", async () => {
       const timeout = Object.assign(new Error("The operation timed out"), { name: "TimeoutError" });
       const real = realSignIn(timeout);
       renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
       root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(TEXT_SIGNIN[5]));
+      await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(failureMessage("network").message));
       expect(root.textContent).not.toContain("The operation timed out");
       expect(real.notice).not.toHaveBeenCalled();
       expect(real.draw).not.toHaveBeenCalled();

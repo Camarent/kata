@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as strings from "../src/ui/strings";
 import { signInFailureText } from "../src/ui/panel/signin";
+import { CoreAuthError } from "../src/coreClientErrors";
+import { failureMessage } from "../src/ui/failureMessages";
 import { userMessage } from "../src/ui/userMessage";
 
 /** `npm --prefix extension test` runs with the extension folder as cwd. */
@@ -11,7 +13,7 @@ const EXTENSION_DIR = process.cwd();
 const screens: { id: string; text: string[] }[] = JSON.parse(
   readFileSync(join(EXTENSION_DIR, "tests/fixtures/screen-inventory.json"), "utf-8"),
 );
-/** Every exported TEXT_ array of strings.ts, by name (keyed objects like TEXT_ERRORS are checked below). */
+/** Every exported TEXT_ array of strings.ts, by name (keyed objects are checked below). */
 const table: Record<string, readonly string[]> = Object.fromEntries(
   Object.entries(strings).filter(([name, value]) => name.startsWith("TEXT_") && Array.isArray(value)),
 ) as Record<string, readonly string[]>;
@@ -43,8 +45,8 @@ const BANNED: { pattern: RegExp; why: string }[] = [
 
 describe("ui strings pinned to the screen inventory", () => {
   it("exports one const per inventory screen id", () => {
-    expect(screens).toHaveLength(54);
-    expect(Object.keys(table)).toHaveLength(54);
+    expect(screens).toHaveLength(55);
+    expect(Object.keys(table)).toHaveLength(55);
     for (const screen of screens) {
       expect(table).toHaveProperty([constName(screen.id)]);
     }
@@ -320,28 +322,63 @@ describe("ui strings pinned to the screen inventory", () => {
   });
 });
 
+describe("FAILURE_PENDING_COPY pinned to the screen inventory", () => {
+  const inventory = new Set(screens.flatMap((screen) => screen.text));
+  const entries = Object.entries(strings.FAILURE_PENDING_COPY).filter(
+    (entry): entry is [string, { happened: string; cause: string; next: string }] =>
+      typeof entry[1] === "object",
+  );
+
+  it("every FAILURE_PENDING_COPY entry is in the screen inventory fixture", () => {
+    expect(inventory.has(strings.FAILURE_PENDING_COPY.succeededCount)).toBe(true);
+    for (const [code, copy] of entries) {
+      for (const part of [copy.happened, copy.cause, copy.next]) {
+        expect(inventory.has(part), `${code}: ${part}`).toBe(true);
+      }
+    }
+  });
+
+  it("each entry is three one-sentence parts without code names", () => {
+    for (const [code, copy] of entries) {
+      expect(Object.keys(copy).sort(), code).toEqual(["cause", "happened", "next"]);
+      for (const part of [copy.happened, copy.cause, copy.next]) {
+        expect(part.match(/[.!?]/g), `${code}: ${part}`).toHaveLength(1);
+        expect(part.endsWith("."), `${code}: ${part}`).toBe(true);
+        expect(part, `${code}: ${part}`).not.toContain(code);
+        expect(part, `${code}: ${part}`).not.toMatch(/\b[a-z]+(?:_[a-z]+)+\b/);
+      }
+    }
+  });
+});
+
 describe("userMessage", () => {
-  it("maps offline, timeout, auth and other errors to fixed copy, never err.message", () => {
+  it("maps offline, timeout and auth errors to the failure-table copy, never err.message", () => {
     const secret = "secret internal detail";
     const timeout = Object.assign(new Error(secret), { name: "TimeoutError" });
     const auth = Object.assign(new Error(secret), { name: "AuthError" });
-    expect(userMessage(new TypeError(secret))).toBe(strings.TEXT_ERRORS.offline);
-    expect(userMessage(new Error("Failed to fetch"))).toBe(strings.TEXT_ERRORS.offline);
-    expect(userMessage(timeout)).toBe(strings.TEXT_ERRORS.timeout);
-    expect(userMessage(auth)).toBe(strings.TEXT_ERRORS.auth);
-    expect(userMessage(new Error(secret))).toBe(strings.TEXT_ERRORS.other);
-    expect(userMessage("plain")).toBe(strings.TEXT_ERRORS.other);
+    expect(userMessage(new TypeError(secret))).toBe(failureMessage("network").message);
+    expect(userMessage(new Error("Failed to fetch"))).toBe(failureMessage("network").message);
+    expect(userMessage(timeout)).toBe(failureMessage("network").message);
+    expect(userMessage(auth)).toBe(failureMessage("http_401").message);
   });
 
-  it("maps a plain Error saying the core is unreachable to the offline copy", () => {
-    expect(userMessage(new Error("core is unreachable"))).toBe(strings.TEXT_ERRORS.offline);
+  it("maps a plain Error saying the core is unreachable to the network copy", () => {
+    expect(userMessage(new Error("core is unreachable"))).toBe(failureMessage("network").message);
+  });
+
+  it("maps an unmapped error to the unknown copy, which starts with Unexpected", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const text = userMessage(new Error("secret internal detail"));
+    expect(text).toBe(failureMessage("unknown").message);
+    expect(text.startsWith("Unexpected")).toBe(true);
+    warn.mockRestore();
   });
 });
 
 describe("signInFailureText", () => {
-  it("shows the unreachable sign-in copy for a plain Error saying the core is unreachable", () => {
-    const unreachable = strings.TEXT_SIGNIN[5];
-    expect(signInFailureText(new Error("core is unreachable"))).toBe(unreachable);
+  it("shows the network table copy for a plain Error saying the core is unreachable", () => {
+    expect(signInFailureText(new Error("core is unreachable"))).toBe(failureMessage("network").message);
+    expect(signInFailureText(new CoreAuthError())).toBe(failureMessage("http_401").message);
     expect(signInFailureText(new Error("something else"))).toBe(strings.TEXT_SIGNIN[4]);
   });
 });

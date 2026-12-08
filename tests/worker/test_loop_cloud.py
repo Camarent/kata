@@ -138,5 +138,16 @@ def test_cap_reached_fails_job_with_reason_and_cloud_is_not_called(
     assert any("CapReached" in line for line in router_log)
     assert any("cost cap reached" in line for line in cost_log)
     assert _requests(fake_core, "POST") == [
-        ("/jobs/9/fail", json.dumps({"error": "provider_unavailable"}).encode()),
+        (
+            "/jobs/9/fail",
+            json.dumps(
+                {
+                    "error": "provider_unavailable",
+                    "detail": [
+                        {"provider": "local", "outcome": "model_error"},
+                        {"provider": "anthropic", "outcome": "model_error"},
+                    ],
+                }
+            ).encode(),
+        ),
     ]

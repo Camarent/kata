@@ -1,23 +1,26 @@
 import type { JSX } from "preact";
 import { useCallback, useRef, useState } from "preact/hooks";
+import { CoreAuthError } from "../../coreClientErrors";
 import { OidcSettingsError } from "../../oidcSettings";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
 import type { WaInput } from "../jsx/webAwesomeTags";
 import { TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
-import { isOfflineError, isTimeoutError } from "../userMessage";
+import { isOfflineError, isTimeoutError, userMessage } from "../userMessage";
 
-const [HEADING, SERVER_LABEL, SUBMIT, SIGNING_IN, FAILED, UNREACHABLE] = TEXT_SIGNIN;
+const [HEADING, SERVER_LABEL, SUBMIT, SIGNING_IN, FAILED] = TEXT_SIGNIN;
 const [SIGNED_OUT, SIGN_IN_BUTTON, NEEDS_DEVICE] = TEXT_SIGNED_OUT;
 
 /**
- * Form copy for a rejected sign-in: "Server not reachable." when the core is offline or times out,
- * the OIDC settings error text, else "Could not sign in". The raw error text is never shown.
+ * Form copy for a rejected sign-in: the failure-table copy when the core is offline, times out or
+ * rejects the credentials, the OIDC settings error text, else "Could not sign in".
+ * The raw error text is never shown.
  */
 export function signInFailureText(err: unknown): string {
   if (err instanceof OidcSettingsError) return err.message;
   // isOfflineError matches the message, not only the name: Chrome may drop the name of an error passed through sendMessage.
-  if (isOfflineError(err) || isTimeoutError(err)) return UNREACHABLE;
+  if (isOfflineError(err) || isTimeoutError(err)) return userMessage(err);
+  if (err instanceof CoreAuthError || (err instanceof Error && err.name === "AuthError")) return userMessage(err);
   return FAILED;
 }
 
@@ -117,7 +120,7 @@ function SignedOut({ prefill, handlers }: SignedOutScreenProps & { handlers: Pan
 
 /**
  * Sign-in form: the server URL only. While onSignIn runs the form shows
- * "Signing in..." and the submit is disabled. A rejected sign-in shows "Server not reachable." when
+ * "Signing in..." and the submit is disabled. A rejected sign-in shows the failure-table copy when
  * the core is offline or times out, the settings error text when the core's OIDC settings are
  * missing or unsafe, else the could-not-sign-in text.
  */

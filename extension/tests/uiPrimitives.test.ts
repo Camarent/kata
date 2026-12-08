@@ -5,7 +5,8 @@ import { el } from "../src/ui/dom";
 import { createPopover } from "../src/ui/popover";
 import { renderWhichOne } from "../src/ui/overlay/whichOne";
 import { renderStateMenu } from "../src/ui/stateMenu";
-import { HL_HOVER_MENU_TEXT, INLINE_PENDING_COPY, TEXT_ERRORS } from "../src/ui/strings";
+import { failureMessage } from "../src/ui/failureMessages";
+import { HL_HOVER_MENU_TEXT, INLINE_PENDING_COPY } from "../src/ui/strings";
 import { type Clock, deferCommit } from "../src/ui/undo";
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -60,14 +61,14 @@ describe("renderWhichOne", () => {
     const root = renderWhichOne(options(() => Promise.reject(new Error("Failed to fetch"))));
     queryDeep<HTMLButtonElement>(root, "button.candidate")?.click();
     await flush();
-    expect(queryDeep(root, ".note")?.textContent).toBe(TEXT_ERRORS.offline);
+    expect(queryDeep(root, ".note")?.textContent).toBe(failureMessage("network").message);
   });
 
   it("shows no raw error text when the choice rejects with another error", async () => {
     const root = renderWhichOne(options(() => Promise.reject(new Error("constraint 7 failed"))));
     queryDeep<HTMLButtonElement>(root, "button.candidate")?.click();
     await flush();
-    expect(queryDeep(root, ".note")?.textContent).toBe(TEXT_ERRORS.other);
+    expect(queryDeep(root, ".note")?.textContent).toBe(failureMessage("unknown").message);
   });
 
   it("ready: lists every candidate as a button, enabled, with no offline copy", () => {
@@ -140,14 +141,14 @@ describe("renderStateMenu", () => {
     const menu = renderStateMenu(null, onChoose);
     queryDeep<HTMLButtonElement>(menu, "button")?.click();
     await flush();
-    expect(queryDeep(menu, ".note")?.textContent).toBe(TEXT_ERRORS.offline);
+    expect(queryDeep(menu, ".note")?.textContent).toBe(failureMessage("network").message);
   });
 
   it("shows no raw error text when the chosen state rejects with another error", async () => {
     const menu = renderStateMenu(null, () => Promise.reject(new Error("db row 42 locked")));
     queryDeep<HTMLButtonElement>(menu, "button")?.click();
     await flush();
-    expect(queryDeep(menu, ".note")?.textContent).toBe(TEXT_ERRORS.other);
+    expect(queryDeep(menu, ".note")?.textContent).toBe(failureMessage("unknown").message);
   });
 
   it("ignores the error of a click that a later click superseded", async () => {

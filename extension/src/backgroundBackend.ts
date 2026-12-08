@@ -71,7 +71,8 @@ export function reportChunks(
       total: event.total,
       provider: event.provider,
       model: event.model,
-      failedReason: event.reason,
+      failedCode: event.code,
+      failedDetail: event.detail,
       target: event.target,
       blocks: event.blocks,
     };

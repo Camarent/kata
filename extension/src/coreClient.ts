@@ -80,10 +80,20 @@ export interface ModelhostOutput {
   capabilities?: Record<string, unknown>;
 }
 
-/** A failed modelhost job: reason is the fixed failure code the core stored (e.g. relay_offline), or null when none. */
+/** One provider's outcome in a failed modelhost job (e.g. provider "ollama", outcome "timeout"). */
+export interface ModelhostFailureDetail {
+  provider: string;
+  outcome: string;
+}
+
+/**
+ * A failed modelhost job: reason is the fixed failure code the core stored (e.g. relay_offline), or null when none.
+ * detail lists the per-provider outcomes the core stored; empty when absent.
+ */
 export interface ModelhostFailure {
   failed: true;
   reason: string | null;
+  detail: ModelhostFailureDetail[];
 }
 
 /** Engine named by a `modelhost.use` job. */

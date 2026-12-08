@@ -364,14 +364,102 @@ export const REVIEW_PENDING_COPY = {
 } as const;
 
 /**
- * Error copy for userMessage (not in the approved inventory yet, kept apart like REVIEW_PENDING_COPY).
- * Owner to approve the wording.
+ * Failure copy for failureMessage, keyed by failure code (server code or client error). Each code entry
+ * has three parts: what happened, the cause, and the next step. Wording pending owner approval.
+ * relay_timeout_no_cloud_key replaces relay_timeout when no cloud key was set.
+ * succeededCount is the one plain-text entry: the label after "N of M" when a scan partly failed. It is
+ * not a failure code, so failureMessages.ts skips it.
  */
-export const TEXT_ERRORS = {
-  offline: "Server not reachable.",
-  timeout: "The server took too long to answer. Try again.",
-  auth: "You are signed out. Sign in again.",
-  other: "Something went wrong. Try again.",
+export const FAILURE_PENDING_COPY = {
+  relay_offline: {
+    happened: "The PC worker is offline.",
+    cause: "It is not running or cannot reach the server.",
+    next: "Start the PC worker, then try again.",
+  },
+  relay_timeout: {
+    happened: "The PC worker did not answer in time.",
+    cause: "It is busy or too slow for this request.",
+    next: "Try again in a few minutes.",
+  },
+  relay_timeout_no_cloud_key: {
+    happened: "The PC worker did not answer in time.",
+    cause: "No cloud key was set, so there was no fallback to a cloud model.",
+    next: "Add a cloud key in Settings, then try again.",
+  },
+  model_error: {
+    happened: "The local model returned an error.",
+    cause: "The model failed on this request or is not loaded.",
+    next: "Check the model in Settings, then try again.",
+  },
+  provider_unavailable: {
+    happened: "No model provider is available on the PC worker.",
+    cause: "The provider is not installed or not running there.",
+    next: "Start the provider on the PC worker, then try again.",
+  },
+  no_cloud_key: {
+    happened: "No Anthropic key is set.",
+    cause: "This step needs a cloud key and none is saved.",
+    next: "Add your key under Settings, Cloud key.",
+  },
+  permission_refused: {
+    happened: "The browser did not allow access to the local model address.",
+    cause: "Access to that address was refused.",
+    next: "Allow access for the address in Settings, then try again.",
+  },
+  probe_failed: {
+    happened: "The local model server did not answer the model list check.",
+    cause: "The server is not running or the address is wrong.",
+    next: "Check the server and its address in Settings, then check again.",
+  },
+  bad_key: {
+    happened: "The Anthropic key was refused.",
+    cause: "The key is wrong, revoked or out of credit.",
+    next: "Check the key in Settings and save it again.",
+  },
+  network: {
+    happened: "Kata could not reach the server.",
+    cause: "Your connection is down or the server address is wrong.",
+    next: "Check your connection, then try again.",
+  },
+  http_401: {
+    happened: "The server did not accept your sign-in.",
+    cause: "Your session has ended.",
+    next: "Sign in again.",
+  },
+  http_403: {
+    happened: "The server refused this action for your account.",
+    cause: "Your account does not have permission for it.",
+    next: "Ask the owner of the server for access.",
+  },
+  http_404: {
+    happened: "The server does not have this page.",
+    cause: "The server address is out of date or the server is an older version.",
+    next: "Update the extension or check the server address in Settings.",
+  },
+  http_5xx: {
+    happened: "The server failed while it handled the request.",
+    cause: "The server has a fault of its own.",
+    next: "Try again in a few minutes.",
+  },
+  unknown: {
+    happened: "Unexpected error.",
+    cause: "The failure gave no reason we can show.",
+    next: "Try again, and report it with the Details if it keeps happening.",
+  },
+  succeededCount: "chunks succeeded",
+} as const;
+
+/** Inventory pin of the failure-pending screen: every FAILURE_PENDING_COPY part flattened, verbatim from tests/fixtures/screen-inventory.json. */
+export const TEXT_FAILURE_PENDING: readonly string[] = Object.values(FAILURE_PENDING_COPY).flatMap(
+  (entry) => (typeof entry === "string" ? [entry] : [entry.happened, entry.cause, entry.next]),
+);
+
+/**
+ * Scan-strip copy that is not a failure row: the label of a failed chunk's Details.
+ * Wording pending owner approval.
+ */
+export const STRIP_PENDING_COPY = {
+  details: "Details",
 } as const;
 
 /**
@@ -725,8 +813,6 @@ export const TEXT_CLOUD_KEY = {
   cleared: "Key cleared.",
   noKeyToTest: "No key saved to test.",
   testOk: "The key works.",
-  testAuth: "Anthropic refused the key. Check it and save it again.",
-  testUnreachable: "Could not reach Anthropic. Check the connection and try again.",
 } as const;
 
 export const TEXT_SETTINGS_CONNECTION = [

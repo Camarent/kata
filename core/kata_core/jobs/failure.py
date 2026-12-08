@@ -8,6 +8,27 @@ from __future__ import annotations
 
 from typing import Literal
 
+from pydantic import BaseModel, Field
+
 FailureCode = Literal[
     "relay_offline", "relay_timeout", "model_error", "provider_unavailable", "no_cloud_key"
 ]
+
+# Why one provider in the worker's chain was passed over or failed. A fixed set: no free text.
+FailureOutcome = Literal[
+    "not_configured",
+    "class_not_allowed",
+    "skipped",
+    "no_vision",
+    "timeout",
+    "unreachable",
+    "model_error",
+    "no_cloud_key",
+    "unavailable",
+]
+
+
+class ProviderOutcome(BaseModel):
+    # the provider name as the worker's config spells it: lower case letters, digits, underscore
+    provider: str = Field(pattern=r"^[a-z0-9_]{1,32}$")
+    outcome: FailureOutcome

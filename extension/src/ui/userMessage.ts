@@ -1,4 +1,14 @@
-import { TEXT_ERRORS } from "./strings";
+import {
+  CoreAuthError,
+  CoreHttpError,
+  CoreOfflineError,
+  CoreTimeoutError,
+  CoreUnreachableError,
+} from "../coreClientErrors";
+import { failureMessage } from "./failureMessages";
+
+/** Failure code of an error with no mapped copy: the unknown row of FAILURE_PENDING_COPY. */
+const UNKNOWN_FAILURE_CODE = "unknown";
 
 /** The one home of the offline rule: a network TypeError, or an Error whose message says the core is unreachable. */
 export function isOfflineError(err: unknown): boolean {
@@ -11,16 +21,37 @@ export function isTimeoutError(err: unknown): boolean {
   return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
 }
 
-/** Maps a caught error to fixed user copy by class; never returns the error's own message. */
+/** Failure code of an HTTP status from the core, or undefined when the table has no row for it. */
+function httpStatusCode(status: number): string | undefined {
+  if (status === 401) return "http_401";
+  if (status === 403) return "http_403";
+  if (status === 404) return "http_404";
+  if (status >= 500 && status <= 599) return "http_5xx";
+  return undefined;
+}
+
+/** Failure code of a caught error, or undefined when no row of the table fits it. */
+function failureCodeOf(err: unknown): string | undefined {
+  if (isOfflineError(err) || isTimeoutError(err)) return "network";
+  if (err instanceof CoreOfflineError || err instanceof CoreUnreachableError) return "network";
+  if (err instanceof CoreTimeoutError) return "network";
+  if (err instanceof CoreAuthError || (err instanceof Error && err.name === "AuthError")) return "http_401";
+  if (err instanceof CoreHttpError) return httpStatusCode(err.status);
+  if (err instanceof Error && /permission.*refused/i.test(err.message)) return "permission_refused";
+  const statusInMessage = err instanceof Error ? /\b(401|403)\b/.exec(err.message) : null;
+  if (statusInMessage !== null) return httpStatusCode(Number(statusInMessage[1]));
+  return undefined;
+}
+
+/** Name of a caught error for the console warning; never its message, which can carry internal detail. */
+function errorName(err: unknown): string {
+  return err instanceof Error ? err.name : typeof err;
+}
+
+/** Maps a caught error to fixed user copy from the failure table; never returns the error's own message. */
 export function userMessage(err: unknown): string {
-  if (isOfflineError(err)) {
-    return TEXT_ERRORS.offline;
-  }
-  if (isTimeoutError(err)) {
-    return TEXT_ERRORS.timeout;
-  }
-  if (err instanceof Error && (err.name === "AuthError" || /\b(401|403)\b/.test(err.message))) {
-    return TEXT_ERRORS.auth;
-  }
-  return TEXT_ERRORS.other;
+  const code = failureCodeOf(err);
+  if (code !== undefined) return failureMessage(code).message;
+  console.warn("userMessage: no copy for error", errorName(err));
+  return failureMessage(UNKNOWN_FAILURE_CODE).message;
 }

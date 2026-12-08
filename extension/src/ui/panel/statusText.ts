@@ -1,14 +1,15 @@
 // Text of the panel status line. The inventory (ui/strings.ts) has no entry for these lines.
 import type { PanelStatus } from "../../sidepanelState";
+import { failureMessage } from "../failureMessages";
 
 /** Reason a scan or panel call failed. */
 export type ErrorReason = "timeout" | "auth" | "failed";
 
-/** User-facing text for each error reason. */
+/** User-facing text for each error reason. The failed reason reads the unknown row of the failure table. */
 const ERROR_TEXT: Record<ErrorReason, string> = {
   timeout: "Core did not answer in time",
   auth: "Sign-in failed or expired",
-  failed: "Something went wrong",
+  failed: failureMessage("unknown").message,
 };
 
 /** Status line text while a scan runs. */

@@ -5,7 +5,8 @@ import type { HlMenuOptions } from "../src/ui/overlay/hlMenu";
 import { renderWhichOne } from "../src/ui/overlay/whichOne";
 import type { ScanConceptItem } from "../src/coreClientTypes";
 import type { ReviewState } from "../src/messages";
-import { TEXT_ERRORS, TEXT_HL_HOVER_MENU, TEXT_HL_WHICH_ONE } from "../src/ui/strings";
+import { failureMessage } from "../src/ui/failureMessages";
+import { TEXT_HL_HOVER_MENU, TEXT_HL_WHICH_ONE } from "../src/ui/strings";
 
 function item(over: Partial<ScanConceptItem> = {}): ScanConceptItem {
   return {
@@ -156,7 +157,7 @@ describe("renderHlMenu", () => {
     queryDeep<HTMLButtonElement>(shown[0], "button.candidate")?.click();
     await settle();
     expect(client.reassignConcept).not.toHaveBeenCalled();
-    expect(queryDeep(shown[0], ".note")?.textContent).toBe(TEXT_ERRORS.other);
+    expect(queryDeep(shown[0], ".note")?.textContent).toBe(failureMessage("unknown").message);
   });
 
   it("a failed reassignConcept shows its error", async () => {
@@ -171,7 +172,7 @@ describe("renderHlMenu", () => {
     queryDeep<HTMLButtonElement>(root, ".not-this-meaning")?.click();
     queryDeep<HTMLButtonElement>(shown[0], "button.candidate")?.click();
     await settle();
-    expect(queryDeep(shown[0], ".note")?.textContent).toBe(TEXT_ERRORS.other);
+    expect(queryDeep(shown[0], ".note")?.textContent).toBe(failureMessage("unknown").message);
   });
 
   it("a word with replace patterns is shown literally in the Which one? list", () => {

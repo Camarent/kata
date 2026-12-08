@@ -2,9 +2,11 @@ import type { JSX } from "preact";
 import { flushSync } from "preact/compat";
 import { useRef, useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
-import { CoreOfflineError } from "../../coreClient";
+import { CoreHttpError, CoreOfflineError, CoreTimeoutError, CoreUnreachableError } from "../../coreClient";
 import { mountPreactRoot } from "../jsx/mount";
-import { TEXT_COURSE_GENERATE } from "../strings";
+import { failureMessage } from "../failureMessages";
+import { userMessage } from "../userMessage";
+import { STRIP_PENDING_COPY, TEXT_COURSE_GENERATE } from "../strings";
 
 const [
   HEADING,
@@ -36,10 +38,12 @@ function CourseGenerate(props: CourseGenerateViewProps): JSX.Element {
   const { handlers } = props;
   const titleInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
+  const [details, setDetails] = useState("");
   const [generating, setGenerating] = useState(false);
   const submit = async (event: Event): Promise<void> => {
     event.preventDefault();
     setError("");
+    setDetails("");
     const value = (titleInput.current?.value ?? "").trim();
     if (value === "") {
       setError(NO_TITLE);
@@ -50,7 +54,19 @@ function CourseGenerate(props: CourseGenerateViewProps): JSX.Element {
     try {
       await handlers.onCreateCourse(value);
     } catch (err) {
-      setError(err instanceof CoreOfflineError ? SERVER_DOWN : FAILED);
+      if (err instanceof CoreOfflineError) {
+        setError(SERVER_DOWN);
+      } else if (err instanceof CoreHttpError && err.code !== undefined) {
+        // The core's failure code maps to table copy; its Details disclosure shows the code.
+        const failure = failureMessage(err.code);
+        setError(failure.message);
+        setDetails(failure.details);
+      } else if (err instanceof CoreHttpError || err instanceof CoreTimeoutError || err instanceof CoreUnreachableError) {
+        // No failure code: the status or the network kind maps to table copy, as in the other save failures.
+        setError(userMessage(err));
+      } else {
+        setError(FAILED);
+      }
       setGenerating(false);
       return;
     }
@@ -79,6 +95,12 @@ function CourseGenerate(props: CourseGenerateViewProps): JSX.Element {
       <p class="error" role="alert">
         {error}
       </p>
+      {details !== "" && (
+        <details class="generate-failed-details">
+          <summary>{STRIP_PENDING_COPY.details}</summary>
+          <pre>{details}</pre>
+        </details>
+      )}
     </form>
   );
 }

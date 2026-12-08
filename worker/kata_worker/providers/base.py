@@ -12,7 +12,7 @@ from typing import Protocol, TypeVar, runtime_checkable
 
 import httpx
 from kata_core.config import Config
-from kata_core.jobs.failure import FailureCode
+from kata_core.jobs.failure import FailureCode, FailureOutcome
 
 PROVIDER_UNAVAILABLE: FailureCode = "provider_unavailable"
 
@@ -31,16 +31,32 @@ TASK_CLASSES = (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class ProviderAttempt:
+    """One provider the router passed over or tried, and why. `outcome` is from the fixed FailureOutcome set."""
+
+    provider: str
+    outcome: FailureOutcome
+
+
 class ProviderError(Exception):
     """The provider call failed: transport error, bad status, timeout or unreadable reply.
 
     `code` is the fixed reason code the core stores on the job; the message may name hosts and
-    is never stored.
+    is never stored. `attempts` is the per-provider outcome list a router builds; it is empty
+    for an error raised by a single provider.
     """
 
-    def __init__(self, message: str, *, code: FailureCode = PROVIDER_UNAVAILABLE) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: FailureCode = PROVIDER_UNAVAILABLE,
+        attempts: tuple[ProviderAttempt, ...] = (),
+    ) -> None:
         super().__init__(message)
         self.code = code
+        self.attempts = attempts
 
 
 class ProviderUnreachable(ProviderError):
@@ -61,6 +77,17 @@ class AvailableProvider(Protocol):
 def reason_code(exc: BaseException) -> FailureCode | None:
     """The reason code to store for a failed job: the code of a ProviderError, None for any other error."""
     return exc.code if isinstance(exc, ProviderError) else None
+
+
+def failure_detail(exc: BaseException) -> list[dict[str, str]]:
+    """The per-provider outcomes to post with a failed job: `{provider, outcome}` per attempt.
+
+    Empty for any error that is not a ProviderError carrying attempts. Only fixed vocabulary
+    is returned, never the message text of the error.
+    """
+    if not isinstance(exc, ProviderError):
+        return []
+    return [{"provider": attempt.provider, "outcome": attempt.outcome} for attempt in exc.attempts]
 
 
 @dataclass(frozen=True)

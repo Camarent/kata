@@ -2,10 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, probeModel, type LocalModelSettings } from "../src/localModel";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
-import { TEXT_ERRORS } from "../src/ui/strings";
+import { failureMessage } from "../src/ui/failureMessages";
 import {
   UNENCRYPTED_HOST_WARNING,
-  jobFailureText,
   localModelHandlers,
   localModelStatusText,
   needsUnencryptedWarning,
@@ -74,7 +73,7 @@ describe("localModelHandlers save", () => {
     const area: StorageArea = { ...memoryArea(), set: () => Promise.reject(new Error("quota exceeded for user 42")) };
     const handlers = localModelHandlers({ area, fetchFn: offlineFetch, permissions: permissionsApi(true), state, draw: () => {} });
     await handlers.onSave({ scheme: "http", host: "localhost", port: 8080, modelName: "phi", useLocalModel: false });
-    expect(state.localModel?.notice).toBe(TEXT_ERRORS.other);
+    expect(state.localModel?.notice).toBe(failureMessage("unknown").message);
   });
 
   it("refuses a host with credentials, shows the message and keeps the stored settings", async () => {
@@ -202,7 +201,7 @@ describe("localModelHandlers permission", () => {
       draw: () => {},
     });
     handlers.onAllow("nas.lan");
-    await vi.waitFor(() => expect(state.localModel?.notice).toBe("Access not granted."));
+    await vi.waitFor(() => expect(state.localModel?.notice).toBe(failureMessage("permission_refused").message));
   });
 });
 
@@ -212,7 +211,7 @@ describe("localModelHandlers check", () => {
     const refused = (() => Promise.reject(new TypeError("refused"))) as typeof fetch;
     const handlers = localModelHandlers({ area: memoryArea(), fetchFn: refused, permissions: permissionsApi(true), state, draw: () => {} });
     await handlers.onCheck();
-    expect(state.localModel?.notice).toBe("local model server is offline");
+    expect(state.localModel?.notice).toBe(failureMessage("probe_failed").message);
   });
 
   it("puts the host-refused reason in the notice when the connection is refused", async () => {
@@ -220,7 +219,7 @@ describe("localModelHandlers check", () => {
     const refusedConnection = (() => Promise.reject(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }))) as typeof fetch;
     const handlers = localModelHandlers({ area: memoryArea(), fetchFn: refusedConnection, permissions: permissionsApi(true), state, draw: () => {} });
     await handlers.onCheck();
-    expect(state.localModel?.notice).toBe("local model server refused the connection");
+    expect(state.localModel?.notice).toBe(failureMessage("probe_failed").message);
   });
 
   it("puts the missing-model reason in the notice", async () => {
@@ -234,7 +233,7 @@ describe("localModelHandlers check", () => {
     });
     state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi" }, probe: null };
     await handlers.onCheck();
-    expect(state.localModel?.notice).toBe("local model was not found on the server");
+    expect(state.localModel?.notice).toBe(failureMessage("probe_failed").message);
   });
 
   it("clears the notice when the check passes", async () => {
@@ -292,7 +291,7 @@ describe("localModelHandlers save with the local model switch", () => {
     });
     await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi", useLocalModel: true });
     expect(state.localModel?.settings.useLocalModel).toBe(false);
-    expect(state.localModel?.notice).toBe("local model server is offline");
+    expect(state.localModel?.notice).toBe(failureMessage("probe_failed").message);
   });
 
   it("saves with the tick off and makes no probe", async () => {
@@ -492,22 +491,5 @@ describe("renderLocalModelSettings", () => {
     const section = renderLocalModelSettings(view, handlers);
     section.querySelector<HTMLButtonElement>(".local-model-allow")?.click();
     expect(handlers.onAllow).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("jobFailureText", () => {
-  it("maps relay_offline to the PC worker offline text", () => {
-    expect(jobFailureText("relay_offline")).toBe("The PC worker is offline. Start it and try again.");
-  });
-
-  it("maps every core failure code to its own text", () => {
-    const texts = ["relay_offline", "relay_timeout", "model_error", "provider_unavailable"].map(jobFailureText);
-    expect(new Set(texts).size).toBe(4);
-  });
-
-  it("gives the unknown-reason text for a missing or unlisted code", () => {
-    const unknown = "The job failed and gave no reason.";
-    expect(jobFailureText(null)).toBe(unknown);
-    expect(jobFailureText("constructor")).toBe(unknown);
   });
 });
