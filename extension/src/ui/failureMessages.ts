@@ -22,7 +22,7 @@ export interface ProviderOutcome {
 }
 
 /** Three-part copy of one failure: what happened, the cause, and the next step. */
-export interface FailureCopy {
+interface FailureCopy {
   readonly happened: string;
   readonly cause: string;
   readonly next: string;
