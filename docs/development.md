@@ -34,7 +34,7 @@ Each mode of `check-all.sh` runs one part of the chain:
 - `full` (no flag): the whole chain: ruff, mypy, smoke tests, the extension and editor steps, and the parallel pytest, extension, browser and editor jobs.
 - `--unit`: ruff, mypy and the pytest tests that need no database, end-to-end or browser setup.
 - `--py`: ruff, mypy and pytest with coverage, the Python part of the full run.
-- `--merge`: the merge gate: ruff, mypy, the extension and editor build, then the parallel pytest, browser, extension and editor jobs.
+- `--merge`: the merge gate: ruff, mypy, the extension and editor build, then the parallel pytest, browser smoke (the `browser_smoke` job), extension and editor jobs.
 - `--ext`: the extension build and tests, then the editor build and tests.
 - `--editor`: the editor build and tests only.
 - `--browser`: the browser tests (`tests/browser`) through selenium, as their own job.
@@ -73,18 +73,18 @@ The test tiers are markers in [pyproject.toml](../pyproject.toml):
 | `e2e` | runs a live core, worker and fake model (`tests/e2e`) |
 | `smoke` | quick end-to-end sanity check, selected by hand |
 | `flaky` | known intermittent test, kept out of the gate until fixed |
-| `browser` | real Firefox and Chrome through selenium (`tests/browser`), run only by `--browser` |
+| `browser` | real Firefox and Chrome through selenium (`tests/browser`), run by `--browser` and the full run; `--merge` runs only its `smoke` subset |
 
 Which [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) flag runs which tier:
 
 - no flag (full): ruff, mypy, smoke, pytest `-m 'not flaky and not browser'` with coverage,
-  extension build, then pytest, extension tests, editor tests and browser tests as concurrent jobs, then the jscpd report. The closest local run to CI, plus the extras.
+  extension build, then pytest, extension tests, editor tests and the `browser_firefox` and `browser_chrome` jobs as concurrent jobs, then the jscpd report. The closest local run to CI, plus the extras.
 - `--unit`: ruff, mypy, pytest without the `integration`, `e2e`, `smoke` and `browser` tiers.
 - `--py`: ruff, mypy, pytest with every test except `browser`, `flaky` included.
-- `--merge`: ruff and mypy, extension build, then pytest `-m 'not e2e and not browser'` with coverage, extension and editor tests and browser tests as concurrent jobs.
+- `--merge`: ruff and mypy, extension build, then pytest `-m 'not e2e and not browser'` with coverage, extension and editor tests, and the `browser_smoke` job (`-m 'browser and smoke'`, one case per engine) as concurrent jobs. The full browser tier does not run here.
 - `--ext`: extension build and tests, then editor build and tests.
 - `--editor`: editor build and tests only.
-- `--browser`: the `browser` tier only, through selenium, as two jobs: `browser_firefox` (`-m 'browser and firefox'`) then `browser_chrome` (`-m 'browser and chrome'`); in `--merge` and full they run beside the other jobs. It needs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh);
+- `--browser`: the `browser` tier only, through selenium, as two jobs: `browser_firefox` (`-m 'browser and firefox'`) then `browser_chrome` (`-m 'browser and chrome'`); in full they run beside the other jobs; `--merge` runs only the `browser_smoke` job. It needs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh);
   without it the step prints a skip line and exits 0. See "Browser tests" in [docs/modules/tests.md](modules/tests.md) (a11y, contrast and layout checks; the layout test probes the page body, no `.panel` host). The tier runs under pytest-xdist: `-n auto`, capped by `BROWSER_MAX_WORKERS` in [scripts/dev/check-all.sh](../scripts/dev/check-all.sh).
 
 [tools/gates.json](../tools/gates.json) lists the same gates as the full chain (ruff, mypy, smoke, pytest with
@@ -175,7 +175,7 @@ The install goes to `$HOME/.cache/kata-browsers` (or `$KATA_BROWSERS_DIR`) with 
 
 The browser pytest step caps its workers at 2 (`BROWSER_MAX_WORKERS` in [scripts/dev/check-all.sh](../scripts/dev/check-all.sh)). Each worker starts a Firefox and a Chrome, so a higher `-n auto` on a many-core box overloads the machine while the pytest and extension jobs run beside it. The browser cases never start before the extension build has finished.
 
-Rule: every mounted screen or overlay has a `tests/browser` test that does the real user action (a click, a hover, a key press), not only a render check. Browser tests run at the merge and full levels in parallel with the other jobs (`--merge` and the full run start them as concurrent jobs), so a screen with no browser test is a gap in both.
+Rule: every mounted screen or overlay has a `tests/browser` test that does the real user action (a click, a hover, a key press), not only a render check. The full run starts the browser tier as concurrent jobs beside the other jobs, and `--merge` starts its `browser and smoke` subset the same way, so a screen with no browser test is a gap in both.
 
 ### Screenshots for a stage audit
 

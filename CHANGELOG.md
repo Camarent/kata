@@ -5,6 +5,21 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.13] - 2026-12-08
+
+### Fixed
+
+- pin test waits for the settled pin instead of retrying the collapse click
+
+### Changed
+
+- browser tier --merge runs only browser_smoke
+- record the three measured --merge runs (median 167 s, max 232 s) and the open flaky items
+- write gate purposes for task, unit, merge and final gate
+- drop the re-hover retry in the list picker wait (item 6 dropped)
+- test gate-fit inventory by mode, groups and merge baseline
+- list flaky tests with evidence for test-speed-2
+
 ## [0.4.12] - 2026-12-08
 
 ### Fixed

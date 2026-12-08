@@ -21,8 +21,9 @@ TIER_MARKS = {
 }
 REAL_DOJO_ENV = "KATA_TEST_DOJO"
 # Browser tests are opt-in: they run only when the marker expression selects the browser marker
-# (-m browser, or -m "browser and firefox" from check-all.sh). A negated "not browser" does not count.
-BROWSER_OPT_IN_PATTERN = re.compile(r"(?<!not )\bbrowser\b")
+# (-m browser, or -m "browser and firefox" from check-all.sh). A negated "not browser" or
+# "not (browser)" does not count.
+BROWSER_OPT_IN_PATTERN = re.compile(r"(?<!not )(?<!not \()\bbrowser\b")
 
 
 def _real_dojo_available() -> bool:

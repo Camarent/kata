@@ -14,6 +14,7 @@ panel and the page tabs are closed at the end.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -49,6 +50,15 @@ PROVIDER = "stub-provider"
 MODEL = "stub-model"
 CHUNK_WORDS = ("Heat", "memory", "disk")
 POSTED_JOB = "POST /jobs"
+JOB_POLL = "GET /jobs/"
+# Quiet window that proves the held job's poll loop exited: while a job runs, the extension polls
+# GET /jobs/<id> every POLL_MS (500 ms, extension/src/config.ts). A window far longer than that with
+# no new poll means the scan ended (the abort stops the loop: no further job poll starts).
+POLL_QUIET_SECONDS = 5.0
+# Deadline for that quiet window after the stop click. A real cancel stops polls within one poll
+# interval, so the window closes in about POLL_QUIET_SECONDS. Without the cancel, polls run until the job's
+# MAX_WAIT_MS (30 s), so this deadline fails first.
+CANCEL_QUIET_WAIT_SECONDS = 15
 # The topic id of CLASSIFY_OUTPUT: the "I know this" PUT goes to /marks/<topic id>.
 MARK_PATH = "/marks/1"
 KNOW_THIS_TEXT = "I know this"
@@ -189,8 +199,12 @@ def _seed(driver: Any, base_url: str) -> None:
     grant_host_permission(driver, base_url)
 
 
-def _start_panel_scan(driver: Any, browser_name: str, base_url: str, tabs: _Tabs) -> None:
-    """Seed the session, reload the panel, and start a scan of the fixture page from the panel."""
+def _start_panel_scan(
+    driver: Any, browser_name: str, base_url: str, tabs: _Tabs, received: list[str]
+) -> None:
+    """Seed the session, reload the panel, and start a scan of the fixture page from the panel.
+
+    Returns once the scan's first job POST reached the core (`received` is the stub_core request list)."""
     _seed(driver, base_url)
     driver.switch_to.window(tabs.panel)
     driver.get(panel_url(browser_name))
@@ -201,8 +215,13 @@ def _start_panel_scan(driver: Any, browser_name: str, base_url: str, tabs: _Tabs
         SCAN_WAIT_SECONDS,
         lambda d: d.execute_script(f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')"),
     )
+    # Only POST /jobs counts: the panel's GET polls (health, cached classification) are requests too.
+    jobs_before = received.count(POSTED_JOB)
     reply = driver.execute_async_script(ACTIVATE_PAGE_AND_CLICK, PAGE_PATH, SCAN_BUTTON_SELECTOR)
     assert not (isinstance(reply, dict) and "error" in reply), reply
+    # The background scans the active tab, and a later switch_to.window makes the panel tab active again:
+    # stay off the panel until the first job is posted, which is after the active-tab check.
+    wait_until(driver, SCAN_WAIT_SECONDS, lambda _d: received.count(POSTED_JOB) > jobs_before)
 
 
 def _strip(driver: Any, tabs: _Tabs) -> dict[str, Any]:
@@ -218,6 +237,31 @@ def _wait_strip(driver: Any, tabs: _Tabs, condition: Any, what: str, seconds: fl
         wait_until(driver, seconds, lambda d: condition(_strip(d, tabs)))
     except TimeoutException as err:
         raise AssertionError(f"timed out waiting for {what}; strip={_strip(driver, tabs)}") from err
+
+
+def _poll_count(received: list[str]) -> int:
+    """How many job status polls (GET /jobs/<id>) the stub core has received so far."""
+    return sum(1 for request in received if request.startswith(JOB_POLL))
+
+
+def _scan_ended_condition(received: list[str]) -> Any:
+    """Wait condition, true once the scan's job polls have been quiet for POLL_QUIET_SECONDS.
+
+    Core-side scan-end signal: an aborted scan starts no further job poll (conceptScan waitForOutput),
+    so GET /jobs/ requests stop for good. A poll that kept running after the cancel would move the
+    count every poll interval, so the window never closes and the wait times out. The panel strip is
+    not read here: it lives in a background tab while the page scans, and its redraw lags under load."""
+    state = {"count": -1, "since": 0.0}
+
+    def quiet(_d: Any) -> bool:
+        count = _poll_count(received)
+        now = time.monotonic()
+        if count != state["count"]:
+            state["count"] = count
+            state["since"] = now
+        return count >= 1 and now - state["since"] >= POLL_QUIET_SECONDS
+
+    return quiet
 
 
 def _mouse_click(driver: Any, browser_name: str, css: str) -> bool:
@@ -346,6 +390,7 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
     driver.set_window_size(*VIEWPORT)
     tabs = _open_tabs(driver, browser_name, page_server)
     bodies: list[str] = []
+    received: list[str] = []
 
     def extract(chunk: int, attempt: int) -> Mapping[str, Any] | None:
         # Chunk 3 (index 2): its first extract job fails at once, the retry's job answers. A job that only
@@ -355,8 +400,8 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
         return _chunk_output(chunk)
 
     routes = scan_job_routes(bodies, CLASSIFY_OUTPUT, extract)
-    with stub_core(routes, bodies=bodies) as base_url:
-        _start_panel_scan(driver, browser_name, base_url, tabs)
+    with stub_core(routes, received=received, bodies=bodies) as base_url:
+        _start_panel_scan(driver, browser_name, base_url, tabs, received)
         wait_until(
             driver,
             FAILED_CHUNK_WAIT_SECONDS,
@@ -386,10 +431,17 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
         assert "disk" not in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
 
         driver.switch_to.window(tabs.panel)
+        posted_before = received.count(POSTED_JOB)
         reply = driver.execute_async_script(
             ACTIVATE_PAGE_AND_CLICK, PAGE_PATH, RETRY_BUTTON_SELECTOR
         )
         assert not (isinstance(reply, dict) and "error" in reply), reply
+        # The background refuses a retry unless the page tab is the active one ("page changed since the
+        # scan"), and every switch_to.window of a wait below makes the panel tab active again. So stay off
+        # the panel until the retry's extract job POST reaches the core: the page check is behind it by then.
+        wait_until(
+            driver, FAILED_CHUNK_WAIT_SECONDS, lambda _d: received.count(POSTED_JOB) > posted_before
+        )
         # The retry is one more extract job; its done event drops the failed-chunk row and adds the chunk's row.
         wait_until(
             driver,
@@ -412,29 +464,35 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
 def test_stop_ends_the_scan_and_keeps_highlights(
     driver: Any, browser_name: str, page_server: str
 ) -> None:
-    """C3: Stop sends panel:scanCancel; the strip reads stopped once the scan ends and the highlights stay.
+    """C3: Stop sends panel:scanCancel; the scan ends and the highlights stay.
 
-    Cancel is proven indirectly: panel:scanCancel is a runtime message that never reaches the stub. The
-    scan ends only after the cancel, because chunk 2 is held, so running going False shows the cancel took.
+    Cancel is proven on the core: panel:scanCancel is a runtime message that never reaches the stub, but
+    the abort ends the scan's job poll loop, so GET /jobs/ requests stop. The scan ends only after the
+    cancel, because chunk 1 is held, so the polls stopping shows the cancel took. The strip's stopped
+    text is waited on last, after the core proof.
     """
     driver.set_window_size(*VIEWPORT)
     tabs = _open_tabs(driver, browser_name, page_server)
     bodies: list[str] = []
+    received: list[str] = []
     routes = scan_job_routes(
         bodies,
         CLASSIFY_OUTPUT,
         lambda chunk, _attempt: _chunk_output(chunk) if chunk == 0 else None,
     )
-    with stub_core(routes, bodies=bodies) as base_url:
-        _start_panel_scan(driver, browser_name, base_url, tabs)
-        wait_until(driver, SCAN_WAIT_SECONDS, lambda d: _strip(d, tabs)["chunk"] == "chunk 2 of 3")
-        # The strip moves to chunk 2 before the page tab wraps chunk 1's word: wait for the highlight.
+    with stub_core(routes, received=received, bodies=bodies) as base_url:
+        _start_panel_scan(driver, browser_name, base_url, tabs, received)
+        # Chunks run one at a time and only chunk 0 is answered, so "Heat" shows once chunk 0 is done
+        # while chunk 1 is in flight (held): the scan is mid-run here.
         wait_until(
             driver,
             SCAN_WAIT_SECONDS,
             lambda d: "Heat" in _in_window(d, tabs.page, HIGHLIGHT_WORDS_SCRIPT),
         )
 
+        # The held chunk's poll loop must be running before the cancel, or the quiet check proves nothing.
+        polls_before_stop = _poll_count(received)
+        assert polls_before_stop >= 1, "no job poll ran before the stop click"
         # Stop sets the stopped flag and sends panel:scanCancel in one handler; the scan then ends.
         # Retry the click: the panel redraws the strip, so a one-shot click can miss the stop button
         # and the scan would never end.
@@ -443,9 +501,17 @@ def test_stop_ends_the_scan_and_keeps_highlights(
             SCAN_WAIT_SECONDS,
             lambda d: _in_window(d, tabs.panel, CLICK_SCRIPT, ".scan-stop") is True,
         )
-        wait_until(driver, SCAN_WAIT_SECONDS, lambda d: _strip(d, tabs)["running"] is False)
-        # The strip's state text is the translated word ("Scan stopped"), so match the word inside it.
-        assert "stopped" in _strip(driver, tabs)["state"]
+        # Wait on the core, not the strip: the scan ends only after the cancel, and the held chunk's
+        # poll loop exiting is what proves it. The count must stay flat for POLL_QUIET_SECONDS after the click.
+        wait_until(driver, CANCEL_QUIET_WAIT_SECONDS, _scan_ended_condition(received))
+        # The strip's state text is the translated word ("Scan stopped"): wait for it, it redraws late.
+        _wait_strip(
+            driver,
+            tabs,
+            lambda s: "stopped" in (s["state"] or ""),
+            "scan stopped",
+            SCAN_WAIT_SECONDS,
+        )
         assert "Heat" in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
 
 
@@ -463,7 +529,7 @@ def test_rescan_keeps_a_known_concept_marked(
     routes["/scan/classification"] = CACHED_CLASSIFICATION
     routes[MARK_PATH] = {"status": "known"}
     with stub_core(routes, received=received, bodies=bodies) as base_url:
-        _start_panel_scan(driver, browser_name, base_url, tabs)
+        _start_panel_scan(driver, browser_name, base_url, tabs, received)
         # The strip reads chunk 3 of 3 with the stop button gone; a timeout reports the strip reading then.
         _wait_strip(
             driver,

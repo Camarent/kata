@@ -11,8 +11,9 @@
 #   scripts/dev/check-all.sh --py     ruff, mypy, pytest (with coverage) only: the Python part of the
 #                                     full run, without the -m filter
 #   scripts/dev/check-all.sh --merge  ruff, mypy, pytest -m 'not e2e and not browser' (with coverage), extension
-#                                     build and test, editor test, and the browser tests (when browsers
-#                                     are installed), run as concurrent jobs
+#                                     build and test, editor test, and the browser smoke (-m 'browser and
+#                                     smoke', one case per engine; when browsers are installed), run as
+#                                     concurrent jobs
 #   merge and full: the extension build runs once, and the browser deps install once, before the
 #                                     jobs start. The jobs (pytest, extension tests and js audit, browser
 #                                     tests, editor tests) run concurrently. The browser tests read a
@@ -254,11 +255,11 @@ prepare_browser() {
 
 # run_browser_engine <name> <-m expression>: the browser cases of one engine, as one job. Each case
 # carries its engine marker (tests/browser/conftest.py), so the two engine expressions select every
-# browser case in exactly one job. Only the firefox job needs install-browsers.sh (Firefox and
+# browser case in exactly one job. The firefox and smoke jobs need install-browsers.sh (Firefox and
 # geckodriver); the chrome job runs without that gate.
 run_browser_engine() {
   local name="$1" expr="$2" dir
-  if [ "$name" = firefox ] && ! scripts/dev/install-browsers.sh --status; then
+  if [ "$name" != chrome ] && ! scripts/dev/install-browsers.sh --status; then
     dir="$(scripts/dev/install-browsers.sh --print-dir)"
     echo "check-all: browser tests skipped: firefox or geckodriver missing from $dir; run scripts/dev/install-browsers.sh"
     return 0
@@ -270,6 +271,9 @@ run_browser_engine() {
 
 run_browser_firefox() { run_browser_engine firefox 'browser and firefox'; }
 run_browser_chrome() { run_browser_engine chrome 'browser and chrome'; }
+# The merge job: only the browser smoke (tests/browser/test_panel_flow.py, marked smoke), in both
+# engines. The other browser files run in the full gate (docs/test-speed-2-gate-fit.md).
+run_browser_smoke() { run_browser_engine smoke 'browser and smoke'; }
 
 # --browser mode: the firefox job prints its skip line when browsers are missing. Chrome runs
 # only with the browser build and deps prepared (the browser arm of the mode case gates it).
@@ -324,7 +328,7 @@ case "$MODE" in
   setup) ;;
   unit)  run_lint; run_tests -m 'not integration and not e2e and not smoke and not browser' ;;
   py)    start_postgres; run_python ;;
-  merge) start_postgres; run_lint; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor ;;
+  merge) start_postgres; run_lint; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_tests browser_smoke=run_browser_smoke editor=run_editor ;;
   ext)   run_extension; run_editor ;;
   editor) run_editor ;;
   browser) if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; run_browser; else run_browser_firefox; fi ;;

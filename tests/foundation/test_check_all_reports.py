@@ -66,7 +66,7 @@ def test_editor_mode_is_a_flag_and_runs_in_full_merge_and_ext():
     assert "  editor) run_editor ;;" in text
     assert "  ext)   run_extension; run_editor ;;" in text
     assert (
-        "merge) start_postgres; run_lint; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor ;;"
+        "merge) start_postgres; run_lint; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_tests browser_smoke=run_browser_smoke editor=run_editor ;;"
         in text
     )
     assert "run_merge_tests() { run_tests -m 'not e2e and not browser'; }" in text

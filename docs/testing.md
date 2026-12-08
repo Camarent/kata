@@ -8,13 +8,21 @@ The gate levels must fit these wall-time limits:
 | merge | `scripts/dev/check-all.sh --merge` | 5 min (300 s) |
 | full | [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) | 9 min (540 s) |
 
-The merge and full levels run the browser tests as one concurrent job with pytest, the extension and the editor. The browser cases run under pytest-xdist, `-n auto` capped at 4 workers. The browser job runs only when Firefox and geckodriver are installed ([scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh)); otherwise it prints a skip line. `--setup` on a fresh `.venv` also installs [requirements-browser.txt](../requirements-browser.txt) when that file exists.
+The merge level runs the browser smoke as one concurrent job with pytest, the extension and the editor. The final level runs every browser case in the same way. The browser cases run under pytest-xdist, `-n auto` capped at 4 workers. The browser job runs only when Firefox and geckodriver are installed ([scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh)); otherwise it prints a skip line. `--setup` on a fresh `.venv` also installs [requirements-browser.txt](../requirements-browser.txt) when that file exists.
 
 Which gate runs what:
 
 - The task gate runs the unit level plus the task's own tests. It does not run browser tests.
-- The full gate runs once, at the merge. It runs every suite, including the browser tests.
-- Browser tests run at merge and full level only. The unit level excludes them (`-m 'not browser'`).
+- The merge level runs once per stage. It runs the browser smoke, not the other browser tests.
+- The final gate (the full level) runs once per stage. It runs every suite, including all browser tests.
+- Browser tests run at merge (smoke only) and at the final gate. The unit level excludes them (`-m 'not browser'`).
+
+Gate purposes:
+
+- Task gate: checks the files the task touched, fast. It runs the unit level plus the task's own tests.
+- Unit level (`scripts/dev/check-all.sh --unit`): checks pure logic. It excludes integration, e2e, smoke and browser tests.
+- Merge level (`scripts/dev/check-all.sh --merge`): checks that the merged tasks work together, fast enough to run per stage. Its browser part is the smoke `tests/browser/test_panel_flow.py::test_panel_flow` (marked `smoke`), one case per engine.
+- Final gate (full level, `scripts/dev/check-all.sh`): checks the whole system and runs all browser tests, once per stage.
 
 Targets are set for an 8-core Linux machine. Measure a level as one bare run of `check-all.sh` at that level, wall time, on an idle machine.
 
