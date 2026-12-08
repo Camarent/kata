@@ -223,6 +223,14 @@ overrides, which `pg.sh env` prints; no config file is copied or generated. The 
 
 The VM stack (Dockerfile, compose, backup, restore, provisioning) has its own runbook: [`deployment.md`](deployment.md). The local deploy command, [scripts/dev/deploy-web.sh](../scripts/dev/deploy-web.sh), ships `origin/master` to the VM; its settings and timer are in that runbook. Its scripts are tested in `tests/scripts/` (`test_*.py` for backup, restore, relocate, provision, stack, image rules and Caddyfile) with no network and no real VM; [scripts/deploy/validate_stack.py](../scripts/deploy/validate_stack.py) needs `docker compose` on the PATH.
 
+## Dev stub Ollama (dev and test only)
+
+[scripts/dev/stub_ollama.py](../scripts/dev/stub_ollama.py) plays a local model server on 127.0.0.1 for dev and tests. It has no command line: load the file by path and start the `StubOllama` class as a context manager, with the mode as its `mode` argument. [tests/e2e/relay_stub_support.py](../tests/e2e/relay_stub_support.py) shows the load.
+
+Modes: `ok` (fixed or JSON replies that the worker parses), `garbage` (a body that is not JSON), `reasoning` (empty content with a reasoning field), `error500` (a 500 with a JSON error), `slow` (holds the reply until the test sets the slow gate). A client can pick a mode per request with the `X-Stub-Mode` header.
+
+`scripts/dev/check-all.sh --relay` runs the relay stub end-to-end files against this stub.
+
 ## Coding guidelines
 
 Per-language guideline files that agents follow when they edit code: `python.md` for Python, `typescript.md` for TypeScript, and `base.md` for all languages. They sit in the shared practices folder (`practices/guidelines/`), not in this repo.

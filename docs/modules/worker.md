@@ -140,7 +140,7 @@ Runs the pull loop. Takes one job from `GET /jobs/next` for each kind that has a
 
 ## Relay provider
 
-[worker/kata_worker/providers/relay.py](../../worker/kata_worker/providers/relay.py) `RelayProvider` answers a chat call through the owning user's add-on. `run_once` sets a user context (a contextvar) so the provider knows which user the call belongs to. The provider queues the request through the core relay routes, polls for the answer until `relay.timeout_seconds`, and raises `ProviderError` on timeout, offline add-on or a failed call. The router ([router](../../worker/kata_worker/providers/router.py)) then moves to the next provider in the chain. The failure reason is stored on the job as a fixed code; the worker never stores a host or URL.
+[worker/kata_worker/providers/relay.py](../../worker/kata_worker/providers/relay.py) `RelayProvider` answers a chat call through the owning user's add-on. `RelayProvider.complete` queues a JSON chat body (`messages`, `max_tokens`, `temperature` when set) with no model; the add-on fills the model in. `run_once` sets a user context (a contextvar) so the provider knows which user the call belongs to. The provider queues the request through the core relay routes, polls for the answer until `relay.timeout_seconds`, and raises `ProviderError` on timeout, offline add-on or a failed call. The router ([router](../../worker/kata_worker/providers/router.py)) then moves to the next provider in the chain. The failure reason is stored on the job as a fixed code; the worker never stores a host or URL.
 
 Invariant: a relay call runs only for the user that queued it. Without a user context the provider refuses the call.
 
