@@ -14,9 +14,10 @@
 #                                     build and test, editor test, and the browser tests (when browsers
 #                                     are installed), run as concurrent jobs
 #   merge and full: the extension build runs once, and the browser deps install once, before the
-#                                     jobs start. The jobs (pytest, extension tests and js audit then the
-#                                     browser tests, editor tests) run concurrently; the browser tests
-#                                     wait for the extension tests, which rebuild extension/dist. The script waits for every
+#                                     jobs start. The jobs (pytest, extension tests and js audit, browser
+#                                     tests, editor tests) run concurrently. The browser tests read a
+#                                     private copy of the built extension/dist, so the extension tests'
+#                                     rebuild cannot race them. The script waits for every
 #                                     job and exits 1 with CHECK-ALL FAILED at <job> for the first red one.
 #                                     Each job logs to its own file under the run dir; a red job's log is
 #                                     printed, a green job prints only its "check-all:" notice lines (skip
@@ -109,16 +110,28 @@ run_cmd() {
 # step <name> <command...>: run one command through run_cmd; exit 1 on red. Outside a job it prints
 # CHECK-ALL FAILED at <name>. Inside a job (CHECK_ALL_JOB set) it prints one "check-all:" line
 # instead: run_parallel prints the CHECK-ALL FAILED line for the job, once.
+# On green it prints "check-all: step <name> took <N>s" (whole seconds); run_parallel keeps that line.
 step() {
-  local name="$1"
+  local name="$1" start="$SECONDS"
   shift
-  run_cmd "$@" && return 0
-  if [ -n "${CHECK_ALL_JOB:-}" ]; then
-    echo "check-all: step $name failed"
+  if ! run_cmd "$@"; then
+    if [ -n "${CHECK_ALL_JOB:-}" ]; then
+      echo "check-all: step $name failed"
+      exit 1
+    fi
+    echo "CHECK-ALL FAILED at $name"
     exit 1
   fi
-  echo "CHECK-ALL FAILED at $name"
-  exit 1
+  echo "check-all: step $name took $((SECONDS - start))s"
+}
+
+# timed <name> <function>: run one setup or serial function without run_cmd, then print the same
+# "check-all: step <name> took <N>s" line as step. A failing function ends the script (set -e).
+timed() {
+  local name="$1" start="$SECONDS"
+  shift
+  "$@"
+  echo "check-all: step $name took $((SECONDS - start))s"
 }
 
 setup_python() {
@@ -153,8 +166,13 @@ setup_editor() {
   [ -d editor/node_modules ] || npm --prefix editor ci --no-audit --no-fund
 }
 
-# One shared server for every worktree. The lock stops two runs from running initdb together.
+# start_postgres: timed wrapper, so the step line prints for every mode that starts the server.
 start_postgres() {
+  timed start_postgres start_postgres_server
+}
+
+# One shared server for every worktree. The lock stops two runs from running initdb together.
+start_postgres_server() {
   local state="${XDG_STATE_HOME:-$HOME/.local/state}/kata"
   mkdir -p "$state"
   (
@@ -189,9 +207,13 @@ run_smoke() {
   step smoke .venv/bin/python -m pytest tests -m 'smoke and not browser'
 }
 
-# Runs once before any job that loads extension/dist (run_extension, run_browser).
+# Runs once before any job that loads extension/dist (run_extension, run_browser). It also copies the
+# built dist into RUN_TMP: the browser job loads that copy, so the extension job's rebuild cannot race it.
 build_extension() {
   step extension-build npm --prefix extension run build
+  BROWSER_EXTENSION_DIST="$RUN_TMP/extension-dist"
+  cp -R extension/dist "$BROWSER_EXTENSION_DIST"
+  export KATA_BROWSER_EXTENSION_DIST="$BROWSER_EXTENSION_DIST"
 }
 
 run_extension_tests() {
@@ -230,24 +252,30 @@ prepare_browser() {
   fi
 }
 
-run_browser() {
-  local dir
-  dir="$(scripts/dev/install-browsers.sh --print-dir)"
-  if ! scripts/dev/install-browsers.sh --status; then
+# run_browser_engine <name> <-m expression>: the browser cases of one engine, as one job. Each case
+# carries its engine marker (tests/browser/conftest.py), so the two engine expressions select every
+# browser case in exactly one job. Only the firefox job needs install-browsers.sh (Firefox and
+# geckodriver); the chrome job runs without that gate.
+run_browser_engine() {
+  local name="$1" expr="$2" dir
+  if [ "$name" = firefox ] && ! scripts/dev/install-browsers.sh --status; then
+    dir="$(scripts/dev/install-browsers.sh --print-dir)"
     echo "check-all: browser tests skipped: firefox or geckodriver missing from $dir; run scripts/dev/install-browsers.sh"
     return 0
   fi
   # One xdist worker per core, at most BROWSER_MAX_WORKERS. Each driver fixture owns its profile dir,
   # driver port and temp dir (tests/browser/conftest.py), so workers do not share browser state.
-  step browser .venv/bin/python -m pytest tests/browser -m browser -n auto --maxprocesses "$BROWSER_MAX_WORKERS"
+  step "browser_$name" .venv/bin/python -m pytest tests/browser -m "$expr" -n auto --maxprocesses "$BROWSER_MAX_WORKERS"
 }
 
-# The extension tests (build.test.ts, sidepanelBoot.test.ts) rebuild extension/dist, which build.mjs
-# removes before it writes. Running the browser cases in the same job, after them, keeps a case from
-# copying dist while a test rebuilds it (a setup error that only shows under load).
-run_extension_then_browser() {
-  run_extension_tests
-  run_browser
+run_browser_firefox() { run_browser_engine firefox 'browser and firefox'; }
+run_browser_chrome() { run_browser_engine chrome 'browser and chrome'; }
+
+# --browser mode: the firefox job prints its skip line when browsers are missing. Chrome runs
+# only with the browser build and deps prepared (the browser arm of the mode case gates it).
+run_browser() {
+  run_browser_firefox
+  run_browser_chrome
 }
 
 # run_parallel <label=function>...: run each function as a background job, wait for every job, then
@@ -289,17 +317,17 @@ run_reports() {
     || echo "jscpd: report step could not run (non-blocking)"
 }
 
-setup_python
-setup_extension
-setup_editor
+timed setup_python setup_python
+timed setup_extension setup_extension
+timed setup_editor setup_editor
 case "$MODE" in
   setup) ;;
   unit)  run_lint; run_tests -m 'not integration and not e2e and not smoke and not browser' ;;
   py)    start_postgres; run_python ;;
-  merge) start_postgres; run_lint; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_then_browser editor=run_editor ;;
+  merge) start_postgres; run_lint; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor ;;
   ext)   run_extension; run_editor ;;
   editor) run_editor ;;
-  browser) if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; fi; run_browser ;;
-  full)  start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_then_browser editor=run_editor; run_reports ;;
+  browser) if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; run_browser; else run_browser_firefox; fi ;;
+  full)  start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor; run_reports ;;
 esac
 echo "CHECK-ALL OK ($MODE)"

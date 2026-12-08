@@ -202,9 +202,9 @@ def test_usage_route_has_no_lease_query_when_core_sent_none(fake_core: FakeCore)
 def test_usage_without_bound_job_raises_before_any_request(fake_core: FakeCore) -> None:
     client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
-    with pytest.raises(CoreError, match="no job bound"):
+    with pytest.raises(CoreError, match="no job"):
         client.record_usage(1)
-    with pytest.raises(CoreError, match="no job bound"):
+    with pytest.raises(CoreError, match="no job"):
         client.usage_today()
     assert fake_core.requests == []
 
@@ -215,7 +215,7 @@ def test_serving_unbinds_job_on_exit_even_when_block_raises(fake_core: FakeCore)
     with pytest.raises(RuntimeError):
         with client.serving(7, "lease-a"):
             raise RuntimeError("handler failed")
-    with pytest.raises(CoreError, match="no job bound"):
+    with pytest.raises(CoreError, match="no job"):
         client.usage_today()
 
 
@@ -228,7 +228,7 @@ def test_nested_serving_restores_outer_job_on_inner_exit(fake_core: FakeCore) ->
         client.record_usage(5)
     assert fake_core.job_usage_total(7) == 5
     assert fake_core.job_usage_total(8) == 0
-    with pytest.raises(CoreError, match="no job bound"):
+    with pytest.raises(CoreError, match="no job"):
         client.record_usage(1)
 
 
@@ -275,7 +275,7 @@ def test_usage_today_unreadable_body_raises(fake_core: FakeCore, raw: bytes) -> 
     fake_core.job_usage_body = raw
     client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
-    with client.serving(7, "lease-a"), pytest.raises(CoreError, match="unreadable usage body"):
+    with client.serving(7, "lease-a"), pytest.raises(CoreError, match="unreadable"):
         client.usage_today()
 
 

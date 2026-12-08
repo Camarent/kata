@@ -6,6 +6,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from kata_core.config import Config
 from kata_core.storage.concepts import create_concept
@@ -16,6 +17,12 @@ from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
 WIRE_ITEMS = 3000  # about 350 KB of dojo-shape JSON
+
+
+@pytest.fixture
+def db(shared_db: ScratchDatabase) -> ScratchDatabase:
+    """The module's shared database, emptied by shared_db."""
+    return shared_db
 
 
 def _user_token(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:

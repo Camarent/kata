@@ -10,10 +10,17 @@ from collections.abc import Callable
 import httpx
 import pytest
 from fakes.fake_model import FakeModel
+from support.scratch_db import ScratchDatabase
 
 JOB_DEADLINE_SECONDS = 20.0
 POLL_STEP_SECONDS = 0.05
 HTTP_TIMEOUT_SECONDS = 10.0
+
+
+@pytest.fixture
+def db(shared_db: ScratchDatabase) -> ScratchDatabase:
+    """The module's shared database, emptied by shared_db."""
+    return shared_db
 
 
 @pytest.mark.smoke

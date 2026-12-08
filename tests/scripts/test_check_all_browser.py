@@ -19,16 +19,15 @@ SCRIPT = REPO_ROOT / "scripts" / "dev" / "check-all.sh"
 # holds the STUB_FAIL value, which exits 1.
 STUB_QRUN = """import os
 import sys
-import time
 
 if os.environ.get("STUB_FAIL") in sys.argv[2:]:
     sys.exit(1)
-# A step whose argument list holds STUB_MARK_ARG is slow, then writes STUB_MARK_FILE: the file proves
-# the run waited for that job.
+# A step whose argument list holds STUB_MARK_ARG prints STUB_MARK_LINE and exits STUB_MARK_EXIT.
+# run_parallel prints a red job's whole log only after it waits for that job, so the line shows
+# the run waited for the job. No sleep or polling is needed.
 if os.environ.get("STUB_MARK_ARG") in sys.argv[2:]:
-    time.sleep(1)
-    with open(os.environ["STUB_MARK_FILE"], "w", encoding="utf-8") as marker:
-        marker.write("done")
+    print("STUB_MARK_LINE", flush=True)
+    sys.exit(int(os.environ.get("STUB_MARK_EXIT", "0")))
 """
 STUB_PG = "#!/usr/bin/env bash\nexit 0\n"
 # install-browsers.sh: --print-dir prints a path, --status fails (browsers missing).
@@ -43,6 +42,9 @@ esac
 # The lookbehind skips the interpreter flag in "python -m pytest".
 M_ARG = re.compile(r"(?<!python)\s-m\s+('[^']*'|\S+)")
 BROWSER_VALUE = "browser"
+# The -m value of the browser engine step: a shell variable filled by run_browser_engine's caller.
+ENGINE_STEP_VALUE = '"$expr"'
+ENGINE_EXPRESSIONS = ("browser and firefox", "browser and chrome")
 
 
 def _m_args(text: str) -> list[str]:
@@ -73,12 +75,17 @@ def test_browser_mode_cannot_combine_with_another_mode() -> None:
 
 
 def test_every_other_pytest_marker_excludes_browser() -> None:
-    values = _m_args(SCRIPT.read_text(encoding="utf-8"))
+    text = SCRIPT.read_text(encoding="utf-8")
+    values = _m_args(text)
     # Non-vacuous: the script has the unit, smoke, py, merge, full and browser selections.
     assert len(values) >= 6, values
-    offenders = [value for value in values if not _excludes_browser(value)]
+    # The engine step passes its expression through ENGINE_STEP_VALUE; the engine expressions are
+    # checked at their run_browser_firefox and run_browser_chrome calls below.
+    offenders = [v for v in values if v != ENGINE_STEP_VALUE and not _excludes_browser(v)]
     assert offenders == [], offenders
-    assert [v for v in values if v.strip("'") == BROWSER_VALUE] == [BROWSER_VALUE]
+    assert values.count(ENGINE_STEP_VALUE) == 1, values
+    engines = re.findall(r"run_browser_engine \w+ '([^']*)'", text)
+    assert sorted(engines) == sorted(ENGINE_EXPRESSIONS), engines
 
 
 def test_check_detects_a_marker_without_browser_exclusion() -> None:
@@ -114,19 +121,25 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
         '#!/usr/bin/env bash\necho "Python 3.14.0"\n', encoding="utf-8"
     )
     (root / ".venv" / "bin" / "python").chmod(0o755)
-    for rel in ("extension/node_modules", "editor/node_modules", "extension/tools-js/node_modules"):
+    # extension/dist: build_extension copies it into RUN_TMP after the (stubbed) build.
+    for rel in (
+        "extension/node_modules",
+        "extension/dist",
+        "editor/node_modules",
+        "extension/tools-js/node_modules",
+    ):
         (root / rel).mkdir(parents=True)
 
 
 def _run_merge_sandbox(
-    root: Path, fail_arg: str | None, mode: str = "--merge"
+    root: Path, fail_arg: str | None, mode: str = "--merge", editor_exit: int = 0
 ) -> subprocess.CompletedProcess[str]:
     env = dict(
         os.environ, KATA_QRUN=str(root / "qrun.py"), TMPDIR=str(root), XDG_STATE_HOME=str(root)
     )
     env.pop("STUB_FAIL", None)
     env["STUB_MARK_ARG"] = "editor"
-    env["STUB_MARK_FILE"] = str(root / "editor-marker")
+    env["STUB_MARK_EXIT"] = str(editor_exit)
     if fail_arg is not None:
         env["STUB_FAIL"] = fail_arg
     return subprocess.run(
@@ -144,11 +157,10 @@ def test_merge_red_job_fails_the_run_after_waiting() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         _sandbox(root)
-        result = _run_merge_sandbox(root, fail_arg="-n")
-        # The editor job is slower than the red pytest job: its marker exists only if the run waited.
-        marker_written = (root / "editor-marker").exists()
+        # The editor job is red too: its log is printed only once the run has waited for it.
+        result = _run_merge_sandbox(root, fail_arg="-n", editor_exit=1)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert marker_written, "run ended before the slower editor job finished"
+    assert "STUB_MARK_LINE" in result.stdout, "run ended before the slower editor job finished"
     assert "CHECK-ALL FAILED at pytest" in result.stdout
     assert "CHECK-ALL OK" not in result.stdout
     # The failing job's log shows its step once, and the run prints the FAILED line once.
@@ -177,6 +189,19 @@ def test_merge_green_run_skips_browser_without_ending_the_run() -> None:
     assert "CHECK-ALL OK (merge)" in result.stdout
 
 
+def test_chrome_job_runs_without_the_firefox_gate() -> None:
+    # Browsers absent: the chrome step still runs (STUB_FAIL turns that step red), and only the
+    # firefox job prints the skip line.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _sandbox(root)
+        result = _run_merge_sandbox(root, fail_arg="browser and chrome")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "CHECK-ALL FAILED at browser_chrome" in result.stdout
+    assert result.stdout.count("browser tests skipped") == 1, result.stdout
+    assert "browser tests skipped: firefox or geckodriver missing" in result.stdout
+
+
 def test_browser_pytest_step_runs_under_xdist_with_a_worker_cap() -> None:
     # The browser step runs its cases in parallel workers: -n auto, capped by BROWSER_MAX_WORKERS.
     script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
@@ -197,6 +222,30 @@ def test_browser_step_runs_after_extension_build_in_every_mode() -> None:
     assert full_line.index("build_extension") < full_line.index("run_parallel"), full_line
     browser_line = next(line for line in body.splitlines() if line.lstrip().startswith("browser)"))
     assert browser_line.index("build_extension") < browser_line.index("run_browser"), browser_line
+
+
+def test_browser_job_runs_beside_the_extension_job_in_merge_and_full() -> None:
+    # Sequential browser-after-extension is gone: the browser cases are their own concurrent job.
+    script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
+    assert "run_extension_then_browser" not in script
+    body = script.split('\ncase "$MODE" in\n', 1)[1]
+    for prefix in ("merge)", "full)"):
+        line = next(line for line in body.splitlines() if line.lstrip().startswith(prefix))
+        assert "extension=run_extension_tests" in line, line
+        assert "browser_firefox=run_browser_firefox" in line, line
+        assert "browser_chrome=run_browser_chrome" in line, line
+
+
+def test_browser_job_loads_a_copy_of_the_extension_taken_after_the_build() -> None:
+    # The extension job rebuilds extension/dist; the browser job must load a copy made before that.
+    script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
+    build = script.split("build_extension() {\n", 1)[1].split("\n}\n", 1)[0]
+    assert build.index("step extension-build") < build.index(
+        'cp -R extension/dist "$BROWSER_EXTENSION_DIST"'
+    ), build
+    assert 'export KATA_BROWSER_EXTENSION_DIST="$BROWSER_EXTENSION_DIST"' in build, build
+    conftest = (REPO_ROOT / "tests" / "browser" / "conftest.py").read_text(encoding="utf-8")
+    assert 'os.environ.get("KATA_BROWSER_EXTENSION_DIST")' in conftest
 
 
 def test_browser_mode_without_browsers_exits_zero_without_building() -> None:

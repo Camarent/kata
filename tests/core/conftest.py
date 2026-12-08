@@ -1,9 +1,8 @@
-"""Live Postgres fixtures: session config, and a throwaway migrated database per test."""
+"""Live Postgres fixtures: session config, a throwaway database per test, and one per module (module_db)."""
 
 from __future__ import annotations
 
 import sys
-import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -15,14 +14,20 @@ from kata_core.api.app import create_app
 from kata_core.api.deps import get_conn, get_validator
 from kata_core.config import Config, load_config, process_config
 from kata_core.relay import service as relay_service
-from kata_core.storage.provision import connect, create_database, drop_database, migrate
+from kata_core.storage.provision import connect
 
 TESTS_DIR = Path(__file__).resolve().parents[1]
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
 from support.oidc import FakeOidcValidator  # noqa: E402 - sys.path set above
-from support.scratch_db import CREATED_DB_NAMES, ScratchDatabase  # noqa: E402 - sys.path set above
+from support.scratch_db import (  # noqa: E402 - sys.path set above
+    CREATED_DB_NAMES,
+    ScratchDatabase,
+    close_scratch_database,
+    open_scratch_database,
+    truncate_rows,
+)
 
 
 @pytest.fixture
@@ -72,21 +77,26 @@ def no_leaked_test_databases(cfg: Config) -> Iterator[None]:
 
 
 @pytest.fixture
-def db(cfg: Config, request: pytest.FixtureRequest) -> Iterator[ScratchDatabase]:
+def db(cfg: Config) -> Iterator[ScratchDatabase]:
     """Create '<configured name>_t<uuid8>', migrate it, and drop it after the test."""
-    name = f"{cfg.get('database', 'name')}_t{uuid.uuid4().hex[:8]}"
-    create_database(cfg, name)
-    CREATED_DB_NAMES.append(name)
-    database = ScratchDatabase(cfg, name)
-    request.addfinalizer(lambda: _teardown(database))
-    with database.connect() as conn:
-        migrate(conn)
+    database = open_scratch_database(cfg)
     yield database
+    close_scratch_database(database)
 
 
-def _teardown(database: ScratchDatabase) -> None:
-    database.close()
-    drop_database(database.cfg, database.name)
+@pytest.fixture(scope="module")
+def module_db(cfg: Config) -> Iterator[ScratchDatabase]:
+    """One migrated scratch database for a whole module. Its tests call truncate_rows before they start."""
+    database = open_scratch_database(cfg)
+    yield database
+    close_scratch_database(database)
+
+
+@pytest.fixture
+def shared_db(module_db: ScratchDatabase) -> ScratchDatabase:
+    """The module's shared database, emptied so the test starts with no rows. The only place that resets it."""
+    truncate_rows(module_db)
+    return module_db
 
 
 @pytest.fixture

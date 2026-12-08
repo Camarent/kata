@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import socket
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -42,16 +41,3 @@ def fake_model() -> Iterator[FakeModel]:
         yield model
     finally:
         fake_model_module.stop(model)
-
-
-@pytest.fixture
-def silent_server() -> Iterator[str]:
-    """A loopback socket that accepts connections but never answers; closed at teardown."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        sock.bind(("127.0.0.1", 0))
-        sock.listen(1)
-        host, port = sock.getsockname()[:2]
-        yield f"http://{host}:{port}"
-    finally:
-        sock.close()

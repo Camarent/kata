@@ -62,6 +62,8 @@ _spec.loader.exec_module(_core_conftest)
 # Re-exported so pytest registers the core database fixtures for the e2e tests.
 cfg = _core_conftest.cfg
 db = _core_conftest.db
+module_db = _core_conftest.module_db
+shared_db = _core_conftest.shared_db
 no_leaked_test_databases = _core_conftest.no_leaked_test_databases
 
 # The browser harness fixtures for the browser e2e cases, loaded by path like the core conftest.

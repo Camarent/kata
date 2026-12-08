@@ -18,10 +18,10 @@ from browser.signed_in import SESSION_KEY, grant_host_permission, seed_session
 from browser.stub_core import stub_core
 from browser.waits import wait_until
 
-# The probe repeats every LINK_PROBE_INTERVAL_MS (15 s, extension/src/config.ts): wait up to two ticks.
-PROBE_WAIT_SECONDS = 40
 HEALTH_PATH = "/v1/health/deep"
 HEALTH_OK = {"status": "ok", "checks": {}}
+# A deep health that is not "ok": the link probe marks the server down.
+HEALTH_DOWN = {"status": "down", "checks": {}}
 # The Review tab reads the concept marks and the lesson check as it loads; it lists one row, or no
 # Quiz me button shows.
 REVIEW_ROUTES: dict[str, Any] = {
@@ -158,25 +158,37 @@ def _sign_in(driver: Any, browser_name: str, base_url: str) -> None:
 def test_offline_probe_disables_server_actions_and_shows_the_reason(
     browser_name: str, driver: Any
 ) -> None:
-    routes: dict[str, Any] = {HEALTH_PATH: HEALTH_OK, "/v1/courses": COURSES, **REVIEW_ROUTES}
+    # The health route answers from `link`, so the test can make the probe fail while the stub still
+    # serves the Review and Courses data that a tab needs.
+    link: dict[str, Any] = {"health": HEALTH_OK}
+    routes: dict[str, Any] = {
+        HEALTH_PATH: lambda: link["health"],
+        "/v1/courses": COURSES,
+        **REVIEW_ROUTES,
+    }
     with stub_core(routes) as base_url:
         _sign_in(driver, browser_name, base_url)
         wait_until(driver, PANEL_WAIT_SECONDS, _is_enabled(SCAN_BUTTON_SELECTOR))
         assert driver.execute_script(STATE_SCRIPT, SCAN_REASON_SELECTOR) is None
-        # Opening Review and Courses needs the server, so load them now; the panel ends on Review.
+        # Opening Review and Courses needs the server, so load them now while it is up.
         _open_tab(driver, "courses")
         wait_until(driver, PANEL_WAIT_SECONDS, _is_enabled(GENERATE_BUTTON_SELECTOR))
         _open_tab(driver, "review")
         wait_until(driver, PANEL_WAIT_SECONDS, _is_enabled(QUIZ_BUTTON_SELECTOR))
-    # The probe marks the server down: the open Review tab (loaded while up) shows Quiz me off with its reason.
-    wait_until(driver, PROBE_WAIT_SECONDS, _is_disabled(QUIZ_BUTTON_SELECTOR))
-    wait_until(driver, PANEL_WAIT_SECONDS, _has_reason(REVIEW_REASON_SELECTOR))
-    _open_tab(driver, "courses")
-    wait_until(driver, PANEL_WAIT_SECONDS, _is_disabled(GENERATE_BUTTON_SELECTOR))
-    wait_until(driver, PANEL_WAIT_SECONDS, _has_reason(COURSES_REASON_SELECTOR))
-    _open_tab(driver, "scan")
-    wait_until(driver, PANEL_WAIT_SECONDS, _is_disabled(SCAN_BUTTON_SELECTOR))
-    wait_until(driver, PANEL_WAIT_SECONDS, _has_reason(SCAN_REASON_SELECTOR))
+        # Make the deep health fail, then reload the panel: its boot runs one link probe at once, so
+        # the probe result is in place without waiting for the repeat timer.
+        link["health"] = HEALTH_DOWN
+        driver.refresh()
+        wait_until(driver, PANEL_WAIT_SECONDS, _present("nav.tabs"))
+        # The boot probe redraws the panel: wait for its result on the Scan tab before clicking other tabs.
+        wait_until(driver, PANEL_WAIT_SECONDS, _is_disabled(SCAN_BUTTON_SELECTOR))
+        wait_until(driver, PANEL_WAIT_SECONDS, _has_reason(SCAN_REASON_SELECTOR))
+        _open_tab(driver, "review")
+        wait_until(driver, PANEL_WAIT_SECONDS, _is_disabled(QUIZ_BUTTON_SELECTOR))
+        wait_until(driver, PANEL_WAIT_SECONDS, _has_reason(REVIEW_REASON_SELECTOR))
+        _open_tab(driver, "courses")
+        wait_until(driver, PANEL_WAIT_SECONDS, _is_disabled(GENERATE_BUTTON_SELECTOR))
+        wait_until(driver, PANEL_WAIT_SECONDS, _has_reason(COURSES_REASON_SELECTOR))
 
 
 def test_sign_out_clears_the_session_and_shows_the_sign_in_form(

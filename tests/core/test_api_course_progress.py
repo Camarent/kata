@@ -20,6 +20,12 @@ NOW = datetime.now(UTC)  # the API checks tokens against the real clock
 DOC: dict[str, Any] = {"items": {"i1": {"ok": 1, "bad": 0, "stage": 0}}}
 
 
+@pytest.fixture
+def db(shared_db: ScratchDatabase) -> ScratchDatabase:
+    """The module's shared database, emptied by shared_db."""
+    return shared_db
+
+
 def _user_token(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
     """Create user `name`, sign in the user for them and return the bearer headers."""
     return bearer_for(db, name)

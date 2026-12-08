@@ -25,7 +25,9 @@ import pytest
 
 TESTS_BROWSER = Path(__file__).resolve().parent
 REPO = TESTS_BROWSER.parents[1]
-EXTENSION_DIST = REPO / "extension" / "dist"
+# check-all.sh sets KATA_BROWSER_EXTENSION_DIST to a private copy of the built dist, so a concurrent
+# extension rebuild cannot race these cases. Unset, the cases read the built dist itself.
+EXTENSION_DIST = Path(os.environ.get("KATA_BROWSER_EXTENSION_DIST") or REPO / "extension" / "dist")
 PAGES_DIR = TESTS_BROWSER / "pages"
 INSTALL_SCRIPT = REPO / "scripts" / "dev" / "install-browsers.sh"
 PRINT_DIR_TIMEOUT_SECONDS = 10
@@ -55,6 +57,18 @@ def browser_name(request: pytest.FixtureRequest) -> str:
     """The browser this case runs in: one case per entry of BROWSER_NAMES."""
     name: str = request.param
     return name
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Mark each browser case with its engine (firefox or chrome) from its browser_name parameter.
+
+    check-all.sh selects the engine jobs with -m, so each case needs its engine as a marker.
+    """
+    for item in items:
+        callspec = getattr(item, "callspec", None)
+        if callspec is None or "browser_name" not in callspec.params:
+            continue
+        item.add_marker(getattr(pytest.mark, callspec.params["browser_name"]))
 
 
 @pytest.fixture

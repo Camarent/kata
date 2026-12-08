@@ -10,7 +10,9 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
+import pytest
 from fakes.fake_model import FakeModel
+from support.scratch_db import ScratchDatabase
 
 HTTP_TIMEOUT_SECONDS = 10.0
 # The worker leases only jobs of its own user (core jobs queue is per user), so the lesson is
@@ -29,6 +31,12 @@ SCRIPTED_TOPICS = (
     {"category": "Maths", "topic": "Percentages"},
 )
 LESSON_HTML = "<html><body>" + "".join(f"<p>{text}</p>" for text in PARAGRAPHS) + "</body></html>"
+
+
+@pytest.fixture
+def db(shared_db: ScratchDatabase) -> ScratchDatabase:
+    """The module's shared database, emptied by shared_db."""
+    return shared_db
 
 
 def test_lesson_round_trip(

@@ -109,8 +109,15 @@ describe("mountPanelStyle", () => {
 });
 
 describe("sidepanel.html", () => {
+  // Read and parsed once for the group; the tests only query it.
+  let page: Document;
+
+  beforeAll(() => {
+    page = parsedPage();
+  });
+
   it("has no inline script: every script element has a src", () => {
-    const scripts = Array.from(parsedPage().querySelectorAll("script"));
+    const scripts = Array.from(page.querySelectorAll("script"));
     expect(scripts.length).toBeGreaterThan(0);
     for (const script of scripts) {
       expect(script.getAttribute("src")).toMatch(/^[\w.-]+\.js$/);
@@ -119,11 +126,11 @@ describe("sidepanel.html", () => {
   });
 
   it("has no inline style: panel CSS comes from panelCss.ts via the boot script", () => {
-    expect(parsedPage().querySelectorAll("style")).toHaveLength(0);
+    expect(page.querySelectorAll("style")).toHaveLength(0);
   });
 
   it("loads the boot script as an external module", () => {
-    const script = parsedPage().querySelector("script[src]");
+    const script = page.querySelector("script[src]");
     expect(script?.getAttribute("type")).toBe("module");
     expect(script?.getAttribute("src")).toBe("sidepanelBoot.js");
   });

@@ -8,6 +8,7 @@ The markers themselves are registered in pyproject.toml.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -19,8 +20,9 @@ TIER_MARKS = {
     "browser": pytest.mark.browser,
 }
 REAL_DOJO_ENV = "KATA_TEST_DOJO"
-# Browser tests are opt-in: they run only when the marker expression is exactly this (-m browser).
-BROWSER_OPT_IN_EXPR = "browser"
+# Browser tests are opt-in: they run only when the marker expression selects the browser marker
+# (-m browser, or -m "browser and firefox" from check-all.sh). A negated "not browser" does not count.
+BROWSER_OPT_IN_PATTERN = re.compile(r"(?<!not )\bbrowser\b")
 
 
 def _real_dojo_available() -> bool:
@@ -29,7 +31,7 @@ def _real_dojo_available() -> bool:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    browser_opted_in = str(config.getoption("markexpr")).strip() == BROWSER_OPT_IN_EXPR
+    browser_opted_in = BROWSER_OPT_IN_PATTERN.search(str(config.getoption("markexpr"))) is not None
     kept: list[pytest.Item] = []
     deselected: list[pytest.Item] = []
     for item in items:
