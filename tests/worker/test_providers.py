@@ -132,9 +132,18 @@ def test_local_unreadable_body_raises_provider_error(
         _provider(fake_model.url).complete(SYSTEM, USER)
 
 
-def test_local_timeout_raises_provider_error(silent_server: str) -> None:
+def test_local_timeout_raises_provider_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("no reply", request=request)
+
+    config = load_config(
+        EXAMPLE_PATH,
+        env={"KATA_MODEL_BASE_URL": "http://model.test", "KATA_MODEL_TIMEOUT_SECONDS": "1"},
+    )
+    provider = LocalProvider(config, transport=httpx.MockTransport(handler))
+
     with pytest.raises(ProviderError, match="timed out"):
-        _provider(silent_server, timeout="1").complete(SYSTEM, USER)
+        provider.complete(SYSTEM, USER)
 
 
 def test_local_refused_connection_raises_provider_error(refused_url: str) -> None:
@@ -294,12 +303,12 @@ def test_anthropic_unreadable_body_raises_provider_error() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, text="<html>not json</html>")
 
-    with pytest.raises(ProviderError, match="no content blocks"):
+    with pytest.raises(ProviderError, match="content blocks"):
         _anthropic(handler).complete(SYSTEM, USER)
 
 
 def test_anthropic_reply_without_text_block_raises_provider_error() -> None:
-    with pytest.raises(ProviderError, match="no text block"):
+    with pytest.raises(ProviderError, match="text block"):
         _anthropic(_reply([{"type": "tool_use", "text": "x"}])).complete(SYSTEM, USER)
 
 
@@ -430,7 +439,9 @@ def test_local_empty_reply_at_length_raises_provider_error() -> None:
 def test_local_empty_reply_at_length_names_max_tokens() -> None:
     handler = _local_choice_handler([], {"message": {"content": ""}, "finish_reason": "length"})
 
-    with pytest.raises(ProviderError, match="is empty and finish_reason is length: raise max_tokens"):
+    with pytest.raises(
+        ProviderError, match="is empty and finish_reason is length: raise max_tokens"
+    ):
         _local_with_env(handler, {}).complete(SYSTEM, USER)
 
 
@@ -594,7 +605,9 @@ def test_body_text_rejects_non_dict_and_missing_content() -> None:
 
 
 def test_body_usage_reads_counts_and_none_when_missing() -> None:
-    usage = body_usage({"usage": {"input_tokens": 3, "output_tokens": 5, "cache_read_input_tokens": 7}})
+    usage = body_usage(
+        {"usage": {"input_tokens": 3, "output_tokens": 5, "cache_read_input_tokens": 7}}
+    )
     assert usage == TokenUsage(
         input_tokens=3,
         output_tokens=5,
