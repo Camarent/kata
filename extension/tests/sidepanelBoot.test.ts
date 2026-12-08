@@ -676,7 +676,7 @@ describe("bootPanel", () => {
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
       await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanConcepts" }));
-      listeners[0]!({ type: "scan:progress", chunkId: 3, state: "failed", index: 1, total: 1, failedReason: "timed out" });
+      listeners[0]!({ type: "scan:progress", chunkId: 3, state: "failed", index: 1, total: 1, failedCode: "relay_timeout" });
       finishScan({ ok: true, data: { ...scanResult, blocks: [] } });
       const retry = await vi.waitFor(() => {
         const found = root.querySelector<HTMLButtonElement>("button.scan-retry");

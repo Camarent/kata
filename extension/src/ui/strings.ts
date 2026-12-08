@@ -364,9 +364,11 @@ export const REVIEW_PENDING_COPY = {
 } as const;
 
 /**
- * Failure copy for failureMessage, keyed by failure code (server code or client error). Each entry
+ * Failure copy for failureMessage, keyed by failure code (server code or client error). Each code entry
  * has three parts: what happened, the cause, and the next step. Wording pending owner approval.
  * relay_timeout_no_cloud_key replaces relay_timeout when no cloud key was set.
+ * succeededCount is the one plain-text entry: the label after "N of M" when a scan partly failed. It is
+ * not a failure code, so failureMessages.ts skips it.
  */
 export const FAILURE_PENDING_COPY = {
   relay_offline: {
@@ -444,6 +446,15 @@ export const FAILURE_PENDING_COPY = {
     cause: "The failure gave no reason we can show.",
     next: "Try again. If it keeps happening, report it with the Details.",
   },
+  succeededCount: "chunks succeeded",
+} as const;
+
+/**
+ * Scan-strip copy that is not a failure row: the label of a failed chunk's Details.
+ * Wording pending owner approval.
+ */
+export const STRIP_PENDING_COPY = {
+  details: "Details",
 } as const;
 
 /**

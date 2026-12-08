@@ -96,7 +96,8 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
     total: message.total,
     ...(message.provider === undefined ? {} : { provider: message.provider }),
     ...(message.model === undefined ? {} : { model: message.model }),
-    ...(message.failedReason === undefined ? {} : { failedReason: message.failedReason }),
+    ...(message.failedCode === undefined ? {} : { failedCode: message.failedCode }),
+    ...(message.failedDetail === undefined ? {} : { failedDetail: message.failedDetail }),
   });
   state.scan = { running: scan.running, chunks };
   // A chunk event that leaves every chunk in a final state ends the scan: the strip then reads done.
@@ -132,7 +133,8 @@ function applyResultChunks(state: PanelState, result: ConceptScanResult): void {
       total: seen?.total ?? total,
       ...(seen?.provider === undefined ? {} : { provider: seen.provider }),
       ...(seen?.model === undefined ? {} : { model: seen.model }),
-      ...(status.reason === undefined ? {} : { failedReason: status.reason }),
+      ...(status.code === undefined ? {} : { failedCode: status.code }),
+      ...(status.detail === undefined ? {} : { failedDetail: status.detail }),
     };
   });
   state.scan = { ...scan, chunks };

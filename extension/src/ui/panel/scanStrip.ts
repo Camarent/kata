@@ -1,11 +1,16 @@
 import type { ScanChunkState } from "../../conceptScan";
+import type { ModelhostFailureDetail } from "../../coreClient";
 import { button, el } from "../dom";
-import { PIN_TEXT } from "../strings";
+import { failureMessage, providerOutcomes } from "../failureMessages";
+import { FAILURE_PENDING_COPY, PIN_TEXT, STRIP_PENDING_COPY } from "../strings";
 
 // The inventory (ui/strings.ts) pins every TEXT_ array, so the strip reads its words from PIN_TEXT.
 
 /** Text between the parts of the strip line (state, chunk, model). */
 const STRIP_SEPARATOR = " · ";
+
+/** Failure code shown for a failed chunk whose job stored no code: the unknown copy. */
+const UNKNOWN_FAILURE_CODE = "unknown";
 
 /** Latest progress of one scan chunk, as the strip shows it. */
 export interface ScanStripChunk {
@@ -15,7 +20,8 @@ export interface ScanStripChunk {
   total: number;
   provider?: string;
   model?: string;
-  failedReason?: string;
+  failedCode?: string;
+  failedDetail?: ModelhostFailureDetail[];
 }
 
 /**
@@ -42,9 +48,9 @@ function answeredChunk(chunks: ScanStripChunk[]): ScanStripChunk | undefined {
 /**
  * The scan strip and its failed-chunk rows, mounted above the scan results. The strip is one element
  * with the stable class `scan-strip`: running or done state, "chunk n of m", the provider and model
- * that answered, and a Stop button while the scan runs. Below it, one row per failed chunk only, with
- * the reason and a Retry button that re-runs just that chunk; waiting, running and done chunks have
- * no row.
+ * that answered, and a Stop button while the scan runs. Below it, one row per failed chunk only: its
+ * number, the mapped failure message, a Retry button that re-runs just that chunk, and a Details
+ * disclosure with the code and the provider outcomes. Waiting, running and done chunks have no row.
  */
 export function renderScanStrip(props: ScanStripProps): HTMLElement {
   const wrap = el("div", undefined, "scan-strip-wrap");
@@ -66,6 +72,11 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
       el("span", `${PIN_TEXT.chunk} ${latest.index + 1} ${PIN_TEXT.of} ${latest.total}`, "scan-strip-chunk"),
     );
   }
+  // A partly failed scan says how many chunks succeeded of the total, next to the failed rows.
+  const succeeded = props.chunks.filter((chunk) => chunk.state === "done").length;
+  if (failedChunks.length > 0 && succeeded > 0 && latest !== undefined) {
+    parts.push(el("span", `${succeeded} ${PIN_TEXT.of} ${latest.total} ${FAILURE_PENDING_COPY.succeededCount}`, "scan-strip-succeeded"));
+  }
   const answered = answeredChunk(props.chunks);
   if (answered !== undefined) {
     const provider = answered.provider ?? "";
@@ -84,8 +95,14 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
     const list = el("ul", undefined, "scan-failed");
     for (const chunk of failedChunks) {
       const item = el("li", undefined, "scan-failed-chunk");
-      item.append(el("span", chunk.failedReason ?? "failed", "scan-failed-reason"));
+      const message = failureMessage(chunk.failedCode ?? UNKNOWN_FAILURE_CODE, providerOutcomes(chunk.failedDetail ?? []));
+      item.append(el("span", `${PIN_TEXT.chunk} ${chunk.index + 1} ${PIN_TEXT.of} ${chunk.total}`, "scan-failed-number"));
+      item.append(el("span", message.message, "scan-failed-reason"));
       item.append(button(PIN_TEXT.retry, () => props.onRetryChunk(chunk.chunkId), "scan-retry"));
+      const details = el("details", undefined, "scan-failed-details");
+      details.append(el("summary", STRIP_PENDING_COPY.details));
+      details.append(el("pre", message.details));
+      item.append(details);
       list.append(item);
     }
     wrap.append(list);

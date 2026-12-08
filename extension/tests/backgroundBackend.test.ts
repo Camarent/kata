@@ -109,7 +109,8 @@ describe("reportChunks", () => {
       total: 5,
       provider: "local",
       model: "m1",
-      failedReason: undefined,
+      failedCode: undefined,
+      failedDetail: undefined,
     };
     expect(tabMessages).toEqual([progress]);
     expect(runtimeMessages).toEqual([progress]);

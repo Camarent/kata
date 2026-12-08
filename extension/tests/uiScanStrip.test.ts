@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import { applyScanProgress } from "../src/sidepanelScan";
+import { failureMessage } from "../src/ui/failureMessages";
 import { renderScanStrip, type ScanStripChunk } from "../src/ui/panel/scanStrip";
-import { PIN_TEXT } from "../src/ui/strings";
+import { FAILURE_PENDING_COPY, PIN_TEXT, STRIP_PENDING_COPY } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000" };
 
@@ -98,24 +99,79 @@ describe("scan strip", () => {
     expect(root.querySelector(".scan-strip-chunk")?.textContent).toBe("chunk 1 of 3");
   });
 
-  it("one row per failed chunk only, with its reason and a Retry button that re-runs that chunk", () => {
+  it("one row per failed chunk only, with its number, the mapped message and a Retry button that re-runs that chunk", () => {
     const onRetryChunk = vi.fn();
     root.append(
       renderScanStrip({
         running: true,
-        chunks: [chunk(0, "waiting"), chunk(1, "running"), chunk(2, "done"), chunk(3, "failed", { failedReason: "timed out", index: 3, total: 4 })],
+        chunks: [chunk(0, "waiting"), chunk(1, "running"), chunk(2, "done"), chunk(3, "failed", { failedCode: "relay_timeout", index: 3, total: 4 })],
         onStop: vi.fn(),
         onRetryChunk,
       }),
     );
     const rows = [...root.querySelectorAll("li.scan-failed-chunk")];
     expect(rows).toHaveLength(1);
-    expect(rows[0].querySelector(".scan-failed-reason")?.textContent).toBe("timed out");
+    expect(rows[0].querySelector(".scan-failed-number")?.textContent).toBe(`${PIN_TEXT.chunk} 4 ${PIN_TEXT.of} 4`);
+    expect(rows[0].querySelector(".scan-failed-reason")?.textContent).toBe(
+      "The PC worker did not answer in time. It is busy or too slow for this request. Try again in a few minutes.",
+    );
     const retry = rows[0].querySelector<HTMLButtonElement>("button.scan-retry");
     expect(retry).not.toBeNull();
     retry!.click();
     expect(onRetryChunk).toHaveBeenCalledTimes(1);
     expect(onRetryChunk).toHaveBeenCalledWith(3);
+  });
+
+  it("a failed chunk's Details holds the code and the provider outcomes, and the message names neither", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        chunks: [
+          chunk(0, "failed", {
+            failedCode: "relay_timeout",
+            failedDetail: [
+              { provider: "local", outcome: "timeout" },
+              { provider: "anthropic", outcome: "not_configured" },
+            ],
+          }),
+        ],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+      }),
+    );
+    const row = root.querySelector("li.scan-failed-chunk");
+    const details = row?.querySelector<HTMLDetailsElement>("details.scan-failed-details");
+    expect(details?.querySelector("summary")?.textContent).toBe(STRIP_PENDING_COPY.details);
+    expect(details?.querySelector("pre")?.textContent).toBe("code: relay_timeout\nlocal: timeout\nanthropic: not_configured");
+    const reason = row?.querySelector(".scan-failed-reason")?.textContent ?? "";
+    expect(reason).toBe(
+      "The PC worker did not answer in time. No cloud key was set, so there was no fallback to a cloud model. Add a cloud key in Settings, then try again.",
+    );
+    for (const name of ["relay_timeout", "local", "timeout", "not_configured", "code:"]) {
+      expect(reason, name).not.toContain(name);
+    }
+  });
+
+  it("a failed chunk without a stored code reads the unknown copy", () => {
+    root.append(renderScanStrip({ running: false, chunks: [chunk(0, "failed")], onStop: vi.fn(), onRetryChunk: vi.fn() }));
+    expect(root.querySelector(".scan-failed-reason")?.textContent).toBe(failureMessage("unknown").message);
+  });
+
+  it("a partly failed scan says how many chunks succeeded of the total", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        chunks: [chunk(0, "done", { index: 0, total: 3 }), chunk(1, "failed", { failedCode: "relay_offline", index: 1, total: 3 }), chunk(2, "done", { index: 2, total: 3 })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+      }),
+    );
+    expect(root.querySelector(".scan-strip-succeeded")?.textContent).toBe(`2 ${PIN_TEXT.of} 3 ${FAILURE_PENDING_COPY.succeededCount}`);
+  });
+
+  it("a scan with no failed chunk does not say how many chunks succeeded", () => {
+    root.append(renderScanStrip({ running: false, chunks: [chunk(0, "done", { index: 0, total: 2 })], onStop: vi.fn(), onRetryChunk: vi.fn() }));
+    expect(root.querySelector(".scan-strip-succeeded")).toBeNull();
   });
 
   it("no failed chunk means no failed-chunk rows", () => {
@@ -156,11 +212,11 @@ describe("scan strip", () => {
   it("a progress message re-sent for one chunk replaces its state instead of adding a row", () => {
     const state: PanelState = { session, rows: [], status: { kind: "scanning" }, scan: { running: true, chunks: [] } };
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "running", index: 0, total: 1 });
-    applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 1, failedReason: "timed out" });
+    applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 1, failedCode: "relay_timeout" });
     renderPanel(root, state, handlers());
     expect(root.querySelectorAll(".scan-strip")).toHaveLength(1);
     expect(root.querySelectorAll("li.scan-failed-chunk")).toHaveLength(1);
-    expect(root.querySelector(".scan-failed-reason")?.textContent).toBe("timed out");
+    expect(root.querySelector(".scan-failed-reason")?.textContent).toBe(failureMessage("relay_timeout").message);
   });
 
   it("progress from a scan the panel did not start still drives the strip until the scan ends", () => {

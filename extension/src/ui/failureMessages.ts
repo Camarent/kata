@@ -34,7 +34,12 @@ export interface FailureMessage {
   readonly details: string;
 }
 
-const COPY_BY_CODE: ReadonlyMap<string, FailureCopy> = new Map(Object.entries(FAILURE_PENDING_COPY));
+// The plain-text entry (succeededCount) is not a failure code, so only three-part copies are mapped.
+const COPY_BY_CODE: ReadonlyMap<string, FailureCopy> = new Map(
+  Object.entries<FailureCopy | string>(FAILURE_PENDING_COPY).filter(
+    (entry): entry is [string, FailureCopy] => typeof entry[1] !== "string",
+  ),
+);
 
 /** The cloud provider name the worker config uses, and the outcomes that mean no cloud key was set. */
 const CLOUD_PROVIDER = "anthropic";
@@ -44,6 +49,22 @@ function noCloudKeySet(detail: readonly ProviderOutcome[]): boolean {
   return detail.some(
     (item) => item.provider === CLOUD_PROVIDER && NO_CLOUD_KEY_OUTCOMES.includes(item.outcome),
   );
+}
+
+/**
+ * The per-provider outcomes of a stored failure that use the fixed vocabulary. An outcome outside the
+ * vocabulary is dropped, so the copy never shows free text from the core.
+ */
+export function providerOutcomes(
+  detail: readonly { readonly provider: string; readonly outcome: string }[],
+): ProviderOutcome[] {
+  return detail.flatMap((item) =>
+    isFailureOutcome(item.outcome) ? [{ provider: item.provider, outcome: item.outcome }] : [],
+  );
+}
+
+function isFailureOutcome(value: string): value is FailureOutcome {
+  return FAILURE_OUTCOMES.some((known) => known === value);
 }
 
 /** Copyable text: the code on the first line, then one `provider: outcome` line per provider. */

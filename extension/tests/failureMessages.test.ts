@@ -21,7 +21,7 @@ const CODES = [
 ] as const;
 
 /** The joined three-part text of a table entry, as failureMessage builds it. */
-const joined = (key: keyof typeof FAILURE_PENDING_COPY): string => {
+const joined = (key: Exclude<keyof typeof FAILURE_PENDING_COPY, "succeededCount">): string => {
   const copy = FAILURE_PENDING_COPY[key];
   return [copy.happened, copy.cause, copy.next].join(" ");
 };
