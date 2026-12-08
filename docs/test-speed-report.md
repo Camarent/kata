@@ -41,6 +41,33 @@ Source for the setup and lint rows: qrun log `.work/test-speed-build/tmp/qrun-35
 The extension job is `extension-test` (143 s) followed by `browser` (553 s, the single step measured before the split). Its wall is about 696 s here, so this run
 is slower than the audit estimate (402 s): the vitest step alone is 143 s, not 47 s.
 
+### Measured `check-all.sh --merge` runs after the split (task-21)
+
+Three sequential runs, after the `browser_firefox` and `browser_chrome` split. Seconds are the `check-all: step <name> took <N>s` lines of each qrun log. A failed step prints no time.
+
+| Item | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| qrun log | `qrun-3885999-1796705834520152994.log` | `qrun-3975300-1796706137122344785.log` | `qrun-4065038-1796706551833499742.log` |
+| Result | OK | FAILED at `browser_firefox` | FAILED at `browser_firefox` |
+| setup_python / setup_extension / setup_editor | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| start_postgres | 0 | 0 | 0 |
+| ruff / mypy | 0 / 2 | 0 / 2 | 0 / 3 |
+| extension-build / browser-deps | 1 / 0 | 1 / 0 | 0 / 0 |
+| pytest | 182 | 177 | 163 |
+| extension (`extension-test` + `madge-circular` + `knip-files`) | 84 + 2 + 0 | 82 + 1 + 1 | 76 + 1 + 0 |
+| browser_firefox | 293 | failed (no time) | failed (no time) |
+| browser_chrome | 139 | 138 | 133 |
+| editor (`editor-build` + `editor-test`) | 1 + 1 | 0 + 2 | 1 + 1 |
+
+The red runs both fail the same test: `tests/browser/test_scan_quality_flow.py::test_failed_chunk_shows_one_row_then_retry_clears_it[firefox]`
+(browser pytest run: 1 failed, 154 passed, 1 skipped). Run 1 passed it. The failure is recorded here, not fixed by this stage.
+
+Wall per run is taken from each qrun log: start is the epoch in the log file name (ns), end is the log's last-write time (UTC).
+Run 1: 296 s (04:57:14.5 to 05:02:10.8). Run 2: 410 s (05:02:17.1 to 05:09:06.7). Run 3: 338 s (05:09:11.8 to 05:14:49.6).
+The end time is the last write to the log, so it is accurate to about 1 s.
+Median wall over the three runs is 338 s (run 3). It is not under 300 s. Runs 2 and 3 are red, but their merge jobs still run to the end, so their walls are full runs.
+The slowest job is `browser_firefox`: 293 s on run 1. On runs 2 and 3 it failed and printed no time, so its duration there is unknown.
+
 ### Coverage
 
 | Measure | Value |
