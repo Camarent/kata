@@ -9,13 +9,25 @@ import os
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE = "tests/core/"
 E2E = "tests/e2e/"
 BROWSER = "tests/browser/"
 OTHER = ("tests/foundation/", "tests/worker/")
+# One collect-only run per key; the module fixture runs them all once and the tests read the results.
+COLLECT_ARGS = {
+    "everything": (),
+    "integration": ("-m", "integration"),
+    "e2e": ("-m", "e2e"),
+    "smoke": ("-m", "smoke"),
+    "browser_default": ("tests/browser",),
+    "browser_opted_in": ("-m", "browser", "tests/browser"),
+}
 
 
 def _collect(*args: str) -> list[str]:
@@ -46,10 +58,18 @@ def _under(items: list[str], prefix: str) -> list[str]:
     return [item for item in items if item.startswith(prefix)]
 
 
-def test_tier_selection_matches_directories():
-    everything = _collect()
-    integration = _collect("-m", "integration")
-    e2e = _collect("-m", "e2e")
+@pytest.fixture(scope="module")
+def collected() -> dict[str, list[str]]:
+    # The collect-only runs are independent subprocesses, so they run side by side.
+    with ThreadPoolExecutor(max_workers=len(COLLECT_ARGS)) as pool:
+        futures = {key: pool.submit(_collect, *args) for key, args in COLLECT_ARGS.items()}
+        return {key: future.result() for key, future in futures.items()}
+
+
+def test_tier_selection_matches_directories(collected):
+    everything = collected["everything"]
+    integration = collected["integration"]
+    e2e = collected["e2e"]
 
     core_items = _under(everything, CORE)
     e2e_items = _under(everything, E2E)
@@ -72,15 +92,15 @@ def test_tier_selection_matches_directories():
     assert not any(item in integration or item in e2e for item in other_items)
 
 
-def test_smoke_selection_yields_exactly_two_items():
-    smoke = _collect("-m", "smoke")
+def test_smoke_selection_yields_exactly_two_items(collected):
+    smoke = collected["smoke"]
     assert len(smoke) == 2, smoke
 
 
-def test_browser_tests_are_opt_in():
+def test_browser_tests_are_opt_in(collected):
     # Without -m browser the conftest deselects every tests/browser item; with it, they are collected.
-    default = _collect("tests/browser")
-    opted_in = _collect("-m", "browser", "tests/browser")
+    default = collected["browser_default"]
+    opted_in = collected["browser_opted_in"]
     assert default == [], default
     assert opted_in, "no tests/browser items collected with -m browser"
     assert all(item.startswith(BROWSER) for item in opted_in), opted_in
