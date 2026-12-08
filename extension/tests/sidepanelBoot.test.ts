@@ -7,7 +7,8 @@ import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike }
 import type { PanelMessage, PanelReply } from "../src/messages";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
-import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_PAGE, TEXT_ERRORS, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_PAGE, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { failureMessage } from "../src/ui/failureMessages";
 
 /** The handlers bootPanel hands to renderPanel; the courses regenerate action has no other DOM entry point yet. */
 const captured = vi.hoisted(() => ({ handlers: undefined as PanelHandlers | undefined }));
@@ -624,7 +625,7 @@ describe("bootPanel", () => {
       const { api } = fakeChrome({ ok: false, error: "core down" }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.other));
+      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(failureMessage("unknown").message));
       expect(root.querySelector("p.status")).toBeNull();
       expect(root.querySelector("li.rrow")).toBeNull();
     });
@@ -633,7 +634,7 @@ describe("bootPanel", () => {
       const { api } = fakeChrome({ ok: false, error: "expired", status: 401 }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.auth));
+      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(failureMessage("http_401").message));
     });
 
     it("a second click while the scan is in flight sends one message", async () => {
@@ -745,7 +746,7 @@ describe("bootPanel", () => {
     const { api } = fakeChrome({ ok: false, error: "core down" }, signedIn);
     await bootPanel(mountPoint(), api);
     openTab("review");
-    await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.other));
+    await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(failureMessage("unknown").message));
     expect(root.querySelector("li.review-row")).toBeNull();
     expect(root.querySelector("button.scan-page")).not.toBeNull();
   });
@@ -845,7 +846,7 @@ describe("bootPanel", () => {
     openTab("courses");
     const open = root.querySelector<HTMLButtonElement>("section.courses-tab li button")!;
     open.click();
-    await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_ERRORS.other));
+    await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(failureMessage("unknown").message));
     expect(open.disabled).toBe(false);
   });
 

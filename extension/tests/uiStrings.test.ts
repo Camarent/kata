@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as strings from "../src/ui/strings";
 import { signInFailureText } from "../src/ui/panel/signin";
+import { failureMessage } from "../src/ui/failureMessages";
 import { userMessage } from "../src/ui/userMessage";
 
 /** `npm --prefix extension test` runs with the extension folder as cwd. */
@@ -11,7 +12,7 @@ const EXTENSION_DIR = process.cwd();
 const screens: { id: string; text: string[] }[] = JSON.parse(
   readFileSync(join(EXTENSION_DIR, "tests/fixtures/screen-inventory.json"), "utf-8"),
 );
-/** Every exported TEXT_ array of strings.ts, by name (keyed objects like TEXT_ERRORS are checked below). */
+/** Every exported TEXT_ array of strings.ts, by name (keyed objects are checked below). */
 const table: Record<string, readonly string[]> = Object.fromEntries(
   Object.entries(strings).filter(([name, value]) => name.startsWith("TEXT_") && Array.isArray(value)),
 ) as Record<string, readonly string[]>;
@@ -321,20 +322,26 @@ describe("ui strings pinned to the screen inventory", () => {
 });
 
 describe("userMessage", () => {
-  it("maps offline, timeout, auth and other errors to fixed copy, never err.message", () => {
+  it("maps offline, timeout and auth errors to the failure-table copy, never err.message", () => {
     const secret = "secret internal detail";
     const timeout = Object.assign(new Error(secret), { name: "TimeoutError" });
     const auth = Object.assign(new Error(secret), { name: "AuthError" });
-    expect(userMessage(new TypeError(secret))).toBe(strings.TEXT_ERRORS.offline);
-    expect(userMessage(new Error("Failed to fetch"))).toBe(strings.TEXT_ERRORS.offline);
-    expect(userMessage(timeout)).toBe(strings.TEXT_ERRORS.timeout);
-    expect(userMessage(auth)).toBe(strings.TEXT_ERRORS.auth);
-    expect(userMessage(new Error(secret))).toBe(strings.TEXT_ERRORS.other);
-    expect(userMessage("plain")).toBe(strings.TEXT_ERRORS.other);
+    expect(userMessage(new TypeError(secret))).toBe(failureMessage("network").message);
+    expect(userMessage(new Error("Failed to fetch"))).toBe(failureMessage("network").message);
+    expect(userMessage(timeout)).toBe(failureMessage("network").message);
+    expect(userMessage(auth)).toBe(failureMessage("http_401").message);
   });
 
-  it("maps a plain Error saying the core is unreachable to the offline copy", () => {
-    expect(userMessage(new Error("core is unreachable"))).toBe(strings.TEXT_ERRORS.offline);
+  it("maps a plain Error saying the core is unreachable to the network copy", () => {
+    expect(userMessage(new Error("core is unreachable"))).toBe(failureMessage("network").message);
+  });
+
+  it("maps an unmapped error to the unknown copy, which starts with Unexpected", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const text = userMessage(new Error("secret internal detail"));
+    expect(text).toBe(failureMessage("unknown").message);
+    expect(text.startsWith("Unexpected")).toBe(true);
+    warn.mockRestore();
   });
 });
 

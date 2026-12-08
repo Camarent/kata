@@ -364,20 +364,9 @@ export const REVIEW_PENDING_COPY = {
 } as const;
 
 /**
- * Error copy for userMessage (not in the approved inventory yet, kept apart like REVIEW_PENDING_COPY).
- * Owner to approve the wording.
- */
-export const TEXT_ERRORS = {
-  offline: "Server not reachable.",
-  timeout: "The server took too long to answer. Try again.",
-  auth: "You are signed out. Sign in again.",
-  other: "Something went wrong. Try again.",
-} as const;
-
-/**
  * Failure copy for failureMessage, keyed by failure code (server code or client error). Each entry
- * has three parts: what happened, the cause, and the next step. Wording pending owner approval, like
- * TEXT_ERRORS. relay_timeout_no_cloud_key replaces relay_timeout when no cloud key was set.
+ * has three parts: what happened, the cause, and the next step. Wording pending owner approval.
+ * relay_timeout_no_cloud_key replaces relay_timeout when no cloud key was set.
  */
 export const FAILURE_PENDING_COPY = {
   relay_offline: {
@@ -451,7 +440,7 @@ export const FAILURE_PENDING_COPY = {
     next: "Try again in a few minutes.",
   },
   unknown: {
-    happened: "Something went wrong.",
+    happened: "Unexpected error.",
     cause: "The failure gave no reason we can show.",
     next: "Try again. If it keeps happening, report it with the Details.",
   },

@@ -3,7 +3,8 @@ import { renderPanel, type PanelHandlers, type PanelRow, type PanelState } from 
 import type { SettingsPageHandlers } from "../src/types";
 import { MOUNTED_SETTINGS_PAGES } from "../src/ui/panel/settingsHome";
 import { rowsFromScanResult } from "../src/sidepanelScan";
-import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_ERRORS, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { failureMessage } from "../src/ui/failureMessages";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
 
@@ -309,14 +310,14 @@ describe("renderPanel", () => {
 
   it("a timed-out scan shows the offline banner and no raw status line", () => {
     renderPanel(root, { session, rows: [], status: { kind: "error", reason: "timeout" } }, handlers());
-    expect(root.querySelector(".banner.warn")?.textContent).toBe(TEXT_ERRORS.timeout);
+    expect(root.querySelector(".banner.warn")?.textContent).toBe(failureMessage("network").message);
     expect(root.querySelector("p.status")).toBeNull();
     expect(root.textContent).not.toContain("Core did not answer in time");
   });
 
   it("a failed or auth scan shows the error banner and no raw status line", () => {
     renderPanel(root, { session, rows: [], status: { kind: "error", reason: "auth" } }, handlers());
-    expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.auth);
+    expect(root.querySelector(".banner.err")?.textContent).toBe(failureMessage("http_401").message);
     expect(root.querySelector("p.status")).toBeNull();
     expect(root.textContent).not.toContain("Sign-in failed or expired");
   });
@@ -870,14 +871,14 @@ describe("renderPanel", () => {
       const h = handlers({ onModelhost: vi.fn(async () => Promise.reject(new Error("Failed to fetch"))) });
       draw(h);
       modelButton(className).click();
-      await vi.waitFor(() => expect(modelText()).toBe(TEXT_ERRORS.offline));
+      await vi.waitFor(() => expect(modelText()).toBe(failureMessage("network").message));
     });
 
     it("shows no raw error text when a modelhost request rejects with another error", async () => {
       const h = handlers({ onModelhost: vi.fn(async () => Promise.reject(new Error("worker pid 4411 crashed"))) });
       draw(h);
       modelButton("modelhost-start").click();
-      await vi.waitFor(() => expect(modelText()).toBe(TEXT_ERRORS.other));
+      await vi.waitFor(() => expect(modelText()).toBe(failureMessage("unknown").message));
     });
 
     it("sends nothing for an engine value outside the list", () => {
@@ -920,7 +921,7 @@ describe("renderPanel", () => {
       const h = handlers({ onModelhost: vi.fn(async () => Promise.reject(new Error("modelhost job 7 failed"))) });
       draw(h);
       modelButton("modelhost-status").click();
-      await vi.waitFor(() => expect(modelText()).toBe(TEXT_ERRORS.other));
+      await vi.waitFor(() => expect(modelText()).toBe(failureMessage("unknown").message));
       expect(modelButton("modelhost-status").disabled).toBe(false);
     });
 

@@ -5,7 +5,8 @@ import { renderCourseDetail, renderCourseRegenerate } from "../src/ui/panel/cour
 import { renderCourseGenerate } from "../src/ui/panel/courseGenerate";
 import { renderCoursePage } from "../src/ui/panel/coursePage";
 import { renderCoursesTab } from "../src/ui/panel/coursesTab";
-import { TEXT_COURSE_DETAIL, TEXT_COURSE_GENERATE, TEXT_COURSE_PAGE, TEXT_COURSE_REGENERATE, TEXT_COURSES_TAB, TEXT_ERRORS } from "../src/ui/strings";
+import { TEXT_COURSE_DETAIL, TEXT_COURSE_GENERATE, TEXT_COURSE_PAGE, TEXT_COURSE_REGENERATE, TEXT_COURSES_TAB } from "../src/ui/strings";
+import { failureMessage } from "../src/ui/failureMessages";
 
 const course: CourseSummary = {
   id: 7,
@@ -178,7 +179,7 @@ describe("courses tab, one test per inventory state", () => {
     root.append(renderCoursesTab(h, { courses: [course], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
     buttonNamed(root, TEXT_COURSES_TAB[5]).click();
     await flush();
-    expect(textsOf(root, "p.error")).toEqual([TEXT_ERRORS.other]);
+    expect(textsOf(root, "p.error")).toEqual([failureMessage("unknown").message]);
   });
 });
 

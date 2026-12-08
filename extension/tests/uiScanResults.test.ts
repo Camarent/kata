@@ -4,11 +4,11 @@ import type { PanelHandlers } from "../src/sidepanel";
 import { renderScanResults, ScanResultsView, type ScanResultRow } from "../src/ui/panel/scanResults";
 import { renderSummaryPanel, type SummaryTopicView } from "../src/ui/panel/summaryPanel";
 import { PANEL_CSS } from "../src/ui/panelCss";
+import { failureMessage } from "../src/ui/failureMessages";
 import { userMessage } from "../src/ui/userMessage";
 import {
   INLINE_PENDING_COPY,
   TEXT_CONN_DETAIL,
-  TEXT_ERRORS,
   TEXT_SCAN_RESULTS,
   TEXT_SUMMARY_PANEL,
 } from "../src/ui/strings";
@@ -88,8 +88,8 @@ describe("scan results screen", () => {
   });
 
   it("error banner shows the mapped message when the caller gives one", () => {
-    root.append(renderScanResults({ status: "error", rows: [], message: TEXT_ERRORS.auth }, handlers()));
-    expect(root.querySelector(".banner.err")?.textContent).toBe(TEXT_ERRORS.auth);
+    root.append(renderScanResults({ status: "error", rows: [], message: failureMessage("http_401").message }, handlers()));
+    expect(root.querySelector(".banner.err")?.textContent).toBe(failureMessage("http_401").message);
   });
 
   it("offline shows the server-down text in the warn banner", () => {
