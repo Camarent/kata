@@ -31,7 +31,9 @@ class FakeClient:
     def output(self, job_id: int, obj: dict[str, Any]) -> None:
         self.outputs.append((job_id, obj))
 
-    def fail(self, job_id: int, error: str | None = None) -> None:
+    def fail(
+        self, job_id: int, error: str | None = None, detail: list[dict[str, str]] | None = None
+    ) -> None:
         self.failed.append(job_id)
 
 
@@ -102,9 +104,7 @@ def test_core_error_propagates_and_does_not_fail_job() -> None:
     client = FakeClient()
 
     with pytest.raises(CoreError):
-        summary_handler.handle(
-            _job(), cast(Router, CoreErrorRouter()), cast(CoreClient, client)
-        )
+        summary_handler.handle(_job(), cast(Router, CoreErrorRouter()), cast(CoreClient, client))
 
     assert client.failed == []
     assert client.outputs == []
