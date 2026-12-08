@@ -6,15 +6,9 @@
  */
 
 import type { ModelhostRequest } from "./messages";
-import type { ModelhostEngine, ModelhostFailureDetail } from "./coreClient";
+import type { ModelhostEngine } from "./coreClient";
 import { el } from "./ui/dom";
-import {
-  FAILURE_OUTCOMES,
-  failureMessage,
-  type FailureMessage,
-  type FailureOutcome,
-  type ProviderOutcome,
-} from "./ui/failureMessages";
+import { failureMessage, providerOutcomes, type FailureMessage } from "./ui/failureMessages";
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
 import {
@@ -55,20 +49,6 @@ const PERMISSION_REFUSED_NOTICE = failureMessage("permission_refused").message;
 
 /** Notice when the local model server does not answer the model check. */
 const PROBE_FAILED_NOTICE = failureMessage("probe_failed").message;
-
-/** True only for an outcome the failure table has copy for; free text from the core is refused. */
-function isFailureOutcome(value: string): value is FailureOutcome {
-  return FAILURE_OUTCOMES.some((outcome) => outcome === value);
-}
-
-/** The job's per-provider outcomes that the failure table knows; any other outcome is dropped, and no detail means none. */
-function knownOutcomes(detail: readonly ModelhostFailureDetail[] | undefined): ProviderOutcome[] {
-  const known: ProviderOutcome[] = [];
-  for (const item of detail ?? []) {
-    if (isFailureOutcome(item.outcome)) known.push({ provider: item.provider, outcome: item.outcome });
-  }
-  return known;
-}
 
 /** A closed Details disclosure that holds the copyable detail text of a failure. */
 function failureDetails(message: FailureMessage): HTMLElement {
@@ -127,7 +107,7 @@ export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
         text.textContent = "waiting for the PC worker";
         models.replaceChildren();
       } else if ("failed" in result) {
-        const message = failureMessage(result.reason ?? NO_FAILURE_CODE, knownOutcomes(result.detail));
+        const message = failureMessage(result.reason ?? NO_FAILURE_CODE, providerOutcomes(result.detail ?? []));
         text.textContent = message.message;
         models.replaceChildren(failureDetails(message));
       } else {

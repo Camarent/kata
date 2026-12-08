@@ -72,6 +72,16 @@ describe("failed modelhost job", () => {
     expect(section.querySelector("details.modelhost-details summary")?.textContent).toBe("Details");
     expect(section.querySelector("details.modelhost-details pre")?.textContent).toBe("code: relay_offline\nollama: timeout");
   });
+
+  it("leaves an outcome outside the failure vocabulary out of the Details text", async () => {
+    const section = renderLocalModel(
+      panelHandlers(vi.fn(async () => ({ failed: true as const, reason: "relay_offline", detail: [{ provider: "ollama", outcome: "timeout" }, { provider: "strata", outcome: "free text from core" }] }))),
+    );
+    section.querySelector<HTMLButtonElement>(".modelhost-start")?.click();
+    const text = section.querySelector("p.modelhost-text");
+    await vi.waitFor(() => expect(text?.textContent).toBe(failureMessage("relay_offline").message));
+    expect(section.querySelector("details.modelhost-details pre")?.textContent).toBe("code: relay_offline\nollama: timeout");
+  });
 });
 
 describe("permission refused", () => {
