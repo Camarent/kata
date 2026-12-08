@@ -9,9 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
-from browser.panel_page import deep_exists, deep_find, deep_find_all, open_panel
+from browser.panel_page import deep_click, deep_exists, deep_find, deep_find_all, open_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
@@ -51,6 +49,17 @@ def _visible_button(driver: Any) -> dict[str, float]:
     return driver.execute_script(VISIBLE_BUTTON_SCRIPT, deep_find(driver, PIN_ROOT_SELECTOR))
 
 
+# mountPin sets the pin's inline position only after its storage read resolves; that same tick is when
+# mountFloatingUi attaches the collapsed icon's card-open listener. Until then the pin can still move
+# and a click on the collapsed icon is lost, so "positioned and laid out" is the observable ready state.
+PIN_SETTLED_SCRIPT = "return arguments[0].style.left !== '' && arguments[0].offsetWidth > 0;"
+
+
+def _pin_settled(driver: Any) -> bool:
+    root = deep_find(driver, PIN_ROOT_SELECTOR)
+    return root is not None and bool(driver.execute_script(PIN_SETTLED_SCRIPT, root))
+
+
 def _rect_inside_viewport(driver: Any, rect: dict[str, float]) -> bool:
     inner_width, inner_height = driver.execute_script(VIEWPORT_SCRIPT)
     return (
@@ -61,16 +70,8 @@ def _rect_inside_viewport(driver: Any, rect: dict[str, float]) -> bool:
     )
 
 
-@pytest.mark.skip(
-    reason="disabled by the owner 2026-12-07: timed out at the collapse wait in two final gates and one preflight; "
-    "restore after the cause is found"
-)
 def test_pin_keeps_spot_and_card_opens(driver: Any, page_server: str) -> None:
     # Imported here: the driver fixture skips first when selenium is missing.
-    from selenium.common.exceptions import (
-        ElementClickInterceptedException,
-        StaleElementReferenceException,
-    )
     from selenium.webdriver.support.ui import WebDriverWait
 
     driver.set_window_size(*VIEWPORT)
@@ -82,20 +83,16 @@ def test_pin_keeps_spot_and_card_opens(driver: Any, page_server: str) -> None:
             d, driver.execute_script(CARD_RECT_SCRIPT, deep_find(d, PIN_ROOT_SELECTOR))
         )
     )
+    # Wait for the pin's final spot before reading it: the position is applied only once the mount's
+    # storage read resolves, and an earlier read can be overtaken by that placement under load.
+    wait.until(_pin_settled)
 
     expanded_spot = _visible_button(driver)
 
-    # The click can land before the pin's handler is attached under load and be lost, so the wait clicks
-    # again while the collapse button still exists. The click is idempotent: the button is gone once collapsed.
-    def _collapsed(d: Any) -> bool:
-        if deep_exists(d, COLLAPSE_SELECTOR):
-            try:
-                deep_find(d, COLLAPSE_SELECTOR).click()
-            except (StaleElementReferenceException, ElementClickInterceptedException):
-                pass  # the pin re-rendered under the click: the next poll finds the new button
-        return bool(deep_exists(d, PIN_COLLAPSED_SELECTOR))
-
-    wait.until(_collapsed)
+    # Script click, not a coordinate click: the handler is attached from the first draw and the element
+    # is stable once settled, so one click lands; the wait observes the collapsed screen.
+    assert deep_click(driver, COLLAPSE_SELECTOR), f"collapse control not found: {COLLAPSE_SELECTOR}"
+    wait.until(lambda d: deep_exists(d, PIN_COLLAPSED_SELECTOR))
     collapsed_spot = _visible_button(driver)
     assert abs(collapsed_spot["left"] - expanded_spot["left"]) <= SPOT_TOLERANCE_PX, (
         f"collapsed icon moved horizontally: {expanded_spot} -> {collapsed_spot}"
@@ -106,7 +103,14 @@ def test_pin_keeps_spot_and_card_opens(driver: Any, page_server: str) -> None:
 
     # The collapsed icon opens the main card: the card exists, has text and sits inside the viewport.
     # Direct child: the expanded mascot button is also a .pinbtn, but it sits hidden inside .pinwrap.
-    deep_find(driver, f"{PIN_COLLAPSED_SELECTOR} > .pinbtn").click()
+    # Pointer click (selenium click), not a script click: a real click proves the icon is hit-testable,
+    # so an overlay intercepting it would fail here. The settled wait above guarantees the card-open
+    # listener is attached, so one click opens the card.
+    collapsed_icon = deep_find(driver, f"{PIN_COLLAPSED_SELECTOR} > .pinbtn")
+    assert collapsed_icon is not None, (
+        f"collapsed icon not found: {PIN_COLLAPSED_SELECTOR} > .pinbtn"
+    )
+    collapsed_icon.click()
     wait.until(lambda d: deep_exists(d, CARD_SELECTOR))
     card = deep_find(driver, CARD_SELECTOR)
     assert (card.text or "").strip(), "opened card has no text"
