@@ -7,6 +7,7 @@
  */
 
 import { LOCAL_MODEL_TIMEOUT_MS, REQUEST_TIMEOUT_MS, RELAY_MAX_ANSWER_BYTES } from "./config";
+import { fillModel, type ModelCache } from "./relayModel";
 import { askAnthropic, type CloudCallOutcome } from "./cloudCall";
 import { loadCloudKey, type StoredCloudKey } from "./cloudKey";
 import { CoreClient, CoreHttpError } from "./coreClient";
@@ -31,6 +32,10 @@ export interface RelayDeps {
   cloudKey(): Promise<StoredCloudKey | null>;
   fetchFn: typeof fetch;
   permissions: HostPermissionsApi;
+  /** How long the local model may take to answer one chat call, in milliseconds. */
+  localModelTimeoutMs: number;
+  /** The model name the local server listed, read once per session. */
+  modelCache: ModelCache;
 }
 
 /** Result of one pass: a call was answered, no call waited, the user is signed out, or the local model is off. */
@@ -63,16 +68,17 @@ async function readCapped(res: Response, cap: number): Promise<string | undefine
 }
 
 /**
- * Sends the call body to the local model's chat endpoint. A non-loopback saved host needs the browser's
- * host permission first; without it, refused with no request.
+ * Sends the call body to the local model's chat endpoint, with the model name filled in when the core sent
+ * none. A non-loopback saved host needs the browser's host permission first; without it, refused with no request.
  */
 async function askModel(
-  deps: Pick<RelayDeps, "fetchFn" | "permissions">,
+  deps: Pick<RelayDeps, "fetchFn" | "permissions" | "localModelTimeoutMs" | "modelCache">,
   settings: LocalModelSettings,
   request: string,
 ): Promise<ModelOutcome> {
   if (!(await hasHostPermission(deps.permissions, settings))) return { kind: "failed", reason: "refused" };
-  const signal = AbortSignal.timeout(LOCAL_MODEL_TIMEOUT_MS);
+  const body = await fillModel(request, settings, deps.fetchFn, deps.modelCache);
+  const signal = AbortSignal.timeout(deps.localModelTimeoutMs);
   let res: Response;
   try {
     // redirect "error": a model server must not bounce the call to another host.
@@ -80,13 +86,15 @@ async function askModel(
       method: "POST",
       redirect: "error",
       headers: { "Content-Type": "application/json" },
-      body: request,
+      body,
       signal,
     });
   } catch {
     // A model that does not answer in time is a timeout; a refused or dropped connection is model down.
     return { kind: "failed", reason: signal.aborted ? "timeout" : "model_error" };
   }
+  // 400 and 404: the model server refused the request itself (bad body, unknown model), not a server fault.
+  if (res.status === 400 || res.status === 404) return { kind: "failed", reason: "model_rejected" };
   if (!res.ok) return { kind: "failed", reason: "model_error" };
   let text: string | undefined;
   try {
@@ -253,6 +261,8 @@ export function startLocalRelay(
       cloudKey: () => loadCloudKey(area),
       fetchFn: (input, init) => fetch(input, init),
       permissions,
+      localModelTimeoutMs: LOCAL_MODEL_TIMEOUT_MS,
+      modelCache: {},
     },
     RELAY_POLL_MS,
     (err) => console.error(err),
