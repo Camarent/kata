@@ -26,7 +26,7 @@ First column: function name. Parenthesis: step name printed by check-all.sh. The
 | build_extension (`extension-build`) | 2 (first run; the qrun-3572958 warm run: 1) |
 | prepare_browser (`browser-deps`) | 0 |
 
-The setup rows are warm-start values. A cold setup (no `.venv`, no `node_modules`) is not measured here.
+The setup rows are warm-start values. A cold setup (no `.venv`, no `node_modules`) is timed in `### Skipped/unchecked` below (cold setup seconds, warm caches).
 Source for the setup and lint rows: qrun log `.work/test-speed-build/tmp/qrun-3572958-1796691050155261347.log`.
 
 ### Concurrent jobs of `check-all.sh --merge`
@@ -46,7 +46,7 @@ is slower than the audit estimate (402 s): the vitest step alone is 143 s, not 4
 | Measure | Value |
 |---|---|
 | Python (`core` and `worker`) | 97% (10177 statements, 355 missed; TOTAL line of the pytest coverage table) |
-| Extension (lines) | 93.87% (baseline value from `docs/development.md`, Coverage baseline; not measured in this run) |
+| Extension (lines) | 93.87% before (baseline value from `docs/development.md`, Coverage baseline; different denominator, see Coverage); 93.01% after (Coverage section) |
 | Gate floor | none enforced (see `docs/development.md`, Coverage baseline) |
 
 ### Tests the stage touches
@@ -94,13 +94,13 @@ run, with `-m ""` for the other files. The 2 skipped cases are the float test th
 Pytest hides durations under 0.005 s; a cell "under 0.005" means that case. The before values are the Baseline values above.
 Row 4 before is three tests (11.09, 3.63, 2.46); after is one test: the rows compare unlike sets.
 
-| Test or group | Mode | Before (s) | After (s) |
+| Test or group | Mode | Before (s, unit per row in the cell) | After (s) |
 |---|---|---|---|
 | C5 row 3 UI test_ui_impl_account offline probe | browser | 31.9 | 5.77 (firefox setup 0.81, call 2.70, teardown 0.36; chrome setup 0.16, call 1.71, teardown 0.03) |
 | C5 row 4 test_conftest_tiers | default | 17.2 (11.09, 3.63, 2.46: three tests) | 4.67 (setup 4.66, call 0.01; one test) |
-| C5 row 5 vitest oidcSettings abort | extension-test | 5.01 | open: vitest after time not measured |
-| C5 row 8 vitest sidepanelBoot | extension-test | 3.55 | open: vitest after time not measured |
-| C5 row 10 vitest sidepanel + wiring | extension-test | 2.19 | open: vitest after time not measured |
+| C5 row 5 vitest oidcSettings abort | extension-test | 5.01 (audit sum, one named test) | 0.002 (named test `maps the REQUEST_TIMEOUT_MS abort`, verbose run, qrun-3263091; file total 0.301 s) |
+| C5 row 8 vitest sidepanelBoot | extension-test | 3.55 (audit sum, file of 103 tests) | 4.52 (file `tests/sidepanelBoot.test.ts` alone, 103 tests, run total, qrun-3263182; audit sum vs run total: not the same measure) |
+| C5 row 10 vitest sidepanel + wiring | extension-test | 2.19 (audit sum, two files) | 2.87 (`tests/sidepanel.test.ts` and `tests/wiring.test.ts` together, 186 tests, run total, qrun-3263351) |
 | C5 row 11 test_shots_helper (four cases) | browser | 3-5 | 4.17 (setup 1.96, call 1.44, teardown 0.77) |
 | C5 row 12 tests/e2e lesson round trip | e2e | 4.3 | 3.10 (setup 0.22, call 2.18, teardown 0.70) |
 | C5 row 13 test_check_all_browser merge tests | default | 4.1 | 0.13 (two calls, 0.07 and 0.06) |
@@ -109,17 +109,20 @@ Row 4 before is three tests (11.09, 3.63, 2.46); after is one test: the rows com
 | C5 row 17 test_local_timeout_raises_provider_error | default | 1.01 | under 0.005 (hidden by pytest) |
 | C5 row 18 relaxed `match=` pins (test_providers, test_core_client, test_quiz_fetch) | default | audit sum <0.1 each | not timed separately: the pin edits change wording only; the per-file lines for test_providers and test_core_client are 0.50 s fixture teardowns, not isolated to the pins |
 | C5 row 19 per-file `importorskip("selenium")` removal | browser | audit sum 0 in gate | not timed separately: removing the guard lines changes no test body; the browser files are timed in rows 3 and 11 |
-| flaky float test (`test_pin_keeps_spot_and_card_opens[firefox]`) | browser | no value (skipped on master by the owner) | not measured: owner-disabled, 2 cases skipped in the run |
+| flaky float test (`test_pin_keeps_spot_and_card_opens[firefox]`) | browser | no value (skipped on master by the owner) | 2 cases skipped by the owner, no timing in the run |
 
-Vitest rows need npm (the `extension-test` job), not the pytest run; they stay open items for the lead.
+Vitest rows are timed with `npx vitest run` in `extension/` (npm, the `extension-test` job), not the pytest run.
 
 ### Coverage
 
 Coverage before: 97% Python, 10177 statements, 355 missed (TOTAL line, pytest coverage table of the second `--merge`
 run, qrun log `.work/test-speed-build/tmp/qrun-3572958-1796691050155261347.log`, line 329). That run was red: 1 failed
 (`test_editor_mode_is_a_flag_and_runs_in_full_merge_and_ext`), 3300 passed of 3301 tests. The after run passed all tests,
-so the test sets differ; the TOTAL values are identical. Extension before: 93.87% (from `docs/development.md`, not measured in this stage).
-Extension after: not measured in this stage.
+so the test sets differ; the TOTAL values are identical. Extension before: 93.87% (cited from `docs/development.md`; this stage did not re-run the before state).
+Extension after: 89.92% statements (4998 of 5558), 93.01% lines (4462 of 4797). Measured with `npx vitest run --coverage` in `extension/`:
+82 files, 1633 tests, all passed (qrun log `.work/test-speed-build/tmp/qrun-3261361-1796702713501322745.log`).
+`docs/development.md` records the baseline on a different denominator (statements 351 of 390, lines 322 of 343). The denominators
+differ, so the gap to that record (about 0.08 points on statements) is not a like-for-like comparison. `docs/development.md` says no coverage floor is enforced, so the value is not blocked by a gate.
 
 Coverage after: 97% Python, 10177 statements, 355 missed. TOTAL line of the merge pytest step with coverage
 (`-m "not e2e and not browser"`, 3304 passed, no failures; qrun log `.work/test-speed-build/tmp/qrun-3109172-1796701265222786202.log`,
@@ -148,9 +151,7 @@ The `browser` step (`pytest tests/browser -m browser` in Firefox and Chrome; the
 
 ## Skipped/unchecked
 
-- Cold setup seconds (fresh `.venv` and `node_modules`): not measured.
-- Per-test after times for vitest rows (5, 8, 10): not measured, open item for the lead (npm, not pytest).
+- Cold setup seconds (no caches, fresh dirs): `npm ci --ignore-scripts` of the lock file into an empty scratch dir (`.work/test-speed-build/tmp/cold/ext`) with an empty npm cache (`.work/test-speed-build/tmp/cold/npm-cache`) took 1.7 s (qrun-3261051; the run filled that cache with 53 MB). `python3 -m venv` creation of `.work/test-speed-build/tmp/cold/venv` took 1.2 s, then `pip install --no-cache-dir` of the pinned runtime and dev dependencies took 5.9 s (qrun-3261215). Both runs used copies of the manifests in tmp, not a git worktree (a worktree add is not a stage action), and the pip list is the pyproject pins, not the `uv.lock` set. The repo `.venv` and `node_modules` were not built here. Network speed decides the real cold time.
 - Per-test after time for row 18: not isolated (see the before-after table).
-- Extension coverage after: not measured in this stage.
-- Coverage after: measured, see `### Coverage`.
+- Vitest after times for rows 5, 8, 10 are file or test totals from the verbose and plain runs qrun-3263091, qrun-3263182 and qrun-3263351 (see the before-after table).
 - Baseline coverage 97% is cited from qrun-3572958 line 329; the Baseline section's first run has no kept log.
