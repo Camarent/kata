@@ -12,7 +12,7 @@ from typing import Annotated, Any
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from kata_core.api.deps import (
     Conn,
@@ -39,7 +39,7 @@ from kata_core.planning.job_kinds import SYLLABUS_EXTRACT_KIND
 from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND, QUIZ_GENERATE_KIND
 from kata_core.reader.job_kinds import READER_EXTRACT_KIND
 from kata_core.relay.service import RELAY_CLOUD_KIND, RELAY_KIND
-from kata_core.jobs.failure import FailureCode
+from kata_core.jobs.failure import FailureCode, ProviderOutcome
 from kata_core.storage.marks import is_known
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.trainer.job_kinds import COURSE_GENERATE_KIND, COURSE_PUBLISH_KIND
@@ -103,6 +103,8 @@ class OutputRequest(BaseModel):
 class JobFailRequest(BaseModel):
     # the reason code stored as the job output; None stores nothing
     error: FailureCode | None = None
+    # per-provider outcomes stored beside the code as output `detail`; at most 8 entries
+    detail: list[ProviderOutcome] | None = Field(default=None, max_length=8)
 
 
 class TopicRef(BaseModel):
@@ -249,8 +251,13 @@ def report_failure(
 
     404 when the job is not the caller's or not leased. 422 for a code outside the fixed set.
     """
-    if body is not None and body.error is not None:
-        if store_output(conn, job_id, ctx.user_id, {"error": body.error}, lease) is None:
+    if body is not None and (body.error is not None or body.detail is not None):
+        output: dict[str, Any] = {}
+        if body.error is not None:
+            output["error"] = body.error
+        if body.detail is not None:
+            output["detail"] = [entry.model_dump() for entry in body.detail]
+        if store_output(conn, job_id, ctx.user_id, output, lease) is None:
             conn.rollback()
             raise HTTPException(status_code=404, detail="job not found or not leased")
     if not fail(conn, job_id, ctx.user_id, lease):
