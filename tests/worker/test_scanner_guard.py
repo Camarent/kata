@@ -17,8 +17,8 @@ from fakes.fake_provider import FakeProvider
 from kata_core.config import Config
 from kata_worker.core_client import RelayCallState
 from kata_worker.providers import GuardedProvider, Provider, ProviderError, SecretBlocked, guarded
-from kata_worker.providers.addon_cloud import build_addon_cloud
 from kata_worker.providers.anthropic import AnthropicProvider
+from kata_worker.providers.client import CLOUD_TARGET, ClientProvider
 from kata_worker.providers.base import TokenUsage
 from kata_worker.providers.guard import AuditEvent, AuditSink
 from kata_worker.user_context import current_job_user
@@ -77,6 +77,9 @@ class _RecordingAddonClient:
     def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState:
         return RelayCallState(state="pending")
 
+    def relay_presence(self, user_id: int, kind: str) -> bool:
+        return True
+
     def relay_presence_checked(self, user_id: int, kind: str) -> bool:
         return True
 
@@ -87,15 +90,8 @@ class _RecordingAddonClient:
 def test_secret_in_user_text_blocks_addon_cloud_before_relay_queues_it() -> None:
     client = _RecordingAddonClient()
     events, sink = _events()
-    config = Config(
-        sections={
-            "provider_anthropic": {"model_name": "claude-haiku-5-5", "max_tokens": 1024},
-            "provider_anthropic_addon": {},
-            "relay": {"timeout_seconds": 2.0},
-        }
-    )
-    provider = build_addon_cloud(config, client, sink)
-    assert provider is not None
+    config = Config(sections={"relay": {"timeout_seconds": 2.0, "max_tokens": 1024}})
+    provider = guarded(ClientProvider(config, client, CLOUD_TARGET), sink)
     with current_job_user(7), pytest.raises(SecretBlocked):
         provider.complete(SYSTEM, f"key {AWS_KEY} end")
     assert client.enqueued == []
@@ -206,7 +202,6 @@ ALLOWED_CLOUD_USERS = {
     "providers/guard.py",
     "providers/anthropic.py",
     "providers/openai.py",
-    "providers/addon_cloud.py",
 }
 
 

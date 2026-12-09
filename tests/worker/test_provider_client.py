@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import base64
+import inspect
 import json
 
 import pytest
 from kata_core.config import Config
 from kata_worker.core_client import CoreError, RelayCallState
+from kata_worker.providers import client as client_module
 from kata_worker.providers.base import ProviderError, ProviderUnreachable
-from kata_worker.providers.client import ClientProvider
-from kata_worker.providers.relay import (
+from kata_worker.providers.client import (
+    ClientProvider,
     FAILED_MESSAGE,
     MODEL_REJECTED_MESSAGE,
     NO_ENGINE_MESSAGE,
@@ -283,3 +285,8 @@ def test_no_job_user_raises_before_any_call() -> None:
 
     assert str(info.value) == NO_USER_MESSAGE
     assert core.enqueued == []
+
+
+def test_client_module_does_not_import_the_deleted_relay_module() -> None:
+    source = inspect.getsource(client_module)
+    assert "providers.relay" not in source
