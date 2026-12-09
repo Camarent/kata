@@ -36,7 +36,11 @@ MODELHOST_TEXT_SELECTOR = ".modelhost-text"
 RELAY_WAIT_SECONDS = 30
 RELAY_CALL_ID = 1
 RELAY_LEASE = "2026-12-31T00:00:00Z"
-RELAY_REQUEST = '{"model":"fake-model","messages":[{"role":"user","content":"hi"}]}'
+# A relay call in contract v2 (core/kata_core/relay/contract.py NeutralRequest): no model or url key, the add-on fills the model.
+RELAY_REQUEST = (
+    '{"v":2,"target":"local","task_class":"chat","system":"","user":"hi",'
+    '"images":[],"temperature":null,"max_tokens":64}'
+)
 # A job the core fails with the relay_offline reason (extension/src/localModel.ts JOB_FAILURE_TEXT map).
 FAILED_JOB_ID = 7
 OFFLINE_JOB_TEXT = "The PC worker is offline. It is not running or cannot reach the server. Start the PC worker, then try again."
