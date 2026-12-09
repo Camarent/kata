@@ -2254,6 +2254,7 @@
         "description": "Token counts the engine reported for a result. Advisory only.",
         "properties": {
           "input_tokens": {
+            "minimum": 0.0,
             "title": "Input Tokens",
             "type": "integer"
           },
@@ -2263,6 +2264,7 @@
             "type": "string"
           },
           "output_tokens": {
+            "minimum": 0.0,
             "title": "Output Tokens",
             "type": "integer"
           }
