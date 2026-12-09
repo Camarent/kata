@@ -96,32 +96,6 @@ def take_next(
     )
 
 
-def post_result(
-    conn: psycopg.Connection[Any],
-    job_id: int,
-    user_id: int,
-    answer: str,
-    lease_expires_at: datetime,
-    *,
-    cfg: Config,
-) -> bool:
-    """Store `answer` as the result of a leased relay call and mark it done.
-
-    Raises RelayRefused when the answer is over `[relay] max_answer_bytes` (in UTF-8 bytes).
-    Returns False when the call is not leased by `user_id` under `lease_expires_at`: another
-    owner, not leased, or already answered.
-    """
-    _refuse_over(answer, cfg.get("relay", "max_answer_bytes"), "answer")
-    return _store_and_finish(
-        conn,
-        job_id,
-        user_id,
-        {"answer": answer},
-        lease_expires_at,
-        lambda: complete(conn, job_id, user_id, None, lease_expires_at),
-    )
-
-
 def post_neutral_result(
     conn: psycopg.Connection[Any],
     job_id: int,
