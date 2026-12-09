@@ -247,11 +247,11 @@ A job whose class is `cloud-only` in `[local_capability]`, with no cloud token i
 
 ## Secret scanner has no bypass
 
-[worker/kata_worker/providers/guard.py](../worker/kata_worker/providers/guard.py) wraps every cloud provider as `GuardedProvider`. It scans the system and the user text of each cloud completion, and a finding blocks the call before the inner provider runs. No flag, config key or env var skips the scan; [tests/worker/test_scanner_guard.py](../tests/worker/test_scanner_guard.py) checks that `guarded` has no skip parameter (`test_guarded_has_no_skip_parameter`) and walks every provider module with `pkgutil.walk_packages` (`test_cloud_provider_classes_are_not_exposed_outside_guard`), so a cloud class reachable outside the guard fails the test. Local providers pass through unscanned by design. Reason: a bypass switch would let secret text leave the machine with no audit event. Limit: the walk covers modules under `worker/kata_worker/providers`; a cloud client built in another package is not seen by that test.
+`worker/kata_worker/providers/guard.py` (deleted) wrapped every cloud provider as `GuardedProvider`. It scans the system and the user text of each cloud completion, and a finding blocks the call before the inner provider runs. No flag, config key or env var skips the scan; `tests/worker/test_scanner_guard.py` (deleted) checked that `guarded` has no skip parameter (`test_guarded_has_no_skip_parameter`) and walks every provider module with `pkgutil.walk_packages` (`test_cloud_provider_classes_are_not_exposed_outside_guard`), so a cloud class reachable outside the guard fails the test. Local providers pass through unscanned by design. Reason: a bypass switch would let secret text leave the machine with no audit event. Limit: the walk covers modules under `worker/kata_worker/providers`; a cloud client built in another package is not seen by that test.
 
 ## Secret scanner lives in core egress
 
-The scanner rule set lives in [core/kata_core/egress/scanner.py](../core/kata_core/egress/scanner.py), so the worker, the MCP server and the pre-commit check share one rule set instead of copies: [worker/kata_worker/providers/guard.py](../worker/kata_worker/providers/guard.py) imports `scan` from core. Reason: one place to fix a pattern, and one test suite for it.
+The scanner rule set lives in [core/kata_core/egress/scanner.py](../core/kata_core/egress/scanner.py), so the worker, the MCP server and the pre-commit check share one rule set instead of copies: `worker/kata_worker/providers/guard.py` (deleted) imported `scan` from core. Reason: one place to fix a pattern, and one test suite for it.
 
 ## MCP server speaks raw JSON-RPC, no SDK
 

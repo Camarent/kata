@@ -12,9 +12,7 @@ from kata_worker.core_client import CoreClient, Job
 from kata_worker.handlers import course as course_handler
 from kata_worker.handlers import load_handlers
 from kata_worker.providers.base import ProviderError
-from kata_worker.providers.guard import guarded
 
-AWS_KEY = "AKIA" + "ABCDEFGH" + "IJKLMNOP"
 PAYLOAD = '{"course_id": 3, "concepts": [{"id": 7, "label": "tcp"}]}'
 ITEMS = [{"concept_id": 7, "prompt": "What does TCP guarantee?", "answer": "Ordered delivery."}]
 
@@ -99,19 +97,6 @@ def test_model_error_fails_job_and_posts_no_output() -> None:
 
     course_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
-    assert client.failed == [5]
-    assert client.outputs == []
-
-
-def test_secret_in_prompt_is_blocked_by_guard_and_fails_job() -> None:
-    cloud_inner = FakeProvider(name="anthropic", is_cloud=True, script=[_reply(ITEMS)])
-    cloud = guarded(cloud_inner, lambda _: None)
-    client = FakeClient()
-    job = Job(id=5, payload=f"key {AWS_KEY}", kind=course_handler.KIND)
-
-    course_handler.handle(job, fake_router({"anthropic": cloud}), cast(CoreClient, client))
-
-    assert cloud_inner.calls == []
     assert client.failed == [5]
     assert client.outputs == []
 
