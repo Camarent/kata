@@ -54,5 +54,5 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         log.warning("job %s failed while extracting modules: %s", job.id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
-    log.info("job %s extracted %d modules by provider %s", job.id, len(modules), routed.provider)
+    log.info("job %s extracted %d modules by engine %s", job.id, len(modules), routed.engine)
     client.output(job.id, {"modules": modules})

@@ -21,7 +21,7 @@ SYSTEM_PROMPT = (
     "You analyse one answered exam question for a student. The user message is JSON with question, "
     "choices and picked (the index of the choice the student picked, or null). Reply with one JSON "
     'object only, shaped as {"topic": <text or null>, "concepts": [<text>], "outcome": <text>}. '
-    'The topic is the subject the question tests; the concepts are the ideas a student must know to '
+    "The topic is the subject the question tests; the concepts are the ideas a student must know to "
     'answer it. The outcome is "likely_right", "likely_wrong" or "unsure" for the picked choice. '
     "Do not wrap the JSON in a code fence."
 )
@@ -52,13 +52,17 @@ def parse_reply(reply: str) -> dict[str, Any]:
 
 def handle_item(item: ExamAnalysisItem, router: Router, client: CoreClient) -> None:
     """Analyse one leased exam question; post the analysis to its ticket, or give the ticket back on failure."""
-    user = json.dumps({"question": item.question, "choices": list(item.choices), "picked": item.picked})
+    user = json.dumps(
+        {"question": item.question, "choices": list(item.choices), "picked": item.picked}
+    )
     try:
         routed = router.route(EXAM_ANALYSE_CLASS, SYSTEM_PROMPT, user)
         result = parse_reply(routed.reply)
-        client.report_exam_analysis(item.ticket, result["topic"], result["concepts"], result["outcome"])
+        client.report_exam_analysis(
+            item.ticket, result["topic"], result["concepts"], result["outcome"]
+        )
     except Exception as exc:  # noqa: BLE001 - any failure, a core call included, must give this ticket back, not stop the worker
         log.warning("exam analysis ticket %s failed: %s", item.ticket, type(exc).__name__)
         client.fail_exam_analysis(item.ticket)
         return
-    log.info("exam analysis ticket %s answered by provider %s", item.ticket, routed.provider)
+    log.info("exam analysis ticket %s answered by engine %s", item.ticket, routed.engine)

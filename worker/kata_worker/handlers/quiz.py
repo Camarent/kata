@@ -41,5 +41,5 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         log.warning("job %s failed while generating quiz: %s", job.id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
-    log.info("job %s quiz reply from provider %s", job.id, routed.provider)
+    log.info("job %s quiz reply by engine %s", job.id, routed.engine)
     client.output(job.id, {"raw": routed.reply})
