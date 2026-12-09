@@ -68,14 +68,12 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
     const host = form.querySelector<HTMLInputElement>(".local-model-host-input");
     const port = form.querySelector<HTMLInputElement>(".local-model-port-input");
     const model = form.querySelector<HTMLInputElement>(".local-model-model-input");
-    const use = form.querySelector<HTMLInputElement>(".local-model-use-input");
-    if (host === null || port === null || model === null || use === null) return;
+    if (host === null || port === null || model === null) return;
     void handlers.onSave({
       scheme: settings.scheme,
       host: host.value.trim(),
       port: Number(port.value),
       modelName: model.value.trim(),
-      useLocalModel: use.checked,
     });
   };
 
@@ -111,10 +109,6 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
         <label class="local-model-field">
           Model name
           <input type="text" defaultValue={settings.modelName} aria-label="Model name" class="local-model-model-input" />
-        </label>
-        <label class="local-model-use-field">
-          Use my local model
-          <input type="checkbox" defaultChecked={settings.useLocalModel} aria-label="Use my local model" class="local-model-use-input" />
         </label>
         <button type="submit" class="btn primary local-model-save">
           Save settings

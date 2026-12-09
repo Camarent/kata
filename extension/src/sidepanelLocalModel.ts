@@ -17,8 +17,6 @@ import {
   loadLocalModelSettings,
   probeModel,
   saveLocalModelSettings,
-  type LocalModelSettings,
-  type ProbeResult,
 } from "./localModel";
 import { requestHostPermission, type LoopbackPermissionsApi } from "./localModelPermission";
 import type { StorageArea } from "./tokenStore";
@@ -37,9 +35,6 @@ export {
 
 /** Notice shown after a save succeeded. */
 export const LOCAL_MODEL_SAVED_NOTICE = "Saved.";
-
-/** Notice shown when the form turns the local model on without a model name. */
-const NEEDS_MODEL_NAME_NOTICE = "Pick a model name before you turn on the local model.";
 
 /** Failure code of a failed modelhost job that stored no code: the unknown row of the failure table. */
 const NO_FAILURE_CODE = "unknown";
@@ -146,20 +141,6 @@ export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
   return section;
 }
 
-/**
- * Turn-on check for a save. A save that leaves the local model off makes no probe. A save with it on
- * needs a model name, then a probe of the form's own server and model; the probe is returned for the view.
- */
-async function checkTurnOn(
-  settings: LocalModelSettings,
-  fetchFn: typeof fetch,
-): Promise<{ probe: ProbeResult | null; refusal: string | null }> {
-  if (!settings.useLocalModel) return { probe: null, refusal: null };
-  if (settings.modelName === "") return { probe: null, refusal: NEEDS_MODEL_NAME_NOTICE };
-  const probe = await probeModel(settings, fetchFn);
-  return { probe, refusal: probe.ok ? null : PROBE_FAILED_NOTICE };
-}
-
 /** Builds the section's handlers over the stored settings, the probe, the permission API and the panel state. */
 export function localModelHandlers(deps: {
   area: StorageArea;
@@ -174,15 +155,14 @@ export function localModelHandlers(deps: {
 
   return {
     async onSave(settings) {
-      const { probe, refusal } = await checkTurnOn(settings, fetchFn);
-      // A refused turn-on saves the rest of the form with the local model off.
-      const toSave = refusal === null ? settings : { ...settings, useLocalModel: false };
+      // The probe needs a model name; a save without one makes no probe. A failed probe never blocks the save.
+      const probe = settings.modelName === "" ? null : await probeModel(settings, fetchFn);
       try {
-        await saveLocalModelSettings(area, toSave);
+        await saveLocalModelSettings(area, settings);
         state.localModel = {
           settings: await loadLocalModelSettings(area),
           probe,
-          notice: refusal ?? LOCAL_MODEL_SAVED_NOTICE,
+          notice: LOCAL_MODEL_SAVED_NOTICE,
           saved: true,
         };
       } catch (err) {

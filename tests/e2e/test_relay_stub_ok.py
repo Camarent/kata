@@ -1,9 +1,8 @@
 """Stub-model ok case: Scan page on a fixture page saves a classification the stub model answered, and
 a tag job through the relay is saved the same way.
 
-The dev stub Ollama (scripts/dev/stub_ollama.py) plays the local model: the add-on is seeded with an
-EMPTY model name, so its relay loop reads the model from the stub's /api/tags and the stub's request
-log shows the POST. Live core, the worker's real loop and the built add-on; waits are on observable
+The dev stub Ollama (scripts/dev/stub_ollama.py) plays the local model: the add-on is seeded with the
+stub's model name, the local engine answers through the stub, and the stub's request log shows the POST. Live core, the worker's real loop and the built add-on; waits are on observable
 state (the saved classification, the job status, the stub request log), never on a guessed delay.
 """
 

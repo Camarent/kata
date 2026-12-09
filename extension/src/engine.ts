@@ -65,7 +65,8 @@ function toOutcome(engine: EngineName, posted: AdapterOutcome): EngineOutcome {
 
 /** True when the local server answers a probe. The answer is reused for PROBE_CACHE_MS. */
 async function localUsable(settings: LocalModelSettings, deps: EngineDeps): Promise<boolean> {
-  if (!settings.useLocalModel) return false;
+  // No separate switch: the local engine is used once a model name is picked.
+  if (settings.modelName === "") return false;
   const server = localModelUrl(settings, "");
   const now = deps.clock.now();
   const cached = deps.cache.probe;

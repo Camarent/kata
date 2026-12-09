@@ -100,13 +100,12 @@ def _port_of(base: str) -> int:
     return int(base.rsplit(":", 1)[1])
 
 
-def _local_settings(port: int, enabled: bool) -> dict[str, Any]:
+def _local_settings(port: int, model_name: str = MODEL_NAME) -> dict[str, Any]:
     return {
         "scheme": "http",
         "host": LOOPBACK,
         "port": port,
-        "modelName": MODEL_NAME,
-        "useLocalModel": enabled,
+        "modelName": model_name,
     }
 
 
@@ -209,7 +208,7 @@ def _local_model_ok(driver: Any, browser_name: str, page_server: str) -> Generat
             driver,
             browser_name,
             core_base,
-            local_settings=_local_settings(_port_of(model_base), enabled=True),
+            local_settings=_local_settings(_port_of(model_base)),
             granted=[model_base],
         )
         _open_settings_tab(driver)
@@ -226,7 +225,7 @@ def _local_model_failed(driver: Any, browser_name: str, page_server: str) -> Gen
             driver,
             browser_name,
             core_base,
-            local_settings=_local_settings(port, enabled=True),
+            local_settings=_local_settings(port),
             granted=[f"http://{LOOPBACK}:{port}"],
         )
         _open_settings_tab(driver)
@@ -242,7 +241,7 @@ def _local_model_off(driver: Any, browser_name: str, page_server: str) -> Genera
             driver,
             browser_name,
             core_base,
-            local_settings=_local_settings(_port_of(model_base), enabled=False),
+            local_settings=_local_settings(_port_of(model_base), model_name=""),
             granted=[model_base],
         )
         _open_settings_tab(driver)

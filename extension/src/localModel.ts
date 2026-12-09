@@ -22,7 +22,6 @@ export interface LocalModelSettings {
   host: string;
   port: number;
   modelName: string;
-  useLocalModel: boolean;
 }
 
 /** Settings used when none are stored or the stored value is malformed. */
@@ -31,7 +30,6 @@ export const DEFAULT_LOCAL_MODEL_SETTINGS: LocalModelSettings = {
   host: "127.0.0.1",
   port: DEFAULT_PORT,
   modelName: "",
-  useLocalModel: false,
 };
 
 /** Result of probing the local model server. errorText is a fixed reason, never a URL or host. */
@@ -153,7 +151,26 @@ function assertSettings(settings: LocalModelSettings): void {
   }
 }
 
-/** Returns the stored settings, or the defaults when none are stored or the value is unsafe or malformed. */
+/**
+ * Rewrites the stored object without the retired useLocalModel key, keeping every other stored field as
+ * it is (invalid values included). A failed write is ignored: the in-memory settings stay usable and the
+ * next load tries again.
+ */
+async function dropRetiredSwitch(area: StorageArea, stored: Record<string, unknown>): Promise<void> {
+  const rest = { ...stored };
+  delete rest.useLocalModel;
+  try {
+    await area.set({ [LOCAL_MODEL_KEY]: rest });
+  } catch {
+    // Storage refused the write: keep the in-memory settings; the key is dropped on a later load.
+  }
+}
+
+/**
+ * Returns the stored settings, or the defaults when none are stored or the value is unsafe or malformed.
+ * A stored useLocalModel from the retired switch is dropped here: the stored value is rewritten once
+ * without it, and host and port are kept. Later loads find no such key and write nothing.
+ */
 export async function loadLocalModelSettings(
   area: StorageArea,
 ): Promise<LocalModelSettings> {
@@ -162,7 +179,7 @@ export async function loadLocalModelSettings(
   if (typeof value !== "object" || value === null)
     return { ...DEFAULT_LOCAL_MODEL_SETTINGS };
   const v = value as Record<string, unknown>;
-  const settings: LocalModelSettings = {
+  const built: LocalModelSettings = {
     scheme: isLocalModelScheme(v.scheme)
       ? v.scheme
       : DEFAULT_LOCAL_MODEL_SETTINGS.scheme,
@@ -170,16 +187,15 @@ export async function loadLocalModelSettings(
       typeof v.host === "string" ? v.host : DEFAULT_LOCAL_MODEL_SETTINGS.host,
     port: isValidPort(v.port) ? v.port : DEFAULT_PORT,
     modelName: typeof v.modelName === "string" ? v.modelName : "",
-    useLocalModel:
-      typeof v.useLocalModel === "boolean"
-        ? v.useLocalModel
-        : DEFAULT_LOCAL_MODEL_SETTINGS.useLocalModel,
   };
+  let settings: LocalModelSettings;
   try {
-    assertSettings(settings);
+    assertSettings(built);
+    settings = built;
   } catch {
-    return { ...DEFAULT_LOCAL_MODEL_SETTINGS };
+    settings = { ...DEFAULT_LOCAL_MODEL_SETTINGS };
   }
+  if ("useLocalModel" in v) await dropRetiredSwitch(area, v);
   return settings;
 }
 
@@ -195,7 +211,6 @@ export async function saveLocalModelSettings(
       host: settings.host,
       port: settings.port,
       modelName: settings.modelName,
-      useLocalModel: settings.useLocalModel,
     },
   });
 }

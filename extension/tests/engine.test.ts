@@ -68,8 +68,7 @@ async function harness(options: Options): Promise<{ deps: EngineDeps; urls: stri
   const storage = memoryArea();
   await saveLocalModelSettings(storage, {
     ...DEFAULT_LOCAL_MODEL_SETTINGS,
-    modelName: "local-model",
-    useLocalModel: options.localOn ?? true,
+    modelName: options.localOn === false ? "" : "local-model",
   });
   if (options.cloudKey ?? true) {
     await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, { kind: "openai", model: "cloud-model" });
