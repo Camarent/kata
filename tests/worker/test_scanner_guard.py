@@ -5,6 +5,7 @@ Sample secrets are built from string parts at run time, so this file holds no li
 
 from __future__ import annotations
 
+import ast
 import importlib
 import inspect
 import pkgutil
@@ -17,7 +18,6 @@ from fakes.fake_provider import FakeProvider
 from kata_core.config import Config
 from kata_worker.core_client import RelayCallState
 from kata_worker.providers import GuardedProvider, Provider, ProviderError, SecretBlocked, guarded
-from kata_worker.providers.anthropic import AnthropicProvider
 from kata_worker.providers.client import CLOUD_TARGET, ClientProvider
 from kata_worker.providers.base import TokenUsage
 from kata_worker.providers.guard import AuditEvent, AuditSink
@@ -165,10 +165,12 @@ def test_guarded_has_no_skip_parameter() -> None:
 
 
 def _cloud_classes(module: ModuleType) -> list[type]:
+    """Classes with is_cloud True as a class attribute, plus ClientProvider, which sets it per instance."""
     return [
         value
         for value in vars(module).values()
-        if isinstance(value, type) and getattr(value, "is_cloud", False) is True
+        if isinstance(value, type)
+        and (getattr(value, "is_cloud", False) is True or value is ClientProvider)
     ]
 
 
@@ -180,65 +182,96 @@ def _provider_modules() -> list[ModuleType]:
     return [providers_pkg] + [importlib.import_module(name) for name in names]
 
 
+# Paths relative to the kata_worker package root, so a same-named file elsewhere is not allowed.
+ALLOWED_CLOUD_USERS = {
+    "providers/guard.py",
+    "providers/client.py",
+}
+# router.py builds ClientProvider in _build and nowhere else. It may name a cloud class only as the
+# callee of a call; any other use (re-export, pass-through, attribute) is flagged.
+CONSTRUCTION_ONLY_USERS = {"providers/router.py"}
+
+
+def _rel_path(module: ModuleType) -> str:
+    """Package-relative source path of a provider module, e.g. `providers/guard.py`."""
+    return "/".join(module.__name__.split(".")[1:]) + ".py"
+
+
+def _constructs_only(path: Path, names: set[str]) -> bool:
+    """True when `path` uses the names in `names` at least once and only as the callee of a call."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    callees = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+    uses = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id in names]
+    return bool(uses) and all(id(node) in callees for node in uses)
+
+
 def test_cloud_provider_classes_are_not_exposed_outside_guard() -> None:
     modules = _provider_modules()
     found: list[type] = []
     exposed: list[str] = []
     for module in modules:
+        rel = _rel_path(module)
         for cls in _cloud_classes(module):
             if cls.__module__ == module.__name__:
                 found.append(cls)
+            elif rel in ALLOWED_CLOUD_USERS:
+                continue
+            elif rel in CONSTRUCTION_ONLY_USERS and _constructs_only(
+                Path(str(module.__file__)), {cls.__name__}
+            ):
+                continue
             else:
                 exposed.append(f"{module.__name__}.{cls.__name__}")
-    assert AnthropicProvider in found, "walk found no cloud class: the guard test is vacuous"
+    assert ClientProvider in found, "walk found no cloud class: the guard test is vacuous"
     assert exposed == []
     cloud_names = {cls.__name__ for cls in found}
     assert cloud_names.isdisjoint(providers_pkg.__all__)
     assert not any(hasattr(providers_pkg, name) for name in cloud_names)
 
 
-# Paths relative to the kata_worker package root, so a same-named file elsewhere is not allowed.
-ALLOWED_CLOUD_USERS = {
-    "providers/guard.py",
-    "providers/anthropic.py",
-    "providers/openai.py",
-}
-
-
 def _modules_naming(
-    root: Path, names: set[str], allowed: set[str] = ALLOWED_CLOUD_USERS
+    root: Path,
+    names: set[str],
+    allowed: set[str] = ALLOWED_CLOUD_USERS,
+    construction_only: set[str] = CONSTRUCTION_ONLY_USERS,
 ) -> list[str]:
-    """Source files under `root` outside `allowed` (relative paths) that name a cloud class."""
+    """Source files under `root` outside `allowed` (relative paths) that name a cloud class.
+
+    A file in `construction_only` is a hit only when it names a class in `names` other than as a call.
+    """
     hits: list[str] = []
     for path in sorted(root.rglob("*.py")):
         rel = path.relative_to(root).as_posix()
         if rel in allowed:
             continue
         text = path.read_text(encoding="utf-8")
-        if any(name in text for name in names):
-            hits.append(rel)
+        if not any(name in text for name in names):
+            continue
+        if rel in construction_only and _constructs_only(path, names):
+            continue
+        hits.append(rel)
     return hits
 
 
 def test_no_module_outside_guard_names_a_cloud_class() -> None:
     names = {cls.__name__ for module in _provider_modules() for cls in _cloud_classes(module)}
-    assert "AnthropicProvider" in names
+    assert "ClientProvider" in names
     package_root = Path(providers_pkg.__path__[0]).parent
     assert _modules_naming(package_root, names) == []
 
 
 def test_source_scan_flags_a_decoy_importer(tmp_path: Path) -> None:
     (tmp_path / "providers").mkdir()
-    (tmp_path / "providers" / "anthropic.py").write_text(
-        "class AnthropicProvider: ...\n", encoding="utf-8"
+    (tmp_path / "providers" / "client.py").write_text(
+        "class ClientProvider: ...\n", encoding="utf-8"
     )
     (tmp_path / "decoy.py").write_text(
-        "from kata_worker.providers.anthropic import AnthropicProvider\n", encoding="utf-8"
+        "from kata_worker.providers.client import ClientProvider\n", encoding="utf-8"
     )
     (tmp_path / "other").mkdir()
-    (tmp_path / "other" / "anthropic.py").write_text(
-        "from kata_worker.providers.anthropic import AnthropicProvider\n", encoding="utf-8"
+    (tmp_path / "other" / "client.py").write_text(
+        "from kata_worker.providers.client import ClientProvider\n", encoding="utf-8"
     )
-    allowed = {"providers/anthropic.py"}
-    hits = _modules_naming(tmp_path, {"AnthropicProvider"}, allowed)
-    assert hits == ["decoy.py", "other/anthropic.py"]
+    allowed = {"providers/client.py"}
+    hits = _modules_naming(tmp_path, {"ClientProvider"}, allowed)
+    assert hits == ["decoy.py", "other/client.py"]

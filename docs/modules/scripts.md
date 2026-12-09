@@ -54,7 +54,7 @@ Run the bench with the project venv: `.venv/bin/python3 scripts/bench/lesson_che
 `set -a; . <env file>; set +a; KATA_SMOKE_REAL=1 python scripts/smoke/real_model.py`
 
 - Refused (exit 2, no request sent) unless `KATA_SMOKE_REAL=1`, the key env var is set, and the model is on `[smoke] allowed_models` (`scripts/smoke/real_model.py`). `--model` picks a model; the default is the first id in the list.
-- Cost: `[smoke] budget_micro_usd` ([config/kata.example.toml](../../config/kata.example.toml)) is the cap; the example value 500000 micro-USD is 0.50 USD. The run sets `[cost]` cap and warn to the budget (`scripts/smoke/real_model.py`) and stops at the cap (exit 1). Each case's cost is priced by the worker [cost.py](../../worker/kata_worker/providers/cost.py).
+- Cost: `[smoke] budget_micro_usd` ([config/kata.example.toml](../../config/kata.example.toml)) is the cap; the example value 500000 micro-USD is 0.50 USD. The run sets `[cost]` cap and warn to the budget (`scripts/smoke/real_model.py`) and stops at the cap (exit 1). Each case's cost is priced by the worker cost.py.
 - Checks per case ([scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py), `shape_ok`): the reply is non-empty; a JSON case must parse, and `generate_course` and `extract_syllabus` must also pass `parse_drafts` and `parse_modules` ([scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py)).
 - Exit codes (`scripts/smoke/real_model.py`): 0 when every case passes; 1 when a case fails or the cost cap stops the run; 2 when refused.
 - The key never reaches stdout or stderr. A reply reaches stdout only as a masked excerpt of at most 200 characters ([scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py)).

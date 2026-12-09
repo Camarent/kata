@@ -25,13 +25,13 @@ from kata_worker.modelhost.section import INFO_URL_KEY, MODELHOST_SECTION, TIMEO
 from kata_worker.providers.base import (
     Completion,
     ImageInput,
+    LogSink,
     Provider,
     ProviderError,
     VisionProvider,
     require_vision,
     with_temperature,
 )
-from kata_worker.providers.cost import LogSink
 from kata_worker.providers.local import LocalProvider
 
 SCHEDULE_KEY = "schedule"

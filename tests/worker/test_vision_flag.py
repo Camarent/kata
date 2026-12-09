@@ -6,10 +6,7 @@ import pytest
 from fakes.fake_provider import FakeProvider
 from kata_core.config import EXAMPLE_PATH, Config, load_config
 from kata_worker.modelhost.capabilities import CapabilitiesCache, parse
-from kata_worker.providers.anthropic import AnthropicProvider
 from kata_worker.providers.base import Provider
-from kata_worker.providers.cost import capped
-from kata_worker.providers.guard import guarded
 from kata_worker.providers.local import LocalProvider
 from kata_worker.providers.router import RouteExhausted, Router
 from kata_worker.providers.scheduled import ScheduledLocalProvider
@@ -19,20 +16,6 @@ USER = "What is in this picture?"
 IMAGE = ("image/png", b"\x89PNG-data")
 VISION = "vision"
 COST_MODEL = "claude-haiku-5-5"
-ANTHROPIC_KEY_ENV = "KATA_ANTHROPIC_API_KEY"
-
-
-class FakeLedger:
-    """In-memory ledger holding today's spend."""
-
-    def __init__(self) -> None:
-        self.spent = 0
-
-    def record_usage(self, micro_usd: int) -> None:
-        self.spent += micro_usd
-
-    def usage_today(self) -> int:
-        return self.spent
 
 
 def _config_without_vision(section: str) -> Config:
@@ -76,38 +59,6 @@ def test_flag_true_lets_the_provider_answer() -> None:
     assert local.vision_calls == [(SYSTEM, USER, (IMAGE,))]
 
 
-def test_guard_and_cap_copy_the_flag_from_the_inner_provider() -> None:
-    on = FakeProvider(name="anthropic", is_cloud=True, vision=True)
-    off = FakeProvider(name="anthropic", is_cloud=True, vision=False)
-
-    assert guarded(on, lambda event: None).vision is True
-    assert guarded(off, lambda event: None).vision is False
-    assert (
-        capped(
-            on, FakeLedger(), COST_MODEL, load_config(EXAMPLE_PATH, env={}), lambda m: None
-        ).vision
-        is True
-    )
-    assert (
-        capped(
-            off, FakeLedger(), COST_MODEL, load_config(EXAMPLE_PATH, env={}), lambda m: None
-        ).vision
-        is False
-    )
-
-
-def test_guarded_cloud_chain_built_from_config_keeps_the_flag() -> None:
-    env = {ANTHROPIC_KEY_ENV: "test-key"}
-    config = load_config(EXAMPLE_PATH, env=env)
-    inner = AnthropicProvider(config, env=env)
-    wrapped = guarded(
-        capped(inner, FakeLedger(), COST_MODEL, config, lambda m: None), lambda event: None
-    )
-
-    assert inner.vision is True
-    assert wrapped.vision is True
-
-
 def test_scheduled_local_copies_the_flag_from_the_inner_provider() -> None:
     body = {
         "schema": 2,
@@ -134,12 +85,6 @@ def test_local_provider_reads_the_flag_from_its_section() -> None:
     assert LocalProvider(_config_with_vision("provider_local", True)).vision is True
 
 
-def test_anthropic_provider_reads_the_flag_from_its_section() -> None:
-    env = {ANTHROPIC_KEY_ENV: "test-key"}
-    assert AnthropicProvider(load_config(EXAMPLE_PATH, env=env), env=env).vision is True
-    assert AnthropicProvider(_config_without_vision("provider_anthropic"), env=env).vision is False
-
-
 def _config_with_model_vision(models: dict[str, bool]) -> Config:
     """The example config with the `[model_vision]` table replaced by `models`."""
     base = load_config(EXAMPLE_PATH, env={})
@@ -156,13 +101,13 @@ def test_model_vision_true_beats_provider_false() -> None:
 
 
 def test_model_vision_false_beats_provider_true() -> None:
-    env = {ANTHROPIC_KEY_ENV: "test-key"}
-    base = load_config(EXAMPLE_PATH, env=env)
-    model = str(base.get("provider_anthropic", "model_name"))
-    config = _config_with_model_vision({model: False})
+    base = _config_with_vision("provider_local", True)
+    model = str(base.get("model", "model_name"))
+    config = Config(sections={**base.sections, "model_vision": {model: False}})
 
-    assert AnthropicProvider(config, env=env).vision is False
-    assert AnthropicProvider(base, env=env).vision is True
+    assert base.get("provider_local", "vision") is True
+    assert LocalProvider(base).vision is True
+    assert LocalProvider(config).vision is False
 
 
 def test_model_vision_unlisted_model_falls_back_to_provider_key() -> None:

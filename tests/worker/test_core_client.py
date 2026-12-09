@@ -15,7 +15,6 @@ from kata_worker.core_client import (
     ExamAnalysisItem,
     Job,
 )
-from kata_worker.providers.cost import Ledger
 
 
 def _cfg(core_url: str, core_hosts: list[str] | None = None) -> Config:
@@ -277,13 +276,6 @@ def test_usage_today_unreadable_body_raises(fake_core: FakeCore, raw: bytes) -> 
 
     with client.serving(7, "lease-a"), pytest.raises(CoreError, match="unreadable"):
         client.usage_today()
-
-
-def test_core_client_satisfies_ledger_protocol(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
-
-    ledger: Ledger = client  # mypy checks the structural match with the Protocol
-    assert isinstance(ledger, Ledger)
 
 
 def _cfg_with_reader(core_url: str, max_file_bytes: int = 1024) -> Config:

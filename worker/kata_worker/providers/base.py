@@ -30,6 +30,8 @@ TASK_CLASSES = (
     "exam_analyse",
 )
 
+LogSink = Callable[[str], None]
+
 
 @dataclass(frozen=True, slots=True)
 class ProviderAttempt:
