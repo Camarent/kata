@@ -78,9 +78,10 @@ def test_failed_scan_job_carries_code_and_detail(
     live_core: str,
     enrolled: Callable[[str, str], str],
     fake_model: FakeModel,
+    relay_addon: threading.Thread,
     running_worker: threading.Thread,
 ) -> None:
-    # The fake model answers every call with 500 (its script is empty), so the scan fails.
+    # The relay add-on answers the scan's call from the fake model's empty script with a model_error failure, so the scan fails.
     laptop = enrolled(USER, LAPTOP_LABEL)
     job_id = _queue_scan(live_core, laptop)
 

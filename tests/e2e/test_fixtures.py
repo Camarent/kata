@@ -49,6 +49,7 @@ def test_running_worker_tags_a_queued_job(
     live_core: str,
     enrolled: Callable[[str, str], str],
     fake_model: FakeModel,
+    relay_addon: threading.Thread,
     running_worker: threading.Thread,
 ) -> None:
     fake_model.add_reply(json.dumps({"category": "Languages", "topic": "Python"}))
