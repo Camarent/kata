@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
-import httpx
 import pytest
 from kata_core.config import EXAMPLE_PATH, Config, ConfigError, load_config
 from kata_worker.providers.base import Completion
-from kata_worker.providers.local import LocalProvider
 from kata_worker.providers.router import Router
 
 SYSTEM = "you are terse"
@@ -19,38 +16,6 @@ TEMPERATURE_LINE = "tag = 0.0"
 
 def _example() -> Config:
     return load_config(EXAMPLE_PATH, env={})
-
-
-def _recording_transport(
-    bodies: list[dict[str, object]], reply: dict[str, object]
-) -> httpx.MockTransport:
-    def handler(request: httpx.Request) -> httpx.Response:
-        bodies.append(json.loads(request.content))
-        return httpx.Response(200, json=reply)
-
-    return httpx.MockTransport(handler)
-
-
-def _chat_reply(text: str = "label") -> dict[str, object]:
-    return {"choices": [{"message": {"content": text}, "finish_reason": "stop"}]}
-
-
-def test_local_sends_temperature_in_request_body() -> None:
-    bodies: list[dict[str, object]] = []
-    provider = LocalProvider(_example(), transport=_recording_transport(bodies, _chat_reply()))
-
-    provider.complete(SYSTEM, USER, temperature=0.0)
-
-    assert bodies[0]["temperature"] == 0.0
-
-
-def test_local_sends_no_temperature_field_when_unset() -> None:
-    bodies: list[dict[str, object]] = []
-    provider = LocalProvider(_example(), transport=_recording_transport(bodies, _chat_reply()))
-
-    provider.complete(SYSTEM, USER)
-
-    assert "temperature" not in bodies[0]
 
 
 class _RecordingProvider:

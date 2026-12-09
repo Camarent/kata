@@ -10,9 +10,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
+import httpx
 import pytest
 from fakes.fake_core import FakeCore
-from fakes.fake_model import FakeModel
+from fakes.fake_model import CHAT_PATH, FakeModel
 from fakes.fake_provider import FakeProvider
 from fakes.fake_token import StaticToken
 from kata_core.config import Config, load_config
@@ -41,7 +42,6 @@ from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS
 from kata_worker.handlers.tag import TAG_CLASS
 from kata_worker.loop import run_forever, run_once
 from kata_worker.providers.base import ProviderError
-from kata_worker.providers.local import LocalProvider
 from kata_worker.providers.router import Router
 
 EXAMPLE_CONFIG = Path(__file__).resolve().parents[2] / "config" / "kata.example.toml"
@@ -74,9 +74,35 @@ def _tag_reply(category: str, topic: str) -> str:
     return json.dumps({"category": category, "topic": topic})
 
 
+class _HttpModelProvider:
+    """A text provider that posts one chat completion to the fake model over HTTP, as a local target did."""
+
+    name = "local"
+    is_cloud = False
+    vision = False
+    model_name = "kata-l"
+
+    def __init__(self, base_url: str) -> None:
+        self._chat_url = base_url + CHAT_PATH
+
+    def complete(self, system: str, user: str) -> str:
+        body = {
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        }
+        try:
+            reply = httpx.post(self._chat_url, json=body, timeout=5.0)
+        except httpx.HTTPError as err:
+            raise ProviderError(f"fake model unreachable: {err}") from err
+        if reply.status_code != 200:
+            raise ProviderError(f"fake model answered {reply.status_code}")
+        return str(reply.json()["choices"][0]["message"]["content"])
+
+
 def _local_router(cfg: Config) -> Router:
-    """A router whose only provider is the local one, which calls the fake model over HTTP."""
-    return Router({TAG_CLASS: "local"}, {"local": LocalProvider(cfg)}, [].append)
+    """A router whose only provider is the local test double, which calls the fake model over HTTP."""
+    return Router(
+        {TAG_CLASS: "local"}, {"local": _HttpModelProvider(cfg.get("model", "base_url"))}, [].append
+    )
 
 
 def test_run_once_tags_job_and_reports_scripted_topic(
@@ -395,7 +421,11 @@ def test_run_once_handles_lane_item_on_a_lane_pass(
         ),
     )
     fake_model.add_reply(json.dumps({"topic": "T", "concepts": ["c"], "outcome": "unsure"}))
-    lane_router = Router({EXAM_ANALYSE_CLASS: "local"}, {"local": LocalProvider(cfg)}, [].append)
+    lane_router = Router(
+        {EXAM_ANALYSE_CLASS: "local"},
+        {"local": _HttpModelProvider(cfg.get("model", "base_url"))},
+        [].append,
+    )
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
     assert run_once(client, lane_router, poll_lane=True) is True
