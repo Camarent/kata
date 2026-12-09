@@ -8,17 +8,20 @@ only the worker routes (`machine_only`), the add-on's interactive user token onl
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, ValidationError, model_validator
 
 from kata_core.api.deps import Conn, current_user, get_cfg, machine_only
 from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
+from kata_core.relay.compat import normalise_answer, render_chat_body, render_messages_body
 from kata_core.relay.contract import NeutralRequest, NeutralResult, Target
 from kata_core.relay.service import (
+    RELAY_CLOUD_KIND,
     RELAY_KIND,
     RELAY_TARGET_KINDS,
     FailureReason,
@@ -29,7 +32,6 @@ from kata_core.relay.service import (
     polled_recently,
     post_failure,
     post_neutral_result,
-    post_result,
     record_poll,
     take_next,
 )
@@ -39,6 +41,12 @@ router = APIRouter(prefix="/relay")
 # The engine target a queue kind was leased for: the inverse of RELAY_TARGET_KINDS.
 RELAY_TARGET_BY_KIND: dict[str, Target] = {
     kind: target for target, kind in RELAY_TARGET_KINDS.items()
+}
+
+# The chat body an old add-on reads for each queue kind, when a contract v2 request is leased to it.
+RENDER_BY_KIND: dict[str, Callable[[NeutralRequest], str]] = {
+    RELAY_KIND: render_chat_body,
+    RELAY_CLOUD_KIND: render_messages_body,
 }
 
 WorkerCaller = Annotated[AuthContext, Depends(machine_only())]
@@ -154,6 +162,9 @@ def next_call(
     and the response names the target. Each asked kind records a poll, so presence is per kind: an add-on that
     asks for relay.chat only never makes the cloud look present. 422 for `?kind=` with `?target=`, or for
     `?target=` without `format=2` (and the reverse).
+
+    Without `format=2` a contract v2 request is rendered into the body the old add-on reads (see
+    `render_chat_body`, `render_messages_body`); any other payload is returned unchanged.
     """
     if target and kind:
         raise HTTPException(status_code=422, detail="ask by kind or by target, not both")
@@ -175,7 +186,7 @@ def next_call(
     return NextResponse(
         id=job.id,
         lease_expires_at=job.lease_expires_at,
-        request=job.payload,
+        request=job.payload if format_ == 2 else _render_for_old_client(job.kind, job.payload),
         kind=job.kind,
         target=RELAY_TARGET_BY_KIND[job.kind] if target else None,
     )
@@ -195,13 +206,26 @@ def presence(
     )
 
 
+def _render_for_old_client(kind: str, payload: str) -> str:
+    """The chat body of a contract v2 request leased under `kind`; a payload that is not one passes unchanged."""
+    try:
+        request = NeutralRequest.model_validate_json(payload)
+    except ValidationError:
+        return payload
+    return RENDER_BY_KIND[kind](request)
+
+
 def _store_answer(
     conn: Conn, job_id: int, user_id: int, body: AnswerRequest, lease: datetime, cfg: Config
 ) -> bool:
     if body.result is not None:
         return post_neutral_result(conn, job_id, user_id, body.result, lease, cfg=cfg)
     if body.answer is not None:
-        return post_result(conn, job_id, user_id, body.answer, lease, cfg=cfg)
+        job = poll(conn, job_id, user_id)
+        if job is None:
+            return False
+        result = normalise_answer(job.kind, body.answer)
+        return post_neutral_result(conn, job_id, user_id, result, lease, cfg=cfg)
     raise HTTPException(status_code=422, detail="send exactly one of answer or result")
 
 
@@ -214,8 +238,8 @@ def post_answer(
     cfg: Annotated[Config, Depends(get_cfg)],
     lease: LeaseQuery,
 ) -> Response:
-    """Store the answer of a call the caller leased: `answer` (raw text) or `result` (contract v2). 422 unless
-    exactly one is sent. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under `lease`
+    """Store the answer of a call the caller leased: `answer` (raw text, normalised to a neutral result by the
+    leased kind) or `result` (contract v2). 422 unless exactly one is sent. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under `lease`
     by the caller, or is already answered."""
     try:
         stored = _store_answer(conn, job_id, ctx.user_id, body, lease, cfg)

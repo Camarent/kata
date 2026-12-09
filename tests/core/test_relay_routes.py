@@ -66,7 +66,10 @@ def test_answer_is_polled_by_the_worker_and_second_answer_is_409(
 
     assert first.status_code == 204
     assert second.status_code == 409
-    assert status.json() == {"status": "done", "output": {"answer": "hi"}}
+    assert status.json() == {
+        "status": "done",
+        "output": {"v": 2, "engine": "local", "text": "hi", "usage": None},
+    }
 
 
 def test_failure_stores_the_fixed_reason_code(
