@@ -7999,56 +7999,6 @@
         "summary": "Record Usage"
       }
     },
-    "/usage/addon": {
-      "post": {
-        "description": "Add the add-on's token counts to the caller's row for today (UTC), per model. Advisory only.",
-        "operationId": "record_addon_usage_usage_addon_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AddonUsageIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Record Addon Usage"
-      }
-    },
     "/v1/courses": {
       "get": {
         "description": "One page of the caller's courses, newest first. `next_before_id` is set when the page is full.\n\n`limit` and `total` let the client show the course limit and how many courses are used.",
