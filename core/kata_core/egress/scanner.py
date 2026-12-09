@@ -22,17 +22,17 @@ class _Rule:
     kind: str
     pattern: re.Pattern[str]
     min_entropy: float = 0.0
-    # True: a match that starts inside a URL span is not a finding (see `_URL_SPAN`).
+    # True: a match that lies wholly inside a URL span is not a finding (see `_URL_SPAN`).
     skip_in_urls: bool = False
 
 
 _ENTROPY_TOKEN = re.compile(r"[A-Za-z0-9+/_=-]{20,}")
 
-# A URL from its scheme up to the first `?` or `#`, or the first space or delimiter (quote,
-# angle bracket, comma, semicolon, parenthesis, bracket, brace). Covers scheme, host and path;
-# a query string is not part of the span. Delimiters stop the span so JSON text after a URL
-# is still scanned.
-_URL_SPAN = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s?#\"'<>,;()\[\]{}]*")
+# A URL's scheme and authority (host) only: from the scheme up to the first `/`, `?` or `#`, or
+# the first space or delimiter (quote, angle bracket, comma, semicolon, parenthesis, bracket,
+# brace). The path, query and fragment are not part of the span, so a token there is scanned.
+# Delimiters stop the span so JSON text after a URL is still scanned.
+_URL_SPAN = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s/?#\"'<>,;()\[\]{}]*")
 
 RULES: tuple[_Rule, ...] = (
     _Rule("aws_access_key", re.compile(r"AKIA[0-9A-Z]{16}")),
@@ -62,7 +62,7 @@ def scan(text: str) -> list[Finding]:
     for rule in RULES:
         for match in rule.pattern.finditer(text):
             start, end = match.span()
-            if rule.skip_in_urls and any(lo <= start < hi for lo, hi in url_spans):
+            if rule.skip_in_urls and any(lo <= start and end <= hi for lo, hi in url_spans):
                 continue
             if any(start < hi and lo < end for lo, hi in claimed):
                 continue

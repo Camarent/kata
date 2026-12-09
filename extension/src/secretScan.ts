@@ -26,7 +26,7 @@ interface SecretRule {
   readonly pattern: RegExp;
   // 0: no entropy check.
   readonly minEntropy: number;
-  // true: a match that starts inside a URL span is not a finding.
+  // true: a match that lies wholly inside a URL span is not a finding.
   readonly skipInUrls: boolean;
 }
 
@@ -34,10 +34,11 @@ type Span = readonly [start: number, end: number];
 
 const ENTROPY_TOKEN = /[A-Za-z0-9+\/_=-]{20,}/g;
 
-// A URL from its scheme up to the first `?` or `#`, or the first space or delimiter (quote,
-// angle bracket, comma, semicolon, parenthesis, bracket, brace). A query string is not part of
-// the span. Delimiters stop the span so JSON text after a URL is still scanned.
-const URL_SPAN = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s?#"'<>,;()\[\]{}]*/g;
+// A URL's scheme and authority (host) only: from the scheme up to the first `/`, `?` or `#`, or
+// the first space or delimiter (quote, angle bracket, comma, semicolon, parenthesis, bracket,
+// brace). The path, query and fragment are not part of the span, so a token there is scanned.
+// Delimiters stop the span so JSON text after a URL is still scanned.
+const URL_SPAN = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s/?#"'<>,;()\[\]{}]*/g;
 
 const RULES: readonly SecretRule[] = [
   {
@@ -116,7 +117,7 @@ export function scanSecrets(text: string): SecretFinding[] {
       const span: Span = [start, start + match[0].length];
       if (
         rule.skipInUrls &&
-        urlSpans.some(([lo, hi]) => lo <= start && start < hi)
+        urlSpans.some(([lo, hi]) => lo <= start && span[1] <= hi)
       )
         continue;
       if (claimed.some((other) => overlaps(span, other))) continue;
