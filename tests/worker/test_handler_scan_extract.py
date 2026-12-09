@@ -7,14 +7,13 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 import pytest
-from fakes.fake_provider import FakeProvider
+from fakes.fake_provider import FakeProvider, fake_router
 from kata_core.config import EXAMPLE_PATH, Config, load_config
 from kata_worker.chunk import request_bytes
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import scan_extract as scan_handler
 from kata_worker.providers.base import ProviderError
-from kata_worker.providers.policy import Policy
 from kata_worker.providers.router import Router
 
 PAYLOAD = json.dumps(
@@ -65,12 +64,6 @@ class CoreErrorRouter:
         raise CoreError("ledger down")
 
 
-def _router(providers: dict[str, Any]) -> Router:
-    chains = {scan_handler.SCAN_CLASS: tuple(providers)}
-    policy = Policy.from_config(load_config(EXAMPLE_PATH, env={}), {})
-    return Router(chains, providers, policy, [].append)
-
-
 def _reply(blocks: list[dict[str, Any]]) -> str:
     return json.dumps({"blocks": blocks})
 
@@ -98,7 +91,7 @@ def test_success_posts_blocks_with_provider_and_model_and_sends_scan_prompt() ->
     local = FakeProvider(name="local", model_name="fake-model", script=[_reply(BLOCKS)])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.outputs == [(12, {"blocks": BLOCKS, "provider": "local", "model": "fake-model"})]
     assert client.failed == []
@@ -124,7 +117,7 @@ def test_alias_reply_keeps_word_and_canonical_name_apart() -> None:
     local = FakeProvider(name="local", script=[_reply(alias)])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.outputs == [(12, {"blocks": alias, **OUTPUT_META})]
     concept = client.outputs[0][1]["blocks"][0]["concepts"][0]
@@ -148,7 +141,7 @@ def test_candidates_reply_keeps_candidate_names() -> None:
     local = FakeProvider(name="local", script=[_reply(ambiguous)])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.outputs == [(12, {"blocks": ambiguous, **OUTPUT_META})]
     assert client.failed == []
@@ -158,7 +151,7 @@ def test_empty_blocks_reply_posts_empty_output() -> None:
     local = FakeProvider(name="local", script=[_reply([])])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.outputs == [(12, {"blocks": [], **OUTPUT_META})]
 
@@ -175,7 +168,7 @@ def test_fenced_or_plain_reply_posts_blocks(reply: str) -> None:
     local = FakeProvider(name="local", script=[reply])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.outputs == [(12, {"blocks": BLOCKS, **OUTPUT_META})]
     assert client.failed == []
@@ -207,7 +200,7 @@ def test_bad_shape_fails_job(reply: str) -> None:
     local = FakeProvider(name="local", script=[reply])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.failed == [12]
     assert client.outputs == []
@@ -217,7 +210,7 @@ def test_model_error_fails_job_and_posts_no_output() -> None:
     local = FakeProvider(name="local", script=[ProviderError("model down")])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.failed == [12]
     assert client.outputs == []
@@ -279,7 +272,7 @@ def test_long_payload_splits_into_requests_under_the_cap(monkeypatch: pytest.Mon
 
     scan_handler.handle(
         Job(id=12, payload=_payload(blocks), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -295,7 +288,7 @@ def test_short_payload_is_one_request(monkeypatch: pytest.MonkeyPatch) -> None:
     local = EchoProvider(name="local")
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert local.calls == [(scan_handler.SCAN_SYSTEM_PROMPT, PAYLOAD)]
     assert client.outputs == [(12, {"blocks": [{"id": 1, "concepts": []}], **OUTPUT_META})]
@@ -308,7 +301,7 @@ def test_one_failed_request_fails_the_whole_job(monkeypatch: pytest.MonkeyPatch)
 
     scan_handler.handle(
         Job(id=12, payload=_payload(_blocks(6, 500)), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -326,7 +319,7 @@ def test_block_longer_than_the_cap_fails_job_without_a_request(
 
     scan_handler.handle(
         Job(id=12, payload=_payload([{"id": 1, "text": "y" * 5000}]), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -349,7 +342,7 @@ def test_many_small_blocks_pack_greedily_under_the_cap(monkeypatch: pytest.Monke
 
     scan_handler.handle(
         Job(id=12, payload=_payload(blocks), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -378,7 +371,7 @@ def test_block_that_exactly_fills_the_cap_stays_in_its_group(
 
     scan_handler.handle(
         Job(id=12, payload=_payload([first, second, third]), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -397,7 +390,7 @@ def test_group_one_byte_over_the_cap_is_split(monkeypatch: pytest.MonkeyPatch) -
 
     scan_handler.handle(
         Job(id=12, payload=_payload(blocks), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 

@@ -7,15 +7,12 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 import pytest
-from fakes.fake_provider import FakeProvider
-from kata_core.config import EXAMPLE_PATH, Config, load_config
+from fakes.fake_provider import FakeProvider, fake_router
 from kata_worker.core_client import CoreClient, Job
 from kata_worker.handlers import course as course_handler
 from kata_worker.handlers import load_handlers
 from kata_worker.providers.base import ProviderError
 from kata_worker.providers.guard import guarded
-from kata_worker.providers.policy import Policy
-from kata_worker.providers.router import Router
 
 AWS_KEY = "AKIA" + "ABCDEFGH" + "IJKLMNOP"
 PAYLOAD = '{"course_id": 3, "concepts": [{"id": 7, "label": "tcp"}]}'
@@ -47,18 +44,6 @@ class FakeClient:
 TOKEN = {"KATA_ANTHROPIC_API_KEY": "test-key"}
 
 
-def _config() -> Config:
-    return load_config(EXAMPLE_PATH, env={})
-
-
-def _router(providers: dict[str, Any], cloud: bool = True) -> Router:
-    """Router over `providers`; `cloud` sets whether the cloud token is present."""
-    chains = {course_handler.COURSE_CLASS: tuple(providers)}
-    return Router(
-        chains, providers, Policy.from_config(_config(), TOKEN if cloud else {}), [].append
-    )
-
-
 def _reply(items: list[dict[str, Any]]) -> str:
     return json.dumps({"items": items})
 
@@ -75,7 +60,7 @@ def test_success_posts_item_drafts_as_output_and_sends_course_prompt() -> None:
     local = FakeProvider(name="local", script=[_reply(ITEMS)])
     client = FakeClient()
 
-    course_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    course_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.outputs == [(5, {"items": ITEMS})]
     assert client.failed == []
@@ -91,7 +76,7 @@ def test_fenced_or_plain_reply_posts_item_drafts(reply: str) -> None:
     local = FakeProvider(name="local", script=[reply])
     client = FakeClient()
 
-    course_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    course_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.outputs == [(5, {"items": ITEMS})]
     assert client.failed == []
@@ -105,7 +90,7 @@ def test_unreadable_reply_fails_job(reply: str) -> None:
     local = FakeProvider(name="local", script=[reply])
     client = FakeClient()
 
-    course_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    course_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.failed == [5]
     assert client.outputs == []
@@ -115,7 +100,7 @@ def test_model_error_fails_job_and_posts_no_output() -> None:
     local = FakeProvider(name="local", script=[ProviderError("model down")])
     client = FakeClient()
 
-    course_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    course_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.failed == [5]
     assert client.outputs == []
@@ -127,7 +112,9 @@ def test_secret_in_prompt_is_blocked_by_guard_and_fails_job() -> None:
     client = FakeClient()
     job = Job(id=5, payload=f"key {AWS_KEY}", kind=course_handler.KIND)
 
-    course_handler.handle(job, _router({"anthropic": cloud}), cast(CoreClient, client))
+    course_handler.handle(
+        job, fake_router({"anthropic": cloud}, token=TOKEN), cast(CoreClient, client)
+    )
 
     assert cloud_inner.calls == []
     assert client.failed == [5]
@@ -146,7 +133,7 @@ def test_provider_failure_stores_its_reason_code_on_fail(code: str) -> None:
     local = FakeProvider(name="local", script=[ProviderError("model down", code=code)])
     client = FakeClient()
 
-    course_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    course_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.failed == [5]
     assert client.error_codes == [code]
@@ -157,7 +144,7 @@ def test_decoy_provider_error_with_host_text_stores_only_its_code() -> None:
     local = FakeProvider(name="local", script=[ProviderError(HOST_TEXT)])
     client = FakeClient()
 
-    course_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    course_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.error_codes == ["provider_unavailable"]
     assert "10.0.0.7" not in repr(client.error_codes)

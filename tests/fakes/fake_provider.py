@@ -67,11 +67,13 @@ def fake_router(
     *,
     temperatures: Mapping[str, float] | None = None,
     log: Callable[[str], None] | None = None,
+    token: Mapping[str, str] | None = None,
 ) -> Router:
     """The one Router a worker test builds around fake providers.
 
     Every task class chains the providers in mapping order. The policy is the example config with
-    a local vision model allowed, so a test can send images to a fake local provider.
+    a local vision model allowed, so a test can send images to a fake local provider. `token` holds
+    the env values the policy reads (a cloud key makes cloud providers reachable); none by default.
     """
     base = load_config(EXAMPLE_PATH, env={})
     verdicts = {**base.sections[LOCAL_CAPABILITY_SECTION], "vision": "kata-l"}
@@ -80,7 +82,7 @@ def fake_router(
     return Router(
         chains,
         providers,
-        Policy.from_config(config, {}),
+        Policy.from_config(config, token or {}),
         log or [].append,
         temperatures=temperatures,
     )
