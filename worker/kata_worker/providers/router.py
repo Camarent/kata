@@ -36,13 +36,16 @@ from kata_worker.providers.base import (
     with_temperature,
 )
 from kata_worker.providers.client import CLOUD_TARGET, LOCAL_TARGET, ClientProvider
-from kata_worker.providers.models import RoutingError
 from kata_worker.user_context import current_task_class
 
 logger = logging.getLogger(__name__)
 
 NO_VISION: FailureOutcome = "no_vision"
 NOT_CONFIGURED: FailureOutcome = "not_configured"
+
+
+class RoutingError(Exception):
+    """The [routing] config or a Router chain is bad: unknown class or provider, or an empty chain."""
 
 
 class RouteExhausted(ProviderError):
