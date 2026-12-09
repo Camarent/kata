@@ -50,7 +50,7 @@ Run the VM steps on the VM as a user with sudo. Run the dev steps on the dev mac
    Then install the renewal timer. Write `/etc/kata/cert.env` with the node name variable set to `<name>` and `KATA_CERT_DIR=/var/lib/kata/certs`, copy `deploy/systemd/kata-cert.service` and `deploy/systemd/kata-cert.timer` to `/etc/systemd/system/` (from `/opt/kata/deploy/systemd/` after the first ship, or from the dev checkout), then `sudo systemctl daemon-reload && sudo systemctl enable --now kata-cert.timer`. The timer renews every 30 days and reloads Caddy.
 6. Create the VM env file `/opt/kata/deploy/env/vm.env`: the limits from `deploy/env/small.env` plus the node name variable set to `<name>` and `KATA_BIND_ADDR=<private IP>`. Compose needs both: the node name variable is required by the Caddy service, and `KATA_BIND_ADDR` (default loopback) makes Caddy listen on the private IP only. The ship does not export them. The file is not in the repo, so a ship never overwrites it. `KATA_IMAGE_TAG` is written into it by the ship.
 7. On dev, fill the pins in `deploy/versions.env`: `PY_BASE_DIGEST`, `GITLEAKS_SHA256`, `TRAINER_URL`, `TRAINER_SHA256`. The Dockerfile stops with an error when a `GITLEAKS_*` or `TRAINER_*` value is empty (the `RUN test -n` guard in `deploy/Dockerfile`). `PY_BASE_DIGEST` and the `EMBED_MODEL_*` values are not guarded by that check: fill the digest, and fill `EMBED_MODEL_*` only when `retrieval.embedder = "model"`.
-8. On dev, review [deploy/kata.host.toml](../deploy/kata.host.toml) (the config the core and worker containers read; same keys as [config/kata.example.toml](../config/kata.example.toml), including the `[models]`, `[provider_openai]` and `vision` keys, and the `[exam_mode]` section with the `exam_analyse` routing). `core_hosts = ["core"]` lets the worker reach the in-network core.
+8. On dev, review [deploy/kata.host.toml](../deploy/kata.host.toml) (the config the core and worker containers read; same keys as [config/kata.example.toml](../config/kata.example.toml), including the `[targets]` section, and the `[exam_mode]` section with the `exam_analyse` routing). `core_hosts = ["core"]` lets the worker reach the in-network core.
 9. On dev, ship. Dry run first, then the real run:
    ```
    export KATA_SHIP_TARGET=<user>@<private network IP or name> KATA_SHIP_DIR=/opt/kata/deploy KATA_SHIP_ENV_FILE=env/vm.env
@@ -113,6 +113,22 @@ Rollback: an image that was built on dev and is still there can be shipped again
 2. If the new migration changed the schema, the old code may not run on it: restore the pre-update dump into an empty database instead (Restore drill below), or restore the backup of the VM taken by its host.
 
 To stop the stack on the VM: `cd /opt/kata/deploy && docker compose --env-file env/vm.env -f compose.yaml down` (keeps the volumes).
+
+## Migration: the server stops calling models
+
+The core and worker no longer call model providers from the host config. Each task class names its target in `[targets]`. The old model sections are read by nothing.
+
+An old host file still starts, so the host file edit can follow the deploy. The core loader logs one warning per old section it finds and ignores that section. Check the warnings in the logs after the deploy: `docker compose --env-file env/vm.env -f compose.yaml logs core worker | grep "no longer used"`. Relay calls in flight at deploy time fail once; the caller sends a new call.
+
+Edit the VM host file `/opt/kata/deploy/kata.host.toml` by hand, in this order:
+
+1. Remove the `[routing]` section, which holds the `relay` and `anthropic` chains. Each task class now follows `[targets]`.
+2. Drop the sections that `OLD_SECTIONS` lists: `[model]`, `[models]`, `[local_capability]`, `[provider_local]`, `[provider_anthropic]`, `[provider_anthropic_addon]`, `[provider_openai]`, `[provider_relay]`, `[provider_breaker]`, `[model_vision]` and `[cost]`.
+3. In `[modelhost]`, drop the dead keys `schedule` and `capabilities_ttl_seconds`. No reader in the worker uses them. Keep the other `[modelhost]` keys: the worker reads `control_enabled`, `info_url`, `capabilities_timeout_seconds`, `modelctl_path`, `modelhost_dir`, `control_timeout_seconds` and `max_text_bytes`.
+4. Add a `[targets]` section with the target of each task class, or leave it out. The section is optional, and a key it does not set takes its value from [config/kata.example.toml](../config/kata.example.toml).
+5. Restart core and worker: in `/opt/kata/deploy`, run `docker compose --env-file env/vm.env -f compose.yaml restart core worker`.
+
+Keep every data volume and the database. Do not run `down -v` and do not remove volumes: a restart keeps them.
 
 ## Local model for the add-on
 
