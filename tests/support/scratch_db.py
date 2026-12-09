@@ -29,8 +29,8 @@ class ScratchDatabase:
         self.name = name
         self._conns: list[psycopg.Connection[Any]] = []
 
-    def connect(self) -> psycopg.Connection[Any]:
-        conn = connect(self.cfg, self.name)
+    def connect(self, *, autocommit: bool = False) -> psycopg.Connection[Any]:
+        conn = connect(self.cfg, self.name, autocommit=autocommit)
         self._conns.append(conn)
         return conn
 

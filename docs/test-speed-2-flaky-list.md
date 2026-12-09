@@ -32,23 +32,23 @@ Entries are ordered by how strong the evidence is. Cause column: what the report
    - Status: flaky, probable cause known.
 5. `tests/browser/test_loopback_spike.py::test_background_reaches_loopback_model[chrome-granted]`
    - Red in `addon-local-model` runs ("no extension service worker within the deadline") and in `addon-model-host` report-a134 and report-a135: "flake under full-gate load, green alone (84 passed)".
-   - Status: flaky under load, cause unproven (Chrome service worker or CDP timing suspected).
+   - Status: fixed in bd1d6756. The test waited for the extension service worker by polling `/json/list` on a fixed clock and missed a short-lived worker target; it now waits for the browser's `Target.targetCreated` event with one overall deadline.
 6. `tests/browser/test_list_picker.py::test_list_picker_opens_from_block_menu_and_pick_sends_add[chrome]`
    - `exam-mode` report-a37: red once on the gate, green on an unchanged rerun.
-   - Status: one red run only; flake suspected, not repeated.
+   - Status: not reproduced. 6 loaded repeats (4 CPU burners, both browser variants) were green on 2026-12-09, and every wait in the test is a `WebDriverWait.until` on an observable condition. No code change.
 7. Component pin drag test in `tests/browser/test_ui_flow.py` [firefox] (exact test id not given in the report)
    - `review-fixes` report-a225: run A failed only `test_image_menu` [firefox]; run B also failed this test, which passed in run A.
    - Status: flaky, id to confirm before the fix task.
 8. `tests/e2e/test_lesson_round_trip.py::test_lesson_round_trip`
    - `coverage` report-a31: 2 of 4 gate runs red ("no block got a topic", `r["topic"]` is None). The e2e `_test_conn` fixture commits per request; teardown timing against the worker's next request is the suspected cause. Not proven.
    - `audit-cleanup` report-3: passes alone, fails in e2e-only runs.
-   - Status: flaky in e2e-only runs.
+   - Status: fixed in a0e59587. The test db connection now autocommits, so a write is durable before its response; the old per-request commit ran in the dependency teardown, after the response.
 9. `tests/e2e/test_fixtures.py::test_running_worker_tags_a_queued_job`
    - `audit-cleanup` report-3: fails in e2e-only runs, passes alone. Uses a wall-clock deadline poll in the running-worker fixture. Not proven as the cause.
-   - Status: flaky in e2e-only runs.
+   - Status: not reproduced. 6 loaded repeats (4 CPU burners) were green on 2026-12-09. The test polls the job status, an observable condition. The failure seen earlier was the commit race fixed under item 8. No code change.
 10. `tests/browser/test_panel_local_model.py::test_queued_call_is_relayed_and_answer_posted` [firefox] and [chrome]
     - Selenium TimeoutException in several runs (`addon-model-host`, `addon-cloud-key` logs). No report names it as a flake, and the gate-fail pattern may be a real defect.
-    - Status: candidate only; repeat before treating as flaky.
+    - Status: fixed in d2dc9731. The test sent a v1 relay request, which the add-on drops since contract v2, so the answer never posted; the fixture is now a v2 request. It was a real defect, not a flake.
 11. `tests/browser/test_panel_signin_theme_contrast[firefox-dark]` and one light-scheme contrast test (name not given in `exam-mode` report-a185)
     - `setup-vision` audit-context: red once under load, green on rerun. `exam-mode` report-a185: did not reproduce on rerun, no code change in stage.
     - Status: intermittent, one red each, not repeated.
