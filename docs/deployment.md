@@ -118,12 +118,12 @@ To stop the stack on the VM: `cd /opt/kata/deploy && docker compose --env-file e
 
 The core and worker no longer call model providers from the host config. Each task class names its target in `[targets]`. The old model sections are read by nothing.
 
-An old host file still starts, so the host file edit can follow the deploy. The core loader logs one warning per old section it finds and ignores that section. Check the warnings in the logs after the deploy: `docker compose --env-file env/vm.env -f compose.yaml logs core worker | grep "no longer used"`. Relay calls in flight at deploy time fail once; the caller sends a new call.
+An old host file still starts, so the host file edit can follow the deploy. The core loader ignores each old section without a warning. Relay calls in flight at deploy time fail once; the caller sends a new call.
 
 Edit the VM host file `/opt/kata/deploy/kata.host.toml` by hand, in this order:
 
 1. Remove the `[routing]` section, which holds the `relay` and `anthropic` chains. Each task class now follows `[targets]`.
-2. Drop the sections that `OLD_SECTIONS` lists: `[model]`, `[models]`, `[local_capability]`, `[provider_local]`, `[provider_anthropic]`, `[provider_anthropic_addon]`, `[provider_openai]`, `[provider_relay]`, `[provider_breaker]`, `[model_vision]` and `[cost]`.
+2. Drop these sections: `[model]`, `[models]`, `[local_capability]`, `[provider_local]`, `[provider_anthropic]`, `[provider_anthropic_addon]`, `[provider_openai]`, `[provider_relay]`, `[provider_breaker]`, `[model_vision]` and `[cost]`.
 3. In `[modelhost]`, drop the dead keys `schedule` and `capabilities_ttl_seconds`. No reader in the worker uses them. Keep the other `[modelhost]` keys: the worker reads `control_enabled`, `info_url`, `capabilities_timeout_seconds`, `modelctl_path`, `modelhost_dir`, `control_timeout_seconds` and `max_text_bytes`.
 4. Add a `[targets]` section with the target of each task class, or leave it out. The section is optional, and a key it does not set takes its value from [config/kata.example.toml](../config/kata.example.toml).
 5. Restart core and worker: in `/opt/kata/deploy`, run `docker compose --env-file env/vm.env -f compose.yaml restart core worker`.

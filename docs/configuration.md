@@ -216,7 +216,7 @@ Pocket ID OIDC is the only sign-in method. Config holds names and ids only; a cl
 
 The sections `[model]`, `[models]`, `[routing]`, `[local_capability]`, `[provider_*]`, `[model_vision]`
 and `[cost]` are removed and no longer described as current. A host file that still holds one of them
-is accepted, with one warning per section.
+is accepted and its sections are ignored without a warning.
 
 ## Targets: local or cloud per task class
 
