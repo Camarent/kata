@@ -1,4 +1,4 @@
-"""API refuses a job that needs the cloud with 409 `needs_cloud` before anything is queued or written.
+"""API queues a job that needs the cloud even when no cloud token is set; nothing refuses it.
 
 The cloud-only verdicts and the token variable come from a config copy here; the token itself is
 set or unset per test with monkeypatch, so the real environment is never changed.
@@ -121,15 +121,14 @@ def test_course_local_class_is_queued_without_token(
     assert _count(db, "jobs") == 1
 
 
-def test_syllabus_needs_cloud_is_409_and_rolls_back_the_import(
+def test_syllabus_extract_is_queued_without_a_token(
     cloud_client: TestClient, db: ScratchDatabase, cfg: Config, no_token: None
 ) -> None:
     headers = _headers(cloud_client, db, cfg, "ana")
     resp = cloud_client.post("/v1/syllabi", json={"title": "Notes", "text": PROSE}, headers=headers)
-    assert resp.status_code == 409
-    assert resp.json()["detail"]["code"] == "needs_cloud"
-    assert _count(db, "syllabus") == 0
-    assert _count(db, "jobs") == 0
+    assert resp.status_code == 202, resp.text
+    assert _count(db, "syllabus") == 1
+    assert _count(db, "jobs") == 1
 
 
 def test_syllabus_with_structure_needs_no_job_so_no_refusal(
@@ -142,14 +141,14 @@ def test_syllabus_with_structure_needs_no_job_so_no_refusal(
     assert _count(db, "jobs") == 0
 
 
-def test_jobs_route_refuses_cloud_kind_and_queues_nothing(
+def test_jobs_route_cloud_kind_without_a_token_reaches_worker_only_check(
     cloud_client: TestClient, db: ScratchDatabase, cfg: Config, no_token: None
 ) -> None:
     headers = _headers(cloud_client, db, cfg, "ana")
     for kind in ("course.generate", "syllabus.extract"):
         resp = cloud_client.post("/jobs", json={"payload": "{}", "kind": kind}, headers=headers)
-        assert resp.status_code == 409
-        assert resp.json()["detail"]["code"] == "needs_cloud"
+        assert resp.status_code == 403, resp.text
+        assert resp.json()["detail"] == "kind is worker-only"
     assert _count(db, "jobs") == 0
 
 

@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from kata_core.api.deps import Conn, current_user, get_cfg, refuse_needs_cloud, require_feature
+from kata_core.api.deps import Conn, current_user, get_cfg, require_feature
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.importer.syllabus import ParseError
@@ -80,7 +80,9 @@ def _header(syllabus: Syllabus) -> dict[str, Any]:
     }
 
 
-def _detail(conn: psycopg.Connection[Any], user_id: int, syllabus_id: int, cfg: Config) -> SyllabusOut | None:
+def _detail(
+    conn: psycopg.Connection[Any], user_id: int, syllabus_id: int, cfg: Config
+) -> SyllabusOut | None:
     """The syllabus with its triage per module, or None when it is missing or belongs to another user."""
     syllabus = get_syllabus(conn, user_id, syllabus_id)
     if syllabus is None:
@@ -108,8 +110,12 @@ def _has_no_structure(syllabus: Syllabus, text: str) -> bool:
     return len(syllabus.modules) == 1 and syllabus.modules[0].body == text.strip()
 
 
-@router.post("", status_code=201, response_model=SyllabusOut, responses={202: {"model": SyllabusOut}})
-def create_syllabus_route(body: SyllabusIn, ctx: Caller, conn: Conn, cfg: Cfg) -> SyllabusOut | JSONResponse:
+@router.post(
+    "", status_code=201, response_model=SyllabusOut, responses={202: {"model": SyllabusOut}}
+)
+def create_syllabus_route(
+    body: SyllabusIn, ctx: Caller, conn: Conn, cfg: Cfg
+) -> SyllabusOut | JSONResponse:
     """Import a syllabus: parse it into modules, link them to visible concepts, return the triage.
 
     413 when the text is over `[syllabus] max_bytes`, 422 when it is blank. With `model_extract` on and
@@ -125,10 +131,10 @@ def create_syllabus_route(body: SyllabusIn, ctx: Caller, conn: Conn, cfg: Cfg) -
             out = _detail(conn, ctx.user_id, syllabus_id, cfg)
             if out is None:
                 raise LookupError(f"syllabus {syllabus_id} not readable by its owner")
-            if not (cfg.get("syllabus", "model_extract") and _has_no_structure(syllabus, body.text)):
+            if not (
+                cfg.get("syllabus", "model_extract") and _has_no_structure(syllabus, body.text)
+            ):
                 return out
-            # Raised inside the transaction: the import above is rolled back, nothing is written.
-            refuse_needs_cloud(cfg, SYLLABUS_EXTRACT_KIND)
             payload = {"syllabus_id": syllabus_id, "text": body.text}
             job_id = enqueue(conn, ctx.user_id, json.dumps(payload), kind=SYLLABUS_EXTRACT_KIND)
     except SyllabusTooLarge as exc:
@@ -142,7 +148,9 @@ def create_syllabus_route(body: SyllabusIn, ctx: Caller, conn: Conn, cfg: Cfg) -
 def list_syllabi_route(
     ctx: Caller,
     conn: Conn,
-    limit: Annotated[int, Query(ge=MIN_SYLLABUS_LIMIT, le=MAX_SYLLABUS_LIMIT)] = DEFAULT_SYLLABUS_LIMIT,
+    limit: Annotated[
+        int, Query(ge=MIN_SYLLABUS_LIMIT, le=MAX_SYLLABUS_LIMIT)
+    ] = DEFAULT_SYLLABUS_LIMIT,
     before_id: Annotated[int | None, Query(ge=1, le=MAX_BIGINT)] = None,
 ) -> SyllabusPageOut:
     """One page of the caller's syllabi, newest first. `next_before_id` is set when the page is full."""

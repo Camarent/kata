@@ -1,8 +1,8 @@
 """Exam mode routes: sessions, the lazy idle end, results and captured signals.
 
 The clock is controlled: the route's `_now` is patched to read `clock`, so no test sleeps. The lane
-is a dependency, overridden per test with a lane the test can read. The cloud verdict comes from a
-config copy and the token is unset with monkeypatch, so the real environment is never changed.
+is a dependency, overridden per test with a lane the test can read. The token is unset with monkeypatch,
+so the real environment is never changed.
 """
 
 from __future__ import annotations
@@ -91,8 +91,8 @@ def tiny_client(db: ScratchDatabase, cfg: Config, tiny_lane: AnalysisLane) -> It
 
 
 @pytest.fixture
-def cloud_client(db: ScratchDatabase, cfg: Config, lane: AnalysisLane) -> Iterator[TestClient]:
-    yield from _client(db, _config(cfg, "cloud-only"), lane)
+def default_client(db: ScratchDatabase, cfg: Config, lane: AnalysisLane) -> Iterator[TestClient]:
+    yield from _client(db, cfg, lane)
 
 
 def _headers(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
@@ -389,22 +389,22 @@ def test_signal_for_another_users_session_is_404(
     assert _signal(local_client, other, sid, 1).status_code == 404
 
 
-def test_signal_needs_cloud_is_skipped_with_no_lane_item(
-    cloud_client: TestClient,
+def test_signal_with_default_config_is_queued_without_a_token(
+    default_client: TestClient,
     db: ScratchDatabase,
     cfg: Config,
     no_token: None,
     clock: dict[str, datetime],
     lane: AnalysisLane,
 ) -> None:
-    headers = _headers(cloud_client, db, cfg, "ana")
-    sid = _start(cloud_client, headers)["id"]
-    resp = _signal(cloud_client, headers, sid, 1)
+    headers = _headers(default_client, db, cfg, "ana")
+    sid = _start(default_client, headers)["id"]
+    resp = _signal(default_client, headers, sid, 1)
     assert resp.status_code == 202
-    assert lane.size() == 0
+    assert lane.size() == 1
     with db.connect() as conn:
         rows = list_signals(conn, sid)
-    assert [(row.position, row.status) for row in rows] == [(1, "skipped")]
+    assert [(row.position, row.status) for row in rows] == [(1, "pending")]
 
 
 def test_signal_with_lane_full_is_503_and_row_failed(

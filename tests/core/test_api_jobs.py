@@ -7,14 +7,16 @@ from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
+import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from kata_core.api.deps import get_conn, get_registry, require_feature
+from kata_core.api.app import create_app
+from kata_core.api.deps import get_conn, get_registry, get_validator, require_feature
 from kata_core.config import Config
 from kata_core.jobs.queue import enqueue
 from kata_core.jobs.runner import Registry
 from kata_core.storage.marks import set_mark
-from support.oidc import bearer_for
+from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -91,6 +93,40 @@ def test_queued_job_has_no_topic(client: TestClient, db: ScratchDatabase, cfg: C
     job_id = _enqueue(client, headers, "tag this")
     body = client.get(f"/jobs/{job_id}", headers=headers).json()
     assert body == {"status": "queued", "topic": None, "known": None, "output": None}
+
+
+def test_local_kind_is_queued_with_no_token_set(
+    client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue(client, headers, "tag this")
+    assert client.get(f"/jobs/{job_id}", headers=headers).json()["status"] == "queued"
+
+
+def test_cloud_only_kind_is_queued_without_a_token(
+    db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A kind whose class is cloud-only, with no token set, is queued: create_job never refuses it."""
+    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
+    sections = {name: dict(values) for name, values in cfg.sections.items()}
+    sections["local_capability"]["summary"] = "cloud-only"  # page.summary maps to class summary
+    app = create_app(Config(sections=sections))
+
+    def _test_conn() -> Iterator[psycopg.Connection[Any]]:
+        with db.connect() as conn:
+            yield conn
+
+    app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = FakeOidcValidator
+    headers = bearer_for(db, "ana")
+    with TestClient(app) as http:
+        resp = http.post(
+            "/jobs", json={"payload": "summarise this", "kind": "page.summary"}, headers=headers
+        )
+        assert resp.status_code == 200, resp.text
+        job_id = resp.json()["id"]
+        assert http.get(f"/jobs/{job_id}", headers=headers).json()["status"] == "queued"
 
 
 def test_other_user_cannot_read_or_complete_job(
@@ -434,13 +470,17 @@ def test_interactive_token_cannot_enqueue_worker_only_kinds(
     for kind in ("quiz.generate", "course.publish", "syllabus.extract"):
         resp = client.post("/jobs", json={"kind": kind, "payload": "{}"}, headers=headers)
         assert resp.status_code == 403, kind
-    assert client.get("/jobs/next", params={"kind": "quiz.generate"}, headers=headers).status_code == 204
+    assert (
+        client.get("/jobs/next", params={"kind": "quiz.generate"}, headers=headers).status_code
+        == 204
+    )
 
 
 def test_output_hook_lookup_error_fails_job_at_once(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
     """A course deleted mid-job raises LookupError in the hook: the job fails now, not at lease expiry."""
+
     def _gone(conn: psycopg.Connection[Any], job: Any, output: dict[str, Any]) -> None:
         raise LookupError("course gone")
 

@@ -5278,7 +5278,7 @@
     },
     "/exam-mode/sessions/{session_id}/signals": {
       "post": {
-        "description": "Record one captured question. 202 queued, 200 when the position is already recorded.\n\n409 when the session has ended. 422 when the question is over `max_question_chars`. The row is\n`skipped` with no lane item when the analysis task needs the cloud and no token is set. The row is\n`failed` and the answer 503 when the lane is full. The question text is never logged or returned.",
+        "description": "Record one captured question. 202 queued, 200 when the position is already recorded.\n\n409 when the session has ended. 422 when the question is over `max_question_chars`. The row is\n`failed` and the answer 503 when the lane is full. The question text is never logged or returned.",
         "operationId": "post_signal_exam_mode_sessions__session_id__signals_post",
         "parameters": [
           {
@@ -5558,7 +5558,7 @@
     },
     "/jobs": {
       "post": {
-        "description": "Queue a job of `kind` (tag when none) for the caller.\n\n409 `needs_cloud` when that kind needs the cloud and no cloud token is set; nothing is queued.\n403 when the kind is worker-only (its output is written to shared tables); nothing is queued.\n422 when a modelhost kind has a payload its allow-list refuses; nothing is queued.",
+        "description": "Queue a job of `kind` (tag when none) for the caller.\n\n403 when the kind is worker-only (its output is written to shared tables); nothing is queued.\n422 when a modelhost kind has a payload its allow-list refuses; nothing is queued.",
         "operationId": "create_job_jobs_post",
         "parameters": [
           {
