@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { ANTHROPIC_BASE_URL, OPENAI_BASE_URL } from "../src/config";
 import { KIND_DEFAULTS } from "../src/cloudKey";
+import {
+  saveEngineMissing,
+  saveLastEngine,
+  type EngineMissing,
+} from "../src/engineStatus";
 import { cloudKeyHandlers } from "../src/sidepanelCloudKey";
 import type { PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
@@ -232,6 +237,64 @@ describe("cloudKeyHandlers open", () => {
     await handlers.onOpen();
     expect(state.settingsPage).toBe("cloudKey");
     expect(state.cloudKey?.usage).toEqual(ONE_USAGE);
+  });
+});
+
+/** Each reason no engine ran, with the text the status line shows for it. */
+const MISSING_CASES: ReadonlyArray<readonly [EngineMissing, string]> = [
+  ["local", TEXT_CLOUD_KEY.engineMissingLocal],
+  ["cloud", TEXT_CLOUD_KEY.engineMissingCloud],
+  ["both", TEXT_CLOUD_KEY.engineMissingBoth],
+  ["permission", TEXT_CLOUD_KEY.engineMissingPermission],
+];
+
+describe("cloudKeyHandlers engine status line", () => {
+  it("shows no call yet when nothing is recorded", async () => {
+    const { state, handlers } = setup(true);
+    await handlers.onOpen();
+    expect(state.cloudKey?.engineStatus).toBe(TEXT_CLOUD_KEY.engineStatusNone);
+  });
+
+  it("shows the local model when it was the last engine that answered", async () => {
+    const { area, state, handlers } = setup(true);
+    await saveLastEngine(area, { engine: "local", at: 1 });
+    await handlers.onOpen();
+    expect(state.cloudKey?.engineStatus).toBe(
+      `${TEXT_CLOUD_KEY.engineStatusLast} ${TEXT_CLOUD_KEY.engineStatusLocal}`,
+    );
+  });
+
+  it("shows the cloud when it was the last engine that answered", async () => {
+    const { area, state, handlers } = setup(true);
+    await saveLastEngine(area, { engine: "cloud", at: 2 });
+    await handlers.onOpen();
+    expect(state.cloudKey?.engineStatus).toBe(
+      `${TEXT_CLOUD_KEY.engineStatusLast} ${TEXT_CLOUD_KEY.engineStatusCloud}`,
+    );
+  });
+
+  it.each(MISSING_CASES)("shows the missing note for %s", async (missing, text) => {
+    const { area, state, handlers } = setup(true);
+    await saveEngineMissing(area, missing);
+    await handlers.onOpen();
+    expect(state.cloudKey?.engineStatus).toBe(text);
+  });
+
+  it("shows the missing note over an earlier engine that answered", async () => {
+    const { area, state, handlers } = setup(true);
+    await saveLastEngine(area, { engine: "local", at: 3 });
+    await saveEngineMissing(area, "cloud");
+    await handlers.onOpen();
+    expect(state.cloudKey?.engineStatus).toBe(TEXT_CLOUD_KEY.engineMissingCloud);
+  });
+
+  it("keeps the status line after save", async () => {
+    const { area, state, handlers } = setup(true);
+    await saveLastEngine(area, { engine: "local", at: 4 });
+    await handlers.onSave(draftOf(RAW_KEY));
+    expect(state.cloudKey?.engineStatus).toBe(
+      `${TEXT_CLOUD_KEY.engineStatusLast} ${TEXT_CLOUD_KEY.engineStatusLocal}`,
+    );
   });
 });
 

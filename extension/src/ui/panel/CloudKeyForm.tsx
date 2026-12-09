@@ -24,6 +24,8 @@ export interface CloudKeyView {
   usage: AddonModelUsage[];
   notice: string | null;
   settings: CloudKeySettings;
+  /** The engine status line the page shows: the last engine that answered, or the reason none ran. Text only. */
+  engineStatus: string;
 }
 
 /** What Save sends: the typed key with the settings from the form. */
@@ -53,6 +55,7 @@ export const EMPTY_CLOUD_KEY_VIEW: CloudKeyView = {
     baseUrl: KIND_DEFAULTS.anthropic.baseUrl,
     engineOrder: "auto",
   },
+  engineStatus: TEXT_CLOUD_KEY.engineStatusNone,
 };
 
 const KINDS: readonly CloudKind[] = ["anthropic", "openai"];
@@ -100,6 +103,7 @@ function CloudKeyForm({ view, handlers }: { view: CloudKeyView; handlers: CloudK
     <section class="cloud-key-settings">
       <h3>{TEXT_CLOUD_KEY.title}</h3>
       <p class="cloud-key-state">{view.masked === null ? TEXT_CLOUD_KEY.none : `${TEXT_CLOUD_KEY.storedAs} ${view.masked}`}</p>
+      <p class="cloud-key-engine-status">{view.engineStatus}</p>
       <form class="cloud-key-form" onSubmit={onSubmit}>
         <label class="cloud-key-field">
           {TEXT_CLOUD_KEY.providerLabel}

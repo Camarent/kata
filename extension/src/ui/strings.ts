@@ -828,6 +828,14 @@ export const TEXT_CLOUD_KEY = {
   noKeyToTest: "No key saved to test.",
   testOk: "The key works.",
   testModel: "The key works, but the provider refused the model name.",
+  engineStatusLast: "Last answered by:",
+  engineStatusLocal: "local model",
+  engineStatusCloud: "cloud",
+  engineStatusNone: "No call yet",
+  engineMissingLocal: "No local model reachable",
+  engineMissingCloud: "No cloud key saved",
+  engineMissingBoth: "No local model reachable and no cloud key saved",
+  engineMissingPermission: "Press Save in Settings to allow this host",
 } as const;
 
 export const TEXT_SETTINGS_CONNECTION = [

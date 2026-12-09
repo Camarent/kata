@@ -63,6 +63,17 @@ describe("renderCloudKeySettings", () => {
     expect(root.textContent).toContain(TEXT_CLOUD_KEY.none);
   });
 
+  it("shows the engine status line from the view data", () => {
+    const line = `${TEXT_CLOUD_KEY.engineStatusLast} ${TEXT_CLOUD_KEY.engineStatusLocal}`;
+    const root = render({ ...EMPTY_CLOUD_KEY_VIEW, engineStatus: line });
+    expect(root.querySelector("p.cloud-key-engine-status")?.textContent).toBe(line);
+  });
+
+  it("shows the no call yet line by default", () => {
+    const root = render(EMPTY_CLOUD_KEY_VIEW);
+    expect(root.querySelector("p.cloud-key-engine-status")?.textContent).toBe(TEXT_CLOUD_KEY.engineStatusNone);
+  });
+
   it("labels the password field and states where the key is stored", () => {
     const root = render(undefined);
     const input = root.querySelector<HTMLInputElement>("input.cloud-key-input");

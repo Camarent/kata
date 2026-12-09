@@ -9,6 +9,12 @@ import { testCloudKey, type CloudFetch, type CloudKeyTest } from "./cloudCall";
 import { clearCloudKey, loadCloudKey, maskKey, saveCloudKey } from "./cloudKey";
 import type { AddonModelUsage } from "./coreClientUsage";
 import { loadEngineOrder, saveEngineOrder } from "./engineOrder";
+import {
+  loadEngineMissing,
+  loadLastEngine,
+  type EngineMissing,
+  type LastEngine,
+} from "./engineStatus";
 import type { LocalModelSettings } from "./localModel";
 import {
   requestHostPermission,
@@ -35,6 +41,25 @@ const TEST_NOTICE: Record<CloudKeyTest, string> = {
   unreachable: failureMessage("network").message,
 };
 
+/** Missing-note text for each reason no engine ran; "both" names the local model and the cloud key. */
+const MISSING_TEXT: Record<EngineMissing, string> = {
+  local: TEXT_CLOUD_KEY.engineMissingLocal,
+  cloud: TEXT_CLOUD_KEY.engineMissingCloud,
+  both: TEXT_CLOUD_KEY.engineMissingBoth,
+  permission: TEXT_CLOUD_KEY.engineMissingPermission,
+};
+
+/**
+ * The engine status line. A missing note from the last call wins: that call failed for the reason it names.
+ * Otherwise the last engine that answered, or no call yet when nothing is recorded.
+ */
+function engineStatusLine(last: LastEngine | null, missing: EngineMissing | null): string {
+  if (missing !== null) return MISSING_TEXT[missing];
+  if (last === null) return TEXT_CLOUD_KEY.engineStatusNone;
+  const engine = last.engine === "local" ? TEXT_CLOUD_KEY.engineStatusLocal : TEXT_CLOUD_KEY.engineStatusCloud;
+  return `${TEXT_CLOUD_KEY.engineStatusLast} ${engine}`;
+}
+
 /** Dependencies of the page: storage, the test fetch, the permission API, the panel state, redraw and the usage read. */
 export interface CloudKeyDeps {
   area: StorageArea;
@@ -56,12 +81,14 @@ async function viewFromStorage(
 ): Promise<CloudKeyView> {
   const stored = await loadCloudKey(area);
   const engineOrder = await loadEngineOrder(area);
+  const engineStatus = engineStatusLine(await loadLastEngine(area), await loadEngineMissing(area));
   if (stored === null) {
     return {
       ...EMPTY_CLOUD_KEY_VIEW,
       usage,
       notice,
       settings: { ...EMPTY_CLOUD_KEY_VIEW.settings, engineOrder },
+      engineStatus,
     };
   }
   return {
@@ -74,6 +101,7 @@ async function viewFromStorage(
       baseUrl: stored.baseUrl,
       engineOrder,
     },
+    engineStatus,
   };
 }
 
