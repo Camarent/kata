@@ -7,3 +7,7 @@ src/ui/panel/examRun.tsx
 src/secretScan.ts
 # client-cloud task-9: cloud adapters, unmounted until task-14 mounts runEngine from relayLoop.ts and task-16 mounts adaptersByKind (remove this line then)
 src/cloudAdapters.ts
+# client-cloud wave 4: engine chooser, unmounted until a later task mounts runEngine from relayLoop.ts (remove these lines then)
+src/engine.ts
+src/engineOrder.ts
+src/engineStatus.ts
