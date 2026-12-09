@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from fakes.fake_token import StaticToken
 from kata_core.config import Config
+from kata_core.relay.contract import NeutralResult
 from kata_worker.core_client import RELAY_KIND, CoreClient, CoreError, RelayCallState
 from kata_worker.providers.base import TokenUsage
 
@@ -102,6 +103,19 @@ def test_poll_relay_call_returns_reason_when_failed(monkeypatch: pytest.MonkeyPa
     state = client.poll_relay_call(41, user_id=3)
 
     assert state == RelayCallState(state="failed", answer=None, reason="model_error")
+
+
+def test_poll_relay_call_returns_v2_result_as_answer_json(monkeypatch: pytest.MonkeyPatch) -> None:
+    output = {"v": 2, "engine": "local", "text": "x", "usage": None}
+    client, _ = _client(monkeypatch, [FakeResponse(200, {"status": "done", "output": output})])
+
+    state = client.poll_relay_call(41, user_id=3)
+
+    assert state.state == "done"
+    assert state.answer is not None
+    assert NeutralResult.model_validate_json(state.answer) == NeutralResult(
+        v=2, engine="local", text="x", usage=None
+    )
 
 
 def test_poll_relay_call_without_output_is_queued_state(monkeypatch: pytest.MonkeyPatch) -> None:

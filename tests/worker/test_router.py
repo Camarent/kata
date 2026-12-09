@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
@@ -10,12 +13,19 @@ from kata_core.config import EXAMPLE_PATH, Config, load_config
 from kata_worker.providers import anthropic
 from kata_worker.providers import router as router_module
 from kata_worker.providers.addon_cloud import CLOUD_KIND
-from kata_worker.providers.base import ProviderAttempt, ProviderError, ProviderUnreachable
-from kata_worker.core_client import CoreError
+from kata_worker.providers.base import (
+    Completion,
+    ImageInput,
+    ProviderAttempt,
+    ProviderError,
+    ProviderUnreachable,
+)
+from kata_worker.core_client import CoreError, RelayCallState
 from kata_worker.providers.breaker import CircuitBreaker
 from kata_worker.providers.cost import LedgerAfterCallError, capped
 from kata_worker.providers.guard import SecretBlocked, guarded
 from kata_worker.providers.policy import Policy, PolicyError
+from kata_worker.providers.relay import RelayProvider
 from kata_worker.providers.router import (
     Routed,
     RouteExhausted,
@@ -23,7 +33,7 @@ from kata_worker.providers.router import (
     RoutingError,
     build_router,
 )
-from kata_worker.user_context import current_job_user
+from kata_worker.user_context import current_job_user, get_task_class
 
 SYSTEM = "You are a tutor."
 USER = "Explain TCP in one line."
@@ -687,3 +697,61 @@ def test_addon_then_server_key_over_cap_exhausts_without_cloud_call(
         router.route(EXPLAIN, SYSTEM, USER)
     assert "anthropic=CapReached" in str(info.value)
     assert inner.calls == []
+
+
+@dataclass
+class _TaskClassSpy(FakeProvider):
+    """A vision provider that records the task class seen inside each image call."""
+
+    task_classes: list[str] = field(default_factory=list)
+
+    def complete_vision(self, system: str, user: str, images: Sequence[ImageInput]) -> Completion:
+        self.task_classes.append(get_task_class())
+        return super().complete_vision(system, user, images)
+
+
+class _RelayRecorder:
+    """A relay client that records each queued request and answers with a neutral result."""
+
+    def __init__(self) -> None:
+        self.requests: list[str] = []
+
+    def relay_presence(self, user_id: int) -> bool:
+        return True
+
+    def enqueue_relay_call(self, user_id: int, request: str) -> int:
+        self.requests.append(request)
+        return 1
+
+    def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState:
+        answer = json.dumps({"v": 2, "engine": "local", "text": LOCAL_REPLY, "usage": None})
+        return RelayCallState(state="done", answer=answer)
+
+
+def test_route_sends_the_routed_task_class_to_the_relay() -> None:
+    client = _RelayRecorder()
+    base = load_config(EXAMPLE_PATH, env={})
+    sections = {
+        **base.sections,
+        "relay": {"timeout_seconds": 2.0, "max_tokens": 64},
+        "provider_relay": {"task_classes": EXPLAIN},
+    }
+    config = Config(sections=sections)
+    router = Router(
+        {EXPLAIN: ("relay",)},
+        {"relay": RelayProvider(config, client)},
+        Policy.from_config(config, {}),
+        lambda _line: None,
+    )
+    with current_job_user(JOB_USER):
+        router.route(EXPLAIN, SYSTEM, USER)
+    (request,) = client.requests
+    assert json.loads(request)["task_class"] == EXPLAIN
+
+
+def test_route_vision_sends_the_routed_task_class_to_the_provider() -> None:
+    spy = _TaskClassSpy(name="local", vision=True, script=[LOCAL_REPLY])
+    router = _router({EXPLAIN: ("local",)}, {"local": spy})
+    with current_job_user(JOB_USER):
+        router.route_vision(EXPLAIN, SYSTEM, USER, [("image/png", b"png-bytes")])
+    assert spy.task_classes == [EXPLAIN]

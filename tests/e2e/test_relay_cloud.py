@@ -68,15 +68,16 @@ def cloud_only(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _messages_body(text: str) -> dict[str, Any]:
-    """An Anthropic Messages body with one text block and the usage the add-on reports."""
+    """A contract v2 neutral result from the cloud engine, with the usage the add-on reports."""
     return {
-        "id": "msg_e2e",
-        "type": "message",
-        "role": "assistant",
-        "model": CLOUD_MODEL,
-        "content": [{"type": "text", "text": text}],
-        "stop_reason": "end_turn",
-        "usage": CLOUD_USAGE,
+        "v": 2,
+        "engine": "cloud",
+        "text": text,
+        "usage": {
+            "input_tokens": CLOUD_USAGE["input_tokens"],
+            "output_tokens": CLOUD_USAGE["output_tokens"],
+            "model": CLOUD_MODEL,
+        },
     }
 
 
@@ -123,7 +124,7 @@ class FakeAddon:
         answered = client.post(
             f"/relay/{call['id']}/result",
             params={"lease_expires_at": call["lease_expires_at"]},
-            json={"answer": json.dumps(self._body)},
+            json={"result": self._body},
         )
         self.answer_statuses.append(answered.status_code)
 

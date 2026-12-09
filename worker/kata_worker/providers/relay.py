@@ -1,26 +1,32 @@
 """Relay provider: one completion answered by the add-on through the core relay routes.
 
-The call is queued for the job's owner (`get_job_user()`), then polled until the add-on answers,
-reports a failure, or `[relay] timeout_seconds` passes. Every failure surfaces as ProviderError
+The call is queued for the job's owner (`get_job_user()`) as a neutral request (contract v2, target
+local), then polled until the add-on answers, reports a failure, or `[relay] timeout_seconds` passes.
+The answer is a neutral result; its text is the reply. Every failure surfaces as ProviderError
 with a fixed message: no host, no URL and no reply text.
 """
 
 from __future__ import annotations
 
-import json
 import time
-from collections.abc import Callable
-from typing import Protocol
+from collections.abc import Callable, Sequence
+from typing import Final, Protocol
+
+from pydantic import ValidationError
 
 from kata_core.config import Config
+from kata_core.jobs.failure import FailureCode
+from kata_core.relay.contract import NeutralImage, NeutralRequest, NeutralResult, Target
 
 from kata_worker.core_client import CoreError, RelayCallState
 from kata_worker.providers.base import ProviderError, ProviderUnreachable
-from kata_worker.user_context import get_job_user
+from kata_worker.user_context import get_job_user, get_task_class
 
 RELAY_SECTION = "relay"
 TIMEOUT_KEY = "timeout_seconds"
 MAX_TOKENS_KEY = "max_tokens"
+LOCAL_TARGET: Target = "local"
+CONTRACT_VERSION: Final = 2
 DONE = "done"
 FAILED = "failed"
 POLL_INTERVAL_SECONDS = 0.5
@@ -29,28 +35,61 @@ UNREACHABLE_MESSAGE = "relay add-on unreachable: the core did not take or report
 FAILED_MESSAGE = "relay add-on reported a failure for the call"
 MODEL_REJECTED_REASON = "model_rejected"
 MODEL_REJECTED_MESSAGE = "relay add-on reported that the model rejected the call"
+NO_ENGINE_REASON = "no_engine"
+NO_ENGINE_MESSAGE = "no engine can answer the call: no local model and no cloud engine is set up"
+SECRET_BLOCKED_REASON = "secret_blocked"
+SECRET_BLOCKED_MESSAGE = (
+    "the call was blocked: its text holds a secret the cloud engine will not receive"
+)
 NO_ANSWER_MESSAGE = "relay call is done but carries no answer"
+UNREADABLE_RESULT_MESSAGE = "relay answer is not a neutral result"
 TIMEOUT_MESSAGE = "relay add-on did not answer within the [relay] timeout_seconds"
 REASONING_ONLY_MESSAGE = (
-    "relay answer has no reply text: the model returned only reasoning; raise [relay] max_tokens"
+    "relay answer has no reply text: the model returned no text; raise [relay] max_tokens"
 )
+# Failure reasons the core reports for the engine chooser, with their fixed message and error code.
+ENGINE_FAILURES: dict[str, tuple[str, FailureCode]] = {
+    NO_ENGINE_REASON: (NO_ENGINE_MESSAGE, "no_engine"),
+    SECRET_BLOCKED_REASON: (SECRET_BLOCKED_MESSAGE, "secret_blocked"),
+}
 
 
-def _message_text(answer: str) -> str:
-    """The reply text of a chat-completions answer body; any other answer text comes back unchanged.
+def neutral_request(
+    *,
+    target: Target,
+    system: str,
+    user: str,
+    temperature: float | None,
+    max_tokens: int,
+    images: Sequence[NeutralImage] = (),
+) -> str:
+    """The queued request: one NeutralRequest as JSON, naming the routed task class and no model."""
+    request = NeutralRequest(
+        v=CONTRACT_VERSION,
+        target=target,
+        task_class=get_task_class(),
+        system=system,
+        user=user,
+        images=list(images),
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
+    return request.model_dump_json()
 
-    The add-on posts the model server's raw answer body, so a real model's reply sits in
-    choices[0].message.content. Empty content next to a reasoning field raises ProviderError:
-    the reply was cut off in the reasoning, with no text to return.
-    """
+
+def neutral_result(answer: str) -> NeutralResult:
+    """The add-on answer as a NeutralResult; ProviderError when it is not one."""
     try:
-        message = json.loads(answer)["choices"][0]["message"]
-        content = message["content"]
-    except (ValueError, KeyError, IndexError, TypeError):
-        return answer
-    if content in (None, "") and "reasoning" in message:
+        return NeutralResult.model_validate_json(answer)
+    except ValidationError as exc:
+        raise ProviderError(UNREADABLE_RESULT_MESSAGE, code="model_error") from exc
+
+
+def result_text(result: NeutralResult) -> str:
+    """The reply text of a neutral result; ProviderError when the engine returned no text."""
+    if not result.text:
         raise ProviderError(REASONING_ONLY_MESSAGE, code="model_error")
-    return content if isinstance(content, str) else answer
+    return result.text
 
 
 class RelayClient(Protocol):
@@ -69,8 +108,20 @@ class RelayPoller(Protocol):
     def poll_relay_call(self, job_id: int, user_id: int) -> RelayCallState: ...
 
 
+def _engine_failure(state: RelayCallState) -> ProviderError | None:
+    """The error for a call the core failed for the engine chooser; None for any other reason."""
+    entry = ENGINE_FAILURES.get(state.reason or "")
+    if entry is None:
+        return None
+    message, code = entry
+    return ProviderError(message, code=code)
+
+
 def _relay_failure(state: RelayCallState) -> ProviderError:
-    """The error for a failed relay call: a model rejection gets its own fixed message, others the generic one."""
+    """The error for a failed relay call: an engine failure or a model rejection gets its own fixed message."""
+    engine = _engine_failure(state)
+    if engine is not None:
+        return engine
     if state.reason == MODEL_REJECTED_REASON:
         return ProviderError(MODEL_REJECTED_MESSAGE, code="model_error")
     return ProviderError(FAILED_MESSAGE, code="model_error")
@@ -147,21 +198,21 @@ class RelayProvider:
         return self._client.relay_presence(user_id)
 
     def complete(self, system: str, user: str, temperature: float | None = None) -> str:
-        """Return the add-on answer for one system and one user message; raise ProviderError on failure.
+        """Return the reply text for one system and one user message; raise ProviderError on failure.
 
-        The queued request is a JSON chat-completions body without a model: the add-on fills the model in.
+        The queued request is a neutral request with target local and no model: the engine picks it.
         `temperature` is sent only when not None.
         """
         user_id = get_job_user()
         if user_id is None:
             raise ProviderError(NO_USER_MESSAGE)
-        body: dict[str, object] = {
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "max_tokens": self._max_tokens,
-        }
-        if temperature is not None:
-            body["temperature"] = temperature
-        request = json.dumps(body)
+        request = neutral_request(
+            target=LOCAL_TARGET,
+            system=system,
+            user=user,
+            temperature=temperature,
+            max_tokens=self._max_tokens,
+        )
         answer = await_relay_answer(
             lambda: self._client.enqueue_relay_call(user_id, request),
             self._client,
@@ -171,4 +222,4 @@ class RelayProvider:
             clock=self._clock,
             sleep=self._sleep,
         )
-        return _message_text(answer)
+        return result_text(neutral_result(answer))

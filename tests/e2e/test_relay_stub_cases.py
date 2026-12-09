@@ -168,13 +168,13 @@ def test_reasoning_only_relay_answer_falls_to_local_model(
         assert stub_chat_posts(stub, CHAT_PATH), stub.requests
     _fallen_to_local(status, fake_model)
     # The relay call the worker queued carries the stub's reasoning-only answer; that is the reply
-    # RelayProvider's _message_text rejects with code model_error before the job falls through.
+    # RelayProvider's result_text rejects with code model_error before the job falls through.
     call = relay_call_record(live_core, token, job_id)
     assert call["status"] == "done", call
     message = json.loads(call["output"]["answer"])["choices"][0]["message"]
     assert message["content"] in (None, "") and "reasoning" in message, call
     # The worker's router logged the relay provider's failure with its reason code before it fell
-    # through to local: the reasoning-only reply is the model_error case of RelayProvider._message_text.
+    # through to local: the reasoning-only reply is the model_error case of RelayProvider's neutral_result.
     assert any(
         "provider relay failed" in record.getMessage() and "model_error" in record.getMessage()
         for record in caplog.records

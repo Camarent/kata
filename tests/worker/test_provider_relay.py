@@ -14,17 +14,21 @@ from kata_worker.providers.policy import Policy
 from kata_worker.providers.relay import (
     FAILED_MESSAGE,
     MODEL_REJECTED_MESSAGE,
+    NO_ENGINE_MESSAGE,
     NO_USER_MESSAGE,
     REASONING_ONLY_MESSAGE,
+    SECRET_BLOCKED_MESSAGE,
     UNREACHABLE_MESSAGE,
+    UNREADABLE_RESULT_MESSAGE,
     RelayProvider,
 )
 from kata_worker.providers.router import Router
-from kata_worker.user_context import current_job_user
+from kata_worker.user_context import current_job_user, current_task_class
 
 SYSTEM = "You are a tutor."
 USER = "Explain TCP in one line."
 ANSWER = "TCP is a reliable byte stream."
+ANSWER_BODY = json.dumps({"v": 2, "engine": "local", "text": ANSWER})
 JOB_ID = 42
 JOB_USER = 7
 TIMEOUT_SECONDS = 2.0
@@ -109,7 +113,7 @@ def test_relay_provider_identity_is_cloud_free_and_text_only() -> None:
 
 
 def test_answer_returned_for_the_job_user_after_waiting() -> None:
-    client = FakeRelayClient([PENDING, PENDING, RelayCallState(state="done", answer=ANSWER)])
+    client = FakeRelayClient([PENDING, PENDING, RelayCallState(state="done", answer=ANSWER_BODY)])
     provider = _provider(client, FakeClock())
 
     with current_job_user(JOB_USER):
@@ -119,21 +123,37 @@ def test_answer_returned_for_the_job_user_after_waiting() -> None:
     assert [user_id for user_id, _ in client.enqueued] == [JOB_USER]
 
 
-def test_queued_request_is_a_chat_body_without_model_and_with_max_tokens() -> None:
-    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER)])
+def test_queued_request_is_a_neutral_local_request_without_model_and_with_max_tokens() -> None:
+    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER_BODY)])
 
     with current_job_user(JOB_USER):
         _provider(client, FakeClock()).complete(SYSTEM, USER)
 
     ((_, request),) = client.enqueued
     assert json.loads(request) == {
-        "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": USER}],
+        "v": 2,
+        "target": "local",
+        "task_class": "",
+        "system": SYSTEM,
+        "user": USER,
+        "images": [],
+        "temperature": None,
         "max_tokens": MAX_TOKENS,
     }
 
 
+def test_queued_request_names_the_routed_task_class() -> None:
+    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER_BODY)])
+
+    with current_job_user(JOB_USER), current_task_class("explain"):
+        _provider(client, FakeClock()).complete(SYSTEM, USER)
+
+    ((_, request),) = client.enqueued
+    assert json.loads(request)["task_class"] == "explain"
+
+
 def test_queued_request_carries_the_temperature_when_given() -> None:
-    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER)])
+    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER_BODY)])
 
     with current_job_user(JOB_USER):
         _provider(client, FakeClock()).complete(SYSTEM, USER, TEMPERATURE)
@@ -142,14 +162,8 @@ def test_queued_request_carries_the_temperature_when_given() -> None:
     assert json.loads(request)["temperature"] == TEMPERATURE
 
 
-def test_reasoning_only_answer_raises_model_error_without_reply_text() -> None:
-    body = json.dumps(
-        {
-            "choices": [
-                {"message": {"role": "assistant", "content": "", "reasoning": "secret chain"}}
-            ]
-        }
-    )
+def test_empty_result_text_raises_model_error_without_reply_text() -> None:
+    body = json.dumps({"v": 2, "engine": "local", "text": ""})
     client = FakeRelayClient([RelayCallState(state="done", answer=body)])
 
     with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
@@ -157,19 +171,36 @@ def test_reasoning_only_answer_raises_model_error_without_reply_text() -> None:
 
     assert str(info.value) == REASONING_ONLY_MESSAGE
     assert info.value.code == "model_error"
-    assert "reasoning" in str(info.value)
-    assert "secret chain" not in str(info.value)
     assert USER not in str(info.value)
 
 
-def test_chat_completion_answer_body_yields_its_message_text() -> None:
-    body = '{"choices": [{"message": {"role": "assistant", "content": "the reply"}}]}'
+def test_answer_that_is_not_a_neutral_result_is_a_model_error() -> None:
+    body = json.dumps({"choices": [{"message": {"role": "assistant", "content": "the reply"}}]})
     client = FakeRelayClient([RelayCallState(state="done", answer=body)])
 
-    with current_job_user(JOB_USER):
-        reply = _provider(client, FakeClock()).complete(SYSTEM, USER)
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        _provider(client, FakeClock()).complete(SYSTEM, USER)
 
-    assert reply == "the reply"
+    assert str(info.value) == UNREADABLE_RESULT_MESSAGE
+    assert info.value.code == "model_error"
+
+
+@pytest.mark.parametrize(
+    ("reason", "message", "code"),
+    [
+        ("no_engine", NO_ENGINE_MESSAGE, "no_engine"),
+        ("secret_blocked", SECRET_BLOCKED_MESSAGE, "secret_blocked"),
+    ],
+    ids=["no_engine", "secret_blocked"],
+)
+def test_engine_failure_reason_raises_its_own_code(reason: str, message: str, code: str) -> None:
+    client = FakeRelayClient([RelayCallState(state="failed", reason=reason)])
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        _provider(client, FakeClock()).complete(SYSTEM, USER)
+
+    assert str(info.value) == message
+    assert info.value.code == code
 
 
 def test_timeout_raises_when_the_add_on_never_answers() -> None:
@@ -261,7 +292,7 @@ def test_unreachable_core_raises_fixed_message() -> None:
 
 
 def test_no_job_user_raises_and_queues_nothing() -> None:
-    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER)])
+    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER_BODY)])
     provider = _provider(client, FakeClock())
 
     with pytest.raises(ProviderError) as info:
@@ -355,7 +386,7 @@ def test_is_available_follows_the_add_on_presence(present: bool) -> None:
 
 
 def test_add_on_not_polling_is_skipped_without_enqueue_and_next_provider_answers() -> None:
-    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER)], present=False)
+    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER_BODY)], present=False)
     router = _relay_router(client, FakeClock(), FakeProvider(name="local", script=["local says"]))
 
     with current_job_user(JOB_USER):
@@ -367,7 +398,7 @@ def test_add_on_not_polling_is_skipped_without_enqueue_and_next_provider_answers
 
 
 def test_polling_add_on_still_gets_the_call() -> None:
-    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER)], present=True)
+    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER_BODY)], present=True)
     router = _relay_router(client, FakeClock(), FakeProvider(name="local", script=["local says"]))
 
     with current_job_user(JOB_USER):

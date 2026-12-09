@@ -94,7 +94,7 @@ def test_secret_in_user_text_blocks_addon_cloud_before_relay_queues_it() -> None
             "relay": {"timeout_seconds": 2.0},
         }
     )
-    provider = build_addon_cloud(config, client, sink, lambda _message: None)
+    provider = build_addon_cloud(config, client, sink)
     assert provider is not None
     with current_job_user(7), pytest.raises(SecretBlocked):
         provider.complete(SYSTEM, f"key {AWS_KEY} end")

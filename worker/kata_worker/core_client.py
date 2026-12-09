@@ -424,6 +424,9 @@ class CoreClient:
             data = json.loads(raw)
             output = data.get("output") or {}
             answer = output.get("answer")
+            if answer is None and "text" in output:
+                # A contract v2 result is stored as the output itself: its JSON is the answer text.
+                answer = json.dumps(output)
             reason = output.get("reason")
             return RelayCallState(
                 state=str(data["status"]),

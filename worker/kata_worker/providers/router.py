@@ -42,7 +42,7 @@ from kata_worker.providers.openai import build_openai
 from kata_worker.providers.relay import RelayProvider
 from kata_worker.providers.policy import PROVIDER_NAMES, Policy, PolicyError
 from kata_worker.providers.scheduled import build_local
-from kata_worker.user_context import get_job_user
+from kata_worker.user_context import current_task_class, get_job_user
 
 ROUTING_SECTION = "routing"
 SKIPPED = "skipped"
@@ -159,26 +159,30 @@ class Router:
         validate: Callable[[str], None] | None = None,
     ) -> Routed:
         temperature = self._temperatures.get(task_class)
-        return self._walk(
-            task_class,
-            lambda provider: with_temperature(provider.complete, temperature, system, user),
-            validate=validate,
-        )
+        with current_task_class(task_class):
+            return self._walk(
+                task_class,
+                lambda provider: with_temperature(provider.complete, temperature, system, user),
+                validate=validate,
+            )
 
     def route_vision(
         self, task_class: str, system: str, user: str, images: Sequence[ImageInput]
     ) -> Routed:
         """Like `route`, but only providers that take images answer; text-only ones are skipped."""
         temperature = self._temperatures.get(task_class)
-        return self._walk(
-            task_class,
-            lambda provider: (
-                with_temperature(
-                    require_vision(provider).complete_vision, temperature, system, user, images
-                ).text
-            ),
-            can_answer=lambda provider: isinstance(provider, VisionProvider) and provider.vision,
-        )
+        with current_task_class(task_class):
+            return self._walk(
+                task_class,
+                lambda provider: (
+                    with_temperature(
+                        require_vision(provider).complete_vision, temperature, system, user, images
+                    ).text
+                ),
+                can_answer=lambda provider: (
+                    isinstance(provider, VisionProvider) and provider.vision
+                ),
+            )
 
     def _breaker_key(self, provider: Provider) -> tuple[str, int | None]:
         """Provider name plus the job owner, so one user's failure does not skip another user."""
@@ -288,7 +292,7 @@ def _build_providers(
     if cloud is not None:
         providers[cloud.name] = cloud
     # No core client (no relay wired) or no add-on section: the add-on provider is absent.
-    addon = build_addon_cloud(cfg, relay, audit, log)
+    addon = build_addon_cloud(cfg, relay, audit)
     if addon is not None:
         providers[addon.name] = addon
     openai = build_openai(cfg, ledger, env, audit, log)
