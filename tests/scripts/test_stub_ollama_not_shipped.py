@@ -48,6 +48,15 @@ def test_deploy_dockerfile_copies_no_scripts_and_no_stub() -> None:
     assert _ships_scripts(dockerfile, dockerignore) is False
 
 
+def test_deploy_dockerfile_copies_no_dev_client() -> None:
+    dockerfile = DOCKERFILE.read_text(encoding="utf-8")
+    dockerignore = DOCKERIGNORE.read_text(encoding="utf-8")
+
+    assert "dev_client" not in dockerfile
+    assert not any("dev_client" in source for source in _copy_sources(dockerfile))
+    assert _ships_scripts(dockerfile, dockerignore) is False
+
+
 def test_rule_flags_a_copy_of_scripts() -> None:
     assert _ships_scripts("COPY scripts/ /app/scripts/\n", "") is True
 
