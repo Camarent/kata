@@ -7,13 +7,11 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 import pytest
-from fakes.fake_provider import FakeProvider
-from kata_core.config import EXAMPLE_PATH, load_config
+from fakes.fake_provider import FakeProvider, fake_router
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import syllabus as syllabus_handler
 from kata_worker.providers.base import ProviderError
-from kata_worker.providers.policy import Policy
 from kata_worker.providers.router import Router
 
 PAYLOAD = '{"syllabus_id": 4, "text": "Week 1: TCP. Week 2: UDP."}'
@@ -47,10 +45,8 @@ class CoreErrorRouter:
         raise CoreError("ledger down")
 
 
-def _router(providers: dict[str, Any]) -> Router:
-    chains = {syllabus_handler.SYLLABUS_CLASS: tuple(providers)}
-    policy = Policy.from_config(load_config(EXAMPLE_PATH, env={}), {})
-    return Router(chains, providers, policy, [].append)
+def _router(providers: dict[str, FakeProvider]) -> Router:
+    return fake_router(providers)
 
 
 def _reply(modules: list[dict[str, Any]]) -> str:

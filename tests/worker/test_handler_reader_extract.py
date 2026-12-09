@@ -13,7 +13,7 @@ from typing import Any, cast
 
 import pytest
 from fakes.fake_core import FakeCore
-from fakes.fake_provider import FakeProvider
+from fakes.fake_provider import FakeProvider, fake_router
 from fakes.fake_token import StaticToken
 from kata_core.config import EXAMPLE_PATH, Config, load_config
 from kata_reader.extract import extract
@@ -23,7 +23,6 @@ from kata_worker.core_client import CoreClient, CoreError, DocumentUnavailable, 
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import reader_extract as handler
 from kata_worker.providers.base import ProviderError, vision_flag
-from kata_worker.providers.policy import Policy
 from kata_worker.providers.router import Router
 from PIL import Image
 from pytest import MonkeyPatch
@@ -93,19 +92,9 @@ def _model_vision_config(model: str) -> Config:
     return Config(sections=sections)
 
 
-def _policy() -> Policy:
-    # The example config keeps vision cloud-only; these tests allow a local vision model, as test_router_vision does.
-    base = load_config(EXAMPLE_PATH, env={})
-    verdicts = {**base.sections["local_capability"], "vision": "kata-l"}
-    return Policy.from_config(Config(sections={**base.sections, "local_capability": verdicts}), {})
-
-
 def _router(script: list[str | ProviderError]) -> tuple[Router, FakeProvider]:
     provider = FakeProvider(name="local", script=script, vision=True)
-    router = Router(
-        {handler.VISION_CLASS: (provider.name,)}, {provider.name: provider}, _policy(), [].append
-    )
-    return router, provider
+    return fake_router({provider.name: provider}), provider
 
 
 def _setup(
@@ -365,12 +354,7 @@ def test_no_vision_model_fails_job_named_and_sends_no_image(
         model_name=model,
     )
     assert provider.vision is False
-    router = Router(
-        {handler.VISION_CLASS: (provider.name,)},
-        {provider.name: provider},
-        _policy(),
-        [].append,
-    )
+    router = fake_router({provider.name: provider})
     client = FakeClient()
     with caplog.at_level(logging.WARNING, logger=handler.__name__):
         _run(client, router)

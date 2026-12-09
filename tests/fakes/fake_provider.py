@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from kata_worker.providers.base import Completion, ImageInput, ProviderError, TokenUsage
+from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_core.jobs.needs_cloud import LOCAL_CAPABILITY_SECTION
+from kata_worker.providers.base import (
+    TASK_CLASSES,
+    Completion,
+    ImageInput,
+    ProviderError,
+    TokenUsage,
+)
+from kata_worker.providers.policy import Policy
+from kata_worker.providers.router import Router
 
 EXHAUSTED_MESSAGE = "fake provider script exhausted"
 
@@ -50,3 +60,27 @@ class FakeProvider:
             raise entry
         usage = self.usage_script.pop(0) if self.usage_script else None
         return Completion(text=entry, usage=usage)
+
+
+def fake_router(
+    providers: Mapping[str, FakeProvider],
+    *,
+    temperatures: Mapping[str, float] | None = None,
+    log: Callable[[str], None] | None = None,
+) -> Router:
+    """The one Router a worker test builds around fake providers.
+
+    Every task class chains the providers in mapping order. The policy is the example config with
+    a local vision model allowed, so a test can send images to a fake local provider.
+    """
+    base = load_config(EXAMPLE_PATH, env={})
+    verdicts = {**base.sections[LOCAL_CAPABILITY_SECTION], "vision": "kata-l"}
+    config = Config(sections={**base.sections, LOCAL_CAPABILITY_SECTION: verdicts})
+    chains = {task_class: tuple(providers) for task_class in TASK_CLASSES}
+    return Router(
+        chains,
+        providers,
+        Policy.from_config(config, {}),
+        log or [].append,
+        temperatures=temperatures,
+    )
