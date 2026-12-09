@@ -5,7 +5,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from kata_core.config import EXAMPLE_PATH, OLD_SECTIONS, Config, ConfigError, load_config
+from kata_core.config import EXAMPLE_PATH, Config, ConfigError, load_config
 
 ROOT = Path(__file__).resolve().parents[2]
 CURRENT_HOST = ROOT / "deploy" / "kata.host.toml"
@@ -345,11 +345,18 @@ def test_host_file_missing_core_still_raises(tmp_path: Path) -> None:
         load_config(path, env={})
 
 
-def _old_section_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
-    return [r.getMessage() for r in caplog.records if "no longer used" in r.getMessage()]
+def _config_warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if r.name == "kata_core.config"]
 
 
-def test_host_file_with_two_old_sections_warns_once_each(
+def _old_section_names(path: Path) -> set[str]:
+    """Top-level sections a host file holds that the example does not define."""
+    host = tomllib.loads(path.read_text(encoding="utf-8"))
+    schema = tomllib.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+    return set(host) - set(schema)
+
+
+def test_host_file_with_old_sections_loads_without_warning(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     path = _copy_example(tmp_path)
@@ -360,10 +367,9 @@ def test_host_file_with_two_old_sections_warns_once_each(
     )
     with caplog.at_level(logging.WARNING, logger="kata_core.config"):
         cfg = load_config(path, env={})
-    warned = _old_section_warnings(caplog)
-    assert len(warned) == 2
-    assert any("[routing]" in message for message in warned)
-    assert any("[provider_relay]" in message for message in warned)
+    assert _config_warnings(caplog) == []
+    assert "routing" not in cfg.sections
+    assert "provider_relay" not in cfg.sections
     assert cfg.get("core", "host") == "127.0.0.1"
 
 
@@ -372,23 +378,22 @@ def test_host_file_with_only_current_sections_logs_nothing(
 ) -> None:
     with caplog.at_level(logging.WARNING, logger="kata_core.config"):
         load_config(_copy_example(tmp_path), env={})
-    assert _old_section_warnings(caplog) == []
+    assert _config_warnings(caplog) == []
 
 
 def test_current_host_file_loads_without_warnings(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger="kata_core.config"):
         load_config(CURRENT_HOST, env={})
-    assert _old_section_warnings(caplog) == []
+    assert _config_warnings(caplog) == []
 
 
-def test_old_host_file_loads_with_one_warning_per_old_section(
+def test_old_host_file_loads_and_ignores_every_old_section(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    old = _old_section_names(OLD_HOST)
+    assert old
     with caplog.at_level(logging.WARNING, logger="kata_core.config"):
         cfg = load_config(OLD_HOST, env={})
-    warned = _old_section_warnings(caplog)
-    assert len(warned) == len(OLD_SECTIONS)
-    for section in OLD_SECTIONS:
-        assert any(f"[{section}]" in message for message in warned)
-    assert not set(OLD_SECTIONS) & set(cfg.sections)
+    assert _config_warnings(caplog) == []
+    assert not old & set(cfg.sections)
     assert cfg.get("targets", "vision") == "cloud"

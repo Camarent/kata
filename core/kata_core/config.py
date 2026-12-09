@@ -8,7 +8,6 @@ the loaded file, and env vars override the file value, cast to its type.
 from __future__ import annotations
 
 import functools
-import logging
 import os
 import tomllib
 from collections.abc import Mapping
@@ -16,8 +15,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
-
-logger = logging.getLogger(__name__)
 
 CONFIG_ENV = "KATA_CONFIG"
 ENV_PREFIX = "KATA"
@@ -29,23 +26,6 @@ _FALSE = {"0", "false", "no", "off"}
 # trainer.max_courses_per_user: this value means no limit; any value below it is rejected.
 MAX_COURSES_UNLIMITED = 0
 _COURSE_LIMIT_KEY = ("trainer", "max_courses_per_user")
-
-# Sections removed from the example (the server stopped calling models). A host file that still
-# holds one loads, and the loader logs a warning per section; the section is ignored.
-OLD_SECTIONS = (
-    "model",
-    "models",
-    "routing",
-    "local_capability",
-    "provider_local",
-    "provider_anthropic",
-    "provider_anthropic_addon",
-    "provider_openai",
-    "provider_relay",
-    "provider_breaker",
-    "model_vision",
-    "cost",
-)
 
 # [temperature]: per task class, the sampling temperature (0..2) sent with each call, or "" to send none.
 TEMPERATURE_SECTION = "temperature"
@@ -191,14 +171,6 @@ def load_config(
         raise ConfigError(f"no config path: pass path or set {CONFIG_ENV}")
     file_data = _read_toml(Path(file_arg))
     schema = _read_toml(EXAMPLE_PATH)
-    for old in OLD_SECTIONS:
-        if old in file_data:
-            logger.warning(
-                "config: [%s] in %s is no longer used and is ignored, and still loads",
-                old,
-                file_arg,
-            )
-
     sections: dict[str, Mapping[str, Any]] = {}
     for section, keys in schema.items():
         if not isinstance(keys, dict):
