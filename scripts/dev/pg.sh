@@ -17,7 +17,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 port="${KATA_PG_PORT:-54329}"
 dir="${KATA_PG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/kata/pg}"
-image="${KATA_PG_IMAGE:-postgres:17}"
+image="${KATA_PG_IMAGE:-postgres:19}"
 container="kata-pg-${port}"
 role="kata_dev"
 database="kata_dev"

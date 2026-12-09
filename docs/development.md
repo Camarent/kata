@@ -6,7 +6,7 @@ Everything below works from a clean clone. Nothing depends on files from another
 
 - Python 3.11 or newer and [`uv`](https://docs.astral.sh/uv/). 3.11 is the floor; the deploy image and the gate run Python 3.14.
 - Node.js and npm (extension build, extension tests and the end-to-end tests)
-- Postgres 17 binaries (`initdb`, `pg_ctl`) **or** Docker
+- Postgres 19 binaries (`initdb`, `pg_ctl`; the major must match `KATA_PG_IMAGE`) **or** Docker
 
 ## One command
 
@@ -217,7 +217,7 @@ overrides, which `pg.sh env` prints; no config file is copied or generated. The 
 | `KATA_PG_PORT` | `54329` | Port of the throwaway server |
 | `KATA_PG_DIR` | `~/.local/state/kata/pg` | Data directory (local mode) |
 | `KATA_PG_MODE` | auto | `local` or `docker` |
-| `KATA_PG_IMAGE` | `postgres:17` | Docker image |
+| `KATA_PG_IMAGE` | `postgres:19` | Docker image |
 
 ## Deployment checks
 
