@@ -8,20 +8,17 @@ only the worker routes (`machine_only`), the add-on's interactive user token onl
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, ValidationError, model_validator
+from pydantic import BaseModel, model_validator
 
 from kata_core.api.deps import Conn, current_user, get_cfg, machine_only
 from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
-from kata_core.relay.compat import normalise_answer, render_chat_body, render_messages_body
 from kata_core.relay.contract import NeutralRequest, NeutralResult, Target
 from kata_core.relay.service import (
-    RELAY_CLOUD_KIND,
     RELAY_KIND,
     RELAY_TARGET_KINDS,
     FailureReason,
@@ -43,11 +40,11 @@ RELAY_TARGET_BY_KIND: dict[str, Target] = {
     kind: target for target, kind in RELAY_TARGET_KINDS.items()
 }
 
-# The chat body an old add-on reads for each queue kind, when a contract v2 request is leased to it.
-RENDER_BY_KIND: dict[str, Callable[[NeutralRequest], str]] = {
-    RELAY_KIND: render_chat_body,
-    RELAY_CLOUD_KIND: render_messages_body,
-}
+# The 400 detail for a poll or answer in the removed pre-v2 form.
+OLD_ADDON_DETAIL = (
+    "this relay form is no longer accepted: update the add-on to poll with format=2 and ?target= "
+    "and to post a neutral result"
+)
 
 WorkerCaller = Annotated[AuthContext, Depends(machine_only())]
 AddonCaller = Annotated[UserContext, Depends(current_user)]
@@ -90,16 +87,17 @@ class PresenceResponse(BaseModel):
 
 
 class AnswerRequest(BaseModel):
-    """Exactly one of `answer` (the old raw text) and `result` (contract v2) is set."""
+    """The neutral `result` of a call. A body with the removed raw `answer` string is refused with 400."""
 
-    answer: str | None = None
-    result: NeutralResult | None = None
+    result: NeutralResult
 
-    @model_validator(mode="after")
-    def _exactly_one_answer(self) -> AnswerRequest:
-        if (self.answer is None) == (self.result is None):
-            raise ValueError("send exactly one of answer or result")
-        return self
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_raw_answer(cls, data: Any) -> Any:
+        # HTTPException, not ValueError: a ValueError here would become a 422, and the add-on needs the 400.
+        if isinstance(data, dict) and "answer" in data:
+            raise HTTPException(status_code=400, detail=OLD_ADDON_DETAIL)
+        return data
 
 
 class FailRequest(BaseModel):
@@ -156,25 +154,21 @@ def next_call(
     target: Annotated[list[Target] | None, Query()] = None,
     format_: Annotated[int | None, Query(alias="format")] = None,
 ) -> NextResponse | Response:
-    """Lease the oldest relay call of the caller of the `?kind=` kinds (relay.chat when none). 204 when none is waiting.
+    """Lease the oldest relay call of the caller of the `?target=` engine targets. 204 when none is waiting.
 
-    `?target=` (repeatable, with `format=2`) asks by engine target instead: each target maps to its queue kind,
+    `?target=` (repeatable, with `format=2`) asks by engine target: each target maps to its queue kind,
     and the response names the target. Each asked kind records a poll, so presence is per kind: an add-on that
-    asks for relay.chat only never makes the cloud look present. 422 for `?kind=` with `?target=`, or for
-    `?target=` without `format=2` (and the reverse).
-
-    Without `format=2` a contract v2 request is rendered into the body the old add-on reads (see
-    `render_chat_body`, `render_messages_body`); any other payload is returned unchanged.
+    asks for relay.chat only never makes the cloud look present. 400 when `format=2` is missing (a `?kind=`
+    or bare poll, or a `?target=` poll without it). 422 for `?kind=` with `?target=`, or for `format=2`
+    without `?target=`.
     """
     if target and kind:
         raise HTTPException(status_code=422, detail="ask by kind or by target, not both")
-    if bool(target) != (format_ is not None) or format_ not in (None, 2):
+    if format_ is None:
+        raise HTTPException(status_code=400, detail=OLD_ADDON_DETAIL)
+    if not target or format_ != 2:
         raise HTTPException(status_code=422, detail="?target= needs format=2, and only that")
-    kinds: tuple[RelayKind, ...]
-    if target:
-        kinds = tuple(RELAY_TARGET_KINDS[asked] for asked in target)
-    else:
-        kinds = tuple(kind) if kind else (RELAY_KIND,)
+    kinds: tuple[RelayKind, ...] = tuple(RELAY_TARGET_KINDS[asked] for asked in target)
     now = datetime.now(UTC)
     for polled in kinds:
         record_poll(ctx.user_id, now, polled)
@@ -186,9 +180,9 @@ def next_call(
     return NextResponse(
         id=job.id,
         lease_expires_at=job.lease_expires_at,
-        request=job.payload if format_ == 2 else _render_for_old_client(job.kind, job.payload),
+        request=job.payload,
         kind=job.kind,
-        target=RELAY_TARGET_BY_KIND[job.kind] if target else None,
+        target=RELAY_TARGET_BY_KIND[job.kind],
     )
 
 
@@ -206,29 +200,6 @@ def presence(
     )
 
 
-def _render_for_old_client(kind: str, payload: str) -> str:
-    """The chat body of a contract v2 request leased under `kind`; a payload that is not one passes unchanged."""
-    try:
-        request = NeutralRequest.model_validate_json(payload)
-    except ValidationError:
-        return payload
-    return RENDER_BY_KIND[kind](request)
-
-
-def _store_answer(
-    conn: Conn, job_id: int, user_id: int, body: AnswerRequest, lease: datetime, cfg: Config
-) -> bool:
-    if body.result is not None:
-        return post_neutral_result(conn, job_id, user_id, body.result, lease, cfg=cfg)
-    if body.answer is not None:
-        job = poll(conn, job_id, user_id)
-        if job is None:
-            return False
-        result = normalise_answer(job.kind, body.answer)
-        return post_neutral_result(conn, job_id, user_id, result, lease, cfg=cfg)
-    raise HTTPException(status_code=422, detail="send exactly one of answer or result")
-
-
 @router.post("/{job_id}/result", status_code=204)
 def post_answer(
     job_id: int,
@@ -238,11 +209,11 @@ def post_answer(
     cfg: Annotated[Config, Depends(get_cfg)],
     lease: LeaseQuery,
 ) -> Response:
-    """Store the answer of a call the caller leased: `answer` (raw text, normalised to a neutral result by the
-    leased kind) or `result` (contract v2). 422 unless exactly one is sent. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under `lease`
-    by the caller, or is already answered."""
+    """Store the neutral `result` of a call the caller leased. 400 when the body is the removed raw `answer`
+    string, 422 without a `result`. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under
+    `lease` by the caller, or is already answered."""
     try:
-        stored = _store_answer(conn, job_id, ctx.user_id, body, lease, cfg)
+        stored = post_neutral_result(conn, job_id, ctx.user_id, body.result, lease, cfg=cfg)
     except RelayRefused as exc:
         conn.rollback()
         raise HTTPException(status_code=413, detail=str(exc)) from exc

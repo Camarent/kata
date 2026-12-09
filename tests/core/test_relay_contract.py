@@ -5,9 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from kata_core.config import Config
 from kata_core.relay.contract import NeutralRequest, NeutralResult
+from support.oidc import bearer_and_user, worker_headers
+from support.scratch_db import ScratchDatabase
 
 
 def _request(**overrides: Any) -> dict[str, Any]:
@@ -84,3 +88,55 @@ def test_neutral_result_names_its_engine_and_usage_is_optional() -> None:
 def test_neutral_result_refuses_a_bad_engine_or_extra_key(body: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         NeutralResult.model_validate(body)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"kind": "relay.chat"}, {}, {"target": "local"}],
+    ids=["kind-poll", "bare-poll", "target-without-format"],
+)
+def test_old_poll_without_format_2_is_400_naming_the_update(
+    client: TestClient, db: ScratchDatabase, params: dict[str, str]
+) -> None:
+    _, ana = bearer_and_user(db, "ana")
+
+    resp = client.get("/relay/next", params=params, headers=ana)
+
+    assert resp.status_code == 400
+    assert "update" in resp.json()["detail"]
+
+
+def test_raw_answer_is_400_naming_the_update(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = client.post(
+        "/relay/calls", json={"user_id": ana_id, "request": "hello"}, headers=worker_headers(cfg)
+    ).json()["id"]
+    lease = client.get("/relay/next", params={"target": "local", "format": 2}, headers=ana).json()[
+        "lease_expires_at"
+    ]
+
+    resp = client.post(
+        f"/relay/{job_id}/result",
+        json={"answer": "hi"},
+        headers=ana,
+        params={"lease_expires_at": lease},
+    )
+
+    assert resp.status_code == 400
+    assert "update" in resp.json()["detail"]
+
+
+def test_target_poll_with_format_2_still_leases_the_queued_call(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = client.post(
+        "/relay/calls", json={"user_id": ana_id, "request": "hello"}, headers=worker_headers(cfg)
+    ).json()["id"]
+
+    resp = client.get("/relay/next", params={"target": "local", "format": 2}, headers=ana)
+
+    assert resp.status_code == 200
+    assert (resp.json()["id"], resp.json()["request"]) == (job_id, "hello")

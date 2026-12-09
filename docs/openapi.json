@@ -177,30 +177,15 @@
         "type": "object"
       },
       "AnswerRequest": {
-        "description": "Exactly one of `answer` (the old raw text) and `result` (contract v2) is set.",
+        "description": "The neutral `result` of a call. A body with the removed raw `answer` string is refused with 400.",
         "properties": {
-          "answer": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Answer"
-          },
           "result": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NeutralResult"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/NeutralResult"
           }
         },
+        "required": [
+          "result"
+        ],
         "title": "AnswerRequest",
         "type": "object"
       },
@@ -7093,7 +7078,7 @@
     },
     "/relay/next": {
       "get": {
-        "description": "Lease the oldest relay call of the caller of the `?kind=` kinds (relay.chat when none). 204 when none is waiting.\n\n`?target=` (repeatable, with `format=2`) asks by engine target instead: each target maps to its queue kind,\nand the response names the target. Each asked kind records a poll, so presence is per kind: an add-on that\nasks for relay.chat only never makes the cloud look present. 422 for `?kind=` with `?target=`, or for\n`?target=` without `format=2` (and the reverse).\n\nWithout `format=2` a contract v2 request is rendered into the body the old add-on reads (see\n`render_chat_body`, `render_messages_body`); any other payload is returned unchanged.",
+        "description": "Lease the oldest relay call of the caller of the `?target=` engine targets. 204 when none is waiting.\n\n`?target=` (repeatable, with `format=2`) asks by engine target: each target maps to its queue kind,\nand the response names the target. Each asked kind records a poll, so presence is per kind: an add-on that\nasks for relay.chat only never makes the cloud look present. 400 when `format=2` is missing (a `?kind=`\nor bare poll, or a `?target=` poll without it). 422 for `?kind=` with `?target=`, or for `format=2`\nwithout `?target=`.",
         "operationId": "next_call_relay_next_get",
         "parameters": [
           {
@@ -7344,7 +7329,7 @@
     },
     "/relay/{job_id}/result": {
       "post": {
-        "description": "Store the answer of a call the caller leased: `answer` (raw text, normalised to a neutral result by the\nleased kind) or `result` (contract v2). 422 unless exactly one is sent. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under `lease`\nby the caller, or is already answered.",
+        "description": "Store the neutral `result` of a call the caller leased. 400 when the body is the removed raw `answer`\nstring, 422 without a `result`. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under\n`lease` by the caller, or is already answered.",
         "operationId": "post_answer_relay__job_id__result_post",
         "parameters": [
           {
