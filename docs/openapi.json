@@ -6814,7 +6814,7 @@
     },
     "/reader/documents": {
       "post": {
-        "description": "Store one raw document and queue its `reader.extract` job. The job input is the document id only.\n\n409 `reader_disabled` while `[reader] enabled` is off; 415 for a type other than the accepted ones;\n413 once the body passes `[reader] max_file_bytes`; 400 when the magic bytes do not match the type;\n409 `needs_cloud` when the vision task needs a cloud token that is not set. Nothing is stored on a refusal.",
+        "description": "Store one raw document and queue its `reader.extract` job. The job input is the document id only.\n\n409 `reader_disabled` while `[reader] enabled` is off; 415 for a type other than the accepted ones;\n413 once the body passes `[reader] max_file_bytes`; 400 when the magic bytes do not match the type.\nNothing is stored on a refusal.",
         "operationId": "upload_document_reader_documents_post",
         "parameters": [
           {
@@ -7694,7 +7694,7 @@
         "summary": "Get Cached Summary"
       },
       "post": {
-        "description": "Return the cached summary (200 `{status: done, summary}`), or queue one (202 `{id}`).\n\n413 when the text is longer than `[summary] max_text_chars`; 422 when the text holds a prompt marker.\n409 `needs_cloud` when the summary task needs a cloud token that is not set; nothing is queued.",
+        "description": "Return the cached summary (200 `{status: done, summary}`), or queue one (202 `{id}`).\n\n413 when the text is longer than `[summary] max_text_chars`; 422 when the text holds a prompt marker.",
         "operationId": "request_summary_summary_post",
         "parameters": [
           {

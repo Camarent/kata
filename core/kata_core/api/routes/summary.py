@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from kata_core.api.deps import Conn, current_user, get_cfg, refuse_needs_cloud
+from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.api.routes.jobs import EnqueueResponse
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
@@ -45,7 +45,6 @@ def request_summary(body: PageIn, ctx: Caller, conn: Conn, cfg: Cfg) -> JSONResp
     """Return the cached summary (200 `{status: done, summary}`), or queue one (202 `{id}`).
 
     413 when the text is longer than `[summary] max_text_chars`; 422 when the text holds a prompt marker.
-    409 `needs_cloud` when the summary task needs a cloud token that is not set; nothing is queued.
     """
     if len(body.text) > cfg.get("summary", "max_text_chars"):
         raise HTTPException(status_code=413, detail="text too large")
@@ -53,15 +52,12 @@ def request_summary(body: PageIn, ctx: Caller, conn: Conn, cfg: Cfg) -> JSONResp
     cached = get_summary(conn, body.url, text_hash)
     if cached is not None:
         return JSONResponse(status_code=200, content={"status": "done", "summary": cached})
-    refuse_needs_cloud(cfg, PAGE_SUMMARY_KIND)
     try:
         payload = summary_payload(body.url, text_hash, body.text)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     job_id = enqueue(conn, ctx.user_id, payload, kind=PAGE_SUMMARY_KIND)
-    return JSONResponse(
-        status_code=202, content=EnqueueResponse(id=job_id).model_dump()
-    )
+    return JSONResponse(status_code=202, content=EnqueueResponse(id=job_id).model_dump())
 
 
 @router.get("", response_model=SummaryOut)

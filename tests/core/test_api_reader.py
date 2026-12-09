@@ -133,16 +133,15 @@ def test_magic_mismatch_is_400_and_stores_nothing(db: ScratchDatabase, cfg: Conf
     assert _counts(db) == (0, 0)
 
 
-def test_cloud_only_vision_without_token_is_409_and_stores_nothing(
+def test_cloud_only_vision_without_token_still_queues_the_job(
     db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
     client = _client_with(db, cfg, vision_class="cloud-only")
     a = _token_for(client, db, cfg, "ana")
     resp = _upload(client, a)
-    assert resp.status_code == 409
-    assert resp.json()["detail"]["code"] == "needs_cloud"
-    assert _counts(db) == (0, 0)
+    assert resp.status_code == 202
+    assert _counts(db) == (1, 1)
 
 
 def test_other_user_gets_404_for_status_and_file(db: ScratchDatabase, cfg: Config) -> None:
