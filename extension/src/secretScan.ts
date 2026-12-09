@@ -1,0 +1,133 @@
+// Client secret guard: find likely secrets in text before it leaves the extension.
+// Line-for-line port of core/kata_core/egress/scanner.py `scan`: same rules, same entropy
+// threshold, same overlap and URL handling, same ordering. A finding carries the rule, its kind
+// (the same value: each rule has one kind) and the offset, never the matched text. The offset is
+// a code point index, as in Python, so text with non-BMP characters before a secret gives the same
+// offset in both scanners.
+
+export const SECRET_KINDS = [
+  "aws_access_key",
+  "github_token",
+  "private_key",
+  "password_assignment",
+  "high_entropy",
+] as const;
+
+export type SecretKind = (typeof SECRET_KINDS)[number];
+
+export interface SecretFinding {
+  readonly rule: SecretKind;
+  readonly offset: number;
+  readonly kind: SecretKind;
+}
+
+interface SecretRule {
+  readonly kind: SecretKind;
+  readonly pattern: RegExp;
+  // 0: no entropy check.
+  readonly minEntropy: number;
+  // true: a match that starts inside a URL span is not a finding.
+  readonly skipInUrls: boolean;
+}
+
+type Span = readonly [start: number, end: number];
+
+const ENTROPY_TOKEN = /[A-Za-z0-9+\/_=-]{20,}/g;
+
+// A URL from its scheme up to the first `?` or `#`, or the first space or delimiter (quote,
+// angle bracket, comma, semicolon, parenthesis, bracket, brace). A query string is not part of
+// the span. Delimiters stop the span so JSON text after a URL is still scanned.
+const URL_SPAN = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s?#"'<>,;()\[\]{}]*/g;
+
+const RULES: readonly SecretRule[] = [
+  {
+    kind: "aws_access_key",
+    pattern: /AKIA[0-9A-Z]{16}/g,
+    minEntropy: 0,
+    skipInUrls: false,
+  },
+  {
+    kind: "github_token",
+    pattern: /gh[pousr]_[A-Za-z0-9]{36}/g,
+    minEntropy: 0,
+    skipInUrls: false,
+  },
+  {
+    kind: "private_key",
+    pattern: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g,
+    minEntropy: 0,
+    skipInUrls: false,
+  },
+  {
+    kind: "password_assignment",
+    pattern: /password\s*[:=]\s*\S+/gi,
+    minEntropy: 0,
+    skipInUrls: false,
+  },
+  {
+    kind: "high_entropy",
+    pattern: ENTROPY_TOKEN,
+    minEntropy: 4.0,
+    skipInUrls: true,
+  },
+];
+
+// Shannon entropy of `token` in bits per character.
+function entropy(token: string): number {
+  const counts = new Map<string, number>();
+  for (const ch of token) {
+    counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  }
+  let bits = 0;
+  for (const n of counts.values()) {
+    const p = n / token.length;
+    bits -= p * Math.log2(p);
+  }
+  return bits;
+}
+
+function overlaps(span: Span, [lo, hi]: Span): boolean {
+  return span[0] < hi && lo < span[1];
+}
+
+// Code point index of the UTF-16 index `start` in `text`, matching Python string indexes.
+function codePointOffset(text: string, start: number): number {
+  return Array.from(text.slice(0, start)).length;
+}
+
+function compareFindings(a: SecretFinding, b: SecretFinding): number {
+  if (a.offset !== b.offset) return a.offset - b.offset;
+  if (a.kind === b.kind) return 0;
+  return a.kind < b.kind ? -1 : 1;
+}
+
+// Findings in `text`, ordered by offset. Rules run in RULES order. A match that overlaps an
+// earlier finding is dropped, so one secret reports once under the most specific rule.
+export function scanSecrets(text: string): SecretFinding[] {
+  const urlSpans: Span[] = [...text.matchAll(URL_SPAN)].map((m) => [
+    m.index,
+    m.index + m[0].length,
+  ]);
+  const claimed: Span[] = [];
+  const findings: SecretFinding[] = [];
+  for (const rule of RULES) {
+    for (const match of text.matchAll(rule.pattern)) {
+      const start = match.index;
+      const span: Span = [start, start + match[0].length];
+      if (
+        rule.skipInUrls &&
+        urlSpans.some(([lo, hi]) => lo <= start && start < hi)
+      )
+        continue;
+      if (claimed.some((other) => overlaps(span, other))) continue;
+      if (rule.minEntropy > 0 && entropy(match[0]) < rule.minEntropy) continue;
+      claimed.push(span);
+      findings.push({
+        rule: rule.kind,
+        offset: codePointOffset(text, start),
+        kind: rule.kind,
+      });
+    }
+  }
+  return findings.sort(compareFindings);
+}
