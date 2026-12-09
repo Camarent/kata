@@ -81,18 +81,7 @@ To scan a page, open a lesson page, open the side panel and click "Scan this pag
 
 The worker runs model jobs next to a local Ollama server. The steps are in [`docs/deployment.md`](docs/deployment.md) and the settings in [`docs/configuration.md`](docs/configuration.md). No full run on a real machine is recorded yet.
 
-Model routing: each task class tries the providers in order and the first reply wins. The local model is first; the cloud is second and only runs when its API key env var is set. A class marked `cloud-only` in `[local_capability]` skips the local model. See [`docs/decisions.md`](docs/decisions.md), the entry titled "Routing defaults are local first, cloud by token".
-
-| Task class | Provider order |
-|---|---|
-| tag | local,anthropic |
-| explain | local,anthropic |
-| summary | local,anthropic |
-| batch | local,anthropic |
-| generate_course | local,anthropic |
-| extract_syllabus | local,anthropic |
-| scan_classify | local,anthropic |
-| exam_analyse | local |
+Model routing: every task class is answered either by the local model or by the cloud model, and both are answered through your own add-on. The add-on picks which of its own settings answers each call, the address of your local model host or a cloud API key, and falls through to the other when one is not set. Vision goes to the cloud model by default. The local model is a model server running on a machine you control; the cloud model is a hosted model service you reach with an API key. The kata server itself calls no model and holds no model key; it only queues the jobs. Which task class goes where is set per class in `[targets]`; see [`docs/configuration.md`](docs/configuration.md).
 
 ## Documentation
 

@@ -70,11 +70,6 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `scan.max_candidates` | 5 | `KATA_SCAN_MAX_CANDIDATES` |
 | `scan.min_block_chars` | 40 | `KATA_SCAN_MIN_BLOCK_CHARS` |
 | `scan.max_blocks_per_job` | 40 | `KATA_SCAN_MAX_BLOCKS_PER_JOB` |
-| `model.base_url` | "http://127.0.0.1:11434/v1" | `KATA_MODEL_BASE_URL` |
-| `model.model_name` | "local-model" | `KATA_MODEL_MODEL_NAME` |
-| `model.timeout_seconds` | 60 | `KATA_MODEL_TIMEOUT_SECONDS` |
-| `model.connect_timeout_seconds` | 3 | `KATA_MODEL_CONNECT_TIMEOUT_SECONDS` |
-| `model.reasoning_effort` | "" | `KATA_MODEL_REASONING_EFFORT` |
 | `retrieval.embedder` | "fake" | `KATA_RETRIEVAL_EMBEDDER` |
 | `retrieval.model_name` | "" | `KATA_RETRIEVAL_MODEL_NAME` |
 | `retrieval.rrf_k` | 60 | `KATA_RETRIEVAL_RRF_K` |
@@ -83,27 +78,12 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `lesson_check.min_score` | 0.02 | `KATA_LESSON_CHECK_MIN_SCORE` |
 | `lesson_check.known_hits` | 3 | `KATA_LESSON_CHECK_KNOWN_HITS` |
 | `lesson_check.search_limit` | 5 | `KATA_LESSON_CHECK_SEARCH_LIMIT` |
-| `cost.cap_micro_usd` | 2000000 | `KATA_COST_CAP_MICRO_USD` |
-| `cost.warn_micro_usd` | 1500000 | `KATA_COST_WARN_MICRO_USD` |
-| `cost.estimate_safety_percent` | 150 | `KATA_COST_ESTIMATE_SAFETY_PERCENT` |
-| `cost.image_input_tokens` | 1600 | `KATA_COST_IMAGE_INPUT_TOKENS` |
 | `smoke.allowed_models` | "claude-haiku-5-5" | `KATA_SMOKE_ALLOWED_MODELS` |
 | `smoke.budget_micro_usd` | 500000 | `KATA_SMOKE_BUDGET_MICRO_USD` |
 | `smoke_local.models` | "kata-l" | `KATA_SMOKE_LOCAL_MODELS` |
 | `smoke_local.case_timeout_seconds` | 180 | `KATA_SMOKE_LOCAL_CASE_TIMEOUT_SECONDS` |
 | `smoke_local.warmup_timeout_seconds` | 600 | `KATA_SMOKE_LOCAL_WARMUP_TIMEOUT_SECONDS` |
 | `smoke_local.num_ctx` | 8192 | `KATA_SMOKE_LOCAL_NUM_CTX` |
-| `routing.tag` | "local,anthropic_addon,anthropic" | `KATA_ROUTING_TAG` |
-| `routing.explain` | "local,anthropic_addon,anthropic" | `KATA_ROUTING_EXPLAIN` |
-| `routing.summary` | "local,anthropic_addon,anthropic" | `KATA_ROUTING_SUMMARY` |
-| `routing.batch` | "local,anthropic_addon,anthropic" | `KATA_ROUTING_BATCH` |
-| `routing.generate_course` | "local,anthropic_addon,anthropic" | `KATA_ROUTING_GENERATE_COURSE` |
-| `routing.quiz_generate` | "local,anthropic_addon,anthropic" | `KATA_ROUTING_QUIZ_GENERATE` |
-| `routing.extract_syllabus` | "local,anthropic_addon,anthropic" | `KATA_ROUTING_EXTRACT_SYLLABUS` |
-| `routing.scan_classify` | "local,anthropic_addon,anthropic" | `KATA_ROUTING_SCAN_CLASSIFY` |
-| `routing.exam_analyse` | "local,anthropic_addon,anthropic" | `KATA_ROUTING_EXAM_ANALYSE` |
-| `routing.scan_extract` | "local,anthropic_addon,anthropic" | `KATA_ROUTING_SCAN_EXTRACT` |
-| `routing.vision` | "local,anthropic_addon,anthropic" | `KATA_ROUTING_VISION` |
 | `temperature.tag` | 0.0 | `KATA_TEMPERATURE_TAG` |
 | `temperature.explain` | "" | `KATA_TEMPERATURE_EXPLAIN` |
 | `temperature.summary` | "" | `KATA_TEMPERATURE_SUMMARY` |
@@ -126,41 +106,6 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `targets.exam_analyse` | "local" | `KATA_TARGETS_EXAM_ANALYSE` |
 | `targets.quiz_generate` | "local" | `KATA_TARGETS_QUIZ_GENERATE` |
 | `targets.vision` | "cloud" | `KATA_TARGETS_VISION` |
-| `local_capability.tag` | "kata-l" | `KATA_LOCAL_CAPABILITY_TAG` |
-| `local_capability.explain` | "kata-l" | `KATA_LOCAL_CAPABILITY_EXPLAIN` |
-| `local_capability.summary` | "kata-l" | `KATA_LOCAL_CAPABILITY_SUMMARY` |
-| `local_capability.batch` | "kata-l" | `KATA_LOCAL_CAPABILITY_BATCH` |
-| `local_capability.generate_course` | "kata-l" | `KATA_LOCAL_CAPABILITY_GENERATE_COURSE` |
-| `local_capability.extract_syllabus` | "kata-l" | `KATA_LOCAL_CAPABILITY_EXTRACT_SYLLABUS` |
-| `local_capability.scan_classify` | "kata-l" | `KATA_LOCAL_CAPABILITY_SCAN_CLASSIFY` |
-| `local_capability.exam_analyse` | "kata-l" | `KATA_LOCAL_CAPABILITY_EXAM_ANALYSE` |
-| `local_capability.scan_extract` | "kata-l" | `KATA_LOCAL_CAPABILITY_SCAN_EXTRACT` |
-| `local_capability.quiz_generate` | "kata-l" | `KATA_LOCAL_CAPABILITY_QUIZ_GENERATE` |
-| `local_capability.vision` | "cloud-only" | `KATA_LOCAL_CAPABILITY_VISION` |
-| `models.cloud` | "anthropic" | `KATA_MODELS_CLOUD` |
-| `models.local` | "local" | `KATA_MODELS_LOCAL` |
-| `provider_local.task_classes` | "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse" | `KATA_PROVIDER_LOCAL_TASK_CLASSES` |
-| `provider_local.vision` | false | `KATA_PROVIDER_LOCAL_VISION` |
-| `provider_anthropic.task_classes` | "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse" | `KATA_PROVIDER_ANTHROPIC_TASK_CLASSES` |
-| `provider_anthropic.base_url` | "https://api.anthropic.com" | `KATA_PROVIDER_ANTHROPIC_BASE_URL` |
-| `provider_anthropic.model_name` | "claude-haiku-5-5" | `KATA_PROVIDER_ANTHROPIC_MODEL_NAME` |
-| `provider_anthropic.api_key_env` | "KATA_ANTHROPIC_API_KEY" | `KATA_PROVIDER_ANTHROPIC_API_KEY_ENV` |
-| `provider_anthropic.timeout_seconds` | 60 | `KATA_PROVIDER_ANTHROPIC_TIMEOUT_SECONDS` |
-| `provider_anthropic.max_tokens` | 4096 | `KATA_PROVIDER_ANTHROPIC_MAX_TOKENS` |
-| `provider_anthropic.cache_system` | false | `KATA_PROVIDER_ANTHROPIC_CACHE_SYSTEM` |
-| `provider_anthropic.vision` | true | `KATA_PROVIDER_ANTHROPIC_VISION` |
-| `provider_anthropic_addon.task_classes` | "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse" | `KATA_PROVIDER_ANTHROPIC_ADDON_TASK_CLASSES` |
-| `provider_anthropic_addon.key_source` | "addon" | `KATA_PROVIDER_ANTHROPIC_ADDON_KEY_SOURCE` |
-| `provider_openai.task_classes` | "" | `KATA_PROVIDER_OPENAI_TASK_CLASSES` |
-| `provider_openai.base_url` | "" | `KATA_PROVIDER_OPENAI_BASE_URL` |
-| `provider_openai.model_name` | "" | `KATA_PROVIDER_OPENAI_MODEL_NAME` |
-| `provider_openai.api_key_env` | "KATA_OPENAI_API_KEY" | `KATA_PROVIDER_OPENAI_API_KEY_ENV` |
-| `provider_openai.timeout_seconds` | 60 | `KATA_PROVIDER_OPENAI_TIMEOUT_SECONDS` |
-| `provider_openai.max_tokens` | 4096 | `KATA_PROVIDER_OPENAI_MAX_TOKENS` |
-| `provider_openai.vision` | false | `KATA_PROVIDER_OPENAI_VISION` |
-| `provider_relay.task_classes` | "tag" | `KATA_PROVIDER_RELAY_TASK_CLASSES` |
-| `provider_relay.vision` | false | `KATA_PROVIDER_RELAY_VISION` |
-| `provider_breaker.cooldown_seconds` | 120 | `KATA_PROVIDER_BREAKER_COOLDOWN_SECONDS` |
 | `policy.quiet_mark_enabled` | true | `KATA_POLICY_QUIET_MARK_ENABLED` |
 | `policy.quiet_mark_idle_seconds` | 600 | `KATA_POLICY_QUIET_MARK_IDLE_SECONDS` |
 | `policy.nudge_enabled` | true | `KATA_POLICY_NUDGE_ENABLED` |
@@ -267,52 +212,26 @@ Pocket ID OIDC is the only sign-in method. Config holds names and ids only; a cl
 - The machine token `sub` starts with `[oidc] machine_sub_prefix` (default `client-`). A machine token may call only the `[oidc] machine_routes` list; every other route gets 403.
 - `[learn_api] base_url` empty turns the learn integration off: topic stats answer 404 and no publish job is queued.
 
-## Models: generic names, provider sections and vision
+## Removed sections
 
-`[models]` maps the generic names `cloud` and `local` to a provider name (`cloud = "anthropic"`,
-`local = "local"`). A `[routing]` chain entry resolves in this order, first match wins:
+The sections `[model]`, `[models]`, `[routing]`, `[local_capability]`, `[provider_*]`, `[model_vision]`
+and `[cost]` are removed and no longer described as current. A host file that still holds one of them
+is accepted, with one warning per section.
 
-1. a literal `model_name` of a provider section (`[model]` for local, `[provider_<name>]` for the rest);
-2. the generic names `cloud` and `local`, through `[models]`;
-3. a provider name: `local`, `anthropic`, `openai` or `relay`.
+## Targets: local or cloud per task class
 
-Any other entry is a config error. The literal wins, so an explicit model name beats a generic name.
-The literal check only looks at each provider's configured `model_name`; an arbitrary string is not a
-model name. A task class can also name a model directly in `[routing]`.
-
-`[provider_openai]` is an OpenAI-compatible cloud provider. `base_url` and `model_name` are set in the
-host config only. The bearer token lives only in the env var that `api_key_env` names (default
-`KATA_OPENAI_API_KEY`), fed from the secret store (`deploy/secrets/`). It never appears in config,
-logs or the usage ledger, and never in a committed file. The base URL is trusted from the host config: no private-address check is made on
-it. The private-address block stays on the page and quiz fetches.
-
-A model with no pinned price is handled per provider. `[provider_openai]` allows it: the call runs
-uncapped, one log line says the cost is unknown, and nothing is spent in the ledger. `[provider_anthropic]`
-refuses it: the provider raises `PricingError` before the call, so the cap can always be enforced.
-
-Vision is a flag per provider section (`vision` in `[provider_local]`, `[provider_anthropic]`,
-`[provider_openai]`). That flag is the default for every model of the provider. Default `false`; there
-is no auto-detection. A `[model_vision]` table overrides it per model: its keys are literal model
-names (quote names with dots, e.g. `"qwen2.5-vl" = true`), and a listed model uses its own value;
-an unlisted one uses the provider flag. The reader refuses a model that is not vision-capable and
-says so.
-
-The literal-name rule holds wherever a setting names a model: in `[routing]` a literal model name wins
-over a generic name (`cloud`, `local`). `[model_vision]` keys are literal model names only; generic
-names do not apply there.
+`[targets]` sets where each task class is answered: one key per task class, value `local` (the model
+on your own machine) or `cloud` (a hosted model service). The section is optional: an absent section
+or key takes the default. The defaults are `local` for every task class except `vision`, which
+defaults to `cloud`; they are the values in [config/kata.example.toml](../config/kata.example.toml).
+Each key can be overridden with the env var `KATA_TARGETS_<KEY>` (for example `KATA_TARGETS_VISION`).
 
 ## Behaviour of the settings
 
 - `trainer.max_courses_per_user` caps the courses one user can hold. `POST /v1/courses` refuses a new course above the cap. `0` means unlimited.
 - Course names are unique per user. The side panel lists, creates and deletes courses.
-- Each task class tries its `[routing]` chain in order. The cloud is always the last link of a chain: the default chain is `local,anthropic`, local models first, then the cloud. A provider serves a class only when its `task_classes` lists that class.
-- The cloud is on when its token is set (`provider_anthropic.api_key_env`, default `KATA_ANTHROPIC_API_KEY`). Without a token, a job that needs the cloud is refused with HTTP 409 `needs_cloud` before it is queued.
+- Each task class is answered where its `[targets]` key says: `local` or `cloud`.
 - One worker program runs on the GPU machine next to Ollama. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and an OAuth bearer token fetched with `worker.client_id` and the secret from the env var `worker.client_secret_env` or the file `worker.client_secret_file` (token source: `kata_core.learn.credentials`).
-- The `relay` provider sends a chat call to the user's add-on instead of a local server. It is on for a task class only when `relay` is in that class's `[routing]` chain and `provider_relay.task_classes` lists the class. The worker waits at most `relay.timeout_seconds` for the answer; a timeout, an offline add-on or a failed call falls through to the next provider in the chain.
-- The relay request is a JSON chat body: `messages` (system and user), `max_tokens`, and `temperature` only when set. It names no model. `relay.max_tokens` (default 4096, env `KATA_RELAY_MAX_TOKENS`) sets that `max_tokens`. When the saved model name of the add-on is empty, the add-on supplies the model: it asks its local server for the first model name and fills it in. A body that already names a model is sent unchanged.
-- `relay.lease_seconds` and `relay.max_attempts` bound one relay call's lease and re-leases. `relay.max_request_bytes` and `relay.max_answer_bytes` cap the chat request and the answer; a call over a cap is refused with HTTP 413. `relay.max_chunk_bytes` is the worker's own cap on one request of a scan job: the `scan.extract` and `scan.classify` handlers split or cut a larger payload to fit it (the blocks of a split `scan.extract` are joined in input order; one failed request fails the job). It is not the relay's 413 cap.
 - The worker runs as the owning user, never as root. It accepts only a fixed allow-list of subcommands.
 - The control jobs `modelhost.up`, `modelhost.use`, `modelhost.measure` and `modelhost.status` go through the same job queue as the other jobs.
-- `cost.cap_micro_usd` caps each user's daily spend in micro-USD, and `cost.warn_micro_usd` sets the level at which a warning is raised.
 - Each intervention in `[policy]` (quiet mark, nudge, stop) has an `*_enabled` switch and a threshold: `*_error_threshold` or `*_seconds`, set per intervention.
-- `provider_<name>.task_classes` lists the task classes that provider may serve. The provider policy flags apply per provider and per task class.
