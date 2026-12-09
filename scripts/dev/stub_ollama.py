@@ -153,9 +153,9 @@ class _Handler(BaseHTTPRequestHandler):
         if mode == "slow":
             self._stub.slow_entered.set()
             self._stub.slow_gate.wait()
-        self._send_json(HTTPStatus.OK, _chat_body(model, request, mode))
-        if mode == "slow":
+            # Clear before the reply is sent: the caller may assert on slow_held as soon as it reads the reply.
             self._stub.slow_held.clear()
+        self._send_json(HTTPStatus.OK, _chat_body(model, request, mode))
 
     def _send_json(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
         self._send(status, json.dumps(payload, sort_keys=True).encode("utf-8"))
