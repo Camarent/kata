@@ -32,7 +32,7 @@ CLOCK: dict[str, datetime] = {"now": T0}
 def _config(cfg: Config, exam_analyse: str) -> Config:
     """A copy of `cfg` with the exam analysis task class set to `exam_analyse`."""
     sections = {section: dict(values) for section, values in cfg.sections.items()}
-    sections["local_capability"]["exam_analyse"] = exam_analyse
+    sections["targets"]["exam_analyse"] = "cloud" if exam_analyse == "cloud-only" else "local"
     return Config(sections=sections)
 
 
@@ -49,11 +49,6 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> dict[str, datetime]:
     monkeypatch.setattr(exam_routes, "_now", lambda: CLOCK["now"])
     CLOCK["now"] = T0
     return CLOCK
-
-
-@pytest.fixture
-def no_token(monkeypatch: pytest.MonkeyPatch, cfg: Config) -> None:
-    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
 
 
 def _client(db: ScratchDatabase, cfg: Config, lane: AnalysisLane) -> Iterator[TestClient]:
@@ -393,7 +388,6 @@ def test_signal_with_default_config_is_queued_without_a_token(
     default_client: TestClient,
     db: ScratchDatabase,
     cfg: Config,
-    no_token: None,
     clock: dict[str, datetime],
     lane: AnalysisLane,
 ) -> None:

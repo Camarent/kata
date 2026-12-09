@@ -60,11 +60,10 @@ def core_token(monkeypatch: pytest.MonkeyPatch, fake_core: FakeCore) -> str:
     return fake_core.token
 
 
-def _config(core_url: str, model_url: str, poll_seconds: float = 1) -> Config:
-    """The example config with core, model and poll settings pointed at the fakes via env."""
+def _config(core_url: str, poll_seconds: float = 1) -> Config:
+    """The example config with core and poll settings pointed at the fakes via env."""
     env = {
         "KATA_WORKER_CORE_URL": core_url,
-        "KATA_MODEL_BASE_URL": model_url,
         POLL_ENV: str(poll_seconds),
     }
     return load_config(path=EXAMPLE_CONFIG, env=env)
@@ -98,21 +97,19 @@ class _HttpModelProvider:
         return str(reply.json()["choices"][0]["message"]["content"])
 
 
-def _local_router(cfg: Config) -> Router:
+def _local_router(model_url: str) -> Router:
     """A router whose only provider is the local test double, which calls the fake model over HTTP."""
-    return Router(
-        {TAG_CLASS: "local"}, {"local": _HttpModelProvider(cfg.get("model", "base_url"))}, [].append
-    )
+    return Router({TAG_CLASS: "local"}, {"local": _HttpModelProvider(model_url)}, [].append)
 
 
 def test_run_once_tags_job_and_reports_scripted_topic(
     fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     fake_core.enqueue({"id": 7, "payload": "pasta recipe text"})
     fake_model.add_reply(_tag_reply("food", "pasta"))
     client = CoreClient(cfg, token_source=StaticToken(core_token))
-    router = _local_router(cfg)
+    router = _local_router(fake_model.url)
 
     assert run_once(client, router) is True
 
@@ -126,13 +123,13 @@ def test_run_once_tags_job_and_reports_scripted_topic(
 def test_model_error_fails_job_and_loop_continues(
     fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     fake_core.enqueue({"id": 1, "payload": "broken"})
     fake_core.enqueue({"id": 2, "payload": "fine"})
     fake_model.add_reply(500)
     fake_model.add_reply(_tag_reply("news", "election"))
     client = CoreClient(cfg, token_source=StaticToken(core_token))
-    router = _local_router(cfg)
+    router = _local_router(fake_model.url)
 
     assert run_once(client, router) is True
     assert run_once(client, router) is True
@@ -155,7 +152,7 @@ def test_model_error_fails_job_and_loop_continues(
 def test_handler_runs_with_its_job_bound_and_binding_ends_after(
     fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     fake_core.enqueue({"id": 7, "payload": "x", "lease_expires_at": "lease-a"})
     fake_core.add_job_usage(7, 42)
     seen: list[int] = []
@@ -165,7 +162,7 @@ def test_handler_runs_with_its_job_bound_and_binding_ends_after(
 
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
-    assert run_once(client, _local_router(cfg), {"tag": handler}) is True
+    assert run_once(client, _local_router(fake_model.url), {"tag": handler}) is True
 
     assert seen == [42]
     with pytest.raises(CoreError, match="no job bound"):
@@ -175,9 +172,9 @@ def test_handler_runs_with_its_job_bound_and_binding_ends_after(
 def test_run_once_returns_false_when_idle_and_does_not_report(
     fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     client = CoreClient(cfg, token_source=StaticToken(core_token))
-    router = _local_router(cfg)
+    router = _local_router(fake_model.url)
 
     assert run_once(client, router) is False
 
@@ -191,9 +188,9 @@ def test_run_once_returns_false_when_idle_and_does_not_report(
 def test_lane_pass_when_idle_makes_one_request(
     fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     client = CoreClient(cfg, token_source=StaticToken(core_token))
-    router = _local_router(cfg)
+    router = _local_router(fake_model.url)
 
     assert run_once(client, router, poll_lane=True) is False
 
@@ -205,7 +202,7 @@ def test_lane_pass_when_idle_makes_one_request(
 
 
 def test_route_exhausted_fails_job(fake_core: FakeCore, core_token: str) -> None:
-    cfg = _config(fake_core.url, "http://127.0.0.1:9")  # unused: the only provider is a fake
+    cfg = _config(fake_core.url)
     local = FakeProvider(name="local", script=[ProviderError("local down")])
     router = Router({TAG_CLASS: "local"}, {"local": local}, [].append)
     fake_core.enqueue({"id": 4, "payload": "text"})
@@ -223,13 +220,13 @@ def test_route_exhausted_fails_job(fake_core: FakeCore, core_token: str) -> None
 def test_run_once_claims_only_handled_kinds_and_leaves_other_jobs_queued(
     fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     fake_core.enqueue({"id": 5, "kind": "course.build", "payload": "not ours"})
     fake_core.enqueue({"id": 6, "payload": "pasta recipe text"})
     fake_model.add_reply(_tag_reply("food", "pasta"))
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
-    assert run_once(client, _local_router(cfg)) is True
+    assert run_once(client, _local_router(fake_model.url)) is True
 
     gets = [r.path for r in fake_core.requests if r.method == "GET" and r.path.startswith("/jobs/")]
     assert len(gets) == 1
@@ -245,11 +242,11 @@ def test_run_once_claims_only_handled_kinds_and_leaves_other_jobs_queued(
 def test_job_of_kind_without_handler_is_failed_not_run(
     fake_core: FakeCore, fake_model: FakeModel, core_token: str
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     fake_core.enqueue({"id": 8, "payload": "text"})
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
-    assert run_once(client, _local_router(cfg), handlers={}) is True
+    assert run_once(client, _local_router(fake_model.url), handlers={}) is True
 
     posts = [(r.path, r.body) for r in fake_core.requests if r.method == "POST"]
     assert posts == [("/jobs/8/fail", b"")]
@@ -282,10 +279,10 @@ def test_run_forever_builds_router_from_config_and_client_only(
 
     def recording_build_router(*args: object) -> Router:
         built.append(args)
-        return _local_router(cfg)
+        return _local_router(fake_model.url)
 
     monkeypatch.setattr(loop_module, "build_router", recording_build_router)
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     stop = threading.Event()
     real_run_once = loop_module.run_once
     passes: list[bool] = []
@@ -328,7 +325,7 @@ def test_run_forever_stops_on_event_while_idle(
 
     monkeypatch.setattr(loop_module, "run_once", first_pass)
     # poll 10 s: a loop that sleeps through its poll instead of waiting on the event cannot stop in time
-    cfg = _config(fake_core.url, fake_model.url, poll_seconds=10)
+    cfg = _config(fake_core.url, poll_seconds=10)
     stop = threading.Event()
     worker = threading.Thread(target=run_forever, args=(cfg, stop), daemon=True)
     worker.start()
@@ -359,7 +356,7 @@ def test_run_forever_retries_after_core_error(
 
     monkeypatch.setattr(loop_module, "run_once", failing_run_once)
     # The poll setting is an int; the retry waits one poll on the stop event, not a time.sleep.
-    cfg = _config(fake_core.url, fake_model.url, poll_seconds=1)
+    cfg = _config(fake_core.url, poll_seconds=1)
     stop = threading.Event()
     worker = threading.Thread(target=run_forever, args=(cfg, stop), daemon=True)
     worker.start()
@@ -388,7 +385,7 @@ def test_run_forever_polls_the_lane_only_after_an_empty_job_route(
         return False
 
     monkeypatch.setattr(loop_module, "run_once", idle_run_once)
-    cfg = _config(fake_core.url, fake_model.url, poll_seconds=1)
+    cfg = _config(fake_core.url, poll_seconds=1)
     stop = threading.Event()
     worker = threading.Thread(target=run_forever, args=(cfg, stop), daemon=True)
     worker.start()
@@ -407,7 +404,7 @@ def test_run_once_handles_lane_item_on_a_lane_pass(
     core_token: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     item = ExamAnalysisItem(
         ticket=5, session_id=2, position=3, question="q?", choices=("a", "b"), picked=0
     )
@@ -423,7 +420,7 @@ def test_run_once_handles_lane_item_on_a_lane_pass(
     fake_model.add_reply(json.dumps({"topic": "T", "concepts": ["c"], "outcome": "unsure"}))
     lane_router = Router(
         {EXAM_ANALYSE_CLASS: "local"},
-        {"local": _HttpModelProvider(cfg.get("model", "base_url"))},
+        {"local": _HttpModelProvider(fake_model.url)},
         [].append,
     )
     client = CoreClient(cfg, token_source=StaticToken(core_token))
@@ -440,7 +437,7 @@ def test_run_once_polls_the_lane_only_when_the_job_route_is_empty(
     core_token: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     fake_core.enqueue({"id": 7, "payload": "pasta recipe text"})
     lane_polls: list[int] = []
 
@@ -454,7 +451,7 @@ def test_run_once_polls_the_lane_only_when_the_job_route_is_empty(
     fake_model.add_reply(_tag_reply("food", "pasta"))
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
-    assert run_once(client, _local_router(cfg)) is True
+    assert run_once(client, _local_router(fake_model.url)) is True
 
     # the job was handled, so the lane was not polled: one request for the whole pass
     assert lane_polls == []
@@ -471,7 +468,7 @@ def test_lane_item_spend_is_recorded_on_its_ticket(
     core_token: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     item = ExamAnalysisItem(
         ticket=5, session_id=2, position=3, question="q?", choices=("a", "b"), picked=0
     )
@@ -485,7 +482,7 @@ def test_lane_item_spend_is_recorded_on_its_ticket(
     monkeypatch.setattr(exam_mode_analyse, "handle_item", analyse)
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
-    assert run_once(client, _local_router(cfg), poll_lane=True) is True
+    assert run_once(client, _local_router(fake_model.url), poll_lane=True) is True
 
     assert seen == [42]
     assert fake_core.exam_usage_total(5) == 42
@@ -499,7 +496,7 @@ def test_broken_lane_poll_does_not_starve_the_job_path(
     core_token: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    cfg = _config(fake_core.url, fake_model.url)
+    cfg = _config(fake_core.url)
     fake_core.enqueue({"id": 7, "payload": "pasta recipe text"})
 
     def lane_500(self: CoreClient) -> None:
@@ -510,8 +507,8 @@ def test_broken_lane_poll_does_not_starve_the_job_path(
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
     # the broken lane pass reports idle; the next (job) pass still handles the queued job
-    assert run_once(client, _local_router(cfg), poll_lane=True) is False
-    assert run_once(client, _local_router(cfg)) is True
+    assert run_once(client, _local_router(fake_model.url), poll_lane=True) is False
+    assert run_once(client, _local_router(fake_model.url)) is True
 
     posts = [(r.path, json.loads(r.body)) for r in fake_core.requests if r.method == "POST"]
     assert posts == [("/jobs/7/result", {"category": "food", "topic": "pasta"})]

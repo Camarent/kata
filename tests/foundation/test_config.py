@@ -1,12 +1,15 @@
 import dataclasses
+import logging
 import shutil
 import tomllib
 from pathlib import Path
 
 import pytest
-from kata_core.config import EXAMPLE_PATH, Config, ConfigError, load_config
+from kata_core.config import EXAMPLE_PATH, OLD_SECTIONS, Config, ConfigError, load_config
 
 ROOT = Path(__file__).resolve().parents[2]
+CURRENT_HOST = ROOT / "deploy" / "kata.host.toml"
+OLD_HOST = Path(__file__).resolve().parent / "fixtures" / "old_host.toml"
 
 
 def _copy_example(tmp_path: Path) -> Path:
@@ -55,21 +58,9 @@ def test_example_has_required_sections() -> None:
         "jobs",
         "importing",
         "scan",
-        "model",
         "retrieval",
         "lesson_check",
-        "cost",
-        "routing",
-        "local_capability",
         "temperature",
-        "provider_local",
-        "provider_anthropic",
-        "provider_anthropic_addon",
-        "provider_openai",
-        "provider_relay",
-        "provider_breaker",
-        "model_vision",
-        "models",
         "policy",
         "trainer",
         "knowledge",
@@ -89,12 +80,6 @@ def test_example_has_required_sections() -> None:
         "learn_api",
         "term",
     }
-    assert set(data["cost"]) == {
-        "cap_micro_usd",
-        "warn_micro_usd",
-        "estimate_safety_percent",
-        "image_input_tokens",
-    }
     assert set(data["smoke"]) == {"allowed_models", "budget_micro_usd"}
     assert set(data["smoke_local"]) == {
         "models",
@@ -113,26 +98,6 @@ def test_example_has_required_sections() -> None:
         "rate_limit_seconds",
         "late_event_seconds",
     }
-    task_classes = {
-        "tag",
-        "explain",
-        "summary",
-        "batch",
-        "generate_course",
-        "extract_syllabus",
-        "scan_classify",
-        "scan_extract",
-        "quiz_generate",
-        "vision",
-        "exam_analyse",
-    }
-    assert set(data["routing"]) == task_classes
-    assert set(data["local_capability"]) == task_classes
-    for name in task_classes:
-        assert data["routing"][name] == "local,anthropic_addon,anthropic"
-    for name in task_classes - {"vision"}:
-        assert data["local_capability"][name] == "kata-l"
-    assert data["local_capability"]["vision"] == "cloud-only"
     assert set(data["core"]) == {"host", "port"}
     assert set(data["database"]) == {"host", "port", "name", "user", "password_env"}
     assert set(data["worker"]) == {
@@ -158,13 +123,6 @@ def test_example_has_required_sections() -> None:
         "min_block_chars",
         "max_blocks_per_job",
     }
-    assert set(data["model"]) == {
-        "base_url",
-        "model_name",
-        "timeout_seconds",
-        "connect_timeout_seconds",
-        "reasoning_effort",
-    }
     assert set(data["retrieval"]) == {
         "embedder",
         "model_name",
@@ -173,27 +131,6 @@ def test_example_has_required_sections() -> None:
         "dimensions",
     }
     assert set(data["lesson_check"]) == {"min_score", "known_hits", "search_limit"}
-    assert set(data["provider_local"]) == {"task_classes", "vision"}
-    assert set(data["provider_anthropic"]) == {
-        "task_classes",
-        "base_url",
-        "model_name",
-        "api_key_env",
-        "timeout_seconds",
-        "max_tokens",
-        "cache_system",
-        "vision",
-    }
-    assert set(data["provider_openai"]) == {
-        "task_classes",
-        "base_url",
-        "model_name",
-        "api_key_env",
-        "timeout_seconds",
-        "max_tokens",
-        "vision",
-    }
-    assert set(data["models"]) == {"cloud", "local"}
     assert data["core"]["host"] == "127.0.0.1"
     assert data["database"]["host"] == "127.0.0.1"
 
@@ -218,7 +155,6 @@ def test_load_reads_trainer_defaults(tmp_path: Path) -> None:
     cfg = load_config(_copy_example(tmp_path), env={})
     assert cfg.get("trainer", "command") == ["/opt/trainer/dojo"]
     assert cfg.get("trainer", "max_progress_bytes") == 4194304
-    assert cfg.get("model", "reasoning_effort") == ""
 
 
 def test_load_reads_course_limit_default(tmp_path: Path) -> None:
@@ -270,7 +206,7 @@ def test_load_reads_smoke_section(tmp_path: Path) -> None:
 def test_path_from_env_when_no_arg(tmp_path: Path) -> None:
     path = _copy_example(tmp_path)
     cfg = load_config(env={"KATA_CONFIG": str(path)})
-    assert cfg.get("model", "model_name") == "local-model"
+    assert cfg.get("core", "host") == "127.0.0.1"
 
 
 def test_no_path_raises() -> None:
@@ -284,71 +220,38 @@ def test_env_overrides_each_key_with_cast(tmp_path: Path) -> None:
         "KATA_CORE_PORT": "9000",
         "KATA_DATABASE_HOST": "127.0.0.2",
         "KATA_WORKER_POLL_INTERVAL_SECONDS": "7",
-        "KATA_MODEL_TIMEOUT_SECONDS": "90",
+        "KATA_WORKER_REQUEST_TIMEOUT_SECONDS": "90",
     }
     cfg = load_config(path, env=env)
     assert cfg.get("core", "port") == 9000
     assert isinstance(cfg.get("core", "port"), int)
     assert cfg.get("database", "host") == "127.0.0.2"
     assert cfg.get("worker", "poll_interval_seconds") == 7
-    assert cfg.get("model", "timeout_seconds") == 90
+    assert cfg.get("worker", "request_timeout_seconds") == 90
 
 
-def test_env_overrides_routing_chain(tmp_path: Path) -> None:
+@pytest.mark.parametrize("value", ["local", "cloud"])
+def test_targets_accepts_known_values(tmp_path: Path, value: str) -> None:
     path = _copy_example(tmp_path)
-    assert load_config(path, env={}).get("routing", "explain") == "local,anthropic_addon,anthropic"
-    cfg = load_config(path, env={"KATA_ROUTING_EXPLAIN": "local"})
-    assert cfg.get("routing", "explain") == "local"
+    cfg = load_config(path, env={"KATA_TARGETS_SUMMARY": value})
+    assert cfg.get("targets", "summary") == value
 
 
-@pytest.mark.parametrize(
-    "task_class",
-    ["tag", "explain", "summary", "batch", "generate_course", "extract_syllabus", "scan_extract"],
-)
-def test_routing_puts_local_before_cloud_for_every_class(tmp_path: Path, task_class: str) -> None:
-    cfg = load_config(_copy_example(tmp_path), env={})
-    assert cfg.get("routing", task_class) == "local,anthropic_addon,anthropic"
-    assert cfg.get("local_capability", task_class) == "kata-l"
-
-
-@pytest.mark.parametrize("value", ["kata-l", "kata-m", "cloud-only"])
-def test_local_capability_accepts_known_values(tmp_path: Path, value: str) -> None:
+@pytest.mark.parametrize("bad", ["kata-l", "", "Cloud"])
+def test_targets_bad_env_value_raises(tmp_path: Path, bad: str) -> None:
     path = _copy_example(tmp_path)
-    cfg = load_config(path, env={"KATA_LOCAL_CAPABILITY_SUMMARY": value})
-    assert cfg.get("local_capability", "summary") == value
+    with pytest.raises(ConfigError, match="targets.summary"):
+        load_config(path, env={"KATA_TARGETS_SUMMARY": bad})
 
 
-@pytest.mark.parametrize("bad", ["kata-x", "", "Cloud-Only"])
-def test_local_capability_bad_env_value_raises(tmp_path: Path, bad: str) -> None:
-    path = _copy_example(tmp_path)
-    with pytest.raises(ConfigError, match="local_capability.summary"):
-        load_config(path, env={"KATA_LOCAL_CAPABILITY_SUMMARY": bad})
-
-
-def test_local_capability_bad_file_value_raises(tmp_path: Path) -> None:
-    path = _copy_example(tmp_path)
-    text = path.read_text(encoding="utf-8")
-    path.write_text(text.replace('batch = "kata-l"', 'batch = "gpt-9"'), encoding="utf-8")
-    with pytest.raises(ConfigError, match="local_capability.batch"):
-        load_config(path, env={})
-
-
-def test_local_capability_non_string_file_value_raises(tmp_path: Path) -> None:
-    path = _copy_example(tmp_path)
-    text = path.read_text(encoding="utf-8")
-    path.write_text(text.replace('batch = "kata-l"', "batch = [1]"), encoding="utf-8")
-    with pytest.raises(ConfigError, match="local_capability.batch"):
-        load_config(path, env={})
-
-
-def test_local_capability_error_does_not_echo_env_value(tmp_path: Path) -> None:
+def test_targets_error_does_not_echo_env_value(tmp_path: Path) -> None:
     path = _copy_example(tmp_path)
     with pytest.raises(ConfigError) as info:
-        load_config(path, env={"KATA_LOCAL_CAPABILITY_SUMMARY": "s3cret-x"})
+        load_config(path, env={"KATA_TARGETS_SUMMARY": "s3cret-x"})
     message = str(info.value)
     assert "s3cret-x" not in message
     assert "got a str" in message
-    assert "local_capability.summary" in message
+    assert "targets.summary" in message
 
 
 def test_course_limit_error_does_not_echo_file_value(tmp_path: Path) -> None:
@@ -440,3 +343,52 @@ def test_host_file_missing_core_still_raises(tmp_path: Path) -> None:
     _cut_section(path, "core")
     with pytest.raises(ConfigError, match=r"missing section \[core\]"):
         load_config(path, env={})
+
+
+def _old_section_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if "no longer used" in r.getMessage()]
+
+
+def test_host_file_with_two_old_sections_warns_once_each(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = _copy_example(tmp_path)
+    path.write_text(
+        path.read_text(encoding="utf-8")
+        + '\n[routing]\ntag = "local"\n\n[provider_relay]\ntask_classes = "tag"\n',
+        encoding="utf-8",
+    )
+    with caplog.at_level(logging.WARNING, logger="kata_core.config"):
+        cfg = load_config(path, env={})
+    warned = _old_section_warnings(caplog)
+    assert len(warned) == 2
+    assert any("[routing]" in message for message in warned)
+    assert any("[provider_relay]" in message for message in warned)
+    assert cfg.get("core", "host") == "127.0.0.1"
+
+
+def test_host_file_with_only_current_sections_logs_nothing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="kata_core.config"):
+        load_config(_copy_example(tmp_path), env={})
+    assert _old_section_warnings(caplog) == []
+
+
+def test_current_host_file_loads_without_warnings(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger="kata_core.config"):
+        load_config(CURRENT_HOST, env={})
+    assert _old_section_warnings(caplog) == []
+
+
+def test_old_host_file_loads_with_one_warning_per_old_section(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="kata_core.config"):
+        cfg = load_config(OLD_HOST, env={})
+    warned = _old_section_warnings(caplog)
+    assert len(warned) == len(OLD_SECTIONS)
+    for section in OLD_SECTIONS:
+        assert any(f"[{section}]" in message for message in warned)
+    assert not set(OLD_SECTIONS) & set(cfg.sections)
+    assert cfg.get("targets", "vision") == "cloud"

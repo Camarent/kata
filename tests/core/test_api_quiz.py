@@ -118,7 +118,7 @@ def test_source_request_needs_bearer(client: TestClient, db: ScratchDatabase, cf
 def _client_for_class(db: ScratchDatabase, cfg: Config, quiz_class: str) -> TestClient:
     """A test client whose config copy sets the quiz generate task class to `quiz_class`."""
     sections = {section: dict(values) for section, values in cfg.sections.items()}
-    sections["local_capability"]["quiz_generate"] = quiz_class
+    sections["targets"]["quiz_generate"] = "cloud" if quiz_class == "cloud-only" else "local"
     app = create_app(Config(sections=sections))
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:
@@ -133,7 +133,6 @@ def _client_for_class(db: ScratchDatabase, cfg: Config, quiz_class: str) -> Test
 def test_source_cloud_only_without_token_still_queues_fetch(
     db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
     client = _client_for_class(db, cfg, "cloud-only")
     a = _token_for(client, db, cfg, "ana")
     resp = client.post("/quiz/sources", json={"url": ALLOWED_URL}, headers=a)
@@ -144,7 +143,6 @@ def test_source_cloud_only_without_token_still_queues_fetch(
 def test_source_local_class_without_token_is_202(
     db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
     client = _client_for_class(db, cfg, "kata-l")
     a = _token_for(client, db, cfg, "ana")
     resp = client.post("/quiz/sources", json={"url": ALLOWED_URL}, headers=a)

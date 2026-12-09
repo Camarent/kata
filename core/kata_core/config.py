@@ -8,6 +8,7 @@ the loaded file, and env vars override the file value, cast to its type.
 from __future__ import annotations
 
 import functools
+import logging
 import os
 import tomllib
 from collections.abc import Mapping
@@ -15,6 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 CONFIG_ENV = "KATA_CONFIG"
 ENV_PREFIX = "KATA"
@@ -27,9 +30,22 @@ _FALSE = {"0", "false", "no", "off"}
 MAX_COURSES_UNLIMITED = 0
 _COURSE_LIMIT_KEY = ("trainer", "max_courses_per_user")
 
-# [local_capability]: per task class, the local model that answers it, or "cloud-only".
-_CAPABILITY_SECTION = "local_capability"
-CAPABILITY_VALUES = frozenset({"kata-l", "kata-m", "cloud-only"})
+# Sections removed from the example (the server stopped calling models). A host file that still
+# holds one loads, and the loader logs a warning per section; the section is ignored.
+OLD_SECTIONS = (
+    "model",
+    "models",
+    "routing",
+    "local_capability",
+    "provider_local",
+    "provider_anthropic",
+    "provider_anthropic_addon",
+    "provider_openai",
+    "provider_relay",
+    "provider_breaker",
+    "model_vision",
+    "cost",
+)
 
 # [temperature]: per task class, the sampling temperature (0..2) sent with each call, or "" to send none.
 TEMPERATURE_SECTION = "temperature"
@@ -133,21 +149,6 @@ def _is_course_limit(value: Any) -> bool:
     return value >= MAX_COURSES_UNLIMITED
 
 
-# [model_vision]: the keys are literal model names, so the example cannot list them. Each value
-# must be a TOML bool: whether that model takes images. A model not listed falls back to its provider.
-_MODEL_VISION_SECTION = "model_vision"
-
-
-def _model_vision_table(given: dict[str, Any], file_arg: object) -> dict[str, bool]:
-    for model, flag in given.items():
-        if not isinstance(flag, bool):
-            raise ConfigError(
-                f"{_MODEL_VISION_SECTION}.{model} must be true or false in {file_arg}, "
-                f"got a {type(flag).__name__}"
-            )
-    return dict(given)
-
-
 def _section_values(
     section: str,
     keys: Mapping[str, Any],
@@ -171,13 +172,6 @@ def _section_values(
                 f"{section}.{field} must be an integer >= {MAX_COURSES_UNLIMITED} "
                 f"(0 = unlimited), got a {type(value).__name__}"
             )
-        if section == _CAPABILITY_SECTION and not (
-            isinstance(value, str) and value in CAPABILITY_VALUES
-        ):
-            raise ConfigError(
-                f"{section}.{field} must be one of {sorted(CAPABILITY_VALUES)}, "
-                f"got a {type(value).__name__}"
-            )
         if section == TARGETS_SECTION and not (isinstance(value, str) and value in TARGET_VALUES):
             raise ConfigError(
                 f"{section}.{field} must be one of {sorted(TARGET_VALUES)}, "
@@ -197,6 +191,13 @@ def load_config(
         raise ConfigError(f"no config path: pass path or set {CONFIG_ENV}")
     file_data = _read_toml(Path(file_arg))
     schema = _read_toml(EXAMPLE_PATH)
+    for old in OLD_SECTIONS:
+        if old in file_data:
+            logger.warning(
+                "config: [%s] in %s is no longer used and is ignored, and still loads",
+                old,
+                file_arg,
+            )
 
     sections: dict[str, Mapping[str, Any]] = {}
     for section, keys in schema.items():
@@ -210,10 +211,7 @@ def load_config(
         if section in OPTIONAL_SECTIONS:
             # Example values first: a key the host file leaves out takes its example value.
             given = {**keys, **given}
-        if section == _MODEL_VISION_SECTION:
-            sections[section] = MappingProxyType(_model_vision_table(given, file_arg))
-        else:
-            sections[section] = _section_values(section, keys, given, env, file_arg)
+        sections[section] = _section_values(section, keys, given, env, file_arg)
     return Config(sections=MappingProxyType(sections))
 
 

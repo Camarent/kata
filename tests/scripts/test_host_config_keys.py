@@ -149,12 +149,10 @@ def test_values_never_appear_in_output(template: Path, capsys: pytest.CaptureFix
 
 
 @pytest.mark.parametrize("config_path", CONFIG_FILES, ids=lambda path: path.name)
-def test_every_routed_provider_accepts_its_task_class(config_path: Path) -> None:
+def test_every_target_is_local_or_cloud_for_a_temperature_class(config_path: Path) -> None:
     data = tomllib.loads(config_path.read_text(encoding="utf-8"))
-    for task_class, chain in data["routing"].items():
-        for name in chain.split(","):
-            accepted = data[f"provider_{name}"]["task_classes"].split(",")
-            assert task_class in accepted, (
-                f"{config_path.name}: [routing] {task_class} lists provider {name}, "
-                f"but [provider_{name}] task_classes lacks {task_class}"
-            )
+    assert set(data["targets"]) == set(data["temperature"]), config_path.name
+    for task_class, target in data["targets"].items():
+        assert target in {"local", "cloud"}, (
+            f"{config_path.name}: [targets] {task_class} = {target}"
+        )

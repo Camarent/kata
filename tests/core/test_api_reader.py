@@ -36,7 +36,7 @@ def _client_with(
     sections = {section: dict(values) for section, values in cfg.sections.items()}
     sections["reader"]["enabled"] = True
     sections["reader"].update(reader or {})
-    sections["local_capability"]["vision"] = vision_class
+    sections["targets"]["vision"] = "cloud" if vision_class == "cloud-only" else "local"
     app = create_app(Config(sections=sections))
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:
@@ -136,7 +136,6 @@ def test_magic_mismatch_is_400_and_stores_nothing(db: ScratchDatabase, cfg: Conf
 def test_cloud_only_vision_without_token_still_queues_the_job(
     db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
     client = _client_with(db, cfg, vision_class="cloud-only")
     a = _token_for(client, db, cfg, "ana")
     resp = _upload(client, a)

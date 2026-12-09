@@ -94,7 +94,6 @@ def test_other_users_cache_is_shared_but_their_job_is_their_own(
 def test_cloud_only_without_token_still_queues_the_job(
     db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
     client = _client_for_class(db, cfg, "cloud-only")
     a = _token_for(client, db, cfg, "ana")
     resp = client.post("/summary", json={"url": PAGE_URL, "text": PAGE_TEXT}, headers=a)
@@ -107,7 +106,6 @@ def test_cloud_only_without_token_still_queues_the_job(
 def test_cached_summary_is_served_even_when_cloud_only_without_token(
     db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
     client = _client_for_class(db, cfg, "cloud-only")
     a = _token_for(client, db, cfg, "ana")
     _store(db)
@@ -176,7 +174,7 @@ def test_empty_reply_is_422_fails_the_job_and_stores_nothing(
 def _client_for_class(db: ScratchDatabase, cfg: Config, summary_class: str) -> TestClient:
     """A test client whose config copy sets the summary task class to `summary_class`."""
     sections = {section: dict(values) for section, values in cfg.sections.items()}
-    sections["local_capability"]["summary"] = summary_class
+    sections["targets"]["summary"] = "cloud" if summary_class == "cloud-only" else "local"
     app = create_app(Config(sections=sections))
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:

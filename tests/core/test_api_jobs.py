@@ -98,7 +98,6 @@ def test_queued_job_has_no_topic(client: TestClient, db: ScratchDatabase, cfg: C
 def test_local_kind_is_queued_with_no_token_set(
     client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
     headers = _user_token(client, db, cfg, "ana")
     job_id = _enqueue(client, headers, "tag this")
     assert client.get(f"/jobs/{job_id}", headers=headers).json()["status"] == "queued"
@@ -108,9 +107,8 @@ def test_cloud_only_kind_is_queued_without_a_token(
     db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A kind whose class is cloud-only, with no token set, is queued: create_job never refuses it."""
-    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
     sections = {name: dict(values) for name, values in cfg.sections.items()}
-    sections["local_capability"]["summary"] = "cloud-only"  # page.summary maps to class summary
+    sections["targets"]["summary"] = "cloud"  # page.summary maps to class summary
     app = create_app(Config(sections=sections))
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:
