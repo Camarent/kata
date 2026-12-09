@@ -135,7 +135,7 @@ The `POSTGRES_IMAGE` value in [deploy/versions.env](../deploy/versions.env) pins
 
 kata's database is rebuilt in this upgrade: its data directory is replaced by an empty one on the new major and restored from the dump. The learn platform database (its own container on the same VM) is not touched.
 
-The `pgdata` volume must be mounted at `/var/lib/postgresql`, not at `/var/lib/postgresql/data`: the official image from 18 onward keeps the cluster in `/var/lib/postgresql/<major>/docker`, so a mount at `/var/lib/postgresql/data` leaves the cluster outside the volume. Until the compose change lands, [deploy/compose.yaml](../deploy/compose.yaml) still uses `/var/lib/postgresql/data`; that change must ship before step 4.
+The `pgdata` volume must be mounted at `/var/lib/postgresql`, not at `/var/lib/postgresql/data`: the official image from 18 onward keeps the cluster in `/var/lib/postgresql/<major>/docker`, so a mount at `/var/lib/postgresql/data` leaves the cluster outside the volume.
 
 1. Dump: run the backup (Backup below). Keep the dump and its `.tombstone` copy.
 2. Stop the stack: `docker compose --env-file env/vm.env -f compose.yaml down` in `/opt/kata/deploy`.
