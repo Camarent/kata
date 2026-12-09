@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from kata_core.config import Config
 from support.oidc import FAKE_PREFIX, bearer_and_user
@@ -529,6 +530,34 @@ def test_answer_with_both_or_neither_field_is_422(
 
     assert both.status_code == 422
     assert neither.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        {"input_tokens": -1, "output_tokens": 0, "model": "m"},
+        {"input_tokens": 0, "output_tokens": -1, "model": "m"},
+        {"input_tokens": 0, "output_tokens": 0, "model": "m" * 101},
+    ],
+    ids=["negative-input", "negative-output", "model-over-100"],
+)
+def test_result_with_bad_usage_is_422_and_leaves_the_call_leased(
+    client: TestClient, db: ScratchDatabase, cfg: Config, usage: dict[str, Any]
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = _queue(client, _worker(cfg), ana_id, "hello")
+    lease = _next(client, ana).json()["lease_expires_at"]
+
+    resp = client.post(
+        f"/relay/{job_id}/result",
+        json={"result": {**_result("cloud", "hi"), "usage": usage}},
+        headers=ana,
+        params={"lease_expires_at": lease},
+    )
+    status = client.get(f"/relay/calls/{job_id}", params={"user_id": ana_id}, headers=_worker(cfg))
+
+    assert resp.status_code == 422
+    assert status.json()["status"] == "leased"
 
 
 def test_oversize_result_is_413_and_leaves_the_call_leased(

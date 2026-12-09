@@ -165,3 +165,39 @@ def test_old_poll_and_raw_answer_round_trip_to_neutral_output(
     assert answered.status_code == 204
     assert status.json()["output"]["text"] == "reply"
     assert status.json()["output"]["engine"] == "local"
+
+
+def test_old_anthropic_answer_on_a_cloud_call_records_one_usage_row(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    queued = client.post(
+        "/relay/calls",
+        json={"user_id": ana_id, "request": "hello", "kind": "relay.cloud"},
+        headers=_worker(cfg),
+    )
+    job_id = queued.json()["id"]
+
+    polled = client.get("/relay/next", params={"kind": "relay.cloud"}, headers=ana).json()
+    raw = json.dumps(
+        {
+            "model": "claude-haiku-5-5",
+            "content": [{"type": "text", "text": "reply"}],
+            "usage": {"input_tokens": 12, "output_tokens": 3},
+        }
+    )
+    answered = client.post(
+        f"/relay/{job_id}/result",
+        json={"answer": raw},
+        headers=ana,
+        params={"lease_expires_at": polled["lease_expires_at"]},
+    )
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT model, input_tokens, output_tokens, calls FROM usage_addon_daily"
+            " WHERE user_id = %s",
+            (ana_id,),
+        ).fetchall()
+
+    assert answered.status_code == 204
+    assert rows == [("claude-haiku-5-5", 12, 3, 1)]

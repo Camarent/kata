@@ -42,8 +42,8 @@ class NeutralUsage(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    input_tokens: int
-    output_tokens: int
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
     model: str = Field(max_length=100)
 
 
