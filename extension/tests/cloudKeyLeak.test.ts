@@ -13,6 +13,11 @@ const CLOUD_BASE = "https://cloud.test/v1";
 const SESSION: Session = { baseUrl: CORE };
 const LEASE = "2026-12-09T10:00:00+00:00";
 
+/** True when the URL has the same origin (scheme, host, port) as the base. A prefix match would accept look-alike hosts. */
+function sameOrigin(url: string, base: string): boolean {
+  return new URL(url).origin === new URL(base).origin;
+}
+
 // Synthetic cloud key, built from parts so the source holds no literal key.
 const KEY_MARKER = "sk-test-" + "cloudkeyleak";
 // Built from parts so the source holds no literal secret; scanSecrets finds the joined value.
@@ -86,11 +91,11 @@ function routedFetch(queue: Queued[], cloudStatus: number, sent: Sent[]) {
       apiKeyHeader: headers.get("x-api-key"),
       body: typeof init?.body === "string" ? init.body : undefined,
     });
-    if (url.startsWith(CLOUD_BASE)) {
+    if (sameOrigin(url, CLOUD_BASE)) {
       if (cloudStatus !== 200) return new Response("denied", { status: cloudStatus });
       return Response.json({ choices: [{ message: { content: "answer" } }], usage: { prompt_tokens: 3, completion_tokens: 4 } });
     }
-    if (!url.startsWith(CORE)) return new Response(null, { status: 500 });
+    if (!sameOrigin(url, CORE)) return new Response(null, { status: 500 });
     const parsed = new URL(url);
     if (parsed.pathname === "/relay/next") {
       const wanted = parsed.searchParams.getAll("target");
@@ -138,12 +143,12 @@ afterEach(() => {
 
 /** Every request that reached the core: the URL of GET /relay/next and of each POST. */
 function coreCalls(sent: Sent[]): Sent[] {
-  return sent.filter((s) => s.url.startsWith(CORE));
+  return sent.filter((s) => sameOrigin(s.url, CORE));
 }
 
 /** Every request that reached the cloud adapter host. */
 function cloudCalls(sent: Sent[]): Sent[] {
-  return sent.filter((s) => s.url.startsWith(CLOUD_BASE));
+  return sent.filter((s) => sameOrigin(s.url, CLOUD_BASE));
 }
 
 /** The POST calls the core saw: the URL and the parsed JSON body. */
