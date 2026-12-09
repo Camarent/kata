@@ -192,7 +192,7 @@ start_postgres_server() {
 
 run_lint() {
   step ruff .venv/bin/ruff check .
-  step mypy env MYPYPATH=worker .venv/bin/mypy core worker/kata_worker scripts/smoke/local_model.py scripts/smoke/smoke_core.py
+  step mypy env MYPYPATH=worker:scripts/dev .venv/bin/mypy core worker/kata_worker scripts/smoke/local_model.py scripts/smoke/smoke_core.py
 }
 
 # pytest with coverage, one xdist worker per core (-n auto). Each test owns its TMPDIR and scratch
