@@ -52,7 +52,7 @@ PLACEHOLDER_DIGEST = "sha256:" + "0" * 64
 HOST_VARS = {
     "KATA_IMAGE_TAG": "validate",
     "KATA_TAILNET_NAME": "validate.example.ts.net",
-    "POSTGRES_IMAGE": "postgres:17",
+    "POSTGRES_IMAGE": "postgres:19",
     "POSTGRES_DIGEST": PLACEHOLDER_DIGEST,
     "CADDY_IMAGE": "caddy:2.11-alpine",
     "CADDY_DIGEST": PLACEHOLDER_DIGEST,
