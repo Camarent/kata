@@ -23,8 +23,8 @@ from kata_worker import core_client
 from kata_worker import loop as loop_module
 from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem, Job
 from kata_worker.handlers import course as course_handler
-from kata_worker.handlers import exam_mode_analyse
 from kata_worker.handlers import (
+    exam_mode_analyse,
     load_handlers,
     modelhost_measure,
     modelhost_status,
@@ -154,19 +154,20 @@ def test_handler_runs_with_its_job_bound_and_binding_ends_after(
 ) -> None:
     cfg = _config(fake_core.url)
     fake_core.enqueue({"id": 7, "payload": "x", "lease_expires_at": "lease-a"})
-    fake_core.add_job_usage(7, 42)
-    seen: list[int] = []
+    fake_core.documents[9] = ("text/plain", b"bound document")
+    fake_core.job_documents[7] = 9
+    seen: list[tuple[str, bytes]] = []
 
     def handler(job: Job, router: Router, client: CoreClient) -> None:
-        seen.append(client.usage_today())
+        seen.append(client.document_file())
 
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
     assert run_once(client, _local_router(fake_model.url), {"tag": handler}) is True
 
-    assert seen == [42]
+    assert seen == [("text/plain", b"bound document")]
     with pytest.raises(CoreError, match="no job bound"):
-        client.usage_today()
+        client.document_file()
 
 
 def test_run_once_returns_false_when_idle_and_does_not_report(
@@ -462,34 +463,6 @@ def test_run_once_polls_the_lane_only_when_the_job_route_is_empty(
     assert posts == [("/jobs/7/result", {"category": "food", "topic": "pasta"})]
 
 
-def test_lane_item_spend_is_recorded_on_its_ticket(
-    fake_core: FakeCore,
-    fake_model: FakeModel,
-    core_token: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    cfg = _config(fake_core.url)
-    item = ExamAnalysisItem(
-        ticket=5, session_id=2, position=3, question="q?", choices=("a", "b"), picked=0
-    )
-    monkeypatch.setattr(CoreClient, "next_exam_analysis", lambda self: item)
-    seen: list[int] = []
-
-    def analyse(lane_item: ExamAnalysisItem, router: Router, client: CoreClient) -> None:
-        client.record_usage(42)
-        seen.append(client.usage_today())
-
-    monkeypatch.setattr(exam_mode_analyse, "handle_item", analyse)
-    client = CoreClient(cfg, token_source=StaticToken(core_token))
-
-    assert run_once(client, _local_router(fake_model.url), poll_lane=True) is True
-
-    assert seen == [42]
-    assert fake_core.exam_usage_total(5) == 42
-    with pytest.raises(CoreError, match="no job bound"):
-        client.usage_today()
-
-
 def test_broken_lane_poll_does_not_starve_the_job_path(
     fake_core: FakeCore,
     fake_model: FakeModel,
@@ -563,3 +536,31 @@ def test_main_missing_worker_secret_exits_1_without_traceback(
     assert "worker credentials" in caplog.text
     assert "Traceback" not in caplog.text
     assert all(record.exc_info is None for record in caplog.records)
+
+
+def test_lane_item_is_bound_to_its_ticket_and_reads_no_document(
+    fake_core: FakeCore,
+    fake_model: FakeModel,
+    core_token: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cfg = _config(fake_core.url)
+    item = ExamAnalysisItem(
+        ticket=5, session_id=2, position=3, question="q?", choices=("a", "b"), picked=0
+    )
+    monkeypatch.setattr(CoreClient, "next_exam_analysis", lambda self: item)
+    seen: list[int] = []
+
+    def analyse(lane_item: ExamAnalysisItem, router: Router, client: CoreClient) -> None:
+        seen.append(lane_item.ticket)
+        # An exam item binds no document: a document read inside it is refused.
+        with pytest.raises(CoreError, match="no job bound"):
+            client.document_file()
+
+    monkeypatch.setattr(exam_mode_analyse, "handle_item", analyse)
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
+
+    assert run_once(client, _local_router(fake_model.url), poll_lane=True) is True
+
+    assert seen == [5]
+    assert not any(req.path.endswith("/document/file") for req in fake_core.requests)

@@ -173,41 +173,6 @@ def test_listed_core_host_must_match_whole_name(core_url: str) -> None:
         CoreClient(_cfg(core_url, ["core"]), token_source=StaticToken("t"))
 
 
-def test_record_then_read_usage_on_bound_job_route(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
-
-    with client.serving(7, "lease-a"):
-        client.record_usage(1_500)
-        client.record_usage(250)
-        assert client.usage_today() == 1_750
-
-    assert [(r.method, r.path) for r in fake_core.requests] == [
-        ("POST", "/jobs/7/usage?lease_expires_at=lease-a"),
-        ("POST", "/jobs/7/usage?lease_expires_at=lease-a"),
-        ("GET", "/jobs/7/usage?lease_expires_at=lease-a"),
-    ]
-    assert json.loads(fake_core.requests[0].body) == {"micro_usd": 1_500}
-
-
-def test_usage_route_has_no_lease_query_when_core_sent_none(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
-
-    with client.serving(7, None):
-        client.record_usage(1)
-
-    assert [r.path for r in fake_core.requests] == ["/jobs/7/usage"]
-
-
-def test_usage_without_bound_job_raises_before_any_request(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
-
-    with pytest.raises(CoreError, match="no job"):
-        client.record_usage(1)
-    with pytest.raises(CoreError, match="no job"):
-        client.usage_today()
-    assert fake_core.requests == []
-
-
 def test_serving_unbinds_job_on_exit_even_when_block_raises(fake_core: FakeCore) -> None:
     client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
 
@@ -215,67 +180,7 @@ def test_serving_unbinds_job_on_exit_even_when_block_raises(fake_core: FakeCore)
         with client.serving(7, "lease-a"):
             raise RuntimeError("handler failed")
     with pytest.raises(CoreError, match="no job"):
-        client.usage_today()
-
-
-def test_nested_serving_restores_outer_job_on_inner_exit(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
-
-    with client.serving(7, "lease-a"):
-        with client.serving(8, "lease-b"):
-            pass
-        client.record_usage(5)
-    assert fake_core.job_usage_total(7) == 5
-    assert fake_core.job_usage_total(8) == 0
-    with pytest.raises(CoreError, match="no job"):
-        client.record_usage(1)
-
-
-def test_serving_exam_charges_the_ticket_and_restores_the_outer_job(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
-
-    with client.serving(7, None):
-        with client.serving_exam(3):
-            client.record_usage(4)
-        client.record_usage(6)
-
-    assert fake_core.exam_usage_total(3) == 4
-    assert fake_core.job_usage_total(7) == 6
-
-
-def test_record_usage_bad_token_raises_and_records_nothing(fake_core: FakeCore) -> None:
-    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken("not-the-token"))
-
-    with client.serving(7, "lease-a"), pytest.raises(CoreError, match="401"):
-        client.record_usage(1)
-    assert fake_core.job_usage_total(7) == 0
-
-
-def test_record_usage_accepts_only_204(fake_core: FakeCore) -> None:
-    fake_core.job_usage_status = 200
-    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
-
-    with client.serving(7, "lease-a"), pytest.raises(CoreError, match="200"):
-        client.record_usage(1)
-
-
-def test_usage_today_refused_status_raises(fake_core: FakeCore) -> None:
-    fake_core.job_usage_status = 403
-    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
-
-    with client.serving(7, "lease-a"), pytest.raises(CoreError, match="403"):
-        client.usage_today()
-
-
-@pytest.mark.parametrize(
-    "raw", [b"not json", b'{"calls": 1}', b'{"micro_usd": null}', b'{"micro_usd": "x"}']
-)
-def test_usage_today_unreadable_body_raises(fake_core: FakeCore, raw: bytes) -> None:
-    fake_core.job_usage_body = raw
-    client = CoreClient(_cfg(fake_core.url), token_source=StaticToken(fake_core.token))
-
-    with client.serving(7, "lease-a"), pytest.raises(CoreError, match="unreadable"):
-        client.usage_today()
+        client.document_file()
 
 
 def _cfg_with_reader(core_url: str, max_file_bytes: int = 1024) -> Config:
@@ -290,6 +195,35 @@ def test_document_file_returns_media_type_and_bytes(fake_core: FakeCore) -> None
     with client.serving(3, None):
         assert client.document_file() == ("application/pdf", b"%PDF-1.4 body")
     assert fake_core.requests[-1].path == "/jobs/3/document/file"
+
+
+def test_nested_serving_restores_outer_job_on_inner_exit(fake_core: FakeCore) -> None:
+    fake_core.documents[9] = ("text/plain", b"outer")
+    fake_core.documents[10] = ("text/plain", b"inner")
+    fake_core.job_documents[7] = 9
+    fake_core.job_documents[8] = 10
+    client = CoreClient(_cfg_with_reader(fake_core.url), token_source=StaticToken(fake_core.token))
+
+    with client.serving(7, "lease-a"):
+        with client.serving(8, "lease-b"):
+            assert client.document_file() == ("text/plain", b"inner")
+        assert client.document_file() == ("text/plain", b"outer")
+        assert fake_core.requests[-1].path == "/jobs/7/document/file?lease_expires_at=lease-a"
+    with pytest.raises(CoreError, match="no job"):
+        client.document_file()
+
+
+def test_serving_exam_charges_the_ticket_and_restores_the_outer_job(fake_core: FakeCore) -> None:
+    fake_core.documents[9] = ("text/plain", b"outer")
+    fake_core.job_documents[7] = 9
+    client = CoreClient(_cfg_with_reader(fake_core.url), token_source=StaticToken(fake_core.token))
+
+    with client.serving(7, None):
+        with client.serving_exam(3):
+            # An exam question binds no document: a document read inside it is refused, not served.
+            with pytest.raises(CoreError, match="no job bound"):
+                client.document_file()
+        assert client.document_file() == ("text/plain", b"outer")
 
 
 def test_document_file_without_bound_job_is_core_error(fake_core: FakeCore) -> None:

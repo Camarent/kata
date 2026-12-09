@@ -10,7 +10,6 @@ from fakes.fake_token import StaticToken
 from kata_core.config import Config
 from kata_core.relay.contract import NeutralResult
 from kata_worker.core_client import RELAY_KIND, CoreClient, CoreError, RelayCallState
-from kata_worker.providers.base import TokenUsage
 
 CORE_URL = "http://127.0.0.1:8080"
 TOKEN = "worker-test-token"
@@ -210,30 +209,3 @@ def test_relay_presence_sends_the_given_kind(monkeypatch: pytest.MonkeyPatch) ->
 
     _, path, _, _ = conn.sent[0]
     assert path == "/relay/presence?user_id=3&kind=relay.other"
-
-
-def test_record_addon_usage_posts_model_and_token_counts_under_the_bound_job(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client, conn = _client(monkeypatch, [FakeResponse(204, None)])
-    usage = TokenUsage(input_tokens=10, output_tokens=4, cache_read_input_tokens=2)
-
-    with client.serving(7, None):
-        client.record_addon_usage("model-x", usage)
-
-    method, path, body, _ = conn.sent[0]
-    assert (method, path) == ("POST", "/jobs/7/usage/addon")
-    assert json.loads(body or b"") == {
-        "model": "model-x",
-        "input_tokens": 10,
-        "output_tokens": 4,
-        "cache_creation_input_tokens": 0,
-        "cache_read_input_tokens": 2,
-    }
-
-
-def test_record_addon_usage_over_500_is_core_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    client, _ = _client(monkeypatch, [FakeResponse(500, {"detail": "boom"})])
-
-    with client.serving(7, None), pytest.raises(CoreError, match="500"):
-        client.record_addon_usage("model-x", TokenUsage())

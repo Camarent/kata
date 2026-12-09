@@ -20,13 +20,12 @@ from kata_core.config import Config
 from kata_core.jobs.failure import FailureCode
 from kata_core.relay.contract import NeutralImage, NeutralRequest, NeutralResult, Target
 
-from kata_worker.core_client import RELAY_KIND, CoreError, RelayCallState
+from kata_worker.core_client import CLOUD_KIND, RELAY_KIND, CoreError, RelayCallState
 from kata_worker.providers.base import Completion, ImageInput, ProviderError, ProviderUnreachable
 from kata_worker.user_context import get_job_user, get_task_class
 
 CLOUD_TARGET: Target = "cloud"
 LOCAL_TARGET: Target = "local"
-CLOUD_KIND = "relay.cloud"
 RELAY_OFFLINE_CODE: Final = "relay_offline"
 KIND_OF_TARGET: dict[Target, str] = {LOCAL_TARGET: RELAY_KIND, CLOUD_TARGET: CLOUD_KIND}
 RELAY_SECTION = "relay"
