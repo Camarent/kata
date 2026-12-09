@@ -81,7 +81,12 @@ describe("cloudKeyHandlers save", () => {
     expect(state.cloudKey?.masked).toBe(MASKED_KEY);
     expect(JSON.stringify(state.cloudKey)).not.toContain("SECRETKEY");
     expect(await area.get("cloudKey")).toEqual({
-      cloudKey: { apiKey: RAW_KEY, baseUrl: ANTHROPIC_BASE_URL },
+      cloudKey: {
+        apiKey: RAW_KEY,
+        baseUrl: ANTHROPIC_BASE_URL,
+        kind: "anthropic",
+        model: "claude-haiku-4-5",
+      },
     });
   });
 
@@ -145,7 +150,8 @@ describe("cloudKeyHandlers clear and test", () => {
     const state = panelState();
     const handlers = cloudKeyHandlers({
       area,
-      fetchFn: (() => Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch,
+      fetchFn: (() =>
+        Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch,
       permissions: permissionsApi(true),
       state,
       draw: () => {},
@@ -213,7 +219,10 @@ describe("cloudKeyHandlers open", () => {
 describe("cloudKeyHandlers save failure", () => {
   it("shows the network entry when the save cannot reach the server", async () => {
     const area = memoryArea();
-    const offlineArea: StorageArea = { ...area, set: () => Promise.reject(new TypeError("Failed to fetch")) };
+    const offlineArea: StorageArea = {
+      ...area,
+      set: () => Promise.reject(new TypeError("Failed to fetch")),
+    };
     const state = panelState();
     const handlers = cloudKeyHandlers({
       area: offlineArea,

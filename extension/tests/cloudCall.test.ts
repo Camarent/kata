@@ -1,16 +1,32 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { askAnthropic, testCloudKey, type CloudFetch } from "../src/cloudCall";
-import { ANTHROPIC_API_VERSION, CLOUD_CALL_TIMEOUT_MS, RELAY_MAX_ANSWER_BYTES } from "../src/config";
+import {
+  ANTHROPIC_API_VERSION,
+  CLOUD_CALL_TIMEOUT_MS,
+  RELAY_MAX_ANSWER_BYTES,
+} from "../src/config";
 import type { StoredCloudKey } from "../src/cloudKey";
 
 const KEY = "sk-ant-api03-SECRETVALUE1234";
-const stored: StoredCloudKey = { apiKey: KEY, baseUrl: "https://api.anthropic.com" };
-const request = { model: "claude-test", max_tokens: 16, messages: [{ role: "user", content: "hi" }] };
+const stored: StoredCloudKey = {
+  apiKey: KEY,
+  baseUrl: "https://api.anthropic.com",
+  kind: "anthropic",
+  model: "claude-haiku-4-5",
+};
+const request = {
+  model: "claude-test",
+  max_tokens: 16,
+  messages: [{ role: "user", content: "hi" }],
+};
 
 type Recorded = { url: string; init: RequestInit };
 
 /** Fake fetch that answers with a canned Response and records each call. */
-function fakeFetch(respond: () => Response): { fetchFn: CloudFetch; calls: Recorded[] } {
+function fakeFetch(respond: () => Response): {
+  fetchFn: CloudFetch;
+  calls: Recorded[];
+} {
   const calls: Recorded[] = [];
   const fetchFn: CloudFetch = async (url, init) => {
     calls.push({ url, init });
@@ -30,7 +46,9 @@ function failingFetch(): CloudFetch {
 function hangingFetch(): CloudFetch {
   return (_url, init) =>
     new Promise<Response>((_resolve, reject) => {
-      init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      init.signal?.addEventListener("abort", () =>
+        reject(new Error("aborted")),
+      );
     });
 }
 
@@ -46,11 +64,16 @@ describe("askAnthropic", () => {
   it("returns the raw body text on success", async () => {
     const body = '{"content":[{"type":"text","text":"ok"}]}';
     const { fetchFn } = fakeFetch(() => new Response(body, { status: 200 }));
-    expect(await askAnthropic(fetchFn, stored, request)).toEqual({ kind: "answer", body });
+    expect(await askAnthropic(fetchFn, stored, request)).toEqual({
+      kind: "answer",
+      body,
+    });
   });
 
   it("POSTs to baseUrl plus /v1/messages with the Anthropic headers and the request as JSON", async () => {
-    const { fetchFn, calls } = fakeFetch(() => new Response("{}", { status: 200 }));
+    const { fetchFn, calls } = fakeFetch(
+      () => new Response("{}", { status: 200 }),
+    );
     await askAnthropic(fetchFn, stored, request);
     const [call] = calls;
     expect(call?.url).toBe("https://api.anthropic.com/v1/messages");
@@ -68,17 +91,26 @@ describe("askAnthropic", () => {
   it("maps 401 and 403 to auth", async () => {
     for (const status of [401, 403]) {
       const { fetchFn } = fakeFetch(() => new Response("{}", { status }));
-      expect(await askAnthropic(fetchFn, stored, request)).toEqual({ kind: "failure", reason: "auth" });
+      expect(await askAnthropic(fetchFn, stored, request)).toEqual({
+        kind: "failure",
+        reason: "auth",
+      });
     }
   });
 
   it("maps other non-ok statuses to model_error", async () => {
     const { fetchFn } = fakeFetch(() => new Response("{}", { status: 500 }));
-    expect(await askAnthropic(fetchFn, stored, request)).toEqual({ kind: "failure", reason: "model_error" });
+    expect(await askAnthropic(fetchFn, stored, request)).toEqual({
+      kind: "failure",
+      reason: "model_error",
+    });
   });
 
   it("maps a network error to model_error", async () => {
-    expect(await askAnthropic(failingFetch(), stored, request)).toEqual({ kind: "failure", reason: "model_error" });
+    expect(await askAnthropic(failingFetch(), stored, request)).toEqual({
+      kind: "failure",
+      reason: "model_error",
+    });
   });
 
   it("maps no answer within CLOUD_CALL_TIMEOUT_MS to timeout", async () => {
@@ -89,8 +121,14 @@ describe("askAnthropic", () => {
   });
 
   it("refuses a body over RELAY_MAX_ANSWER_BYTES", async () => {
-    const { fetchFn } = fakeFetch(() => new Response("x".repeat(RELAY_MAX_ANSWER_BYTES + 1), { status: 200 }));
-    expect(await askAnthropic(fetchFn, stored, request)).toEqual({ kind: "failure", reason: "refused" });
+    const { fetchFn } = fakeFetch(
+      () =>
+        new Response("x".repeat(RELAY_MAX_ANSWER_BYTES + 1), { status: 200 }),
+    );
+    expect(await askAnthropic(fetchFn, stored, request)).toEqual({
+      kind: "failure",
+      reason: "refused",
+    });
   });
 
   it("stops reading an endless body once it passes RELAY_MAX_ANSWER_BYTES", async () => {
@@ -103,14 +141,20 @@ describe("askAnthropic", () => {
       },
     });
     const { fetchFn } = fakeFetch(() => new Response(endless, { status: 200 }));
-    expect(await askAnthropic(fetchFn, stored, request)).toEqual({ kind: "failure", reason: "refused" });
+    expect(await askAnthropic(fetchFn, stored, request)).toEqual({
+      kind: "failure",
+      reason: "refused",
+    });
     expect(pulled).toBeLessThan(RELAY_MAX_ANSWER_BYTES + 10 * chunk.byteLength);
   });
 
   it("accepts a body of exactly RELAY_MAX_ANSWER_BYTES", async () => {
     const body = "x".repeat(RELAY_MAX_ANSWER_BYTES);
     const { fetchFn } = fakeFetch(() => new Response(body, { status: 200 }));
-    expect(await askAnthropic(fetchFn, stored, request)).toEqual({ kind: "answer", body });
+    expect(await askAnthropic(fetchFn, stored, request)).toEqual({
+      kind: "answer",
+      body,
+    });
   });
 
   it.each([
@@ -120,8 +164,13 @@ describe("askAnthropic", () => {
     ["an object whose messages is not an array", { messages: "hi" }],
     ["null", null],
   ])("refuses a request that is %s", async (_label, badRequest: unknown) => {
-    const { fetchFn, calls } = fakeFetch(() => new Response("{}", { status: 200 }));
-    expect(await askAnthropic(fetchFn, stored, badRequest)).toEqual({ kind: "failure", reason: "refused" });
+    const { fetchFn, calls } = fakeFetch(
+      () => new Response("{}", { status: 200 }),
+    );
+    expect(await askAnthropic(fetchFn, stored, badRequest)).toEqual({
+      kind: "failure",
+      reason: "refused",
+    });
     expect(calls).toHaveLength(0);
   });
 
@@ -133,8 +182,13 @@ describe("askAnthropic", () => {
       messages: [{ role: "user", content: "hi" }],
       temperature: 0.2,
     };
-    const { fetchFn, calls } = fakeFetch(() => new Response("{}", { status: 200 }));
-    expect(await askAnthropic(fetchFn, stored, valid)).toEqual({ kind: "answer", body: "{}" });
+    const { fetchFn, calls } = fakeFetch(
+      () => new Response("{}", { status: 200 }),
+    );
+    expect(await askAnthropic(fetchFn, stored, valid)).toEqual({
+      kind: "answer",
+      body: "{}",
+    });
     expect(calls).toHaveLength(1);
   });
 
@@ -149,16 +203,35 @@ describe("askAnthropic", () => {
     ["max_tokens as a string", { ...request, max_tokens: "16" }],
     ["no model", { max_tokens: 16, messages: [] }],
     ["an empty model", { ...request, model: "" }],
-  ])("refuses a body with %s without calling the origin", async (_label, badBody: unknown) => {
-    const { fetchFn, calls } = fakeFetch(() => new Response("{}", { status: 200 }));
-    expect(await askAnthropic(fetchFn, stored, badBody)).toEqual({ kind: "failure", reason: "refused" });
-    expect(calls).toHaveLength(0);
-  });
+  ])(
+    "refuses a body with %s without calling the origin",
+    async (_label, badBody: unknown) => {
+      const { fetchFn, calls } = fakeFetch(
+        () => new Response("{}", { status: 200 }),
+      );
+      expect(await askAnthropic(fetchFn, stored, badBody)).toEqual({
+        kind: "failure",
+        reason: "refused",
+      });
+      expect(calls).toHaveLength(0);
+    },
+  );
 
   it("returns no_key without calling the origin when no key is stored", async () => {
-    const { fetchFn, calls } = fakeFetch(() => new Response("{}", { status: 200 }));
-    expect(await askAnthropic(fetchFn, null, request)).toEqual({ kind: "failure", reason: "no_key" });
-    expect(await askAnthropic(fetchFn, { apiKey: "", baseUrl: stored.baseUrl }, request)).toEqual({
+    const { fetchFn, calls } = fakeFetch(
+      () => new Response("{}", { status: 200 }),
+    );
+    expect(await askAnthropic(fetchFn, null, request)).toEqual({
+      kind: "failure",
+      reason: "no_key",
+    });
+    expect(
+      await askAnthropic(
+        fetchFn,
+        { apiKey: "", baseUrl: stored.baseUrl },
+        request,
+      ),
+    ).toEqual({
       kind: "failure",
       reason: "no_key",
     });
@@ -167,9 +240,17 @@ describe("askAnthropic", () => {
 
   it("never puts the key text in a failure outcome", async () => {
     const outcomes = [
-      await askAnthropic(fakeFetch(() => new Response("{}", { status: 401 })).fetchFn, stored, request),
+      await askAnthropic(
+        fakeFetch(() => new Response("{}", { status: 401 })).fetchFn,
+        stored,
+        request,
+      ),
       await askAnthropic(failingFetch(), stored, request),
-      await askAnthropic(fakeFetch(() => new Response("{}", { status: 200 })).fetchFn, stored, "bad"),
+      await askAnthropic(
+        fakeFetch(() => new Response("{}", { status: 200 })).fetchFn,
+        stored,
+        "bad",
+      ),
     ];
     expect(JSON.stringify(outcomes)).not.toContain(KEY);
   });
@@ -177,7 +258,9 @@ describe("askAnthropic", () => {
 
 describe("testCloudKey", () => {
   it("returns ok for a 200 from the models endpoint with the same headers", async () => {
-    const { fetchFn, calls } = fakeFetch(() => new Response("{}", { status: 200 }));
+    const { fetchFn, calls } = fakeFetch(
+      () => new Response("{}", { status: 200 }),
+    );
     expect(await testCloudKey(fetchFn, stored)).toBe("ok");
     expect(calls[0]?.url).toBe("https://api.anthropic.com/v1/models");
     expect(calls[0]?.init.method).toBe("GET");
@@ -198,8 +281,12 @@ describe("testCloudKey", () => {
   });
 
   it("returns auth without calling the origin when the key is empty", async () => {
-    const { fetchFn, calls } = fakeFetch(() => new Response("{}", { status: 200 }));
-    expect(await testCloudKey(fetchFn, { apiKey: "", baseUrl: stored.baseUrl })).toBe("auth");
+    const { fetchFn, calls } = fakeFetch(
+      () => new Response("{}", { status: 200 }),
+    );
+    expect(
+      await testCloudKey(fetchFn, { apiKey: "", baseUrl: stored.baseUrl }),
+    ).toBe("auth");
     expect(calls).toHaveLength(0);
   });
 
