@@ -192,6 +192,19 @@ quiz_generate = ""
 vision = ""
 exam_analyse = ""
 
+[targets]
+tag = "local"
+explain = "local"
+summary = "local"
+batch = "local"
+generate_course = "local"
+extract_syllabus = "local"
+scan_classify = "local"
+scan_extract = "local"
+exam_analyse = "local"
+quiz_generate = "local"
+vision = "cloud"
+
 # vision: whether the model accepts page images. The reader refuses a non-vision model.
 [provider_local]
 task_classes = "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse"

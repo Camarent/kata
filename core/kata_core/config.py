@@ -37,6 +37,12 @@ TEMPERATURE_UNSET = ""
 TEMPERATURE_MIN = 0
 TEMPERATURE_MAX = 2
 
+# [targets]: per task class, where the answer is made: "local" (the client's model) or "cloud".
+TARGETS_SECTION = "targets"
+TARGET_VALUES = frozenset({"local", "cloud"})
+# A section a host file may leave out (or leave partly out): its missing keys take the example value.
+OPTIONAL_SECTIONS = frozenset({TARGETS_SECTION})
+
 
 class ConfigError(Exception):
     """Config file missing, unreadable, incomplete, or holding a bad override."""
@@ -172,6 +178,11 @@ def _section_values(
                 f"{section}.{field} must be one of {sorted(CAPABILITY_VALUES)}, "
                 f"got a {type(value).__name__}"
             )
+        if section == TARGETS_SECTION and not (isinstance(value, str) and value in TARGET_VALUES):
+            raise ConfigError(
+                f"{section}.{field} must be one of {sorted(TARGET_VALUES)}, "
+                f"got a {type(value).__name__}"
+            )
         values[field] = value
     return MappingProxyType(values)
 
@@ -192,8 +203,13 @@ def load_config(
         if not isinstance(keys, dict):
             raise ConfigError(f"example section {section} is not a table")
         given = file_data.get(section)
+        if section in OPTIONAL_SECTIONS and given is None:
+            given = {}
         if not isinstance(given, dict):
             raise ConfigError(f"missing section [{section}] in {file_arg}")
+        if section in OPTIONAL_SECTIONS:
+            # Example values first: a key the host file leaves out takes its example value.
+            given = {**keys, **given}
         if section == _MODEL_VISION_SECTION:
             sections[section] = MappingProxyType(_model_vision_table(given, file_arg))
         else:

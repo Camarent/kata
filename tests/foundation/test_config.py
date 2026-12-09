@@ -35,10 +35,21 @@ def _toml_value(v: object) -> str:
     return str(v)
 
 
+def _cut_section(path: Path, section: str) -> None:
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    start = lines.index(f"[{section}]\n")
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].startswith("[")),
+        len(lines),
+    )
+    path.write_text("".join(lines[:start] + lines[end:]), encoding="utf-8")
+
+
 def test_example_has_required_sections() -> None:
     data = tomllib.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
     assert set(data) == {
         "core",
+        "targets",
         "database",
         "worker",
         "jobs",
@@ -391,3 +402,41 @@ def test_decoy_unknown_env_key_ignored(tmp_path: Path) -> None:
     assert "unknown" not in cfg.sections
     with pytest.raises(ConfigError):
         cfg.get("unknown", "key")
+
+
+def test_host_file_without_targets_takes_example_values(tmp_path: Path) -> None:
+    path = _copy_example(tmp_path)
+    _cut_section(path, "targets")
+    cfg = load_config(path, env={})
+    assert cfg.get("targets", "vision") == "cloud"
+    assert cfg.get("targets", "tag") == "local"
+
+
+def test_host_targets_key_overrides_and_rest_take_example_values(tmp_path: Path) -> None:
+    path = _copy_example(tmp_path)
+    _cut_section(path, "targets")
+    path.write_text(
+        path.read_text(encoding="utf-8") + '[targets]\ntag = "cloud"\n', encoding="utf-8"
+    )
+    cfg = load_config(path, env={})
+    assert cfg.get("targets", "tag") == "cloud"
+    assert cfg.get("targets", "explain") == "local"
+    assert cfg.get("targets", "vision") == "cloud"
+
+
+def test_targets_value_outside_allowed_raises_naming_key(tmp_path: Path) -> None:
+    path = _copy_example(tmp_path)
+    _cut_section(path, "targets")
+    path.write_text(
+        path.read_text(encoding="utf-8") + '[targets]\ntag = "maybe"\n', encoding="utf-8"
+    )
+    with pytest.raises(ConfigError, match="targets.tag"):
+        load_config(path, env={})
+
+
+def test_host_file_missing_core_still_raises(tmp_path: Path) -> None:
+    # Decoy: only [targets] is optional, so a missing required section still fails.
+    path = _copy_example(tmp_path)
+    _cut_section(path, "core")
+    with pytest.raises(ConfigError, match=r"missing section \[core\]"):
+        load_config(path, env={})

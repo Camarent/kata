@@ -115,6 +115,17 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `temperature.quiz_generate` | "" | `KATA_TEMPERATURE_QUIZ_GENERATE` |
 | `temperature.vision` | "" | `KATA_TEMPERATURE_VISION` |
 | `temperature.exam_analyse` | "" | `KATA_TEMPERATURE_EXAM_ANALYSE` |
+| `targets.tag` | "local" | `KATA_TARGETS_TAG` |
+| `targets.explain` | "local" | `KATA_TARGETS_EXPLAIN` |
+| `targets.summary` | "local" | `KATA_TARGETS_SUMMARY` |
+| `targets.batch` | "local" | `KATA_TARGETS_BATCH` |
+| `targets.generate_course` | "local" | `KATA_TARGETS_GENERATE_COURSE` |
+| `targets.extract_syllabus` | "local" | `KATA_TARGETS_EXTRACT_SYLLABUS` |
+| `targets.scan_classify` | "local" | `KATA_TARGETS_SCAN_CLASSIFY` |
+| `targets.scan_extract` | "local" | `KATA_TARGETS_SCAN_EXTRACT` |
+| `targets.exam_analyse` | "local" | `KATA_TARGETS_EXAM_ANALYSE` |
+| `targets.quiz_generate` | "local" | `KATA_TARGETS_QUIZ_GENERATE` |
+| `targets.vision` | "cloud" | `KATA_TARGETS_VISION` |
 | `local_capability.tag` | "kata-l" | `KATA_LOCAL_CAPABILITY_TAG` |
 | `local_capability.explain` | "kata-l" | `KATA_LOCAL_CAPABILITY_EXPLAIN` |
 | `local_capability.summary` | "kata-l" | `KATA_LOCAL_CAPABILITY_SUMMARY` |
