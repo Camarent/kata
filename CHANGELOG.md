@@ -5,6 +5,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.16] - 2026-12-09
+
+### Fixed
+
+- mount postgres pgdata at /var/lib/postgresql for 18+
+
+### Changed
+
+- drop stale compose-pending sentence in Postgres upgrade
+- state pgdata mount target as required, note compose still uses data path
+- state Postgres 19 local binaries must match image
+- restore the lead's confirmed Postgres 19 research text
+
 ## [0.4.15] - 2026-12-08
 
 ### Added
