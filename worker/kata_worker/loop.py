@@ -17,9 +17,9 @@ from kata_core.modelhost.spec import KINDS as MODELHOST_KINDS
 
 from kata_worker.core_client import CoreClient, CoreError
 from kata_worker.handlers import Handler, exam_mode_analyse, load_handlers
+from kata_worker.modelhost.section import MODELHOST_SECTION
 from kata_worker.providers.guard import AuditEvent
 from kata_worker.providers.router import Router, build_router
-from kata_worker.providers.scheduled import MODELHOST_SECTION
 from kata_worker.user_context import current_job_user
 
 HANDLERS: Mapping[str, Handler] = load_handlers()

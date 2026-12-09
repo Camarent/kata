@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from kata_worker.config import worker_config
 from kata_worker.modelhost.capabilities import Capabilities, CapabilitiesError, fetch
 from kata_worker.modelhost.ctl import default_runner
-from kata_worker.providers.scheduled import INFO_URL_KEY, MODELHOST_SECTION, TIMEOUT_KEY
+from kata_worker.modelhost.section import INFO_URL_KEY, MODELHOST_SECTION, TIMEOUT_KEY
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, Job

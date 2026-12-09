@@ -21,6 +21,7 @@ from kata_worker.modelhost.capabilities import (
     fetch,
 )
 from kata_worker.modelhost.schedule import decide
+from kata_worker.modelhost.section import INFO_URL_KEY, MODELHOST_SECTION, TIMEOUT_KEY
 from kata_worker.providers.base import (
     Completion,
     ImageInput,
@@ -33,10 +34,7 @@ from kata_worker.providers.base import (
 from kata_worker.providers.cost import LogSink
 from kata_worker.providers.local import LocalProvider
 
-MODELHOST_SECTION = "modelhost"
 SCHEDULE_KEY = "schedule"
-INFO_URL_KEY = "info_url"
-TIMEOUT_KEY = "capabilities_timeout_seconds"
 TTL_KEY = "capabilities_ttl_seconds"
 MODEL_SECTION = "model"
 MODEL_NAME_KEY = "model_name"
