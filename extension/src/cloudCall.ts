@@ -1,5 +1,7 @@
 import { ANTHROPIC_API_VERSION, CLOUD_CALL_TIMEOUT_MS, RELAY_MAX_ANSWER_BYTES } from "./config";
+import { adaptersByKind, type AdapterFailureReason } from "./cloudAdapters";
 import type { StoredCloudKey } from "./cloudKey";
+import type { NeutralRequest } from "./neutral";
 
 /** The fetch the module calls: a narrow type so tests pass a typed fake. */
 export type CloudFetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -10,12 +12,32 @@ export type CloudFailure = "no_key" | "auth" | "timeout" | "model_error" | "refu
 /** Result of one cloud call: the raw answer body, or the failure reason. */
 export type CloudCallOutcome = { kind: "answer"; body: string } | { kind: "failure"; reason: CloudFailure };
 
-/** Result of a key test against the API: ok, a rejected key, or no answer from the origin. */
-export type CloudKeyTest = "ok" | "auth" | "unreachable";
+/** Result of a key test: ok, a rejected key, a refused model name, or no answer from the origin. */
+export type CloudKeyTest = "ok" | "auth" | "model" | "unreachable";
 
 const MESSAGES_PATH = "/v1/messages";
-const MODELS_PATH = "/v1/models";
 const AUTH_STATUSES: readonly number[] = [401, 403];
+
+/** The smallest neutral request a key test sends: one token, no tools, no images. */
+const KEY_TEST_REQUEST: NeutralRequest = {
+  v: 2,
+  target: "cloud",
+  task_class: "key_test",
+  system: "",
+  user: "Reply with OK.",
+  images: [],
+  temperature: null,
+  max_tokens: 1,
+};
+
+/** Key test result for each adapter failure; only a rejected key reads as auth. */
+const KEY_TEST_RESULTS: Readonly<Record<AdapterFailureReason, CloudKeyTest>> = {
+  auth: "auth",
+  model_rejected: "model",
+  model_error: "unreachable",
+  timeout: "unreachable",
+  refused: "unreachable",
+};
 
 /** Headers every Anthropic call sends; the key appears only here. */
 function anthropicHeaders(apiKey: string): Record<string, string> {
@@ -117,21 +139,23 @@ export async function askAnthropic(
   }
 }
 
-/** Checks the stored key with a GET of the models endpoint. ok, auth for a rejected key, unreachable for anything else. */
+/**
+ * Checks the stored key with one minimal request through the adapter of the stored kind. ok when the
+ * provider answers, auth for a rejected key, model for a refused model name, unreachable otherwise.
+ * An empty Anthropic key is auth without a call; an OpenAI-compatible server may need no key. The key never reaches the result.
+ */
 export async function testCloudKey(fetchFn: CloudFetch, stored: StoredCloudKey): Promise<CloudKeyTest> {
-  if (stored.apiKey === "") return "auth";
+  if (stored.apiKey === "" && stored.kind === "anthropic") return "auth";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CLOUD_CALL_TIMEOUT_MS);
   try {
-    const response = await fetchFn(`${stored.baseUrl}${MODELS_PATH}`, {
-      method: "GET",
-      headers: anthropicHeaders(stored.apiKey),
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (response.ok) return "ok";
-    if (AUTH_STATUSES.includes(response.status)) return "auth";
-    return "unreachable";
+    const outcome = await adaptersByKind[stored.kind].call(
+      KEY_TEST_REQUEST,
+      { baseUrl: stored.baseUrl, model: stored.model, key: stored.apiKey },
+      fetchFn,
+      controller.signal,
+    );
+    return outcome.kind === "ok" ? "ok" : KEY_TEST_RESULTS[outcome.reason];
   } catch {
     return "unreachable";
   } finally {

@@ -256,15 +256,42 @@ describe("askAnthropic", () => {
   });
 });
 
+/** A provider reply with one text block, so the adapter reads the call as answered. */
+const ANTHROPIC_REPLY = JSON.stringify({
+  content: [{ type: "text", text: "OK" }],
+  usage: { input_tokens: 1, output_tokens: 1 },
+});
+const OPENAI_REPLY = JSON.stringify({
+  choices: [{ message: { content: "OK" } }],
+  usage: { prompt_tokens: 1, completion_tokens: 1 },
+});
+
 describe("testCloudKey", () => {
-  it("returns ok for a 200 from the models endpoint with the same headers", async () => {
-    const { fetchFn, calls } = fakeFetch(
-      () => new Response("{}", { status: 200 }),
-    );
+  it("returns ok for a one-token Messages call through the anthropic adapter", async () => {
+    const { fetchFn, calls } = fakeFetch(() => new Response(ANTHROPIC_REPLY, { status: 200 }));
     expect(await testCloudKey(fetchFn, stored)).toBe("ok");
-    expect(calls[0]?.url).toBe("https://api.anthropic.com/v1/models");
-    expect(calls[0]?.init.method).toBe("GET");
+    expect(calls[0]?.url).toBe("https://api.anthropic.com/v1/messages");
+    expect(calls[0]?.init.method).toBe("POST");
     expect(headersOf(calls[0]?.init ?? {})["x-api-key"]).toBe(KEY);
+    expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({ model: stored.model, max_tokens: 1 });
+  });
+
+  it("calls the chat completions endpoint with a bearer key for the openai kind", async () => {
+    const { fetchFn, calls } = fakeFetch(() => new Response(OPENAI_REPLY, { status: 200 }));
+    const openai: StoredCloudKey = {
+      apiKey: KEY,
+      baseUrl: "https://api.openai.com/v1",
+      kind: "openai",
+      model: "gpt-4o-mini",
+    };
+    expect(await testCloudKey(fetchFn, openai)).toBe("ok");
+    expect(calls[0]?.url).toBe("https://api.openai.com/v1/chat/completions");
+    expect(headersOf(calls[0]?.init ?? {}).Authorization).toBe(`Bearer ${KEY}`);
+  });
+
+  it("returns model when the provider refuses the model name", async () => {
+    const { fetchFn } = fakeFetch(() => new Response("{}", { status: 404 }));
+    expect(await testCloudKey(fetchFn, stored)).toBe("model");
   });
 
   it("returns auth for 401 and 403", async () => {
@@ -285,9 +312,22 @@ describe("testCloudKey", () => {
       () => new Response("{}", { status: 200 }),
     );
     expect(
-      await testCloudKey(fetchFn, { apiKey: "", baseUrl: stored.baseUrl }),
+      await testCloudKey(fetchFn, { ...stored, apiKey: "" }),
     ).toBe("auth");
     expect(calls).toHaveLength(0);
+  });
+
+  it("calls a keyless loopback openai server without an Authorization header", async () => {
+    const { fetchFn, calls } = fakeFetch(() => new Response(OPENAI_REPLY, { status: 200 }));
+    const keyless: StoredCloudKey = {
+      apiKey: "",
+      baseUrl: "http://127.0.0.1:11434/v1",
+      kind: "openai",
+      model: "local-model",
+    };
+    expect(await testCloudKey(fetchFn, keyless)).toBe("ok");
+    expect(calls).toHaveLength(1);
+    expect(headersOf(calls[0]?.init ?? {}).Authorization).toBeUndefined();
   });
 
   it("never puts the key text in its result", async () => {

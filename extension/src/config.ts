@@ -21,6 +21,9 @@ export const RELAY_MAX_ANSWER_BYTES = 65536;
 /** Default Anthropic API origin for the user's own cloud key; the stored key may override it. */
 export const ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 
+/** Default OpenAI-compatible API base URL, the origin plus its /v1 path; the adapter appends /chat/completions. */
+export const OPENAI_BASE_URL = "https://api.openai.com/v1";
+
 /** Anthropic API version header value. Must match API_VERSION in the worker's Anthropic provider. */
 export const ANTHROPIC_API_VERSION = "2023-06-01";
 

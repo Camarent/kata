@@ -801,7 +801,16 @@ export const TEXT_SETTINGS_HOME = [
 /** Cloud key settings page: the key field, its buttons, the stored-key line, usage and notices. */
 export const TEXT_CLOUD_KEY = {
   title: "Cloud key",
-  label: "Anthropic key",
+  label: "API key",
+  providerLabel: "Provider",
+  kindAnthropic: "Anthropic",
+  kindOpenai: "OpenAI-compatible",
+  modelLabel: "Model",
+  baseUrlLabel: "Base URL",
+  engineOrderLabel: "Engine order",
+  engineAuto: "Automatic",
+  engineLocalFirst: "Local first",
+  engineCloudFirst: "Cloud first",
   save: "Save key",
   test: "Test key",
   clear: "Clear key",
@@ -811,12 +820,14 @@ export const TEXT_CLOUD_KEY = {
   storage:
     "The key is stored in this browser profile and anyone with access to this browser profile can read it.",
   usageTitle: "Add-on tokens today",
-  emptyKey: "Enter the Anthropic key to save it.",
-  needsAccess: "Access to the Anthropic site was not granted. The key is not saved.",
+  emptyKey: "Enter the API key to save it.",
+  emptyModel: "Enter the model name to save it.",
+  needsAccess: "Access to the provider's site was not granted. The key is not saved.",
   saved: "Key saved.",
   cleared: "Key cleared.",
   noKeyToTest: "No key saved to test.",
   testOk: "The key works.",
+  testModel: "The key works, but the provider refused the model name.",
 } as const;
 
 export const TEXT_SETTINGS_CONNECTION = [

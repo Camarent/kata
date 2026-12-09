@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { ANTHROPIC_BASE_URL } from "../src/config";
+import { ANTHROPIC_BASE_URL, OPENAI_BASE_URL } from "../src/config";
+import { KIND_DEFAULTS } from "../src/cloudKey";
 import { cloudKeyHandlers } from "../src/sidepanelCloudKey";
 import type { PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
 import { failureMessage } from "../src/ui/failureMessages";
-import { renderCloudKeySettings } from "../src/ui/panel/CloudKeyForm";
+import {
+  renderCloudKeySettings,
+  type CloudKeyDraft,
+} from "../src/ui/panel/CloudKeyForm";
 import { TEXT_CLOUD_KEY } from "../src/ui/strings";
 import { userMessage } from "../src/ui/userMessage";
 import type { AddonModelUsage } from "../src/coreClientUsage";
@@ -57,6 +61,21 @@ function panelState(): PanelState {
   return { session: null, rows: [], status: { kind: "idle" } };
 }
 
+/** A save draft for the anthropic kind with its default model and base URL, with overrides. */
+function draftOf(
+  apiKey: string,
+  overrides: Partial<CloudKeyDraft> = {},
+): CloudKeyDraft {
+  return {
+    apiKey,
+    kind: "anthropic",
+    model: KIND_DEFAULTS.anthropic.model,
+    baseUrl: ANTHROPIC_BASE_URL,
+    engineOrder: "auto",
+    ...overrides,
+  };
+}
+
 /** Handlers over fresh storage and state; draw counts redraws. */
 function setup(granted: boolean, usage: AddonModelUsage[] = []) {
   const area = memoryArea();
@@ -77,7 +96,7 @@ function setup(granted: boolean, usage: AddonModelUsage[] = []) {
 describe("cloudKeyHandlers save", () => {
   it("shows only the masked key after save, never the raw key", async () => {
     const { area, state, handlers } = setup(true);
-    await handlers.onSave(RAW_KEY);
+    await handlers.onSave(draftOf(RAW_KEY));
     expect(state.cloudKey?.masked).toBe(MASKED_KEY);
     expect(JSON.stringify(state.cloudKey)).not.toContain("SECRETKEY");
     expect(await area.get("cloudKey")).toEqual({
@@ -92,7 +111,7 @@ describe("cloudKeyHandlers save", () => {
 
   it("asks for access to the Anthropic origin before saving", async () => {
     const { permissions, handlers } = setup(true);
-    await handlers.onSave(RAW_KEY);
+    await handlers.onSave(draftOf(RAW_KEY));
     expect(permissions.request).toHaveBeenCalledWith({
       origins: [`${ANTHROPIC_BASE_URL}/*`],
     });
@@ -100,14 +119,14 @@ describe("cloudKeyHandlers save", () => {
 
   it("does not save when access is refused", async () => {
     const { area, state, handlers } = setup(false);
-    await handlers.onSave(RAW_KEY);
+    await handlers.onSave(draftOf(RAW_KEY));
     expect(state.cloudKey?.notice).toBe(TEXT_CLOUD_KEY.needsAccess);
     expect(await area.get("cloudKey")).toEqual({ cloudKey: undefined });
   });
 
   it("refuses an empty key without asking for access", async () => {
     const { permissions, state, handlers } = setup(true);
-    await handlers.onSave("   ");
+    await handlers.onSave(draftOf("   "));
     expect(permissions.request).not.toHaveBeenCalled();
     expect(state.cloudKey?.notice).toBe(TEXT_CLOUD_KEY.emptyKey);
   });
@@ -116,7 +135,7 @@ describe("cloudKeyHandlers save", () => {
 describe("cloudKeyHandlers clear and test", () => {
   it("clear removes the stored key", async () => {
     const { area, state, handlers } = setup(true);
-    await handlers.onSave(RAW_KEY);
+    await handlers.onSave(draftOf(RAW_KEY));
     await handlers.onClear();
     expect(await area.get("cloudKey")).toEqual({ cloudKey: undefined });
     expect(state.cloudKey?.masked).toBeNull();
@@ -140,7 +159,7 @@ describe("cloudKeyHandlers clear and test", () => {
       draw: () => {},
       loadUsage: () => Promise.resolve([]),
     });
-    await handlers.onSave(RAW_KEY);
+    await handlers.onSave(draftOf(RAW_KEY));
     await handlers.onTest();
     expect(state.cloudKey?.notice).toBe(failureMessage("bad_key").message);
   });
@@ -157,7 +176,7 @@ describe("cloudKeyHandlers clear and test", () => {
       draw: () => {},
       loadUsage: () => Promise.resolve([]),
     });
-    await handlers.onSave(RAW_KEY);
+    await handlers.onSave(draftOf(RAW_KEY));
     await handlers.onTest();
     expect(state.cloudKey?.notice).toBe(failureMessage("network").message);
   });
@@ -172,7 +191,7 @@ describe("cloudKeyHandlers page render", () => {
     );
     if (input === null) throw new Error("cloud key input missing");
     input.value = RAW_KEY;
-    await handlers.onSave(input.value);
+    await handlers.onSave(draftOf(input.value));
     // The panel redraw builds the page again from the view, as renderPanel does.
     const page = renderCloudKeySettings(state.cloudKey ?? undefined, handlers);
     expect(page.innerHTML).not.toContain(RAW_KEY);
@@ -200,7 +219,7 @@ describe("cloudKeyHandlers clear failure", () => {
       draw: () => {},
       loadUsage: () => Promise.resolve([]),
     });
-    await handlers.onSave(RAW_KEY);
+    await handlers.onSave(draftOf(RAW_KEY));
     await handlers.onClear();
     expect(state.cloudKey?.notice).toBe(userMessage(failure));
     expect(state.cloudKey?.masked).toBe(MASKED_KEY);
@@ -232,7 +251,145 @@ describe("cloudKeyHandlers save failure", () => {
       draw: () => {},
       loadUsage: () => Promise.resolve([]),
     });
-    await handlers.onSave(RAW_KEY);
+    await handlers.onSave(draftOf(RAW_KEY));
     expect(state.cloudKey?.notice).toBe(failureMessage("network").message);
+  });
+});
+
+describe("cloudKeyHandlers provider settings", () => {
+  it("saves the openai kind with its model and base URL and reads them back on open", async () => {
+    const { area, state, permissions, handlers } = setup(true);
+    await handlers.onSave(
+      draftOf(RAW_KEY, {
+        kind: "openai",
+        model: "gpt-4o-mini",
+        baseUrl: OPENAI_BASE_URL,
+        engineOrder: "cloud",
+      }),
+    );
+    expect(await area.get("cloudKey")).toEqual({
+      cloudKey: {
+        apiKey: RAW_KEY,
+        baseUrl: OPENAI_BASE_URL,
+        kind: "openai",
+        model: "gpt-4o-mini",
+      },
+    });
+    expect(permissions.request).toHaveBeenCalledWith({
+      origins: ["https://api.openai.com/*"],
+    });
+    await handlers.onOpen();
+    expect(state.cloudKey?.settings).toEqual({
+      kind: "openai",
+      model: "gpt-4o-mini",
+      baseUrl: OPENAI_BASE_URL,
+      engineOrder: "cloud",
+    });
+  });
+
+  it("saves a loopback base URL without asking the browser for access", async () => {
+    const { area, permissions, handlers } = setup(false);
+    await handlers.onSave(
+      draftOf(RAW_KEY, {
+        kind: "openai",
+        model: "local-model",
+        baseUrl: "http://127.0.0.1:8080/v1",
+      }),
+    );
+    expect(permissions.request).not.toHaveBeenCalled();
+    expect(await area.get("cloudKey")).toEqual({
+      cloudKey: {
+        apiKey: RAW_KEY,
+        baseUrl: "http://127.0.0.1:8080/v1",
+        kind: "openai",
+        model: "local-model",
+      },
+    });
+  });
+
+  it("saves the anthropic kind with its model and reads it back on open", async () => {
+    const { area, state, handlers } = setup(true);
+    await handlers.onSave(draftOf(RAW_KEY, { model: "claude-test-model" }));
+    expect(await area.get("cloudKey")).toEqual({
+      cloudKey: {
+        apiKey: RAW_KEY,
+        baseUrl: ANTHROPIC_BASE_URL,
+        kind: "anthropic",
+        model: "claude-test-model",
+      },
+    });
+    await handlers.onOpen();
+    expect(state.cloudKey?.settings).toEqual({
+      kind: "anthropic",
+      model: "claude-test-model",
+      baseUrl: ANTHROPIC_BASE_URL,
+      engineOrder: "auto",
+    });
+  });
+
+  it("saves the base URL trimmed of surrounding spaces and newlines", async () => {
+    const { area, permissions, handlers } = setup(true);
+    await handlers.onSave(
+      draftOf(RAW_KEY, {
+        kind: "openai",
+        model: "gpt-4o-mini",
+        baseUrl: ` ${OPENAI_BASE_URL}\n`,
+      }),
+    );
+    expect(permissions.request).toHaveBeenCalledWith({
+      origins: ["https://api.openai.com/*"],
+    });
+    expect(await area.get("cloudKey")).toEqual({
+      cloudKey: {
+        apiKey: RAW_KEY,
+        baseUrl: OPENAI_BASE_URL,
+        kind: "openai",
+        model: "gpt-4o-mini",
+      },
+    });
+  });
+
+  it("saves a loopback openai server with an empty key", async () => {
+    const { area, state, handlers } = setup(false);
+    await handlers.onSave(
+      draftOf("", {
+        kind: "openai",
+        model: "local-model",
+        baseUrl: "http://127.0.0.1:8080/v1",
+      }),
+    );
+    expect(state.cloudKey?.notice).toBe(TEXT_CLOUD_KEY.saved);
+    expect(await area.get("cloudKey")).toEqual({
+      cloudKey: {
+        apiKey: "",
+        baseUrl: "http://127.0.0.1:8080/v1",
+        kind: "openai",
+        model: "local-model",
+      },
+    });
+  });
+
+  it("saves the engine order and reads it back on open", async () => {
+    const { area, state, handlers } = setup(true);
+    await handlers.onSave(draftOf(RAW_KEY, { engineOrder: "local" }));
+    expect(await area.get("engineOrder")).toEqual({ engineOrder: "local" });
+    await handlers.onOpen();
+    expect(state.cloudKey?.settings.engineOrder).toBe("local");
+  });
+
+  it("refuses an empty model without asking for access", async () => {
+    const { permissions, state, handlers } = setup(true);
+    await handlers.onSave(draftOf(RAW_KEY, { model: "  " }));
+    expect(permissions.request).not.toHaveBeenCalled();
+    expect(state.cloudKey?.notice).toBe(TEXT_CLOUD_KEY.emptyModel);
+  });
+
+  it("clear removes the key and keeps the engine order", async () => {
+    const { area, state, handlers } = setup(true);
+    await handlers.onSave(draftOf(RAW_KEY, { engineOrder: "cloud" }));
+    await handlers.onClear();
+    expect(await area.get("cloudKey")).toEqual({ cloudKey: undefined });
+    expect(await area.get("engineOrder")).toEqual({ engineOrder: "cloud" });
+    expect(state.cloudKey?.settings.engineOrder).toBe("cloud");
   });
 });

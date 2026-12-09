@@ -1,4 +1,4 @@
-import { ANTHROPIC_BASE_URL } from "./config";
+import { ANTHROPIC_BASE_URL, OPENAI_BASE_URL } from "./config";
 import { isLoopbackHost } from "./loopbackHost";
 import type { CloudKind } from "./neutral";
 import type { StorageArea } from "./tokenStore";
@@ -12,10 +12,10 @@ const MASK_HEAD_CHARS = 7;
 /** Characters shown at the end of a masked key. */
 const MASK_TAIL_CHARS = 4;
 
-/** Default model per cloud kind. The anthropic default is the model the add-on's cloud test call names. */
-const DEFAULT_MODEL: Readonly<Record<CloudKind, string>> = {
-  anthropic: "claude-haiku-4-5",
-  openai: "gpt-4o-mini",
+/** Default model and API base URL per cloud kind. The anthropic model is the one the add-on's cloud test call names. */
+export const KIND_DEFAULTS: Readonly<Record<CloudKind, { model: string; baseUrl: string }>> = {
+  anthropic: { model: "claude-haiku-4-5", baseUrl: ANTHROPIC_BASE_URL },
+  openai: { model: "gpt-4o-mini", baseUrl: OPENAI_BASE_URL },
 };
 
 /** Which provider a key is for and the model it calls. */
@@ -85,7 +85,7 @@ export async function loadCloudKey(
     apiKey: value.apiKey,
     baseUrl: value.baseUrl,
     kind: "anthropic",
-    model: DEFAULT_MODEL.anthropic,
+    model: KIND_DEFAULTS.anthropic.model,
   };
   await area.set({ [CLOUD_KEY_STORAGE_KEY]: migrated });
   return migrated;
@@ -143,7 +143,7 @@ export async function saveCloudKey(
   area: StorageArea,
   apiKey: string,
   baseUrl: string = ANTHROPIC_BASE_URL,
-  target: CloudTarget = { kind: "anthropic", model: DEFAULT_MODEL.anthropic },
+  target: CloudTarget = { kind: "anthropic", model: KIND_DEFAULTS.anthropic.model },
 ): Promise<void> {
   checkCloudSettings(target.kind, apiKey, baseUrl);
   const stored: StoredCloudKey = {

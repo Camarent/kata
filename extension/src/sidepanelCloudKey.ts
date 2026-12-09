@@ -1,17 +1,28 @@
 /**
- * Cloud key page of the Settings tab: open, save, test and clear the user's Anthropic key. The
- * handlers keep only the masked key in the panel state; the raw key goes straight to storage.
- * The page's markup is the Preact component in ui/panel/CloudKeyForm.tsx.
+ * Cloud key page of the Settings tab: open, save, test and clear the user's cloud key, and save the
+ * provider settings and the engine order with it. The handlers keep only the masked key in the panel
+ * state; the raw key goes straight to storage. The page's markup is the Preact component in
+ * ui/panel/CloudKeyForm.tsx.
  */
 
 import { testCloudKey, type CloudFetch, type CloudKeyTest } from "./cloudCall";
 import { clearCloudKey, loadCloudKey, maskKey, saveCloudKey } from "./cloudKey";
-import { ANTHROPIC_BASE_URL } from "./config";
 import type { AddonModelUsage } from "./coreClientUsage";
-import type { LoopbackPermissionsApi } from "./localModelPermission";
+import { loadEngineOrder, saveEngineOrder } from "./engineOrder";
+import type { LocalModelSettings } from "./localModel";
+import {
+  requestHostPermission,
+  type LoopbackPermissionsApi,
+} from "./localModelPermission";
+import { isLoopbackHost } from "./loopbackHost";
 import type { PanelState } from "./sidepanelState";
 import type { StorageArea } from "./tokenStore";
-import type { CloudKeyHandlers, CloudKeyView } from "./ui/panel/CloudKeyForm";
+import {
+  EMPTY_CLOUD_KEY_VIEW,
+  type CloudKeyDraft,
+  type CloudKeyHandlers,
+  type CloudKeyView,
+} from "./ui/panel/CloudKeyForm";
 import { failureMessage } from "./ui/failureMessages";
 import { TEXT_CLOUD_KEY } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
@@ -20,6 +31,7 @@ import { userMessage } from "./ui/userMessage";
 const TEST_NOTICE: Record<CloudKeyTest, string> = {
   ok: TEXT_CLOUD_KEY.testOk,
   auth: failureMessage("bad_key").message,
+  model: TEXT_CLOUD_KEY.testModel,
   unreachable: failureMessage("network").message,
 };
 
@@ -33,10 +45,57 @@ export interface CloudKeyDeps {
   loadUsage: () => Promise<AddonModelUsage[]>;
 }
 
-/** The stored key's mask, or null when no key is stored. */
-async function storedMask(area: StorageArea): Promise<string | null> {
+/**
+ * The page view as storage holds it: the stored key's mask and provider settings (the defaults when no
+ * key is stored), the engine order, and the given usage and notice.
+ */
+async function viewFromStorage(
+  area: StorageArea,
+  usage: AddonModelUsage[],
+  notice: string | null,
+): Promise<CloudKeyView> {
   const stored = await loadCloudKey(area);
-  return stored === null ? null : maskKey(stored.apiKey);
+  const engineOrder = await loadEngineOrder(area);
+  if (stored === null) {
+    return {
+      ...EMPTY_CLOUD_KEY_VIEW,
+      usage,
+      notice,
+      settings: { ...EMPTY_CLOUD_KEY_VIEW.settings, engineOrder },
+    };
+  }
+  return {
+    masked: maskKey(stored.apiKey),
+    usage,
+    notice,
+    settings: {
+      kind: stored.kind,
+      model: stored.model,
+      baseUrl: stored.baseUrl,
+      engineOrder,
+    },
+  };
+}
+
+/**
+ * The origin of a base URL as the settings the host permission check takes. Null when the URL is not an
+ * http or https URL; the save step then reports it. port is 0 without an explicit port: the check reads
+ * only the scheme and the host.
+ */
+function originSettings(baseUrl: string): LocalModelSettings | null {
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  return {
+    scheme: url.protocol === "https:" ? "https" : "http",
+    host: url.hostname,
+    port: Number(url.port),
+    modelName: "",
+  };
 }
 
 /** Builds the cloud key page's handlers over the storage, the test fetch, the permission API and the panel state. */
@@ -48,97 +107,90 @@ export function cloudKeyHandlers(deps: CloudKeyDeps): CloudKeyHandlers {
     state.cloudKey = view;
     draw();
   };
-  const currentUsage = (): AddonModelUsage[] => state.cloudKey?.usage ?? [];
+  const currentView = (): CloudKeyView =>
+    state.cloudKey ?? EMPTY_CLOUD_KEY_VIEW;
+  /** Keeps the current view and shows one notice. */
+  const showNotice = (notice: string): void =>
+    setView({ ...currentView(), notice });
 
   return {
     async onOpen() {
       try {
         const usage = await loadUsage();
-        setView({ masked: await storedMask(area), usage, notice: null });
+        setView(await viewFromStorage(area, usage, null));
       } catch (err) {
-        setView({
-          masked: await storedMask(area),
-          usage: [],
-          notice: userMessage(err),
-        });
+        setView(await viewFromStorage(area, [], userMessage(err)));
       }
       state.settingsPage = "cloudKey";
       draw();
     },
 
-    async onSave(apiKey) {
-      const key = apiKey.trim();
-      if (key === "") {
-        setView({
-          masked: state.cloudKey?.masked ?? null,
-          usage: currentUsage(),
-          notice: TEXT_CLOUD_KEY.emptyKey,
-        });
+    async onSave(draft: CloudKeyDraft) {
+      const key = draft.apiKey.trim();
+      const baseUrl = draft.baseUrl.trim();
+      const settings = originSettings(baseUrl);
+      // An OpenAI-compatible server on loopback may run without a key; checkCloudSettings allows that too.
+      const keyOptional =
+        draft.kind === "openai" &&
+        settings !== null &&
+        isLoopbackHost(settings.host);
+      if (key === "" && !keyOptional) {
+        showNotice(TEXT_CLOUD_KEY.emptyKey);
         return;
       }
-      // requestPermission is called before any await: the browser needs the click gesture on its call stack.
-      const granted = await permissions
-        .request({ origins: [`${ANTHROPIC_BASE_URL}/*`] })
-        .catch(() => false);
-      if (!granted) {
-        setView({
-          masked: state.cloudKey?.masked ?? null,
-          usage: currentUsage(),
-          notice: TEXT_CLOUD_KEY.needsAccess,
-        });
+      if (draft.model.trim() === "") {
+        showNotice(TEXT_CLOUD_KEY.emptyModel);
         return;
+      }
+      // requestHostPermission is called before any await: the browser needs the click gesture on its call stack.
+      if (settings !== null) {
+        const granted = await requestHostPermission(
+          permissions,
+          settings,
+        ).catch(() => false);
+        if (!granted) {
+          showNotice(TEXT_CLOUD_KEY.needsAccess);
+          return;
+        }
       }
       try {
-        await saveCloudKey(area, key);
-      } catch (err) {
-        setView({
-          masked: state.cloudKey?.masked ?? null,
-          usage: currentUsage(),
-          notice: userMessage(err),
+        await saveCloudKey(area, key, baseUrl, {
+          kind: draft.kind,
+          model: draft.model.trim(),
         });
+        await saveEngineOrder(area, draft.engineOrder);
+      } catch (err) {
+        showNotice(userMessage(err));
         return;
       }
-      setView({
-        masked: await storedMask(area),
-        usage: currentUsage(),
-        notice: TEXT_CLOUD_KEY.saved,
-      });
+      setView(
+        await viewFromStorage(area, currentView().usage, TEXT_CLOUD_KEY.saved),
+      );
     },
 
     async onTest() {
       const stored = await loadCloudKey(area);
       if (stored === null) {
-        setView({
-          masked: null,
-          usage: currentUsage(),
-          notice: TEXT_CLOUD_KEY.noKeyToTest,
-        });
+        showNotice(TEXT_CLOUD_KEY.noKeyToTest);
         return;
       }
-      const result = await testCloudKey(fetchFn, stored);
-      setView({
-        masked: maskKey(stored.apiKey),
-        usage: currentUsage(),
-        notice: TEST_NOTICE[result],
-      });
+      showNotice(TEST_NOTICE[await testCloudKey(fetchFn, stored)]);
     },
 
     async onClear() {
       try {
         await clearCloudKey(area);
       } catch (err) {
-        setView({
-          masked: state.cloudKey?.masked ?? null,
-          usage: currentUsage(),
-          notice: userMessage(err),
-        });
+        showNotice(userMessage(err));
         return;
       }
-      setView({
-        masked: null,
-        usage: currentUsage(),
-        notice: TEXT_CLOUD_KEY.cleared,
-      });
+      setView(
+        await viewFromStorage(
+          area,
+          currentView().usage,
+          TEXT_CLOUD_KEY.cleared,
+        ),
+      );
     },
 
     onBack() {
