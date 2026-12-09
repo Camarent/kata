@@ -17,7 +17,6 @@ from kata_core.modelhost.spec import KINDS as MODELHOST_KINDS
 from kata_worker.core_client import CoreClient, CoreError
 from kata_worker.handlers import Handler, exam_mode_analyse, load_handlers
 from kata_worker.modelhost.section import MODELHOST_SECTION
-from kata_worker.providers.guard import AuditEvent
 from kata_worker.providers.router import Router, build_router
 from kata_worker.user_context import current_job_user
 
@@ -74,11 +73,6 @@ def run_once(
     with current_job_user(job.user_id), client.serving(job.id, job.lease_expires_at):
         handler(job, router, client)
     return True
-
-
-def _audit_blocked(event: AuditEvent) -> None:
-    # Kind and offset only: the blocked text itself never reaches the log.
-    log.warning("cloud call blocked: %s at offset %s", event.kind, event.offset)
 
 
 def run_forever(cfg: Config, stop_event: threading.Event) -> None:

@@ -249,6 +249,45 @@ def test_handler_registry_discovers_every_kind() -> None:
 
 
 @pytest.mark.usefixtures("core_token")
+def test_run_forever_builds_router_from_config_and_client_only(
+    fake_core: FakeCore, fake_model: FakeModel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built: list[tuple[object, ...]] = []
+
+    def recording_build_router(*args: object) -> Router:
+        built.append(args)
+        return _local_router(cfg)
+
+    monkeypatch.setattr(loop_module, "build_router", recording_build_router)
+    cfg = _config(fake_core.url, fake_model.url)
+    stop = threading.Event()
+    real_run_once = loop_module.run_once
+    passes: list[bool] = []
+
+    def one_pass_then_stop(
+        client: CoreClient, router: Router, handlers: object = None, poll_lane: bool = False
+    ) -> bool:
+        # let the real loop poll once, then stop it: proves run_forever reaches the job route
+        passes.append(poll_lane)
+        handled = real_run_once(client, router, handlers, poll_lane=poll_lane)
+        stop.set()
+        return handled
+
+    monkeypatch.setattr(loop_module, "run_once", one_pass_then_stop)
+
+    run_forever(cfg, stop)
+
+    assert len(built) == 1
+    config_arg, client_arg = built[0]
+    assert config_arg is cfg
+    assert isinstance(client_arg, CoreClient)
+    assert passes == [False]
+    polled = [r.path for r in fake_core.requests]
+    assert len(polled) == 1
+    assert polled[0].startswith("/jobs/next")
+
+
+@pytest.mark.usefixtures("core_token")
 def test_run_forever_stops_on_event_while_idle(
     fake_core: FakeCore, fake_model: FakeModel, monkeypatch: pytest.MonkeyPatch
 ) -> None:
