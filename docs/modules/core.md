@@ -70,7 +70,7 @@ HTTP routes are listed in [docs/api.md](../api.md) (Routes table). Code entry po
 - [core/migrations/0006_events.sql](../../core/migrations/0006_events.sql) tables `event` (UNIQUE `user_id, event_id`) and `message` (`delivered_at` NULL = pending); pending index .
 
 ## Key files
-- [core/kata_core/egress/scanner.py](../../core/kata_core/egress/scanner.py) - secret scanner rules (shared by worker guard).
+- [core/kata_core/egress/scanner.py](../../core/kata_core/egress/scanner.py) - secret scanner rules.
 - `core/kata_core/api/` - FastAPI app, dependencies, route modules (`routes/`).
 - `core/kata_core/auth/` - OIDC bearer check ([oidc.py](../../core/kata_core/auth/oidc.py), Pocket ID tokens only), admin CLI ([admin.py](../../core/kata_core/auth/admin.py), `create-user`). Device tokens and enrolment codes are removed.
 - `core/kata_core/storage/` - repository layer (SQL lives here, not in routes).
