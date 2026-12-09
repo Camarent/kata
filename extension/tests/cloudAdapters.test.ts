@@ -1,0 +1,322 @@
+import { describe, expect, it } from "vitest";
+import { adaptersByKind, type AdapterConfig } from "../src/cloudAdapters";
+import type { CloudFetch } from "../src/cloudCall";
+import { isRecord, parseNeutralRequest, type NeutralRequest } from "../src/neutral";
+
+const KEY = "sk-test-SECRETVALUE1234";
+const ANTHROPIC_CONFIG: AdapterConfig = {
+  baseUrl: "https://api.anthropic.com",
+  model: "claude-test",
+  key: KEY,
+};
+const OPENAI_CONFIG: AdapterConfig = {
+  baseUrl: "https://llm.example.test/v1",
+  model: "gpt-test",
+  key: KEY,
+};
+const PNG_IMAGE = { media_type: "image/png", base64: "iVBORw0KGgo=" };
+
+type Recorded = { url: string; init: RequestInit };
+
+function makeRequest(overrides: Partial<NeutralRequest> = {}): NeutralRequest {
+  return {
+    v: 2,
+    target: "cloud",
+    task_class: "tag",
+    system: "SYSTEM TEXT",
+    user: "USER TEXT",
+    images: [],
+    temperature: null,
+    max_tokens: 64,
+    ...overrides,
+  };
+}
+
+/** Fake fetch that answers with a canned Response and records each call. */
+function fakeFetch(respond: () => Response): {
+  fetchFn: CloudFetch;
+  calls: Recorded[];
+} {
+  const calls: Recorded[] = [];
+  const fetchFn: CloudFetch = async (url, init) => {
+    calls.push({ url, init });
+    return respond();
+  };
+  return { fetchFn, calls };
+}
+
+function failingFetch(): CloudFetch {
+  return async () => {
+    throw new TypeError("network down");
+  };
+}
+
+function firstCall(calls: Recorded[]): Recorded {
+  const call = calls[0];
+  if (call === undefined) throw new Error("fetch was not called");
+  return call;
+}
+
+function bodyOf(call: Recorded): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(String(call.init.body));
+  if (!isRecord(parsed)) throw new Error("request body is not a JSON object");
+  return parsed;
+}
+
+function headersOf(call: Recorded): Record<string, string> {
+  return call.init.headers as Record<string, string>;
+}
+
+function jsonResponse(payload: unknown, status = 200): () => Response {
+  return () => new Response(JSON.stringify(payload), { status });
+}
+
+const anthropicOkReply = {
+  content: [{ type: "text", text: '{"category":"ops","topic":"deploys"}' }],
+  usage: { input_tokens: 11, output_tokens: 7 },
+};
+const openaiOkReply = {
+  choices: [
+    {
+      message: {
+        role: "assistant",
+        content: '{"category":"ops","topic":"deploys"}',
+      },
+    },
+  ],
+  usage: { prompt_tokens: 11, completion_tokens: 7 },
+};
+
+describe("parseNeutralRequest", () => {
+  it("accepts a well-formed v2 request and drops unknown keys", () => {
+    const text = JSON.stringify({ ...makeRequest(), extra: true });
+    expect(parseNeutralRequest(text)).toEqual(makeRequest());
+  });
+
+  it("rejects a request whose v is not 2", () => {
+    expect(parseNeutralRequest(JSON.stringify({ ...makeRequest(), v: 1 }))).toBeNull();
+  });
+
+  it("rejects a target other than local or cloud", () => {
+    expect(parseNeutralRequest(JSON.stringify({ ...makeRequest(), target: "relay" }))).toBeNull();
+  });
+
+  it("rejects a field of the wrong type", () => {
+    expect(parseNeutralRequest(JSON.stringify({ ...makeRequest(), max_tokens: "64" }))).toBeNull();
+  });
+
+  it("rejects text that is not JSON", () => {
+    expect(parseNeutralRequest("not json")).toBeNull();
+  });
+});
+
+describe("anthropic adapter", () => {
+  const adapter = adaptersByKind.anthropic;
+
+  it("posts to the messages endpoint with the key in headers", async () => {
+    const { fetchFn, calls } = fakeFetch(jsonResponse(anthropicOkReply));
+    await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(calls).toHaveLength(1);
+    const call = firstCall(calls);
+    expect(call.url).toBe("https://api.anthropic.com/v1/messages");
+    expect(call.init.method).toBe("POST");
+    expect(headersOf(call)).toEqual({
+      "x-api-key": KEY,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true",
+      "Content-Type": "application/json",
+    });
+  });
+
+  it("builds the Messages body with system, max_tokens and no temperature when null", async () => {
+    const { fetchFn, calls } = fakeFetch(jsonResponse(anthropicOkReply));
+    await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(bodyOf(firstCall(calls))).toEqual({
+      model: "claude-test",
+      max_tokens: 64,
+      system: "SYSTEM TEXT",
+      messages: [{ role: "user", content: [{ type: "text", text: "USER TEXT" }] }],
+    });
+  });
+
+  it("sends temperature when the request sets one", async () => {
+    const { fetchFn, calls } = fakeFetch(jsonResponse(anthropicOkReply));
+    await adapter.call(makeRequest({ temperature: 0.2 }), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(bodyOf(firstCall(calls))["temperature"]).toBe(0.2);
+  });
+
+  it("puts image blocks before the text block", async () => {
+    const { fetchFn, calls } = fakeFetch(jsonResponse(anthropicOkReply));
+    const request = makeRequest({ images: [PNG_IMAGE] });
+    await adapter.call(request, ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(bodyOf(firstCall(calls))["messages"]).toEqual([
+      {
+        role: "user",
+        content: [
+          {
+            type: "image",
+            source: {
+              type: "base64",
+              media_type: "image/png",
+              data: "iVBORw0KGgo=",
+            },
+          },
+          { type: "text", text: "USER TEXT" },
+        ],
+      },
+    ]);
+  });
+
+  it("returns the joined text and the usage", async () => {
+    const { fetchFn } = fakeFetch(jsonResponse(anthropicOkReply));
+    const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({
+      kind: "ok",
+      text: '{"category":"ops","topic":"deploys"}',
+      usage: { input_tokens: 11, output_tokens: 7 },
+    });
+  });
+
+  it("maps 401 to auth", async () => {
+    const { fetchFn } = fakeFetch(() => new Response("denied", { status: 401 }));
+    const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "auth" });
+  });
+
+  it("maps 404 to model_rejected", async () => {
+    const { fetchFn } = fakeFetch(() => new Response("no such model", { status: 404 }));
+    const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected" });
+  });
+
+  it("maps empty content to model_error", async () => {
+    const { fetchFn } = fakeFetch(jsonResponse({ content: [] }));
+    const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "model_error" });
+  });
+
+  it("maps a thrown fetch to model_error while the signal is live", async () => {
+    const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, failingFetch(), new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "model_error" });
+  });
+
+  it("maps a thrown fetch to timeout once the signal aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, failingFetch(), controller.signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "timeout" });
+  });
+
+  it("never returns the key in the outcome", async () => {
+    const { fetchFn } = fakeFetch(jsonResponse(anthropicOkReply));
+    const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(JSON.stringify(outcome)).not.toContain(KEY);
+  });
+});
+
+describe("openai adapter", () => {
+  const adapter = adaptersByKind.openai;
+
+  it("posts to chat/completions with a Bearer header when a key is set", async () => {
+    const { fetchFn, calls } = fakeFetch(jsonResponse(openaiOkReply));
+    await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
+    const call = firstCall(calls);
+    expect(call.url).toBe("https://llm.example.test/v1/chat/completions");
+    expect(call.init.method).toBe("POST");
+    expect(headersOf(call)).toEqual({
+      Authorization: `Bearer ${KEY}`,
+      "Content-Type": "application/json",
+    });
+  });
+
+  it("sends no Authorization header when no key is set", async () => {
+    const { fetchFn, calls } = fakeFetch(jsonResponse(openaiOkReply));
+    await adapter.call(makeRequest(), { ...OPENAI_CONFIG, key: "" }, fetchFn, new AbortController().signal);
+    expect(headersOf(firstCall(calls))).toEqual({
+      "Content-Type": "application/json",
+    });
+  });
+
+  it("builds system and user messages with max_tokens and no temperature when null", async () => {
+    const { fetchFn, calls } = fakeFetch(jsonResponse(openaiOkReply));
+    await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
+    expect(bodyOf(firstCall(calls))).toEqual({
+      model: "gpt-test",
+      messages: [
+        { role: "system", content: "SYSTEM TEXT" },
+        { role: "user", content: "USER TEXT" },
+      ],
+      max_tokens: 64,
+    });
+  });
+
+  it("sends temperature when the request sets one", async () => {
+    const { fetchFn, calls } = fakeFetch(jsonResponse(openaiOkReply));
+    await adapter.call(makeRequest({ temperature: 0 }), OPENAI_CONFIG, fetchFn, new AbortController().signal);
+    expect(bodyOf(firstCall(calls))["temperature"]).toBe(0);
+  });
+
+  it("sends images as image_url data: URLs before the text", async () => {
+    const { fetchFn, calls } = fakeFetch(jsonResponse(openaiOkReply));
+    await adapter.call(makeRequest({ images: [PNG_IMAGE] }), OPENAI_CONFIG, fetchFn, new AbortController().signal);
+    expect(bodyOf(firstCall(calls))["messages"]).toEqual([
+      { role: "system", content: "SYSTEM TEXT" },
+      {
+        role: "user",
+        content: [
+          {
+            type: "image_url",
+            image_url: { url: "data:image/png;base64,iVBORw0KGgo=" },
+          },
+          { type: "text", text: "USER TEXT" },
+        ],
+      },
+    ]);
+  });
+
+  it("returns the message content and usage from prompt and completion tokens", async () => {
+    const { fetchFn } = fakeFetch(jsonResponse(openaiOkReply));
+    const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({
+      kind: "ok",
+      text: '{"category":"ops","topic":"deploys"}',
+      usage: { input_tokens: 11, output_tokens: 7 },
+    });
+  });
+
+  it("maps 401 to auth", async () => {
+    const { fetchFn } = fakeFetch(() => new Response("denied", { status: 401 }));
+    const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "auth" });
+  });
+
+  it("maps 404 to model_rejected", async () => {
+    const { fetchFn } = fakeFetch(() => new Response("no such model", { status: 404 }));
+    const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected" });
+  });
+
+  it("maps empty content to model_error", async () => {
+    const { fetchFn } = fakeFetch(jsonResponse({ choices: [{ message: { content: "" } }] }));
+    const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "model_error" });
+  });
+
+  it("maps a thrown fetch to model_error while the signal is live", async () => {
+    const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, failingFetch(), new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "model_error" });
+  });
+
+  it("maps a thrown fetch to timeout once the signal aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, failingFetch(), controller.signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "timeout" });
+  });
+
+  it("never returns the key in the outcome", async () => {
+    const { fetchFn } = fakeFetch(jsonResponse(openaiOkReply));
+    const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
+    expect(JSON.stringify(outcome)).not.toContain(KEY);
+  });
+});
