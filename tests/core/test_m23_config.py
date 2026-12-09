@@ -5,14 +5,13 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-from kata_core.config import EXAMPLE_PATH, Config, load_config
-from kata_core.jobs.needs_cloud import JOB_KIND_CLASS, TASK_CLASSES, needs_cloud_for_kind
+from kata_core.config import EXAMPLE_PATH, load_config
+from support.job_task_classes import JOB_KIND_CLASS, TASK_CLASSES
 
 HOST_PATH = Path(__file__).resolve().parents[2] / "deploy" / "kata.host.toml"
 VISION_CLASS = "vision"
 PAGE_SUMMARY_KIND = "page.summary"
 READER_EXTRACT_KIND = "reader.extract"
-KEY_ENV = "KATA_TEST_CLOUD_KEY"
 
 NEW_KEYS = {
     "summary": {"max_text_chars", "max_summary_chars"},
@@ -100,16 +99,3 @@ def test_vision_in_both_provider_lists() -> None:
 def test_new_job_kinds_map_to_classes() -> None:
     assert JOB_KIND_CLASS[PAGE_SUMMARY_KIND] == "summary"
     assert JOB_KIND_CLASS[READER_EXTRACT_KIND] == VISION_CLASS
-
-
-def test_new_job_kinds_need_cloud_when_cloud_only_without_token() -> None:
-    cfg = Config(
-        sections={
-            "local_capability": {"summary": "cloud-only", VISION_CLASS: "cloud-only"},
-            "provider_anthropic": {"api_key_env": KEY_ENV},
-        }
-    )
-    assert needs_cloud_for_kind(cfg, PAGE_SUMMARY_KIND, {}) is True
-    assert needs_cloud_for_kind(cfg, READER_EXTRACT_KIND, {}) is True
-    assert needs_cloud_for_kind(cfg, PAGE_SUMMARY_KIND, {KEY_ENV: "sk-test"}) is False
-    assert needs_cloud_for_kind(cfg, READER_EXTRACT_KIND, {KEY_ENV: "sk-test"}) is False

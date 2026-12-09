@@ -12,7 +12,6 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.config import Config
-from kata_core.jobs.needs_cloud import JOB_KIND_CLASS
 from kata_core.jobs.queue import enqueue, get_job
 from kata_core.jobs.runner import load_registry, run_once
 from kata_core.jokes import fetch as joke_fetch
@@ -21,6 +20,7 @@ from kata_core.jokes.job_kinds import JOKES_FETCH_KIND
 from kata_core.jokes.service import next_joke, request_refill
 from kata_core.jokes.sources import JOKE_SOURCES
 from kata_core.storage.jokes import put_joke, unserved_count
+from support.job_task_classes import JOB_KIND_CLASS
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
