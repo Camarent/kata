@@ -264,7 +264,7 @@ def test_regenerate_with_nothing_to_study_is_422_and_writes_nothing(
     assert _job_count(db) == jobs_before
 
 
-def test_regenerate_needs_cloud_is_409_and_writes_nothing(
+def test_regenerate_cloud_only_without_token_still_queues_job(
     client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     headers = _token_for(client, db, cfg, "ana")
@@ -272,7 +272,6 @@ def test_regenerate_needs_cloud_is_409_and_writes_nothing(
     body = _create(client, headers, {"title": "basics", "concept_ids": [concept]})
     course_id = int(body["id"])
     _set_ready(db, course_id)
-    before = _course_row(db, course_id)
     jobs_before = _job_count(db)
     monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
     sections = {name: dict(values) for name, values in cfg.sections.items()}
@@ -281,7 +280,6 @@ def test_regenerate_needs_cloud_is_409_and_writes_nothing(
 
     resp = client.post(f"/v1/courses/{course_id}/regenerate", headers=headers)
 
-    assert resp.status_code == 409
-    assert resp.json()["detail"]["code"] == "needs_cloud"
-    assert _course_row(db, course_id) == before
-    assert _job_count(db) == jobs_before
+    assert resp.status_code == 202, resp.text
+    assert _job_count(db) == jobs_before + 1
+    assert _course_row(db, course_id)[1] == "queued"

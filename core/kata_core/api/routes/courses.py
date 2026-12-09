@@ -15,7 +15,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-from kata_core.api.deps import Conn, current_user, get_cfg, refuse_needs_cloud, require_feature
+from kata_core.api.deps import Conn, current_user, get_cfg, require_feature
 from kata_core.auth.service import UserContext
 from kata_core.config import MAX_COURSES_UNLIMITED, Config
 from kata_core.jobs.queue import enqueue
@@ -196,7 +196,6 @@ def queue_course(
     Used by the create route and by the course-from-list and regenerate routes.
     """
     _check_title(title)
-    refuse_needs_cloud(cfg, COURSE_GENERATE_KIND)
     lock_user(conn, user_id)
     limit = _course_limit(cfg)
     if limit != MAX_COURSES_UNLIMITED and count_courses(conn, user_id) >= limit:
@@ -344,7 +343,6 @@ def regenerate_course(
                     "message": f"course is {course.publish_state} upstream; wait for it to finish",
                 },
             )
-        refuse_needs_cloud(cfg, COURSE_GENERATE_KIND)
         carry = _carry_over(conn, user_id, course, cfg)
         concept_ids = carry.carried + carry.added
         if not concept_ids:
@@ -367,7 +365,6 @@ def create_course_route(body: CourseIn, ctx: Caller, conn: Conn, cfg: Cfg) -> Co
 
     The course row and its `course.generate` job are written in one transaction. 422 when the title
     is empty, the rule finds nothing to study, or names a concept the caller cannot see. 409
-    `needs_cloud` when the generate task needs a cloud token that is not set. 409
     `course_limit` when the caller is at the limit, 409 `course_name_taken` when the title is taken.
     Errors return before the job is queued, so nothing is written.
     """
@@ -401,7 +398,7 @@ def regenerate_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -
     """Regenerate a course in place: same id, version+1, concepts carried over plus new gaps.
 
     404 when the course is missing or foreign. 409 `course_busy` while it is queued, generating or
-    building. 409 `needs_cloud` as for create. 422 `nothing_to_study` when no concept is left.
+    building. 422 `nothing_to_study` when no concept is left.
     """
     course, job_id = regenerate_course(conn, ctx.user_id, course_id, cfg)
     return CourseAcceptedOut(**_course_out(course, cfg).model_dump(), job_id=job_id)

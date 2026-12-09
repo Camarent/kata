@@ -6757,7 +6757,7 @@
     },
     "/quiz/sources": {
       "post": {
-        "description": "Queue a fetch of an allowlisted source. 400 when the URL is not on the allowlist, before any fetch.\n\n409 `needs_cloud` when the quiz generate task needs a cloud token that is not set; nothing is queued.",
+        "description": "Queue a fetch of an allowlisted source. 400 when the URL is not on the allowlist, before any fetch.",
         "operationId": "request_source_quiz_sources_post",
         "parameters": [
           {
@@ -8141,7 +8141,7 @@
         "summary": "List Courses Route"
       },
       "post": {
-        "description": "Queue a course for the given concepts, or for the caller's gaps when none are named.\n\nThe course row and its `course.generate` job are written in one transaction. 422 when the title\nis empty, the rule finds nothing to study, or names a concept the caller cannot see. 409\n`needs_cloud` when the generate task needs a cloud token that is not set. 409\n`course_limit` when the caller is at the limit, 409 `course_name_taken` when the title is taken.\nErrors return before the job is queued, so nothing is written.",
+        "description": "Queue a course for the given concepts, or for the caller's gaps when none are named.\n\nThe course row and its `course.generate` job are written in one transaction. 422 when the title\nis empty, the rule finds nothing to study, or names a concept the caller cannot see. 409\n`course_limit` when the caller is at the limit, 409 `course_name_taken` when the title is taken.\nErrors return before the job is queued, so nothing is written.",
         "operationId": "create_course_route_v1_courses_post",
         "parameters": [
           {
@@ -8501,7 +8501,7 @@
     },
     "/v1/courses/{course_id}/regenerate": {
       "post": {
-        "description": "Regenerate a course in place: same id, version+1, concepts carried over plus new gaps.\n\n404 when the course is missing or foreign. 409 `course_busy` while it is queued, generating or\nbuilding. 409 `needs_cloud` as for create. 422 `nothing_to_study` when no concept is left.",
+        "description": "Regenerate a course in place: same id, version+1, concepts carried over plus new gaps.\n\n404 when the course is missing or foreign. 409 `course_busy` while it is queued, generating or\nbuilding. 422 `nothing_to_study` when no concept is left.",
         "operationId": "regenerate_course_route_v1_courses__course_id__regenerate_post",
         "parameters": [
           {

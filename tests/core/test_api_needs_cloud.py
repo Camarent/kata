@@ -88,17 +88,15 @@ def _course_body(concept_id: int) -> dict[str, object]:
     return {"title": "Decorators", "concept_ids": [concept_id]}
 
 
-def test_course_needs_cloud_is_409_and_writes_nothing(
+def test_course_cloud_only_without_token_still_queues(
     cloud_client: TestClient, db: ScratchDatabase, cfg: Config, no_token: None
 ) -> None:
     headers = _headers(cloud_client, db, cfg, "ana")
     concept_id = _concept(cloud_client, headers)
     resp = cloud_client.post("/v1/courses", json=_course_body(concept_id), headers=headers)
-    assert resp.status_code == 409
-    assert resp.json()["detail"]["code"] == "needs_cloud"
-    assert resp.json()["detail"]["message"]
-    assert _count(db, "course") == 0
-    assert _count(db, "jobs") == 0
+    assert resp.status_code == 202, resp.text
+    assert _count(db, "course") == 1
+    assert _count(db, "jobs") == 1
 
 
 def test_course_with_token_is_queued(
