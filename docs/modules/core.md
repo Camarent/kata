@@ -54,7 +54,7 @@ HTTP routes are listed in [docs/api.md](../api.md) (Routes table). Code entry po
 - [core/kata_core/mcp/tools.py](../../core/kata_core/mcp/tools.py) `kata_search(conn, cfg, user_id, query, limit, at)` (limit clamped 1..10); `kata_concept_state(conn, user_id, concept, at)`; `_finish` (gate, then journal).
 - [core/kata_core/mcp/gate.py](../../core/kata_core/mcp/gate.py) `gate(text) -> GateResult(allowed, text, reason)`; `safe_concept_name`; `MAX_RESULT_BYTES` 4096.
 
-- [core/kata_core/egress/scanner.py](../../core/kata_core/egress/scanner.py) `scan(text) -> list[Finding]` - secret rules; findings hold rule kind and offset only; `Finding`, `RULES`; a `high_entropy` match starting inside a URL span (`scheme://...` up to `?`, `#` or a delimiter) is not a finding. Used by the worker guard.
+- [core/kata_core/egress/scanner.py](../../core/kata_core/egress/scanner.py) `scan(text) -> list[Finding]` - secret rules; findings hold rule kind and offset only; `Finding`, `RULES`; the URL span is scheme plus host only (from `scheme://` to the first `/`, `?`, `#`, whitespace or delimiter); a `high_entropy` match lying wholly inside that span is not a finding, so a token in the path or query is scanned.
 - [core/kata_core/api/routes/journal.py](../../core/kata_core/api/routes/journal.py) `GET /v1/journal` (`list_journal`; `limit` default 50, `before_id`); response `JournalPageOut`, items `JournalItemOut`.
 - [core/kata_core/journal/store.py](../../core/kata_core/journal/store.py) `write_entry(conn, user_id, kind, detail, at) -> id`; `read_page(conn, user_id, limit, before_id)`; `JournalEntry`; `MIN_PAGE_LIMIT` 1, `MAX_PAGE_LIMIT` 200.
 - [core/migrations/0005_journal.sql](../../core/migrations/0005_journal.sql) table `journal_entry` (`id` bigserial, `user_id` cascade, `kind`, `detail` jsonb, `created_at`); index on `(user_id, id DESC)`.
@@ -70,7 +70,7 @@ HTTP routes are listed in [docs/api.md](../api.md) (Routes table). Code entry po
 - [core/migrations/0006_events.sql](../../core/migrations/0006_events.sql) tables `event` (UNIQUE `user_id, event_id`) and `message` (`delivered_at` NULL = pending); pending index .
 
 ## Key files
-- [core/kata_core/egress/scanner.py](../../core/kata_core/egress/scanner.py) - secret scanner rules (shared by worker guard).
+- [core/kata_core/egress/scanner.py](../../core/kata_core/egress/scanner.py) - secret scanner rules.
 - `core/kata_core/api/` - FastAPI app, dependencies, route modules (`routes/`).
 - `core/kata_core/auth/` - OIDC bearer check ([oidc.py](../../core/kata_core/auth/oidc.py), Pocket ID tokens only), admin CLI ([admin.py](../../core/kata_core/auth/admin.py), `create-user`). Device tokens and enrolment codes are removed.
 - `core/kata_core/storage/` - repository layer (SQL lives here, not in routes).

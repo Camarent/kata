@@ -41,9 +41,9 @@ Only the Finding fields `kind` and `offset` are reported; the matched text is ne
 
 ## Recommended rule change
 
-Task 7 changes `scan()` in `core/kata_core/egress/scanner.py`: before the rule loop, collect the spans of each URL (from `://` up to the first `?` or `#`, or the end of the non-space run; this covers scheme, host and path). The `high_entropy` rule skips a match that starts inside such a span. `password_assignment` and `private_key` still scan everything. A token in a URL query string stays scanned.
+Shipped in `scan()` in `core/kata_core/egress/scanner.py`: the URL span is scheme plus host only, from `://` to the first `/`, `?`, `#`, whitespace or delimiter. The `high_entropy` rule skips a match only when it lies wholly inside that span. `password_assignment` and `private_key` scan everything. A token in a URL path or query string is scanned (case `url_path_token_blocks`).
 
-Trade-off: a real secret placed in a URL host or path (for example a token in a path sent to a cloud model) passes the guard. The narrower option is to exempt only the `page_key` value of the scan payload. Owner decides between the two before task 7 builds.
+Trade-off: a token placed in a URL path sent to a cloud model is scanned and blocks the call. The cost is a false positive: long mixed-case path slugs can trip `high_entropy` and fail closed with `secret_blocked`. This false positive is known and still open: the owner has not decided to accept it. The narrower option, exempting only the `page_key` value of the scan payload, was not taken.
 
 Shared case file `extension/tests/fixtures/secret-scan-cases.json` (task 7 adds):
 
