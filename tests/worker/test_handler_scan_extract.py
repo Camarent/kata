@@ -88,7 +88,7 @@ def test_registry_discovers_scan_extract_handler() -> None:
 
 
 def test_success_posts_blocks_with_engine_and_sends_scan_prompt() -> None:
-    local = FakeProvider(name="local", model_name="fake-model", script=[_reply(BLOCKS)])
+    local = FakeProvider(name="local", script=[_reply(BLOCKS)])
     client = FakeClient()
 
     scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))

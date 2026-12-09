@@ -333,8 +333,7 @@ def test_no_vision_model_fails_job_named_and_sends_no_image(
     spool = tmp_path / "spool"
     result = _result([_page(1, text="", image="p0001.png")])
     _setup(monkeypatch, spool, _publish_sleep(spool, result, {"p0001.png": _png(20, 20)}))
-    model = "text-only-model"
-    provider = FakeProvider(name="local", script=[], vision=False, model_name=model)
+    provider = FakeProvider(name="local", script=[], vision=False)
     router = fake_router({provider.name: provider})
     client = FakeClient()
     with caplog.at_level(logging.WARNING, logger=handler.__name__):

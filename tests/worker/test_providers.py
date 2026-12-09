@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 from fakes.fake_provider import EXHAUSTED_MESSAGE, FakeProvider
 from kata_worker.providers import TASK_CLASSES, Provider, ProviderError
-from kata_worker.providers.base import Completion, TokenUsage, UsageProvider
 
 SYSTEM = "You are a tutor."
 USER = "Explain TCP in one line."
@@ -54,16 +53,3 @@ def test_fake_provider_satisfies_protocol() -> None:
     assert isinstance(FakeProvider(name="fake", is_cloud=True), Provider)
 
 
-def test_fake_provider_reports_scripted_usage_per_call() -> None:
-    usage = TokenUsage(input_tokens=5, output_tokens=2)
-    fake = FakeProvider(script=["a", "b"], usage_script=[usage])
-
-    first = fake.complete_with_usage(SYSTEM, USER)
-    second = fake.complete_with_usage(SYSTEM, USER)
-
-    assert first == Completion(text="a", usage=usage)
-    assert second == Completion(text="b", usage=None)
-
-
-def test_fake_provider_satisfies_usage_protocol() -> None:
-    assert isinstance(FakeProvider(), UsageProvider)
