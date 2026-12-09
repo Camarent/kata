@@ -33,3 +33,22 @@ export async function loadLastEngine(area: StorageArea): Promise<LastEngine | nu
   const value: unknown = items[LAST_ENGINE_STORAGE_KEY];
   return isLastEngine(value) ? { engine: value.engine, at: value.at } : null;
 }
+
+/** Storage key holding the missing note of the last failed call, as one value. */
+const ENGINE_MISSING_STORAGE_KEY = "engineMissing";
+
+function isEngineMissing(value: unknown): value is EngineMissing {
+  return value === "local" || value === "cloud" || value === "both" || value === "permission";
+}
+
+/** Saves the missing note of the last call: the reason no engine ran, or null when the last call did not fail for it. */
+export async function saveEngineMissing(area: StorageArea, missing: EngineMissing | null): Promise<void> {
+  await area.set({ [ENGINE_MISSING_STORAGE_KEY]: missing });
+}
+
+/** The saved missing note, or null when none is stored or the stored value is malformed. */
+export async function loadEngineMissing(area: StorageArea): Promise<EngineMissing | null> {
+  const items = await area.get(ENGINE_MISSING_STORAGE_KEY);
+  const value: unknown = items[ENGINE_MISSING_STORAGE_KEY];
+  return isEngineMissing(value) ? value : null;
+}
