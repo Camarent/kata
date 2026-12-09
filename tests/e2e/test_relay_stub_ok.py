@@ -9,7 +9,6 @@ state (the saved classification, the job status, the stub request log), never on
 from __future__ import annotations
 import json
 import time
-from collections.abc import Iterator
 from typing import Any
 import httpx
 import pytest
@@ -53,25 +52,7 @@ WORKER_USER = "worker"
 USER = "learner"
 ADD_ON_LABEL = "e2e-add-on"
 LESSON_TEXT = "A ratio compares two quantities by dividing one by the other."
-# The worker reads [routing] from these env overrides (KATA_<SECTION>_<FIELD>).
-ROUTING_TAG_ENV = "KATA_ROUTING_TAG"
-ROUTING_SCAN_CLASSIFY_ENV = "KATA_ROUTING_SCAN_CLASSIFY"
-RELAY_ONLY = "relay"
-# The relay provider allows only the tag class by default; the scan test also relays scan_classify.
-RELAY_CLASSES_ENV = "KATA_PROVIDER_RELAY_TASK_CLASSES"
-RELAY_CLASSES = "tag,scan_classify"
-
-
-@pytest.fixture
-def relay_only(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Route the tag and scan_classify classes to the relay only.
-
-    Set before running_worker loads its config, so the worker's router builds the relay provider.
-    """
-    monkeypatch.setenv(ROUTING_TAG_ENV, RELAY_ONLY)
-    monkeypatch.setenv(ROUTING_SCAN_CLASSIFY_ENV, RELAY_ONLY)
-    monkeypatch.setenv(RELAY_CLASSES_ENV, RELAY_CLASSES)
-    yield
+# The example config's [targets] sends tag and scan_classify to "local" (the add-on's engine): no override.
 
 
 @pytest.fixture
@@ -95,7 +76,6 @@ def test_scan_page_classification_saved_via_stub_then_tag_job_relayed(
     page_server: str,
     live_core: str,
     enrolled: Any,
-    relay_only: None,
     fake_model: FakeModel,
     running_worker: Any,
     tmp_path: Any,

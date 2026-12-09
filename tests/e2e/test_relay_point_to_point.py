@@ -1,5 +1,5 @@
 """Point to point: a tag job leaves the worker by the relay, the built add-on answers it from a loopback
-model, and the job falls to the local fake model once that model is stopped.
+model, and the job fails once that model is stopped (the worker has no fallback chain).
 
 Live core on loopback, the worker's real loop, the built add-on in the browser harness and a stub model
 on 127.0.0.1. The browser cases come from tests/browser/conftest.py (a missing browser skips that case).
@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -19,7 +18,6 @@ from browser.fake_local_model import CHAT_PATH, MODEL_NAME, MODELS_PATH
 from browser.panel_page import open_panel, panel_url
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
 from browser.stub_core import stub_core
-from fakes.fake_model import FakeModel
 from kata_core.config import Config
 from support.oidc import FAKE_PREFIX
 
@@ -42,12 +40,8 @@ LOCAL_MODEL_KEY = "kata.localModel"
 TABS_SELECTOR = "nav.tabs"
 TAG_KIND = "tag"
 LESSON_TEXT = "A ratio compares two quantities by dividing one by the other."
-# The worker reads [routing] tag from this env override (KATA_<SECTION>_<FIELD>).
-ROUTING_TAG_ENV = "KATA_ROUTING_TAG"
-RELAY_THEN_LOCAL = "relay,local"
-# The add-on's loopback model answers the tag with a topic; the fallback model answers another one.
+# The add-on's loopback model answers the tag with a topic.
 RELAY_TOPIC = {"category": "Maths", "topic": "Ratios"}
-FALLBACK_TOPIC = {"category": "Maths", "topic": "Percentages"}
 MODEL_ROUTES: dict[str, Any] = {
     MODELS_PATH: {"data": [{"id": MODEL_NAME}]},
     CHAT_PATH: {
@@ -55,16 +49,6 @@ MODEL_ROUTES: dict[str, Any] = {
     },
 }
 TERMINAL_STATUSES = frozenset({"done", "failed"})
-
-
-@pytest.fixture
-def relay_then_local(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Route the tag class to the relay first and the local fake model second.
-
-    Set before running_worker loads its config, so the worker's router builds the relay provider.
-    """
-    monkeypatch.setenv(ROUTING_TAG_ENV, RELAY_THEN_LOCAL)
-    yield
 
 
 @pytest.fixture
@@ -125,30 +109,24 @@ def _tag_job(core_base: str, token: str) -> dict[str, Any]:
 
 # Drives a real browser: browser-opt-in, needs the built extension, runs with -m browser only.
 @pytest.mark.browser
-def test_tag_job_relayed_then_falls_back_when_model_stops(
+def test_tag_job_relayed_then_fails_when_model_stops(
     browser_name: str,
     driver: Any,
     live_core: str,
     enrolled: Any,
-    relay_then_local: None,
-    fake_model: FakeModel,
     running_worker: Any,
 ) -> None:
     token = enrolled(USER, ADD_ON_LABEL)
-    fake_model.add_reply(json.dumps(FALLBACK_TOPIC))
     with stub_core(MODEL_ROUTES) as model_base:
         _open_add_on(driver, browser_name, live_core, token, model_base)
         relayed = _tag_job(live_core, token)
-    # C1: the add-on's loopback model answered; the local fake model was never asked.
+    # The add-on's loopback model answered the neutral call of the default local target.
     assert relayed["status"] == "done", relayed
     assert relayed["topic"]["label"] == RELAY_TOPIC["topic"], relayed
-    assert fake_model.requests == []
 
-    # C2: the model is stopped now, so the relay call fails and the job falls to the local fake model.
-    fallen = _tag_job(live_core, token)
-    assert fallen["status"] == "done", fallen
-    assert fallen["topic"]["label"] == FALLBACK_TOPIC["topic"], fallen
-    assert len(fake_model.requests) == 1
+    # The model is stopped now, so the add-on reports a failure and the job fails: no fallback chain.
+    failed = _tag_job(live_core, token)
+    assert failed["status"] == "failed", failed
 
     # The panel shows the reason: its Check model reads the stopped model and renders the fixed offline text.
     driver.get(panel_url(browser_name))

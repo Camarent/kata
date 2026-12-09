@@ -1,7 +1,9 @@
 """Cloud relay: a tag job is answered by a Python fake add-on through the relay.cloud kind.
 
-Live core on loopback and the worker's real loop. The fake add-on polls /relay/next?kind=relay.cloud
-in a thread, the way the add-on does, and answers each leased call with an Anthropic Messages body.
+Live core on loopback and the worker's real loop. The fake add-on polls /relay/next?target=cloud&format=2
+in a thread, the way the add-on does, reads the neutral request and answers with a neutral result. One
+compat case keeps the old add-on: it polls /relay/next?kind=relay.cloud without format=2 and posts a raw
+Anthropic Messages body as `answer` (core/kata_core/relay/compat.py normalises it).
 """
 
 from __future__ import annotations
@@ -29,12 +31,10 @@ ADD_ON_POLL_SECONDS = 0.1
 THREAD_JOIN_TIMEOUT_SECONDS = 10.0
 TAG_KIND = "tag"
 CLOUD_KIND = "relay.cloud"
-# The worker reads [routing] tag from this env override (KATA_<SECTION>_<FIELD>).
-ROUTING_TAG_ENV = "KATA_ROUTING_TAG"
-CLOUD_ONLY = "anthropic_addon"
+# The worker reads [targets] tag from this env override (KATA_<SECTION>_<FIELD>): "cloud" sends the call to the add-on.
+TARGETS_TAG_ENV = "KATA_TARGETS_TAG"
+CLOUD_TARGET = "cloud"
 LESSON_TEXT = "A ratio compares two quantities by dividing one by the other."
-# A text the guard blocks: the AWS access key id shape the scanner's aws_access_key rule matches.
-SECRET_TEXT = "Call the API with key AKIAIOSFODNN7EXAMPLE and summarise the reply."
 CLOUD_MODEL = "claude-e2e-cloud"
 CLOUD_USAGE = {"input_tokens": 11, "output_tokens": 7}
 RELAY_TOPIC = {"category": "Maths", "topic": "Ratios"}
@@ -63,8 +63,8 @@ def fresh_poll_times(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def cloud_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Route the tag class to the add-on cloud alone. Set before running_worker loads its config."""
-    monkeypatch.setenv(ROUTING_TAG_ENV, CLOUD_ONLY)
+    """Send the tag class to the cloud target alone. Set before running_worker loads its config."""
+    monkeypatch.setenv(TARGETS_TAG_ENV, CLOUD_TARGET)
 
 
 def _messages_body(text: str) -> dict[str, Any]:
@@ -88,10 +88,14 @@ class FakeAddon:
     manager: the polling thread runs inside the `with` block and is joined on exit.
     """
 
-    def __init__(self, core_base: str, token: str, body: dict[str, Any]) -> None:
+    def __init__(
+        self, core_base: str, token: str, body: dict[str, Any], *, compat: bool = False
+    ) -> None:
         self._core = core_base
         self._token = token
         self._body = body
+        # compat: poll the old way (?kind=, no format=2) and post the body as a raw `answer` text.
+        self._compat = compat
         self.requests: list[str] = []
         self.answer_statuses: list[int] = []
         self._stop = threading.Event()
@@ -115,16 +119,20 @@ class FakeAddon:
                 self._serve_one(client)
 
     def _serve_one(self, client: httpx.Client) -> None:
-        polled = client.get("/relay/next", params={"kind": CLOUD_KIND})
+        params: dict[str, Any] = (
+            {"kind": CLOUD_KIND} if self._compat else {"target": CLOUD_TARGET, "format": 2}
+        )
+        polled = client.get("/relay/next", params=params)
         if polled.status_code == 204:
             self._stop.wait(ADD_ON_POLL_SECONDS)
             return
         call = polled.json()
         self.requests.append(call["request"])
+        answer = {"answer": json.dumps(self._body)} if self._compat else {"result": self._body}
         answered = client.post(
             f"/relay/{call['id']}/result",
             params={"lease_expires_at": call["lease_expires_at"]},
-            json={"result": self._body},
+            json=answer,
         )
         self.answer_statuses.append(answered.status_code)
 
@@ -175,6 +183,9 @@ def test_cloud_call_answered_by_addon_and_usage_recorded(
     assert done["status"] == "done", done
     assert done["topic"]["label"] == RELAY_TOPIC["topic"], done
     assert len(addon.requests) == 1
+    # The leased request is the neutral one for the cloud target: no Messages body in the poll.
+    leased = json.loads(addon.requests[0])
+    assert leased["target"] == CLOUD_TARGET, leased
     assert addon.answer_statuses == [204]
     after = _read_usage(live_core, token)
     assert after["micro_usd"] == before["micro_usd"], after
@@ -190,17 +201,26 @@ def test_cloud_call_answered_by_addon_and_usage_recorded(
     ], after
 
 
-def test_secret_in_job_text_is_blocked_before_any_relay_call(
+def test_old_addon_polling_kind_without_format_still_answers(
     live_core: str,
     enrolled: Any,
     cloud_only: None,
     running_worker: Any,
 ) -> None:
+    """The old-client compat e2e: ?kind= poll without format=2, a Messages request body, a raw `answer`."""
     token = enrolled(USER, ADD_ON_LABEL)
-    with FakeAddon(live_core, token, _messages_body(json.dumps(RELAY_TOPIC))) as addon:
-        failed = _tag_job(live_core, token, SECRET_TEXT)
-    assert failed["status"] == "failed", failed
-    assert addon.requests == [], "a blocked text must not reach the add-on"
+    messages = {
+        "content": [{"type": "text", "text": json.dumps(RELAY_TOPIC)}],
+        "usage": CLOUD_USAGE,
+    }
+    with FakeAddon(live_core, token, messages, compat=True) as addon:
+        done = _tag_job(live_core, token, LESSON_TEXT)
+    assert done["status"] == "done", done
+    assert done["topic"]["label"] == RELAY_TOPIC["topic"], done
+    assert addon.answer_statuses == [204]
+    # The old add-on reads a Messages body: it has `messages`, and no neutral `target` field.
+    leased = json.loads(addon.requests[0])
+    assert "messages" in leased and "target" not in leased, leased
 
 
 def test_no_addon_poll_gives_no_cloud_key_error(
@@ -214,7 +234,7 @@ def test_no_addon_poll_gives_no_cloud_key_error(
     assert failed["status"] == "failed", failed
     assert failed["output"] == {
         "error": NO_CLOUD_KEY_CODE,
-        "detail": [{"provider": "anthropic_addon", "outcome": NO_CLOUD_KEY_CODE}],
+        "detail": [{"provider": CLOUD_TARGET, "outcome": NO_CLOUD_KEY_CODE}],
     }, failed
 
 

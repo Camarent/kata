@@ -34,9 +34,9 @@ ADD_ON_POLL_SECONDS = 0.1
 THREAD_JOIN_TIMEOUT_SECONDS = 10.0
 TAG_KIND = "tag"
 CLOUD_KIND = "relay.cloud"
-# The worker reads [routing] tag from this env override (KATA_<SECTION>_<FIELD>).
-ROUTING_TAG_ENV = "KATA_ROUTING_TAG"
-CLOUD_ONLY = "anthropic_addon"
+# The worker reads [targets] tag from this env override (KATA_<SECTION>_<FIELD>): "cloud" sends the call to the add-on.
+TARGETS_TAG_ENV = "KATA_TARGETS_TAG"
+CLOUD_TARGET = "cloud"
 LESSON_TEXT = "A ratio compares two quantities by dividing one by the other."
 RELAY_TOPIC = {"category": "Maths", "topic": "Ratios"}
 TERMINAL_STATUSES = frozenset({"done", "failed"})
@@ -73,8 +73,8 @@ def fresh_poll_times(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def cloud_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Route the tag class to the add-on cloud alone. Set before running_worker loads its config."""
-    monkeypatch.setenv(ROUTING_TAG_ENV, CLOUD_ONLY)
+    """Send the tag class to the cloud target alone. Set before running_worker loads its config."""
+    monkeypatch.setenv(TARGETS_TAG_ENV, CLOUD_TARGET)
 
 
 def _result_body(text: str) -> dict[str, Any]:
