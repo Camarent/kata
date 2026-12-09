@@ -24,8 +24,7 @@ PAYLOAD = json.dumps(
         "known": ["Three-way handshake"],
     }
 )
-# Routed.model is empty until a later task reports the engine instead (transitional).
-OUTPUT_META = {"provider": "local", "model": ""}
+OUTPUT_META = {"engine": "local"}
 BLOCKS = [
     {
         "id": 1,
@@ -88,13 +87,13 @@ def test_registry_discovers_scan_extract_handler() -> None:
     assert load_handlers()[scan_handler.KIND] is scan_handler.handle
 
 
-def test_success_posts_blocks_with_provider_and_model_and_sends_scan_prompt() -> None:
+def test_success_posts_blocks_with_engine_and_sends_scan_prompt() -> None:
     local = FakeProvider(name="local", model_name="fake-model", script=[_reply(BLOCKS)])
     client = FakeClient()
 
     scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
-    assert client.outputs == [(12, {"blocks": BLOCKS, "provider": "local", "model": ""})]
+    assert client.outputs == [(12, {"blocks": BLOCKS, **OUTPUT_META})]
     assert client.failed == []
     assert local.calls == [(scan_handler.SCAN_SYSTEM_PROMPT, PAYLOAD)]
 

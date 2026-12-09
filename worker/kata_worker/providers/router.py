@@ -77,15 +77,6 @@ class Routed:
     reply: str
     engine: str
 
-    # Transitional: the handlers read `provider` and `model` until a later task moves them to `engine`.
-    @property
-    def provider(self) -> str:
-        return self.engine
-
-    @property
-    def model(self) -> str:
-        return ""
-
 
 def _failure_outcome(exc: ProviderError) -> FailureOutcome:
     """The stored outcome of a provider call that raised: from the error's class and code only."""

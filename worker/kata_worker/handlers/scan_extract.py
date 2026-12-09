@@ -120,11 +120,11 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
     try:
         blocks: list[dict[str, Any]] = []
-        provider = model = ""
+        engine = ""
         for payload in _payloads(job.payload, cap):
             routed = router.route(SCAN_CLASS, SCAN_SYSTEM_PROMPT, payload)
             blocks.extend(parse_extraction(routed.reply))
-            provider, model = routed.provider, routed.model
+            engine = routed.engine
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or parse failure must fail this job, not stop the worker
@@ -132,4 +132,4 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
     log.info("job %s extracted concepts of %d blocks", job.id, len(blocks))
-    client.output(job.id, {"blocks": blocks, "provider": provider, "model": model})
+    client.output(job.id, {"blocks": blocks, "engine": engine})
