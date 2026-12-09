@@ -231,7 +231,7 @@ Each key can be overridden with the env var `KATA_TARGETS_<KEY>` (for example `K
 - `trainer.max_courses_per_user` caps the courses one user can hold. `POST /v1/courses` refuses a new course above the cap. `0` means unlimited.
 - Course names are unique per user. The side panel lists, creates and deletes courses.
 - Each task class is answered where its `[targets]` key says: `local` or `cloud`.
-- One worker program runs on the GPU machine next to Ollama. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and an OAuth bearer token fetched with `worker.client_id` and the secret from the env var `worker.client_secret_env` or the file `worker.client_secret_file` (token source: `kata_core.learn.credentials`).
+- One worker program runs on the owner's machine and holds no model; model calls go to the owner's add-on. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and an OAuth bearer token fetched with `worker.client_id` and the secret from the env var `worker.client_secret_env` or the file `worker.client_secret_file` (token source: `kata_core.learn.credentials`).
 - The worker runs as the owning user, never as root. It accepts only a fixed allow-list of subcommands.
 - The control jobs `modelhost.up`, `modelhost.use`, `modelhost.measure` and `modelhost.status` go through the same job queue as the other jobs.
 - Each intervention in `[policy]` (quiet mark, nudge, stop) has an `*_enabled` switch and a threshold: `*_error_threshold` or `*_seconds`, set per intervention.

@@ -79,7 +79,7 @@ To scan a page, open a lesson page, open the side panel and click "Scan this pag
 
 ### Worker (not yet verified end to end)
 
-The worker runs model jobs next to a local Ollama server. The steps are in [`docs/deployment.md`](docs/deployment.md) and the settings in [`docs/configuration.md`](docs/configuration.md). No full run on a real machine is recorded yet.
+The worker holds no model: it queues model calls for the owner's add-on, which runs them on its local or cloud engine. The steps are in [`docs/deployment.md`](docs/deployment.md) and the settings in [`docs/configuration.md`](docs/configuration.md). No full run on a real machine is recorded yet.
 
 Model routing: every task class is answered either by the local model or by the cloud model, and both are answered through your own add-on. The add-on picks which of its own settings answers each call, the address of your local model host or a cloud API key, and falls through to the other when one is not set. Vision goes to the cloud model by default. The local model is a model server running on a machine you control; the cloud model is a hosted model service you reach with an API key. The kata server itself calls no model and holds no model key; it only queues the jobs. Which task class goes where is set per class in `[targets]`; see [`docs/configuration.md`](docs/configuration.md).
 
