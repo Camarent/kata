@@ -97,7 +97,11 @@ def live_core(cfg: Config, db: _core_conftest.ScratchDatabase) -> Iterator[str]:
     app = create_app(cfg)
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:
-        with db.connect() as conn:
+        # Autocommit: a yield dependency's teardown, where `with conn:` commits, runs only
+        # after the response is sent (FastAPI function scope), so a client that issues its
+        # next request at once can miss the write. Autocommit makes every write durable
+        # before its response, like the explicit conn.commit() the lease routes already do.
+        with db.connect(autocommit=True) as conn:
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
