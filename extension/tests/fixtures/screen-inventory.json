@@ -3459,7 +3459,7 @@
       "A secret was found in the text, so it was not sent to the cloud.",
       "The browser did not allow access to the local model address.",
       "Access to that address was refused.",
-      "Allow access for the address in Settings, then try again.",
+      "Press Save in Settings to allow access to the address, then try again.",
       "The local model server did not answer the model list check.",
       "The server is not running or the address is wrong.",
       "Check the server and its address in Settings, then check again.",

@@ -632,7 +632,6 @@ describe("renderPanel", () => {
       localModel: {
         onSave: vi.fn(async () => {}),
         onCheck: vi.fn(async () => {}),
-        onAllow: vi.fn(),
       },
     });
     renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "settings", localModel }, h);
@@ -645,7 +644,7 @@ describe("renderPanel", () => {
       probe: null,
     };
     const h = handlers({
-      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}), onAllow: vi.fn() },
+      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}) },
     });
     const state: PanelState = { session, rows: [], status: { kind: "idle" }, tab: "settings", localModel };
     renderPanel(root, state, h);
@@ -666,7 +665,7 @@ describe("renderPanel", () => {
   it("a successful save wins over the typed host value on the draw right after it", () => {
     const stored = { host: "127.0.0.1", port: 11434, modelName: "" };
     const h = handlers({
-      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}), onAllow: vi.fn() },
+      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}) },
     });
     const state: PanelState = {
       session,
@@ -690,7 +689,7 @@ describe("renderPanel", () => {
   it("keeps a host typed after a save when the panel is drawn again", () => {
     const stored = { host: "127.0.0.1", port: 11434, modelName: "" };
     const h = handlers({
-      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}), onAllow: vi.fn() },
+      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}) },
     });
     const state: PanelState = {
       session,
@@ -727,7 +726,7 @@ describe("renderPanel", () => {
   it("shows the saved values on both draws of one save", () => {
     const stored = { host: "127.0.0.1", port: 11434, modelName: "" };
     const h = handlers({
-      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}), onAllow: vi.fn() },
+      localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}) },
     });
     const state: PanelState = {
       session,

@@ -94,8 +94,8 @@ describe("permission refused", () => {
       state,
       draw: () => {},
     });
-    handlers.onAllow("nas.lan");
-    await vi.waitFor(() => expect(state.localModel?.notice).toBe(failureMessage("permission_refused").message));
+    await handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, modelName: "" });
+    expect(state.localModel?.notice).toBe(failureMessage("permission_refused").message);
   });
 });
 

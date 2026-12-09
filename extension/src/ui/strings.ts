@@ -408,7 +408,7 @@ export const FAILURE_PENDING_COPY = {
   permission_refused: {
     happened: "The browser did not allow access to the local model address.",
     cause: "Access to that address was refused.",
-    next: "Allow access for the address in Settings, then try again.",
+    next: "Press Save in Settings to allow access to the address, then try again.",
   },
   probe_failed: {
     happened: "The local model server did not answer the model list check.",

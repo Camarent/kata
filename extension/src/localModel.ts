@@ -141,7 +141,7 @@ function assertHost(host: string): void {
 }
 
 /** Throws when settings would send requests to a bad scheme, host or port. */
-function assertSettings(settings: LocalModelSettings): void {
+export function assertSettings(settings: LocalModelSettings): void {
   if (!isLocalModelScheme(settings.scheme)) {
     throw new LocalModelSettingsError("local model scheme must be http or https");
   }

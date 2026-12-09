@@ -128,7 +128,7 @@ function stubPanelHandlers(): PanelHandlers {
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),
-    localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}), onAllow: vi.fn() },
+    localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}) },
   };
 }
 
@@ -173,35 +173,61 @@ describe("localModelHandlers save through the panel draw", () => {
   });
 });
 
-describe("localModelHandlers permission", () => {
-  it("asks the browser for the loopback origin of the stored host and reports the grant", () => {
+describe("localModelHandlers save permission", () => {
+  it("requests the typed non-loopback host origin before any await in the click", () => {
     const state = panelState();
     const permissions = permissionsApi(true);
     const handlers = localModelHandlers({ area: memoryArea(), fetchFn: offlineFetch, permissions, state, draw: () => {} });
-    handlers.onAllow("127.0.0.1");
-    expect(permissions.request).toHaveBeenCalledWith({ origins: ["http://127.0.0.1/*"] });
-  });
-
-  it("asks for the typed host, not the stored one, and says it was granted", async () => {
-    const state = panelState();
-    const permissions = permissionsApi(true);
-    const handlers = localModelHandlers({ area: memoryArea(), fetchFn: offlineFetch, permissions, state, draw: () => {} });
-    handlers.onAllow("nas.lan");
-    await vi.waitFor(() => expect(state.localModel?.notice).toBe("Access granted."));
+    void handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, modelName: "" });
+    expect(permissions.request).toHaveBeenCalledTimes(1);
     expect(permissions.request).toHaveBeenCalledWith({ origins: ["http://nas.lan/*"] });
   });
 
-  it("says access not granted when the browser refuses the host", async () => {
+  it("asks the browser for nothing when the host is refused as invalid", async () => {
     const state = panelState();
+    const permissions = permissionsApi(true);
+    const handlers = localModelHandlers({ area: memoryArea(), fetchFn: offlineFetch, permissions, state, draw: () => {} });
+    await handlers.onSave({ scheme: "http", host: "user@nas.lan", port: 11434, modelName: "" });
+    expect(permissions.request).not.toHaveBeenCalled();
+    expect(state.localModel?.notice).toBe("local model host must not contain credentials");
+  });
+
+  it("requests nothing for a loopback host and saves it", async () => {
+    const state = panelState();
+    const permissions = permissionsApi(true);
+    const handlers = localModelHandlers({ area: memoryArea(), fetchFn: offlineFetch, permissions, state, draw: () => {} });
+    await handlers.onSave({ scheme: "http", host: "localhost", port: 8080, modelName: "" });
+    expect(permissions.request).not.toHaveBeenCalled();
+    expect(state.localModel?.notice).toBe("Saved.");
+  });
+
+  it("saves nothing and flips no setting when the browser refuses the host", async () => {
+    const state = panelState();
+    const base = memoryArea();
+    const set = vi.fn(base.set);
+    const area: StorageArea = { ...base, set };
     const handlers = localModelHandlers({
-      area: memoryArea(),
+      area,
       fetchFn: offlineFetch,
       permissions: permissionsApi(false),
       state,
       draw: () => {},
     });
-    handlers.onAllow("nas.lan");
-    await vi.waitFor(() => expect(state.localModel?.notice).toBe(failureMessage("permission_refused").message));
+    await handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, modelName: "llama3" });
+    expect(set).not.toHaveBeenCalled();
+    expect(state.localModel?.settings).toEqual(DEFAULT_LOCAL_MODEL_SETTINGS);
+    expect(state.localModel?.notice).toBe(failureMessage("permission_refused").message);
+  });
+
+  it("treats a rejected request as refused and saves nothing", async () => {
+    const state = panelState();
+    const set = vi.fn(memoryArea().set);
+    const area: StorageArea = { ...memoryArea(), set };
+    const permissions = { request: vi.fn(() => Promise.reject(new Error("no user gesture"))) };
+    const handlers = localModelHandlers({ area, fetchFn: offlineFetch, permissions, state, draw: () => {} });
+    await handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, modelName: "" });
+    expect(set).not.toHaveBeenCalled();
+    expect(state.localModel?.notice).toBe(failureMessage("permission_refused").message);
   });
 });
 
@@ -323,7 +349,7 @@ describe("localModelHandlers save keeps the typed settings", () => {
 });
 
 describe("renderLocalModelSettings form without a switch", () => {
-  const handlersStub = () => ({ onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() });
+  const handlersStub = () => ({ onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()) });
 
   it("renders no use checkbox", () => {
     const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null };
@@ -392,17 +418,11 @@ describe("renderLocalModelSettings form without a switch", () => {
     await vi.waitFor(() => expect(section.querySelector(".local-model-warning")).toBeNull());
   });
 
-  it("names the allow button for the host and passes the typed host", () => {
+  it("has no Allow access button: Save is the only control that asks for the host", () => {
     const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null };
-    const handlers = handlersStub();
-    const section = renderLocalModelSettings(view, handlers);
-    const allow = section.querySelector<HTMLButtonElement>(".local-model-allow");
-    expect(allow?.textContent).toBe("Allow access to this host");
-    const hostInput = section.querySelector<HTMLInputElement>(".local-model-host-input");
-    if (hostInput === null) throw new Error("host input is missing");
-    hostInput.value = " nas.lan ";
-    allow?.click();
-    expect(handlers.onAllow).toHaveBeenCalledWith("nas.lan");
+    const section = renderLocalModelSettings(view, handlersStub());
+    expect(section.querySelector(".local-model-allow")).toBeNull();
+    expect(section.querySelector(".local-model-save")?.textContent).toBe("Save settings");
   });
 });
 
@@ -412,7 +432,7 @@ describe("renderLocalModelSettings", () => {
       settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "llama3" },
       probe: { ok: true as const, model: "llama3" },
     };
-    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() };
+    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()) };
     const section = renderLocalModelSettings(view, handlers);
     expect(section.querySelector(".local-model-address")?.textContent).toBe("Address: http://127.0.0.1:11434");
     expect(section.querySelector(".local-model-port")?.textContent).toBe("Port: 11434");
@@ -421,7 +441,7 @@ describe("renderLocalModelSettings", () => {
   });
 
   it("marks a failed check with the error class and leaves an ok check plain", () => {
-    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() };
+    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()) };
     const settings = { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "llama3" };
     const failed = renderLocalModelSettings(
       { settings, probe: { ok: false as const, errorText: "local model server is offline" } },
@@ -437,7 +457,7 @@ describe("renderLocalModelSettings", () => {
       settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "" },
       probe: null,
     };
-    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() };
+    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()) };
     const section = renderLocalModelSettings(view, handlers);
     const hostInput = section.querySelector<HTMLInputElement>(".local-model-host-input");
     const portInput = section.querySelector<HTMLInputElement>(".local-model-port-input");
@@ -453,14 +473,4 @@ describe("renderLocalModelSettings", () => {
     expect(handlers.onSave).toHaveBeenCalledWith({ scheme: "http", host: "localhost", port: 8080, modelName: "phi" });
   });
 
-  it("calls onAllow when the Allow access to this host button is clicked", () => {
-    const view = {
-      settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "" },
-      probe: null,
-    };
-    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()), onAllow: vi.fn() };
-    const section = renderLocalModelSettings(view, handlers);
-    section.querySelector<HTMLButtonElement>(".local-model-allow")?.click();
-    expect(handlers.onAllow).toHaveBeenCalledTimes(1);
-  });
 });
