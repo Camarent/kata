@@ -6,6 +6,7 @@ the other side's routes.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -42,8 +43,9 @@ def test_next_carries_only_id_lease_and_request(
 
     assert resp.status_code == 200
     body = resp.json()
-    assert set(body) == {"id", "lease_expires_at", "request", "kind"}
+    assert set(body) == {"id", "lease_expires_at", "request", "kind", "target"}
     assert (body["id"], body["request"], body["kind"]) == (job_id, "hello model", "relay.chat")
+    assert body["target"] is None
     assert body["lease_expires_at"] is not None
     assert not [key for key in body if "url" in key or "host" in key]
 
@@ -353,3 +355,238 @@ def test_oversize_answer_is_413_and_leaves_the_call_leased(
 
     assert resp.status_code == 413
     assert status.json()["status"] == "leased"
+
+
+def _neutral(target: str) -> dict[str, Any]:
+    return {
+        "v": 2,
+        "target": target,
+        "task_class": "chat",
+        "system": "be brief",
+        "user": "hi",
+        "max_tokens": 10,
+    }
+
+
+def _result(engine: str, text: str) -> dict[str, Any]:
+    return {"v": 2, "engine": engine, "text": text}
+
+
+def test_target_call_is_leased_by_target_and_next_names_the_target(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = client.post(
+        "/relay/calls",
+        json={"user_id": ana_id, "request": _neutral("cloud"), "target": "cloud"},
+        headers=_worker(cfg),
+    ).json()["id"]
+
+    resp = client.get("/relay/next", params={"target": "cloud", "format": 2}, headers=ana)
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert (body["id"], body["kind"], body["target"]) == (job_id, "relay.cloud", "cloud")
+    assert json.loads(body["request"])["target"] == "cloud"
+
+
+def test_target_call_whose_kind_agrees_with_its_target_is_accepted(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana_token = bearer_and_user(db, "ana")
+
+    resp = client.post(
+        "/relay/calls",
+        json={
+            "user_id": ana_id,
+            "request": _neutral("cloud"),
+            "target": "cloud",
+            "kind": "relay.cloud",
+        },
+        headers=_worker(cfg),
+    )
+
+    assert resp.status_code == 200
+    leased = client.get("/relay/next", params={"target": "cloud", "format": 2}, headers=ana_token)
+    assert (leased.status_code, leased.json()["kind"]) == (200, "relay.cloud")
+
+
+def test_target_poll_records_presence_for_the_targets_kind(
+    client: TestClient, db: ScratchDatabase, cfg: Config, no_polls: None
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+
+    assert (
+        client.get("/relay/next", params={"target": "cloud", "format": 2}, headers=ana).status_code
+        == 204
+    )
+    cloud = _presence(client, _worker(cfg), ana_id)
+    cloud_kind = client.get(
+        "/relay/presence", params={"user_id": ana_id, "kind": "relay.cloud"}, headers=_worker(cfg)
+    )
+
+    assert cloud_kind.json() == {"polled_recently": True}
+    assert cloud.json() == {"polled_recently": False}
+
+
+def test_target_call_with_kind_that_disagrees_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, _ = bearer_and_user(db, "ana")
+
+    resp = client.post(
+        "/relay/calls",
+        json={
+            "user_id": ana_id,
+            "request": _neutral("cloud"),
+            "target": "cloud",
+            "kind": "relay.chat",
+        },
+        headers=_worker(cfg),
+    )
+
+    assert resp.status_code == 422
+
+
+def test_target_call_with_a_neutral_request_for_another_target_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, _ = bearer_and_user(db, "ana")
+
+    resp = client.post(
+        "/relay/calls",
+        json={"user_id": ana_id, "request": _neutral("local"), "target": "cloud"},
+        headers=_worker(cfg),
+    )
+
+    assert resp.status_code == 422
+
+
+def test_target_call_with_a_model_key_in_the_request_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, _ = bearer_and_user(db, "ana")
+    request = {**_neutral("cloud"), "model": "some-model"}
+
+    resp = client.post(
+        "/relay/calls",
+        json={"user_id": ana_id, "request": request, "target": "cloud"},
+        headers=_worker(cfg),
+    )
+
+    assert resp.status_code == 422
+
+
+def test_next_by_target_needs_format_2(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    _, ana = bearer_and_user(db, "ana")
+
+    assert client.get("/relay/next", params={"target": "local"}, headers=ana).status_code == 422
+    assert client.get("/relay/next", params={"format": 2}, headers=ana).status_code == 422
+
+
+def test_result_v2_is_stored_as_its_json_output(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = _queue(client, _worker(cfg), ana_id, "hello")
+    lease = _next(client, ana).json()["lease_expires_at"]
+
+    resp = client.post(
+        f"/relay/{job_id}/result",
+        json={"result": _result("local", "hi there")},
+        headers=ana,
+        params={"lease_expires_at": lease},
+    )
+    status = client.get(f"/relay/calls/{job_id}", params={"user_id": ana_id}, headers=_worker(cfg))
+
+    assert resp.status_code == 204
+    assert status.json() == {
+        "status": "done",
+        "output": {"v": 2, "engine": "local", "text": "hi there", "usage": None},
+    }
+
+
+def test_answer_with_both_or_neither_field_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = _queue(client, _worker(cfg), ana_id, "hello")
+    lease = _next(client, ana).json()["lease_expires_at"]
+    url = f"/relay/{job_id}/result"
+
+    both = client.post(
+        url,
+        json={"answer": "a", "result": _result("local", "b")},
+        headers=ana,
+        params={"lease_expires_at": lease},
+    )
+    neither = client.post(url, json={}, headers=ana, params={"lease_expires_at": lease})
+
+    assert both.status_code == 422
+    assert neither.status_code == 422
+
+
+def test_oversize_result_is_413_and_leaves_the_call_leased(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = _queue(client, _worker(cfg), ana_id, "hello")
+    lease = _next(client, ana).json()["lease_expires_at"]
+    cap = int(cfg.get("relay", "max_answer_bytes"))
+
+    resp = client.post(
+        f"/relay/{job_id}/result",
+        json={"result": _result("cloud", "x" * cap)},
+        headers=ana,
+        params={"lease_expires_at": lease},
+    )
+    status = client.get(f"/relay/calls/{job_id}", params={"user_id": ana_id}, headers=_worker(cfg))
+
+    assert resp.status_code == 413
+    assert status.json()["status"] == "leased"
+
+
+def test_non_ascii_result_is_measured_in_utf8_bytes_not_escaped_json(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = _queue(client, _worker(cfg), ana_id, "hello")
+    lease = _next(client, ana).json()["lease_expires_at"]
+    cap = int(cfg.get("relay", "max_answer_bytes"))
+    # cap // 4 "é" is cap / 2 UTF-8 bytes (under the cap) but about 1.5 cap as ASCII-escaped JSON.
+    text = "é" * (cap // 4)
+
+    resp = client.post(
+        f"/relay/{job_id}/result",
+        json={"result": _result("local", text)},
+        headers=ana,
+        params={"lease_expires_at": lease},
+    )
+    status = client.get(f"/relay/calls/{job_id}", params={"user_id": ana_id}, headers=_worker(cfg))
+
+    assert resp.status_code == 204
+    assert status.json()["status"] == "done"
+
+
+def test_failure_stores_the_no_engine_and_secret_blocked_reasons(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    for reason in ("no_engine", "secret_blocked"):
+        job_id = _queue(client, _worker(cfg), ana_id, "hello")
+        lease = _next(client, ana).json()["lease_expires_at"]
+
+        resp = client.post(
+            f"/relay/{job_id}/fail",
+            json={"reason": reason},
+            headers=ana,
+            params={"lease_expires_at": lease},
+        )
+        status = client.get(
+            f"/relay/calls/{job_id}", params={"user_id": ana_id}, headers=_worker(cfg)
+        )
+
+        assert resp.status_code == 204
+        assert status.json() == {"status": "failed", "output": {"reason": reason}}

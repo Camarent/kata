@@ -12,13 +12,15 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from kata_core.api.deps import Conn, current_user, get_cfg, machine_only
 from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
+from kata_core.relay.contract import NeutralRequest, NeutralResult, Target
 from kata_core.relay.service import (
     RELAY_KIND,
+    RELAY_TARGET_KINDS,
     FailureReason,
     RelayKind,
     RelayRefused,
@@ -26,12 +28,18 @@ from kata_core.relay.service import (
     poll,
     polled_recently,
     post_failure,
+    post_neutral_result,
     post_result,
     record_poll,
     take_next,
 )
 
 router = APIRouter(prefix="/relay")
+
+# The engine target a queue kind was leased for: the inverse of RELAY_TARGET_KINDS.
+RELAY_TARGET_BY_KIND: dict[str, Target] = {
+    kind: target for target, kind in RELAY_TARGET_KINDS.items()
+}
 
 WorkerCaller = Annotated[AuthContext, Depends(machine_only())]
 AddonCaller = Annotated[UserContext, Depends(current_user)]
@@ -40,9 +48,13 @@ LeaseQuery = Annotated[datetime, Query(alias="lease_expires_at")]
 
 
 class CallRequest(BaseModel):
+    """A queued call. Old form: `request` is the chat text and `kind` picks the queue. Contract v2: `target`
+    is set and `request` is a NeutralRequest for that same target; `kind`, when sent, must agree."""
+
     user_id: int
-    request: str
-    kind: RelayKind = RELAY_KIND
+    request: str | NeutralRequest
+    kind: RelayKind | None = None
+    target: Target | None = None
 
 
 class CallResponse(BaseModel):
@@ -61,6 +73,8 @@ class NextResponse(BaseModel):
     request: str
     # The job kind the lease was taken under: the queue's own value, one of the two relay kinds.
     kind: str
+    # The engine target of a `?target=` (format=2) poll; None for a `?kind=` poll.
+    target: Target | None = None
 
 
 class PresenceResponse(BaseModel):
@@ -68,20 +82,46 @@ class PresenceResponse(BaseModel):
 
 
 class AnswerRequest(BaseModel):
-    answer: str
+    """Exactly one of `answer` (the old raw text) and `result` (contract v2) is set."""
+
+    answer: str | None = None
+    result: NeutralResult | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one_answer(self) -> AnswerRequest:
+        if (self.answer is None) == (self.result is None):
+            raise ValueError("send exactly one of answer or result")
+        return self
 
 
 class FailRequest(BaseModel):
     reason: FailureReason
 
 
+def _call_kind_and_payload(body: CallRequest) -> tuple[RelayKind, str]:
+    """The queue kind and stored payload of a call. 422 when `kind` and `target` disagree or the
+    request is not a NeutralRequest for `target`."""
+    if body.target is None:
+        if not isinstance(body.request, str):
+            raise HTTPException(status_code=422, detail="request must be text without a target")
+        return body.kind or RELAY_KIND, body.request
+    kind = RELAY_TARGET_KINDS[body.target]
+    if body.kind is not None and body.kind != kind:
+        raise HTTPException(status_code=422, detail=f"kind {body.kind} does not match target")
+    if not isinstance(body.request, NeutralRequest) or body.request.target != body.target:
+        raise HTTPException(status_code=422, detail="request must be a NeutralRequest for target")
+    return kind, body.request.model_dump_json()
+
+
 @router.post("/calls", response_model=CallResponse)
 def create_call(
     body: CallRequest, ctx: WorkerCaller, conn: Conn, cfg: Annotated[Config, Depends(get_cfg)]
 ) -> CallResponse:
-    """Queue `request` as a relay call of `user_id`. 413 when the request is over `[relay] max_request_bytes`."""
+    """Queue `request` as a relay call of `user_id`. 413 when the request is over `[relay] max_request_bytes`.
+    422 when `kind` and `target` disagree, or a `target` call's request is not a NeutralRequest for it."""
+    kind, payload = _call_kind_and_payload(body)
     try:
-        job_id = enqueue_call(conn, body.user_id, body.request, cfg=cfg, kind=body.kind)
+        job_id = enqueue_call(conn, body.user_id, payload, cfg=cfg, kind=kind)
     except RelayRefused as exc:
         conn.rollback()
         raise HTTPException(status_code=413, detail=str(exc)) from exc
@@ -105,13 +145,25 @@ def next_call(
     conn: Conn,
     cfg: Annotated[Config, Depends(get_cfg)],
     kind: Annotated[list[RelayKind] | None, Query()] = None,
+    target: Annotated[list[Target] | None, Query()] = None,
+    format_: Annotated[int | None, Query(alias="format")] = None,
 ) -> NextResponse | Response:
     """Lease the oldest relay call of the caller of the `?kind=` kinds (relay.chat when none). 204 when none is waiting.
 
-    Each asked kind records a poll, so presence is per kind: an add-on that asks for relay.chat only
-    never makes the cloud look present.
+    `?target=` (repeatable, with `format=2`) asks by engine target instead: each target maps to its queue kind,
+    and the response names the target. Each asked kind records a poll, so presence is per kind: an add-on that
+    asks for relay.chat only never makes the cloud look present. 422 for `?kind=` with `?target=`, or for
+    `?target=` without `format=2` (and the reverse).
     """
-    kinds = tuple(kind) if kind else (RELAY_KIND,)
+    if target and kind:
+        raise HTTPException(status_code=422, detail="ask by kind or by target, not both")
+    if bool(target) != (format_ is not None) or format_ not in (None, 2):
+        raise HTTPException(status_code=422, detail="?target= needs format=2, and only that")
+    kinds: tuple[RelayKind, ...]
+    if target:
+        kinds = tuple(RELAY_TARGET_KINDS[asked] for asked in target)
+    else:
+        kinds = tuple(kind) if kind else (RELAY_KIND,)
     now = datetime.now(UTC)
     for polled in kinds:
         record_poll(ctx.user_id, now, polled)
@@ -121,7 +173,11 @@ def next_call(
     if job is None:
         return Response(status_code=204)
     return NextResponse(
-        id=job.id, lease_expires_at=job.lease_expires_at, request=job.payload, kind=job.kind
+        id=job.id,
+        lease_expires_at=job.lease_expires_at,
+        request=job.payload,
+        kind=job.kind,
+        target=RELAY_TARGET_BY_KIND[job.kind] if target else None,
     )
 
 
@@ -139,6 +195,16 @@ def presence(
     )
 
 
+def _store_answer(
+    conn: Conn, job_id: int, user_id: int, body: AnswerRequest, lease: datetime, cfg: Config
+) -> bool:
+    if body.result is not None:
+        return post_neutral_result(conn, job_id, user_id, body.result, lease, cfg=cfg)
+    if body.answer is not None:
+        return post_result(conn, job_id, user_id, body.answer, lease, cfg=cfg)
+    raise HTTPException(status_code=422, detail="send exactly one of answer or result")
+
+
 @router.post("/{job_id}/result", status_code=204)
 def post_answer(
     job_id: int,
@@ -148,10 +214,11 @@ def post_answer(
     cfg: Annotated[Config, Depends(get_cfg)],
     lease: LeaseQuery,
 ) -> Response:
-    """Store the answer of a call the caller leased. 413 over `[relay] max_answer_bytes`.
-    409 when the call is not leased under `lease` by the caller, or is already answered."""
+    """Store the answer of a call the caller leased: `answer` (raw text) or `result` (contract v2). 422 unless
+    exactly one is sent. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under `lease`
+    by the caller, or is already answered."""
     try:
-        stored = post_result(conn, job_id, ctx.user_id, body.answer, lease, cfg=cfg)
+        stored = _store_answer(conn, job_id, ctx.user_id, body, lease, cfg)
     except RelayRefused as exc:
         conn.rollback()
         raise HTTPException(status_code=413, detail=str(exc)) from exc

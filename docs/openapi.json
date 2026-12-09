@@ -177,15 +177,30 @@
         "type": "object"
       },
       "AnswerRequest": {
+        "description": "Exactly one of `answer` (the old raw text) and `result` (contract v2) is set.",
         "properties": {
           "answer": {
-            "title": "Answer",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NeutralResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "required": [
-          "answer"
-        ],
         "title": "AnswerRequest",
         "type": "object"
       },
@@ -279,19 +294,48 @@
         "type": "object"
       },
       "CallRequest": {
+        "description": "A queued call. Old form: `request` is the chat text and `kind` picks the queue. Contract v2: `target`\nis set and `request` is a NeutralRequest for that same target; `kind`, when sent, must agree.",
         "properties": {
           "kind": {
-            "default": "relay.chat",
-            "enum": [
-              "relay.chat",
-              "relay.cloud"
+            "anyOf": [
+              {
+                "enum": [
+                  "relay.chat",
+                  "relay.cloud"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Kind",
-            "type": "string"
+            "title": "Kind"
           },
           "request": {
-            "title": "Request",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/NeutralRequest"
+              }
+            ],
+            "title": "Request"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "enum": [
+                  "local",
+                  "cloud"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
           },
           "user_id": {
             "title": "User Id",
@@ -1420,7 +1464,9 @@
           "refused",
           "no_key",
           "auth",
-          "model_rejected"
+          "model_rejected",
+          "no_engine",
+          "secret_blocked"
         ],
         "title": "FailureReason",
         "type": "string"
@@ -2077,6 +2123,156 @@
         "title": "ModuleOut",
         "type": "object"
       },
+      "NeutralImage": {
+        "additionalProperties": false,
+        "description": "One image attached to a request: its media type and its base64 data.",
+        "properties": {
+          "data": {
+            "title": "Data",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "media_type",
+          "data"
+        ],
+        "title": "NeutralImage",
+        "type": "object"
+      },
+      "NeutralRequest": {
+        "additionalProperties": false,
+        "description": "A chat request for one engine. Contains no model, provider or URL field.",
+        "properties": {
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/NeutralImage"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "max_tokens": {
+            "exclusiveMinimum": 0.0,
+            "title": "Max Tokens",
+            "type": "integer"
+          },
+          "system": {
+            "title": "System",
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "local",
+              "cloud"
+            ],
+            "title": "Target",
+            "type": "string"
+          },
+          "task_class": {
+            "title": "Task Class",
+            "type": "string"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "user": {
+            "title": "User",
+            "type": "string"
+          },
+          "v": {
+            "const": 2,
+            "title": "V",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "target",
+          "task_class",
+          "system",
+          "user",
+          "max_tokens"
+        ],
+        "title": "NeutralRequest",
+        "type": "object"
+      },
+      "NeutralResult": {
+        "additionalProperties": false,
+        "description": "The answer to a `NeutralRequest`: the engine that answered, its text and optional usage.",
+        "properties": {
+          "engine": {
+            "enum": [
+              "local",
+              "cloud"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NeutralUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "v": {
+            "const": 2,
+            "title": "V",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "engine",
+          "text"
+        ],
+        "title": "NeutralResult",
+        "type": "object"
+      },
+      "NeutralUsage": {
+        "additionalProperties": false,
+        "description": "Token counts the engine reported for a result. Advisory only.",
+        "properties": {
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "model": {
+            "maxLength": 100,
+            "title": "Model",
+            "type": "string"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input_tokens",
+          "output_tokens",
+          "model"
+        ],
+        "title": "NeutralUsage",
+        "type": "object"
+      },
       "NextOut": {
         "properties": {
           "choices": {
@@ -2155,6 +2351,21 @@
           "request": {
             "title": "Request",
             "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "enum": [
+                  "local",
+                  "cloud"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
           }
         },
         "required": [
@@ -6756,7 +6967,7 @@
     },
     "/relay/calls": {
       "post": {
-        "description": "Queue `request` as a relay call of `user_id`. 413 when the request is over `[relay] max_request_bytes`.",
+        "description": "Queue `request` as a relay call of `user_id`. 413 when the request is over `[relay] max_request_bytes`.\n422 when `kind` and `target` disagree, or a `target` call's request is not a NeutralRequest for it.",
         "operationId": "create_call_relay_calls_post",
         "parameters": [
           {
@@ -6878,7 +7089,7 @@
     },
     "/relay/next": {
       "get": {
-        "description": "Lease the oldest relay call of the caller of the `?kind=` kinds (relay.chat when none). 204 when none is waiting.\n\nEach asked kind records a poll, so presence is per kind: an add-on that asks for relay.chat only\nnever makes the cloud look present.",
+        "description": "Lease the oldest relay call of the caller of the `?kind=` kinds (relay.chat when none). 204 when none is waiting.\n\n`?target=` (repeatable, with `format=2`) asks by engine target instead: each target maps to its queue kind,\nand the response names the target. Each asked kind records a poll, so presence is per kind: an add-on that\nasks for relay.chat only never makes the cloud look present. 422 for `?kind=` with `?target=`, or for\n`?target=` without `format=2` (and the reverse).",
         "operationId": "next_call_relay_next_get",
         "parameters": [
           {
@@ -6902,6 +7113,45 @@
                 }
               ],
               "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "local",
+                      "cloud"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Format"
             }
           },
           {
@@ -7090,7 +7340,7 @@
     },
     "/relay/{job_id}/result": {
       "post": {
-        "description": "Store the answer of a call the caller leased. 413 over `[relay] max_answer_bytes`.\n409 when the call is not leased under `lease` by the caller, or is already answered.",
+        "description": "Store the answer of a call the caller leased: `answer` (raw text) or `result` (contract v2). 422 unless\nexactly one is sent. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under `lease`\nby the caller, or is already answered.",
         "operationId": "post_answer_relay__job_id__result_post",
         "parameters": [
           {

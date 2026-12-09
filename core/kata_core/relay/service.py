@@ -8,6 +8,7 @@ so a worker whose lease expired cannot answer a call another worker now holds.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from datetime import datetime
 from enum import StrEnum
@@ -17,11 +18,14 @@ import psycopg
 
 from kata_core.config import Config
 from kata_core.jobs.queue import Job, claim_next, complete, enqueue, fail, get_job, store_output
+from kata_core.relay.contract import NeutralResult, Target
 
 RelayKind = Literal["relay.chat", "relay.cloud"]
 RELAY_KIND: RelayKind = "relay.chat"
 RELAY_CLOUD_KIND: RelayKind = "relay.cloud"
 RELAY_KINDS: frozenset[str] = frozenset({RELAY_KIND, RELAY_CLOUD_KIND})
+# Contract v2: each engine target maps to the one queue kind it is leased under. Single source for both.
+RELAY_TARGET_KINDS: dict[Target, RelayKind] = {"local": RELAY_KIND, "cloud": RELAY_CLOUD_KIND}
 
 # (user_id, kind) -> time of that user's last poll of /relay/next for that kind. Process memory only:
 # a core restart forgets every poll, so presence reads False until the next poll (fail safe: the cloud is used).
@@ -45,6 +49,8 @@ class FailureReason(StrEnum):
     NO_KEY = "no_key"
     AUTH = "auth"
     MODEL_REJECTED = "model_rejected"
+    NO_ENGINE = "no_engine"
+    SECRET_BLOCKED = "secret_blocked"
 
 
 def enqueue_call(
@@ -110,6 +116,34 @@ def post_result(
         job_id,
         user_id,
         {"answer": answer},
+        lease_expires_at,
+        lambda: complete(conn, job_id, user_id, None, lease_expires_at),
+    )
+
+
+def post_neutral_result(
+    conn: psycopg.Connection[Any],
+    job_id: int,
+    user_id: int,
+    result: NeutralResult,
+    lease_expires_at: datetime,
+    *,
+    cfg: Config,
+) -> bool:
+    """Store a contract v2 `result` (as its `{v, engine, text, usage}` JSON) on a leased relay call.
+
+    Raises RelayRefused when that JSON is over `[relay] max_answer_bytes` (in UTF-8 bytes).
+    Returns False when the call is not leased by `user_id` under `lease_expires_at`.
+    """
+    output = result.model_dump(mode="json")
+    _refuse_over(
+        json.dumps(output, ensure_ascii=False), cfg.get("relay", "max_answer_bytes"), "answer"
+    )
+    return _store_and_finish(
+        conn,
+        job_id,
+        user_id,
+        output,
         lease_expires_at,
         lambda: complete(conn, job_id, user_id, None, lease_expires_at),
     )
