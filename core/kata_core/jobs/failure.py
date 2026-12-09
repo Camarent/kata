@@ -11,7 +11,13 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 FailureCode = Literal[
-    "relay_offline", "relay_timeout", "model_error", "provider_unavailable", "no_cloud_key"
+    "relay_offline",
+    "relay_timeout",
+    "model_error",
+    "provider_unavailable",
+    "no_cloud_key",
+    "no_engine",
+    "secret_blocked",
 ]
 
 # Why one provider in the worker's chain was passed over or failed. A fixed set: no free text.

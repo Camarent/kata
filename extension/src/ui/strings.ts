@@ -367,8 +367,8 @@ export const REVIEW_PENDING_COPY = {
  * Failure copy for failureMessage, keyed by failure code (server code or client error). Each code entry
  * has three parts: what happened, the cause, and the next step. Wording pending owner approval.
  * relay_timeout_no_cloud_key replaces relay_timeout when no cloud key was set.
- * succeededCount is the one plain-text entry: the label after "N of M" when a scan partly failed. It is
- * not a failure code, so failureMessages.ts skips it.
+ * succeededCount is the one plain-text entry that is not a failure code; failureMessages.ts skips it.
+ * A plain-text code entry is a placeholder line with no cause or next part.
  */
 export const FAILURE_PENDING_COPY = {
   relay_offline: {
@@ -401,6 +401,10 @@ export const FAILURE_PENDING_COPY = {
     cause: "This step needs a cloud key and none is saved.",
     next: "Add your key under Settings, Cloud key.",
   },
+  // Placeholder wording: the error-messages stage owns the wording of this line.
+  no_engine: "No model is available: check Settings, Local model and Cloud key.",
+  // Placeholder wording: the error-messages stage owns the wording of this line.
+  secret_blocked: "A secret was found in the text, so it was not sent to the cloud.",
   permission_refused: {
     happened: "The browser did not allow access to the local model address.",
     cause: "Access to that address was refused.",

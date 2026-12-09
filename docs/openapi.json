@@ -1763,7 +1763,9 @@
                   "relay_timeout",
                   "model_error",
                   "provider_unavailable",
-                  "no_cloud_key"
+                  "no_cloud_key",
+                  "no_engine",
+                  "secret_blocked"
                 ],
                 "type": "string"
               },
