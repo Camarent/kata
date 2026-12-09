@@ -839,3 +839,7 @@ A course response carries `open_url` (from `[learn_api] open_url_template`, with
 ## Exam mode: leak tests
 
 Core: a signal with a sentinel question goes through the lane, and every text, varchar and jsonb column of every table, plus the captured logs, must hold no sentinel. Worker: the handler's logs and posted output must hold no sentinel. Extension: the queue and reader never write or log the sentinel.
+
+## Server stops calling models; the add-on makes every model call
+
+The core makes no model call and holds no model key. The worker's `[targets]` table sends each task class to `local` or `cloud`, and both targets are answered by the owner's add-on over the relay ([worker/kata_worker/providers/client.py](../worker/kata_worker/providers/client.py), [worker/kata_worker/providers/router.py](../worker/kata_worker/providers/router.py)). The add-on holds the cloud key and picks the model; the request names no model, provider or URL. Reason: a key on the server would sit where the server and its logs can read it. The relay still passes the request text through the core, so the core holds the text while the add-on answers, never the key. Compat window: the core still accepts the legacy raw `answer` field of a relay result, so an add-on on an older build keeps working; phase 4 removes that field. Limit: a user without an add-on gets `relay_offline` at once, and no job runs on the server instead.
