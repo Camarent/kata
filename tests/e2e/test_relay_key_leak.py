@@ -125,7 +125,7 @@ class KeyedAddon:
                 self._serve_one(client)
 
     def _serve_one(self, client: httpx.Client) -> None:
-        polled = client.get("/relay/next", params={"kind": CLOUD_KIND})
+        polled = client.get("/relay/next", params={"target": CLOUD_TARGET, "format": 2})
         if polled.status_code == 204:
             self._stop.wait(ADD_ON_POLL_SECONDS)
             return

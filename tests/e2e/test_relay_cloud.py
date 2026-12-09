@@ -2,8 +2,7 @@
 
 Live core on loopback and the worker's real loop. The fake add-on polls /relay/next?target=cloud&format=2
 in a thread, the way the add-on does, reads the neutral request and answers with a neutral result. One
-compat case keeps the old add-on: it polls /relay/next?kind=relay.cloud without format=2 and posts a raw
-Anthropic Messages body as `answer` (core/kata_core/relay/compat.py normalises it).
+case checks the removed old add-on: a poll without format=2 gets 400 with an update-the-add-on message.
 """
 
 from __future__ import annotations
@@ -34,6 +33,7 @@ CLOUD_KIND = "relay.cloud"
 # The worker reads [targets] tag from this env override (KATA_<SECTION>_<FIELD>): "cloud" sends the call to the add-on.
 TARGETS_TAG_ENV = "KATA_TARGETS_TAG"
 CLOUD_TARGET = "cloud"
+LOCAL_TARGET = "local"
 LESSON_TEXT = "A ratio compares two quantities by dividing one by the other."
 CLOUD_MODEL = "claude-e2e-cloud"
 CLOUD_USAGE = {"input_tokens": 11, "output_tokens": 7}
@@ -88,14 +88,10 @@ class FakeAddon:
     manager: the polling thread runs inside the `with` block and is joined on exit.
     """
 
-    def __init__(
-        self, core_base: str, token: str, body: dict[str, Any], *, compat: bool = False
-    ) -> None:
+    def __init__(self, core_base: str, token: str, body: dict[str, Any]) -> None:
         self._core = core_base
         self._token = token
         self._body = body
-        # compat: poll the old way (?kind=, no format=2) and post the body as a raw `answer` text.
-        self._compat = compat
         self.requests: list[str] = []
         self.answer_statuses: list[int] = []
         self._stop = threading.Event()
@@ -119,20 +115,16 @@ class FakeAddon:
                 self._serve_one(client)
 
     def _serve_one(self, client: httpx.Client) -> None:
-        params: dict[str, Any] = (
-            {"kind": CLOUD_KIND} if self._compat else {"target": CLOUD_TARGET, "format": 2}
-        )
-        polled = client.get("/relay/next", params=params)
+        polled = client.get("/relay/next", params={"target": CLOUD_TARGET, "format": 2})
         if polled.status_code == 204:
             self._stop.wait(ADD_ON_POLL_SECONDS)
             return
         call = polled.json()
         self.requests.append(call["request"])
-        answer = {"answer": json.dumps(self._body)} if self._compat else {"result": self._body}
         answered = client.post(
             f"/relay/{call['id']}/result",
             params={"lease_expires_at": call["lease_expires_at"]},
-            json=answer,
+            json={"result": self._body},
         )
         self.answer_statuses.append(answered.status_code)
 
@@ -201,26 +193,20 @@ def test_cloud_call_answered_by_addon_and_usage_recorded(
     ], after
 
 
-def test_old_addon_polling_kind_without_format_still_answers(
+def test_old_addon_kind_poll_without_format_refused_with_update_message(
     live_core: str,
     enrolled: Any,
-    cloud_only: None,
-    running_worker: Any,
 ) -> None:
-    """The old-client compat e2e: ?kind= poll without format=2, a Messages request body, a raw `answer`."""
+    """The removed old add-on: a ?kind= poll without format=2 gets 400 and an update-the-add-on message."""
     token = enrolled(USER, ADD_ON_LABEL)
-    messages = {
-        "content": [{"type": "text", "text": json.dumps(RELAY_TOPIC)}],
-        "usage": CLOUD_USAGE,
-    }
-    with FakeAddon(live_core, token, messages, compat=True) as addon:
-        done = _tag_job(live_core, token, LESSON_TEXT)
-    assert done["status"] == "done", done
-    assert done["topic"]["label"] == RELAY_TOPIC["topic"], done
-    assert addon.answer_statuses == [204]
-    # The old add-on reads a Messages body: it has `messages`, and no neutral `target` field.
-    leased = json.loads(addon.requests[0])
-    assert "messages" in leased and "target" not in leased, leased
+    old = httpx.get(
+        f"{live_core}/relay/next",
+        params={"kind": CLOUD_KIND},
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=HTTP_TIMEOUT_SECONDS,
+    )
+    assert old.status_code == 400, old.text
+    assert "update" in old.text, old.text
 
 
 def test_no_addon_poll_gives_no_cloud_key_error(
@@ -238,7 +224,7 @@ def test_no_addon_poll_gives_no_cloud_key_error(
     }, failed
 
 
-def test_poll_without_kind_never_leases_a_cloud_call(
+def test_local_poll_never_leases_a_cloud_call(
     live_core: str,
     db: Any,
     enrolled: Any,
@@ -254,12 +240,17 @@ def test_poll_without_kind_never_leases_a_cloud_call(
     )
     assert queued.status_code == 200, queued.text
     headers = {"Authorization": f"Bearer {token}"}
-    # An add-on that does not send kind polls relay.chat only: the cloud call stays queued.
-    old = httpx.get(f"{live_core}/relay/next", headers=headers, timeout=HTTP_TIMEOUT_SECONDS)
-    assert old.status_code == 204, old.text
+    # A poll for the local target (relay.chat) never leases the cloud call: it stays queued.
+    local = httpx.get(
+        f"{live_core}/relay/next",
+        params={"target": LOCAL_TARGET, "format": 2},
+        headers=headers,
+        timeout=HTTP_TIMEOUT_SECONDS,
+    )
+    assert local.status_code == 204, local.text
     current = httpx.get(
         f"{live_core}/relay/next",
-        params={"kind": CLOUD_KIND},
+        params={"target": CLOUD_TARGET, "format": 2},
         headers=headers,
         timeout=HTTP_TIMEOUT_SECONDS,
     )
