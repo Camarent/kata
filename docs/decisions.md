@@ -1,5 +1,7 @@
 # Decisions
 
+Status note: the entries on server model calls (cost cap, provider chains and routing defaults, needs-cloud refusal, provider and model keys, the real-model smoke, the relay breaker) describe the code before client-cloud phase 2. The entry "Server stops calling models; the add-on makes every model call" supersedes them.
+
 ## Local model calls reach the worker through the add-on relay
 
 The worker runs the local model, but a client (the browser add-on, or any client that asks for a

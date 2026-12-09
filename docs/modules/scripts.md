@@ -35,7 +35,8 @@ Run the bench with the project venv: `.venv/bin/python3 scripts/bench/lesson_che
 - [scripts/bench/lesson_check_bench.py](../../scripts/bench/lesson_check_bench.py) - bench runner: seed, check, score, render.
 - [scripts/bench/scoring.py](../../scripts/bench/scoring.py) - stdlib-only case loader and scorer; no DB, no `kata_core` import.
 - [scripts/bench/cases.json](../../scripts/bench/cases.json) - synthetic fixture: 6 entries, 17 concepts covering every state.
-- `scripts/smoke/real_model.py` - opt-in real-model smoke CLI; [scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py) - case loader, checks, masking; tested by [tests/scripts/test_smoke_cli.py](../../tests/scripts/test_smoke_cli.py) and [tests/scripts/test_smoke_core.py](../../tests/scripts/test_smoke_core.py).
+- [scripts/dev/dev_client.py](../../scripts/dev/dev_client.py) - dev test client: answers relay calls of a live core with a built-in fake model, or an OpenAI-compatible endpoint with `--base-url`; refuses unless `KATA_DEV_CLIENT=1` (exit 2, no network call).
+- [scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py) - case loader, checks, masking; tested by [tests/scripts/test_smoke_cli.py](../../tests/scripts/test_smoke_cli.py) and [tests/scripts/test_smoke_core.py](../../tests/scripts/test_smoke_core.py).
 - [scripts/smoke/local_audit.py](../../scripts/smoke/local_audit.py) - opt-in local capability audit: the audit cases against a local model, scored and printed as a table ([scripts/smoke/audit_cases.py](../../scripts/smoke/audit_cases.py), [scripts/smoke/audit_score.py](../../scripts/smoke/audit_score.py)).
 - [scripts/smoke/local_model.py](../../scripts/smoke/local_model.py) - opt-in local-model smoke CLI, timed; tested by [tests/scripts/test_smoke_local.py](../../tests/scripts/test_smoke_local.py).
 - [scripts/dev/check-all.sh](../../scripts/dev/check-all.sh) - the gate, one checkout at a time or in parallel checkouts. `--setup` on a fresh `.venv` also installs [requirements-browser.txt](../../requirements-browser.txt) when that file exists. `--py` runs pytest over all of `tests`, so the exam-mode route tests ([tests/core/test_api_exam_mode.py](../../tests/core/test_api_exam_mode.py), including its request-size 422 cases) run there; since the OIDC swap that file uses the fake OIDC validator instead of device tokens.
@@ -49,18 +50,10 @@ Run the bench with the project venv: `.venv/bin/python3 scripts/bench/lesson_che
 - [scripts/deploy/replay_tombstone.py](../../scripts/deploy/replay_tombstone.py), [scripts/deploy/verify_counts.py](../../scripts/deploy/verify_counts.py) - restore drill helpers; tested by [tests/scripts/test_restore.py](../../tests/scripts/test_restore.py) and [tests/scripts/test_relocate.py](../../tests/scripts/test_relocate.py), which seed `jobs` rows (not `devices`) and check that a device tombstone entry is skipped.
 
 ## scripts/smoke
-`scripts/smoke/real_model.py` runs the 4 prepared cases ([scripts/smoke/data/cases.json](../../scripts/smoke/data/cases.json)) against the Anthropic API. It is opt-in and run by hand by a maintainer; check-all and CI never run it. Run line (env file holds `KATA_CONFIG` and the key in `KATA_ANTHROPIC_API_KEY`):
-
-`set -a; . <env file>; set +a; KATA_SMOKE_REAL=1 python scripts/smoke/real_model.py`
-
-- Refused (exit 2, no request sent) unless `KATA_SMOKE_REAL=1`, the key env var is set, and the model is on `[smoke] allowed_models` (`scripts/smoke/real_model.py`). `--model` picks a model; the default is the first id in the list.
-- Cost: `[smoke] budget_micro_usd` ([config/kata.example.toml](../../config/kata.example.toml)) is the cap; the example value 500000 micro-USD is 0.50 USD. The run sets `[cost]` cap and warn to the budget (`scripts/smoke/real_model.py`) and stops at the cap (exit 1). Each case's cost is priced by the worker cost.py.
-- Checks per case ([scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py), `shape_ok`): the reply is non-empty; a JSON case must parse, and `generate_course` and `extract_syllabus` must also pass `parse_drafts` and `parse_modules` ([scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py)).
-- Exit codes (`scripts/smoke/real_model.py`): 0 when every case passes; 1 when a case fails or the cost cap stops the run; 2 when refused.
-- The key never reaches stdout or stderr. A reply reaches stdout only as a masked excerpt of at most 200 characters ([scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py)).
+The real-model smoke (`scripts/smoke/real_model.py`, Anthropic API, cost cap) is removed in client-cloud phase 2. The server calls no model. The local smoke scripts below answer through the model object of [scripts/dev/dev_client.py](../../scripts/dev/dev_client.py), not a provider. `scripts/smoke/data/cases.json` and [scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py) (case loader, `shape_ok`, masking) stay.
 
 ## scripts/smoke: local capability audit
-[scripts/smoke/local_audit.py](../../scripts/smoke/local_audit.py) runs the audit cases against a local OpenAI-compatible model and prints a markdown table. It is opt-in and run by hand by a maintainer; check-all and CI never run it. Its verdicts feed `[local_capability]` ([config/kata.example.toml](../../config/kata.example.toml)): `kata-l`, `kata-m` or `cloud-only` per task class. The `[models]`, `[provider_openai]` and `vision` keys do not affect it. The audit cases in [scripts/smoke/data/audit_cases.json](../../scripts/smoke/data/audit_cases.json) include one `exam_analyse` case.
+[scripts/smoke/local_audit.py](../../scripts/smoke/local_audit.py) runs the audit cases against a local OpenAI-compatible model and prints a markdown table. It is opt-in and run by hand by a maintainer; check-all and CI never run it. Its verdicts feed `[local_capability]` ([config/kata.example.toml](../../config/kata.example.toml)): `kata-l`, `kata-m` or `cloud-only` per task class. The audit cases in [scripts/smoke/data/audit_cases.json](../../scripts/smoke/data/audit_cases.json) include one `exam_analyse` case.
 
 `KATA_SMOKE_LOCAL=1 KATA_SMOKE_LOCAL_BASE_URL=<base URL> python scripts/smoke/local_audit.py [--model NAME] [--api-key-env NAME]`
 
@@ -71,7 +64,7 @@ Run the bench with the project venv: `.venv/bin/python3 scripts/bench/lesson_che
 - Exit codes: 0 only when every case of every model passes; 1 when any case fails; 2 when refused (`EXIT_REFUSED` in [scripts/smoke/local_model.py](../../scripts/smoke/local_model.py)); 0 and 1 are [scripts/smoke/local_audit.py](../../scripts/smoke/local_audit.py) (`EXIT_OK`, `EXIT_FAILED`).
 
 ## scripts/smoke: local model
-[scripts/smoke/local_model.py](../../scripts/smoke/local_model.py) runs the same prepared cases against the local OpenAI-compatible runtime through `LocalProvider`. It is opt-in and run by hand by a maintainer; check-all and CI never run it. Run line (the base URL is a value the operator supplies; it is never printed):
+[scripts/smoke/local_model.py](../../scripts/smoke/local_model.py) runs the same prepared cases against the local OpenAI-compatible runtime through the model object of `scripts/dev/dev_client.py` (`OpenAIModel`). It is opt-in and run by hand by a maintainer; check-all and CI never run it. Run line (the base URL is a value the operator supplies; it is never printed):
 
 `KATA_SMOKE_LOCAL=1 KATA_SMOKE_LOCAL_BASE_URL=<base URL> python scripts/smoke/local_model.py`
 

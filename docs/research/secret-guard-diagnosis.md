@@ -2,6 +2,8 @@
 
 Date: 2026-12-09. Scope: why the secret guard blocks `scan.classify` cloud calls, and what text the server sends to outside hosts.
 
+Snapshot: the provider files and the guard cited below (`anthropic.py`, `openai.py`, `addon_cloud.py`, `local.py`, `guard.py`) were removed in client-cloud phase 2. The server calls no model now.
+
 ## Cause
 
 The block comes from the `high_entropy` rule in the `RULES` table of `core/kata_core/egress/scanner.py`. That rule is a `_Rule` with pattern `_ENTROPY_TOKEN` (20 or more characters from `[A-Za-z0-9+/_=-]`) and `min_entropy` 4.0. `scan()` runs it on any text it is given, with no notion of context.

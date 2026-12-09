@@ -1,6 +1,6 @@
 # Scan wire path: payloads, call sizes, ids, provider choice, panel rows
 
-Research note, no code change. Read: `runConceptScan` (extension/src/conceptScan.ts), `scanClassify` and `scanExtract` (extension/src/coreClient.ts), `_extract_payload` and `extract_output_hook` (core/kata_core/scan/extract.py), `handle` and `_split_payload` (worker/kata_worker/handlers/scan_extract.py), `Router.route` and `_walk` (worker/kata_worker/providers/router.py), `needs_cloud` (core/kata_core/jobs/needs_cloud.py), `runScan` (extension/src/scanSession.ts), `renderScanTab` (extension/src/sidepanel.ts), `ScanResultsView` (extension/src/ui/panel/scanResults.ts).
+Research note, no code change. Read: `runConceptScan` (extension/src/conceptScan.ts), `scanClassify` and `scanExtract` (extension/src/coreClient.ts), `_extract_payload` and `extract_output_hook` (core/kata_core/scan/extract.py), `handle` and `_split_payload` (worker/kata_worker/handlers/scan_extract.py), `Router.route` and `_walk` (worker/kata_worker/providers/router.py), `needs_cloud` (removed; was core/kata_core/jobs/needs_cloud.py), `runScan` (extension/src/scanSession.ts), `renderScanTab` (extension/src/sidepanel.ts), `ScanResultsView` (extension/src/ui/panel/scanResults.ts).
 
 ## C1: payload fields and call size
 
@@ -33,6 +33,8 @@ Effect, by reading only (not run): the core rejects the output at `extract_outpu
 One fix: in `runConceptScan`, send `id` as the block's integer index in `page.blocks` (in `scanExtract`'s payload), and map the returned int `blockId` back to `page.blocks[index].id`.
 
 ## C3: provider and model choice
+
+Snapshot of the code before client-cloud phase 2. `needs_cloud`, `Policy`, the `[routing]` chains and `model_name` are removed; the worker's `[targets]` table now picks the target per task class.
 
 - Cloud or local: `needs_cloud` reads `LOCAL_CAPABILITY_SECTION` (`local_capability`) per task class. `needs_cloud_for_kind` calls it, and `core/kata_core/api/deps.py` calls that.
 - Worker gate: `Policy.from_config` reads `local_capability` (worker/kata_worker/providers/policy.py); `_walk`, which `Router.route` calls, skips providers via `Policy.allows`; `Policy.from_config` is built in `build_router` (worker/kata_worker/providers/router.py).
