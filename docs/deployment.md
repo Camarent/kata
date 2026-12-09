@@ -131,12 +131,14 @@ The extension has no core URL in its build. One build serves the laptop and the 
 
 ## Postgres major upgrade
 
-The `postgres` image tag in [deploy/compose.yaml](../deploy/compose.yaml) pins the major version (17). A data directory from one major version does not start under another.
+The `POSTGRES_IMAGE` value in [deploy/versions.env](../deploy/versions.env) pins the major version (19), and [deploy/compose.yaml](../deploy/compose.yaml) reads it. A data directory from one major version does not start under another.
+
+kata's database is rebuilt in this upgrade: its data directory is replaced by an empty one on the new major and restored from the dump. The learn platform database (its own container on the same VM) is not touched.
 
 1. Dump: run the backup (Backup below). Keep the dump and its `.tombstone` copy.
 2. Stop the stack: `docker compose --env-file env/vm.env -f compose.yaml down` in `/opt/kata/deploy`.
 3. Remove the old data volume: `docker volume rm kata_pgdata`. Only do this after you check the dump decrypts and lists (`openssl enc -d ... | pg_restore -l`).
-4. On dev, change the image tag in [deploy/compose.yaml](../deploy/compose.yaml) and ship the new file set. Start only Postgres on the VM (`docker compose --env-file env/vm.env -f compose.yaml up -d postgres`), and wait until it is healthy.
+4. On dev, change `POSTGRES_IMAGE` and `POSTGRES_DIGEST` in [deploy/versions.env](../deploy/versions.env) and ship the new file set. Start only Postgres on the VM (`docker compose --env-file env/vm.env -f compose.yaml up -d postgres`), and wait until it is healthy.
 5. Restore into the empty database with [restore.sh](../deploy/restore.sh) (Restore drill), then start the whole stack and run the deep health check.
 
 ## VM full (disk)
