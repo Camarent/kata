@@ -22,6 +22,7 @@ ANSWER_TEXT = "FAKE CLOUD ANSWER"
 INPUT_TOKENS = 11
 OUTPUT_TOKENS = 4
 NOT_FOUND = 404
+OK = 200
 JSON_TYPE = "application/json"
 SHUTDOWN_JOIN_SECONDS = 10
 
@@ -49,8 +50,11 @@ def _answer_for(model: Any) -> dict[str, Any]:
     }
 
 
-def _handler_for(requests: list[RecordedRequest]) -> type[BaseHTTPRequestHandler]:
-    """A request handler class that records each request and answers the Messages path."""
+def _handler_for(requests: list[RecordedRequest], status: int = OK) -> type[BaseHTTPRequestHandler]:
+    """A request handler class that records each request and answers the Messages path.
+
+    With `status` other than 200 the Messages path answers that status with an Anthropic error body.
+    """
 
     class _FakeAnthropicHandler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
@@ -64,8 +68,17 @@ def _handler_for(requests: list[RecordedRequest]) -> type[BaseHTTPRequestHandler
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
+            if status != OK:
+                error = json.dumps({"type": "error", "error": {"type": "authentication_error"}})
+                failed = error.encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", JSON_TYPE)
+                self.send_header("Content-Length", str(len(failed)))
+                self.end_headers()
+                self.wfile.write(failed)
+                return
             body = json.dumps(_answer_for(json.loads(raw).get("model"))).encode("utf-8")
-            self.send_response(200)
+            self.send_response(OK)
             self.send_header("Content-Type", JSON_TYPE)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -78,13 +91,13 @@ def _handler_for(requests: list[RecordedRequest]) -> type[BaseHTTPRequestHandler
 
 
 @contextmanager
-def fake_anthropic(requests: list[RecordedRequest]) -> Generator[str]:
+def fake_anthropic(requests: list[RecordedRequest], status: int = OK) -> Generator[str]:
     """Serve the fake Anthropic API for the with-block; yield its base URL (http://127.0.0.1:<port>).
 
     Each request is appended to `requests` in arrival order, so a test reads the headers and body the
     add-on sent.
     """
-    server = ThreadingHTTPServer((FAKE_HOST, 0), _handler_for(requests))
+    server = ThreadingHTTPServer((FAKE_HOST, 0), _handler_for(requests, status))
     thread = threading.Thread(target=server.serve_forever, name="fake-anthropic", daemon=True)
     thread.start()
     try:
