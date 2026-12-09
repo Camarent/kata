@@ -12,7 +12,6 @@ from kata_worker.providers.anthropic import AnthropicProvider
 from kata_worker.providers.base import Completion
 from kata_worker.providers.local import LocalProvider
 from kata_worker.providers.openai import OpenAIProvider
-from kata_worker.providers.policy import Policy
 from kata_worker.providers.router import Router
 
 SYSTEM = "you are terse"
@@ -115,11 +114,8 @@ class _RecordingProvider:
 
 
 def _router(provider: _RecordingProvider) -> Router:
-    policy = Policy.from_config(_example(), {})
-    chains = {"scan_classify": ("local",), "explain": ("local",)}
-    return Router(
-        chains, {"local": provider}, policy, [].append, temperatures={"scan_classify": 0.0}
-    )
+    targets = {"scan_classify": "local", "explain": "local"}
+    return Router(targets, {"local": provider}, [].append, temperatures={"scan_classify": 0.0})
 
 
 def test_router_passes_class_temperature_and_omits_it_for_unset_class() -> None:
@@ -206,11 +202,9 @@ class _RecordingVisionProvider(_RecordingProvider):
 
 def test_router_vision_passes_class_temperature() -> None:
     provider = _RecordingVisionProvider()
-    policy = Policy.from_config(_example(), {})
     router = Router(
-        {"scan_classify": ("local",)},
+        {"scan_classify": "local"},
         {"local": provider},
-        policy,
         [].append,
         temperatures={"scan_classify": 0.5},
     )

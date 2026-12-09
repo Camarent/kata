@@ -22,9 +22,6 @@ from kata_worker.providers.anthropic import (
     messages_payload,
 )
 from kata_worker.providers.base import Completion, ProviderUnreachable, TokenUsage, UsageProvider
-from kata_worker.providers.breaker import CircuitBreaker
-from kata_worker.providers.policy import Policy
-from kata_worker.providers.router import Routed, RouteExhausted, Router
 
 SYSTEM = "You are a tutor."
 USER = "Explain TCP in one line."
@@ -533,39 +530,6 @@ def test_local_request_carries_connect_and_read_timeouts() -> None:
 
     assert seen[0].extensions["timeout"]["connect"] == 2.0
     assert seen[0].extensions["timeout"]["read"] == 45.0
-
-
-def test_local_unreachable_costs_one_call_per_cooldown_while_reachable_local_answers() -> None:
-    cooldown = 120.0
-    now = [0.0]
-    down = [True]
-    seen: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request)
-        if down[0]:
-            raise httpx.ConnectError("connection refused", request=request)
-        return httpx.Response(200, json={"choices": [{"message": {"content": "local says"}}]})
-
-    config = load_config(EXAMPLE_PATH, env={"KATA_MODEL_BASE_URL": "http://model.test"})
-    breaker = CircuitBreaker(cooldown_seconds=cooldown, clock=lambda: now[0])
-    router = Router(
-        {"explain": ("local",)},
-        {"local": LocalProvider(config, transport=httpx.MockTransport(handler))},
-        Policy.from_config(config, {}),
-        [].append,
-        breaker=breaker,
-    )
-
-    for _ in range(3):
-        with pytest.raises(RouteExhausted):
-            router.route("explain", SYSTEM, USER)
-    assert len(seen) == 1
-
-    now[0] += cooldown
-    down[0] = False
-    assert router.route("explain", SYSTEM, USER) == Routed(reply="local says", provider="local")
-    assert len(seen) == 2
 
 
 def test_messages_payload_sends_temperature_only_when_set() -> None:

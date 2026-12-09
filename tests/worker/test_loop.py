@@ -40,10 +40,8 @@ from kata_worker.handlers import tag as tag_handler
 from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS
 from kata_worker.handlers.tag import TAG_CLASS
 from kata_worker.loop import run_forever, run_once
-from kata_worker.model import SYSTEM_PROMPT
 from kata_worker.providers.base import ProviderError
 from kata_worker.providers.local import LocalProvider
-from kata_worker.providers.policy import Policy
 from kata_worker.providers.router import Router
 
 EXAMPLE_CONFIG = Path(__file__).resolve().parents[2] / "config" / "kata.example.toml"
@@ -78,23 +76,7 @@ def _tag_reply(category: str, topic: str) -> str:
 
 def _local_router(cfg: Config) -> Router:
     """A router whose only provider is the local one, which calls the fake model over HTTP."""
-    return Router(
-        {TAG_CLASS: ("local",)},
-        {"local": LocalProvider(cfg)},
-        Policy.from_config(cfg, {}),
-        [].append,
-    )
-
-
-def _cloud_tag_policy(cfg: Config) -> Policy:
-    """Policy with the cloud token set and the anthropic provider allowed to run tag."""
-    sections = dict(cfg.sections)
-    sections["provider_anthropic"] = {
-        **cfg.sections["provider_anthropic"],
-        "task_classes": TAG_CLASS,
-    }
-    key_env = str(cfg.get("provider_anthropic", "api_key_env"))
-    return Policy.from_config(Config(sections=sections), {key_env: "test-key"})
+    return Router({TAG_CLASS: "local"}, {"local": LocalProvider(cfg)}, [].append)
 
 
 def test_run_once_tags_job_and_reports_scripted_topic(
@@ -196,60 +178,10 @@ def test_lane_pass_when_idle_makes_one_request(
     assert fake_model.requests == []
 
 
-def test_failing_first_provider_falls_to_second_and_reports_its_tag(
-    fake_core: FakeCore, core_token: str
-) -> None:
-    cfg = _config(
-        fake_core.url, "http://127.0.0.1:9"
-    )  # unused: both providers are in-process fakes
-    cloud = FakeProvider(name="anthropic", is_cloud=True, script=[ProviderError("cloud down")])
-    local = FakeProvider(name="local", script=[_tag_reply("food", "pasta")])
-    router = Router(
-        {TAG_CLASS: ("anthropic", "local")},
-        {"anthropic": cloud, "local": local},
-        _cloud_tag_policy(cfg),
-        [].append,
-    )
-    fake_core.enqueue({"id": 3, "payload": "pasta recipe text"})
-    client = CoreClient(cfg, token_source=StaticToken(core_token))
-
-    assert run_once(client, router) is True
-
-    assert local.calls == [(SYSTEM_PROMPT, "pasta recipe text")]
-    posts = [(r.path, json.loads(r.body)) for r in fake_core.requests if r.method == "POST"]
-    assert posts == [("/jobs/3/result", {"category": "food", "topic": "pasta"})]
-
-
-def test_unparseable_first_provider_reply_falls_to_second_and_reports_its_tag(
-    fake_core: FakeCore, core_token: str
-) -> None:
-    cfg = _config(
-        fake_core.url, "http://127.0.0.1:9"
-    )  # unused: both providers are in-process fakes
-    cloud = FakeProvider(name="anthropic", is_cloud=True, script=["not json at all"])
-    local = FakeProvider(name="local", script=[_tag_reply("food", "pasta")])
-    router = Router(
-        {TAG_CLASS: ("anthropic", "local")},
-        {"anthropic": cloud, "local": local},
-        _cloud_tag_policy(cfg),
-        [].append,
-    )
-    fake_core.enqueue({"id": 8, "payload": "pasta recipe text"})
-    client = CoreClient(cfg, token_source=StaticToken(core_token))
-
-    assert run_once(client, router) is True
-
-    assert local.calls == [(SYSTEM_PROMPT, "pasta recipe text")]
-    posts = [(r.path, json.loads(r.body)) for r in fake_core.requests if r.method == "POST"]
-    assert posts == [("/jobs/8/result", {"category": "food", "topic": "pasta"})]
-
-
 def test_route_exhausted_fails_job(fake_core: FakeCore, core_token: str) -> None:
     cfg = _config(fake_core.url, "http://127.0.0.1:9")  # unused: the only provider is a fake
     local = FakeProvider(name="local", script=[ProviderError("local down")])
-    router = Router(
-        {TAG_CLASS: ("local",)}, {"local": local}, Policy.from_config(cfg, {}), [].append
-    )
+    router = Router({TAG_CLASS: "local"}, {"local": local}, [].append)
     fake_core.enqueue({"id": 4, "payload": "text"})
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
@@ -424,12 +356,7 @@ def test_run_once_handles_lane_item_on_a_lane_pass(
         ),
     )
     fake_model.add_reply(json.dumps({"topic": "T", "concepts": ["c"], "outcome": "unsure"}))
-    lane_router = Router(
-        {EXAM_ANALYSE_CLASS: ("local",)},
-        {"local": LocalProvider(cfg)},
-        Policy.from_config(cfg, {}),
-        [].append,
-    )
+    lane_router = Router({EXAM_ANALYSE_CLASS: "local"}, {"local": LocalProvider(cfg)}, [].append)
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 
     assert run_once(client, lane_router, poll_lane=True) is True

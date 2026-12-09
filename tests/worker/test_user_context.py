@@ -13,7 +13,6 @@ from kata_worker import core_client
 from kata_worker.core_client import CoreClient, ExamAnalysisItem, Job
 from kata_worker.handlers import exam_mode_analyse
 from kata_worker.loop import run_once
-from kata_worker.providers.guard import AuditEvent
 from kata_worker.providers.router import Router, build_router
 from kata_worker.user_context import current_job_user, get_job_user
 
@@ -35,14 +34,6 @@ def _config(core_url: str, model_url: str) -> Config:
     return load_config(path=EXAMPLE_CONFIG, env=env)
 
 
-def _drop_audit(_event: AuditEvent) -> None:
-    """The router's audit sink for these tests: nothing is blocked, so nothing is recorded."""
-
-
-def _drop_info(_message: str) -> None:
-    """The router's info sink for these tests: the messages are not checked."""
-
-
 def test_job_user_is_none_outside_a_job() -> None:
     assert get_job_user() is None
 
@@ -59,7 +50,7 @@ def test_run_once_exposes_the_job_user_inside_the_handler_only(
     cfg = _config(fake_core.url, fake_model.url)
     fake_core.enqueue({"id": 3, "payload": "x", "kind": JOB_KIND, "user_id": JOB_USER_ID})
     client = CoreClient(cfg, token_source=StaticToken(core_token))
-    router: Router = build_router(cfg, client, {}, _drop_audit, _drop_info)
+    router: Router = build_router(cfg, client)
     seen: list[int | None] = []
 
     def handler(_job: Job, _router: Router, _client: CoreClient) -> None:
@@ -77,7 +68,7 @@ def test_job_user_is_cleared_after_a_handler_raises(
     cfg = _config(fake_core.url, fake_model.url)
     fake_core.enqueue({"id": 4, "payload": "x", "kind": JOB_KIND, "user_id": JOB_USER_ID})
     client = CoreClient(cfg, token_source=StaticToken(core_token))
-    router: Router = build_router(cfg, client, {}, _drop_audit, _drop_info)
+    router: Router = build_router(cfg, client)
 
     def handler(_job: Job, _router: Router, _client: CoreClient) -> None:
         assert get_job_user() == JOB_USER_ID
@@ -97,7 +88,7 @@ def test_exam_lane_item_exposes_its_user_inside_the_analysis_only(
 ) -> None:
     cfg = _config(fake_core.url, fake_model.url)
     client = CoreClient(cfg, token_source=StaticToken(core_token))
-    router: Router = build_router(cfg, client, {}, _drop_audit, _drop_info)
+    router: Router = build_router(cfg, client)
     item = ExamAnalysisItem(
         ticket=11,
         session_id=12,

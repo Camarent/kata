@@ -362,7 +362,10 @@ def test_no_vision_model_fails_job_named_and_sends_no_image(
     assert client.outputs == []
     assert provider.vision_calls == []
     assert any(handler.NO_VISION_MESSAGE in record.getMessage() for record in caplog.records)
-    assert any("text-only-model" in record.getMessage() for record in caplog.records)
+    # The worker sends no model name: the refusal names the target, not the provider's model.
+    assert any(
+        f"{handler.NO_VISION_MESSAGE}: local" in record.getMessage() for record in caplog.records
+    )
     assert _spool_empty(spool)
 
 

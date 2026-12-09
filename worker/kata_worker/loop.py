@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import http.client
 import logging
-import os
 import threading
 from collections.abc import Mapping
 
@@ -89,7 +88,7 @@ def run_forever(cfg: Config, stop_event: threading.Event) -> None:
     the exam lane on the pass after the job route came back empty.
     """
     client = CoreClient(cfg)
-    router = build_router(cfg, client, os.environ, _audit_blocked, log.info, relay=client)
+    router = build_router(cfg, client)
     poll_interval = float(cfg.get("worker", "poll_interval_seconds"))
     handlers = claimable_handlers(cfg)
     poll_lane = False

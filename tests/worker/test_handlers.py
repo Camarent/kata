@@ -41,9 +41,6 @@ class FakeClient:
         self.reported.append((job_id, category, topic))
 
 
-TOKEN = {"KATA_ANTHROPIC_API_KEY": "test-key"}
-
-
 def _reply(items: list[dict[str, Any]]) -> str:
     return json.dumps({"items": items})
 
@@ -112,9 +109,7 @@ def test_secret_in_prompt_is_blocked_by_guard_and_fails_job() -> None:
     client = FakeClient()
     job = Job(id=5, payload=f"key {AWS_KEY}", kind=course_handler.KIND)
 
-    course_handler.handle(
-        job, fake_router({"anthropic": cloud}, token=TOKEN), cast(CoreClient, client)
-    )
+    course_handler.handle(job, fake_router({"anthropic": cloud}), cast(CoreClient, client))
 
     assert cloud_inner.calls == []
     assert client.failed == [5]

@@ -11,7 +11,6 @@ from kata_worker.providers.base import Provider
 from kata_worker.providers.cost import capped
 from kata_worker.providers.guard import guarded
 from kata_worker.providers.local import LocalProvider
-from kata_worker.providers.policy import Policy
 from kata_worker.providers.router import RouteExhausted, Router
 from kata_worker.providers.scheduled import ScheduledLocalProvider
 
@@ -19,11 +18,8 @@ SYSTEM = "You are a tutor."
 USER = "What is in this picture?"
 IMAGE = ("image/png", b"\x89PNG-data")
 VISION = "vision"
-CHAINS = {VISION: ("local",)}
-LOCAL_MODEL = "kata-l"
 COST_MODEL = "claude-haiku-5-5"
 ANTHROPIC_KEY_ENV = "KATA_ANTHROPIC_API_KEY"
-TOKEN = {ANTHROPIC_KEY_ENV: "test-key"}
 
 
 class FakeLedger:
@@ -53,11 +49,7 @@ def _config_with_vision(section: str, value: bool) -> Config:
 
 
 def _router(provider: Provider, log: list[str]) -> Router:
-    # The example config keeps vision cloud-only; these tests allow a local vision model.
-    base = load_config(EXAMPLE_PATH, env={})
-    verdicts = {**base.sections["local_capability"], VISION: LOCAL_MODEL}
-    config = Config(sections={**base.sections, "local_capability": verdicts})
-    return Router(CHAINS, {"local": provider}, Policy.from_config(config, TOKEN), log.append)
+    return Router({VISION: "local"}, {"local": provider}, log.append)
 
 
 def test_flag_false_refuses_the_provider_without_an_inner_call() -> None:
@@ -90,26 +82,47 @@ def test_guard_and_cap_copy_the_flag_from_the_inner_provider() -> None:
 
     assert guarded(on, lambda event: None).vision is True
     assert guarded(off, lambda event: None).vision is False
-    assert capped(on, FakeLedger(), COST_MODEL, load_config(EXAMPLE_PATH, env={}), lambda m: None).vision is True
-    assert capped(off, FakeLedger(), COST_MODEL, load_config(EXAMPLE_PATH, env={}), lambda m: None).vision is False
+    assert (
+        capped(
+            on, FakeLedger(), COST_MODEL, load_config(EXAMPLE_PATH, env={}), lambda m: None
+        ).vision
+        is True
+    )
+    assert (
+        capped(
+            off, FakeLedger(), COST_MODEL, load_config(EXAMPLE_PATH, env={}), lambda m: None
+        ).vision
+        is False
+    )
 
 
 def test_guarded_cloud_chain_built_from_config_keeps_the_flag() -> None:
     env = {ANTHROPIC_KEY_ENV: "test-key"}
     config = load_config(EXAMPLE_PATH, env=env)
     inner = AnthropicProvider(config, env=env)
-    wrapped = guarded(capped(inner, FakeLedger(), COST_MODEL, config, lambda m: None), lambda event: None)
+    wrapped = guarded(
+        capped(inner, FakeLedger(), COST_MODEL, config, lambda m: None), lambda event: None
+    )
 
     assert inner.vision is True
     assert wrapped.vision is True
 
 
 def test_scheduled_local_copies_the_flag_from_the_inner_provider() -> None:
-    body = {"schema": 2, "models": {COST_MODEL: {"fits_alone": True}}, "fits_together": [], "loaded_now": []}
+    body = {
+        "schema": 2,
+        "models": {COST_MODEL: {"fits_alone": True}},
+        "fits_together": [],
+        "loaded_now": [],
+    }
     cache = CapabilitiesCache(lambda: parse(body), 300.0)
 
-    gate_on = ScheduledLocalProvider(FakeProvider(name="local", vision=True), COST_MODEL, cache, lambda line: None)
-    gate_off = ScheduledLocalProvider(FakeProvider(name="local", vision=False), COST_MODEL, cache, lambda line: None)
+    gate_on = ScheduledLocalProvider(
+        FakeProvider(name="local", vision=True), COST_MODEL, cache, lambda line: None
+    )
+    gate_off = ScheduledLocalProvider(
+        FakeProvider(name="local", vision=False), COST_MODEL, cache, lambda line: None
+    )
 
     assert gate_on.vision is True
     assert gate_off.vision is False
@@ -156,31 +169,6 @@ def test_model_vision_unlisted_model_falls_back_to_provider_key() -> None:
     config = _config_with_model_vision({"some-other-model": True})
 
     assert LocalProvider(config).vision is False
-
-
-def test_fallback_skips_non_vision_model_and_second_answers() -> None:
-    # The first model is not vision (model_vision false); the chain falls through to the second, which is.
-    text_only = FakeProvider(name="local", script=["never"], vision=False)
-    vision = FakeProvider(name="anthropic", is_cloud=True, script=["a cat"], vision=True)
-    log: list[str] = []
-    base = load_config(EXAMPLE_PATH, env={})
-    verdicts = {**base.sections["local_capability"], VISION: LOCAL_MODEL}
-    config = Config(sections={**base.sections, "local_capability": verdicts})
-    router = Router(
-        {VISION: ("local", "anthropic")},
-        {"local": text_only, "anthropic": vision},
-        Policy.from_config(config, TOKEN),
-        log.append,
-    )
-
-    routed = router.route_vision(VISION, SYSTEM, USER, [IMAGE])
-
-    assert routed.reply == "a cat"
-    assert routed.provider == "anthropic"
-    assert text_only.vision_calls == []
-    assert text_only.calls == []
-    assert vision.vision_calls == [(SYSTEM, USER, (IMAGE,))]
-    assert log == ["route vision: local=no_vision", "route vision: answered by anthropic"]
 
 
 def test_text_only_provider_is_refused_even_when_its_flag_says_true() -> None:

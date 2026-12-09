@@ -1,16 +1,13 @@
-"""Relay provider: answer, timeout, failed call, unreachable core, no job user, chain fall-through."""
+"""Relay provider: answer, timeout, failed call, unreachable core, no job user."""
 
 from __future__ import annotations
 
 import json
 
 import pytest
-from fakes.fake_provider import FakeProvider
-from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_core.config import Config
 from kata_worker.core_client import CoreError, RelayCallState
 from kata_worker.providers.base import ProviderError, ProviderUnreachable
-from kata_worker.providers.breaker import CircuitBreaker
-from kata_worker.providers.policy import Policy
 from kata_worker.providers.relay import (
     FAILED_MESSAGE,
     MODEL_REJECTED_MESSAGE,
@@ -34,8 +31,6 @@ JOB_USER = 7
 TIMEOUT_SECONDS = 2.0
 MAX_TOKENS = 4096
 TEMPERATURE = 0.2
-COOLDOWN_SECONDS = 120.0
-JOBS_AFTER_FAILURE = 5
 PENDING = RelayCallState(state="pending")
 
 
@@ -227,28 +222,6 @@ def test_clock_past_the_deadline_is_a_relay_timeout_with_no_sleep() -> None:
     assert sleeps == []
 
 
-def test_clock_past_the_deadline_falls_through_to_next_provider() -> None:
-    sleeps: list[float] = []
-    relay = RelayProvider(
-        _config(), FakeRelayClient([PENDING]), clock=JumpingClock(), sleep=sleeps.append
-    )
-    base = load_config(EXAMPLE_PATH, env={})
-    sections = {**base.sections, "provider_relay": {"task_classes": "explain"}}
-    router = Router(
-        {"explain": ("relay", "local")},
-        {"relay": relay, "local": FakeProvider(name="local", script=["local says"])},
-        Policy.from_config(Config(sections=sections), {}),
-        lambda _: None,
-    )
-
-    with current_job_user(JOB_USER):
-        routed = router.route("explain", SYSTEM, USER)
-
-    assert routed.provider == "local"
-    assert routed.reply == "local says"
-    assert sleeps == []
-
-
 def test_timeout_is_unreachable_so_the_breaker_counts_it() -> None:
     provider = _provider(FakeRelayClient([PENDING]), FakeClock())
 
@@ -303,66 +276,8 @@ def test_no_job_user_raises_and_queues_nothing() -> None:
     assert client.enqueued == []
 
 
-def test_chain_falls_through_to_next_provider_on_relay_failure() -> None:
-    base = load_config(EXAMPLE_PATH, env={})
-    sections = {**base.sections, "provider_relay": {"task_classes": "explain"}}
-    policy = Policy.from_config(Config(sections=sections), {})
-    client = FakeRelayClient([RelayCallState(state="failed", reason="add_on_error")])
-    router = Router(
-        {"explain": ("relay", "local")},
-        {
-            "relay": _provider(client, FakeClock()),
-            "local": FakeProvider(name="local", script=["local says"]),
-        },
-        policy,
-        lambda _: None,
-    )
-
-    with current_job_user(JOB_USER):
-        routed = router.route("explain", SYSTEM, USER)
-
-    assert routed.reply == "local says"
-    assert routed.provider == "local"
-
-
-def test_chain_falls_through_to_next_provider_on_model_rejected() -> None:
-    base = load_config(EXAMPLE_PATH, env={})
-    sections = {**base.sections, "provider_relay": {"task_classes": "explain"}}
-    policy = Policy.from_config(Config(sections=sections), {})
-    client = FakeRelayClient([RelayCallState(state="failed", reason="model_rejected")])
-    router = Router(
-        {"explain": ("relay", "local")},
-        {
-            "relay": _provider(client, FakeClock()),
-            "local": FakeProvider(name="local", script=["local says"]),
-        },
-        policy,
-        lambda _: None,
-    )
-
-    with current_job_user(JOB_USER):
-        routed = router.route("explain", SYSTEM, USER)
-
-    assert routed.reply == "local says"
-    assert routed.provider == "local"
-
-
-def _relay_router(
-    client: FakeRelayClient,
-    clock: FakeClock,
-    local: FakeProvider,
-    breaker: CircuitBreaker | None = None,
-) -> Router:
-    base = load_config(EXAMPLE_PATH, env={})
-    sections = {**base.sections, "provider_relay": {"task_classes": "explain"}}
-    policy = Policy.from_config(Config(sections=sections), {})
-    return Router(
-        {"explain": ("relay", "local")},
-        {"relay": _provider(client, clock), "local": local},
-        policy,
-        lambda _: None,
-        breaker,
-    )
+def _relay_router(client: FakeRelayClient, clock: FakeClock) -> Router:
+    return Router({"explain": "relay"}, {"relay": _provider(client, clock)}, lambda _: None)
 
 
 def test_is_available_is_false_without_a_job_user() -> None:
@@ -385,43 +300,13 @@ def test_is_available_follows_the_add_on_presence(present: bool) -> None:
     assert client.presence_asked == [JOB_USER]
 
 
-def test_add_on_not_polling_is_skipped_without_enqueue_and_next_provider_answers() -> None:
-    client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER_BODY)], present=False)
-    router = _relay_router(client, FakeClock(), FakeProvider(name="local", script=["local says"]))
-
-    with current_job_user(JOB_USER):
-        routed = router.route("explain", SYSTEM, USER)
-
-    assert routed.provider == "local"
-    assert routed.reply == "local says"
-    assert client.enqueued == []
-
-
 def test_polling_add_on_still_gets_the_call() -> None:
     client = FakeRelayClient([RelayCallState(state="done", answer=ANSWER_BODY)], present=True)
-    router = _relay_router(client, FakeClock(), FakeProvider(name="local", script=["local says"]))
+    router = _relay_router(client, FakeClock())
 
     with current_job_user(JOB_USER):
         routed = router.route("explain", SYSTEM, USER)
 
-    assert routed.provider == "relay"
+    assert routed.engine == "relay"
     assert routed.reply == ANSWER
     assert len(client.enqueued) == 1
-
-
-def test_failing_relay_costs_one_wait_per_cooldown_across_jobs() -> None:
-    clock = FakeClock()
-    client = FakeRelayClient([PENDING], present=True)
-    breaker = CircuitBreaker(cooldown_seconds=COOLDOWN_SECONDS, clock=clock)
-    local = FakeProvider(name="local", script=["local says"] * (JOBS_AFTER_FAILURE + 2))
-    router = _relay_router(client, clock, local, breaker)
-
-    with current_job_user(JOB_USER):
-        for _ in range(JOBS_AFTER_FAILURE + 1):
-            router.route("explain", SYSTEM, USER)
-        assert len(client.enqueued) == 1
-
-        clock.now += COOLDOWN_SECONDS
-        router.route("explain", SYSTEM, USER)
-
-    assert len(client.enqueued) == 2

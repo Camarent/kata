@@ -13,20 +13,16 @@ from kata_worker.modelhost.capabilities import (
 )
 from kata_worker.providers.base import ProviderError
 from kata_worker.providers.local import LocalProvider
-from kata_worker.providers.policy import Policy
 from kata_worker.providers.router import Router
 from kata_worker.providers.scheduled import ScheduledLocalProvider, build_local
 
 SYSTEM = "You are a tutor."
 USER = "Explain TCP in one line."
 LOCAL_REPLY = "local says"
-CLOUD_REPLY = "cloud says"
 MODEL = "kata-l"
 OTHER = "kata-other"
 TASK = "explain"
 TTL_SECONDS = 300.0
-CHAINS = {TASK: ("local", "anthropic")}
-TOKEN = {"KATA_ANTHROPIC_API_KEY": "test-key"}
 
 
 def _config(schedule: bool) -> Config:
@@ -138,25 +134,9 @@ def test_document_is_cached_within_ttl() -> None:
     assert len(fetches) == 1
 
 
-def test_router_falls_through_to_cloud_when_fit_not_measured() -> None:
-    gate, local = _gate(_caps(None))
-    cloud = FakeProvider(name="anthropic", is_cloud=True, script=[CLOUD_REPLY])
-    log: list[str] = []
-    policy = Policy.from_config(_config(schedule=True), TOKEN)
-    router = Router(CHAINS, {"local": gate, "anthropic": cloud}, policy, log.append)
-    routed = router.route(TASK, SYSTEM, USER)
-    assert routed.reply == CLOUD_REPLY
-    assert routed.provider == "anthropic"
-    assert local.calls == []
-    assert any("ProviderError" in line for line in log)
-
-
 def test_router_answers_with_local_when_fit_measured() -> None:
     gate, _ = _gate(_caps(True))
-    cloud = FakeProvider(name="anthropic", is_cloud=True, script=[CLOUD_REPLY])
-    policy = Policy.from_config(_config(schedule=True), TOKEN)
-    router = Router(CHAINS, {"local": gate, "anthropic": cloud}, policy, lambda _: None)
+    router = Router({TASK: "local"}, {"local": gate}, lambda _: None)
     routed = router.route(TASK, SYSTEM, USER)
     assert routed.reply == LOCAL_REPLY
-    assert routed.provider == "local"
-    assert cloud.calls == []
+    assert routed.engine == "local"
