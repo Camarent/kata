@@ -17,6 +17,8 @@ A file's mode comes from its directory and marks (`tests/conftest.py` tiers, `py
 
 Counts (300 files under `tests/`, found by `rglob("test_*.py")`): unit 106, integration 144, e2e 4, e2e with one browser case 1, browser 45.
 
+The counts and the rows below are the gate fit at the time of writing. Rows for test files deleted in client-cloud phase 2 (needs_cloud, cost, policy, provider, scanner guard, vision flag tests) stay as a record; those files no longer exist.
+
 ## Measured seconds
 
 Per-file seconds are measured only where the repo already records them. Every other file says `not timed`. Sources: `docs/testing.md` (slowest tests, one `--durations=15` sample), `docs/test-speed-report.md` (after-runs per file).

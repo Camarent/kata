@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import json
 
-import httpx
-
-CHAT_PATH = "/chat/completions"
 FENCE = "```"
 SYSTEM_PROMPT = (
     "You tag one block of text from a web page. Reply with only a JSON object with two string "
@@ -27,16 +24,6 @@ def strip_fence(text: str) -> str:
     if lines and lines[-1].strip() == FENCE:
         lines = lines[:-1]
     return "\n".join(lines).strip()
-
-
-def reply_content(response: httpx.Response) -> str:
-    try:
-        content = response.json()["choices"][0]["message"]["content"]
-    except (ValueError, KeyError, IndexError, TypeError) as exc:
-        raise ModelError("model reply has no message content") from exc
-    if not isinstance(content, str):
-        raise ModelError("model reply content is not a string")
-    return content
 
 
 def parse_tag(reply: str) -> tuple[str, str]:

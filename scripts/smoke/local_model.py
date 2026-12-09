@@ -4,6 +4,8 @@ Opt-in and started by hand only: never run by check-all.sh or CI. Refused (exit 
 unless KATA_SMOKE_LOCAL=1 is set and a base URL is given (--base-url beats KATA_SMOKE_LOCAL_BASE_URL).
 Per model: one warm-up request whose result is neither printed nor counted, then each prepared case
 with its tokens, wall seconds and tokens/s. Exit 0 only when every case of every model passes.
+The model is the model object of scripts/dev/dev_client.py (OpenAIModel) behind dev_completer. The
+model id comes from --model or [smoke_local] models; the timeouts come from [smoke_local].
 The base URL never reaches stdout; a reply reaches it only as a 200-character excerpt.
 """
 
@@ -16,27 +18,29 @@ import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
 
 import httpx
 from kata_core.config import Config, ConfigError, load_config
+from kata_core.relay.contract import Target
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 WORKER_DIR = SCRIPT_DIR.parents[1] / "worker"
-for _path in (SCRIPT_DIR, WORKER_DIR):
+DEV_DIR = SCRIPT_DIR.parent / "dev"
+for _path in (SCRIPT_DIR, WORKER_DIR, DEV_DIR):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from kata_worker.providers.base import ProviderError  # noqa: E402 - sys.path set above
-from kata_worker.providers.cost import estimate_tokens  # noqa: E402 - sys.path set above
-from kata_worker.providers.local import LocalProvider  # noqa: E402 - sys.path set above
+from dev_client import OpenAIModel  # noqa: E402 - sys.path set above
 from smoke_core import (  # noqa: E402 - sys.path set above
     FAIL,
     Case,
+    Completer,
+    CompletionError,
     ModelSummary,
     SmokeError,
     TimedResult,
     UsageTransport,
+    dev_completer,
     excerpt,
     format_timed_line,
     load_cases,
@@ -53,13 +57,17 @@ MODELS_KEY = "models"
 CASE_TIMEOUT_KEY = "case_timeout_seconds"
 WARMUP_TIMEOUT_KEY = "warmup_timeout_seconds"
 NUM_CTX_KEY = "num_ctx"
-MODEL_SECTION = "model"
-BASE_URL_KEY = "base_url"
-MODEL_NAME_KEY = "model_name"
-TIMEOUT_KEY = "timeout_seconds"
-REASONING_KEY = "reasoning_effort"
-REASONING_UNSET_LABEL = "unset"
 LIST_SEPARATOR = ","
+# The dev client's model object takes the target the call is for; a local smoke call is a local call.
+LOCAL_TARGET: Target = "local"
+# Reply cap sent with each request; a reply cut at this limit is a failed case.
+MAX_TOKENS = 4096
+# Label of the summary line only: the OpenAI-compatible call does not send a reasoning field.
+DEFAULT_REASONING_EFFORT = ""
+REASONING_FLAG = "--reasoning-effort"
+REASONING_UNSET_LABEL = "unset"
+# Rough prompt estimate for the WARN line: one token per this many characters.
+CHARS_PER_TOKEN = 4
 # A prompt estimated above this share of num_ctx gets a WARN line before it is sent.
 CONTEXT_WARN_PERCENT = 75
 WARMUP_LABEL = "warmup"
@@ -100,6 +108,11 @@ def _parse(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument(
         "--base-url", default=None, help=f"OpenAI-compatible base URL (default: env {BASE_URL_ENV})"
     )
+    parser.add_argument(
+        REASONING_FLAG,
+        default=DEFAULT_REASONING_EFFORT,
+        help="reasoning effort shown on the summary line (empty: unset)",
+    )
     return parser.parse_args(list(argv))
 
 
@@ -109,21 +122,10 @@ def _configured_models(config: Config) -> list[str]:
     return [name.strip() for name in raw.split(LIST_SEPARATOR) if name.strip()]
 
 
-def _local_config(config: Config, model: str, base_url: str, timeout: float) -> Config:
-    """A copy of the config with [model] pointed at the local runtime, `model` and `timeout`."""
-    sections: dict[str, Any] = dict(config.sections)
-    sections[MODEL_SECTION] = {
-        **config.sections[MODEL_SECTION],
-        BASE_URL_KEY: base_url,
-        MODEL_NAME_KEY: model,
-        TIMEOUT_KEY: timeout,
-    }
-    return Config(sections=sections)
-
-
-def _reason(exc: ProviderError) -> str:
-    """A short reason for a failed call; the provider keeps the transport error as its cause."""
-    cause = exc.__cause__
+def _reason(exc: CompletionError) -> str:
+    """A short reason for a failed call; the model object keeps the transport error as its cause."""
+    model_error = exc.__cause__
+    cause = model_error.__cause__ if model_error is not None else None
     if isinstance(cause, httpx.TimeoutException):
         return TIMEOUT_REASON
     if isinstance(cause, httpx.ConnectError):
@@ -131,21 +133,21 @@ def _reason(exc: ProviderError) -> str:
     if isinstance(cause, httpx.HTTPError):
         # Never str(exc): transport messages carry the base URL and host. The type name is enough.
         return f"{UNEXPECTED_REASON_PREFIX}{type(cause).__name__}"
-    # Provider-built text (status, reply shape) names no host or URL; keep it, cut short.
+    # Model-built text (status, reply shape) names no host or URL; keep it, cut short.
     return str(exc)[:REASON_MAX_CHARS]
 
 
-def _warmup(provider: LocalProvider, model: str) -> None:
+def _warmup(complete: Completer, model: str) -> None:
     """One request before the cases; its reply is not kept. A failure is printed and the run goes on."""
     try:
-        provider.complete(WARMUP_SYSTEM, WARMUP_USER)
-    except ProviderError as exc:
+        complete(WARMUP_SYSTEM, WARMUP_USER)
+    except CompletionError as exc:
         print(f"{WARMUP_LABEL} model={model} {FAIL} reason={json.dumps(_reason(exc))}")
 
 
 def _context_warning(case: Case, user: str, model: str, num_ctx: int) -> str | None:
     """A WARN line when the prompt estimate is over CONTEXT_WARN_PERCENT of num_ctx; else None."""
-    tokens = estimate_tokens(case.system + user)
+    tokens = len(case.system + user) // CHARS_PER_TOKEN
     if tokens * 100 <= num_ctx * CONTEXT_WARN_PERCENT:
         return None
     return (
@@ -157,7 +159,7 @@ def _context_warning(case: Case, user: str, model: str, num_ctx: int) -> str | N
 def _run_case(
     case: Case,
     user: str,
-    provider: LocalProvider,
+    complete: Completer,
     usage: UsageTransport,
     clock: Callable[[], float],
 ) -> TimedResult:
@@ -167,8 +169,8 @@ def _run_case(
     reason = ""
     started = clock()
     try:
-        reply = provider.complete(case.system, user)
-    except ProviderError as exc:
+        reply = complete(case.system, user)
+    except CompletionError as exc:
         reason = _reason(exc)
     seconds = clock() - started
     new_usage = usage.usage[calls_before:]
@@ -188,6 +190,14 @@ def _run_case(
     )
 
 
+def _completer(
+    base_url: str, model: str, timeout: float, transport: httpx.BaseTransport
+) -> tuple[httpx.Client, Completer]:
+    """A client with its own timeout over `transport`, and the completer that calls through it."""
+    http = httpx.Client(base_url=base_url, timeout=timeout, transport=transport)
+    return http, dev_completer(OpenAIModel(http, model), LOCAL_TARGET, MAX_TOKENS)
+
+
 def _run_model(
     model: str,
     cases: list[Case],
@@ -202,19 +212,20 @@ def _run_model(
     shared = _Shared(usage)
     warm_timeout = float(config.get(LOCAL_SECTION, WARMUP_TIMEOUT_KEY))
     case_timeout = float(config.get(LOCAL_SECTION, CASE_TIMEOUT_KEY))
-    _warmup(
-        LocalProvider(_local_config(config, model, base_url, warm_timeout), transport=shared), model
-    )
-    provider = LocalProvider(_local_config(config, model, base_url, case_timeout), transport=shared)
+    warm_http, warm_complete = _completer(base_url, model, warm_timeout, shared)
+    with warm_http:
+        _warmup(warm_complete, model)
+    case_http, complete = _completer(base_url, model, case_timeout, shared)
     results: list[TimedResult] = []
-    for case in cases:
-        user = case.input_path.read_text(encoding="utf-8")
-        warning = _context_warning(case, user, model, num_ctx)
-        if warning is not None:
-            print(warning)
-        result = _run_case(case, user, provider, usage, clock)
-        print(format_timed_line(result))
-        results.append(result)
+    with case_http:
+        for case in cases:
+            user = case.input_path.read_text(encoding="utf-8")
+            warning = _context_warning(case, user, model, num_ctx)
+            if warning is not None:
+                print(warning)
+            result = _run_case(case, user, complete, usage, clock)
+            print(format_timed_line(result))
+            results.append(result)
     return results
 
 
@@ -259,9 +270,8 @@ def main(
         ]
     finally:
         base.close()
-    reasoning_effort = str(config.get(MODEL_SECTION, REASONING_KEY))
     for summary in summaries:
-        print(_summary_line(summary, reasoning_effort))
+        print(_summary_line(summary, args.reasoning_effort))
     all_passed = bool(summaries) and all(
         summary.cases > 0 and summary.passes == summary.cases for summary in summaries
     )

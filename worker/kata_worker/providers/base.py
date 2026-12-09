@@ -10,8 +10,6 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol, TypeVar, runtime_checkable
 
-import httpx
-from kata_core.config import Config
 from kata_core.jobs.failure import FailureCode, FailureOutcome
 
 PROVIDER_UNAVAILABLE: FailureCode = "provider_unavailable"
@@ -67,13 +65,6 @@ class ProviderUnreachable(ProviderError):
     """
 
 
-@runtime_checkable
-class AvailableProvider(Protocol):
-    """A provider that can say it is not usable right now. False makes the router skip it silently."""
-
-    def is_available(self) -> bool: ...
-
-
 def reason_code(exc: BaseException) -> FailureCode | None:
     """The reason code to store for a failed job: the code of a ProviderError, None for any other error."""
     return exc.code if isinstance(exc, ProviderError) else None
@@ -108,47 +99,6 @@ class Completion:
     usage: TokenUsage | None
 
 
-def usage_count(usage: dict[str, object], key: str) -> int | None:
-    """One non-negative int from a backend usage block; None when absent, null, boolean or negative."""
-    value = usage.get(key)
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        return None
-    return value
-
-
-FINISH_LENGTH = "length"
-
-
-def finish_reason(response: httpx.Response) -> object:
-    """The first choice's finish_reason of a chat reply; None when the body does not carry one."""
-    try:
-        return response.json()["choices"][0].get("finish_reason")
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-        return None
-
-
-def raise_if_cut_off(
-    text: str,
-    reason: object,
-    *,
-    provider: str,
-    field: str,
-    cut_value: str,
-    advice: str,
-    empty_only: bool = False,
-) -> None:
-    """Raise ProviderError when a reply stopped at the token limit (`reason` equals `cut_value`).
-
-    A cut-off reply raises even with text, so a partial answer never reaches the caller as whole.
-    `empty_only=True` lets a partial reply through and raises for an empty one only.
-    `advice` names the config key to raise and goes into the message.
-    """
-    if reason != cut_value or (empty_only and text.strip()):
-        return
-    state = "is empty" if not text.strip() else "was cut short"
-    raise ProviderError(f"{provider} reply {state} and {field} is {cut_value}: {advice}")
-
-
 @runtime_checkable
 class Provider(Protocol):
     """A model backend. `is_cloud` is True when text leaves the machine.
@@ -178,15 +128,6 @@ def with_temperature(
     return call(*args, temperature=temperature)
 
 
-@runtime_checkable
-class UsageProvider(Protocol):
-    """A provider that also returns the reply usage. `complete` is `complete_with_usage(...).text`."""
-
-    def complete_with_usage(
-        self, system: str, user: str, temperature: float | None = None
-    ) -> Completion: ...
-
-
 # One image: (media_type, raw bytes). The provider encodes the bytes for its own API.
 ImageInput = tuple[str, bytes]
 
@@ -195,10 +136,8 @@ ImageInput = tuple[str, bytes]
 class VisionProvider(Protocol):
     """A provider that takes images with the user message. Text-only providers do not match."""
 
-    # True when the configured model takes images; `vision_flag` reads it from the config.
+    # True when the configured model takes images.
     vision: bool
-    # The configured model name, named in the route message when the model takes no images.
-    model_name: str
 
     def complete_vision(
         self,
@@ -214,18 +153,3 @@ def require_vision(provider: Provider) -> VisionProvider:
     if not isinstance(provider, VisionProvider):
         raise ProviderError(f"provider {provider.name} does not take images")
     return provider
-
-
-VISION_KEY = "vision"
-MODEL_VISION_SECTION = "model_vision"
-
-
-def vision_flag(config: Config, section: str, model: str) -> bool:
-    """Whether `model` takes images: its `[model_vision]` entry first, else the `vision` key of `section`.
-
-    False when neither names it. The `[model_vision]` keys are literal model names.
-    """
-    overrides = config.sections.get(MODEL_VISION_SECTION, {})
-    if model in overrides:
-        return bool(overrides[model])
-    return bool(config.sections.get(section, {}).get(VISION_KEY, False))

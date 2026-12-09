@@ -16,7 +16,6 @@ from kata_worker.handlers import reader_extract
 from kata_worker.handlers import scan_classify as classify_handler
 from kata_worker.handlers import scan_extract as extract_handler
 from kata_worker.providers.base import ProviderError
-from kata_worker.providers.policy import Policy
 from kata_worker.providers.router import Router
 
 PAYLOAD = json.dumps(
@@ -69,8 +68,7 @@ def _failing_provider() -> FakeProvider:
 
 
 def _scan_router(provider: FakeProvider, chain_class: str) -> Router:
-    policy = Policy.from_config(load_config(EXAMPLE_PATH, env={}), {})
-    return Router({chain_class: ("local",)}, {"local": provider}, policy, [].append)
+    return Router({chain_class: "local"}, {"local": provider}, [].append)
 
 
 @pytest.mark.parametrize(
@@ -116,15 +114,8 @@ def test_reader_vision_failure_posts_reason_code_and_provider_detail(
     monkeypatch.setattr(reader_extract, "SLEEP", publish_reader_output)
     monkeypatch.setattr(reader_extract, "CLOCK", lambda: 0.0)
 
-    # The example config keeps vision cloud-only; this test allows the local model, as test_handler_reader_extract does.
-    verdicts = {**base.sections["local_capability"], "vision": "kata-l"}
-    policy = Policy.from_config(
-        Config(sections={**base.sections, "local_capability": verdicts}), {}
-    )
     provider = FakeProvider(name="local", script=[ProviderError("model down")], vision=True)
-    router = Router(
-        {reader_extract.VISION_CLASS: ("local",)}, {"local": provider}, policy, [].append
-    )
+    router = Router({reader_extract.VISION_CLASS: "local"}, {"local": provider}, [].append)
     client = ReaderClient()
     reader_extract.handle(
         Job(id=5, payload=json.dumps({"document_id": 7}), kind=reader_extract.KIND),

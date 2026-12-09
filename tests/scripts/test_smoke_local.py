@@ -16,7 +16,6 @@ from types import ModuleType
 
 import httpx
 import pytest
-from kata_core.config import Config, load_config
 
 REPO_ROOT = Path(__file__).parents[2]
 CLI_PATH = REPO_ROOT / "scripts" / "smoke" / "local_model.py"
@@ -168,30 +167,28 @@ def test_models_default_to_config_and_repeat_flag_overrides(
     assert models.count("m-a") == models.count("m-b") == CASE_COUNT + 1
 
 
-def test_config_copy_sets_model_url_and_case_timeout(cli: ModuleType) -> None:
-    config = load_config(EXAMPLE_PATH, env={})
-    copy = cli._local_config(config, "kata-m", FLAG_URL, 42.0)
-    assert copy.get("model", "base_url") == FLAG_URL
-    assert copy.get("model", "model_name") == "kata-m"
-    assert copy.get("model", "timeout_seconds") == 42.0
+def test_model_id_base_url_and_token_cap_reach_the_dev_call(
+    cli: ModuleType, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recorder = Recorder(_replies_for_cases())
+    code, _ = _run(cli, capsys, ["--base-url", FLAG_URL, "--model", "kata-m"], GOOD_ENV, recorder)
+    assert code == EXIT_OK
+    case_request = recorder.requests[1]
+    sent = json.loads(case_request.content)
+    assert sent["model"] == "kata-m"
+    assert sent["max_tokens"] == cli.MAX_TOKENS
+    assert case_request.url.host == "flag.invalid"
+    assert case_request.url.path.endswith("/chat/completions")
 
 
 def test_warmup_gets_warmup_timeout_and_cases_get_case_timeout(
-    cli: ModuleType, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    cli: ModuleType, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    real_provider = cli.LocalProvider
-    built: list[float] = []
-
-    def recording(config: Config, *, transport: httpx.BaseTransport | None = None) -> object:
-        """Records the timeout each provider is built with, then builds the real one."""
-        built.append(float(config.get("model", "timeout_seconds")))
-        return real_provider(config, transport=transport)
-
-    monkeypatch.setattr(cli, "LocalProvider", recording)
     recorder = Recorder(_replies_for_cases())
     code, _ = _run(cli, capsys, ["--base-url", FLAG_URL], GOOD_ENV, recorder)
     assert code == EXIT_OK
-    assert built == [WARMUP_SECONDS, CASE_SECONDS]
+    reads = [request.extensions["timeout"]["read"] for request in recorder.requests]
+    assert reads == [WARMUP_SECONDS] + [CASE_SECONDS] * CASE_COUNT
 
 
 def test_warmup_then_timed_case_lines_and_summary(
@@ -221,26 +218,23 @@ def test_warmup_tokens_are_not_counted(cli: ModuleType, capsys: pytest.CaptureFi
         assert f"prompt_tokens={PROMPT_TOKENS} " in line
 
 
-def test_summary_records_reasoning_effort_and_sends_it(
+def test_summary_shows_the_reasoning_effort_flag(
     cli: ModuleType, capsys: pytest.CaptureFixture[str]
 ) -> None:
     recorder = Recorder(_replies_for_cases())
-    env = {**GOOD_ENV, "KATA_MODEL_REASONING_EFFORT": "none"}
-    code, lines = _run(cli, capsys, ["--base-url", FLAG_URL], env, recorder)
+    argv = ["--base-url", FLAG_URL, "--reasoning-effort", "none"]
+    code, lines = _run(cli, capsys, argv, GOOD_ENV, recorder)
     assert code == EXIT_OK
     assert lines[-1].endswith(" reasoning_effort=none")
-    assert json.loads(recorder.requests[0].content)["reasoning_effort"] == "none"
 
 
-def test_summary_says_unset_and_omits_field_when_effort_empty(
+def test_summary_says_unset_when_reasoning_effort_flag_is_omitted(
     cli: ModuleType, capsys: pytest.CaptureFixture[str]
 ) -> None:
     recorder = Recorder(_replies_for_cases())
-    env = {**GOOD_ENV, "KATA_MODEL_REASONING_EFFORT": ""}
-    code, lines = _run(cli, capsys, ["--base-url", FLAG_URL], env, recorder)
+    code, lines = _run(cli, capsys, ["--base-url", FLAG_URL], GOOD_ENV, recorder)
     assert code == EXIT_OK
     assert lines[-1].endswith(" reasoning_effort=unset")
-    assert "reasoning_effort" not in json.loads(recorder.requests[0].content)
 
 
 def test_excerpt_is_at_most_200_characters(
@@ -319,7 +313,7 @@ def test_transport_error_reason_hides_host_and_url(
     assert all(SECRET_HOST not in line and "http" not in line for line in lines)
 
 
-def test_http_500_is_a_fail_line_with_provider_reason(
+def test_http_500_is_a_fail_line_with_status_error_reason(
     cli: ModuleType, capsys: pytest.CaptureFixture[str]
 ) -> None:
     recorder = Recorder(status=500, raw=b"boom")
@@ -327,7 +321,7 @@ def test_http_500_is_a_fail_line_with_provider_reason(
     assert code == EXIT_FAILED
     cases = _case_lines(lines)
     assert len(cases) == CASE_COUNT
-    assert all('reason="model returned status 500"' in line for line in cases)
+    assert all(f'reason="{cli.UNEXPECTED_REASON_PREFIX}HTTPStatusError"' in line for line in cases)
 
 
 def test_invalid_json_body_is_a_fail_line(
@@ -338,7 +332,10 @@ def test_invalid_json_body_is_a_fail_line(
     assert code == EXIT_FAILED
     cases = _case_lines(lines)
     assert len(cases) == CASE_COUNT
-    assert all('reason="model reply has no message content"' in line for line in cases)
+    assert all(
+        'reason="model failed the case: chat call failed: JSONDecodeError"' in line
+        for line in cases
+    )
 
 
 def test_missing_usage_is_a_fail_line(cli: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:

@@ -40,11 +40,12 @@ def test_manifest_base_is_mv3_with_expected_fields():
     assert manifest["name"] == "kata"
     assert re.fullmatch(SEMVER, manifest["version"])
     assert manifest["permissions"] == ["storage", "activeTab", "scripting", "permissions", "identity"]
-    assert "host_permissions" not in manifest
-    assert manifest["optional_host_permissions"] == [
+    assert manifest["host_permissions"] == [
         "http://127.0.0.1/*",
         "http://localhost/*",
         "http://[::1]/*",
+    ]
+    assert manifest["optional_host_permissions"] == [
         "https://*/*",
         "http://*/*",
         "https://api.anthropic.com/*",

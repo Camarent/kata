@@ -44,6 +44,7 @@ def test_lesson_round_trip(
     live_core: str,
     enrolled: Callable[[str, str], str],
     fake_model: FakeModel,
+    relay_addon: threading.Thread,
     running_worker: threading.Thread,
 ) -> None:
     laptop = enrolled(USER, LAPTOP_LABEL)

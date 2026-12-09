@@ -5,6 +5,77 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.17] - 2026-12-09
+
+### Added
+
+- add dev test client that answers relay calls behind KATA_DEV_CLIENT
+- engine status line on the cloud key settings page
+- engine chooser with client secret guard and last-engine store
+- cloud key stores kind and model; old value reads as anthropic
+- coreClientRelay contract v2 takeNextV2 and postResultV2
+- loopback hosts become required host permissions
+- add neutral v2 types and anthropic/openai cloud adapters
+
+### Fixed
+
+- entropy rule exempts URL host only, scans URL path
+- drop model_name from VisionProvider and FakeProvider
+- test readers of removed model sections use targets
+- drop needs_cloud 409 from reader and summary job creation
+- drop links to deleted provider modules and tests
+- type the local target and put dev_client on the mypy path
+- name the refused target in RouteExhausted.skipped_models; pin route_vision task class
+- type the relay offline code as Final for mypy
+- add [targets] to host template and config docs rows
+- test a keyless openai server instead of reporting a bad key
+- request loopback https host permission on Save
+- drop the retired local model flag without losing stored settings
+- save the failure missing note from the relay call
+- baseline engine chooser modules after client-cloud wave 4 merge
+- regenerate openapi.json after client-cloud wave 4 merge
+- update knip baseline after client-cloud wave 3 merge
+- secret scan finding shape, code point offsets, entropy boundary tests, test tsconfig
+- compat raw-answer engine typed as Target for mypy
+- baseline relayModel removed (mounted), neutral and cloudAdapters listed until task-14 mounts them
+- stop URL span at delimiters so JSON after a URL is scanned
+- reword placeholder copy docs and outcome vocabulary comment
+- measure contract v2 result in UTF-8 bytes; cover target kind and poll
+
+### Changed
+
+- worker holds no model, drop [models] and Ollama wording
+- drop compat window, old-section warning and usage addon route
+- delete raw-text post_result, test neutral result path
+- regenerate openapi.json to drop POST /usage/addon
+- regenerate openapi.json for the compat removal
+- remove POST /usage/addon, keep usage rows and GET /usage
+- stop warning on old host config sections
+- core log check fill-in fields, observed answers pending ops-1 notes
+- drop the pending deploy check checklist
+- core log check fill-in fields, observed answers pending ops-1 notes
+- drop the unused usage binding from CoreClient
+- drop needs_cloud, smoke and provider references left after server stops calling models
+- the worker has no breaker; presence finds an offline add-on
+- README routing text and configuration.md on [targets] and removed sections
+- add migration note for server stop calling models
+- drop needs_cloud, state engine-only job outputs and no server model key
+- unlink references to deleted needs_cloud guard
+- delete needs_cloud guard and its tests
+- drop needs_cloud 409 from course and quiz routes
+- drop links to deleted guard module and test
+- job outputs carry engine, not provider or model
+- unlink deleted relay and addon cloud modules
+- handlers log the engine, not provider
+- unlink removed real_model.py from doc references
+- move modelhost section keys into modelhost.section
+- describe the contract v2 relay and the neutral worker providers
+- list relay contract, compat and key-leak tests
+- correct the engine, relay loop and local model statements
+- document contract v2 and the compat window in api.md
+- make engine_failure private and document cloud usage model gap
+- list every LearnClient egress path in the secret guard diagnosis
+
 ## [0.4.16] - 2026-12-09
 
 ### Fixed

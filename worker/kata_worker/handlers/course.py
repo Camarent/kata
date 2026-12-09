@@ -51,5 +51,5 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         log.warning("job %s failed while generating items: %s", job.id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
-    log.info("job %s generated %d item drafts by provider %s", job.id, len(items), routed.provider)
+    log.info("job %s generated %d item drafts by engine %s", job.id, len(items), routed.engine)
     client.output(job.id, {"items": items})

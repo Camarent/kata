@@ -239,7 +239,7 @@ def test_pass_row_says_all_pass_and_fail_names_the_case(
     code, output = _run(cli, capsys, [], GOOD_ENV, Host(reply=""))
     assert code == EXIT_FAILED
     assert "| 0/1 (0%) |" in output
-    assert "only: non_empty" in output
+    assert "reply was cut at the token limit or is empty" in output
 
 
 def test_timed_progress_goes_to_stderr_not_into_table(

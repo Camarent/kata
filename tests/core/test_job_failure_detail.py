@@ -36,6 +36,22 @@ def test_fail_with_code_and_detail_stores_both(client: TestClient, db: ScratchDa
     assert status["output"] == {"error": "relay_timeout", "detail": detail}
 
 
+@pytest.mark.parametrize("code", ["no_cloud_key", "no_engine", "secret_blocked"])
+def test_new_and_existing_failure_codes_store_the_code_and_detail(
+    client: TestClient, db: ScratchDatabase, code: str
+) -> None:
+    job_id, headers = _enqueue_and_lease(client, db)
+    detail = [{"provider": "anthropic", "outcome": "not_configured"}]
+    resp = client.post(
+        f"/jobs/{job_id}/fail",
+        json={"error": code, "detail": detail},
+        headers=headers,
+    )
+    assert resp.status_code == 204
+    status = client.get(f"/jobs/{job_id}", headers=headers).json()
+    assert status["output"] == {"error": code, "detail": detail}
+
+
 @pytest.mark.parametrize(
     "detail",
     [

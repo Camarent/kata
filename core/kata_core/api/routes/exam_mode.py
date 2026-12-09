@@ -8,7 +8,6 @@ else: it is never logged and never returned. The route reads the clock once per 
 from __future__ import annotations
 
 import itertools
-import os
 from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 from typing import Annotated
@@ -22,7 +21,6 @@ from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.exam_mode.lane import AnalysisLane, LaneItem, get_lane
 from kata_core.exam_mode.sessions import close_by_user, read_session, start_session
-from kata_core.jobs.needs_cloud import needs_cloud
 from kata_core.storage.exam_mode import (
     DEFAULT_SCORE_CAP,
     SessionRow,
@@ -34,9 +32,7 @@ from kata_core.storage.exam_mode import (
 
 router = APIRouter(prefix="/exam-mode")
 
-EXAM_ANALYSE_CLASS = "exam_analyse"
 STATUS_PENDING = "pending"
-STATUS_SKIPPED = "skipped"
 STATUS_FAILED = "failed"
 
 # Request size bounds: a request over one of these is 422 before any row is written.
@@ -153,17 +149,13 @@ def end(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> SessionOut:
 
 
 @router.post("/sessions/{session_id}/result", response_model=SessionOut)
-def post_result(
-    session_id: int, body: ResultIn, ctx: Caller, conn: Conn, cfg: Cfg
-) -> SessionOut:
+def post_result(session_id: int, body: ResultIn, ctx: Caller, conn: Conn, cfg: Cfg) -> SessionOut:
     """Store the exam result on the session. 422 when the score is over the cap."""
     timeout = _idle_timeout(cfg)
     row = read_session(conn, ctx.user_id, session_id, timeout, _now())
     if row is None:
         raise HTTPException(status_code=404, detail="session not found")
-    save_result(
-        conn, row.id, body.result_date, body.passed, body.score, body.picked_topic_ids
-    )
+    save_result(conn, row.id, body.result_date, body.passed, body.score, body.picked_topic_ids)
     stored = replace(
         row,
         result_date=body.result_date,
@@ -181,7 +173,6 @@ def post_signal(
     """Record one captured question. 202 queued, 200 when the position is already recorded.
 
     409 when the session has ended. 422 when the question is over `max_question_chars`. The row is
-    `skipped` with no lane item when the analysis task needs the cloud and no token is set. The row is
     `failed` and the answer 503 when the lane is full. The question text is never logged or returned.
     """
     now = _now()
@@ -194,15 +185,9 @@ def post_signal(
     if len(body.question) > max_chars:
         raise HTTPException(status_code=422, detail=f"question over {max_chars} characters")
 
-    skip = needs_cloud(cfg, EXAM_ANALYSE_CLASS, os.environ)
-    status = STATUS_SKIPPED if skip else STATUS_PENDING
-    if not insert_signal(conn, row.id, body.position, status):
+    if not insert_signal(conn, row.id, body.position, STATUS_PENDING):
         return JSONResponse(status_code=200, content={"position": body.position, "recorded": False})
     touch_activity(conn, row.id, now)
-    if skip:
-        return JSONResponse(
-            status_code=202, content={"position": body.position, "status": STATUS_SKIPPED}
-        )
 
     item = LaneItem(
         ticket=next(_TICKETS),

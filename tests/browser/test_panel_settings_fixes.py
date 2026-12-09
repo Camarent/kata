@@ -46,7 +46,6 @@ def _seed_local_model(driver: Any, port: int) -> None:
         "host": LOOPBACK,
         "port": port,
         "modelName": MODEL_NAME,
-        "useLocalModel": False,
     }
     reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
     assert reply == {"ok": True}, reply

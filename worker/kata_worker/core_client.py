@@ -20,7 +20,6 @@ from kata_core.learn.credentials import TokenError, TokenSource, load_client_sec
 
 if TYPE_CHECKING:
     from kata_core.config import Config
-    from kata_worker.providers.base import TokenUsage
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 ALLOWED_SCHEMES = frozenset({"http", "https"})
@@ -35,6 +34,8 @@ EXAM_ANALYSIS_PATH = "/exam-mode/analysis"
 DEFAULT_KIND = "tag"
 # The kind of relay calls the add-on answers; the default of the relay calls and presence methods.
 RELAY_KIND = "relay.chat"
+# The kind of cloud relay calls the add-on answers; the provider queues cloud-target calls on it.
+CLOUD_KIND = "relay.cloud"
 
 
 class CoreError(Exception):
@@ -123,14 +124,12 @@ class CoreClient:
         self._cfg = cfg
         # job id -> lease_expires_at of the lease this client holds, so a late call on a re-leased job is refused.
         self._leases: dict[int, str] = {}
-        # Usage route of the job or exam question `serving` / `serving_exam` binds; None outside one.
-        self._bound: str | None = None
         # Document route of the job `serving` binds; None outside a leased job.
         self._bound_document: str | None = None
 
     @contextmanager
     def serving(self, job_id: int, lease_expires_at: str | None) -> Iterator[None]:
-        """Bind a leased job for the block: the ledger calls made inside charge its owner.
+        """Bind a leased job for the block: `document_file` reads the document of this job.
 
         The binding is restored on exit to the one before the block, even when the block raises,
         so a nested `serving` does not unbind the outer job.
@@ -138,34 +137,23 @@ class CoreClient:
         suffix = ""
         if lease_expires_at is not None:
             suffix = f"?{urlencode({'lease_expires_at': lease_expires_at})}"
-        with self._bind(f"/jobs/{job_id}/usage{suffix}", f"/jobs/{job_id}/document/file{suffix}"):
+        with self._bind(f"/jobs/{job_id}/document/file{suffix}"):
             yield
 
     @contextmanager
     def serving_exam(self, ticket: int) -> Iterator[None]:
-        """Bind a leased exam question for the block: the ledger calls made inside charge its owner."""
-        with self._bind(f"{EXAM_ANALYSIS_PATH}/{ticket}/usage", None):
+        """Bind a leased exam question for the block: no document is bound inside it."""
+        with self._bind(None):
             yield
 
     @contextmanager
-    def _bind(self, usage_path: str, document_path: str | None) -> Iterator[None]:
-        previous = (self._bound, self._bound_document)
-        self._bound, self._bound_document = usage_path, document_path
+    def _bind(self, document_path: str | None) -> Iterator[None]:
+        previous = self._bound_document
+        self._bound_document = document_path
         try:
             yield
         finally:
-            self._bound, self._bound_document = previous
-
-    def _usage_path(self) -> str:
-        """The usage route of the bound job or question; CoreError when nothing is bound."""
-        if self._bound is None:
-            raise CoreError("no job bound: the cost ledger needs a leased job or exam question")
-        return self._bound
-
-    def _addon_usage_path(self) -> str:
-        """The add-on usage route of the bound job: `/addon` goes before the lease query, not after it."""
-        usage_path, separator, query = self._usage_path().partition("?")
-        return f"{usage_path}/addon{separator}{query}"
+            self._bound_document = previous
 
     def _leased_path(self, job_id: int, action: str) -> str:
         path = f"/jobs/{job_id}/{action}"
@@ -360,48 +348,6 @@ class CoreClient:
         if status != NO_CONTENT:
             raise CoreError(f"POST {path} -> {status}")
 
-    def record_usage(self, micro_usd: int) -> None:
-        """Add spend in micro-USD to the bound job's owner for today on the core.
-
-        Raises CoreError when no job is bound (see `serving`) or the core refuses the call.
-        """
-        path = self._usage_path()
-        status, _ = self._call("POST", path, {"micro_usd": micro_usd})
-        if status != NO_CONTENT:
-            raise CoreError(f"POST {path} -> {status}")
-
-    def record_addon_usage(self, model: str, usage: TokenUsage) -> None:
-        """Add the token counts of one add-on call of `model` to the bound job owner's usage on the core.
-
-        Posts under the bound usage path (`serving`). Raises CoreError when no job is bound or the
-        core refuses the call.
-        """
-        path = self._addon_usage_path()
-        body = {
-            "model": model,
-            "input_tokens": usage.input_tokens,
-            "output_tokens": usage.output_tokens,
-            "cache_creation_input_tokens": usage.cache_creation_input_tokens,
-            "cache_read_input_tokens": usage.cache_read_input_tokens,
-        }
-        status, _ = self._call("POST", path, body)
-        if status != NO_CONTENT:
-            raise CoreError(f"POST {path} -> {status}")
-
-    def usage_today(self) -> int:
-        """Today's spend in micro-USD of the bound job's owner, as the core counts it.
-
-        Raises CoreError when no job is bound (see `serving`) or the core refuses the call.
-        """
-        path = self._usage_path()
-        status, raw = self._call("GET", path)
-        if status != OK:
-            raise CoreError(f"GET {path} -> {status}")
-        try:
-            return int(json.loads(raw)["micro_usd"])
-        except (ValueError, KeyError, TypeError) as exc:
-            raise CoreError(f"GET {path}: unreadable usage body") from exc
-
     def enqueue_relay_call(self, user_id: int, request: str, kind: str = RELAY_KIND) -> int:
         """Queue `request` as a relay call of `kind` of `user_id` on the core; returns the call id."""
         path = "/relay/calls"
@@ -424,6 +370,9 @@ class CoreClient:
             data = json.loads(raw)
             output = data.get("output") or {}
             answer = output.get("answer")
+            if answer is None and "text" in output:
+                # A contract v2 result is stored as the output itself: its JSON is the answer text.
+                answer = json.dumps(output)
             reason = output.get("reason")
             return RelayCallState(
                 state=str(data["status"]),

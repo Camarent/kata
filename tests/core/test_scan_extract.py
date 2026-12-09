@@ -332,7 +332,14 @@ def test_which_one_answer_keeps_the_remembered_concept(conn: psycopg.Connection[
         conn,
         alice,
         payload,
-        {"blocks": [{"id": 1, "concepts": [_concept("Cell", "Cell", ["Cell (biology)", "Cell (battery)"])]}]},
+        {
+            "blocks": [
+                {
+                    "id": 1,
+                    "concepts": [_concept("Cell", "Cell", ["Cell (biology)", "Cell (battery)"])],
+                }
+            ]
+        },
     )
     assert ambiguous["blocks"][0]["concepts"][0]["conceptId"] is None
 
@@ -340,25 +347,33 @@ def test_which_one_answer_keeps_the_remembered_concept(conn: psycopg.Connection[
     assert [item["conceptId"] for item in back["blocks"][0]["concepts"]] == [mitosis]
 
 
-def test_provider_and_model_are_copied_through(conn: psycopg.Connection[Any]) -> None:
-    alice = _user(conn, "extract-provider")
+def test_engine_is_copied_through_and_provider_model_are_absent(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-engine")
     area, topic = _shared_topic(conn)
     worker = {
-        "provider": "local",
-        "model": "tiny-1",
+        "engine": "cloud",
         "blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}],
     }
     output = _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
-    assert output["provider"] == "local"
-    assert output["model"] == "tiny-1"
+    assert output["engine"] == "cloud"
+    assert "provider" not in output
+    assert "model" not in output
 
 
-def test_provider_and_model_stay_absent_when_worker_omits_them(
+def test_old_output_with_provider_and_model_drops_them_and_no_vendor_name(
     conn: psycopg.Connection[Any],
 ) -> None:
-    alice = _user(conn, "extract-no-provider")
+    alice = _user(conn, "extract-old-output")
     area, topic = _shared_topic(conn)
-    worker = {"blocks": [{"id": 1, "concepts": []}]}
+    worker = {
+        "provider": "anthropic",
+        "model": "claude-old-model",
+        "blocks": [{"id": 1, "concepts": []}],
+    }
     output = _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
     assert "provider" not in output
     assert "model" not in output
+    assert "anthropic" not in json.dumps(output)
+    assert "claude-old-model" not in json.dumps(output)

@@ -7,7 +7,7 @@ A null or absent figure is unknown, never "fits".
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import httpx
@@ -61,7 +61,11 @@ def _parse_pairs(body: dict[str, object]) -> frozenset[frozenset[str]]:
     pairs = body.get(FITS_TOGETHER_KEY)
     if isinstance(pairs, list):
         for pair in pairs:
-            if isinstance(pair, list) and len(pair) == 2 and all(isinstance(name, str) for name in pair):
+            if (
+                isinstance(pair, list)
+                and len(pair) == 2
+                and all(isinstance(name, str) for name in pair)
+            ):
                 together.add(frozenset(pair))
     return frozenset(together)
 
@@ -69,7 +73,11 @@ def _parse_pairs(body: dict[str, object]) -> frozenset[frozenset[str]]:
 def _parse_loaded(body: dict[str, object]) -> tuple[str, ...]:
     """Names of the models loaded now; non-string entries are skipped."""
     loaded_raw = body.get(LOADED_KEY)
-    return tuple(name for name in loaded_raw if isinstance(name, str)) if isinstance(loaded_raw, list) else ()
+    return (
+        tuple(name for name in loaded_raw if isinstance(name, str))
+        if isinstance(loaded_raw, list)
+        else ()
+    )
 
 
 def parse(body: object) -> Capabilities:
@@ -79,10 +87,14 @@ def parse(body: object) -> Capabilities:
     schema = body.get("schema")
     if type(schema) is not int or schema != SCHEMA:
         return UNKNOWN
-    return Capabilities(alone=_parse_models(body), together=_parse_pairs(body), loaded=_parse_loaded(body))
+    return Capabilities(
+        alone=_parse_models(body), together=_parse_pairs(body), loaded=_parse_loaded(body)
+    )
 
 
-def fetch(info_url: str, timeout_seconds: float, transport: httpx.BaseTransport | None = None) -> Capabilities:
+def fetch(
+    info_url: str, timeout_seconds: float, transport: httpx.BaseTransport | None = None
+) -> Capabilities:
     """GET the capabilities document; raise CapabilitiesError when it cannot be read, UNKNOWN when it is malformed."""
     url = f"{info_url.rstrip('/')}{CAPABILITIES_PATH}"
     try:
@@ -97,22 +109,3 @@ def fetch(info_url: str, timeout_seconds: float, transport: httpx.BaseTransport 
     except ValueError:
         return UNKNOWN
     return parse(body)
-
-
-class CapabilitiesCache:
-    """Keeps one fetched document while it is fresh. Time comes in as `now`; this class reads no clock."""
-
-    def __init__(self, fetch_document: Callable[[], Capabilities], ttl_seconds: float) -> None:
-        self._fetch_document = fetch_document
-        self._ttl_seconds = ttl_seconds
-        self._value: Capabilities | None = None
-        self._fetched_at = 0.0
-
-    def get(self, now: float) -> Capabilities:
-        """Return the cached document while younger than the TTL; otherwise fetch again. Errors are not cached."""
-        if self._value is not None and now - self._fetched_at < self._ttl_seconds:
-            return self._value
-        value = self._fetch_document()
-        self._value = value
-        self._fetched_at = now
-        return value

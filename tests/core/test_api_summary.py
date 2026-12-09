@@ -1,4 +1,4 @@
-"""API summary routes: cache hit, queued job, needs_cloud refusal, size and marker checks, GET, against a real migrated Postgres."""
+"""API summary routes: cache hit, queued job, size and marker checks, GET, against a real migrated Postgres."""
 
 from __future__ import annotations
 
@@ -91,22 +91,21 @@ def test_other_users_cache_is_shared_but_their_job_is_their_own(
     assert [uid for _, uid, _ in _summary_jobs(db)] == [_user_id(db, "ana")]
 
 
-def test_cloud_only_without_token_is_409_and_queues_nothing(
+def test_cloud_only_without_token_still_queues_the_job(
     db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
     client = _client_for_class(db, cfg, "cloud-only")
     a = _token_for(client, db, cfg, "ana")
     resp = client.post("/summary", json={"url": PAGE_URL, "text": PAGE_TEXT}, headers=a)
-    assert resp.status_code == 409
-    assert resp.json()["detail"]["code"] == "needs_cloud"
-    assert _summary_jobs(db) == []
+    assert resp.status_code == 202
+    assert [(kind, uid) for kind, uid, _ in _summary_jobs(db)] == [
+        ("page.summary", _user_id(db, "ana"))
+    ]
 
 
 def test_cached_summary_is_served_even_when_cloud_only_without_token(
     db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(str(cfg.get("provider_anthropic", "api_key_env")), raising=False)
     client = _client_for_class(db, cfg, "cloud-only")
     a = _token_for(client, db, cfg, "ana")
     _store(db)
@@ -175,7 +174,7 @@ def test_empty_reply_is_422_fails_the_job_and_stores_nothing(
 def _client_for_class(db: ScratchDatabase, cfg: Config, summary_class: str) -> TestClient:
     """A test client whose config copy sets the summary task class to `summary_class`."""
     sections = {section: dict(values) for section, values in cfg.sections.items()}
-    sections["local_capability"]["summary"] = summary_class
+    sections["targets"]["summary"] = "cloud" if summary_class == "cloud-only" else "local"
     app = create_app(Config(sections=sections))
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:

@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { failureMessage, type ProviderOutcome } from "../src/ui/failureMessages";
+import {
+  failureMessage,
+  isFailureOutcome,
+  type ProviderOutcome,
+} from "../src/ui/failureMessages";
 import { FAILURE_PENDING_COPY } from "../src/ui/strings";
 
 /** Every failure code the table must cover: server codes and client errors. */
@@ -18,11 +22,14 @@ const CODES = [
   "http_404",
   "http_5xx",
   "unknown",
+  "no_engine",
+  "secret_blocked",
 ] as const;
 
-/** The joined three-part text of a table entry, as failureMessage builds it. */
+/** The joined text of a table entry, as failureMessage builds it: a placeholder entry is one plain line. */
 const joined = (key: Exclude<keyof typeof FAILURE_PENDING_COPY, "succeededCount">): string => {
   const copy = FAILURE_PENDING_COPY[key];
+  if (typeof copy === "string") return copy;
   return [copy.happened, copy.cause, copy.next].join(" ");
 };
 
@@ -38,10 +45,25 @@ describe("failureMessage", () => {
     vi.restoreAllMocks();
   });
 
-  it.each(CODES)("%s returns its own three-part copy, not the unknown copy", (code) => {
+  it.each(CODES)("%s returns its own copy, not the unknown copy", (code) => {
     const result = failureMessage(code);
     expect(result.message).toBe(joined(code));
     if (code !== "unknown") expect(result.message).not.toBe(UNKNOWN_MESSAGE);
+  });
+
+  it("returns the placeholder line for no_engine and secret_blocked", () => {
+    expect(failureMessage("no_engine").message).toBe(
+      "No model is available: check Settings, Local model and Cloud key.",
+    );
+    expect(failureMessage("secret_blocked").message).toBe(
+      "A secret was found in the text, so it was not sent to the cloud.",
+    );
+  });
+
+  it("accepts no_engine and secret_blocked as provider outcomes", () => {
+    expect(isFailureOutcome("no_engine")).toBe(true);
+    expect(isFailureOutcome("secret_blocked")).toBe(true);
+    expect(isFailureOutcome("made_up_outcome")).toBe(false);
   });
 
   it("returns the message and the code as the first details line", () => {

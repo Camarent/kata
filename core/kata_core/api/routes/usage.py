@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
-from kata_core.storage.usage import add_addon_usage, add_usage, get_addon_usage, get_usage
+from kata_core.storage.usage import add_usage, get_addon_usage, get_usage
 
 router = APIRouter(prefix="/usage")
 
@@ -57,22 +57,6 @@ class UsageReadOut(UsageOut):
 def record_usage(body: UsageIn, ctx: Caller, conn: Conn) -> Response:
     """Add spend to the caller's row for today (UTC) and count one call."""
     add_usage(conn, ctx.user_id, datetime.now(UTC).date(), body.micro_usd)
-    return Response(status_code=204)
-
-
-@router.post("/addon", status_code=204)
-def record_addon_usage(body: AddonUsageIn, ctx: Caller, conn: Conn) -> Response:
-    """Add the add-on's token counts to the caller's row for today (UTC), per model. Advisory only."""
-    add_addon_usage(
-        conn,
-        ctx.user_id,
-        datetime.now(UTC).date(),
-        body.model,
-        body.input_tokens,
-        body.output_tokens,
-        body.cache_creation_input_tokens,
-        body.cache_read_input_tokens,
-    )
     return Response(status_code=204)
 
 

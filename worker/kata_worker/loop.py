@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import http.client
 import logging
-import os
 import threading
 from collections.abc import Mapping
 
@@ -17,9 +16,8 @@ from kata_core.modelhost.spec import KINDS as MODELHOST_KINDS
 
 from kata_worker.core_client import CoreClient, CoreError
 from kata_worker.handlers import Handler, exam_mode_analyse, load_handlers
-from kata_worker.providers.guard import AuditEvent
+from kata_worker.modelhost.section import MODELHOST_SECTION
 from kata_worker.providers.router import Router, build_router
-from kata_worker.providers.scheduled import MODELHOST_SECTION
 from kata_worker.user_context import current_job_user
 
 HANDLERS: Mapping[str, Handler] = load_handlers()
@@ -77,11 +75,6 @@ def run_once(
     return True
 
 
-def _audit_blocked(event: AuditEvent) -> None:
-    # Kind and offset only: the blocked text itself never reaches the log.
-    log.warning("cloud call blocked: %s at offset %s", event.kind, event.offset)
-
-
 def run_forever(cfg: Config, stop_event: threading.Event) -> None:
     """Pull and tag jobs until stop_event is set; wait the poll interval only when idle.
 
@@ -89,7 +82,7 @@ def run_forever(cfg: Config, stop_event: threading.Event) -> None:
     the exam lane on the pass after the job route came back empty.
     """
     client = CoreClient(cfg)
-    router = build_router(cfg, client, os.environ, _audit_blocked, log.info, relay=client)
+    router = build_router(cfg, client)
     poll_interval = float(cfg.get("worker", "poll_interval_seconds"))
     handlers = claimable_handlers(cfg)
     poll_lane = False

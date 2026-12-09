@@ -1,7 +1,8 @@
 """Cloud relay: a tag job is answered by a Python fake add-on through the relay.cloud kind.
 
-Live core on loopback and the worker's real loop. The fake add-on polls /relay/next?kind=relay.cloud
-in a thread, the way the add-on does, and answers each leased call with an Anthropic Messages body.
+Live core on loopback and the worker's real loop. The fake add-on polls /relay/next?target=cloud&format=2
+in a thread, the way the add-on does, reads the neutral request and answers with a neutral result. One
+case checks the removed old add-on: a poll without format=2 gets 400 with an update-the-add-on message.
 """
 
 from __future__ import annotations
@@ -29,12 +30,11 @@ ADD_ON_POLL_SECONDS = 0.1
 THREAD_JOIN_TIMEOUT_SECONDS = 10.0
 TAG_KIND = "tag"
 CLOUD_KIND = "relay.cloud"
-# The worker reads [routing] tag from this env override (KATA_<SECTION>_<FIELD>).
-ROUTING_TAG_ENV = "KATA_ROUTING_TAG"
-CLOUD_ONLY = "anthropic_addon"
+# The worker reads [targets] tag from this env override (KATA_<SECTION>_<FIELD>): "cloud" sends the call to the add-on.
+TARGETS_TAG_ENV = "KATA_TARGETS_TAG"
+CLOUD_TARGET = "cloud"
+LOCAL_TARGET = "local"
 LESSON_TEXT = "A ratio compares two quantities by dividing one by the other."
-# A text the guard blocks: the AWS access key id shape the scanner's aws_access_key rule matches.
-SECRET_TEXT = "Call the API with key AKIAIOSFODNN7EXAMPLE and summarise the reply."
 CLOUD_MODEL = "claude-e2e-cloud"
 CLOUD_USAGE = {"input_tokens": 11, "output_tokens": 7}
 RELAY_TOPIC = {"category": "Maths", "topic": "Ratios"}
@@ -63,20 +63,21 @@ def fresh_poll_times(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def cloud_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Route the tag class to the add-on cloud alone. Set before running_worker loads its config."""
-    monkeypatch.setenv(ROUTING_TAG_ENV, CLOUD_ONLY)
+    """Send the tag class to the cloud target alone. Set before running_worker loads its config."""
+    monkeypatch.setenv(TARGETS_TAG_ENV, CLOUD_TARGET)
 
 
 def _messages_body(text: str) -> dict[str, Any]:
-    """An Anthropic Messages body with one text block and the usage the add-on reports."""
+    """A contract v2 neutral result from the cloud engine, with the usage the add-on reports."""
     return {
-        "id": "msg_e2e",
-        "type": "message",
-        "role": "assistant",
-        "model": CLOUD_MODEL,
-        "content": [{"type": "text", "text": text}],
-        "stop_reason": "end_turn",
-        "usage": CLOUD_USAGE,
+        "v": 2,
+        "engine": "cloud",
+        "text": text,
+        "usage": {
+            "input_tokens": CLOUD_USAGE["input_tokens"],
+            "output_tokens": CLOUD_USAGE["output_tokens"],
+            "model": CLOUD_MODEL,
+        },
     }
 
 
@@ -114,7 +115,7 @@ class FakeAddon:
                 self._serve_one(client)
 
     def _serve_one(self, client: httpx.Client) -> None:
-        polled = client.get("/relay/next", params={"kind": CLOUD_KIND})
+        polled = client.get("/relay/next", params={"target": CLOUD_TARGET, "format": 2})
         if polled.status_code == 204:
             self._stop.wait(ADD_ON_POLL_SECONDS)
             return
@@ -123,7 +124,7 @@ class FakeAddon:
         answered = client.post(
             f"/relay/{call['id']}/result",
             params={"lease_expires_at": call["lease_expires_at"]},
-            json={"answer": json.dumps(self._body)},
+            json={"result": self._body},
         )
         self.answer_statuses.append(answered.status_code)
 
@@ -174,6 +175,9 @@ def test_cloud_call_answered_by_addon_and_usage_recorded(
     assert done["status"] == "done", done
     assert done["topic"]["label"] == RELAY_TOPIC["topic"], done
     assert len(addon.requests) == 1
+    # The leased request is the neutral one for the cloud target: no Messages body in the poll.
+    leased = json.loads(addon.requests[0])
+    assert leased["target"] == CLOUD_TARGET, leased
     assert addon.answer_statuses == [204]
     after = _read_usage(live_core, token)
     assert after["micro_usd"] == before["micro_usd"], after
@@ -189,17 +193,20 @@ def test_cloud_call_answered_by_addon_and_usage_recorded(
     ], after
 
 
-def test_secret_in_job_text_is_blocked_before_any_relay_call(
+def test_old_addon_kind_poll_without_format_refused_with_update_message(
     live_core: str,
     enrolled: Any,
-    cloud_only: None,
-    running_worker: Any,
 ) -> None:
+    """The removed old add-on: a ?kind= poll without format=2 gets 400 and an update-the-add-on message."""
     token = enrolled(USER, ADD_ON_LABEL)
-    with FakeAddon(live_core, token, _messages_body(json.dumps(RELAY_TOPIC))) as addon:
-        failed = _tag_job(live_core, token, SECRET_TEXT)
-    assert failed["status"] == "failed", failed
-    assert addon.requests == [], "a blocked text must not reach the add-on"
+    old = httpx.get(
+        f"{live_core}/relay/next",
+        params={"kind": CLOUD_KIND},
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=HTTP_TIMEOUT_SECONDS,
+    )
+    assert old.status_code == 400, old.text
+    assert "update" in old.text, old.text
 
 
 def test_no_addon_poll_gives_no_cloud_key_error(
@@ -213,11 +220,11 @@ def test_no_addon_poll_gives_no_cloud_key_error(
     assert failed["status"] == "failed", failed
     assert failed["output"] == {
         "error": NO_CLOUD_KEY_CODE,
-        "detail": [{"provider": "anthropic_addon", "outcome": NO_CLOUD_KEY_CODE}],
+        "detail": [{"provider": CLOUD_TARGET, "outcome": NO_CLOUD_KEY_CODE}],
     }, failed
 
 
-def test_poll_without_kind_never_leases_a_cloud_call(
+def test_local_poll_never_leases_a_cloud_call(
     live_core: str,
     db: Any,
     enrolled: Any,
@@ -233,12 +240,17 @@ def test_poll_without_kind_never_leases_a_cloud_call(
     )
     assert queued.status_code == 200, queued.text
     headers = {"Authorization": f"Bearer {token}"}
-    # An add-on that does not send kind polls relay.chat only: the cloud call stays queued.
-    old = httpx.get(f"{live_core}/relay/next", headers=headers, timeout=HTTP_TIMEOUT_SECONDS)
-    assert old.status_code == 204, old.text
+    # A poll for the local target (relay.chat) never leases the cloud call: it stays queued.
+    local = httpx.get(
+        f"{live_core}/relay/next",
+        params={"target": LOCAL_TARGET, "format": 2},
+        headers=headers,
+        timeout=HTTP_TIMEOUT_SECONDS,
+    )
+    assert local.status_code == 204, local.text
     current = httpx.get(
         f"{live_core}/relay/next",
-        params={"kind": CLOUD_KIND},
+        params={"target": CLOUD_TARGET, "format": 2},
         headers=headers,
         timeout=HTTP_TIMEOUT_SECONDS,
     )

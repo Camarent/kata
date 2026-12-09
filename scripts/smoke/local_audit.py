@@ -31,8 +31,6 @@ for _path in (SCRIPT_DIR, WORKER_DIR):
 # sys.path set above
 from audit_cases import AuditCase, AuditCaseError, AuditCases, load_audit_cases  # noqa: E402
 from audit_score import score_reply  # noqa: E402 - sys.path set above
-from kata_worker.providers.base import ProviderError  # noqa: E402 - sys.path set above
-from kata_worker.providers.local import LocalProvider  # noqa: E402 - sys.path set above
 from local_model import (  # noqa: E402 - sys.path set above
     BASE_URL_ENV,
     CASE_TIMEOUT_KEY,
@@ -43,13 +41,14 @@ from local_model import (  # noqa: E402 - sys.path set above
     LOCAL_SECTION,
     MODELS_KEY,
     WARMUP_TIMEOUT_KEY,
+    _completer,
     _configured_models,
-    _local_config,
     _reason,
     _refuse,
     _Shared,
     _warmup,
 )
+from smoke_core import Completer, CompletionError  # noqa: E402 - sys.path set above
 
 AUTH_HEADER = "Authorization"
 BEARER_PREFIX = "Bearer "
@@ -169,15 +168,15 @@ def _parse(argv: Sequence[str]) -> argparse.Namespace:
 
 
 def _ask(
-    provider: LocalProvider, case: AuditCase, clock: Callable[[], float]
+    complete: Completer, case: AuditCase, clock: Callable[[], float]
 ) -> tuple[str, str, float]:
     """Send one case; return the reply, the failure reason ('' when none) and the wall seconds."""
     reply = ""
     reason = ""
     started = clock()
     try:
-        reply = provider.complete(case.system, case.prompt)
-    except ProviderError as exc:
+        reply = complete(case.system, case.prompt)
+    except CompletionError as exc:
         reason = _reason(exc)
     return reply, reason, clock() - started
 
@@ -185,10 +184,10 @@ def _ask(
 def _outcome(
     case: AuditCase,
     audit: AuditCases,
-    provider: LocalProvider,
+    complete: Completer,
     clock: Callable[[], float],
 ) -> CaseOutcome:
-    reply, reason, seconds = _ask(provider, case, clock)
+    reply, reason, seconds = _ask(complete, case, clock)
     score = score_reply(case, reply, seconds, audit.script_min_percent)
     detail = reason or DETAIL_SEPARATOR.join(score.failed_names)
     return CaseOutcome(
@@ -240,14 +239,15 @@ def _run_model(
     shared = _Shared(host)
     warm_timeout = float(config.get(LOCAL_SECTION, WARMUP_TIMEOUT_KEY))
     case_timeout = float(config.get(LOCAL_SECTION, CASE_TIMEOUT_KEY))
-    _warmup(
-        LocalProvider(_local_config(config, model, base_url, warm_timeout), transport=shared), model
-    )
-    provider = LocalProvider(_local_config(config, model, base_url, case_timeout), transport=shared)
+    warm_http, warm_complete = _completer(base_url, model, warm_timeout, shared)
+    with warm_http:
+        _warmup(warm_complete, model)
     outcomes: list[CaseOutcome] = []
-    for case in audit.cases:
-        outcomes.append(_outcome(case, audit, provider, clock))
-        progress.step(model)
+    case_http, complete = _completer(base_url, model, case_timeout, shared)
+    with case_http:
+        for case in audit.cases:
+            outcomes.append(_outcome(case, audit, complete, clock))
+            progress.step(model)
     return _rows_for_model(model, outcomes, host)
 
 
@@ -301,9 +301,7 @@ def main(
     rows: list[AuditRow] = []
     try:
         for model in models:
-            rows.extend(
-                _run_model(model, audit, config, base_url, base, api_key, clock, progress)
-            )
+            rows.extend(_run_model(model, audit, config, base_url, base, api_key, clock, progress))
     finally:
         base.close()
     print(_table(rows))

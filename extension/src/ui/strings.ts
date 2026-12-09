@@ -367,8 +367,8 @@ export const REVIEW_PENDING_COPY = {
  * Failure copy for failureMessage, keyed by failure code (server code or client error). Each code entry
  * has three parts: what happened, the cause, and the next step. Wording pending owner approval.
  * relay_timeout_no_cloud_key replaces relay_timeout when no cloud key was set.
- * succeededCount is the one plain-text entry: the label after "N of M" when a scan partly failed. It is
- * not a failure code, so failureMessages.ts skips it.
+ * succeededCount is the one plain-text entry that is not a failure code; failureMessages.ts skips it.
+ * A plain-text code entry is a placeholder line with no cause or next part.
  */
 export const FAILURE_PENDING_COPY = {
   relay_offline: {
@@ -401,10 +401,14 @@ export const FAILURE_PENDING_COPY = {
     cause: "This step needs a cloud key and none is saved.",
     next: "Add your key under Settings, Cloud key.",
   },
+  // Placeholder wording: the error-messages stage owns the wording of this line.
+  no_engine: "No model is available: check Settings, Local model and Cloud key.",
+  // Placeholder wording: the error-messages stage owns the wording of this line.
+  secret_blocked: "A secret was found in the text, so it was not sent to the cloud.",
   permission_refused: {
     happened: "The browser did not allow access to the local model address.",
     cause: "Access to that address was refused.",
-    next: "Allow access for the address in Settings, then try again.",
+    next: "Press Save in Settings to allow access to the address, then try again.",
   },
   probe_failed: {
     happened: "The local model server did not answer the model list check.",
@@ -797,7 +801,16 @@ export const TEXT_SETTINGS_HOME = [
 /** Cloud key settings page: the key field, its buttons, the stored-key line, usage and notices. */
 export const TEXT_CLOUD_KEY = {
   title: "Cloud key",
-  label: "Anthropic key",
+  label: "API key",
+  providerLabel: "Provider",
+  kindAnthropic: "Anthropic",
+  kindOpenai: "OpenAI-compatible",
+  modelLabel: "Model",
+  baseUrlLabel: "Base URL",
+  engineOrderLabel: "Engine order",
+  engineAuto: "Automatic",
+  engineLocalFirst: "Local first",
+  engineCloudFirst: "Cloud first",
   save: "Save key",
   test: "Test key",
   clear: "Clear key",
@@ -807,12 +820,22 @@ export const TEXT_CLOUD_KEY = {
   storage:
     "The key is stored in this browser profile and anyone with access to this browser profile can read it.",
   usageTitle: "Add-on tokens today",
-  emptyKey: "Enter the Anthropic key to save it.",
-  needsAccess: "Access to the Anthropic site was not granted. The key is not saved.",
+  emptyKey: "Enter the API key to save it.",
+  emptyModel: "Enter the model name to save it.",
+  needsAccess: "Access to the provider's site was not granted. The key is not saved.",
   saved: "Key saved.",
   cleared: "Key cleared.",
   noKeyToTest: "No key saved to test.",
   testOk: "The key works.",
+  testModel: "The key works, but the provider refused the model name.",
+  engineStatusLast: "Last answered by:",
+  engineStatusLocal: "local model",
+  engineStatusCloud: "cloud",
+  engineStatusNone: "No call yet",
+  engineMissingLocal: "No local model reachable",
+  engineMissingCloud: "No cloud key saved",
+  engineMissingBoth: "No local model reachable and no cloud key saved",
+  engineMissingPermission: "Press Save in Settings to allow this host",
 } as const;
 
 export const TEXT_SETTINGS_CONNECTION = [

@@ -123,6 +123,15 @@ def test_tailscale_and_loopback_binds_pass():
     assert vs.check_compose(model) == []
 
 
+def test_stack_without_model_keys_passes():
+    assert vs.check_compose(_model()) == []
+
+
+def test_stack_missing_required_non_model_key_fails():
+    problems = _mutate_model(_drop_mem_limit)
+    assert problems == ["mem-limit: caddy has no mem_limit"]
+
+
 def _mutate_model(mutate: Callable[[dict], None]) -> list[str]:
     model = copy.deepcopy(_model())
     mutate(model)

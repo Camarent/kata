@@ -1,6 +1,10 @@
 import { FAILURE_PENDING_COPY } from "./strings";
 
-/** Fixed outcome vocabulary of a provider in a failed job's detail (core failure.py). Free text is never accepted. */
+/**
+ * Fixed outcome vocabulary of a provider in a failed job's detail. Mirrors core failure.py FailureOutcome,
+ * except no_engine and secret_blocked: this side accepts them, core does not list them yet (follow-up:
+ * core rejects them with 422 until it does). Free text is never accepted.
+ */
 export const FAILURE_OUTCOMES = [
   "not_configured",
   "class_not_allowed",
@@ -11,6 +15,8 @@ export const FAILURE_OUTCOMES = [
   "model_error",
   "no_cloud_key",
   "unavailable",
+  "no_engine",
+  "secret_blocked",
 ] as const;
 
 export type FailureOutcome = (typeof FAILURE_OUTCOMES)[number];
@@ -34,11 +40,19 @@ export interface FailureMessage {
   readonly details: string;
 }
 
-// The plain-text entry (succeededCount) is not a failure code, so only three-part copies are mapped.
+/** The plain-text entry that is not a failure code: skipped when the copy map is built. */
+const NON_CODE_ENTRY = "succeededCount";
+
+/**
+ * Copy of each failure code. A code whose entry is one plain placeholder line has no cause or next
+ * part; its message is that line alone.
+ */
 const COPY_BY_CODE: ReadonlyMap<string, FailureCopy> = new Map(
-  Object.entries<FailureCopy | string>(FAILURE_PENDING_COPY).filter(
-    (entry): entry is [string, FailureCopy] => typeof entry[1] !== "string",
-  ),
+  Object.entries<FailureCopy | string>(FAILURE_PENDING_COPY)
+    .filter((entry) => entry[0] !== NON_CODE_ENTRY)
+    .map(([code, copy]): [string, FailureCopy] =>
+      typeof copy === "string" ? [code, { happened: copy, cause: "", next: "" }] : [code, copy],
+    ),
 );
 
 /** The cloud provider name the worker config uses, and the outcomes that mean no cloud key was set. */
@@ -63,7 +77,7 @@ export function providerOutcomes(
   );
 }
 
-function isFailureOutcome(value: string): value is FailureOutcome {
+export function isFailureOutcome(value: string): value is FailureOutcome {
   return FAILURE_OUTCOMES.some((known) => known === value);
 }
 
@@ -90,7 +104,7 @@ export function failureMessage(
     copy = FAILURE_PENDING_COPY.unknown;
   }
   return {
-    message: [copy.happened, copy.cause, copy.next].join(" "),
+    message: [copy.happened, copy.cause, copy.next].filter((part) => part !== "").join(" "),
     details: detailText(code, detail),
   };
 }

@@ -38,11 +38,17 @@ ESBUILD = EXTENSION / "node_modules" / ".bin" / "esbuild"
 DRIVER_TIMEOUT_SECONDS = 60
 SERVER_START_TIMEOUT_SECONDS = 10.0
 THREAD_JOIN_TIMEOUT_SECONDS = 10.0
+HTTP_TIMEOUT_SECONDS = 10.0
 WORKER_USER = "worker"
 WORKER_DEVICE_LABEL = "worker-device"
 WORKER_SECRET_ENV = "KATA_WORKER_CLIENT_SECRET"
 WORKER_SECRET = "e2e-worker-client-secret"
 WORKER_TOKEN_ENDPOINT = "https://idp.example.test/token"
+# The add-on's side of the relay: it leases the local engine's calls and answers each one.
+RELAY_TARGET = "local"
+RELAY_NEXT_PATH = "/relay/next"
+RELAY_POLL_SECONDS = 0.05
+RELAY_FAILURE_REASON = "model_error"
 
 for _path in (str(WORKER_DIR), str(TESTS_DIR)):
     if _path not in sys.path:
@@ -52,7 +58,7 @@ from fakes import fake_model as fake_model_module  # noqa: E402 - sys.path set a
 from fakes.fake_model import FakeModel  # noqa: E402 - sys.path set above
 from kata_core.learn import credentials  # noqa: E402 - sys.path set above
 from kata_worker.loop import run_forever  # noqa: E402 - sys.path set above
-from support.oidc import FakeOidcValidator, bearer_and_user  # noqa: E402 - sys.path set above
+from support.oidc import FakeOidcValidator, bearer_and_user, worker_headers  # noqa: E402 - sys.path set above
 
 _spec = importlib.util.spec_from_file_location("kata_e2e_core_conftest", CORE_CONFTEST)
 assert _spec is not None and _spec.loader is not None
@@ -161,40 +167,151 @@ def _token_endpoint(token: str) -> Callable[..., httpx.Response]:
     return _post
 
 
+def _serve_relay_calls(
+    live_core: str,
+    token: str,
+    fake_model: FakeModel,
+    polled: threading.Event,
+    stop_event: threading.Event,
+    errors: list[BaseException],
+) -> None:
+    """Run `_answer_relay_calls`; a failure is kept in `errors` for the fixture to re-raise.
+
+    An exception in a thread is otherwise lost: the test would only see the missing answer.
+    """
+    try:
+        _answer_relay_calls(live_core, token, fake_model, polled, stop_event)
+    except BaseException as exc:  # noqa: BLE001 - any failure of the add-on must reach the fixture, not die in the thread
+        errors.append(exc)
+
+
+def _answer_relay_calls(
+    live_core: str,
+    token: str,
+    fake_model: FakeModel,
+    polled: threading.Event,
+    stop_event: threading.Event,
+) -> None:
+    """Stands in for the add-on's local engine: leases each relay call of the user and answers it.
+
+    The worker reaches a model only through the relay, so the add-on answers from the scripted
+    `fake_model`: a str entry is the reply text, an int entry fails the call with `model_error`.
+    Each leased call is recorded in `fake_model.requests` like a model call was. `polled` is set on
+    the first poll, which is what makes the worker see the add-on as present.
+    """
+    headers = {"Authorization": f"Bearer {token}"}
+    with httpx.Client(base_url=live_core, headers=headers, timeout=HTTP_TIMEOUT_SECONDS) as client:
+        while not stop_event.is_set():
+            lease = client.get("/relay/next", params={"format": 2, "target": RELAY_TARGET})
+            assert lease.status_code in (200, 204), lease.text
+            polled.set()
+            if lease.status_code == 204:
+                stop_event.wait(RELAY_POLL_SECONDS)
+                continue
+            call = lease.json()
+            # Only calls of this add-on's own target are the model calls the fake model stands for. Safety check:
+            # the lease above already asks for RELAY_TARGET only.
+            if call["target"] == RELAY_TARGET:
+                fake_model.record(
+                    fake_model_module.RecordedModelRequest(
+                        path=RELAY_NEXT_PATH,
+                        authorization=headers["Authorization"],
+                        body=json.loads(call["request"]),
+                    )
+                )
+            lease_query = {"lease_expires_at": call["lease_expires_at"]}
+            entry = fake_model.next_entry()
+            if isinstance(entry, int):
+                answered = client.post(
+                    f"/relay/{call['id']}/fail",
+                    json={"reason": RELAY_FAILURE_REASON},
+                    params=lease_query,
+                )
+            else:
+                neutral = {"v": 2, "engine": RELAY_TARGET, "text": entry}
+                answered = client.post(
+                    f"/relay/{call['id']}/result", json={"result": neutral}, params=lease_query
+                )
+            assert answered.status_code == 204, answered.text
+
+
 @pytest.fixture
-def running_worker(
+def relay_addon(
     live_core: str,
     enrolled: Callable[[str, str], str],
     fake_model: FakeModel,
+) -> Iterator[threading.Thread]:
+    """The add-on of WORKER_USER that answers the worker's relay calls from `fake_model`. Yields its thread once
+    it has polled.
+
+    Opt-in: only a test that requests it runs this add-on. Every add-on leases the same `local` target, so a
+    second one would race a test's own add-on for the same calls."""
+    # The add-on is an interactive user (its relay routes take a user token); the worker is a machine.
+    addon_token = enrolled(WORKER_USER, WORKER_DEVICE_LABEL)
+    addon_stop = threading.Event()
+    addon_polled = threading.Event()
+    addon_errors: list[BaseException] = []
+    addon = threading.Thread(
+        target=_serve_relay_calls,
+        args=(live_core, addon_token, fake_model, addon_polled, addon_stop, addon_errors),
+        name="e2e-relay-addon",
+        daemon=True,
+    )
+    try:
+        addon.start()
+        # The worker reads the add-on as present only after its first poll, so wait for that before any job.
+        addon_polled.wait(THREAD_JOIN_TIMEOUT_SECONDS)
+        assert not addon_errors, f"relay add-on failed: {addon_errors[0]!r}"
+        assert addon_polled.is_set(), "relay add-on never polled"
+        yield addon
+    finally:
+        # Always stop the add-on, even when setup failed part way: it must not outlive the core.
+        addon_stop.set()
+        if addon.ident is not None:
+            addon.join(THREAD_JOIN_TIMEOUT_SECONDS)
+            assert not addon.is_alive(), "relay add-on thread did not stop"
+        assert not addon_errors, f"relay add-on failed: {addon_errors[0]!r}"
+
+
+@pytest.fixture
+def running_worker(
+    live_core: str,
+    cfg: Config,
+    fake_model: FakeModel,
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[threading.Thread]:
-    """The worker pull loop in a thread, using its own device of WORKER_USER. Yields the thread."""
-    token = enrolled(WORKER_USER, WORKER_DEVICE_LABEL)
-    # The worker authenticates with its client-credentials token source, built for real from the
-    # [worker] keys. No OIDC server runs in e2e: the token endpoint answers with the worker user's fake
-    # OIDC bearer, the only token the live core accepts here.
-    monkeypatch.setenv(WORKER_SECRET_ENV, WORKER_SECRET)
-    monkeypatch.setattr(credentials.httpx, "post", _token_endpoint(token))
-    worker_cfg = load_config(
-        env={
-            **os.environ,
-            "KATA_LEARN_API_TOKEN_ENDPOINT": WORKER_TOKEN_ENDPOINT,
-            "KATA_WORKER_CORE_URL": live_core,
-            "KATA_MODEL_BASE_URL": fake_model.url,
-            "KATA_WORKER_POLL_INTERVAL_SECONDS": "1",
-        }
-    )
+    """The worker pull loop in a thread, using its machine token. Yields the worker thread.
+
+    No add-on runs here: a test whose relay calls must be answered also requests `relay_addon`."""
+    token = worker_headers(cfg)["Authorization"].removeprefix("Bearer ")
     stop_event = threading.Event()
-    thread = threading.Thread(
-        target=run_forever, args=(worker_cfg, stop_event), name="e2e-worker", daemon=True
-    )
-    thread.start()
+    thread: threading.Thread | None = None
     try:
+        # The worker authenticates with its client-credentials token source, built for real from the
+        # [worker] keys. No OIDC server runs in e2e: the token endpoint answers with the worker user's fake
+        # OIDC bearer, the only token the live core accepts here.
+        monkeypatch.setenv(WORKER_SECRET_ENV, WORKER_SECRET)
+        monkeypatch.setattr(credentials.httpx, "post", _token_endpoint(token))
+        worker_cfg = load_config(
+            env={
+                **os.environ,
+                "KATA_LEARN_API_TOKEN_ENDPOINT": WORKER_TOKEN_ENDPOINT,
+                "KATA_WORKER_CORE_URL": live_core,
+                "KATA_MODEL_BASE_URL": fake_model.url,
+                "KATA_WORKER_POLL_INTERVAL_SECONDS": "1",
+            }
+        )
+        thread = threading.Thread(
+            target=run_forever, args=(worker_cfg, stop_event), name="e2e-worker", daemon=True
+        )
+        thread.start()
         yield thread
     finally:
+        # Always stop the worker, even when setup failed part way.
         stop_event.set()
-        thread.join(THREAD_JOIN_TIMEOUT_SECONDS)
-        assert not thread.is_alive(), "worker thread did not stop"
+        if thread is not None:
+            thread.join(THREAD_JOIN_TIMEOUT_SECONDS)
+            assert not thread.is_alive(), "worker thread did not stop"
 
 
 @pytest.fixture

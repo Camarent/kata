@@ -7,13 +7,11 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 import pytest
-from fakes.fake_provider import FakeProvider
-from kata_core.config import EXAMPLE_PATH, load_config
+from fakes.fake_provider import FakeProvider, fake_router
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import quiz as quiz_handler
 from kata_worker.providers.base import ProviderError
-from kata_worker.providers.policy import Policy
 from kata_worker.providers.router import Router
 
 PROMPT = "Write quiz questions. <<<SOURCE>>>\nJSON is a text format.\n<<<END>>>\n"
@@ -48,10 +46,8 @@ class CoreErrorRouter:
         raise CoreError("ledger down")
 
 
-def _router(providers: dict[str, Any]) -> Router:
-    chains = {quiz_handler.QUIZ_CLASS: tuple(providers)}
-    policy = Policy.from_config(load_config(EXAMPLE_PATH, env={}), {})
-    return Router(chains, providers, policy, [].append)
+def _router(providers: dict[str, FakeProvider]) -> Router:
+    return fake_router(providers)
 
 
 def _job(payload: str = PAYLOAD) -> Job:

@@ -9,8 +9,6 @@ import httpx
 import pytest
 from kata_worker.modelhost.capabilities import (
     UNKNOWN,
-    Capabilities,
-    CapabilitiesCache,
     CapabilitiesError,
     fetch,
     parse,
@@ -118,48 +116,3 @@ def test_unreachable_raises_capabilities_error() -> None:
 
     with pytest.raises(CapabilitiesError, match="request failed"):
         fetch(INFO_URL, 5.0, transport=httpx.MockTransport(handler))
-
-
-def test_cache_serves_document_within_ttl_and_refetches_after() -> None:
-    calls: list[int] = []
-
-    def fetch_document() -> Capabilities:
-        calls.append(1)
-        return parse(_document())
-
-    cache = CapabilitiesCache(fetch_document, ttl_seconds=300.0)
-    first = cache.get(now=1000.0)
-    assert cache.get(now=1299.0) is first
-    assert len(calls) == 1
-    cache.get(now=1300.0)
-    assert len(calls) == 2
-
-
-def test_cache_does_not_store_errors() -> None:
-    attempts: list[int] = []
-    good = parse(_document())
-
-    def flaky() -> Capabilities:
-        attempts.append(1)
-        if len(attempts) == 1:
-            raise CapabilitiesError("down")
-        return good
-
-    cache = CapabilitiesCache(flaky, ttl_seconds=300.0)
-    with pytest.raises(CapabilitiesError):
-        cache.get(now=0.0)
-    assert cache.get(now=1.0) is good
-    assert len(attempts) == 2
-
-
-def test_zero_ttl_refetches_on_every_call() -> None:
-    calls: list[int] = []
-
-    def fetch_document() -> Capabilities:
-        calls.append(1)
-        return UNKNOWN
-
-    cache = CapabilitiesCache(fetch_document, ttl_seconds=0.0)
-    cache.get(now=0.0)
-    cache.get(now=0.0)
-    assert len(calls) == 2

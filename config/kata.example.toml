@@ -108,15 +108,6 @@ min_block_chars = 40
 # Cap on the blocks one scan job may process.
 max_blocks_per_job = 40
 
-[model]
-base_url = "http://127.0.0.1:11434/v1"
-model_name = "local-model"
-timeout_seconds = 60
-# Seconds to wait for the TCP connection; a local model that is down fails fast and falls to the next provider.
-connect_timeout_seconds = 3
-# Reasoning effort sent with each request; empty omits the field.
-reasoning_effort = ""
-
 [retrieval]
 embedder = "fake"
 model_name = ""
@@ -128,15 +119,6 @@ dimensions = 64
 min_score = 0.02
 known_hits = 3
 search_limit = 5
-
-[cost]
-cap_micro_usd = 2000000
-warn_micro_usd = 1500000
-# Pre-call guard: a cloud call is refused when spent + its estimated input cost * this percent / 100
-# reaches the cap. Must be at least 100.
-estimate_safety_percent = 150
-# Upper bound of the input tokens one image costs in a cloud call (vision pre-call estimate).
-image_input_tokens = 1600
 
 # Opt-in smoke run, started by the lead by hand (never by CI). allowed_models lists the
 # only models it may call; budget_micro_usd caps its spend. No secrets here: keys stay in env.
@@ -152,48 +134,6 @@ case_timeout_seconds = 180
 warmup_timeout_seconds = 600
 num_ctx = 8192
 
-# Generic model names: cloud and local map to a provider name. A routing chain entry resolves a
-# literal model_name first, then these generic names, then the provider name.
-[models]
-cloud = "anthropic"
-local = "local"
-
-# Local first for every task class: the cloud (anthropic) is always after local in the chain, so a
-# class with no usable local provider falls to the cloud. The cloud turns on by itself when its
-# token (api_key_env) is set; there is no separate switch. Secret guard, per-repository opt-in and
-# the cost cap still apply to every cloud call.
-# Per task class: comma list of provider names, tried in order.
-[routing]
-tag = "local,anthropic_addon,anthropic"
-explain = "local,anthropic_addon,anthropic"
-summary = "local,anthropic_addon,anthropic"
-batch = "local,anthropic_addon,anthropic"
-generate_course = "local,anthropic_addon,anthropic"
-extract_syllabus = "local,anthropic_addon,anthropic"
-scan_classify = "local,anthropic_addon,anthropic"
-scan_extract = "local,anthropic_addon,anthropic"
-exam_analyse = "local,anthropic_addon,anthropic"
-# Model for quiz questions: the routing chain of task class quiz_generate.
-quiz_generate = "local,anthropic_addon,anthropic"
-# Model for page images: the routing chain of task class vision.
-vision = "local,anthropic_addon,anthropic"
-
-# Per task class: the local model that answers it, or "cloud-only" when no local model is good
-# enough. kata-l and kata-m are the local models (see the local model benchmark results).
-[local_capability]
-tag = "kata-l"
-explain = "kata-l"
-summary = "kata-l"
-batch = "kata-l"
-generate_course = "kata-l"
-extract_syllabus = "kata-l"
-scan_classify = "kata-l"
-scan_extract = "kata-l"
-exam_analyse = "kata-l"
-quiz_generate = "kata-l"
-# No local vision model is verified yet: vision needs the cloud token until one is.
-vision = "cloud-only"
-
 # Per task class: the sampling temperature (0 to 2) sent with each model call, or "" to send none.
 # Classification and extraction run at 0 so the same input gives the same answer.
 [temperature]
@@ -208,56 +148,6 @@ scan_extract = 0.0
 quiz_generate = ""
 vision = ""
 exam_analyse = ""
-
-# vision: whether the model accepts page images. The reader refuses a non-vision model.
-[provider_local]
-task_classes = "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse"
-vision = false
-
-[provider_anthropic]
-task_classes = "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse"
-base_url = "https://api.anthropic.com"
-model_name = "claude-haiku-5-5"
-api_key_env = "KATA_ANTHROPIC_API_KEY"
-timeout_seconds = 60
-# Output token cap per reply; a reply cut at this limit raises an error instead of returning partial text.
-max_tokens = 4096
-cache_system = false
-vision = true
-
-# Add-on cloud: the same Anthropic model, answered through the core relay with the add-on's own key.
-# key_source = "addon" makes the policy count it as a cloud token; no env var is read.
-[provider_anthropic_addon]
-task_classes = "tag,explain,summary,batch,generate_course,extract_syllabus,scan_classify,scan_extract,quiz_generate,vision,exam_analyse"
-key_source = "addon"
-
-# OpenAI-compatible provider. Empty task_classes means no task class routes to it. base_url and
-# model_name are set in the host config only; the token is the env var named by api_key_env.
-[provider_openai]
-task_classes = ""
-base_url = ""
-model_name = ""
-api_key_env = "KATA_OPENAI_API_KEY"
-timeout_seconds = 60
-# Output token cap per reply; a reply cut at this limit raises an error instead of returning partial text.
-max_tokens = 4096
-vision = false
-
-# Relay provider: answers a call through the add-on's local model. A task class routes to it only
-# when [routing] lists "relay" in that class's chain.
-[provider_relay]
-task_classes = "tag"
-vision = false
-
-# Circuit breaker, per provider (relay also per user). After a provider is unreachable it is skipped
-# for this many seconds, so the next provider in the chain answers without waiting.
-[provider_breaker]
-cooldown_seconds = 120
-
-# [model_vision]: per model, whether it takes page images. Keys are literal model names (quote names
-# with dots, e.g. "qwen2.5-vl" = true). A listed model overrides its provider's vision key; an
-# unlisted one uses that key. Empty here: no model is listed by default.
-[model_vision]
 
 [policy]
 quiet_mark_enabled = true
@@ -447,3 +337,18 @@ lane_max_items = 200
 max_question_chars = 4000
 # Cap on the characters of one exam name.
 max_name_chars = 80
+
+# [targets]: per task class, where the answer is made: "local" (the client model) or "cloud".
+# Optional in a host file: a missing section or key takes this example value.
+[targets]
+tag = "local"
+explain = "local"
+summary = "local"
+batch = "local"
+generate_course = "local"
+extract_syllabus = "local"
+scan_classify = "local"
+scan_extract = "local"
+exam_analyse = "local"
+quiz_generate = "local"
+vision = "cloud"

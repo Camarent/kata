@@ -100,10 +100,9 @@ services:
     command:
       - sh
       - -c
-      - export KATA_WORKER_CLIENT_SECRET="$$(cat /run/secrets/worker_token)" && if [ -s /run/secrets/anthropic_api_key ]; then export KATA_ANTHROPIC_API_KEY="$$(cat /run/secrets/anthropic_api_key)"; fi && exec python -m kata_worker
+      - export KATA_WORKER_CLIENT_SECRET="$$(cat /run/secrets/worker_token)" && exec python -m kata_worker
     secrets:
       - worker_token
-      - anthropic_api_key
     # The image HEALTHCHECK probes the core HTTP port; the worker serves none, so it would stay "unhealthy".
     healthcheck:
       disable: true
@@ -173,9 +172,6 @@ secrets:
     file: ./secrets/postgres_password
   worker_token:
     file: ./secrets/worker_token
-  # Optional: an empty file means no cloud key (the cloud provider stays off).
-  anthropic_api_key:
-    file: ./secrets/anthropic_api_key
   learn_api_client_secret:
     file: ./secrets/learn_api_client_secret
 

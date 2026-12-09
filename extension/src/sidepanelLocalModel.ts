@@ -1,28 +1,37 @@
 /**
  * Side panel local model section: the server address, port and model name, the last probe answer,
- * the settings form and the permission button. The handlers save through localModel.ts and ask the
- * browser for the loopback permission; the section's markup is the Preact component in
+ * and the settings form. The handlers save through localModel.ts and ask the browser for the host
+ * permission of a non-loopback host on Save; the section's markup is the Preact component in
  * ui/panel/LocalModelForm.tsx, re-exported here.
  */
 
 import type { ModelhostRequest } from "./messages";
 import type { ModelhostEngine } from "./coreClient";
 import { el } from "./ui/dom";
-import { failureMessage, providerOutcomes, type FailureMessage } from "./ui/failureMessages";
+import {
+  failureMessage,
+  providerOutcomes,
+  type FailureMessage,
+} from "./ui/failureMessages";
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
 import {
   DEFAULT_LOCAL_MODEL_SETTINGS,
   LocalModelSettingsError,
+  assertSettings,
   loadLocalModelSettings,
   probeModel,
   saveLocalModelSettings,
-  type LocalModelSettings,
-  type ProbeResult,
 } from "./localModel";
-import { requestHostPermission, type LoopbackPermissionsApi } from "./localModelPermission";
+import {
+  requestHostPermission,
+  type LoopbackPermissionsApi,
+} from "./localModelPermission";
 import type { StorageArea } from "./tokenStore";
-import type { LocalModelHandlers, LocalModelView } from "./ui/panel/LocalModelForm";
+import type {
+  LocalModelHandlers,
+  LocalModelView,
+} from "./ui/panel/LocalModelForm";
 import { userMessage } from "./ui/userMessage";
 
 // The section's markup, its view types and its text helpers live in the Preact component module; this module owns the handlers and re-exports them.
@@ -37,9 +46,6 @@ export {
 
 /** Notice shown after a save succeeded. */
 export const LOCAL_MODEL_SAVED_NOTICE = "Saved.";
-
-/** Notice shown when the form turns the local model on without a model name. */
-const NEEDS_MODEL_NAME_NOTICE = "Pick a model name before you turn on the local model.";
 
 /** Failure code of a failed modelhost job that stored no code: the unknown row of the failure table. */
 const NO_FAILURE_CODE = "unknown";
@@ -73,12 +79,17 @@ function fitText(figure: unknown): string {
 }
 
 /** One row per measured model from a capabilities document; absent or malformed entries show nothing. */
-function renderModelFits(capabilities: Record<string, unknown> | undefined): HTMLElement {
+function renderModelFits(
+  capabilities: Record<string, unknown> | undefined,
+): HTMLElement {
   const list = el("ul", undefined, "models");
   const models = capabilities?.models;
   if (typeof models !== "object" || models === null) return list;
   for (const [name, entry] of Object.entries(models)) {
-    const fields = typeof entry === "object" && entry !== null ? (entry as Record<string, unknown>) : {};
+    const fields =
+      typeof entry === "object" && entry !== null
+        ? (entry as Record<string, unknown>)
+        : {};
     const text = `${name}: alone ${fitText(fields.fits_alone)}, together ${fitText(fields.fits_together)}`;
     list.append(el("li", text, "model"));
   }
@@ -107,7 +118,10 @@ export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
         text.textContent = "waiting for the PC worker";
         models.replaceChildren();
       } else if ("failed" in result) {
-        const message = failureMessage(result.reason ?? NO_FAILURE_CODE, providerOutcomes(result.detail ?? []));
+        const message = failureMessage(
+          result.reason ?? NO_FAILURE_CODE,
+          providerOutcomes(result.detail ?? []),
+        );
         text.textContent = message.message;
         models.replaceChildren(failureDetails(message));
       } else {
@@ -121,7 +135,11 @@ export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
       for (const button of actions) button.disabled = false;
     }
   };
-  const button = (label: string, className: string, request: () => ModelhostRequest | null): HTMLButtonElement => {
+  const button = (
+    label: string,
+    className: string,
+    request: () => ModelhostRequest | null,
+  ): HTMLButtonElement => {
     const node = el("button", label, `btn ${className}`);
     node.type = "button";
     node.addEventListener("click", () => {
@@ -132,7 +150,9 @@ export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
     return node;
   };
   const useEngine = button("Use engine", "modelhost-use", () =>
-    isModelhostEngine(engine.value) ? { action: "use", engine: engine.value } : null,
+    isModelhostEngine(engine.value)
+      ? { action: "use", engine: engine.value }
+      : null,
   );
   section.append(
     button("Start", "modelhost-start", () => ({ action: "start" })),
@@ -146,20 +166,6 @@ export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
   return section;
 }
 
-/**
- * Turn-on check for a save. A save that leaves the local model off makes no probe. A save with it on
- * needs a model name, then a probe of the form's own server and model; the probe is returned for the view.
- */
-async function checkTurnOn(
-  settings: LocalModelSettings,
-  fetchFn: typeof fetch,
-): Promise<{ probe: ProbeResult | null; refusal: string | null }> {
-  if (!settings.useLocalModel) return { probe: null, refusal: null };
-  if (settings.modelName === "") return { probe: null, refusal: NEEDS_MODEL_NAME_NOTICE };
-  const probe = await probeModel(settings, fetchFn);
-  return { probe, refusal: probe.ok ? null : PROBE_FAILED_NOTICE };
-}
-
 /** Builds the section's handlers over the stored settings, the probe, the permission API and the panel state. */
 export function localModelHandlers(deps: {
   area: StorageArea;
@@ -170,23 +176,51 @@ export function localModelHandlers(deps: {
 }): LocalModelHandlers {
   const { area, fetchFn, permissions, state, draw } = deps;
   /** The view the section draws; loaded from storage when the panel starts, so it is never missing after boot. */
-  const current = (): LocalModelView => state.localModel ?? { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null };
+  const current = (): LocalModelView =>
+    state.localModel ?? {
+      settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS },
+      probe: null,
+    };
 
   return {
     async onSave(settings) {
-      const { probe, refusal } = await checkTurnOn(settings, fetchFn);
-      // A refused turn-on saves the rest of the form with the local model off.
-      const toSave = refusal === null ? settings : { ...settings, useLocalModel: false };
+      // Validation is synchronous and comes first: a refused value asks the browser for nothing.
+      // The permission request comes next, with no await before it: the browser needs the click gesture.
+      // A refusal, or a rejected request, saves nothing and changes no setting.
       try {
-        await saveLocalModelSettings(area, toSave);
+        assertSettings(settings);
+        const granted = await requestHostPermission(
+          permissions,
+          settings,
+        ).catch(() => false);
+        if (!granted) {
+          state.localModel = {
+            ...current(),
+            notice: PERMISSION_REFUSED_NOTICE,
+          };
+          draw();
+          return;
+        }
+        // The probe needs a model name; a save without one makes no probe. A failed probe never blocks the save.
+        const probe =
+          settings.modelName === ""
+            ? null
+            : await probeModel(settings, fetchFn);
+        await saveLocalModelSettings(area, settings);
         state.localModel = {
           settings: await loadLocalModelSettings(area),
           probe,
-          notice: refusal ?? LOCAL_MODEL_SAVED_NOTICE,
+          notice: LOCAL_MODEL_SAVED_NOTICE,
           saved: true,
         };
       } catch (err) {
-        state.localModel = { ...current(), notice: err instanceof LocalModelSettingsError ? err.message : userMessage(err) };
+        state.localModel = {
+          ...current(),
+          notice:
+            err instanceof LocalModelSettingsError
+              ? err.message
+              : userMessage(err),
+        };
       }
       draw();
       if (state.localModel !== undefined) state.localModel.saved = false;
@@ -195,23 +229,12 @@ export function localModelHandlers(deps: {
     async onCheck() {
       const view = current();
       const probe = await probeModel(view.settings, fetchFn);
-      state.localModel = { ...view, probe, notice: probe.ok ? undefined : PROBE_FAILED_NOTICE };
+      state.localModel = {
+        ...view,
+        probe,
+        notice: probe.ok ? undefined : PROBE_FAILED_NOTICE,
+      };
       draw();
-    },
-
-    onAllow(host) {
-      const view = current();
-      // requestHostPermission calls the browser before any await: the click gesture stays valid.
-      void requestHostPermission(permissions, { ...view.settings, host }).then(
-        (granted) => {
-          state.localModel = { ...current(), notice: granted ? "Access granted." : PERMISSION_REFUSED_NOTICE };
-          draw();
-        },
-        () => {
-          state.localModel = { ...current(), notice: PERMISSION_REFUSED_NOTICE };
-          draw();
-        },
-      );
     },
   };
 }

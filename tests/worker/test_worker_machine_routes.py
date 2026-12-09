@@ -15,7 +15,6 @@ from fastapi.routing import APIRoute
 from kata_core.api import routes as routes_pkg
 from kata_core.config import EXAMPLE_PATH, Config, load_config
 from kata_worker.core_client import CoreClient
-from kata_worker.providers.base import TokenUsage
 
 HOST_PATH = Path(__file__).resolve().parents[2] / "deploy" / "kata.host.toml"
 
@@ -48,9 +47,6 @@ CALLS: dict[str, tuple[Any, ...]] = {
     "fail_exam_analysis": (1,),
     "serving": (1, None),
     "serving_exam": (1,),
-    "record_usage": (1,),
-    "record_addon_usage": ("m", TokenUsage()),
-    "usage_today": (),
     "document_file": (),
     "enqueue_relay_call": (1, "r"),
     "poll_relay_call": (1, 1),

@@ -85,12 +85,17 @@ describe("composeManifest", () => {
     }
   });
 
-  it("optional host permissions are the loopback origins plus http and https wildcards; no <all_urls>", () => {
+  it("required host permissions are the loopback origins; no <all_urls>", () => {
+    expect(base.host_permissions).toEqual(["http://127.0.0.1/*", "http://localhost/*", "http://[::1]/*"]);
+    expect(JSON.stringify(base.host_permissions)).not.toContain("<all_urls>");
+    for (const browser of ["chrome", "firefox"] as const) {
+      expect(composeManifest(base, browser, VERSION).host_permissions).toEqual(base.host_permissions);
+    }
+  });
+
+  it("optional host permissions are the http and https wildcards plus the Anthropic origin; no <all_urls>", () => {
     const optional: unknown = base.optional_host_permissions;
     expect(optional).toEqual([
-      "http://127.0.0.1/*",
-      "http://localhost/*",
-      "http://[::1]/*",
       "https://*/*",
       "http://*/*",
       "https://api.anthropic.com/*",
@@ -104,13 +109,13 @@ describe("composeManifest", () => {
     for (const browser of ["chrome", "firefox"] as const) {
       const m = composeManifest(base, browser, VERSION);
       expect(m.optional_host_permissions).toContain("https://api.anthropic.com/*");
-      expect(m.host_permissions).toBeUndefined();
     }
   });
 
-  it("optional host permissions list every loopback pattern the module can request", () => {
+  it("required host permissions list every loopback pattern the module can request", () => {
     for (const pattern of LOOPBACK_ORIGIN_PATTERNS) {
-      expect(base.optional_host_permissions).toContain(pattern);
+      expect(base.host_permissions).toContain(pattern);
+      expect(base.optional_host_permissions).not.toContain(pattern);
     }
   });
 
@@ -127,12 +132,6 @@ describe("composeManifest", () => {
       expect(covered).toBe(true);
     },
   );
-
-  it("has no fixed host_permissions in either browser", () => {
-    for (const browser of ["chrome", "firefox"] as const) {
-      expect(composeManifest(base, browser, VERSION).host_permissions).toBeUndefined();
-    }
-  });
 
   it("does not modify the base manifest", () => {
     const before = JSON.stringify(base);

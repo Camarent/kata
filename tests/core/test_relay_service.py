@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,6 +11,7 @@ import pytest
 from kata_core.config import Config
 from kata_core.jobs.queue import Job
 from kata_core.relay import service as relay_service
+from kata_core.relay.contract import NeutralResult, NeutralUsage
 from kata_core.relay.service import (
     RELAY_CLOUD_KIND,
     FailureReason,
@@ -17,16 +19,17 @@ from kata_core.relay.service import (
     enqueue_call,
     poll,
     post_failure,
-    post_result,
+    post_neutral_result,
     take_next,
 )
+from pydantic import ValidationError
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 LEASE_SECONDS = 60
 MAX_ATTEMPTS = 3
 MAX_REQUEST_BYTES = 10
-MAX_ANSWER_BYTES = 12
+MAX_ANSWER_BYTES = 200
 PRESENCE_WINDOW_SECONDS = 20
 CFG = Config(
     sections={
@@ -66,7 +69,10 @@ def test_other_user_never_takes_or_answers_a_call(db: ScratchDatabase) -> None:
         assert leased is not None
         assert leased.id == job_id
         assert poll(conn, job_id, bob) is None
-        assert post_result(conn, job_id, bob, "mine", _lease(leased), cfg=CFG) is False
+        assert (
+            post_neutral_result(conn, job_id, bob, _result("mine"), _lease(leased), cfg=CFG)
+            is False
+        )
         assert post_failure(conn, job_id, bob, FailureReason.TIMEOUT, _lease(leased)) is False
 
 
@@ -83,8 +89,14 @@ def test_expired_lease_is_taken_again_and_old_lease_cannot_answer(db: ScratchDat
         assert second is not None
         assert second.id == job_id
         assert _lease(second) != _lease(first)
-        assert post_result(conn, job_id, alice, "stale", _lease(first), cfg=CFG) is False
-        assert post_result(conn, job_id, alice, "fresh", _lease(second), cfg=CFG) is True
+        assert (
+            post_neutral_result(conn, job_id, alice, _result("stale"), _lease(first), cfg=CFG)
+            is False
+        )
+        assert (
+            post_neutral_result(conn, job_id, alice, _result("fresh"), _lease(second), cfg=CFG)
+            is True
+        )
 
 
 def test_call_that_used_max_attempts_leases_is_failed_not_leased_again(db: ScratchDatabase) -> None:
@@ -110,7 +122,10 @@ def test_answer_is_not_kept_when_the_call_is_not_completed(
         job_id = enqueue_call(conn, alice, "hi", cfg=CFG)
         leased = take_next(conn, alice, T0, cfg=CFG)
 
-        assert post_result(conn, job_id, alice, "one", _lease(leased), cfg=CFG) is False
+        assert (
+            post_neutral_result(conn, job_id, alice, _result("one"), _lease(leased), cfg=CFG)
+            is False
+        )
 
         job = poll(conn, job_id, alice)
         assert job is not None
@@ -124,14 +139,20 @@ def test_second_answer_is_refused(db: ScratchDatabase) -> None:
         job_id = enqueue_call(conn, alice, "hi", cfg=CFG)
         leased = take_next(conn, alice, T0, cfg=CFG)
         assert leased is not None
-        assert post_result(conn, job_id, alice, "one", _lease(leased), cfg=CFG) is True
+        assert (
+            post_neutral_result(conn, job_id, alice, _result("one"), _lease(leased), cfg=CFG)
+            is True
+        )
 
-        assert post_result(conn, job_id, alice, "two", _lease(leased), cfg=CFG) is False
+        assert (
+            post_neutral_result(conn, job_id, alice, _result("two"), _lease(leased), cfg=CFG)
+            is False
+        )
         assert post_failure(conn, job_id, alice, FailureReason.MODEL_ERROR, _lease(leased)) is False
         job = poll(conn, job_id, alice)
         assert job is not None
         assert job.status == "done"
-        assert job.output == {"answer": "one"}
+        assert job.output == _result("one").model_dump(mode="json")
 
 
 def test_failure_stores_only_the_reason_code(db: ScratchDatabase) -> None:
@@ -165,14 +186,19 @@ def test_answer_at_cap_is_stored_and_one_byte_over_is_refused(db: ScratchDatabas
         leased = take_next(conn, alice, T0, cfg=CFG)
         assert leased is not None
 
+        text_room = MAX_ANSWER_BYTES - _neutral_bytes("")
         with pytest.raises(RelayRefused):
-            post_result(conn, job_id, alice, "y" * (MAX_ANSWER_BYTES + 1), _lease(leased), cfg=CFG)
+            post_neutral_result(
+                conn, job_id, alice, _result("y" * (text_room + 1)), _lease(leased), cfg=CFG
+            )
         job = poll(conn, job_id, alice)
         assert job is not None
         assert job.status == "leased"
 
         assert (
-            post_result(conn, job_id, alice, "y" * MAX_ANSWER_BYTES, _lease(leased), cfg=CFG)
+            post_neutral_result(
+                conn, job_id, alice, _result("y" * text_room), _lease(leased), cfg=CFG
+            )
             is True
         )
 
@@ -270,3 +296,115 @@ def test_no_key_and_auth_failures_store_their_reason_code(db: ScratchDatabase) -
             job = poll(conn, job_id, alice)
             assert job is not None
             assert job.output == {"reason": expected}
+
+
+# A neutral result is larger than the 12-byte answer cap of CFG, so usage tests use a roomier cap.
+USAGE_CFG = Config(
+    sections={
+        "relay": {
+            "lease_seconds": LEASE_SECONDS,
+            "max_attempts": MAX_ATTEMPTS,
+            "max_request_bytes": MAX_REQUEST_BYTES,
+            "max_answer_bytes": 4096,
+            "timeout_seconds": 60,
+            "presence_window_seconds": PRESENCE_WINDOW_SECONDS,
+        }
+    }
+)
+
+
+def _result(text: str = "hi", usage_model: str = "claude-test") -> NeutralResult:
+    return NeutralResult(
+        v=2,
+        engine="cloud",
+        text=text,
+        usage=NeutralUsage(input_tokens=3, output_tokens=5, model=usage_model),
+    )
+
+
+def _neutral_bytes(text: str) -> int:
+    """Size of the neutral result JSON the answer cap is measured on, as post_neutral_result stores it."""
+    body = _result(text=text).model_dump(mode="json")
+    return len(json.dumps(body, ensure_ascii=False).encode("utf-8"))
+
+
+def _addon_rows(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[Any, ...]]:
+    return conn.execute(
+        "SELECT model, input_tokens, output_tokens, calls FROM usage_addon_daily WHERE user_id = %s",
+        (user_id,),
+    ).fetchall()
+
+
+def test_neutral_result_with_usage_records_one_addon_row(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG, kind=RELAY_CLOUD_KIND)
+        leased = take_next(conn, alice, T0, cfg=CFG, kinds=(RELAY_CLOUD_KIND,))
+
+        assert post_neutral_result(conn, job_id, alice, _result(), _lease(leased), cfg=USAGE_CFG)
+
+        assert _addon_rows(conn, alice) == [("claude-test", 3, 5, 1)]
+
+
+def test_neutral_result_without_usage_records_nothing(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG, kind=RELAY_CLOUD_KIND)
+        leased = take_next(conn, alice, T0, cfg=CFG, kinds=(RELAY_CLOUD_KIND,))
+        result = NeutralResult(v=2, engine="cloud", text="hi", usage=None)
+
+        assert post_neutral_result(conn, job_id, alice, result, _lease(leased), cfg=USAGE_CFG)
+
+        assert _addon_rows(conn, alice) == []
+
+
+def test_empty_usage_model_is_recorded_under_the_engine_name(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG, kind=RELAY_CLOUD_KIND)
+        leased = take_next(conn, alice, T0, cfg=CFG, kinds=(RELAY_CLOUD_KIND,))
+
+        post_neutral_result(
+            conn, job_id, alice, _result(usage_model=""), _lease(leased), cfg=USAGE_CFG
+        )
+
+        assert _addon_rows(conn, alice) == [("cloud", 3, 5, 1)]
+
+
+def test_refused_neutral_post_on_expired_lease_records_no_usage(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG, kind=RELAY_CLOUD_KIND)
+        first = take_next(conn, alice, T0, cfg=CFG, kinds=(RELAY_CLOUD_KIND,))
+        later = T0 + timedelta(seconds=LEASE_SECONDS + 1)
+        assert take_next(conn, alice, later, cfg=CFG, kinds=(RELAY_CLOUD_KIND,)) is not None
+
+        assert (
+            post_neutral_result(conn, job_id, alice, _result(), _lease(first), cfg=USAGE_CFG)
+            is False
+        )
+
+        assert _addon_rows(conn, alice) == []
+
+
+def test_over_cap_neutral_post_on_leased_call_is_refused_and_records_no_usage(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG, kind=RELAY_CLOUD_KIND)
+        leased = take_next(conn, alice, T0, cfg=CFG, kinds=(RELAY_CLOUD_KIND,))
+
+        # The cap is one byte under the neutral result JSON: refused before any write.
+        tight = Config(sections={"relay": {"max_answer_bytes": _neutral_bytes("hi") - 1}})
+        with pytest.raises(RelayRefused):
+            post_neutral_result(conn, job_id, alice, _result(), _lease(leased), cfg=tight)
+
+        assert _addon_rows(conn, alice) == []
+
+
+def test_negative_usage_counts_are_refused_by_the_contract() -> None:
+    with pytest.raises(ValidationError):
+        NeutralUsage(input_tokens=-1, output_tokens=0, model="m")
+    with pytest.raises(ValidationError):
+        NeutralUsage(input_tokens=0, output_tokens=-1, model="m")

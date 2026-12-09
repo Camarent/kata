@@ -8,8 +8,9 @@ so a worker whose lease expired cannot answer a call another worker now holds.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
@@ -17,11 +18,15 @@ import psycopg
 
 from kata_core.config import Config
 from kata_core.jobs.queue import Job, claim_next, complete, enqueue, fail, get_job, store_output
+from kata_core.relay.contract import NeutralResult, Target
+from kata_core.storage.usage import add_addon_usage
 
 RelayKind = Literal["relay.chat", "relay.cloud"]
 RELAY_KIND: RelayKind = "relay.chat"
 RELAY_CLOUD_KIND: RelayKind = "relay.cloud"
 RELAY_KINDS: frozenset[str] = frozenset({RELAY_KIND, RELAY_CLOUD_KIND})
+# Contract v2: each engine target maps to the one queue kind it is leased under. Single source for both.
+RELAY_TARGET_KINDS: dict[Target, RelayKind] = {"local": RELAY_KIND, "cloud": RELAY_CLOUD_KIND}
 
 # (user_id, kind) -> time of that user's last poll of /relay/next for that kind. Process memory only:
 # a core restart forgets every poll, so presence reads False until the next poll (fail safe: the cloud is used).
@@ -45,6 +50,8 @@ class FailureReason(StrEnum):
     NO_KEY = "no_key"
     AUTH = "auth"
     MODEL_REJECTED = "model_rejected"
+    NO_ENGINE = "no_engine"
+    SECRET_BLOCKED = "secret_blocked"
 
 
 def enqueue_call(
@@ -89,30 +96,42 @@ def take_next(
     )
 
 
-def post_result(
+def post_neutral_result(
     conn: psycopg.Connection[Any],
     job_id: int,
     user_id: int,
-    answer: str,
+    result: NeutralResult,
     lease_expires_at: datetime,
     *,
     cfg: Config,
 ) -> bool:
-    """Store `answer` as the result of a leased relay call and mark it done.
+    """Store a contract v2 `result` (as its `{v, engine, text, usage}` JSON) on a leased relay call.
 
-    Raises RelayRefused when the answer is over `[relay] max_answer_bytes` (in UTF-8 bytes).
-    Returns False when the call is not leased by `user_id` under `lease_expires_at`: another
-    owner, not leased, or already answered.
+    Raises RelayRefused when that JSON is over `[relay] max_answer_bytes` (in UTF-8 bytes).
+    Returns False when the call is not leased by `user_id` under `lease_expires_at`.
+    When `result` has usage, that usage is recorded for today (UTC) in the same transaction as the
+    stored result, so a refused post records nothing.
     """
-    _refuse_over(answer, cfg.get("relay", "max_answer_bytes"), "answer")
-    return _store_and_finish(
-        conn,
-        job_id,
-        user_id,
-        {"answer": answer},
-        lease_expires_at,
-        lambda: complete(conn, job_id, user_id, None, lease_expires_at),
+    output = result.model_dump(mode="json")
+    _refuse_over(
+        json.dumps(output, ensure_ascii=False), cfg.get("relay", "max_answer_bytes"), "answer"
     )
+
+    def finish() -> bool:
+        if not complete(conn, job_id, user_id, None, lease_expires_at):
+            return False
+        if result.usage is not None:
+            add_addon_usage(
+                conn,
+                user_id,
+                datetime.now(UTC).date(),
+                result.usage.model or result.engine,
+                result.usage.input_tokens,
+                result.usage.output_tokens,
+            )
+        return True
+
+    return _store_and_finish(conn, job_id, user_id, output, lease_expires_at, finish)
 
 
 def post_failure(

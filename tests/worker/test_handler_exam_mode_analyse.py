@@ -35,7 +35,7 @@ class FakeRouter:
         self.seen.append((task_class, system, user))
         if self.error is not None:
             raise self.error
-        return Routed(reply=self.reply, provider="fake")
+        return Routed(reply=self.reply, engine="fake")
 
 
 @dataclass

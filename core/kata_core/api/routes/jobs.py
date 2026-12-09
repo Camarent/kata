@@ -20,7 +20,6 @@ from kata_core.api.deps import (
     get_cfg,
     get_registry,
     machine_or_user,
-    refuse_needs_cloud,
 )
 from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
@@ -132,16 +131,12 @@ def _topic_ref(conn: psycopg.Connection[Any], topic_id: int) -> TopicRef:
 
 
 @router.post("", response_model=EnqueueResponse)
-def create_job(
-    body: EnqueueRequest, ctx: Caller, conn: Conn, cfg: Annotated[Config, Depends(get_cfg)]
-) -> EnqueueResponse:
+def create_job(body: EnqueueRequest, ctx: Caller, conn: Conn) -> EnqueueResponse:
     """Queue a job of `kind` (tag when none) for the caller.
 
-    409 `needs_cloud` when that kind needs the cloud and no cloud token is set; nothing is queued.
     403 when the kind is worker-only (its output is written to shared tables); nothing is queued.
     422 when a modelhost kind has a payload its allow-list refuses; nothing is queued.
     """
-    refuse_needs_cloud(cfg, body.kind)
     if body.kind in WORKER_ONLY_KINDS:
         raise HTTPException(status_code=403, detail="kind is worker-only")
     if body.kind in modelhost_spec.KINDS:

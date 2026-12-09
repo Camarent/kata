@@ -10,6 +10,7 @@ from typing import Any
 
 import psycopg
 from kata_core.auth.oidc import Claims
+from kata_core.config import Config
 from kata_core.storage.users import create_user
 
 from support.scratch_db import ScratchDatabase
@@ -34,6 +35,12 @@ class FakeOidcValidator:
             expires_at=FAR_FUTURE,
             claims={"sub": sub, "iss": "https://issuer.test", "aud": "kata-test"},
         )
+
+
+def worker_headers(cfg: Config) -> dict[str, str]:
+    """The worker's machine token: the fake OIDC prefix plus the configured machine subject prefix."""
+    prefix = cfg.get("oidc", "machine_sub_prefix")
+    return {"Authorization": f"Bearer {FAKE_PREFIX}{prefix}worker"}
 
 
 def bearer_for(db: ScratchDatabase, name: str) -> dict[str, str]:

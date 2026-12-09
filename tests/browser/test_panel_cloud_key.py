@@ -45,6 +45,13 @@ CLOUD_KEY_INPUT_SELECTOR = ".cloud-key-input"
 CLOUD_KEY_SAVE_SELECTOR = ".cloud-key-save"
 CLOUD_KEY_CLEAR_SELECTOR = ".cloud-key-clear"
 CLOUD_KEY_NOTICE_SELECTOR = ".cloud-key-notice"
+CLOUD_KEY_KIND_SELECTOR = ".cloud-key-kind"
+CLOUD_KEY_MODEL_SELECTOR = ".cloud-key-model"
+CLOUD_KEY_ENGINE_ORDER_SELECTOR = ".cloud-key-engine-order"
+# The anthropic kind and its default model (extension/src/cloudKey.ts KIND_DEFAULTS); the form prefills both.
+DEFAULT_KIND = "anthropic"
+DEFAULT_MODEL = "claude-haiku-4-5"
+DEFAULT_ENGINE_ORDER = "auto"
 # Notice and state texts (extension/src/ui/strings.ts TEXT_CLOUD_KEY).
 KEY_SAVED_TEXT = "Key saved."
 KEY_CLEARED_TEXT = "Key cleared."
@@ -73,7 +80,6 @@ def _seed_local_model(driver: Any, port: int) -> None:
         "host": LOOPBACK,
         "port": port,
         "modelName": MODEL_NAME,
-        "useLocalModel": True,
     }
     reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
     assert reply == {"ok": True}, reply
@@ -116,11 +122,19 @@ def _open_cloud_key_page(driver: Any) -> None:
 
 
 def _store_cloud_key(driver: Any, base_url: str) -> None:
-    """Point the stored cloud key at base_url with the sentinel key (Save stores the Anthropic origin only)."""
-    reply = driver.execute_async_script(
-        SEED_SCRIPT, CLOUD_KEY_STORAGE_KEY, {"apiKey": SENTINEL_KEY, "baseUrl": base_url}
-    )
+    """Point the stored cloud key at base_url with the sentinel key, the anthropic kind and its default model."""
+    stored = {
+        "apiKey": SENTINEL_KEY,
+        "baseUrl": base_url,
+        "kind": DEFAULT_KIND,
+        "model": DEFAULT_MODEL,
+    }
+    reply = driver.execute_async_script(SEED_SCRIPT, CLOUD_KEY_STORAGE_KEY, stored)
     assert reply == {"ok": True}, reply
+
+
+def _select_value(driver: Any, selector: str) -> str:
+    return driver.execute_script(f"return document.querySelector('{selector}').value")
 
 
 def test_cloud_key_round_trip(browser_name: str, driver: Any) -> None:
@@ -156,6 +170,10 @@ def test_cloud_key_round_trip(browser_name: str, driver: Any) -> None:
         state = page_text(driver, CLOUD_KEY_STATE_SELECTOR)
         masked = f"{SENTINEL_KEY[:MASK_HEAD_CHARS]}...{SENTINEL_KEY[-MASK_TAIL_CHARS:]}"
         assert STORED_AS_TEXT in state and masked in state and SENTINEL_KEY not in state, state
+        # The redraw after Save reads the saved provider settings back into the form.
+        assert _select_value(driver, CLOUD_KEY_KIND_SELECTOR) == DEFAULT_KIND
+        assert _select_value(driver, CLOUD_KEY_MODEL_SELECTOR) == DEFAULT_MODEL
+        assert _select_value(driver, CLOUD_KEY_ENGINE_ORDER_SELECTOR) == DEFAULT_ENGINE_ORDER
 
         grant_host_permission(driver, anthropic_base)
         _store_cloud_key(driver, anthropic_base)

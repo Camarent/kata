@@ -3,5 +3,11 @@
 # Each entry below is an unmounted module the owner keeps pending a decision: not deleted, not dead code to remove now.
 # panel module, unmounted (A1), kept pending owner decision
 src/ui/panel/examRun.tsx
-# relay-json task-4: relay model fill, unmounted until task-5 wires askModel to it (remove this line then)
-src/relayModel.ts
+# client-cloud task-8: client secret guard, unmounted until task-14 mounts it in the engine on every cloud call (remove this line then)
+src/secretScan.ts
+# client-cloud task-9: cloud adapters, unmounted until task-14 mounts runEngine from relayLoop.ts and task-16 mounts adaptersByKind (remove this line then)
+src/cloudAdapters.ts
+# client-cloud wave 4: engine chooser, unmounted until a later task mounts runEngine from relayLoop.ts (remove these lines then)
+src/engine.ts
+src/engineOrder.ts
+src/engineStatus.ts

@@ -24,7 +24,7 @@ from kata_core.storage.scan_blocks import block_concepts, remember_block_concept
 from kata_core.storage.taxonomy import topic_visible
 
 # Keys the worker posts beside the blocks; copied to the rewritten output unchanged when present.
-PASS_THROUGH_KEYS = ("provider", "model")
+PASS_THROUGH_KEYS = ("engine",)
 
 
 @dataclass(frozen=True, slots=True)

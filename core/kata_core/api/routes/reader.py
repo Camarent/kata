@@ -1,9 +1,9 @@
 """Reader routes: upload a raw document, read its result, and serve its bytes to the worker.
 
 The upload body is the raw file, not JSON. Refusals run in this order: 409 `reader_disabled` (before
-the body is read), 415 type, 413 size, 400 magic bytes, 409 `needs_cloud`; a refused upload stores
-nothing. The user id always comes from `current_user`. The file route is for the worker: it uses the
-same bearer token as the jobs routes, so it serves only the caller's own documents.
+the body is read), 415 type, 413 size, 400 magic bytes; a refused upload stores nothing. The user id
+always comes from `current_user`. The file route is for the worker: it uses the same bearer token as
+the jobs routes, so it serves only the caller's own documents.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from kata_core.api.deps import Conn, current_user, get_cfg, refuse_needs_cloud
+from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.jobs.queue import enqueue
@@ -44,19 +44,20 @@ class DocumentOut(BaseModel):
 
 
 @router.post("/documents", status_code=202, response_model=DocumentAccepted)
-async def upload_document(
-    request: Request, ctx: Caller, conn: Conn, cfg: Cfg
-) -> DocumentAccepted:
+async def upload_document(request: Request, ctx: Caller, conn: Conn, cfg: Cfg) -> DocumentAccepted:
     """Store one raw document and queue its `reader.extract` job. The job input is the document id only.
 
     409 `reader_disabled` while `[reader] enabled` is off; 415 for a type other than the accepted ones;
-    413 once the body passes `[reader] max_file_bytes`; 400 when the magic bytes do not match the type;
-    409 `needs_cloud` when the vision task needs a cloud token that is not set. Nothing is stored on a refusal.
+    413 once the body passes `[reader] max_file_bytes`; 400 when the magic bytes do not match the type.
+    Nothing is stored on a refusal.
     """
     if not cfg.get("reader", "enabled"):
         raise HTTPException(
             status_code=409,
-            detail={"code": "reader_disabled", "message": "the reader is off: set [reader] enabled"},
+            detail={
+                "code": "reader_disabled",
+                "message": "the reader is off: set [reader] enabled",
+            },
         )
     media_type = request.headers.get("content-type", "")
     if media_type not in ACCEPTED_TYPES:
@@ -70,7 +71,6 @@ async def upload_document(
     content = bytes(data)
     if not magic_matches(media_type, content):
         raise HTTPException(status_code=400, detail="document bytes do not match its type")
-    refuse_needs_cloud(cfg, READER_EXTRACT_KIND)
     document_id = insert_document(
         conn,
         ctx.user_id,

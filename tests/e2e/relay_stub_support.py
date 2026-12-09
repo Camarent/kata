@@ -1,5 +1,5 @@
 """Support for the stub-model relay e2e case: the dev stub Ollama on an ephemeral port, the built
-add-on seeded with an EMPTY model name and the local model on, and waits on observable state (the
+add-on seeded with the stub's model name, and waits on observable state (the
 core's saved classification, the job status, the stub's request log), never on a guessed delay.
 
 The `_PAUSE.wait(POLL_SECONDS)` between polls is a poll pause only: every wait here ends on
@@ -30,6 +30,9 @@ STUB_SCRIPT = REPO / "scripts" / "dev" / "stub_ollama.py"
 
 LOOPBACK = "127.0.0.1"
 LOCAL_MODEL_KEY = "kata.localModel"
+# The dev stub's default model (DEFAULT_MODEL in scripts/dev/stub_ollama.py). A local engine needs a picked
+# model name, so the seeded settings name the model the stub serves.
+STUB_MODEL_NAME = "stub-model"
 LESSON_PATH = "/lesson.html"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
 TABS_SELECTOR = "nav.tabs"
@@ -100,14 +103,14 @@ def stub_base_url(stub: Any) -> str:
 def open_add_on_on_stub(
     driver: Any, browser_name: str, core_base: str, token: str, stub: Any
 ) -> None:
-    """Open the panel signed in, with local model settings whose model name is EMPTY and the local model on.
+    """Open the panel signed in, with local model settings that name the stub's model.
 
-    The relay loop then asks the stub's /api/tags for the model name (fillModel), so the stub's request
-    log shows the model it listed.
+    The local engine is used once a model name is picked, so the seeded name is the stub's model; the
+    stub's request log shows the chat POST for that model.
     """
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     open_panel(driver, browser_name)
-    settings = {"host": LOOPBACK, "port": stub.port, "modelName": "", "useLocalModel": True}
+    settings = {"host": LOOPBACK, "port": stub.port, "modelName": STUB_MODEL_NAME}
     reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
     assert reply == {"ok": True}, reply
     seed_session(driver, core_base, token)

@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import type { JSX, TargetedEvent } from "preact";
 import {
   DEFAULT_LOCAL_MODEL_SETTINGS,
@@ -24,8 +24,6 @@ export interface LocalModelView {
 export interface LocalModelHandlers {
   onSave: (settings: LocalModelSettings) => Promise<void>;
   onCheck: () => Promise<void>;
-  /** Asks for access to the typed host; the notice says whether it was granted. */
-  onAllow: (host: string) => void;
 }
 
 /** Warning under the form: page text sent to a plain http host outside this machine goes in clear text. */
@@ -51,13 +49,11 @@ export function localModelStatusClass(probe: ProbeResult | null): string {
 
 /**
  * Local model section of the Settings tab: address, port, model name, the answer line, a check
- * button, the settings form and the permission button. Each button calls one handler.
+ * button and the settings form. Save asks for the host permission first (sidepanelLocalModel.ts).
  * The inputs stay uncontrolled, so typed values survive a redraw through the panel's input snapshot.
  */
 function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; handlers: LocalModelHandlers }): JSX.Element {
   const settings = view?.settings ?? DEFAULT_LOCAL_MODEL_SETTINGS;
-  const hostInput = useRef<HTMLInputElement>(null);
-  const typedHost = (): string => hostInput.current?.value.trim() ?? settings.host;
   // The warning follows the typed host, not the stored one, so it shows before the form is saved.
   // Typing sets this state; Preact redraws the warning on the next tick. A panel redraw starts again from the stored host.
   const [warningHost, setWarningHost] = useState(settings.host);
@@ -68,14 +64,12 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
     const host = form.querySelector<HTMLInputElement>(".local-model-host-input");
     const port = form.querySelector<HTMLInputElement>(".local-model-port-input");
     const model = form.querySelector<HTMLInputElement>(".local-model-model-input");
-    const use = form.querySelector<HTMLInputElement>(".local-model-use-input");
-    if (host === null || port === null || model === null || use === null) return;
+    if (host === null || port === null || model === null) return;
     void handlers.onSave({
       scheme: settings.scheme,
       host: host.value.trim(),
       port: Number(port.value),
       modelName: model.value.trim(),
-      useLocalModel: use.checked,
     });
   };
 
@@ -96,7 +90,6 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
         <label class="local-model-field">
           Host
           <input
-            ref={hostInput}
             type="text"
             defaultValue={settings.host}
             aria-label="Host"
@@ -112,17 +105,10 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
           Model name
           <input type="text" defaultValue={settings.modelName} aria-label="Model name" class="local-model-model-input" />
         </label>
-        <label class="local-model-use-field">
-          Use my local model
-          <input type="checkbox" defaultChecked={settings.useLocalModel} aria-label="Use my local model" class="local-model-use-input" />
-        </label>
         <button type="submit" class="btn primary local-model-save">
           Save settings
         </button>
       </form>
-      <button type="button" class="btn local-model-allow" onClick={() => handlers.onAllow(typedHost())}>
-        Allow access to this host
-      </button>
       <p class="local-model-notice">{view?.notice ?? ""}</p>
     </section>
   );

@@ -6,7 +6,8 @@ from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 from kata_core.config import Config
-from support.oidc import bearer_for
+from kata_core.storage.usage import add_addon_usage
+from support.oidc import bearer_and_user, bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -15,6 +16,29 @@ NOW = datetime.now(UTC)  # the API checks tokens against the real clock
 def _token_for(client: TestClient, db: ScratchDatabase, cfg: Config, name: str) -> dict[str, str]:
     """Create user `name`, sign in the user, return the bearer header for it."""
     return bearer_for(db, name)
+
+
+def _seed_addon(
+    db: ScratchDatabase,
+    user_id: int,
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+    cache_creation: int = 0,
+    cache_read: int = 0,
+) -> None:
+    """Seed an add-on usage row for today (UTC) straight through storage, as the job route does."""
+    with db.connect() as conn:
+        add_addon_usage(
+            conn,
+            user_id,
+            datetime.now(UTC).date(),
+            model,
+            input_tokens,
+            output_tokens,
+            cache_creation,
+            cache_read,
+        )
 
 
 def test_record_twice_then_read_sums(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
@@ -53,20 +77,13 @@ def test_negative_spend_is_422(client: TestClient, db: ScratchDatabase, cfg: Con
     assert client.get("/usage", headers=a).json()["calls"] == 0
 
 
-def test_addon_record_then_read_by_model(
+def test_addon_read_groups_rows_by_model(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
-    a = _token_for(client, db, cfg, "ana")
-    body = {
-        "model": "model-a",
-        "input_tokens": 100,
-        "output_tokens": 40,
-        "cache_read_input_tokens": 7,
-    }
-    assert client.post("/usage/addon", json=body, headers=a).status_code == 204
-    assert client.post("/usage/addon", json=body, headers=a).status_code == 204
-    other = {"model": "model-b", "input_tokens": 3, "output_tokens": 4}
-    assert client.post("/usage/addon", json=other, headers=a).status_code == 204
+    uid, a = bearer_and_user(db, "ana")
+    _seed_addon(db, uid, "model-a", 100, 40, cache_read=7)
+    _seed_addon(db, uid, "model-a", 100, 40, cache_read=7)
+    _seed_addon(db, uid, "model-b", 3, 4)
     resp = client.get("/usage", headers=a).json()
     assert resp["addon"] == [
         {
@@ -91,31 +108,19 @@ def test_addon_record_then_read_by_model(
 def test_addon_usage_leaves_server_spend_alone(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
-    a = _token_for(client, db, cfg, "ana")
-    assert (
-        client.post(
-            "/usage/addon", json={"model": "m", "input_tokens": 5, "output_tokens": 5}, headers=a
-        ).status_code
-        == 204
-    )
+    uid, a = bearer_and_user(db, "ana")
+    _seed_addon(db, uid, "m", 5, 5)
     body = client.get("/usage", headers=a).json()
     assert body["micro_usd"] == 0
     assert body["calls"] == 0
+    assert body["addon"][0]["calls"] == 1
 
 
-def test_addon_negative_tokens_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+def test_addon_post_route_is_gone(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
     a = _token_for(client, db, cfg, "ana")
-    resp = client.post(
-        "/usage/addon", json={"model": "m", "input_tokens": -1, "output_tokens": 0}, headers=a
-    )
-    assert resp.status_code == 422
-    assert client.get("/usage", headers=a).json()["addon"] == []
-
-
-def test_addon_no_token_is_401(client: TestClient) -> None:
-    assert (
-        client.post(
-            "/usage/addon", json={"model": "m", "input_tokens": 1, "output_tokens": 1}
-        ).status_code
-        == 401
-    )
+    body = {"model": "m", "input_tokens": 1, "output_tokens": 1}
+    assert client.post("/usage/addon", json=body, headers=a).status_code in (404, 405)
+    assert client.post("/usage/addon", json=body).status_code in (404, 405)
+    resp = client.get("/usage", headers=a)
+    assert resp.status_code == 200
+    assert resp.json()["addon"] == []

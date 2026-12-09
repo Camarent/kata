@@ -7,14 +7,13 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 import pytest
-from fakes.fake_provider import FakeProvider
+from fakes.fake_provider import FakeProvider, fake_router
 from kata_core.config import EXAMPLE_PATH, Config, load_config
 from kata_worker.chunk import request_bytes
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import scan_classify as scan_handler
 from kata_worker.providers.base import ProviderError
-from kata_worker.providers.policy import Policy
 from kata_worker.providers.router import Router
 
 PAYLOAD = (
@@ -52,12 +51,6 @@ class CoreErrorRouter:
         raise CoreError("ledger down")
 
 
-def _router(providers: dict[str, Any]) -> Router:
-    chains = {scan_handler.SCAN_CLASS: tuple(providers)}
-    policy = Policy.from_config(load_config(EXAMPLE_PATH, env={}), {})
-    return Router(chains, providers, policy, [].append)
-
-
 def _job() -> Job:
     return Job(id=11, payload=PAYLOAD, kind=scan_handler.KIND)
 
@@ -72,7 +65,7 @@ def test_success_posts_classification_as_output_and_sends_scan_prompt() -> None:
     local = FakeProvider(name="local", script=[json.dumps(CLASSIFICATION)])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.outputs == [(11, CLASSIFICATION)]
     assert client.failed == []
@@ -84,7 +77,7 @@ def test_reply_without_candidates_posts_empty_candidates() -> None:
     local = FakeProvider(name="local", script=[reply])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.outputs == [(11, {"area": "Networks", "topic": "TCP", "candidates": []})]
 
@@ -101,7 +94,7 @@ def test_fenced_or_plain_reply_posts_classification(reply: str) -> None:
     local = FakeProvider(name="local", script=[reply])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.outputs == [(11, CLASSIFICATION)]
     assert client.failed == []
@@ -122,7 +115,7 @@ def test_unreadable_reply_fails_job(reply: str) -> None:
     local = FakeProvider(name="local", script=[reply])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.failed == [11]
     assert client.outputs == []
@@ -132,7 +125,7 @@ def test_model_error_fails_job_and_posts_no_output() -> None:
     local = FakeProvider(name="local", script=[ProviderError("model down")])
     client = FakeClient()
 
-    scan_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert client.failed == [11]
     assert client.outputs == []
@@ -168,7 +161,7 @@ def test_page_text_over_the_cap_is_cut_to_its_start(monkeypatch: pytest.MonkeyPa
 
     scan_handler.handle(
         Job(id=11, payload=payload, kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -203,7 +196,7 @@ def test_chunk_reply_posts_the_model_picks_and_sends_heads_only() -> None:
 
     scan_handler.handle(
         Job(id=11, payload=_chunk_payload(3), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -221,7 +214,7 @@ def test_unknown_pick_ids_are_dropped() -> None:
 
     scan_handler.handle(
         Job(id=11, payload=_chunk_payload(3), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -238,7 +231,7 @@ def test_missing_or_unusable_picks_default_to_every_chunk(picks: object) -> None
 
     scan_handler.handle(
         Job(id=11, payload=_chunk_payload(3), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -251,7 +244,7 @@ def test_repeated_pick_ids_are_posted_once() -> None:
 
     scan_handler.handle(
         Job(id=11, payload=_chunk_payload(3), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -272,7 +265,7 @@ def test_two_hundred_chunk_page_request_stays_under_the_cap(
 
     scan_handler.handle(
         Job(id=11, payload=_chunk_payload(200), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -296,7 +289,7 @@ def test_chunks_the_classifier_never_saw_are_reported_unseen(
 
     scan_handler.handle(
         Job(id=11, payload=_chunk_payload(200), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 
@@ -312,7 +305,7 @@ def test_unseen_is_empty_when_every_chunk_fits() -> None:
 
     scan_handler.handle(
         Job(id=11, payload=_chunk_payload(3), kind=scan_handler.KIND),
-        _router({"local": local}),
+        fake_router({"local": local}),
         cast(CoreClient, client),
     )
 

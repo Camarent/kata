@@ -114,13 +114,14 @@ describe("built extension", () => {
     expect(manifest.sidebar_action).toBeUndefined();
   });
 
-  it.each(BROWSERS)("dist/%s manifest has no fixed host_permissions and asks for the origin at run time", (browser) => {
+  it.each(BROWSERS)("dist/%s manifest requires the loopback hosts and asks for the other origins at run time", (browser) => {
     const manifest = readManifest(browser);
-    expect(manifest.host_permissions).toBeUndefined();
-    expect(manifest.optional_host_permissions).toEqual([
+    expect(manifest.host_permissions).toEqual([
       "http://127.0.0.1/*",
       "http://localhost/*",
       "http://[::1]/*",
+    ]);
+    expect(manifest.optional_host_permissions).toEqual([
       "https://*/*",
       "http://*/*",
       "https://api.anthropic.com/*",
