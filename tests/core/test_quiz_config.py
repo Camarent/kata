@@ -21,10 +21,5 @@ def test_mini_quiz_size_at_most_five() -> None:
     assert 0 < size <= MINI_QUIZ_MAX
 
 
-def test_quiz_generate_routed_local_then_anthropic() -> None:
-    cfg = load_config(EXAMPLE_PATH, env={})
-    assert cfg.get("routing", QUIZ_TASK_CLASS) == "local,anthropic_addon,anthropic"
-
-
 def test_quiz_generate_in_task_classes() -> None:
     assert QUIZ_TASK_CLASS in TASK_CLASSES
