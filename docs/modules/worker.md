@@ -159,7 +159,7 @@ The cap lives in these two handlers, not in the relay provider: the relay's own 
 
 ## Smoke settings and prices
 - `PRICES` has `claude-haiku-5-5` at `(1_000_000, 5_000_000)` micro-USD per 1M tokens ([worker/kata_worker/providers/cost.py](../../worker/kata_worker/providers/cost.py)); an unpriced model is refused.
-- The real-model smoke ([scripts/smoke/real_model.py](../../scripts/smoke/real_model.py)) uses this worker code. Its settings are the `[smoke]` section: `allowed_models = "claude-haiku-5-5"` and `budget_micro_usd = 500000` ([config/kata.example.toml](../../config/kata.example.toml)). The run is opt-in and never part of check-all or CI; see [scripts](scripts.md).
+- The real-model smoke (`scripts/smoke/real_model.py`) uses this worker code. Its settings are the `[smoke]` section: `allowed_models = "claude-haiku-5-5"` and `budget_micro_usd = 500000` ([config/kata.example.toml](../../config/kata.example.toml)). The run is opt-in and never part of check-all or CI; see [scripts](scripts.md).
 
 ## Depends on / used by
 - Depends on: `core/` (`kata_core.config.Config`) for settings; `kata_core.egress.scanner` (`scan`, used by [providers/guard.py](../../worker/kata_worker/providers/guard.py)); the core HTTP API (`/jobs/next` with `kind` query, `/jobs/{id}/result`, `/jobs/{id}/output`, `/jobs/{id}/fail`); an OpenAI-style chat endpoint at `[model] base_url`.
@@ -167,6 +167,6 @@ The cap lives in these two handlers, not in the relay provider: the relay's own 
 - Provider config: `[routing]` chain per task class ([config/kata.example.toml](../../config/kata.example.toml)); `[local_capability]` verdict per class, `kata-l`, `kata-m` or `cloud-only`; `[provider_local]` `task_classes`; `[provider_anthropic]` `task_classes`, `api_key_env`.
 - Cost config: `[cost]` `cap_micro_usd` and `warn_micro_usd` ([config/kata.example.toml](../../config/kata.example.toml)), `estimate_safety_percent` (pre-call guard only); spend goes to the core `POST /usage` and is read from `GET /usage` ([docs/api.md](../api.md)).
 - Prompt caching config: `[provider_anthropic]` `cache_system` ([config/kata.example.toml](../../config/kata.example.toml), default false; see the cost invariants above).
-- The smoke run prints the ledger cost from usage, the input and output token counts, and one line with the estimated versus billed cost per run ([scripts/smoke/real_model.py](../../scripts/smoke/real_model.py)).
+- The smoke run prints the ledger cost from usage, the input and output token counts, and one line with the estimated versus billed cost per run (`scripts/smoke/real_model.py`).
 - Config keys: `[worker]` `poll_interval_seconds`, `request_timeout_seconds`, `core_url`, `core_hosts`, `client_id`, `client_secret_env`, `client_secret_file`; `[model]` `base_url`, `model_name`, `timeout_seconds` ([config/kata.example.toml](../../config/kata.example.toml) for `[worker]`, for `[model]`). Env overrides follow the config module (`KATA_*`). `[provider_openai]` (`base_url`, `model_name`, `api_key_env`, `task_classes`, `timeout_seconds`, `vision`) sits beside the provider keys above.
 - Used by: `tests/worker/`, and [tests/e2e/conftest.py](../../tests/e2e/conftest.py) `running_worker` (`kata_worker.loop.run_forever` in a thread).

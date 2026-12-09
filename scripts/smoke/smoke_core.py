@@ -1,9 +1,9 @@
-"""Smoke core: model allow-list, usage-capturing transport, case runner and report line.
+"""Smoke core: model allow-list, usage reader and transport, case runner and report line.
 
-Nothing here opens a network connection by itself: the caller builds the provider (the real
-AnthropicProvider wrapped in CappedProvider) and passes it in, so tests use httpx.MockTransport.
-A reply or the API key never reaches a report line beyond a 200-character excerpt, and the key is
-masked before the excerpt is cut.
+Nothing here opens a network connection or reads a server model key. A case runs through a
+`Completer`, a plain callable `complete(system, user) -> str` that the caller supplies; tests pass
+a fake. A reply or a secret never reaches a report line beyond a 200-character excerpt, and the
+secret is masked before the excerpt is cut.
 """
 
 from __future__ import annotations
@@ -12,10 +12,11 @@ import json
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 from kata_core.config import Config
+from kata_core.relay.contract import NeutralRequest, NeutralResult, Target
 from kata_worker.handlers.course import COURSE_SYSTEM_PROMPT, parse_drafts
 from kata_worker.handlers.scan_classify import SCAN_SYSTEM_PROMPT as SCAN_CLASSIFY_SYSTEM_PROMPT
 from kata_worker.handlers.scan_classify import parse_classification
@@ -23,19 +24,15 @@ from kata_worker.handlers.scan_extract import SCAN_SYSTEM_PROMPT as SCAN_EXTRACT
 from kata_worker.handlers.scan_extract import parse_extraction
 from kata_worker.handlers.syllabus import SYLLABUS_SYSTEM_PROMPT, parse_modules
 from kata_worker.model import strip_fence
-from kata_worker.providers.anthropic import SECTION as PROVIDER_SECTION
-from kata_worker.providers.anthropic import reply_usage
-from kata_worker.providers.base import Provider, ProviderError, TokenUsage
-from kata_worker.providers.cost import CapReached, Ledger, cost_from_usage, cost_micro_usd
 
 SMOKE_SECTION = "smoke"
 ALLOWED_KEY = "allowed_models"
-MODEL_KEY = "model_name"
 LIST_SEPARATOR = ","
 EXCERPT_CHARS = 200
 SECRET_MASK = "[key]"
 PASS = "PASS"
 FAIL = "FAIL"
+SMOKE_TASK_CLASS = "smoke"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -65,6 +62,20 @@ class SmokeRefused(Exception):
     """The model is not on the [smoke] allow-list. Refused before any request is sent."""
 
 
+class CompletionError(Exception):
+    """The completer could not answer one case. The case is a FAIL; the run goes on."""
+
+
+class Completer(Protocol):
+    def __call__(self, system: str, user: str) -> str: ...
+
+
+class DevAnswerer(Protocol):
+    """The model object of scripts/dev/dev_client.py: answers one NeutralRequest with a result dict."""
+
+    def answer(self, request: NeutralRequest) -> dict[str, Any]: ...
+
+
 def allowed_models(config: Config) -> frozenset[str]:
     """The model ids the smoke run may call: the comma list at [smoke] allowed_models."""
     raw = str(config.get(SMOKE_SECTION, ALLOWED_KEY))
@@ -77,14 +88,15 @@ def check_model(model: str, allowed: Collection[str]) -> None:
         raise SmokeRefused(f"model {model} is not on the smoke allow-list")
 
 
-def require_allowed(config: Config) -> str:
-    """Check the configured provider model against the allow-list; return it when allowed."""
-    model = str(config.get(PROVIDER_SECTION, MODEL_KEY))
-    check_model(model, allowed_models(config))
-    return model
+@dataclass(frozen=True)
+class ReplyUsage:
+    """The token counts one reply reported: its input side and its output side."""
+
+    input_tokens: int
+    output_tokens: int
 
 
-UsageReader = Callable[[httpx.Response], TokenUsage | None]
+UsageReader = Callable[[httpx.Response], ReplyUsage | None]
 
 
 def _tokens(usage: dict[str, object], key: str) -> int | None:
@@ -95,7 +107,7 @@ def _tokens(usage: dict[str, object], key: str) -> int | None:
     return value
 
 
-def openai_reply_usage(response: httpx.Response) -> TokenUsage | None:
+def openai_reply_usage(response: httpx.Response) -> ReplyUsage | None:
     """Read an OpenAI-style `usage` block (prompt_tokens, completion_tokens); None when missing or malformed."""
     try:
         body = response.json()
@@ -108,19 +120,19 @@ def openai_reply_usage(response: httpx.Response) -> TokenUsage | None:
     completion = _tokens(usage, "completion_tokens")
     if prompt is None or completion is None:
         return None
-    return TokenUsage(input_tokens=prompt, output_tokens=completion)
+    return ReplyUsage(input_tokens=prompt, output_tokens=completion)
 
 
 class UsageTransport(httpx.BaseTransport):
     """Wraps an inner transport and keeps the token usage of each reply, in call order.
 
-    `read_usage` picks the usage format: the Anthropic Messages block by default.
+    `read_usage` picks the usage format of the reply, for example `openai_reply_usage`.
     """
 
-    def __init__(self, inner: httpx.BaseTransport, read_usage: UsageReader = reply_usage) -> None:
+    def __init__(self, inner: httpx.BaseTransport, read_usage: UsageReader) -> None:
         self._inner = inner
         self._read_usage = read_usage
-        self.usage: list[TokenUsage] = []
+        self.usage: list[ReplyUsage] = []
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         response = self._inner.handle_request(request)
@@ -132,19 +144,6 @@ class UsageTransport(httpx.BaseTransport):
 
     def close(self) -> None:
         self._inner.close()
-
-
-class MemoryLedger:
-    """In-memory spend ledger for one smoke run: satisfies the cost-cap Ledger protocol."""
-
-    def __init__(self) -> None:
-        self._total = 0
-
-    def record_usage(self, micro_usd: int) -> None:
-        self._total += micro_usd
-
-    def usage_today(self) -> int:
-        return self._total
 
 
 @dataclass(frozen=True)
@@ -160,18 +159,8 @@ class Case:
 class CaseResult:
     case_id: str
     task_class: str
-    in_tokens: int
-    out_tokens: int
-    cost_micro_usd: int
-    estimated_micro_usd: int
     passed: bool
     excerpt: str
-
-
-@dataclass(frozen=True)
-class RunOutcome:
-    results: list[CaseResult]
-    stopped: bool
 
 
 def _case(raw: Any) -> Case:
@@ -224,77 +213,60 @@ def shape_ok(case: Case, reply: str) -> bool:
     return True
 
 
-def run_case(
-    case: Case,
-    provider: Provider,
-    ledger: Ledger,
-    usage: UsageTransport,
-    *,
-    model: str,
-    secret: str,
-) -> CaseResult:
-    """Run one case through `provider`; raise CapReached (not a FAIL) when the cap stops it.
+def dev_completer(model: DevAnswerer, target: Target, max_tokens: int) -> Completer:
+    """Adapt a dev client model object to a Completer: one NeutralRequest per case, the reply text back.
 
-    `estimated_micro_usd` prices the case texts (system + user in, reply out) with the text
-    estimate; a failed call has no reply, so its output counts as empty.
+    The model's own error type is not importable here, so any failure of `answer` becomes a
+    CompletionError: one failed case, not a stopped run.
     """
+
+    def complete(system: str, user: str) -> str:
+        request = NeutralRequest(
+            v=2,
+            target=target,
+            task_class=SMOKE_TASK_CLASS,
+            system=system,
+            user=user,
+            max_tokens=max_tokens,
+        )
+        try:
+            result = NeutralResult.model_validate(model.answer(request))
+        except Exception as err:
+            raise CompletionError(f"model failed the case: {err}") from err
+        if result.engine != target:
+            raise CompletionError(f"model answered for {result.engine}, call is for {target}")
+        return result.text
+
+    return complete
+
+
+def run_case(case: Case, complete: Completer) -> CaseResult:
+    """Run one case through `complete`; a CompletionError is a FAIL whose excerpt names the error."""
     user = case.input_path.read_text(encoding="utf-8")
-    cost_before = ledger.usage_today()
-    calls_before = len(usage.usage)
     try:
-        reply = provider.complete(case.system, user)
-        passed = shape_ok(case, reply)
-        text = reply
-    except CapReached:
-        raise
-    except ProviderError as exc:
-        passed = False
-        text = str(exc)
-        reply = ""
-    new_usage = usage.usage[calls_before:]
+        reply = complete(case.system, user)
+    except CompletionError as exc:
+        return CaseResult(
+            case_id=case.id, task_class=case.task_class, passed=False, excerpt=excerpt(str(exc))
+        )
     return CaseResult(
         case_id=case.id,
         task_class=case.task_class,
-        in_tokens=sum(item.input_tokens for item in new_usage),
-        out_tokens=sum(item.output_tokens for item in new_usage),
-        cost_micro_usd=ledger.usage_today() - cost_before,
-        estimated_micro_usd=cost_micro_usd(model, case.system + user, reply),
-        passed=passed,
-        excerpt=excerpt(text, secret),
+        passed=shape_ok(case, reply),
+        excerpt=excerpt(reply),
     )
 
 
-def billed_micro_usd(model: str, calls: Sequence[TokenUsage]) -> int:
-    """Billed cost of the calls in micro-USD: each call priced from its reported usage."""
-    return sum(cost_from_usage(model, call) for call in calls)
-
-
-def run_cases(
-    cases: list[Case],
-    provider: Provider,
-    ledger: Ledger,
-    usage: UsageTransport,
-    *,
-    model: str,
-    secret: str,
-) -> RunOutcome:
-    """Run the cases in order; stop at the first case the cost cap refuses to send."""
-    results: list[CaseResult] = []
-    for case in cases:
-        try:
-            results.append(run_case(case, provider, ledger, usage, model=model, secret=secret))
-        except CapReached:
-            return RunOutcome(results=results, stopped=True)
-    return RunOutcome(results=results, stopped=False)
+def run_cases(cases: Sequence[Case], complete: Completer) -> list[CaseResult]:
+    """Run the cases in order and return one result per case."""
+    return [run_case(case, complete) for case in cases]
 
 
 def format_line(result: CaseResult) -> str:
-    """One report line: verdict, task class, token counts, ledger cost, excerpt as JSON text."""
+    """One report line: verdict, task class, excerpt as JSON text."""
     verdict = PASS if result.passed else FAIL
     return (
-        f"{result.case_id} {verdict} class={result.task_class} "
-        f"in_tokens={result.in_tokens} out_tokens={result.out_tokens} "
-        f"cost_micro_usd={result.cost_micro_usd} excerpt={json.dumps(result.excerpt)}"
+        f"{result.case_id} {verdict} class={result.task_class} excerpt={json.dumps(result.excerpt)}"
     )
 
 
@@ -342,7 +314,9 @@ def summarize_model(model: str, results: Sequence[TimedResult]) -> ModelSummary:
     """Summary of one model's timed cases; with no cases the counts are 0 and the means 0.0."""
     count = len(results)
     if count == 0:
-        return ModelSummary(model=model, cases=0, passes=0, mean_seconds=0.0, mean_tokens_per_second=0.0)
+        return ModelSummary(
+            model=model, cases=0, passes=0, mean_seconds=0.0, mean_tokens_per_second=0.0
+        )
     return ModelSummary(
         model=model,
         cases=count,
