@@ -158,7 +158,8 @@ def _extension_with_loopback_grant(
 
     Headless Chrome never answers permissions.request, so the tests grant the loopback origin in the
     manifest copy instead (a match pattern ignores the port, so any stub port is covered). With grant
-    False the copy keeps the built manifest's host permissions: the negative control for the spike.
+    False the copy drops the loopback pattern from the built manifest's host permissions: the negative
+    control for the spike (the shipped build already lists it).
     """
     shutil.copytree(source, target)
     manifest_path = target / "manifest.json"
@@ -166,6 +167,10 @@ def _extension_with_loopback_grant(
     if grant:
         # hosts replaces the loopback grant (the Anthropic spike grants its own API host); [] grants nothing.
         manifest["host_permissions"] = [LOOPBACK_HOST_PATTERN] if hosts is None else hosts
+    else:
+        manifest["host_permissions"] = [
+            host for host in manifest.get("host_permissions", []) if host != LOOPBACK_HOST_PATTERN
+        ]
     manifest_path.write_text(json.dumps(manifest))
     return target
 

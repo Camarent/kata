@@ -210,11 +210,12 @@ def loopback_model() -> Iterator[FakeModel]:
         thread.join()
 
 
-def _worker_socket_url(debugger: str) -> str | None:
-    """The DevTools websocket URL of the extension's service worker target, or None while it does not run."""
-    with urllib.request.urlopen(
-        f"http://{debugger}/json/list", timeout=CDP_TIMEOUT_SECONDS
-    ) as resp:
+def _worker_socket_url(debugger: str, timeout: float) -> str | None:
+    """The DevTools websocket URL of the extension's service worker target, or None while it does not run.
+
+    timeout bounds the /json/list request in seconds, so a caller with a deadline can cap the call.
+    """
+    with urllib.request.urlopen(f"http://{debugger}/json/list", timeout=timeout) as resp:
         targets = json.load(resp)
     for info in targets:
         if info.get("type") == "service_worker" and str(info.get("url", "")).startswith(
@@ -225,19 +226,62 @@ def _worker_socket_url(debugger: str) -> str | None:
 
 
 def _chrome_worker_socket(driver: Any) -> str:
-    """The DevTools socket of the running extension service worker; fails the test when none starts."""
+    """The DevTools socket of the running extension service worker; fails the test when none starts.
+
+    Waits on the browser's own Target.targetCreated event, not on a clock poll: under gate load a
+    freshly woken MV3 worker can be a short-lived target that fixed-interval /json/list polling misses
+    between polls. The panel page wakes the worker; the panel stays open until the worker target
+    exists, then is left closed for the model calls. The socket timeout bounds the event wait.
+    """
+    import websocket
+
     debugger = driver.capabilities["goog:chromeOptions"]["debuggerAddress"]
-    waiter = threading.Event()
+    with urllib.request.urlopen(
+        f"http://{debugger}/json/version", timeout=CDP_TIMEOUT_SECONDS
+    ) as resp:
+        browser_ws_url = json.load(resp)["webSocketDebuggerUrl"]
+    conn = websocket.create_connection(browser_ws_url, timeout=WORKER_START_TIMEOUT_SECONDS)
     deadline = time.monotonic() + WORKER_START_TIMEOUT_SECONDS
-    ws_url = _worker_socket_url(debugger)
-    if ws_url is None:
+    ws_url: str | None = None
+    try:
+        conn.send(
+            json.dumps(
+                {"id": 1, "method": "Target.setDiscoverTargets", "params": {"discover": True}}
+            )
+        )
         # An idle MV3 service worker is not a listed target: opening an extension page wakes it.
-        # Leaving the page at once can cancel the start under full-gate load, so stay on the panel
-        # until the worker is listed, then leave: the panel must be closed for the model calls.
         driver.get(panel_url("chrome"))
-    while ws_url is None and time.monotonic() < deadline:
-        waiter.wait(WORKER_POLL_SECONDS)
-        ws_url = _worker_socket_url(debugger)
+        while ws_url is None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            # The per-recv timeout is the time left, so the total wait stays bounded by the deadline.
+            conn.settimeout(remaining)
+            message = json.loads(conn.recv())
+            if message.get("method") != "Target.targetCreated":
+                continue
+            # The type alone selects the event; _worker_socket_url checks the chrome-extension:// URL in /json/list.
+            if message["params"]["targetInfo"].get("type") != "service_worker":
+                continue
+            # The event can precede the /json/list entry: re-poll until listed or the deadline passes.
+            while ws_url is None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                try:
+                    ws_url = _worker_socket_url(debugger, min(CDP_TIMEOUT_SECONDS, remaining))
+                except OSError:
+                    # A stalled or refused /json/list under load is not a verdict: treat it as not listed yet.
+                    ws_url = None
+                if ws_url is None:
+                    time.sleep(WORKER_POLL_SECONDS)
+    except (
+        websocket.WebSocketTimeoutException,
+        websocket.WebSocketConnectionClosedException,
+    ):
+        ws_url = None
+    finally:
+        conn.close()
     if driver.current_url != "about:blank":
         driver.get("about:blank")
     if ws_url is None:
