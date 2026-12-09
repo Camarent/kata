@@ -115,7 +115,7 @@ HTTP routes are listed in [docs/api.md](../api.md) (Routes table). Code entry po
 - [core/migrations/0024_joke_cache.sql](../../core/migrations/0024_joke_cache.sql) - `joke_cache`.
 - [core/migrations/0025_exam_mode.sql](../../core/migrations/0025_exam_mode.sql) - `exam_mode_session`, `exam_mode_signal`, `exam_mode_proposal_decision` (exam mode recorder core; see "Exam mode (recorder core)").
 - `core/kata_core/summary/`, `core/kata_core/reader/` and `core/kata_core/jokes/` - page summary, reader document and joke jobs.
-- [core/kata_core/jobs/needs_cloud.py](../../core/kata_core/jobs/needs_cloud.py) - `needs_cloud` and `needs_cloud_for_kind`: true when the task class is cloud-only and no cloud token is set. The cloud token is read from the provider named by `[models] cloud` (`cloud_provider_section`, default `anthropic`; `cloud_token_present`). `exam_analyse` is local first with the cloud as its last fallback; its `[local_capability]` entry is not `cloud-only`, so `needs_cloud` is false for it.
+- `core/kata_core/jobs/needs_cloud.py` - `needs_cloud` and `needs_cloud_for_kind`: true when the task class is cloud-only and no cloud token is set. The cloud token is read from the provider named by `[models] cloud` (`cloud_provider_section`, default `anthropic`; `cloud_token_present`). `exam_analyse` is local first with the cloud as its last fallback; its `[local_capability]` entry is not `cloud-only`, so `needs_cloud` is false for it.
 
 ## Invariants and gotchas
 - Sign-in is OIDC only: the bearer is a Pocket ID access token checked by [core/kata_core/auth/oidc.py](../../core/kata_core/auth/oidc.py). Kata issues no token and stores no code; a machine token gets 403 outside `[oidc] machine_routes`.
