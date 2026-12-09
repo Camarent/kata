@@ -77,14 +77,18 @@ def test_versions_env_defines_every_compose_image_variable():
 
 
 def test_compose_has_no_build_key():
-    build_lines = [line for line in COMPOSE.read_text().splitlines() if line.strip().startswith("build:")]
+    build_lines = [
+        line for line in COMPOSE.read_text().splitlines() if line.strip().startswith("build:")
+    ]
     assert build_lines == []
 
 
 def test_build_override_builds_every_stack_image():
     text = COMPOSE_BUILD.read_text()
     for service in BUILT_SERVICES:
-        assert f"  {service}:\n    build:\n" in text, f"{service} has no build in compose.build.yaml"
+        assert f"  {service}:\n    build:\n" in text, (
+            f"{service} has no build in compose.build.yaml"
+        )
     assert "PY_BASE_DIGEST: ${PY_BASE_DIGEST}" in text
 
 
@@ -100,9 +104,13 @@ def test_core_mounts_learn_api_client_secret_from_a_file():
     """core reads the learn client secret from /run/secrets; the secret must be a file, mounted into core."""
     text = COMPOSE.read_text()
     core_block = text.split("\n  core:\n", 1)[1].split("\n  worker:\n", 1)[0]
-    assert "      - learn_api_client_secret\n" in core_block, "core does not mount learn_api_client_secret"
+    assert "      - learn_api_client_secret\n" in core_block, (
+        "core does not mount learn_api_client_secret"
+    )
     top_secrets = text.split("\nsecrets:\n", 1)[1].split("\nnetworks:\n", 1)[0]
-    assert "  learn_api_client_secret:\n    file: ./secrets/learn_api_client_secret\n" in top_secrets
+    assert (
+        "  learn_api_client_secret:\n    file: ./secrets/learn_api_client_secret\n" in top_secrets
+    )
 
 
 def test_worker_disables_the_image_healthcheck():
@@ -110,6 +118,16 @@ def test_worker_disables_the_image_healthcheck():
     text = COMPOSE.read_text()
     block = text.split("\n  worker:\n", 1)[1].split("\n  caddy:\n", 1)[0]
     assert "healthcheck:\n      disable: true" in block
+
+
+def test_postgres_mounts_pgdata_at_var_lib_postgresql():
+    """Postgres 18+ keeps data in a major-version subdirectory of /var/lib/postgresql: mount the parent."""
+    text = COMPOSE.read_text()
+    block = re.split(r"\n  [a-z]\w*:\n", text.split("\n  postgres:\n", 1)[1], maxsplit=1)[0]
+    assert "      - pgdata:/var/lib/postgresql\n" in block, (
+        "postgres does not mount pgdata at /var/lib/postgresql"
+    )
+    assert "pgdata:/var/lib/postgresql/data" not in block
 
 
 DOCKERFILE = REPO_ROOT / "deploy" / "Dockerfile"
