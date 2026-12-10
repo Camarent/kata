@@ -14,6 +14,7 @@ from tests.browser.shots import save_shot
 from tests.browser.test_float_real_input import (
     DRAG_HANDLE_SELECTOR,
     DRAG_VIEWPORT,
+    EDGE_INSET_PX,
     FLOAT_PATH,
     PIN_EXPANDED_SELECTOR,
     PIN_ROOT_SELECTOR,
@@ -32,6 +33,7 @@ def _rect_at(driver: Any, spot: dict[str, Any]) -> dict[str, Any] | bool:
     return False
 
 
+GRIP_MIN_PX = 36
 PARAGRAPH_CENTER_SCRIPT = """
 const r = document.querySelector('main p').getBoundingClientRect();
 return {x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2};
@@ -53,12 +55,23 @@ def test_drag_grip_keeps_selection_empty(driver: Any, page_server: str, browser_
     before = _rect(driver, deep_find(driver, PIN_ROOT_SELECTOR))
     save_shot(driver, f"float-drag-before-{browser_name}")
     grip = deep_find(driver, DRAG_HANDLE_SELECTOR)
-    # The drag ends on the paragraph, so it crosses page text and stays inside the viewport.
-    target = driver.execute_script(PARAGRAPH_CENTER_SCRIPT)
     grip_rect = _rect(driver, grip)
-    grip_x = (grip_rect["left"] + grip_rect["right"]) / 2
-    grip_y = (grip_rect["top"] + grip_rect["bottom"]) / 2
-    _drag_by_mouse(driver, browser_name, grip, target["x"] - grip_x, target["y"] - grip_y)
+    # The hit box is at least 36 by 36 CSS px, and its title is the Drag label.
+    assert grip_rect["right"] - grip_rect["left"] >= GRIP_MIN_PX, (
+        f"grip narrower than 36 px: {grip_rect}"
+    )
+    assert grip_rect["bottom"] - grip_rect["top"] >= GRIP_MIN_PX, (
+        f"grip shorter than 36 px: {grip_rect}"
+    )
+    assert driver.execute_script("return arguments[0].title;", grip) == "Drag"
+    # The drag starts at the left edge of the box and ends on the paragraph, so it crosses page text
+    # and stays inside the viewport.
+    target = driver.execute_script(PARAGRAPH_CENTER_SCRIPT)
+    start_x = grip_rect["left"] + EDGE_INSET_PX
+    start_y = (grip_rect["top"] + grip_rect["bottom"]) / 2
+    _drag_by_mouse(
+        driver, browser_name, grip, target["x"] - start_x, target["y"] - start_y, from_edge=True
+    )
     after = _rect(driver, deep_find(driver, PIN_ROOT_SELECTOR))
     save_shot(driver, f"float-drag-after-{browser_name}")
 

@@ -188,6 +188,31 @@ describe("mountPin", () => {
     expect(document.documentElement.style.userSelect).toBe("");
   });
 
+  it("ignores a second pointer on the grip while a drag runs, so selection is restored", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    const grip = pin.element.querySelector<HTMLElement>(".drag");
+    grip?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true, cancelable: true }));
+    grip?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true, cancelable: true }));
+    expect(setPointerCapture).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.style.userSelect).toBe("none");
+    pointer("pointerup", 0, 0);
+    expect(document.documentElement.style.userSelect).toBe("");
+  });
+
+  it("titles the grip Drag and drags the collapsed pin by its grip", async () => {
+    const area = fakeArea();
+    const { pin } = await mount(new PinPositionStore(area));
+    expect(pin.element.querySelector<HTMLElement>(".drag")?.title).toBe("Drag");
+    pin.collapse();
+    const grip = [...pin.element.querySelectorAll<HTMLElement>(".drag")].find((el) => !el.closest("[hidden]"));
+    expect(grip?.title).toBe("Drag");
+    grip?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true }));
+    pointer("pointermove", 50, 40);
+    pointer("pointerup", 50, 40);
+    expect(pin.collapsed).toBe(true);
+    expect(area.data["kata.pinPosition"]).toEqual({ x: 50, y: 40 });
+  });
+
   it("restores a stored position clamped to a smaller viewport", async () => {
     const area = fakeArea();
     area.data["kata.pinPosition"] = { x: 350, y: 250 };

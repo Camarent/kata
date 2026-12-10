@@ -18,6 +18,8 @@ FLOAT_PATH = "/float.html"
 PIN_ROOT_SELECTOR = ".kata-float"
 PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
 DRAG_HANDLE_SELECTOR = ".kata-float .drag"
+# A grip press from the edge lands this many CSS px inside the grip's left edge.
+EDGE_INSET_PX = 2
 FLOAT_BUTTON_SELECTOR = ".kata-float button"
 RECT_SCRIPT = "const r = arguments[0].getBoundingClientRect();return {left: r.left, top: r.top, right: r.right, bottom: r.bottom};"
 # Walks up through shadow hosts to the first opaque background; reads text, label, icon and size.
@@ -90,21 +92,31 @@ def _cdp_mouse(driver: Any, kind: str, x: float, y: float, button: str, buttons:
     )
 
 
-def _drag_by_mouse(driver: Any, browser_name: str, grip: Any, dx: float, dy: float) -> None:
+def _drag_by_mouse(
+    driver: Any, browser_name: str, grip: Any, dx: float, dy: float, from_edge: bool = False
+) -> None:
     # Imported here: the driver fixture skips first when selenium is missing.
     from selenium.webdriver.common.action_chains import ActionChains
 
+    # from_edge starts the press EDGE_INSET_PX inside the left edge of the grip, not at its centre.
     if browser_name == "chrome":
         rect = _rect(driver, grip)
-        x = (rect["left"] + rect["right"]) / 2
+        x = rect["left"] + EDGE_INSET_PX if from_edge else (rect["left"] + rect["right"]) / 2
         y = (rect["top"] + rect["bottom"]) / 2
         _cdp_mouse(driver, "mousePressed", x, y, "left", 1)
         _cdp_mouse(driver, "mouseMoved", x + dx, y + dy, "left", 1)
         _cdp_mouse(driver, "mouseReleased", x + dx, y + dy, "left", 0)
         return
-    ActionChains(driver).move_to_element(grip).click_and_hold().move_by_offset(
-        dx, dy
-    ).release().perform()
+    chain = ActionChains(driver)
+    if from_edge:
+        # W3C pointer offsets are measured from the element's centre: move to its left edge plus the inset.
+        rect = _rect(driver, grip)
+        chain.move_to_element_with_offset(
+            grip, EDGE_INSET_PX - (rect["right"] - rect["left"]) / 2, 0
+        )
+    else:
+        chain.move_to_element(grip)
+    chain.click_and_hold().move_by_offset(dx, dy).release().perform()
 
 
 def _rect_inside_viewport(driver: Any, rect: dict[str, float]) -> bool:
@@ -162,7 +174,9 @@ def test_float_real_mouse_drag_and_content(
     )
     moved_x = after["left"] - before["left"]
     moved_y = after["top"] - before["top"]
-    assert abs(moved_x - DRAG_DX) <= DRAG_TOLERANCE_PX and abs(moved_y - DRAG_DY) <= DRAG_TOLERANCE_PX, (
+    assert (
+        abs(moved_x - DRAG_DX) <= DRAG_TOLERANCE_PX and abs(moved_y - DRAG_DY) <= DRAG_TOLERANCE_PX
+    ), (
         f"real mouse drag moved by ({moved_x}, {moved_y}), expected ({DRAG_DX}, {DRAG_DY}): {before} -> {after}"
     )
     _assert_inside_viewport(driver, after)
@@ -174,4 +188,3 @@ def test_float_real_mouse_drag_and_content(
     # The float re-clamps on resize asynchronously: wait for the clamp before the final assert.
     wait.until(lambda d: _rect_inside_viewport(d, _rect(d, deep_find(d, PIN_ROOT_SELECTOR))))
     _assert_inside_viewport(driver, _rect(driver, deep_find(driver, PIN_ROOT_SELECTOR)))
-

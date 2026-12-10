@@ -18,7 +18,8 @@ export const CARD_RULES_CSS = `
 .pin-scan { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
 .scan-status, .scan-model { color: var(--color-text-muted); }
 @keyframes wiggle { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } }
-.drag { min-height: 36px; min-width: 36px; cursor: grab; touch-action: none; color: var(--color-text-muted); background: none; border: 0; padding: 4px; font-size: 14px; }
+.drag { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; cursor: grab; touch-action: none; color: var(--color-text-muted); background: none; border: 0; padding: 0; font-size: 14px; }
+.pinhandle { display: flex; align-items: center; gap: var(--space-2); }
 .pincount { font-size: 13px; font-weight: 600; }
 .card { width: min(300px, calc(100vw - 40px)); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 10px; box-shadow: var(--shadow); padding: var(--space-3); }
 .card header { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }

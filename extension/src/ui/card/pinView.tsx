@@ -23,12 +23,13 @@ const {
   newCount: NEW_COUNT_LABEL,
   focus: FOCUS_LABEL,
   offline: OFFLINE_LABEL,
+  drag: DRAG_LABEL,
 } = PIN_TEXT;
 /** The bar's count alerts from this many new concepts up; below it the bar shows the plain name. */
 export const NEW_ALERT_MIN = 3;
 const [OPEN_COLLAPSED_LABEL] = TEXT_PIN_COLLAPSED;
-/** Drag grip glyph; decorative, so it carries no label. */
-const GRIP_GLYPH = "⋮";
+/** Drag grip glyph: a 2 by 3 dot grid, two columns. The grip's title carries the label. */
+const GRIP_GLYPH = "⠿";
 /** Collapse glyph; the label is on the button as aria-label and title. */
 const COLLAPSE_GLYPH = "−";
 /** Exam-mode dot: a small filled circle at the pin's corner, shown only while exam mode is on. */
@@ -138,7 +139,7 @@ export function PinView({ state, on }: { state: PinViewState; on: PinViewHandler
   return (
     <div class={floatClass(state)} data-screen={state.collapsed ? "pin-collapsed" : "pin"} style={style}>
       <div class="pinwrap" hidden={state.collapsed}>
-        <span class="drag" aria-hidden="true" onPointerDown={on.onGripDown}>
+        <span class="drag" aria-hidden="true" title={DRAG_LABEL} onPointerDown={on.onGripDown}>
           {GRIP_GLYPH}
         </span>
         <button
@@ -196,16 +197,20 @@ export function PinView({ state, on }: { state: PinViewState; on: PinViewHandler
           </div>
         </div>
       </div>
-      <button
-        type="button"
-        class="pinbtn"
-        hidden={!state.collapsed}
-        title={collapsedTip}
-        aria-label={collapsedTip}
-        onClick={() => on.onExpand()}
-      >
-        <MascotIcon />
-      </button>
+      <div class="pinhandle" hidden={!state.collapsed}>
+        <span class="drag" aria-hidden="true" title={DRAG_LABEL} onPointerDown={on.onGripDown}>
+          {GRIP_GLYPH}
+        </span>
+        <button
+          type="button"
+          class="pinbtn"
+          title={collapsedTip}
+          aria-label={collapsedTip}
+          onClick={() => on.onExpand()}
+        >
+          <MascotIcon />
+        </button>
+      </div>
       {state.examOn && <span class="pin-exam-dot" style={EXAM_DOT_STYLE} />}
     </div>
   );

@@ -169,6 +169,8 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
       toggleExamMode(!exam.isOn());
     },
     onGripDown: (event) => {
+      // A second pointer while a drag runs is ignored: it would save "none" as the user-select to restore.
+      if (grab) return;
       // No default action: the browser must not start a text selection from the grip.
       event.preventDefault();
       const rect = root().getBoundingClientRect();
