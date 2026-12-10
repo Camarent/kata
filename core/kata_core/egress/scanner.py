@@ -58,6 +58,28 @@ def _entropy(token: str) -> float:
     return -sum((n / total) * math.log2(n / total) for n in counts)
 
 
+def _min_entropy_for(
+    rule: _Rule,
+    start: int,
+    end: int,
+    url_spans: list[tuple[int, int]],
+    url_extents: list[tuple[int, int]],
+) -> float | None:
+    """Entropy floor for a match at `start`..`end`, or None when the match is skipped.
+
+    A rule with `skip_in_urls` returns None for a match wholly inside a URL scheme and host
+    span, and `URL_PATH_MIN_ENTROPY` for a match wholly inside a URL path, query or fragment.
+    Other rules return their own `min_entropy`.
+    """
+    if not rule.skip_in_urls:
+        return rule.min_entropy
+    if any(lo <= start and end <= hi for lo, hi in url_spans):
+        return None
+    if any(lo <= start and end <= hi for lo, hi in url_extents):
+        return max(rule.min_entropy, URL_PATH_MIN_ENTROPY)
+    return rule.min_entropy
+
+
 def scan(text: str) -> list[Finding]:
     """Findings in `text`, ordered by offset. Each finding holds only the rule kind and offset.
 
@@ -71,12 +93,9 @@ def scan(text: str) -> list[Finding]:
     for rule in RULES:
         for match in rule.pattern.finditer(text):
             start, end = match.span()
-            min_entropy = rule.min_entropy
-            if rule.skip_in_urls:
-                if any(lo <= start and end <= hi for lo, hi in url_spans):
-                    continue
-                if any(lo <= start and end <= hi for lo, hi in url_extents):
-                    min_entropy = max(min_entropy, URL_PATH_MIN_ENTROPY)
+            min_entropy = _min_entropy_for(rule, start, end, url_spans, url_extents)
+            if min_entropy is None:
+                continue
             if any(start < hi and lo < end for lo, hi in claimed):
                 continue
             if min_entropy and _entropy(match.group(0)) < min_entropy:
