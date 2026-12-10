@@ -51,8 +51,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .tabs { display: flex; border-bottom: 1px solid var(--color-border); }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
 .tabs wa-tab { flex: 1 1 0; min-width: 0; }
-.tabs wa-tab::part(base) { padding: 8px 0; font-size: 12px; width: 100%; justify-content: center; }
-.tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: 8px 4px; font-size: 13px; }
+.tabs wa-tab::part(base) { padding: var(--space-2); font-size: 12px; width: 100%; justify-content: center; white-space: normal; text-align: center; }
+.tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: var(--space-2) 0; font-size: 13px; }
 .tabs .tab[aria-pressed="true"], .tabs .tab[aria-selected="true"] { background: none; color: var(--color-text); border-bottom-color: var(--color-accent); font-weight: 600; }
 .banner { border-radius: var(--radius); padding: 8px 10px; font-size: 13px; margin-bottom: var(--space-3); border: 1px solid var(--color-border); background: var(--color-surface); }
 .banner.warn { background: var(--color-warning-bg); color: var(--color-warning); border-color: var(--color-warning); }

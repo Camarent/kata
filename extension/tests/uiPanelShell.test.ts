@@ -307,6 +307,7 @@ describe("panel shell screens, one test per inventory state", () => {
     const selected = [...root.querySelectorAll("nav.tabs wa-tab")].map((tab) => tab.getAttribute("aria-selected"));
     expect(selected).toEqual(["false", "false", "false", "false", "true"]);
     expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-settings")).toBe(true);
+    expect(root.querySelector("nav.tabs wa-tab.tab-settings")?.getAttribute("aria-selected")).toBe("true");
   });
 
   it("scan strip: state, chunk and model parts are joined by a separator", () => {
