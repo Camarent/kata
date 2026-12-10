@@ -5,6 +5,31 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.18] - 2026-12-10
+
+### Added
+
+- show the stored model fallback line in the local model section
+
+### Fixed
+
+- restore matchModelId cases, drop off shot, throw on missing level input
+- post secret rule and found_in with a blocked call
+- keep secret rule and place in failure detail, drop formatting churn
+- usage carries the answering model
+- align host relay timeout, regenerate openapi, resolve modelLevels path
+- TS port of URL path entropy floor 4.5
+- store secret rule and found_in on failed relay calls and job detail
+- fail a 4xx result post at once as model_error
+
+### Changed
+
+- drop saved-model-name wording from local model intro
+- extract minEntropyFor helper in ts secret scanner
+- move scanner entropy floor into _min_entropy_for
+- document fail fields, timeout, guard entropy floor and model fallback
+- match relay timeout_seconds row to example value 90
+
 ## [0.4.17] - 2026-12-09
 
 ### Added
