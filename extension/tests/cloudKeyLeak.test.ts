@@ -213,7 +213,9 @@ describe("cloud key never reaches the core", () => {
     const run = await runPass({ queue: [{ target: "cloud", user: AWS_KEY }], cloudKey: true });
     // Assert
     expect(cloudCalls(run.sent)).toHaveLength(0);
-    expect(corePosts(run.sent).map((p) => p.body)).toEqual([{ reason: "secret_blocked" }]);
+    expect(corePosts(run.sent).map((p) => p.body)).toEqual([
+      { reason: "secret_blocked", rule: "aws_access_key", found_in: "user" },
+    ]);
     expectNoKeyInCoreTraffic(run.sent);
     expectNoKeyInConsole(run.logged);
   });

@@ -6,7 +6,7 @@
 
 import { adaptersByKind, type AdapterOutcome } from "./cloudAdapters";
 import { CLOUD_CALL_TIMEOUT_MS, LOCAL_MODEL_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "./config";
-import type { RelayFailureReason } from "./coreClientRelay";
+import type { RelayFailureReason, SecretGuard } from "./coreClientRelay";
 import { loadCloudKey, type StoredCloudKey } from "./cloudKey";
 import { loadEngineOrder, type EngineOrder } from "./engineOrder";
 import {
@@ -29,7 +29,7 @@ const PROBE_CACHE_MS = 30000;
 
 export type EngineOutcome =
   | { kind: "ok"; result: NeutralResult }
-  | { kind: "failure"; reason: RelayFailureReason; missing?: EngineMissing };
+  | { kind: "failure"; reason: RelayFailureReason; missing?: EngineMissing; guard?: SecretGuard };
 
 export interface EngineClock {
   now(): number;
@@ -117,9 +117,13 @@ function cloudOriginPattern(baseUrl: string): string | null {
   }
 }
 
-/** True when the secret scan finds anything in the system or user text. */
-function guardBlocks(request: NeutralRequest): boolean {
-  return scanSecrets(request.system).length > 0 || scanSecrets(request.user).length > 0;
+/** The first secret finding in the system text, else in the user text; null when neither has one. */
+function guardBlocks(request: NeutralRequest): SecretGuard | null {
+  const inSystem = scanSecrets(request.system)[0];
+  if (inSystem !== undefined) return { rule: inSystem.rule, foundIn: "system" };
+  const inUser = scanSecrets(request.user)[0];
+  if (inUser !== undefined) return { rule: inUser.rule, foundIn: "user" };
+  return null;
 }
 
 async function attemptCloud(request: NeutralRequest, ctx: EngineContext): Promise<Attempt> {
@@ -129,7 +133,8 @@ async function attemptCloud(request: NeutralRequest, ctx: EngineContext): Promis
   // The host permission is checked before every call, not cached.
   const granted = pattern !== null && (await ctx.deps.permissions.contains({ origins: [pattern] }));
   if (!granted) return { kind: "unusable", missing: "permission" };
-  if (guardBlocks(request)) return { kind: "ran", outcome: { kind: "failure", reason: "secret_blocked" } };
+  const guard = guardBlocks(request);
+  if (guard !== null) return { kind: "ran", outcome: { kind: "failure", reason: "secret_blocked", guard } };
   const posted = await adaptersByKind[key.kind].call(
     request,
     { baseUrl: key.baseUrl, model: key.model, key: key.apiKey },

@@ -44,7 +44,7 @@ async function answerCall(deps: RelayDeps, relay: RelayApi, call: RelayCall): Pr
   const outcome: EngineOutcome = await runEngine(call.target, call.request, deps.engine);
   await saveEngineMissing(deps.engine.storage, outcome.kind === "failure" ? (outcome.missing ?? null) : null);
   if (outcome.kind === "failure") {
-    await relay.postFailure(call, outcome.reason);
+    await relay.postFailure(call, outcome.reason, outcome.guard);
     return;
   }
   try {

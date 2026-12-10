@@ -150,7 +150,22 @@ describe("runEngine", () => {
   it("secret_in_cloud_text_blocks_before_any_cloud_fetch", async () => {
     const { deps, urls } = await harness({ answer: serve({ models: [] }) });
     const outcome = await runEngine("cloud", request("cloud", `key ${AWS_KEY}`), deps);
-    expect(outcome).toEqual({ kind: "failure", reason: "secret_blocked" });
+    expect(outcome).toEqual({
+      kind: "failure",
+      reason: "secret_blocked",
+      guard: { rule: "aws_access_key", foundIn: "user" },
+    });
+    expect(urls).toEqual([]);
+  });
+
+  it("secret_in_cloud_system_text_reports_found_in_system", async () => {
+    const { deps, urls } = await harness({ answer: serve({ models: [] }) });
+    const outcome = await runEngine("cloud", { ...request("cloud"), system: `key ${AWS_KEY}` }, deps);
+    expect(outcome).toEqual({
+      kind: "failure",
+      reason: "secret_blocked",
+      guard: { rule: "aws_access_key", foundIn: "system" },
+    });
     expect(urls).toEqual([]);
   });
 

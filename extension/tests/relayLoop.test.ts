@@ -201,7 +201,7 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     // Act
     await relayPass(deps);
     // Assert
-    expect(posts(core.sent)[0]?.body).toEqual({ reason: "secret_blocked" });
+    expect(posts(core.sent)[0]?.body).toEqual({ reason: "secret_blocked", rule: "aws_access_key", found_in: "user" });
     expect(engineUrls.some((url) => url.startsWith(CLOUD_BASE))).toBe(false);
   });
 
