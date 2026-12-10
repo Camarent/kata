@@ -111,6 +111,8 @@ describe("mountPin", () => {
   let savedWidth: number;
   let savedHeight: number;
 
+  const setPointerCapture = vi.fn();
+
   beforeEach(() => {
     savedWidth = window.innerWidth;
     savedHeight = window.innerHeight;
@@ -118,12 +120,16 @@ describe("mountPin", () => {
     parent = document.createElement("div");
     document.body.append(parent);
     pins = [];
+    // jsdom has no pointer capture: the grip's capture call needs a stand-in.
+    Object.defineProperty(Element.prototype, "setPointerCapture", { value: setPointerCapture, configurable: true });
   });
 
   afterEach(() => {
     for (const pin of pins) pin.dispose();
     parent.remove();
     setViewport(savedWidth, savedHeight);
+    setPointerCapture.mockClear();
+    delete (Element.prototype as Partial<Element>).setPointerCapture;
   });
 
   const mount = async (
@@ -158,6 +164,27 @@ describe("mountPin", () => {
     expect(area.data["kata.pinPosition"]).toEqual({ x: 400, y: 300 });
     pointer("pointermove", 1, 1);
     expect(pin.element.style.left).toBe("400px");
+  });
+
+  it("blocks text selection while the grip is dragged and restores it on release", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    const grip = pin.element.querySelector<HTMLElement>(".drag");
+    const down = new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true, cancelable: true });
+    grip?.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(setPointerCapture).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.style.userSelect).toBe("none");
+    pointer("pointerup", 0, 0);
+    expect(document.documentElement.style.userSelect).toBe("");
+  });
+
+  it("restores text selection when the drag is cancelled", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    const grip = pin.element.querySelector<HTMLElement>(".drag");
+    grip?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true, cancelable: true }));
+    expect(document.documentElement.style.userSelect).toBe("none");
+    pointer("pointercancel", 0, 0);
+    expect(document.documentElement.style.userSelect).toBe("");
   });
 
   it("restores a stored position clamped to a smaller viewport", async () => {

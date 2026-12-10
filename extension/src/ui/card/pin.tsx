@@ -107,16 +107,26 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
   window.addEventListener("resize", onResize);
 
   // Drag: grab offset is set on pointerdown; the position is saved once, on pointerup.
+  // While dragging, the page cannot select text: the root's user-select is none until the drag ends.
   let grab: { dx: number; dy: number } | null = null;
+  let savedUserSelect = "";
   const onMove = (event: MouseEvent): void => {
     if (grab) place(event.clientX - grab.dx, event.clientY - grab.dy);
   };
-  const onUp = (): void => {
-    if (!grab) return;
+  const endDrag = (): void => {
     grab = null;
     document.removeEventListener("pointermove", onMove);
     document.removeEventListener("pointerup", onUp);
+    document.removeEventListener("pointercancel", onCancel);
+    document.documentElement.style.userSelect = savedUserSelect;
+  };
+  const onUp = (): void => {
+    if (!grab) return;
+    endDrag();
     if (state.position) void store.save(state.position);
+  };
+  const onCancel = (): void => {
+    if (grab) endDrag();
   };
 
   const handlers: PinViewHandlers = {
@@ -135,10 +145,16 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
       toggleExamMode(!exam.isOn());
     },
     onGripDown: (event) => {
+      // No default action: the browser must not start a text selection from the grip.
+      event.preventDefault();
       const rect = root().getBoundingClientRect();
       grab = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+      (event.currentTarget as Element).setPointerCapture(event.pointerId);
+      savedUserSelect = document.documentElement.style.userSelect;
+      document.documentElement.style.userSelect = "none";
       document.addEventListener("pointermove", onMove);
       document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onCancel);
     },
   };
 
@@ -209,8 +225,7 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
       unsubscribeExam();
       stopFirstSpot();
       window.removeEventListener("resize", onResize);
-      document.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerup", onUp);
+      if (grab) endDrag();
       render(null, container);
       container.remove();
     },
