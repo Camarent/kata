@@ -108,6 +108,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     state,
     draw,
     disconnect: () => handlers.onDisconnect(),
+    changeServer: () => handlers.onChangeServer(),
     requestCurrentSite: () => requestActiveSite(api),
     addCurrentSite: (origin) => send<void>({ type: "panel:addCurrentSite", origin }),
   });

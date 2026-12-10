@@ -41,6 +41,8 @@ export interface SettingsPagesDeps {
   draw: () => void;
   /** Ends the session; the panel keeps its session when the sign-out is refused. */
   disconnect: () => void | Promise<void>;
+  /** Opens the server change form (the panel's onChangeServer); the Settings connection page offers it. */
+  changeServer: () => void;
   /** Asks the browser for the active tab's site (a user gesture) and returns its origin; rejects with the refusal reason when denied. */
   requestCurrentSite: () => Promise<string>;
   /** Asks the background to add the granted origin to the auto-scan list; rejects with the refusal reason. */
@@ -52,7 +54,7 @@ const STORE_PAGES: readonly SettingsPage[] = ["connection", "sites", "jokes", "a
 
 /** Builds the settings page handlers over the settings store and the panel state. */
 export function settingsPageHandlers(deps: SettingsPagesDeps): SettingsPageHandlers {
-  const { area, state, draw, disconnect, requestCurrentSite, addCurrentSite } = deps;
+  const { area, state, draw, disconnect, changeServer, requestCurrentSite, addCurrentSite } = deps;
   const store = new SettingsStore(area);
 
   /** Reads every value the settings pages show into the panel state. */
@@ -121,6 +123,14 @@ export function settingsPageHandlers(deps: SettingsPagesDeps): SettingsPageHandl
     onSignOutCancel(): void {
       state.signOutConfirm = null;
       draw();
+    },
+
+    onChangeServer(): void {
+      changeServer();
+    },
+
+    onDisconnect(): void | Promise<void> {
+      return disconnect();
     },
 
     async onSignOutConfirm(): Promise<void> {

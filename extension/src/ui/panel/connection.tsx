@@ -1,8 +1,7 @@
 import type { JSX } from "preact";
-import type { Session } from "../../types";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
-import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL } from "../strings";
+import { INLINE_PENDING_COPY, TEXT_APP_NAME, TEXT_CONN_DETAIL } from "../strings";
 
 const [CONNECTED, SERVER_DOWN, RETRY_NOW, SHOW_UNSYNCED, SCAN_OFF] = TEXT_CONN_DETAIL;
 
@@ -19,43 +18,30 @@ function indicatorText(link: ConnectionDetailProps): string {
   return SERVER_DOWN;
 }
 
-type ConnectionHeadProps = {
-  session: Session;
-  link: ConnectionDetailProps | undefined;
-  handlers: PanelHandlers;
-};
-
-/** Header block: the session origin, the indicator once the link state is known, Change server and Disconnect. */
-function ConnectionHead({ session, link, handlers }: ConnectionHeadProps): JSX.Element {
+/** Header block: the app name and the one connection status, once the link state is known. */
+function ConnectionHead({ link }: { link: ConnectionDetailProps | undefined }): JSX.Element {
   return (
     <div class="panel-head connection">
-      <p class="origin">{session.baseUrl}</p>
+      <span class="app-name">{TEXT_APP_NAME}</span>
       {link !== undefined && <span class="connind">{indicatorText(link)}</span>}
-      <wa-button type="button" class="btn change-server" onClick={() => handlers.onChangeServer()}>
-        {INLINE_PENDING_COPY.changeServer}
-      </wa-button>
-      <wa-button type="button" class="btn disconnect" onClick={() => void handlers.onDisconnect()}>
-        {INLINE_PENDING_COPY.disconnect}
-      </wa-button>
     </div>
   );
 }
 
 /**
- * Connected header in a panel-head wrapper: the session origin, the connection indicator (once the
- * link state is known), then Change server and Disconnect.
+ * Compact panel header: the app name and the connection indicator (once the link state is known).
+ * The server URL, Change server and Disconnect live on the Settings connection page.
  */
-export function renderConnection(session: Session, link: ConnectionDetailProps | undefined, handlers: PanelHandlers): HTMLElement {
-  return mountPreact(ConnectionHead, { session, link, handlers });
+export function renderConnection(link: ConnectionDetailProps | undefined): HTMLElement {
+  return mountPreact(ConnectionHead, { link });
 }
 
 type ConnectionDetailViewProps = ConnectionDetailProps & { handlers: PanelHandlers };
 
-/** Connection detail body: the state line, the off-note while the server is down, and the Retry and Show buttons. */
+/** Connection detail body: the off-note while the server is down, and the Retry and Show buttons. */
 function ConnectionDetailView({ serverUp, unsynced, handlers }: ConnectionDetailViewProps): JSX.Element {
   return (
     <div class="conn-detail">
-      <p class="conn-state">{indicatorText({ serverUp, unsynced })}</p>
       {!serverUp && <p class="conn-note">{SCAN_OFF}</p>}
       {!serverUp && handlers.onRetry !== undefined && (
         <wa-button type="button" class="btn retry-now" onClick={() => void handlers.onRetry?.()}>

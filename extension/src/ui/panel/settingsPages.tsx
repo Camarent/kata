@@ -11,6 +11,7 @@ import {
   TEXT_SETTINGS_SITES,
   SETTINGS_DOMAIN_FIELD_NAME,
   TEXT_SIGNOUT_CONFIRM,
+  INLINE_PENDING_COPY,
 } from "../strings";
 
 const [C_TITLE, SERVER_URL, DEVICE_LABEL, CONNECTED, SERVER_DOWN, SIGN_OUT, C_BACK] = TEXT_SETTINGS_CONNECTION;
@@ -39,9 +40,14 @@ interface SettingsConnectionProps {
   serverUp: boolean;
 }
 
-type SettingsConnectionHandlers = { onSignOut: () => void; onBack?: () => void };
+type SettingsConnectionHandlers = {
+  onSignOut: () => void;
+  onChangeServer: () => void;
+  onDisconnect: () => void | Promise<void>;
+  onBack?: () => void;
+};
 
-/** Connection settings body: server URL, device label, Connected or Server down, Sign out and Back. */
+/** Connection settings body: server URL, device label, Connected or Server down, Change server, Disconnect, Sign out and Back. */
 function SettingsConnectionView({
   props,
   handlers,
@@ -55,6 +61,12 @@ function SettingsConnectionView({
       <p class="origin">{`${SERVER_URL}: ${props.baseUrl}`}</p>
       <p class="device">{`${DEVICE_LABEL}: ${props.deviceLabel}`}</p>
       <p class="conn-state">{props.serverUp ? CONNECTED : SERVER_DOWN}</p>
+      <wa-button type="button" class="btn change-server" onClick={() => handlers.onChangeServer()}>
+        {INLINE_PENDING_COPY.changeServer}
+      </wa-button>
+      <wa-button type="button" class="btn disconnect" onClick={() => void handlers.onDisconnect()}>
+        {INLINE_PENDING_COPY.disconnect}
+      </wa-button>
       <wa-button type="button" class="btn sign-out" onClick={() => handlers.onSignOut()}>
         {SIGN_OUT}
       </wa-button>

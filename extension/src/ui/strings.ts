@@ -466,6 +466,9 @@ export const STRIP_PENDING_COPY = {
   details: "Details",
 } as const;
 
+/** Compact panel header: the app name shown beside the connection status. */
+export const TEXT_APP_NAME = "kata";
+
 /**
  * Inline copy of the connection, sign-in, course, known-row and add-domain screens that is not in the
  * approved inventory yet. Panels read these keys and never hold their own literal.

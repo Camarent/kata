@@ -139,6 +139,15 @@ describe("settings pages", () => {
     expect(pages.onSignOutOpen).toHaveBeenCalledTimes(1);
   });
 
+  it("connection page offers Change server and Disconnect and calls the panel handlers", () => {
+    const pages = { ...settingsPageHandlers(), onChangeServer: vi.fn(), onDisconnect: vi.fn() };
+    drawPage(settingsState({ settingsPage: "connection" }), pages);
+    must("wa-button.change-server").click();
+    expect(pages.onChangeServer).toHaveBeenCalledTimes(1);
+    must("wa-button.disconnect").click();
+    expect(pages.onDisconnect).toHaveBeenCalledTimes(1);
+  });
+
   it("sign-out confirm replaces the connection page and calls confirm or cancel", () => {
     const pages = settingsPageHandlers();
     drawPage(settingsState({ settingsPage: "connection", signOutConfirm: { failed: false } }), pages);
@@ -220,15 +229,12 @@ describe("renderPanel", () => {
     await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe("Enter the server URL"));
   });
 
-  it("connected view shows the session origin with Change server and Disconnect", () => {
-    const h = handlers();
-    renderPanel(root, { session, rows: [], status: { kind: "idle" } }, h);
+  it("connected header shows no server URL and no Change server or Disconnect", () => {
+    renderPanel(root, { session, rows: [], status: { kind: "idle" } }, handlers());
     expect(root.querySelector("form.signin")).toBeNull();
-    expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
-    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
-    expect(h.onChangeServer).toHaveBeenCalledTimes(1);
-    root.querySelector<HTMLElement>("wa-button.disconnect")!.click();
-    expect(h.onDisconnect).toHaveBeenCalledTimes(1);
+    expect(root.querySelector("div.panel-head p.origin")).toBeNull();
+    expect(root.querySelector("div.panel-head wa-button.change-server")).toBeNull();
+    expect(root.querySelector("div.panel-head wa-button.disconnect")).toBeNull();
   });
 
   it("header connection indicator shows Connected when the server answers", () => {

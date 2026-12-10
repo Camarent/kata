@@ -45,8 +45,11 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .path { color: var(--color-text-muted); font-size: var(--font-size-small); }
 .tag { font-size: 12px; border: 1px solid var(--color-border); border-radius: 4px; padding: 0 6px; background: var(--color-surface); }
 
-.panel-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border); background: var(--color-surface); flex-wrap: wrap; }
+.panel-head { display: flex; align-items: center; gap: var(--space-2); padding: 4px var(--space-3); border-bottom: 1px solid var(--color-border); background: var(--color-surface); flex-wrap: wrap; }
 .panel-head .title { flex: 1; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.panel-head .app-name { flex: 1; font-size: 16px; font-weight: 600; }
+/* wa-button draws its own box: the shared .btn box on the host would show as a second border and padding. */
+.settings-connection wa-button.change-server, .settings-connection wa-button.disconnect { border: 0; padding: 0; background: none; margin: 0 var(--space-2) var(--space-2) 0; }
 .connind { font: inherit; font-size: 12px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; padding: 2px 8px; min-height: 36px; min-width: 36px; cursor: pointer; color: var(--color-text); display: inline-flex; align-items: center; gap: 4px; }
 .tabs { display: flex; border-bottom: 1px solid var(--color-border); }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }

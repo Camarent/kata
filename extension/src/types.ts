@@ -182,5 +182,8 @@ export interface SettingsPageHandlers {
   onSignOutOpen(): void;
   onSignOutCancel(): void;
   onSignOutConfirm(): Promise<void>;
+  /** Change server and Disconnect on the Settings connection page. */
+  onChangeServer(): void;
+  onDisconnect(): void | Promise<void>;
   onBack(): void;
 }

@@ -41,10 +41,15 @@ function settingsSubpage(state: PanelState, settings: SettingsView, handlers: Se
           { onConfirm: () => handlers.onSignOutConfirm(), onCancel: () => handlers.onSignOutCancel() },
         );
       }
-      return renderSettingsConnection(
+      const view = renderSettingsConnection(
         { baseUrl: state.session?.baseUrl ?? "", deviceLabel: CONNECTION_DEVICE_LABEL, serverUp: state.link?.serverUp !== false },
-        { onSignOut: () => handlers.onSignOutOpen(), onBack },
+        { onSignOut: () => handlers.onSignOutOpen(), onChangeServer: () => handlers.onChangeServer(), onDisconnect: () => handlers.onDisconnect(), onBack },
       );
+      // Notices and errors (e.g. a refused Disconnect) show on the page that holds the button.
+      if (state.status.kind === "notice" || state.status.kind === "error") {
+        view.append(el("p", statusText(state.status), "status"));
+      }
+      return view;
     }
     case "sites":
       return renderSettingsSites({ sites: settings.sites, error: state.sitesError ?? null }, { onRemove: (site) => void handlers.onRemoveSite(site), onAdd: () => void handlers.onAddSite(), onBack });

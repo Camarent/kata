@@ -254,12 +254,13 @@ describe("bootPanel", () => {
   it("a cancelled change drops the typed URL: the next Change server prefills the session's", async () => {
     const { api } = fakeChrome({ ok: false, error: "core is unreachable" }, signedIn);
     await bootPanel(mountPoint(), api);
+    await openConnectionPage();
     root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(failureMessage("network").message));
     [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === "Cancel")!.click();
-    await vi.waitFor(() => expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000"));
+    await vi.waitFor(() => expect(root.querySelector(".settings-connection .origin")?.textContent).toContain("http://localhost:8000"));
     root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("http://localhost:8000");
@@ -283,6 +284,7 @@ describe("bootPanel", () => {
   it("Disconnect removes the session origin, sends panel:disconnect and draws first-run", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
+    await openConnectionPage();
     root.querySelector<HTMLElement>("wa-button.disconnect")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     expect(permissions.remove).toHaveBeenCalledWith({ origins: ["http://localhost:8000/*"] });
@@ -293,16 +295,18 @@ describe("bootPanel", () => {
   it("a refused disconnect keeps the origin permission and the session on screen", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: false, error: "x" }, signedIn);
     await bootPanel(mountPoint(), api);
+    await openConnectionPage();
     root.querySelector<HTMLElement>("wa-button.disconnect")!.click();
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:disconnect" }));
     await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("x"));
-    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:disconnect" });
     expect(permissions.remove).not.toHaveBeenCalled();
-    expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
+    expect(root.querySelector(".settings-connection .origin")?.textContent).toContain("http://localhost:8000");
   });
 
   it("Change server asks for the new origin, signs in, then removes the old origin", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
+    await openConnectionPage();
     root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("http://localhost:8000");
     submitSignIn(root, "https://kata.example.org");
@@ -319,11 +323,12 @@ describe("bootPanel", () => {
   it("Cancel in change mode returns to the connected view without touching permissions", async () => {
     const { api, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
+    await openConnectionPage();
     root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     const cancel = [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === "Cancel")!;
     cancel.click();
-    await vi.waitFor(() => expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000"));
+    await vi.waitFor(() => expect(root.querySelector(".settings-connection .origin")?.textContent).toContain("http://localhost:8000"));
     expect(permissions.request).not.toHaveBeenCalled();
     expect(permissions.remove).not.toHaveBeenCalled();
   });
@@ -341,6 +346,14 @@ describe("bootPanel", () => {
 
   const reviewRows = [{ conceptId: 5, label: "ser", state: null, evidence: "" }];
   const signedIn = { baseUrl: "http://localhost:8000", token: "t" };
+
+  /** Opens Settings, then its Connection page, where Change server and Disconnect now sit. */
+  async function openConnectionPage(): Promise<void> {
+    root.querySelector<HTMLElement>("nav.tabs wa-tab.tab-settings")!.click();
+    await vi.waitFor(() => expect(root.querySelector("wa-button.open-connection")).not.toBeNull());
+    root.querySelector<HTMLElement>("wa-button.open-connection")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.settings-connection")).not.toBeNull());
+  }
 
   /** Clicks the tab button of `tab` in the tab bar. */
   const openTab = (tab: string): void => {
