@@ -1,10 +1,14 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOCAL_MODEL_SETTINGS } from "../src/localModel";
 import { renderLocalModel, localModelHandlers } from "../src/sidepanelLocalModel";
 import type { PanelState } from "../src/sidepanelState";
 import type { StorageArea } from "../src/tokenStore";
 import type { PanelHandlers } from "../src/types";
+import { scanHandlers } from "../src/sidepanelScan";
+import { renderScanTab } from "../src/sidepanelViews";
 import { failureMessage } from "../src/ui/failureMessages";
+import { statusText } from "../src/ui/panel/statusText";
 
 /** Handlers the local model section never calls; only onModelhost differs per test. */
 function panelHandlers(onModelhost: PanelHandlers["onModelhost"]): PanelHandlers {
@@ -81,6 +85,44 @@ describe("failed modelhost job", () => {
     const text = section.querySelector("p.modelhost-text");
     await vi.waitFor(() => expect(text?.textContent).toBe(failureMessage("relay_offline").message));
     expect(section.querySelector("details.modelhost-details pre")?.textContent).toBe("code: relay_offline\nollama: timeout");
+  });
+});
+
+/** Runs a scan whose reply is `data` and renders the Scan tab after it. */
+async function scanWithReply(data: unknown) {
+  const state = panelState();
+  const handlers = scanHandlers({
+    api: { runtime: { sendMessage: async () => ({ ok: true as const, data }) } },
+    state,
+    draw: () => {},
+  });
+  await handlers.onScan();
+  const tab = renderScanTab(state, panelHandlers(vi.fn()));
+  return { state, tab };
+}
+
+describe("failed scan job", () => {
+  it("shows the mapped message for the job's code and a Details text with the code", async () => {
+    const { state, tab } = await scanWithReply({
+      error: "job failed",
+      code: "relay_timeout",
+      detail: [{ provider: "ollama", outcome: "timeout" }],
+    });
+    const message = failureMessage("relay_timeout", [{ provider: "ollama", outcome: "timeout" }]);
+    expect(statusText(state.status)).toBe(message.message);
+    expect(tab.textContent).toContain(message.message);
+    expect(tab.querySelector("details.scan-failed-details pre")?.textContent).toBe("code: relay_timeout\nollama: timeout");
+  });
+
+  it("shows blocked by rule in the Details text for a secret_blocked job", async () => {
+    const { tab } = await scanWithReply({
+      error: "job failed",
+      code: "secret_blocked",
+      detail: [{ provider: "strata", outcome: "secret_blocked", rule: "aws_access_key", found_in: "user" }],
+    });
+    expect(tab.querySelector("details.scan-failed-details pre")?.textContent).toBe(
+      "code: secret_blocked\nstrata: secret_blocked\nblocked by rule aws_access_key in the page text",
+    );
   });
 });
 

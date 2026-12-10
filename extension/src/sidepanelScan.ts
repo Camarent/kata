@@ -1,8 +1,9 @@
 import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import { scanEnded, type PanelReply, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers } from "./types";
-import type { PanelRow, PanelState } from "./sidepanelState";
+import type { PanelRow, PanelState, ScanFailure } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
+import { providerOutcomes } from "./ui/failureMessages";
 
 /** HTTP statuses the core answers when the stored sign-in is missing or expired. */
 const AUTH_STATUSES = [401, 403];
@@ -17,6 +18,12 @@ function scanErrorReason(reply: { status?: number; code?: string }): "timeout" |
 /** Error reason of a scan the backend ended with `{ error }`: a timeout names itself, anything else fails. */
 function resultErrorReason(result: ConceptScanError): "timeout" | "failed" {
   return result.error === "timed out" ? "timeout" : "failed";
+}
+
+/** The failed job's code and provider outcomes of a scan error; empty when the job stored no code. */
+function failureOf(error: ConceptScanError): { failure?: ScanFailure } {
+  if (error.code === undefined) return {};
+  return { failure: { code: error.code, detail: providerOutcomes(error.detail ?? []) } };
 }
 
 /** True when the reply data is a scan error (`{ error }`), not a result. */
@@ -153,7 +160,7 @@ export function scanHandlers(deps: {
     if (reply.ok) {
       const data: unknown = reply.data;
       if (isScanError(data)) {
-        state.status = { kind: "error", reason: resultErrorReason(data) };
+        state.status = { kind: "error", reason: resultErrorReason(data), ...failureOf(data) };
       } else if (isScanResult(data)) {
         state.rows = rowsFromScanResult(data);
         applyResultChunks(state, data);
