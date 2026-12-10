@@ -112,6 +112,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     await backend.deleteCourse(message.courseId);
     return { ok: true };
   },
+  "panel:courseConcepts": (backend, message) => refusable(() => backend.courseConcepts(message.courseId)),
   "panel:createCourse": (backend, message) => refusable(() => backend.createCourse(message.title)),
   "panel:regenerateCourse": (backend, message) => refusable(() => backend.regenerateCourse(message.courseId)),
   "panel:modelhost": async (backend, message) => ({ ok: true, data: await backend.modelhost(message.request) }),

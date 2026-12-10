@@ -3,6 +3,9 @@ import { wireBackground } from "../src/background";
 import { createBackend, reportChunks, shownHighlights, type Backend } from "../src/backgroundBackend";
 import type { ConceptScanClient, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "../src/conceptScan";
 import { createConceptScanner } from "../src/backgroundRescan";
+import { createPublishBackend } from "../src/backgroundBackendPublish";
+import type { CoreClient } from "../src/coreClient";
+import type { RegeneratePreview } from "../src/coreClientCourses";
 import { handlePanelMessage, isPanelMessage } from "../src/backgroundPanel";
 import type { ChromeLike, PanelMessage, ScanResponse } from "../src/messages";
 import { openFallbackPanel } from "../src/panelFallback";
@@ -454,6 +457,52 @@ function sessionArea(): StorageArea {
     },
   };
 }
+
+describe("panel:courseConcepts", () => {
+  /** A publish backend over a fake core whose regenerate preview is `preview`; `requested` lists the course ids asked. */
+  function courseBackend(preview: RegeneratePreview) {
+    const requested: number[] = [];
+    const client = {
+      courses: {
+        regeneratePreview: async (courseId: number) => {
+          requested.push(courseId);
+          return preview;
+        },
+      },
+    } as unknown as CoreClient;
+    const backend = createPublishBackend({
+      api: {} as ChromeLike,
+      requireSession: async () => SESSION,
+      clientFor: () => client,
+    });
+    return { backend, requested };
+  }
+
+  it("replies with the carried concepts then the dropped ones, without missing entries and without added", async () => {
+    const { backend, requested } = courseBackend({
+      carried: [
+        { id: 1, label: "Routing", state: "new" },
+        { id: 2, label: "Ports", state: "learning" },
+        { id: 3, label: "", state: "missing" },
+      ],
+      added: [{ id: 9, label: "Sockets", state: "new" }],
+      dropped: [
+        { id: 4, label: "Framing", state: "known" },
+        { id: 5, label: "", state: "missing" },
+      ],
+    });
+    const reply = await handlePanelMessage(backend, { type: "panel:courseConcepts", courseId: 7 });
+    expect(requested).toEqual([7]);
+    expect(reply).toEqual({
+      ok: true,
+      data: [
+        { id: 1, label: "Routing", state: "new" },
+        { id: 2, label: "Ports", state: "learning" },
+        { id: 4, label: "Framing", state: "known" },
+      ],
+    });
+  });
+});
 
 describe("fallback panel tab per window", () => {
   afterEach(() => {

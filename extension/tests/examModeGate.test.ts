@@ -100,6 +100,8 @@ describe("gateBackend with exam mode on", () => {
     quiet(0);
     await expect(backend.regenerateCourse(4)).resolves.toBeUndefined();
     quiet(0);
+    expect(quiet(await backend.courseConcepts(4))).toEqual([]);
+    quiet(0);
   });
 
   it("keeps the mark and session methods reachable when exam mode is on", async () => {

@@ -12,9 +12,12 @@ export interface PublishDeps {
 }
 
 /** The course methods of the Backend, built over the shared deps. */
-export type PublishBackend = Pick<Backend, "courses" | "openCourse" | "deleteCourse" | "createCourse" | "regenerateCourse">;
+export type PublishBackend = Pick<
+  Backend,
+  "courses" | "openCourse" | "deleteCourse" | "createCourse" | "regenerateCourse" | "courseConcepts"
+>;
 
-/** Builds the course list, open, delete, create and regenerate methods. */
+/** Builds the course list, open, delete, create, regenerate and concept methods. */
 export function createPublishBackend({ api, requireSession, clientFor }: PublishDeps): PublishBackend {
   return {
     async courses() {
@@ -55,6 +58,13 @@ export function createPublishBackend({ api, requireSession, clientFor }: Publish
     async regenerateCourse(courseId) {
       const session = await requireSession();
       await clientFor(session).courses.regenerateCourse(courseId);
+    },
+
+    async courseConcepts(courseId) {
+      const session = await requireSession();
+      const preview = await clientFor(session).courses.regeneratePreview(courseId);
+      // The course's concepts are the carried and dropped ones; added concepts are not in the course yet.
+      return [...preview.carried, ...preview.dropped].filter((concept) => concept.state !== "missing");
     },
   };
 }

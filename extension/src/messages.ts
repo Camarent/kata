@@ -180,6 +180,7 @@ export type PanelMessage =
   | { type: "panel:deleteCourse"; courseId: number }
   | { type: "panel:createCourse"; title: string }
   | { type: "panel:regenerateCourse"; courseId: number }
+  | { type: "panel:courseConcepts"; courseId: number }
   | { type: "panel:modelhost"; request: ModelhostRequest }
   | { type: "panel:tracks"; limit?: number; beforeId?: number }
   | { type: "panel:getTrack"; trackId: number }

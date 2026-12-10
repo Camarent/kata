@@ -9,6 +9,7 @@ import type { FlushResult, MarkOutcome } from "./offlineQueue";
 import type { ProgressBridge } from "./progressBridge";
 import type { ScanResult } from "./scanSession";
 import type { CourseList, ModelhostRequest, ModelhostResult, ReviewRow } from "./messages";
+import type { CourseConcept } from "./coreClientCourses";
 
 /**
  * Sign-in values from the panel: the typed server URL. The URL is optional in the type until the
@@ -59,6 +60,8 @@ export interface Backend {
   /** Queues a new course with the given title; a refusal from the core rejects with CoreHttpError. */
   createCourse(title: string): Promise<void>;
   regenerateCourse(courseId: number): Promise<void>;
+  /** The concepts of a course (carried, then dropped; no added, no missing) for the course detail. */
+  courseConcepts(courseId: number): Promise<CourseConcept[]>;
   /** One page of the caller's tracks, newest first; `beforeId` asks for the page before that track. */
   tracks(opts: { limit?: number; beforeId?: number }): Promise<TrackPage>;
   getTrack(trackId: number): Promise<Track>;

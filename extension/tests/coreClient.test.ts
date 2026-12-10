@@ -369,6 +369,15 @@ describe("CoreClient course create, delete and limits", () => {
     expect(calls[0].headers["Authorization"]).toBe("Bearer t");
   });
 
+  it("regeneratePreview gets /v1/courses/{id}/regenerate-preview and returns the carried, added and dropped concepts", async () => {
+    const preview = { carried: [{ id: 3, label: "Ports", state: "new" }], added: [], dropped: [] };
+    const { fn, calls } = fakeFetch(200, preview);
+    const client = new CoreClient({ baseUrl: BASE, auth: fakeAuth(["t"]), timeoutMs: 500, fetchImpl: fn });
+    expect(await client.courses.regeneratePreview(7)).toEqual(preview);
+    expect(calls[0].method).toBe("GET");
+    expect(calls[0].url).toBe(`${BASE}/v1/courses/7/regenerate-preview`);
+  });
+
   it("regenerateCourse posts to /v1/courses/{id}/regenerate and returns the accepted course", async () => {
     const accepted = { ...ready, id: 7, status: "building", job_id: 78 };
     const { fn, calls } = fakeFetch(202, accepted);
