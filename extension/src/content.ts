@@ -7,13 +7,13 @@ import type { ScanStatus } from "./ui/card/cardScan";
 import { mountPin, type Pin, type ScanState } from "./ui/card/pin";
 import { PinPositionStore } from "./ui/card/pinPosition";
 import type { ContentMessage, ExamReadingMessage, RuntimeLike, ScanResponse } from "./messages";
-import { ExamModeFlag } from "./examMode";
+import { ExamModeFlag, type StorageChangeSource } from "./examMode";
 import { contentGate, failClosedFlag } from "./examModeGate";
 import { readExamQuestion, type ExamQuestion } from "./examModeReader";
 import { hideExamUnreadable, showExamUnreadable } from "./ui/overlay/examModeUnreadable";
 import { createLastActionStore, type LastActionStore, undoMessages } from "./ui/undo";
 import { TEXT_FOCUS_CONFIRM } from "./ui/strings";
-import { SettingsStore, storedJokeSchedule } from "./settingsStore";
+import { SETTINGS_KEYS, SettingsStore, storedJokeSchedule } from "./settingsStore";
 
 export type { ContentMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
 
@@ -255,6 +255,7 @@ export async function mountFloatingUi(
   runtime: CardRuntime,
   gate: ContentGate = OPEN_GATE,
   lastAction: LastActionStore = createLastActionStore(),
+  changes?: StorageChangeSource,
 ): Promise<FloatingUi> {
   let stopWatching: (() => void) | undefined;
   let undoLast: (() => void) | null = null;
@@ -285,6 +286,15 @@ export async function mountFloatingUi(
       lastScan = pinScanState(status);
       pin?.setStatus(lastScan);
     },
+  });
+  // The theme was changed in another context: re-read it (validated) so the card host follows, without a reload.
+  let disposed = false;
+  changes?.addListener((changed) => {
+    if (disposed || changed[SETTINGS_KEYS.theme] === undefined) return;
+    void new SettingsStore(storage)
+      .theme()
+      .then((next) => cards.setTheme(next))
+      .catch(() => undefined);
   });
   // The pin's Undo reverts the last menu state change; turning focus on is the card's own undo, taken when no menu change is recorded.
   let mounted: Pin;
@@ -324,6 +334,7 @@ export async function mountFloatingUi(
     pin: mounted,
     cards,
     dispose(): void {
+      disposed = true;
       stopWatching?.();
       cards.dispose();
       mounted.dispose();
@@ -351,7 +362,7 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
     (message) => void chrome.runtime.sendMessage(message).catch(() => undefined),
   );
   // A failed mount is already cleaned up; the page works without the floating UI.
-  mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate, lastAction)
+  mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate, lastAction, chrome.storage.onChanged)
     .then((ui) => {
       floating = ui;
     })

@@ -62,6 +62,8 @@ export interface CardHost {
   scan(): void;
   /** Stops the running scan: tells the background to end it and drops its result. */
   cancelScan(): void;
+  /** Writes the plugin theme to the host as data-theme; undefined removes it, so the page's colour scheme decides. */
+  setTheme(theme: Theme | undefined): void;
   /** Removes the container. */
   dispose(): void;
 }
@@ -125,7 +127,11 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   const shadowHost = createShadowHost(doc, CARD_HOST_ID);
   shadowHost.host.className = "kata-card-host";
   // The overlay tokens read this attribute on :host: the plugin setting wins over the page's colour scheme.
-  if (options.theme !== undefined) shadowHost.host.setAttribute("data-theme", options.theme);
+  const setTheme = (theme: Theme | undefined): void => {
+    if (theme === undefined) shadowHost.host.removeAttribute("data-theme");
+    else shadowHost.host.setAttribute("data-theme", theme);
+  };
+  setTheme(options.theme);
   const container = doc.createElement("div");
   shadowHost.shadow.append(container);
   const onOpenPanel = options.onOpenPanel ?? ((): void => undefined);
@@ -324,6 +330,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
       showMain();
     },
     pageState: (): PageState => ({ focusOn: isFocusOn(focusEnds, Date.now), offline: serverDown }),
+    setTheme,
     dispose(): void {
       disposed = true;
       runtime.onMessage?.removeListener?.(onProgress);

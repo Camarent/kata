@@ -8,6 +8,10 @@ import {
   sharedReviewState,
 } from "../src/ui/overlay/blockMenu";
 import { mountCardHost } from "../src/cardHost";
+import { mountFloatingUi } from "../src/content";
+import type { StorageChangeSource } from "../src/examMode";
+import { SETTINGS_KEYS } from "../src/settingsStore";
+import type { StorageArea } from "../src/tokenStore";
 import { type ImageMenuActions, renderImageMenu } from "../src/ui/overlay/imageMenu";
 import { renderListPicker } from "../src/ui/overlay/listPicker";
 import { TEXT_BLOCK_MENU, TEXT_IMAGE_PIN_MENU, TEXT_LIST_PICKER, TEXT_PIN, TEXT_REVIEW } from "../src/ui/strings";
@@ -77,6 +81,44 @@ describe("card host theme", () => {
       expect(document.getElementById("kata-card-host")?.hasAttribute("data-theme")).toBe(false);
     } finally {
       cards.dispose();
+    }
+  });
+});
+
+describe("floating UI theme", () => {
+  const noReply = (): Promise<unknown> => Promise.resolve(undefined);
+
+  it("follows a change of the plugin theme setting without a reload", async () => {
+    const stored = new Map<string, unknown>([[SETTINGS_KEYS.theme, "light"]]);
+    const area: StorageArea = {
+      get: (key) => Promise.resolve({ [key]: stored.get(key) }),
+      set: (items) => {
+        for (const [key, value] of Object.entries(items)) stored.set(key, value);
+        return Promise.resolve();
+      },
+      remove: (key) => {
+        stored.delete(key);
+        return Promise.resolve();
+      },
+    };
+    const listeners: Array<(changes: Record<string, { newValue?: unknown }>) => void> = [];
+    const changes: StorageChangeSource = { addListener: (listener) => void listeners.push(listener) };
+    const ui = await mountFloatingUi(document, area, { sendMessage: noReply }, undefined, undefined, changes);
+    try {
+      const host = (): Element | null => document.getElementById("kata-card-host");
+      expect(host()?.getAttribute("data-theme")).toBe("light");
+
+      stored.set(SETTINGS_KEYS.theme, "dark");
+      for (const listener of listeners) listener({ [SETTINGS_KEYS.theme]: { newValue: "dark" } });
+      await flush();
+      expect(host()?.getAttribute("data-theme")).toBe("dark");
+
+      stored.set(SETTINGS_KEYS.theme, "light");
+      for (const listener of listeners) listener({ "kata.other": { newValue: 1 } });
+      await flush();
+      expect(host()?.getAttribute("data-theme")).toBe("dark");
+    } finally {
+      ui.dispose();
     }
   });
 });
