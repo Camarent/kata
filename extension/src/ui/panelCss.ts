@@ -50,6 +50,9 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .panel-head .app-name { flex: 1; font-size: var(--font-size-md); font-weight: 600; }
 /* wa-button draws its own box: the shared .btn box on the host would show as a second border and padding. */
 .settings-connection wa-button.change-server, .settings-connection wa-button.disconnect, .settings-row wa-button { border: 0; padding: 0; background: none; margin: 0 var(--space-2) var(--space-2) 0; }
+/* Settings rows: full-width navigation rows, label left aligned, at least 36px tall. */
+.settings-row wa-button { display: block; width: 100%; margin-right: 0; }
+.settings-row wa-button::part(base) { justify-content: flex-start; width: 100%; min-height: 36px; text-align: left; color: var(--color-text); }
 /* Header Settings button: its 36 px target, so the header stays one 48 px row. */
 .panel-head wa-button.open-settings::part(base) { min-height: 36px; font-size: var(--font-size-xs); }
 /* Sign-in and signed-out screens: one box only (the wa-button draws its own), no border on the form or the block. */

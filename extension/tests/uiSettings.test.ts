@@ -65,6 +65,13 @@ describe("settings home", () => {
     expect(onOpen.mock.calls.map(([page]) => page)).toEqual([...MOUNTED_SETTINGS_PAGES]);
   });
 
+  it("draws every row as a plain wa-button, not a filled one", () => {
+    const screen = renderSettingsHome({ onOpen: vi.fn() });
+    const rows = [...screen.querySelectorAll<HTMLElement>("li.settings-row wa-button")];
+    expect(rows).toHaveLength(MOUNTED_SETTINGS_PAGES.length);
+    for (const row of rows) expect(row.getAttribute("appearance"), row.textContent ?? "").toBe("plain");
+  });
+
   it("groups the rows under their section headings, each with its short line", () => {
     vi.stubGlobal("chrome", { runtime: { getManifest: () => ({ version: "9.8.7" }) } });
     const screen = renderSettingsHome({ onOpen: vi.fn() });

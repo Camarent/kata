@@ -4,7 +4,10 @@ import type { ClassAttributes, HTMLAttributes } from "preact";
 export type WaAttributes = HTMLAttributes<HTMLElement> & { disabled?: boolean; type?: string; value?: string };
 
 /** A wa-button: the common attributes plus the Web Awesome variant (brand is the primary button). */
-export type WaButtonAttributes = WaAttributes & { variant?: "brand" | "neutral" | "success" | "warning" | "danger" };
+export type WaButtonAttributes = WaAttributes & {
+  variant?: "brand" | "neutral" | "success" | "warning" | "danger";
+  appearance?: "accent" | "filled" | "outlined" | "plain";
+};
 
 /** A wa-input element: a Web Awesome text field whose typed text is its value property. */
 export type WaInput = HTMLElement & { value: string };

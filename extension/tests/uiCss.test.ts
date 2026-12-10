@@ -251,4 +251,24 @@ describe("panel and card stylesheets", () => {
       }
     }
   });
+
+  it("draws settings rows full width, left aligned, 36px tall, label in the text token on the panel background", () => {
+    const row = RULES.find((r) => r.selectors.includes(".settings-row wa-button") && r.decls.has("width"));
+    expect(row?.decls.get("width")).toBe("100%");
+    const label = RULES.find((r) => r.selectors.includes(".settings-row wa-button::part(base)"));
+    expect(label?.decls.get("width")).toBe("100%");
+    expect(label?.decls.get("justify-content")).toBe("flex-start");
+    expect(label?.decls.get("text-align")).toBe("left");
+    expect(label?.decls.get("min-height")).toBe("36px");
+    expect(label?.decls.get("color")).toBe("var(--color-text)");
+    // The row has no fill of its own, so its label sits on the panel body (--color-surface) in each theme.
+    for (const theme of [":root", ':root:not([data-theme="light"])', ':root[data-theme="dark"]']) {
+      const tokens = tokensOf(theme);
+      const fg = tokens.get("--color-text") ?? "";
+      const bg = tokens.get("--color-surface") ?? "";
+      expect(fg, `${theme} --color-text`).not.toBe("");
+      expect(bg, `${theme} --color-surface`).not.toBe("");
+      expect(contrast(fg, bg), `${theme} settings row label on --color-surface`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });

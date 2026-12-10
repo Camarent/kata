@@ -74,7 +74,7 @@ function SettingsHomeView({ onOpen }: SettingsHomeHandlers): JSX.Element {
           <ul>
             {section.pages.map((page) => (
               <li key={page} class="settings-row">
-                <wa-button type="button" class={`btn open-${page}`} onClick={() => onOpen(page)}>
+                <wa-button type="button" appearance="plain" class={`btn open-${page}`} onClick={() => onOpen(page)}>
                   {PAGE_LABELS[page]}
                 </wa-button>
               </li>
