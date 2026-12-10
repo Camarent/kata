@@ -6,16 +6,16 @@
 
 import type { PanelState } from "./sidepanelState";
 import { SettingsStore } from "./settingsStore";
+import { userTab, type UserTabApi } from "./panelFallback";
 import type { StorageArea } from "./tokenStore";
 import type { SettingsPageHandlers } from "./types";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
 import { webOriginOf } from "./webOrigin";
 
-/** The part of `chrome` the add-site grant uses: the active tab's URL and the origin permission request. */
-export interface SiteGrantApi {
+/** The part of `chrome` the add-site grant uses: the page the user means (userTab) and the origin permission request. */
+export interface SiteGrantApi extends UserTabApi {
   permissions: { request(request: { origins: string[] }): Promise<boolean> };
-  tabs: { query(query: { active: boolean; currentWindow: boolean }): Promise<{ url?: string }[]> };
 }
 
 /**
@@ -24,7 +24,7 @@ export interface SiteGrantApi {
  * web origin or the grant is denied. Call only from the add-site click: the request needs its user gesture.
  */
 export async function requestActiveSite(api: SiteGrantApi): Promise<string> {
-  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+  const tab = await userTab(api);
   const origin = tab?.url === undefined ? null : webOriginOf(tab.url);
   if (origin === null) throw new Error("page has no usable URL");
   // Chrome match patterns carry no port: the host pattern covers every port of this host.

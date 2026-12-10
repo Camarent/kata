@@ -52,6 +52,18 @@ export interface RuntimeLike {
 /** Reply to a panel message: the result, or the error text; `status` and `code` are set when the core refused it (CoreHttpError). */
 export type PanelReply = { ok: true; data?: unknown } | { ok: false; error: string; status?: number; code?: string };
 
+/** A browser tab as the extension reads it: id and URL, both optional as in the browser's own type. */
+export interface PanelTab {
+  id?: number;
+  url?: string;
+}
+
+/** The session storage area: values live for the browser session and survive a suspended background page. */
+export interface SessionArea {
+  get(key: string): Promise<Record<string, unknown>>;
+  set(items: Record<string, unknown>): Promise<void>;
+}
+
 /** The part of `chrome` the background script uses; tests pass a fake with these members. */
 export interface ChromeLike extends PanelOpenApi {
   /** chrome.identity, for the browser sign-in (OIDC). Optional in tests; absent means sign-in fails. */
@@ -62,7 +74,10 @@ export interface ChromeLike extends PanelOpenApi {
   tabs: {
     query(query: { active: boolean; currentWindow: boolean }): Promise<{ id?: number; url?: string }[]>;
     sendMessage(tabId: number, message: ContentMessage | ScanProgressMessage): Promise<unknown>;
-    create(properties: { url: string; windowId?: number }): Promise<unknown>;
+    /** The fallback panel tab (panelFallback): read, focus and create tabs. Optional in tests that never open one. */
+    get?(tabId: number): Promise<PanelTab>;
+    update?(tabId: number, properties: { active: boolean }): Promise<unknown>;
+    create(properties: { url: string; windowId?: number }): Promise<PanelTab | undefined>;
     onUpdated: {
       addListener(listener: (tabId: number, changes: { url?: string; status?: string }, tab: { url?: string }) => void): void;
     };
@@ -70,7 +85,7 @@ export interface ChromeLike extends PanelOpenApi {
   runtime: RuntimeLike;
   scripting: ScriptingLike;
   /** Storage change events: the exam-mode flag follows other tabs through them. Optional in tests. */
-  storage?: { onChanged: StorageChangeSource };
+  storage?: { onChanged: StorageChangeSource; session?: SessionArea };
 }
 
 /** Review state of one concept: known, learning or new. */

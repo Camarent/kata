@@ -1,14 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireBackground } from "../src/background";
-import { reportChunks, shownHighlights, type Backend } from "../src/backgroundBackend";
+import { createBackend, reportChunks, shownHighlights, type Backend } from "../src/backgroundBackend";
 import type { ConceptScanClient, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "../src/conceptScan";
 import { createConceptScanner } from "../src/backgroundRescan";
 import { handlePanelMessage, isPanelMessage } from "../src/backgroundPanel";
 import type { ChromeLike, PanelMessage, ScanResponse } from "../src/messages";
-import type { TokenStore } from "../src/tokenStore";
+import { openFallbackPanel } from "../src/panelFallback";
+import { requestActiveSite, type SiteGrantApi } from "../src/sidepanelSettings";
+import type { StorageArea, TokenStore } from "../src/tokenStore";
 import type { Session } from "../src/types";
 
 const TAB = 7;
+const CORE_URL = "https://core.test";
+const SESSION_KEY = "kata.session";
 const PAGE_URL = "https://ex.test/lesson";
 const SESSION = {} as Session;
 const CLASSIFICATION = {
@@ -429,5 +433,167 @@ describe("concept scan over a fake tab", () => {
     expect(event).toEqual({ error: "page changed since the scan" });
     expect(extracted).toEqual([]);
     scanner.stopRescan();
+  });
+});
+
+const PANEL_TAB = 90;
+const PANEL_ORIGIN = "moz-extension://ext.test/";
+
+/** In-memory stand-in for chrome.storage.session, holding a signed-in core session. */
+function sessionArea(): StorageArea {
+  const items = new Map<string, unknown>([[SESSION_KEY, { baseUrl: CORE_URL, token: "tok" }]]);
+  return {
+    async get(key) {
+      return items.has(key) ? { [key]: items.get(key) } : {};
+    },
+    async set(values) {
+      for (const [key, value] of Object.entries(values)) items.set(key, value);
+    },
+    async remove(key) {
+      items.delete(key);
+    },
+  };
+}
+
+describe("fallback panel tab per window", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * Fake Firefox: sidebarAction.open rejects as it does outside a user input handler, so every card click
+   * takes the fallback. `updateRejects` makes the focus call fail, as it does for a closed tab.
+   */
+  function fallbackChrome(options: { updateRejects?: boolean } = {}) {
+    let messageListener:
+      | ((message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void)
+      | undefined;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const create = vi.fn(async (_properties: { url: string; windowId?: number }) => ({ id: PANEL_TAB }));
+    const update = vi.fn(async (_tabId: number, _properties: { active: boolean }) => {
+      if (options.updateRejects === true) throw new Error("No tab with id");
+      return undefined;
+    });
+    const api = {
+      action: { onClicked: { addListener: () => undefined } },
+      sidebarAction: {
+        open: () => Promise.reject(new Error("sidebarAction.open may only be called from a user input handler")),
+      },
+      tabs: {
+        query: vi.fn(async () => []),
+        sendMessage: vi.fn(async () => undefined),
+        create,
+        update,
+        onUpdated: { addListener: () => undefined },
+      },
+      runtime: {
+        onMessage: {
+          addListener(listener) {
+            messageListener = listener;
+          },
+        },
+        sendMessage: vi.fn(async () => undefined),
+        getURL: (path: string) => `${PANEL_ORIGIN}${path}`,
+      },
+      scripting: { registerContentScripts: vi.fn(), unregisterContentScripts: vi.fn() },
+    } as unknown as ChromeLike;
+    wireBackground(api, {} as Backend);
+    return {
+      create,
+      update,
+      click: (windowId: number, tabId: number) =>
+        messageListener?.({ type: "card:openPanel" }, { tab: { id: tabId, windowId } }, () => undefined),
+    };
+  }
+
+  it("two card clicks sent without waiting open one panel tab, and a later click focuses that tab", async () => {
+    const chrome = fallbackChrome();
+    chrome.click(4, TAB);
+    chrome.click(4, TAB);
+    await vi.waitFor(() => expect(chrome.update).toHaveBeenCalledWith(PANEL_TAB, { active: true }));
+    expect(chrome.create).toHaveBeenCalledOnce();
+    expect(chrome.create).toHaveBeenCalledWith({ url: `${PANEL_ORIGIN}sidepanel.html`, windowId: 4 });
+    chrome.click(4, TAB);
+    await vi.waitFor(() => expect(chrome.update).toHaveBeenCalledTimes(2));
+    expect(chrome.create).toHaveBeenCalledOnce();
+  });
+
+  it("after a rejected focus call (the panel tab is closed) a new panel tab is created", async () => {
+    const chrome = fallbackChrome({ updateRejects: true });
+    chrome.click(4, TAB);
+    await vi.waitFor(() => expect(chrome.create).toHaveBeenCalledTimes(1));
+    chrome.click(4, TAB);
+    await vi.waitFor(() => expect(chrome.create).toHaveBeenCalledTimes(2));
+    expect(chrome.update).toHaveBeenCalledOnce();
+  });
+});
+
+describe("fallback panel tab acts on the page it came from", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * Fake browser with a fallback panel tab (PANEL_TAB) opened from the page TAB. `active` is the tab
+   * tabs.query reports; `sourceClosed` makes tabs.get reject, as it does for a closed tab.
+   */
+  async function panelChrome(options: { active: { id?: number; url?: string }; sourceClosed?: boolean }) {
+    const sendMessage = vi.fn(async (_tabId: number, _message: unknown): Promise<unknown> => ({ blocks: PAGE_BLOCKS }));
+    const permissionRequest = vi.fn(async (_request: { origins: string[] }) => true);
+    const api = {
+      tabs: {
+        query: vi.fn(async () => [options.active]),
+        get: vi.fn(async (tabId: number) => {
+          if (options.sourceClosed === true) throw new Error("No tab with id");
+          return { id: tabId, url: PAGE_URL };
+        }),
+        sendMessage,
+        create: vi.fn(async () => ({ id: PANEL_TAB })),
+        onUpdated: { addListener: () => undefined },
+      },
+      runtime: {
+        onMessage: { addListener: () => undefined },
+        sendMessage: vi.fn(async () => undefined),
+        getURL: (path: string) => `${PANEL_ORIGIN}${path}`,
+      },
+      permissions: { request: permissionRequest },
+    } as unknown as ChromeLike & SiteGrantApi;
+    // The record of the fallback tab: the panel was opened from TAB in window 4.
+    await openFallbackPanel(api, 4, TAB);
+    return { api, sendMessage, permissionRequest };
+  }
+
+  it("scan and scanConcepts send the scan message to the source tab while the panel tab is active", async () => {
+    const { api, sendMessage } = await panelChrome({ active: { id: PANEL_TAB, url: `${PANEL_ORIGIN}sidepanel.html` } });
+    const backend = createBackend(api, sessionArea(), (() => Promise.reject(new Error("offline"))) as unknown as typeof fetch);
+    await backend.scan().catch(() => undefined);
+    expect(sendMessage).toHaveBeenCalledWith(TAB, { type: "scan" });
+    sendMessage.mockClear();
+    await backend.scanConcepts().catch(() => undefined);
+    expect(sendMessage).toHaveBeenCalledWith(TAB, { type: "scan" });
+    expect(sendMessage).not.toHaveBeenCalledWith(PANEL_TAB, expect.anything());
+  });
+
+  it("requestActiveSite returns the origin of the source page while the panel tab is active", async () => {
+    const { api, permissionRequest } = await panelChrome({ active: { id: PANEL_TAB } });
+    await expect(requestActiveSite(api)).resolves.toBe("https://ex.test");
+    expect(permissionRequest).toHaveBeenCalledWith({ origins: ["https://ex.test/*"] });
+  });
+
+  it("with the source tab closed, scan rejects with no active tab", async () => {
+    const { api, sendMessage } = await panelChrome({
+      active: { id: PANEL_TAB, url: `${PANEL_ORIGIN}sidepanel.html` },
+      sourceClosed: true,
+    });
+    const backend = createBackend(api, sessionArea(), (() => Promise.reject(new Error("offline"))) as unknown as typeof fetch);
+    await expect(backend.scan()).rejects.toThrow("no active tab");
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("with a normal active tab, scan sends the scan message to that tab", async () => {
+    const { api, sendMessage } = await panelChrome({ active: { id: 3, url: PAGE_URL } });
+    const backend = createBackend(api, sessionArea(), (() => Promise.reject(new Error("offline"))) as unknown as typeof fetch);
+    await backend.scan().catch(() => undefined);
+    expect(sendMessage).toHaveBeenCalledWith(3, { type: "scan" });
   });
 });

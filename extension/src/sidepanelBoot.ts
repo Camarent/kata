@@ -1,4 +1,5 @@
-import { isScanProgressMessage, type PanelMessage, type PanelReply } from "./messages";
+import { isScanProgressMessage, type PanelMessage, type PanelReply, type SessionArea } from "./messages";
+import type { UserTabApi } from "./panelFallback";
 import { applyScanProgress } from "./sidepanelScan";
 import { renderPanel } from "./sidepanel";
 import type { PanelState } from "./sidepanelState";
@@ -35,8 +36,11 @@ export interface PanelChromeLike {
     sendMessage(message: PanelMessage): Promise<PanelReply>;
     /** Background-to-page messages (`scan:progress`); absent in tests that never scan. */
     onMessage?: { addListener(listener: (message: unknown) => void): void };
+    /** chrome.runtime.getURL: the panel page URL, which userTab compares with the active tab. */
+    getURL?(path: string): string;
   };
-  storage: { local: StorageArea; onChanged?: StorageChangeSource };
+  /** The session area holds the fallback panel records (panelFallback); absent in tests, then memory is used. */
+  storage: { local: StorageArea; onChanged?: StorageChangeSource; session?: SessionArea };
   permissions: {
     request(request: OriginsRequest): Promise<boolean>;
     remove(request: OriginsRequest): Promise<boolean>;
@@ -44,8 +48,8 @@ export interface PanelChromeLike {
   };
   /** Fetch for the server link probe; absent in tests that never probe, so the panel then shows no link state. */
   fetchFn?: typeof fetch;
-  /** Reads the active tab's URL for the add-site grant; absent in tests that never add a site. */
-  tabs: { query(query: { active: boolean; currentWindow: boolean }): Promise<{ url?: string }[]> };
+  /** Reads the page the user means for the add-site grant (userTab); absent in tests that never add a site. */
+  tabs: UserTabApi["tabs"];
 }
 
 /**
@@ -183,14 +187,15 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
       runtime: {
         sendMessage: (message) => chrome.runtime.sendMessage<PanelMessage, PanelReply>(message),
         onMessage: chrome.runtime.onMessage,
+        getURL: (path) => chrome.runtime.getURL(path),
       },
-      storage: { local: chrome.storage.local, onChanged: chrome.storage.onChanged },
+      storage: { local: chrome.storage.local, onChanged: chrome.storage.onChanged, session: chrome.storage.session },
       permissions: {
         request: (request) => chrome.permissions.request(request),
         remove: (request) => chrome.permissions.remove(request),
         onRemoved: chrome.permissions.onRemoved,
       },
-      tabs: { query: (query) => chrome.tabs.query(query) },
+      tabs: { query: (query) => chrome.tabs.query(query), get: (tabId) => chrome.tabs.get(tabId) },
       fetchFn: (input, init) => fetch(input, init),
     });
   }

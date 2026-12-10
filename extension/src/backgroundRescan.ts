@@ -7,6 +7,7 @@ import {
   type ConceptScanResult,
   type ScanChunkEvent,
 } from "./conceptScan";
+import { userTab } from "./panelFallback";
 import { createRescanner, mergeMarks, type Rescanner } from "./rescan";
 import type { TokenStore } from "./tokenStore";
 import type { Session } from "./types";
@@ -159,7 +160,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   ): Promise<ScanChunkEvent | ConceptScanError> => {
     const current = watched;
     if (!current) return { error: "no scan to retry" };
-    const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+    const tab = await userTab(api);
     if (tab?.id !== current.tabId || tab.url === undefined || pageKeyOf(tab.url) !== current.pageKey) {
       return { error: "page changed since the scan" };
     }

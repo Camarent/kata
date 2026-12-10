@@ -1,5 +1,6 @@
 import type { BridgeMessage } from "./bridge";
 import { openPanel } from "./browser";
+import { openFallbackPanel } from "./panelFallback";
 import { type Backend, createBackend, createCoreAuth } from "./backgroundBackend";
 import { wireBridgeRegistration } from "./bridgeRegister";
 import { ExamModeFlag } from "./examMode";
@@ -72,22 +73,16 @@ function createReadingQueue(backend: Backend, source: ExamReadingSource, now: ()
   });
 }
 
-/** The side panel page, relative to the extension root (same name as manifest.mjs PANEL_PAGE). */
-const PANEL_PAGE = "sidepanel.html";
-
 /**
  * Opens the side panel in windowId after a float-card click. Firefox rejects `sidebarAction.open()`
  * unless the call runs inside a user input handler, and a content-script message is never one, so on
- * that failure the panel page opens in a new tab of the same window instead. The error is logged,
- * never swallowed.
+ * that failure the fallback panel tab of the window shows the panel instead. The error is logged,
+ * never swallowed. sourceTabId is the page the card was clicked on.
  */
-function openPanelFromCard(api: ChromeLike, windowId: number): void {
+function openPanelFromCard(api: ChromeLike, windowId: number, sourceTabId: number | null): void {
   openPanel(api, windowId).catch((err: unknown) => {
     console.error(err);
-    const url = api.runtime.getURL?.(PANEL_PAGE);
-    if (url !== undefined) {
-      api.tabs.create({ url, windowId }).catch((createErr: unknown) => console.error(createErr));
-    }
+    openFallbackPanel(api, windowId, sourceTabId).catch((fallbackErr: unknown) => console.error(fallbackErr));
   });
 }
 
@@ -135,9 +130,11 @@ export function wireBackground(api: ChromeLike, backend: Backend, exam?: ExamRea
       return false;
     }
     if ((message as { type?: unknown } | null)?.type === "card:openPanel") {
-      const windowId = (sender as { tab?: { windowId?: number } }).tab?.windowId;
+      const senderTab = (sender as { tab?: { id?: number; windowId?: number } }).tab;
+      const windowId = senderTab?.windowId;
+      const senderTabId = senderTab?.id ?? null;
       if (windowId === undefined) console.error("card:openPanel: message has no sender tab window");
-      else openPanelFromCard(api, windowId);
+      else openPanelFromCard(api, windowId, senderTabId);
       return false;
     }
     const route = isPanelMessage(message)
