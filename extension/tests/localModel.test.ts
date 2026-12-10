@@ -11,6 +11,7 @@ import {
   type LocalModelSettings,
 } from "../src/localModel";
 import { needsUnencryptedWarning } from "../src/loopbackHost";
+import { CLOUD_ONLY_LEVEL, DEFAULT_MODEL_LEVEL, defaultModelTable } from "../src/modelLevels";
 import type { StorageArea } from "../src/tokenStore";
 
 /** In-memory storage area for the tests; holds whatever is written. */
@@ -79,6 +80,7 @@ describe("loadLocalModelSettings", () => {
       host: "127.0.0.1",
       port: 11434,
       modelName: "",
+      models: defaultModelTable(),
     });
     expect(settings).toEqual(DEFAULT_LOCAL_MODEL_SETTINGS);
   });
@@ -92,6 +94,7 @@ describe("loadLocalModelSettings", () => {
       host: "192.168.1.10",
       port: 9000,
       modelName: "m",
+      models: defaultModelTable(),
     });
   });
 
@@ -109,6 +112,7 @@ describe("loadLocalModelSettings", () => {
       host: "nas.lan",
       port: 443,
       modelName: "",
+      models: defaultModelTable(),
     });
   });
 
@@ -117,7 +121,7 @@ describe("loadLocalModelSettings", () => {
       "kata.localModel": { scheme: "http", host: "nas.lan", port: 9000, modelName: "m", useLocalModel: true },
     });
     const first = await loadLocalModelSettings(area);
-    expect(first).toEqual({ scheme: "http", host: "nas.lan", port: 9000, modelName: "m" });
+    expect(first).toEqual({ scheme: "http", host: "nas.lan", port: 9000, modelName: "m", models: defaultModelTable() });
     expect(area.data["kata.localModel"]).toEqual({ scheme: "http", host: "nas.lan", port: 9000, modelName: "m" });
   });
 
@@ -126,7 +130,7 @@ describe("loadLocalModelSettings", () => {
       "kata.localModel": { scheme: "http", host: "user@nas.lan", port: 9000, modelName: "m", useLocalModel: true },
     });
     const first = await loadLocalModelSettings(area);
-    expect(first).toEqual({ scheme: "http", host: "127.0.0.1", port: 11434, modelName: "" });
+    expect(first).toEqual({ scheme: "http", host: "127.0.0.1", port: 11434, modelName: "", models: defaultModelTable() });
     expect(area.data["kata.localModel"]).toEqual({ scheme: "http", host: "user@nas.lan", port: 9000, modelName: "m" });
   });
 
@@ -135,7 +139,7 @@ describe("loadLocalModelSettings", () => {
       "kata.localModel": { scheme: "http", host: "nas.lan", port: 9000, modelName: "m", useLocalModel: true },
     });
     vi.spyOn(area, "set").mockRejectedValueOnce(new Error("quota exceeded"));
-    expect(await loadLocalModelSettings(area)).toEqual({ scheme: "http", host: "nas.lan", port: 9000, modelName: "m" });
+    expect(await loadLocalModelSettings(area)).toEqual({ scheme: "http", host: "nas.lan", port: 9000, modelName: "m", models: defaultModelTable() });
   });
 
   it("does not rewrite the stored value on a second load", async () => {
@@ -145,7 +149,7 @@ describe("loadLocalModelSettings", () => {
     await loadLocalModelSettings(area);
     const stored = area.data["kata.localModel"];
     const setSpy = vi.spyOn(area, "set");
-    expect(await loadLocalModelSettings(area)).toEqual({ scheme: "http", host: "nas.lan", port: 9000, modelName: "m" });
+    expect(await loadLocalModelSettings(area)).toEqual({ scheme: "http", host: "nas.lan", port: 9000, modelName: "m", models: defaultModelTable() });
     expect(setSpy).not.toHaveBeenCalled();
     expect(area.data["kata.localModel"]).toBe(stored);
   });
@@ -166,6 +170,22 @@ describe("loadLocalModelSettings", () => {
     );
   });
 
+  it("fills a bad stored class level from the default and keeps the good ones", async () => {
+    const area = memoryArea({
+      "kata.localModel": {
+        scheme: "http",
+        host: "127.0.0.1",
+        port: 11434,
+        modelName: "",
+        models: { tag: 5, vision: "" },
+      },
+    });
+    const loaded = await loadLocalModelSettings(area);
+    expect(loaded.models.tag).toBe(DEFAULT_MODEL_LEVEL);
+    expect(loaded.models.vision).toBe(CLOUD_ONLY_LEVEL);
+    expect(loaded.models).toEqual(defaultModelTable());
+  });
+
   it("returns the defaults for a malformed stored value", async () => {
     const area = memoryArea({ "kata.localModel": "not settings" });
     expect(await loadLocalModelSettings(area)).toEqual(
@@ -182,6 +202,7 @@ describe("saveLocalModelSettings", () => {
       host: "localhost",
       port: 8080,
       modelName: "llama",
+      models: defaultModelTable(),
     };
     await saveLocalModelSettings(area, settings);
     expect(await loadLocalModelSettings(area)).toEqual(settings);
@@ -194,9 +215,17 @@ describe("saveLocalModelSettings", () => {
       host: "nas.lan",
       port: 8443,
       modelName: "",
+      models: defaultModelTable(),
     };
     await saveLocalModelSettings(area, settings);
     expect(await loadLocalModelSettings(area)).toEqual(settings);
+  });
+
+  it("stores the per-class model table and keeps a level the user set", async () => {
+    const area = memoryArea();
+    const models = { ...defaultModelTable(), tag: "kata-xl" };
+    await saveLocalModelSettings(area, { ...DEFAULT_LOCAL_MODEL_SETTINGS, models });
+    expect((await loadLocalModelSettings(area)).models).toEqual(models);
   });
 
   it("refuses an empty host and stores nothing", async () => {
@@ -207,6 +236,7 @@ describe("saveLocalModelSettings", () => {
         host: "",
         port: 11434,
         modelName: "",
+        models: defaultModelTable(),
       }),
     ).rejects.toThrow(/must not be empty/);
     expect(area.data).toEqual({});
@@ -215,11 +245,11 @@ describe("saveLocalModelSettings", () => {
   it("refuses credentials, a path and an unknown scheme, and stores nothing", async () => {
     const area = memoryArea();
     const bad: LocalModelSettings[] = [
-      { scheme: "http", host: "user@nas.lan", port: 11434, modelName: "" },
-      { scheme: "http", host: "nas.lan/v1", port: 11434, modelName: "" },
+      { scheme: "http", host: "user@nas.lan", port: 11434, modelName: "", models: defaultModelTable() },
+      { scheme: "http", host: "nas.lan/v1", port: 11434, modelName: "", models: defaultModelTable() },
       // @ts-expect-error a scheme outside the union must be refused at runtime
-      { scheme: "ftp", host: "nas.lan", port: 11434, modelName: "" },
-      { scheme: "http", host: "[::1", port: 11434, modelName: "" },
+      { scheme: "ftp", host: "nas.lan", port: 11434, modelName: "", models: defaultModelTable() },
+      { scheme: "http", host: "[::1", port: 11434, modelName: "", models: defaultModelTable() },
     ];
     for (const settings of bad) {
       await expect(saveLocalModelSettings(area, settings)).rejects.toThrow();

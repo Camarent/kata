@@ -9,6 +9,7 @@ import { testCloudKey, type CloudFetch, type CloudKeyTest } from "./cloudCall";
 import { clearCloudKey, loadCloudKey, maskKey, saveCloudKey } from "./cloudKey";
 import type { AddonModelUsage } from "./coreClientUsage";
 import { loadEngineOrder, saveEngineOrder } from "./engineOrder";
+import { defaultModelTable } from "./modelLevels";
 import {
   loadEngineMissing,
   loadLastEngine,
@@ -123,6 +124,7 @@ function originSettings(baseUrl: string): LocalModelSettings | null {
     host: url.hostname,
     port: Number(url.port),
     modelName: "",
+    models: defaultModelTable(),
   };
 }
 

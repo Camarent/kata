@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, probeModel, type LocalModelSettings } from "../src/localModel";
+import { defaultModelTable } from "../src/modelLevels";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
 import { failureMessage } from "../src/ui/failureMessages";
@@ -103,7 +104,7 @@ describe("localModelHandlers save", () => {
       state,
       draw: () => {},
     });
-    const wanted: LocalModelSettings = { scheme: "http", host: "localhost", port: 8080, modelName: "phi" };
+    const wanted: LocalModelSettings = { scheme: "http", host: "localhost", port: 8080, modelName: "phi", models: defaultModelTable() };
     await handlers.onSave(wanted);
     expect(state.localModel?.settings).toEqual(wanted);
     expect(state.localModel?.notice).toBe("Saved.");
@@ -362,7 +363,7 @@ describe("renderLocalModelSettings form without a switch", () => {
     const handlers = handlersStub();
     const section = renderLocalModelSettings(view, handlers);
     section.querySelector<HTMLFormElement>(".local-model-form")?.dispatchEvent(new Event("submit", { cancelable: true }));
-    expect(handlers.onSave).toHaveBeenCalledWith({ scheme: "http", host: "127.0.0.1", port: 11434, modelName: "phi" });
+    expect(handlers.onSave).toHaveBeenCalledWith({ scheme: "http", host: "127.0.0.1", port: 11434, modelName: "phi", models: defaultModelTable() });
   });
 
   it("needsUnencryptedWarning is true for http to a non-loopback host", () => {

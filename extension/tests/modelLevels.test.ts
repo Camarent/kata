@@ -1,0 +1,60 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  CLOUD_ONLY_LEVEL,
+  DEFAULT_MODEL_LEVEL,
+  TASK_CLASSES,
+  defaultModelTable,
+  modelForClass,
+} from "../src/modelLevels";
+
+/** The worker's task class list, read from its source so the two cannot drift. */
+const BASE_PY = fileURLToPath(
+  new URL("../../worker/kata_worker/providers/base.py", import.meta.url),
+);
+const ANCHOR = "TASK_CLASSES = (";
+
+/** Names listed in the worker's TASK_CLASSES tuple, in source order. */
+function workerTaskClasses(source: string): string[] {
+  const start = source.indexOf(ANCHOR);
+  const end = source.indexOf(")", start);
+  const body = source.slice(start + ANCHOR.length, end);
+  return [...body.matchAll(/"([a-z_]+)"/g)].map((match) => match[1] ?? "");
+}
+
+describe("model level table", () => {
+  it("lists the same task classes as the worker, in the same order", () => {
+    const source = readFileSync(BASE_PY, "utf8");
+    expect(source.split(ANCHOR).length - 1).toBe(1);
+    expect([...TASK_CLASSES]).toEqual(workerTaskClasses(source));
+  });
+
+  it("fails on a copy whose tuple holds an extra name", () => {
+    const source = readFileSync(BASE_PY, "utf8").replace(ANCHOR, `${ANCHOR}"extra", `);
+    expect([...TASK_CLASSES]).not.toEqual(workerTaskClasses(source));
+  });
+
+  it("maps every class to the default level except vision to the cloud", () => {
+    const table = defaultModelTable();
+    expect(Object.keys(table).sort()).toEqual([...TASK_CLASSES].sort());
+    for (const taskClass of TASK_CLASSES) {
+      const expected = taskClass === "vision" ? CLOUD_ONLY_LEVEL : DEFAULT_MODEL_LEVEL;
+      expect(table[taskClass]).toBe(expected);
+    }
+    expect(DEFAULT_MODEL_LEVEL).toBe("kata-l");
+    expect(CLOUD_ONLY_LEVEL).toBe("cloud");
+  });
+
+  it("returns the table level for a listed class", () => {
+    const table = { ...defaultModelTable(), tag: "kata-xl" };
+    expect(modelForClass(table, "tag")).toBe("kata-xl");
+    expect(modelForClass(table, "vision")).toBe(CLOUD_ONLY_LEVEL);
+  });
+
+  it("falls back to the default level for an unknown class, including inherited names", () => {
+    const table = defaultModelTable();
+    expect(modelForClass(table, "no_such_class")).toBe(DEFAULT_MODEL_LEVEL);
+    expect(modelForClass(table, "constructor")).toBe(DEFAULT_MODEL_LEVEL);
+  });
+});

@@ -70,6 +70,7 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
       host: host.value.trim(),
       port: Number(port.value),
       modelName: model.value.trim(),
+      models: settings.models,
     });
   };
 

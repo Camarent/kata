@@ -1,5 +1,6 @@
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { isLoopbackHost } from "./loopbackHost";
+import { defaultModelTable, TASK_CLASSES, type ModelTable } from "./modelLevels";
 import type { StorageArea } from "./tokenStore";
 
 export { isLoopbackHost };
@@ -16,12 +17,16 @@ export const LOCAL_MODEL_SCHEMES = ["http", "https"] as const;
 /** One scheme from LOCAL_MODEL_SCHEMES. */
 export type LocalModelScheme = (typeof LOCAL_MODEL_SCHEMES)[number];
 
-/** Local model server settings. host is any hostname or IP; modelName is "" until one is picked. */
+/**
+ * Local model server settings. host is any hostname or IP; modelName is "" until one is picked and is
+ * retired by a later task; models maps each task class to its model level.
+ */
 export interface LocalModelSettings {
   scheme: LocalModelScheme;
   host: string;
   port: number;
   modelName: string;
+  models: ModelTable;
 }
 
 /** Settings used when none are stored or the stored value is malformed. */
@@ -30,7 +35,22 @@ export const DEFAULT_LOCAL_MODEL_SETTINGS: LocalModelSettings = {
   host: "127.0.0.1",
   port: DEFAULT_PORT,
   modelName: "",
+  models: defaultModelTable(),
 };
+
+/** A full table: every task class from the stored value when it is a non-empty string, else its default. */
+function normalizeModels(value: unknown): ModelTable {
+  const stored: Record<string, unknown> =
+    typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  const table = defaultModelTable();
+  for (const taskClass of TASK_CLASSES) {
+    const level = Object.prototype.hasOwnProperty.call(stored, taskClass)
+      ? stored[taskClass]
+      : undefined;
+    if (typeof level === "string" && level !== "") table[taskClass] = level;
+  }
+  return table;
+}
 
 /** Result of probing the local model server. errorText is a fixed reason, never a URL or host. */
 export type ProbeResult =
@@ -187,6 +207,7 @@ export async function loadLocalModelSettings(
       typeof v.host === "string" ? v.host : DEFAULT_LOCAL_MODEL_SETTINGS.host,
     port: isValidPort(v.port) ? v.port : DEFAULT_PORT,
     modelName: typeof v.modelName === "string" ? v.modelName : "",
+    models: normalizeModels(v.models),
   };
   let settings: LocalModelSettings;
   try {
@@ -211,6 +232,7 @@ export async function saveLocalModelSettings(
       host: settings.host,
       port: settings.port,
       modelName: settings.modelName,
+      models: normalizeModels(settings.models),
     },
   });
 }
