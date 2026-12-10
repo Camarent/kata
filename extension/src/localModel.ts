@@ -18,14 +18,12 @@ export const LOCAL_MODEL_SCHEMES = ["http", "https"] as const;
 export type LocalModelScheme = (typeof LOCAL_MODEL_SCHEMES)[number];
 
 /**
- * Local model server settings. host is any hostname or IP; modelName is "" until one is picked and is
- * retired by a later task; models maps each task class to its model level.
+ * Local model server settings. host is any hostname or IP; models maps each task class to its model level.
  */
 export interface LocalModelSettings {
   scheme: LocalModelScheme;
   host: string;
   port: number;
-  modelName: string;
   models: ModelTable;
 }
 
@@ -34,7 +32,6 @@ export const DEFAULT_LOCAL_MODEL_SETTINGS: LocalModelSettings = {
   scheme: "http",
   host: "127.0.0.1",
   port: DEFAULT_PORT,
-  modelName: "",
   models: defaultModelTable(),
 };
 
@@ -76,9 +73,6 @@ const PROBE_REFUSED_TEXT = "local model server refused the connection";
 
 /** Probe errorText when the settings fail validation; no request is sent. */
 const PROBE_INVALID_TEXT = "local model settings are invalid";
-
-/** Probe errorText when the server answers but does not list the chosen model. */
-const PROBE_MODEL_NOT_FOUND_TEXT = "local model was not found on the server";
 
 /** Probe errorText when the server answers with an empty model list. */
 const PROBE_NO_MODEL_TEXT = "local model server has no model loaded";
@@ -171,25 +165,28 @@ export function assertSettings(settings: LocalModelSettings): void {
   }
 }
 
+/** Stored keys that earlier versions wrote and this version no longer reads. */
+const RETIRED_KEYS = ["useLocalModel", "modelName"] as const;
+
 /**
- * Rewrites the stored object without the retired useLocalModel key, keeping every other stored field as
- * it is (invalid values included). A failed write is ignored: the in-memory settings stay usable and the
+ * Rewrites the stored object without the retired keys, keeping every other stored field as it is
+ * (invalid values included). A failed write is ignored: the in-memory settings stay usable and the
  * next load tries again.
  */
-async function dropRetiredSwitch(area: StorageArea, stored: Record<string, unknown>): Promise<void> {
+async function dropRetiredKeys(area: StorageArea, stored: Record<string, unknown>): Promise<void> {
   const rest = { ...stored };
-  delete rest.useLocalModel;
+  for (const key of RETIRED_KEYS) delete rest[key];
   try {
     await area.set({ [LOCAL_MODEL_KEY]: rest });
   } catch {
-    // Storage refused the write: keep the in-memory settings; the key is dropped on a later load.
+    // Storage refused the write: keep the in-memory settings; the keys are dropped on a later load.
   }
 }
 
 /**
  * Returns the stored settings, or the defaults when none are stored or the value is unsafe or malformed.
- * A stored useLocalModel from the retired switch is dropped here: the stored value is rewritten once
- * without it, and host and port are kept. Later loads find no such key and write nothing.
+ * Retired keys (useLocalModel, modelName) are dropped here: the stored value is rewritten once without
+ * them, and host and port are kept. Later loads find no such key and write nothing.
  */
 export async function loadLocalModelSettings(
   area: StorageArea,
@@ -206,7 +203,6 @@ export async function loadLocalModelSettings(
     host:
       typeof v.host === "string" ? v.host : DEFAULT_LOCAL_MODEL_SETTINGS.host,
     port: isValidPort(v.port) ? v.port : DEFAULT_PORT,
-    modelName: typeof v.modelName === "string" ? v.modelName : "",
     models: normalizeModels(v.models),
   };
   let settings: LocalModelSettings;
@@ -216,7 +212,7 @@ export async function loadLocalModelSettings(
   } catch {
     settings = { ...DEFAULT_LOCAL_MODEL_SETTINGS };
   }
-  if ("useLocalModel" in v) await dropRetiredSwitch(area, v);
+  if (RETIRED_KEYS.some((key) => key in v)) await dropRetiredKeys(area, v);
   return settings;
 }
 
@@ -231,7 +227,6 @@ export async function saveLocalModelSettings(
       scheme: settings.scheme,
       host: settings.host,
       port: settings.port,
-      modelName: settings.modelName,
       models: normalizeModels(settings.models),
     },
   });
@@ -334,10 +329,5 @@ export async function probeModel(
   if (ids === null || ids.length === 0) {
     return { ok: false, errorText: PROBE_NO_MODEL_TEXT };
   }
-  if (settings.modelName === "") return { ok: true, model: ids[0] ?? "" };
-  const matched = matchModelId(ids, settings.modelName);
-  if (matched === null) {
-    return { ok: false, errorText: PROBE_MODEL_NOT_FOUND_TEXT };
-  }
-  return { ok: true, model: matched };
+  return { ok: true, model: ids[0] ?? "" };
 }

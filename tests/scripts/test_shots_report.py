@@ -26,7 +26,6 @@ EXPECTED_SCREENS = [
     "settings",
     "local-model-ok",
     "local-model-failed",
-    "local-model-off",
     "server-down",
     "courses",
     "course-detail",

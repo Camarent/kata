@@ -123,7 +123,6 @@ function originSettings(baseUrl: string): LocalModelSettings | null {
     scheme: url.protocol === "https:" ? "https" : "http",
     host: url.hostname,
     port: Number(url.port),
-    modelName: "",
     models: defaultModelTable(),
   };
 }

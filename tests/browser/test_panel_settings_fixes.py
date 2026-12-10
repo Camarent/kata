@@ -30,7 +30,6 @@ SIGNIN_FIELD_COUNT = 1
 # The failed status line carries the error colour class (panelCss STATUS_RULES_CSS `.local-model-status.err`).
 ERROR_CLASS = "err"
 OFFLINE_PROBE_TEXT = "Answers: no. local model server is offline"
-MODEL_NAME = "fake-model"
 
 
 def _closed_port() -> int:
@@ -45,7 +44,6 @@ def _seed_local_model(driver: Any, port: int) -> None:
         "scheme": "http",
         "host": LOOPBACK,
         "port": port,
-        "modelName": MODEL_NAME,
     }
     reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
     assert reply == {"ok": True}, reply

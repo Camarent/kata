@@ -7,6 +7,7 @@ import {
   type ProbeResult,
 } from "../../localModel";
 import { needsUnencryptedWarning as isClearTextHttp } from "../../loopbackHost";
+import { modelForClass, TASK_CLASSES, type ModelTable } from "../../modelLevels";
 import { mountPreact } from "../jsx/mount";
 
 /**
@@ -48,8 +49,8 @@ export function localModelStatusClass(probe: ProbeResult | null): string {
 }
 
 /**
- * Local model section of the Settings tab: address, port, model name, the answer line, a check
- * button and the settings form. Save asks for the host permission first (sidepanelLocalModel.ts).
+ * Local model section of the Settings tab: address, port, one model level per task class, the answer
+ * line, a check button and the settings form. Save asks for the host permission first (sidepanelLocalModel.ts).
  * The inputs stay uncontrolled, so typed values survive a redraw through the panel's input snapshot.
  */
 function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; handlers: LocalModelHandlers }): JSX.Element {
@@ -63,14 +64,18 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
     const form = event.currentTarget;
     const host = form.querySelector<HTMLInputElement>(".local-model-host-input");
     const port = form.querySelector<HTMLInputElement>(".local-model-port-input");
-    const model = form.querySelector<HTMLInputElement>(".local-model-model-input");
-    if (host === null || port === null || model === null) return;
+    if (host === null || port === null) return;
+    const models: ModelTable = {};
+    for (const taskClass of TASK_CLASSES) {
+      const level = form.querySelector<HTMLInputElement>(`.local-model-level-input[data-task-class="${taskClass}"]`);
+      if (level === null) throw new Error(`local model form has no level input for ${taskClass}`);
+      models[taskClass] = level.value.trim();
+    }
     void handlers.onSave({
       scheme: settings.scheme,
       host: host.value.trim(),
       port: Number(port.value),
-      modelName: model.value.trim(),
-      models: settings.models,
+      models,
     });
   };
 
@@ -79,7 +84,6 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
       <h3>Local model server</h3>
       <p class="local-model-address">{`Address: ${localModelUrl(settings, "")}`}</p>
       <p class="local-model-port">{`Port: ${settings.port}`}</p>
-      <p class="local-model-name">{`Model: ${settings.modelName === "" ? "none chosen" : settings.modelName}`}</p>
       <p class={localModelStatusClass(view?.probe ?? null)}>{localModelStatusText(view?.probe ?? null)}</p>
       <button type="button" class="btn local-model-check" onClick={() => void handlers.onCheck()}>
         Check model
@@ -102,10 +106,18 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
           Port number
           <input type="number" defaultValue={String(settings.port)} aria-label="Port number" class="local-model-port-input" />
         </label>
-        <label class="local-model-field">
-          Model name
-          <input type="text" defaultValue={settings.modelName} aria-label="Model name" class="local-model-model-input" />
-        </label>
+        {TASK_CLASSES.map((taskClass) => (
+          <label class="local-model-field" key={taskClass}>
+            {taskClass}
+            <input
+              type="text"
+              defaultValue={modelForClass(settings.models, taskClass)}
+              aria-label={`Model level for ${taskClass}`}
+              data-task-class={taskClass}
+              class="local-model-level-input"
+            />
+          </label>
+        ))}
         <button type="submit" class="btn primary local-model-save">
           Save settings
         </button>

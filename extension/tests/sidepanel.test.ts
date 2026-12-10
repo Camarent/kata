@@ -625,7 +625,7 @@ describe("renderPanel", () => {
 
   it("mounts the local model settings form on the Settings tab when a handler is given", () => {
     const localModel = {
-      settings: { host: "127.0.0.1", port: 11434, modelName: "" },
+      settings: { host: "127.0.0.1", port: 11434 },
       probe: null,
     };
     const h = handlers({
@@ -640,7 +640,7 @@ describe("renderPanel", () => {
 
   it("keeps a typed host value and its focus when the panel is drawn again", () => {
     const localModel = {
-      settings: { host: "127.0.0.1", port: 11434, modelName: "" },
+      settings: { host: "127.0.0.1", port: 11434 },
       probe: null,
     };
     const h = handlers({
@@ -663,7 +663,7 @@ describe("renderPanel", () => {
   });
 
   it("a successful save wins over the typed host value on the draw right after it", () => {
-    const stored = { host: "127.0.0.1", port: 11434, modelName: "" };
+    const stored = { host: "127.0.0.1", port: 11434 };
     const h = handlers({
       localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}) },
     });
@@ -687,7 +687,7 @@ describe("renderPanel", () => {
   });
 
   it("keeps a host typed after a save when the panel is drawn again", () => {
-    const stored = { host: "127.0.0.1", port: 11434, modelName: "" };
+    const stored = { host: "127.0.0.1", port: 11434 };
     const h = handlers({
       localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}) },
     });
@@ -724,7 +724,7 @@ describe("renderPanel", () => {
   });
 
   it("shows the saved values on both draws of one save", () => {
-    const stored = { host: "127.0.0.1", port: 11434, modelName: "" };
+    const stored = { host: "127.0.0.1", port: 11434 };
     const h = handlers({
       localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}) },
     });

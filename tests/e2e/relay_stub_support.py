@@ -110,7 +110,7 @@ def open_add_on_on_stub(
     """
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     open_panel(driver, browser_name)
-    settings = {"host": LOOPBACK, "port": stub.port, "modelName": STUB_MODEL_NAME}
+    settings = {"host": LOOPBACK, "port": stub.port}
     reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
     assert reply == {"ok": True}, reply
     seed_session(driver, core_base, token)

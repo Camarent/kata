@@ -18,7 +18,7 @@ import pytest
 
 from browser.conftest import LOOPBACK_HOST_PATTERN
 from browser.fake_anthropic import ANSWER_TEXT, MESSAGES_PATH, RecordedRequest, fake_anthropic
-from browser.fake_local_model import MODEL_NAME, fake_local_model
+from browser.fake_local_model import fake_local_model
 from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
 from browser.stub_core import NO_CONTENT, RELAY_NEXT_PATH, relay_routes, stub_core
@@ -79,7 +79,6 @@ def _seed_local_model(driver: Any, port: int) -> None:
         "scheme": "http",
         "host": LOOPBACK,
         "port": port,
-        "modelName": MODEL_NAME,
     }
     reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
     assert reply == {"ok": True}, reply

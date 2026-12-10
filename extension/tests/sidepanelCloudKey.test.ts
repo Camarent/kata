@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { ANTHROPIC_BASE_URL, OPENAI_BASE_URL } from "../src/config";
 import { KIND_DEFAULTS } from "../src/cloudKey";

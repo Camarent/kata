@@ -1,7 +1,7 @@
-"""Browser proof of the Settings home list and the Model field after a saved name.
+"""Browser proof of the Settings home list and the model level inputs after a saved edit.
 
-The settings home is a list of buttons: no bullet markers. A saved model name shows in the Model
-field after the panel reloads. Runs once per browser (browser_name param, see conftest.py). A missing
+The settings home is a list of buttons: no bullet markers. A saved model level shows in its input
+after the panel reloads. Runs once per browser (browser_name param, see conftest.py). A missing
 browser, driver or selenium skips that case; nothing here reaches beyond 127.0.0.1.
 """
 
@@ -11,7 +11,6 @@ from typing import Any
 
 import pytest
 
-from browser.fake_local_model import MODEL_NAME
 from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
@@ -21,10 +20,10 @@ TABS_SELECTOR = "nav.tabs"
 SETTINGS_TAB_SELECTOR = ".tab-settings"
 HOME_LIST_SELECTOR = "section.settings-home ul"
 HOME_ROW_SELECTOR = "section.settings-home li.settings-row"
-MODEL_INPUT_SELECTOR = ".local-model-model-input"
+TAG_LEVEL_SELECTOR = '.local-model-level-input[data-task-class="tag"]'
+EDITED_LEVEL = "kata-xl"
 SAVE_SELECTOR = ".local-model-save"
 NOTICE_SELECTOR = ".local-model-notice"
-NAME_SELECTOR = ".local-model-name"
 ADDRESS_SELECTOR = ".local-model-address"
 
 
@@ -68,17 +67,18 @@ def test_settings_home_list_has_no_bullets(browser_name: str, driver: Any) -> No
         assert _list_style_of(driver, HOME_LIST_SELECTOR) == "none"
 
 
-def test_model_field_shows_saved_name_after_reload(browser_name: str, driver: Any) -> None:
+def test_model_level_edit_shows_after_reload(browser_name: str, driver: Any) -> None:
     with stub_core({}) as core_base:
         _open_signed_in_panel(driver, browser_name, core_base)
         _open_settings_tab(driver)
-        driver.find_element("css selector", MODEL_INPUT_SELECTOR).send_keys(MODEL_NAME)
+        level_input = driver.find_element("css selector", TAG_LEVEL_SELECTOR)
+        level_input.clear()
+        level_input.send_keys(EDITED_LEVEL)
         driver.find_element("css selector", SAVE_SELECTOR).click()
         wait_text(driver, NOTICE_SELECTOR, "Saved.")
-        assert f"Model: {MODEL_NAME}" in page_text(driver, NAME_SELECTOR)
         driver.refresh()
         _wait_for_tabs(driver)
         _open_settings_tab(driver)
-        assert f"Model: {MODEL_NAME}" in page_text(driver, NAME_SELECTOR)
-        assert "none chosen" not in page_text(driver, NAME_SELECTOR)
+        reloaded = driver.find_element("css selector", TAG_LEVEL_SELECTOR)
+        assert reloaded.get_attribute("value") == EDITED_LEVEL
         assert page_text(driver, ADDRESS_SELECTOR)

@@ -100,12 +100,11 @@ def _port_of(base: str) -> int:
     return int(base.rsplit(":", 1)[1])
 
 
-def _local_settings(port: int, model_name: str = MODEL_NAME) -> dict[str, Any]:
+def _local_settings(port: int) -> dict[str, Any]:
     return {
         "scheme": "http",
         "host": LOOPBACK,
         "port": port,
-        "modelName": model_name,
     }
 
 
@@ -235,20 +234,6 @@ def _local_model_failed(driver: Any, browser_name: str, page_server: str) -> Gen
 
 
 @contextmanager
-def _local_model_off(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
-    with fake_local_model() as model_base, stub_core({}) as core_base:
-        _open_signed_in(
-            driver,
-            browser_name,
-            core_base,
-            local_settings=_local_settings(_port_of(model_base), model_name=""),
-            granted=[model_base],
-        )
-        _open_settings_tab(driver)
-        yield
-
-
-@contextmanager
 def _server_down(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
     # The session points at a loopback port with nothing listening: the link probe fails and the panel shows the server down.
     port = _closed_port()
@@ -292,7 +277,6 @@ SCREEN_SETUPS: dict[str, Callable[[Any, str, str], AbstractContextManager[None]]
     "settings": _settings,
     "local-model-ok": _local_model_ok,
     "local-model-failed": _local_model_failed,
-    "local-model-off": _local_model_off,
     "server-down": _server_down,
 }
 SHOT_PLAN = load_shot_plan()

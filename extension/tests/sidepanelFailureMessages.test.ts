@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOCAL_MODEL_SETTINGS } from "../src/localModel";
+import { defaultModelTable } from "../src/modelLevels";
 import { renderLocalModel, localModelHandlers } from "../src/sidepanelLocalModel";
 import type { PanelState } from "../src/sidepanelState";
 import type { StorageArea } from "../src/tokenStore";
@@ -136,7 +137,7 @@ describe("permission refused", () => {
       state,
       draw: () => {},
     });
-    await handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, modelName: "" });
+    await handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, models: defaultModelTable() });
     expect(state.localModel?.notice).toBe(failureMessage("permission_refused").message);
   });
 });

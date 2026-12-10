@@ -111,7 +111,7 @@ function routedFetch(queue: Queued[], cloudStatus: number, sent: Sent[]) {
 /** Runs one relay pass against the fake fetch and records what the console printed. */
 async function runPass(scenario: Scenario): Promise<Run> {
   const storage = memoryArea();
-  await saveLocalModelSettings(storage, { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "local-model", useLocalModel: false });
+  await saveLocalModelSettings(storage, { ...DEFAULT_LOCAL_MODEL_SETTINGS, useLocalModel: false });
   if (scenario.cloudKey) await saveCloudKey(storage, KEY_MARKER, CLOUD_BASE, { kind: "openai", model: "cloud-model" });
   const sent: Sent[] = [];
   const fetchImpl = routedFetch(scenario.queue, scenario.cloudStatus ?? 200, sent);
