@@ -104,6 +104,10 @@ describe("scan results screen", () => {
     expect(rows[0]?.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[15]);
     expect(rows[1]?.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[16]);
     expect(rows[2]?.querySelector(".badge")?.textContent).toBe(TEXT_SCAN_RESULTS[17]);
+    // Each state badge carries its state class: the class the panelCss chip tint and border key on.
+    expect(rows[0]?.querySelector("wa-badge.badge.known")).not.toBeNull();
+    expect(rows[1]?.querySelector("wa-badge.badge.learning")).not.toBeNull();
+    expect(rows[2]?.querySelector("wa-badge.badge.new")).not.toBeNull();
   });
 
   it("I know this on a tagged row calls onKnown with its topic id, then shows the badge known and no button", async () => {

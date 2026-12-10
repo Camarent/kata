@@ -33,11 +33,14 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .check input { width: 18px; height: 18px; min-height: 36px; min-width: 36px; }
 .field { margin: 0 0 var(--gap-lg); }
 
-.sg { display: inline-flex; vertical-align: middle; }
+/* State chip: text is --color-text on the state tint (contrast 4.5:1 or more in both schemes); the state
+   shows as tint and border. Web Awesome reads its fill, text and border from the --wa-color-*-loud vars. */
+.sg { display: inline-flex; vertical-align: middle; color: var(--color-text);
+  --wa-color-on-loud: var(--color-text); --wa-color-fill-loud: var(--color-new-tint); --wa-color-border-loud: var(--color-new); }
 .sg .ico { width: 16px; height: 16px; }
-.sg.known { color: var(--color-known); }
-.sg.learning { color: var(--color-learning); }
-.sg.new { color: var(--color-new); }
+.sg.known { --wa-color-fill-loud: var(--color-known-tint); --wa-color-border-loud: var(--color-known); }
+.sg.learning { --wa-color-fill-loud: var(--color-learning-tint); --wa-color-border-loud: var(--color-learning); }
+.sg.new { --wa-color-fill-loud: var(--color-new-tint); --wa-color-border-loud: var(--color-new); }
 .def { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .path { color: var(--color-text-muted); font-size: var(--font-size-small); }
 .tag { font-size: 12px; border: 1px solid var(--color-border); border-radius: 4px; padding: 0 6px; background: var(--color-surface); }
