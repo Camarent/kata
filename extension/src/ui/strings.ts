@@ -402,7 +402,7 @@ export const FAILURE_PENDING_COPY = {
     next: "Add your key under Settings, Cloud key.",
   },
   // Placeholder wording: the error-messages stage owns the wording of this line.
-  no_engine: "No model is available: check Settings, Local model and Cloud key.",
+  no_engine: "No model is available: check Settings, Models and Cloud key.",
   // Placeholder wording: the error-messages stage owns the wording of this line.
   secret_blocked: "A secret was found in the text, so it was not sent to the cloud.",
   permission_refused: {

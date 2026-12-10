@@ -1,9 +1,7 @@
 import type { PanelHandlers, SettingsPageHandlers } from "./types";
-import { el, button } from "./ui/dom";
-import { EXAM_MODE_TEXT } from "./ui/strings";
+import { el } from "./ui/dom";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import { routeScreen } from "./ui/panel/router";
-import { renderExamModeSwitch } from "./ui/panel/examModeSwitch";
 import { statusText } from "./ui/panel/statusText";
 import { drawScreen } from "./ui/panel/screens";
 import { renderCloudKeySettings } from "./ui/panel/CloudKeyForm";
@@ -17,8 +15,7 @@ import {
 import { renderLocalModel, renderLocalModelSettings } from "./sidepanelLocalModel";
 import type { PanelState, SettingsView } from "./sidepanelState";
 
-/** Panel-only exam texts: the Settings button that opens the entry form, and the score line label. */
-const EXAM_ENTRY_OPEN = "Enter exam result";
+/** Panel-only exam text: the score line label of the exam result screen. */
 const EXAM_SCORE_LABEL = "Score:";
 
 /** Device label the connection page shows: the panel keeps no per-device name, so it names the browser. */
@@ -69,7 +66,7 @@ function settingsSubpage(state: PanelState, settings: SettingsView, handlers: Se
   }
 }
 
-/** Settings tab: the ignored list or cloud key page when open, else the settings home then the local model section. */
+/** Settings tab: the ignored list or cloud key page when open, else the settings home with the local model section in it. */
 export function renderSettingsView(state: PanelState, handlers: PanelHandlers): HTMLElement {
   const tab = el("div", undefined, "settings-tab");
   if (state.settingsPage === "ignored" && handlers.ignoredList !== undefined) {
@@ -108,19 +105,12 @@ export function renderSettingsView(state: PanelState, handlers: PanelHandlers): 
   const open = (page: SettingsPage) => {
     void handlers.onOpenSettingsPage?.(page);
   };
-  tab.append(routeScreen("settings-home", undefined, { onOpen: open }));
-  const onExamModeToggle = handlers.onExamModeToggle;
-  if (onExamModeToggle !== undefined) {
-    tab.append(renderExamModeSwitch({ on: state.examMode === true }, { onToggle: onExamModeToggle }));
-  }
-  // Exam mode errors (core unreachable, idle end) show here: the settings tab is where the switch lives.
-  const status = state.status;
-  if (status.kind === "notice" && (status.text === EXAM_MODE_TEXT.errorCore || status.text === EXAM_MODE_TEXT.errorIdle)) {
-    tab.append(el("p", statusText(status), "status"));
-  }
-  tab.append(renderLocalModel(handlers));
-  if (handlers.localModel !== undefined) tab.append(renderLocalModelSettings(state.localModel, handlers.localModel));
-  const onOpenExamEntry = handlers.onOpenExamEntry;
-  if (onOpenExamEntry !== undefined) tab.append(button(EXAM_ENTRY_OPEN, () => onOpenExamEntry(), "open-exam-entry"));
+  const home = routeScreen("settings-home", undefined, { onOpen: open });
+  const models = renderLocalModel(handlers);
+  // The form goes inside the Models section, so its controls sit under that heading.
+  if (handlers.localModel !== undefined) models.append(renderLocalModelSettings(state.localModel, handlers.localModel));
+  // Models sits second, under Account and server: it goes inside the home, after its first section.
+  home.querySelector("section.settings-section")?.after(models);
+  tab.append(home);
   return tab;
 }

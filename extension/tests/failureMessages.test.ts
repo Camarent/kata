@@ -54,7 +54,7 @@ describe("failureMessage", () => {
 
   it("returns the placeholder line for no_engine and secret_blocked", () => {
     expect(failureMessage("no_engine").message).toBe(
-      "No model is available: check Settings, Local model and Cloud key.",
+      "No model is available: check Settings, Models and Cloud key.",
     );
     expect(failureMessage("secret_blocked").message).toBe(
       "A secret was found in the text, so it was not sent to the cloud.",

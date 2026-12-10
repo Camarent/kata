@@ -540,6 +540,16 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(root.querySelector(".em-result")).not.toBeNull());
     });
 
+    it("turning the switch off from the scan tab still opens the exam result screen", async () => {
+      const { api, sendMessage } = examChrome(true);
+      await bootPanel(mountPoint(), api);
+      openTab("scan");
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
+      switchButton()!.click();
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:end" }));
+      await vi.waitFor(() => expect(root.querySelector(".em-result")).not.toBeNull());
+    });
+
     it("a kata.examMode change re-reads the state and redraws the switch", async () => {
       const { api, background, fire } = examChrome(false);
       await bootPanel(mountPoint(), api);
@@ -1138,6 +1148,19 @@ describe("bootPanel Tracks tab and settings home", () => {
     clickHost(root.querySelector("wa-button.exam-done"));
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:confirmExamResult", resultId: 5, conceptIds: [] });
+  });
+
+  it("the exam entry button opens the entry form from the Review tab", async () => {
+    root = document.createElement("main");
+    document.body.append(root);
+    const reviewRow = { conceptId: 5, label: "ser", state: null, evidence: "" };
+    const { api } = chromeWith({ "panel:review": { ok: true, data: [reviewRow] } });
+    await bootPanel(root, api);
+    openTab("review");
+    await vi.waitFor(() => expect(root.querySelector("li.review-row")).not.toBeNull());
+    root.querySelector<HTMLButtonElement>("button.open-exam-entry")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.exam-entry")).not.toBeNull());
+    expect(root.querySelector("li.review-row")).toBeNull();
   });
 
   /** Opens the exam entry on the settings tab and fills the date; the caller sets the score and saves. */

@@ -227,6 +227,11 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     onOpenExamEntry() {
+      // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
+      // Review state is cleared too: from the Review tab it would otherwise keep the Review screen up.
+      state.review = null;
+      state.reviewQuiz = null;
+      state.tab = "settings";
       state.examScreen = { kind: "entry", failed: false };
       draw();
     },

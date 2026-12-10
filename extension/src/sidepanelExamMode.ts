@@ -127,7 +127,13 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
         }
         // Turning the switch off opens the result screen; the saved result then leads to the proposals.
         // A refused end leaves the switch on: no result screen then.
-        if (!next && !state.examMode) state.examScreen = { kind: "em-result", result: emptyExamModeResult() };
+        // The result form draws in the Settings tab, so turning off from another tab selects that tab (as onOpenExamEntry does).
+        if (!next && !state.examMode) {
+          state.review = null;
+          state.reviewQuiz = null;
+          state.tab = "settings";
+          state.examScreen = { kind: "em-result", result: emptyExamModeResult() };
+        }
         draw();
       },
 
