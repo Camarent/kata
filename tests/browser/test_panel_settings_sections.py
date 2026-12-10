@@ -16,7 +16,7 @@ from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
 TABS_SELECTOR = "nav.tabs"
-SETTINGS_TAB_SELECTOR = ".tab-settings"
+SETTINGS_TAB_SELECTOR = ".panel-head wa-button.open-settings"
 SETTINGS_TAB_BODY_SELECTOR = ".settings-tab"
 HOME_ROW_SELECTOR = "section.settings-home li.settings-row"
 SECTION_SELECTOR = "section.settings-section"

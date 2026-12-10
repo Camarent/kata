@@ -27,7 +27,9 @@ EDGE_GAP_PX = 8
 # resizes by the difference until innerWidth matches. Tries are capped so a stuck browser fails.
 VIEWPORT_FIT_TRIES = 5
 # Tab names in tab bar order (extension/src/ui/panel/TabBar.tsx TABS); each wa-tab has the class tab-<name>.
-TAB_NAMES = ["scan", "review", "courses", "tracks", "settings"]
+TAB_NAMES = ["scan", "review", "courses", "tracks"]
+# Settings has no tab: the panel header button opens it and the tab bar leaves the screen.
+SETTINGS_BUTTON_SELECTOR = ".panel-head wa-button.open-settings"
 TAB_BAR_SELECTOR = "nav.tabs"
 TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"
 SIGNIN_SCREEN = "signin"
@@ -130,6 +132,11 @@ def test_no_control_touches_panel_edge(
         for name in TAB_NAMES:
             open_tab(driver, name)
             check_screen(driver, name, width, tmp_path, problems)
+        driver.find_element("css selector", SETTINGS_BUTTON_SELECTOR).click()
+        wait.until(
+            lambda d: d.execute_script("return !!document.querySelector('section.settings-home')")
+        )
+        check_screen(driver, "settings", width, tmp_path, problems)
     assert not problems, (
         f"controls within {EDGE_GAP_PX}px of the panel edge or a sideways scroll: {problems}"
     )

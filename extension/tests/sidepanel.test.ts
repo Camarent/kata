@@ -510,7 +510,6 @@ describe("renderPanel", () => {
       "Review",
       "Courses",
       "Tracks",
-      "Settings",
     ]);
     expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-scan")).toBe(true);
   });
@@ -543,11 +542,11 @@ describe("renderPanel", () => {
   it("calls onTab with the tab of the clicked tab button", () => {
     const h = handlers();
     renderPanel(root, { session, rows: [], status: { kind: "idle" } }, h);
-    for (const tab of ["review", "courses", "tracks", "settings", "scan"]) {
+    for (const tab of ["review", "courses", "tracks", "scan"]) {
       root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
       expect(h.onTab).toHaveBeenLastCalledWith(tab);
     }
-    expect(h.onTab).toHaveBeenCalledTimes(5);
+    expect(h.onTab).toHaveBeenCalledTimes(4);
   });
 
   it("draws the review rows when state.review is set and marks the Review tab", () => {

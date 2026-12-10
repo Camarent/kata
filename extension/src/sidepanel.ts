@@ -78,7 +78,7 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
     return;
   }
   const tab = currentTab(state);
-  root.append(renderConnection(state.link));
+  root.append(renderConnection(state.link, () => void handlers.onTab("settings")));
   if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
   drawExamControls(root, state, handlers);
   root.append(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));

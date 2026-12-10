@@ -50,11 +50,13 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .panel-head .app-name { flex: 1; font-size: var(--font-size-md); font-weight: 600; }
 /* wa-button draws its own box: the shared .btn box on the host would show as a second border and padding. */
 .settings-connection wa-button.change-server, .settings-connection wa-button.disconnect, .settings-row wa-button { border: 0; padding: 0; background: none; margin: 0 var(--space-2) var(--space-2) 0; }
+/* Header Settings button: its 36 px target, so the header stays one 48 px row. */
+.panel-head wa-button.open-settings::part(base) { min-height: 36px; font-size: var(--font-size-xs); }
 .connind { font: inherit; font-size: var(--font-size-xs); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; padding: var(--space-0-5) var(--space-2); min-height: 36px; min-width: 36px; cursor: pointer; color: var(--color-text); display: inline-flex; align-items: center; gap: var(--space-1); }
 .tabs { display: flex; border-bottom: 1px solid var(--color-border); }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
 .tabs wa-tab { flex: 1 1 0; min-width: 0; }
-.tabs wa-tab::part(base) { padding: var(--space-2); font-size: var(--font-size-xs); width: 100%; justify-content: center; white-space: normal; text-align: center; }
+.tabs wa-tab::part(base) { padding: var(--space-2) var(--space-1); font-size: var(--font-size-xs); width: 100%; justify-content: center; white-space: nowrap; text-align: center; }
 .tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: var(--space-2) 0; font-size: var(--font-size-small); }
 .tabs .tab[aria-pressed="true"], .tabs .tab[aria-selected="true"] { background: none; color: var(--color-text); border-bottom-color: var(--color-accent); font-weight: 600; }
 .banner { border-radius: var(--radius); padding: var(--space-2) var(--space-2-5); font-size: var(--font-size-small); margin-bottom: var(--space-3); border: 1px solid var(--color-border); background: var(--color-surface); }

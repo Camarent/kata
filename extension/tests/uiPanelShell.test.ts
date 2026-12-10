@@ -341,11 +341,20 @@ describe("panel shell screens, one test per inventory state", () => {
 
   it("tab bar: only the current tab is marked selected, not the first one", () => {
     const root = document.createElement("div");
-    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "settings" }, handlers());
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "courses" }, handlers());
     const selected = [...root.querySelectorAll("nav.tabs wa-tab")].map((tab) => tab.getAttribute("aria-selected"));
-    expect(selected).toEqual(["false", "false", "false", "false", "true"]);
-    expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-settings")).toBe(true);
-    expect(root.querySelector("nav.tabs wa-tab.tab-settings")?.getAttribute("aria-selected")).toBe("true");
+    expect(selected).toEqual(["false", "false", "true", "false"]);
+    expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-courses")).toBe(true);
+    expect(root.querySelector("nav.tabs wa-tab.tab-courses")?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("header: the Settings button opens the settings tab and is not a tab", () => {
+    const root = document.createElement("div");
+    const onTab = vi.fn();
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "scan" }, { ...handlers(), onTab });
+    expect(root.querySelector("nav.tabs wa-tab.tab-settings")).toBeNull();
+    root.querySelector<HTMLElement>(".panel-head wa-button.open-settings")!.click();
+    expect(onTab).toHaveBeenCalledWith("settings");
   });
 
   it("scan strip: state, chunk and model parts are joined by a separator", () => {

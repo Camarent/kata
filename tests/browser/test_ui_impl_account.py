@@ -53,6 +53,7 @@ REVIEW_ROUTES: dict[str, Any] = {
 }
 
 TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"
+SETTINGS_BUTTON_SELECTOR = ".panel-head wa-button.open-settings"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
 SCAN_REASON_SELECTOR = "p.server-down"
 QUIZ_BUTTON_SELECTOR = "button.quiz"
@@ -196,7 +197,7 @@ def test_sign_out_clears_the_session_and_shows_the_sign_in_form(
 ) -> None:
     with stub_core({HEALTH_PATH: HEALTH_OK}) as base_url:
         _sign_in(driver, browser_name, base_url)
-        _open_tab(driver, "settings")
+        _click_when_present(driver, SETTINGS_BUTTON_SELECTOR)
         _click_when_present(driver, OPEN_CONNECTION_SELECTOR)
         _click_when_present(driver, SIGN_OUT_SELECTOR)
         _click_when_present(driver, CONFIRM_SIGN_OUT_SELECTOR)
@@ -235,7 +236,7 @@ def test_settings_sites_remove_drops_the_entry(browser_name: str, driver: Any) -
         _sign_in(driver, browser_name, base_url)
         reply = driver.execute_async_script(SEED_STORAGE_SCRIPT, AUTO_SCAN_SITES_KEY, SITES)
         assert reply == {"ok": True}, reply
-        _open_tab(driver, "settings")
+        _click_when_present(driver, SETTINGS_BUTTON_SELECTOR)
         _click_when_present(driver, OPEN_SITES_SELECTOR)
         wait_until(driver, PANEL_WAIT_SECONDS, lambda d: _site_texts(d) == SITES)
         _click_when_present(driver, REMOVE_SITE_SELECTOR)

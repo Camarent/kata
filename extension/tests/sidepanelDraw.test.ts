@@ -67,7 +67,8 @@ describe("panel draw", () => {
     root.remove();
   });
 
-  it.each(TABS)("marks the %s tab as the current tab", (tab) => {
+  // Settings is not a tab of the bar: it opens from the panel header, so only the four bar tabs are marked.
+  it.each(TABS.filter((tab) => tab !== "settings"))("marks the %s tab as the current tab", (tab) => {
     renderPanel(root, stateFor(tab), handlers());
 
     expect(root.querySelector(`.tab-${tab}[aria-current="page"]`)).not.toBeNull();

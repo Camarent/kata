@@ -21,7 +21,7 @@ LOOPBACK = "127.0.0.1"
 # Storage key of the local model settings (extension/src/localModel.ts LOCAL_MODEL_KEY).
 LOCAL_MODEL_KEY = "kata.localModel"
 TABS_SELECTOR = "nav.tabs"
-SETTINGS_TAB_SELECTOR = ".tab-settings"
+SETTINGS_TAB_SELECTOR = ".panel-head wa-button.open-settings"
 ADDRESS_SELECTOR = ".local-model-address"
 PORT_SELECTOR = ".local-model-port"
 STATUS_SELECTOR = ".local-model-status"

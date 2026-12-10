@@ -43,7 +43,7 @@ CONNECTED_WAIT_SCRIPT = (
 )
 
 
-SETTINGS_TAB_SELECTOR = ".tab-settings"
+SETTINGS_TAB_SELECTOR = ".panel-head wa-button.open-settings"
 OPEN_CONNECTION_SELECTOR = ".open-connection"
 MOVED_BUTTON_SELECTORS = [
     ".settings-connection wa-button.change-server",

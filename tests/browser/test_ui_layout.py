@@ -67,11 +67,15 @@ document.getElementById('layout-rows')?.remove();
 SCAN_RESULTS_TS = Path(__file__).resolve().parents[2] / "extension/src/ui/panel/scanResults.ts"
 LABEL_CLASS_RE = re.compile(r'h\("span", \{ class: "([^"]+)" \}, (?:displayLabel\()?row\.label\)')
 # Signed-in views: the tab bar entries, each wa-tab has the class tab-<name> (extension/src/ui/panel/TabBar.tsx TABS).
+# Settings is not a tab: the panel header button opens it.
 SIGNIN_VIEW = "signin"
-SIGNED_IN_TABS = ["scan", "courses", "settings"]
+SETTINGS_VIEW = "settings"
+SIGNED_IN_TABS = ["scan", "courses", SETTINGS_VIEW]
 TARGET_VIEWS = [SIGNIN_VIEW, *SIGNED_IN_TABS]
 TAB_BAR_SELECTOR = "nav.tabs"
 TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"
+SETTINGS_BUTTON_SELECTOR = ".panel-head wa-button.open-settings"
+SETTINGS_HOME_SELECTOR = "section.settings-home"
 TAB_ACTIVE_JS = """
 const tab = document.querySelector(arguments[0]);
 return tab !== null && tab.getAttribute('aria-current') === 'page';
@@ -127,6 +131,16 @@ def click_tab(driver: Any, name: str) -> None:
     wait.until(lambda d: d.execute_script(TAB_ACTIVE_JS, selector))
 
 
+def click_settings(driver: Any) -> None:
+    """Click the header Settings button and wait until the settings home is drawn."""
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    driver.find_element("css selector", SETTINGS_BUTTON_SELECTOR).click()
+    wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+    wait.until(
+        lambda d: d.execute_script(f"return !!document.querySelector('{SETTINGS_HOME_SELECTOR}')")
+    )
+
+
 def signed_in_targets(driver: Any, browser_name: str, tab: str) -> list[dict[str, Any]]:
     """Open the panel signed in with a stub core, click the tab, and measure its visible targets."""
     open_panel(driver, browser_name)
@@ -135,7 +149,10 @@ def signed_in_targets(driver: Any, browser_name: str, tab: str) -> list[dict[str
         grant_host_permission(driver, base_url)
         driver.get(panel_url(browser_name))
         wait_for_tab_bar(driver)
-        click_tab(driver, tab)
+        if tab == SETTINGS_VIEW:
+            click_settings(driver)
+        else:
+            click_tab(driver, tab)
         return driver.execute_script(TARGETS_JS)
 
 

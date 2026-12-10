@@ -49,7 +49,7 @@ def test_panel_exam_result_screen(browser_name: str, driver: Any) -> None:
             return lambda d: d.execute_script(f"return !!document.querySelector('{selector}')")
 
         wait.until(present("nav.tabs"))
-        _click(driver, "nav.tabs wa-tab.tab-settings")
+        _click(driver, ".panel-head wa-button.open-settings")
         wait.until(present("button.open-exam-entry"))
         _click(driver, "button.open-exam-entry")
         wait.until(present("section.exam-entry"))

@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
+from browser.shots import set_viewport
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
@@ -48,13 +49,33 @@ return {
 """
 
 
-def _open_active_tab_geometry(driver: Any, browser_name: str, page_server: str) -> dict[str, Any]:
-    """Opens the connected panel at 390 px on its active tab and returns the geometry of that tab."""
+# Each tab label: whether its text sits on one line (a single client rect, no taller than one line box).
+TAB_LINES_SCRIPT = """
+const tabs = Array.from(document.querySelectorAll('nav.tabs wa-tab'));
+return tabs.map((tab) => {
+  const range = document.createRange();
+  range.selectNodeContents(tab);
+  const rects = range.getClientRects();
+  const lineHeight = parseFloat(getComputedStyle(tab).lineHeight) || range.getBoundingClientRect().height;
+  return {
+    label: tab.textContent.trim(),
+    rects: rects.length,
+    height: range.getBoundingClientRect().height,
+    lineHeight: lineHeight,
+  };
+});
+"""
+
+
+def _open_connected_panel_390(driver: Any, browser_name: str, page_server: str) -> None:
+    """Opens the connected panel at 390 px; returns once the tab bar has rendered."""
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    driver.set_window_size(NARROW_WIDTH, NARROW_HEIGHT)
+    set_viewport(driver, NARROW_WIDTH, NARROW_HEIGHT)
     driver.get(f"{page_server}{LESSON_PATH}")
     driver.switch_to.new_window("tab")
     open_panel(driver, browser_name)
+    # The panel opens in a window of its own: size its viewport again, firefox keeps a narrower one.
+    set_viewport(driver, NARROW_WIDTH, NARROW_HEIGHT)
     with stub_core({}) as base_url:
         seed_session(driver, base_url)
         grant_host_permission(driver, base_url)
@@ -63,9 +84,12 @@ def _open_active_tab_geometry(driver: Any, browser_name: str, page_server: str) 
         wait.until(
             lambda d: d.execute_script(f"return !!document.querySelector('{ACTIVE_TAB_SELECTOR}')")
         )
-        return driver.execute_script(
-            ACTIVE_TAB_GEOMETRY_SCRIPT, ACTIVE_TAB_SELECTOR, TAB_BAR_SELECTOR
-        )
+
+
+def _open_active_tab_geometry(driver: Any, browser_name: str, page_server: str) -> dict[str, Any]:
+    """Opens the connected panel at 390 px on its active tab and returns the geometry of that tab."""
+    _open_connected_panel_390(driver, browser_name, page_server)
+    return driver.execute_script(ACTIVE_TAB_GEOMETRY_SCRIPT, ACTIVE_TAB_SELECTOR, TAB_BAR_SELECTOR)
 
 
 def test_tab_label_gap_to_highlight_edge(browser_name: str, driver: Any, page_server: str) -> None:
@@ -87,3 +111,22 @@ def test_scan_results_label_not_clipped_390(
     assert not geometry["tabClipped"], geometry
     assert geometry["labelLeft"] >= geometry["barLeft"], geometry
     assert geometry["labelRight"] <= geometry["barRight"], geometry
+
+
+def test_every_tab_label_one_line_390(browser_name: str, driver: Any, page_server: str) -> None:
+    _open_connected_panel_390(driver, browser_name, page_server)
+    tab_count = driver.execute_script("return document.querySelectorAll('nav.tabs wa-tab').length")
+    assert tab_count == 4, tab_count
+    wrapped = []
+    for index in range(tab_count):
+        driver.execute_script(
+            "document.querySelectorAll('nav.tabs wa-tab')[arguments[0]].click()", index
+        )
+        lines = driver.execute_script(TAB_LINES_SCRIPT)
+        assert len(lines) == tab_count, lines
+        wrapped.extend(
+            line
+            for line in lines
+            if line["rects"] != 1 or line["height"] > line["lineHeight"]
+        )
+    assert not wrapped, wrapped

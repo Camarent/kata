@@ -30,7 +30,7 @@ PANEL_WAIT_SECONDS = 20
 USER = "learner"
 ADD_ON_LABEL = "e2e-add-on"
 LOOPBACK = "127.0.0.1"
-SETTINGS_TAB_SELECTOR = ".tab-settings"
+SETTINGS_TAB_SELECTOR = ".panel-head wa-button.open-settings"
 CHECK_SELECTOR = ".local-model-check"
 STATUS_SELECTOR = ".local-model-status"
 # The panel's status line for a stopped model: "Answers: no. " plus PROBE_OFFLINE_TEXT of the add-on's localModel.

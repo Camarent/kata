@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
-import { INLINE_PENDING_COPY, TEXT_APP_NAME, TEXT_CONN_DETAIL } from "../strings";
+import { INLINE_PENDING_COPY, SCAN_RESULTS_TEXT, TEXT_APP_NAME, TEXT_CONN_DETAIL } from "../strings";
 
 const [CONNECTED, SERVER_DOWN, RETRY_NOW, SHOW_UNSYNCED, SCAN_OFF] = TEXT_CONN_DETAIL;
 
@@ -18,22 +18,25 @@ function indicatorText(link: ConnectionDetailProps): string {
   return SERVER_DOWN;
 }
 
-/** Header block: the app name and the one connection status, once the link state is known. */
-function ConnectionHead({ link }: { link: ConnectionDetailProps | undefined }): JSX.Element {
+/** Header block: the app name, the one connection status once the link state is known, and the Settings button. */
+function ConnectionHead({ link, onSettings }: { link: ConnectionDetailProps | undefined; onSettings: () => void }): JSX.Element {
   return (
     <div class="panel-head connection">
       <span class="app-name">{TEXT_APP_NAME}</span>
       {link !== undefined && <span class="connind">{indicatorText(link)}</span>}
+      <wa-button type="button" class="open-settings" onClick={() => onSettings()}>
+        {SCAN_RESULTS_TEXT.settings}
+      </wa-button>
     </div>
   );
 }
 
 /**
- * Compact panel header: the app name and the connection indicator (once the link state is known).
+ * Compact panel header: the app name, the connection indicator (once the link state is known) and the Settings button.
  * The server URL, Change server and Disconnect live on the Settings connection page.
  */
-export function renderConnection(link: ConnectionDetailProps | undefined): HTMLElement {
-  return mountPreact(ConnectionHead, { link });
+export function renderConnection(link: ConnectionDetailProps | undefined, onSettings: () => void): HTMLElement {
+  return mountPreact(ConnectionHead, { link, onSettings });
 }
 
 type ConnectionDetailViewProps = ConnectionDetailProps & { handlers: PanelHandlers };

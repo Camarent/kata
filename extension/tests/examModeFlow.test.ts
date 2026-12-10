@@ -82,7 +82,7 @@ describe("exam mode flow in the settings tab", () => {
   /** Boots the panel and opens the settings tab. */
   async function openSettings(chrome: ReturnType<typeof examFlowChrome>) {
     await bootPanel(mountPoint(), chrome.api);
-    root.querySelector<HTMLButtonElement>(".tab-settings")?.click();
+    root.querySelector<HTMLElement>(".panel-head wa-button.open-settings")?.click();
     await vi.waitFor(() => expect(switchButton()).not.toBeNull());
   }
 

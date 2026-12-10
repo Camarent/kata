@@ -17,7 +17,7 @@ from browser.stub_core import stub_core
 from browser.waits import page_text, wait_text
 
 TABS_SELECTOR = "nav.tabs"
-SETTINGS_TAB_SELECTOR = ".tab-settings"
+SETTINGS_TAB_SELECTOR = ".panel-head wa-button.open-settings"
 HOME_LIST_SELECTOR = "section.settings-home ul"
 HOME_ROW_SELECTOR = "section.settings-home li.settings-row"
 HOST_INPUT_SELECTOR = ".local-model-host-input"
