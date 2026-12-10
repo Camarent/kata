@@ -123,6 +123,30 @@ function compareFindings(a: SecretFinding, b: SecretFinding): number {
   return a.kind < b.kind ? -1 : 1;
 }
 
+function within(span: Span, spans: readonly Span[]): boolean {
+  return spans.some(([lo, hi]) => lo <= span[0] && span[1] <= hi);
+}
+
+// Entropy floor for a match of `rule` at [start, end). Null: the match lies wholly inside a URL
+// span of a skipInUrls rule, so it is not a finding. Otherwise the floor in bits per character;
+// 0 means no entropy check. Inside a URL extent (path, query, fragment) the floor is raised to
+// URL_PATH_MIN_ENTROPY.
+function minEntropyFor(
+  rule: SecretRule,
+  start: number,
+  end: number,
+  urlSpans: readonly Span[],
+  urlExtents: readonly Span[],
+): number | null {
+  const span: Span = [start, end];
+  if (!rule.skipInUrls) return rule.minEntropy;
+  if (within(span, urlSpans)) return null;
+  if (within(span, urlExtents)) {
+    return Math.max(rule.minEntropy, URL_PATH_MIN_ENTROPY);
+  }
+  return rule.minEntropy;
+}
+
 // Findings in `text`, ordered by offset. Rules run in RULES order. A match that overlaps an
 // earlier finding is dropped, so one secret reports once under the most specific rule.
 export function scanSecrets(text: string): SecretFinding[] {
@@ -139,14 +163,10 @@ export function scanSecrets(text: string): SecretFinding[] {
   for (const rule of RULES) {
     for (const match of text.matchAll(rule.pattern)) {
       const start = match.index;
-      const span: Span = [start, start + match[0].length];
-      let minEntropy = rule.minEntropy;
-      if (rule.skipInUrls) {
-        if (urlSpans.some(([lo, hi]) => lo <= start && span[1] <= hi)) continue;
-        if (urlExtents.some(([lo, hi]) => lo <= start && span[1] <= hi)) {
-          minEntropy = Math.max(minEntropy, URL_PATH_MIN_ENTROPY);
-        }
-      }
+      const end = start + match[0].length;
+      const span: Span = [start, end];
+      const minEntropy = minEntropyFor(rule, start, end, urlSpans, urlExtents);
+      if (minEntropy === null) continue;
       if (claimed.some((other) => overlaps(span, other))) continue;
       if (minEntropy > 0 && entropy(match[0]) < minEntropy) continue;
       claimed.push(span);
