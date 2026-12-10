@@ -37,6 +37,9 @@ export const CARD_RULES_CSS = `
 .kata-popover[hidden] { display: none; }
 /* The float menu opens above its pill: the float sits at the bottom edge, so a fixed popover below it falls off screen. */
 .kata-float .kata-popover { position: absolute; right: 0; bottom: calc(100% + var(--space-2)); }
+/* Viewport-edge flips set by pin.tsx updateMenuSide: below the pin when no room above, left-aligned when no room left. */
+.kata-float.menu-below .kata-popover { bottom: auto; top: calc(100% + var(--space-2)); }
+.kata-float.menu-align-left .kata-popover { right: auto; left: 0; }
 .kata-popover > *, .kata-popover .row, .kata-popover p { margin: 0; }
 .kata-popover h2 { font-size: 15px; margin: 0; }
 .title { margin: 0; font-size: 15px; font-weight: 600; }

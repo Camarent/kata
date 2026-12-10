@@ -340,6 +340,55 @@ describe("mountPin", () => {
     expect(pin.menuOpen).toBe(false);
   });
 
+  describe("open menu side near a viewport edge", () => {
+    const MENU_HEIGHT = 120;
+    const MENU_WIDTH = 260;
+
+    // Mocks the pin box at (left, top)-(right, top + 40) and the open menu's size; restores both after.
+    const measure = (left: number, top: number, right: number) => {
+      const box = { left, top, right, bottom: top + 40, x: left, y: top, width: right - left, height: 40 };
+      const rect = vi
+        .spyOn(Element.prototype, "getBoundingClientRect")
+        .mockReturnValue({ ...box, toJSON: () => ({}) } as DOMRect);
+      const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(MENU_HEIGHT);
+      const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(MENU_WIDTH);
+      return () => {
+        rect.mockRestore();
+        height.mockRestore();
+        width.mockRestore();
+      };
+    };
+
+    const openAt = async (left: number, top: number, right: number) => {
+      const restore = measure(left, top, right);
+      try {
+        const { pin } = await mount(new PinPositionStore(fakeArea()));
+        pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
+        return pin.element;
+      } finally {
+        restore();
+      }
+    };
+
+    it("keeps the menu above and right-aligned when there is room", async () => {
+      const root = await openAt(200, 150, 300);
+      expect(root.classList.contains("menu-below")).toBe(false);
+      expect(root.classList.contains("menu-align-left")).toBe(false);
+    });
+
+    it("flips the menu below the pin when there is no room above it", async () => {
+      const root = await openAt(200, 10, 300);
+      expect(root.classList.contains("menu-below")).toBe(true);
+      expect(root.classList.contains("menu-align-left")).toBe(false);
+    });
+
+    it("aligns the menu to the pin's left edge when there is no room to its left", async () => {
+      const root = await openAt(0, 150, 40);
+      expect(root.classList.contains("menu-align-left")).toBe(true);
+      expect(root.classList.contains("menu-below")).toBe(false);
+    });
+  });
+
   it("shows the not-scanned text and the scan button while idle", async () => {
     const { pin } = await mount(new PinPositionStore(fakeArea()));
     pin.setStatus({ status: "idle" });

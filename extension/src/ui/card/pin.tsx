@@ -11,6 +11,9 @@ import { PinView, type PinViewHandlers, type PinViewState, type ScanState } from
 
 export type { ScanState } from "./pinView";
 
+/** Gap between the pin and the open menu; the same as --space-2 in cardCss. */
+const MENU_GAP_PX = 8;
+
 /** Undo state and actions the mini-menu calls. */
 export interface PinActions {
   /** Label of the last action Undo would revert; null when there is nothing to undo. */
@@ -51,6 +54,8 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     examOn: exam.isOn(),
     position: null,
     scan: { status: "idle" },
+    menuBelow: false,
+    menuAlignLeft: false,
   };
   const draw = (): void => render(<PinView state={state} on={handlers} />, container);
   const root = (): HTMLElement => container.firstElementChild as HTMLElement;
@@ -70,6 +75,7 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     document.addEventListener("mousedown", onOutside, true);
     document.addEventListener("click", onOutside, true);
     draw();
+    updateMenuSide();
   };
   function closeMenu(): void {
     if (!state.menuOpen) return;
@@ -80,11 +86,26 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     draw();
   }
 
+  // The open menu opens above the pin and right-aligned to it. Near a viewport edge it flips below the pin
+  // (no room above) or aligns to the pin's left edge (no room to the left). Measured again on every move.
+  const updateMenuSide = (): void => {
+    if (!state.menuOpen) return;
+    const popover = root().querySelector<HTMLElement>(".kata-popover");
+    const pinRect = root().getBoundingClientRect();
+    const menuBelow = pinRect.top - (popover?.offsetHeight ?? 0) - MENU_GAP_PX < 0;
+    const menuAlignLeft = pinRect.right - (popover?.offsetWidth ?? 0) < 0;
+    if (menuBelow === state.menuBelow && menuAlignLeft === state.menuAlignLeft) return;
+    state.menuBelow = menuBelow;
+    state.menuAlignLeft = menuAlignLeft;
+    draw();
+  };
+
   const place = (x: number, y: number): void => {
     const size = { width: root().offsetWidth, height: root().offsetHeight };
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     state.position = clampPinPosition({ x, y }, viewport, size);
     draw();
+    updateMenuSide();
   };
   // The button the user sees in the current state: the mascot when expanded, the icon when collapsed.
   const visibleButtonRect = (): DOMRect | null => {

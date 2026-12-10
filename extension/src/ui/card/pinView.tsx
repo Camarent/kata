@@ -47,6 +47,10 @@ export interface PinViewState {
   examOn: boolean;
   position: PinPosition | null;
   scan: ScanState;
+  /** The open menu sits below the pin: there is no room above it in the viewport. */
+  menuBelow: boolean;
+  /** The open menu aligns to the pin's left edge: there is no room left of its right edge. */
+  menuAlignLeft: boolean;
 }
 
 /** Handlers the pin view calls. */
@@ -101,6 +105,12 @@ function MascotIcon(): JSX.Element {
   );
 }
 
+/** The pin's root class: the menu side modifiers flip the open menu away from a viewport edge. */
+function floatClass(state: PinViewState): string {
+  const sides = [state.menuBelow && "menu-below", state.menuAlignLeft && "menu-align-left"].filter(Boolean);
+  return ["kata-float", ...sides].join(" ");
+}
+
 /** The pin as a Preact component. */
 export function PinView({ state, on }: { state: PinViewState; on: PinViewHandlers }): JSX.Element {
   const mascotTip = state.examOn ? EXAM_MODE_TEXT.pinTooltip : MASCOT_LABEL;
@@ -110,7 +120,7 @@ export function PinView({ state, on }: { state: PinViewState; on: PinViewHandler
     ? { left: `${state.position.x}px`, top: `${state.position.y}px`, right: "auto", bottom: "auto" }
     : undefined;
   return (
-    <div class="kata-float" data-screen={state.collapsed ? "pin-collapsed" : "pin"} style={style}>
+    <div class={floatClass(state)} data-screen={state.collapsed ? "pin-collapsed" : "pin"} style={style}>
       <div class="pinwrap" hidden={state.collapsed}>
         <span class="drag" aria-hidden="true" onPointerDown={on.onGripDown}>
           {GRIP_GLYPH}
