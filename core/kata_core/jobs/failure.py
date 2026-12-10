@@ -31,10 +31,27 @@ FailureOutcome = Literal[
     "model_error",
     "no_cloud_key",
     "unavailable",
+    "no_engine",
+    "secret_blocked",
 ]
+
+# Which secret kind the worker's scan blocked. A fixed set: no free text.
+SecretRule = Literal[
+    "aws_access_key",
+    "github_token",
+    "private_key",
+    "password_assignment",
+    "high_entropy",
+]
+
+# Where the blocked secret was found: the system prompt or the user's message.
+FoundIn = Literal["system", "user"]
 
 
 class ProviderOutcome(BaseModel):
     # the provider name as the worker's config spells it: lower case letters, digits, underscore
     provider: str = Field(pattern=r"^[a-z0-9_]{1,32}$")
     outcome: FailureOutcome
+    # set only when the outcome is secret_blocked: which secret kind and where it was found
+    rule: SecretRule | None = None
+    found_in: FoundIn | None = None

@@ -90,3 +90,25 @@ def test_detail_of_eight_entries_is_accepted(client: TestClient, db: ScratchData
     assert resp.status_code == 204
     status = client.get(f"/jobs/{job_id}", headers=headers).json()
     assert status["output"] == {"error": "model_error", "detail": detail}
+
+
+def test_secret_blocked_outcome_with_rule_and_found_in_is_stored_and_returned(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    job_id, headers = _enqueue_and_lease(client, db)
+    detail = [
+        {
+            "provider": "relay",
+            "outcome": "secret_blocked",
+            "rule": "github_token",
+            "found_in": "system",
+        }
+    ]
+    resp = client.post(
+        f"/jobs/{job_id}/fail",
+        json={"error": "secret_blocked", "detail": detail},
+        headers=headers,
+    )
+    assert resp.status_code == 204
+    status = client.get(f"/jobs/{job_id}", headers=headers).json()
+    assert status["output"] == {"error": "secret_blocked", "detail": detail}

@@ -251,7 +251,7 @@ def report_failure(
         if body.error is not None:
             output["error"] = body.error
         if body.detail is not None:
-            output["detail"] = [entry.model_dump() for entry in body.detail]
+            output["detail"] = [entry.model_dump(exclude_none=True) for entry in body.detail]
         if store_output(conn, job_id, ctx.user_id, output, lease) is None:
             conn.rollback()
             raise HTTPException(status_code=404, detail="job not found or not leased")

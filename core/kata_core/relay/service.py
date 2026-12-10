@@ -17,6 +17,7 @@ from typing import Any, Literal
 import psycopg
 
 from kata_core.config import Config
+from kata_core.jobs.failure import FoundIn, SecretRule
 from kata_core.jobs.queue import Job, claim_next, complete, enqueue, fail, get_job, store_output
 from kata_core.relay.contract import NeutralResult, Target
 from kata_core.storage.usage import add_addon_usage
@@ -140,16 +141,25 @@ def post_failure(
     user_id: int,
     reason: FailureReason,
     lease_expires_at: datetime,
+    *,
+    rule: SecretRule | None = None,
+    found_in: FoundIn | None = None,
 ) -> bool:
     """Record `reason` as the failure of a leased relay call and mark it failed.
 
-    Returns False when the call is not leased by `user_id` under `lease_expires_at`.
+    `rule` and `found_in` are stored beside `reason` when given; a call with only `reason` stores only
+    `reason`. Returns False when the call is not leased by `user_id` under `lease_expires_at`.
     """
+    output: dict[str, Any] = {"reason": FailureReason(reason).value}
+    if rule is not None:
+        output["rule"] = rule
+    if found_in is not None:
+        output["found_in"] = found_in
     return _store_and_finish(
         conn,
         job_id,
         user_id,
-        {"reason": FailureReason(reason).value},
+        output,
         lease_expires_at,
         lambda: fail(conn, job_id, user_id, lease_expires_at),
     )
