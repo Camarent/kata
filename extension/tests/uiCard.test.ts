@@ -1,7 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
-import { CardMain, type CardMainActions, type CardMainState } from "../src/ui/card/cardMain";
-import { CardScan, type CardScanActions, type CardScanState } from "../src/ui/card/cardScan";
-import { CardSummary, type CardSummaryActions, type SummaryStatus } from "../src/ui/card/cardSummary";
+import {
+  CardMain,
+  type CardMainActions,
+  type CardMainState,
+} from "../src/ui/card/cardMain";
+import {
+  CardScan,
+  type CardScanActions,
+  type CardScanState,
+} from "../src/ui/card/cardScan";
+import {
+  CardSummary,
+  type CardSummaryActions,
+  type SummaryStatus,
+} from "../src/ui/card/cardSummary";
 import {
   DEFAULT_FOCUS_HOURS,
   focusEndsAt,
@@ -12,7 +24,9 @@ import {
   type FocusActions,
 } from "../src/ui/card/focus";
 import { JokeCloud } from "../src/ui/card/jokeCloud";
+import { mountCardHost } from "../src/cardHost";
 import { h, renderCard } from "./helpers/preact";
+import { queryDeep } from "./helpers/shadow";
 import {
   TEXT_CARD_MAIN,
   TEXT_CARD_SCAN,
@@ -21,14 +35,23 @@ import {
   TEXT_JOKE_CLOUD,
 } from "../src/ui/strings";
 
-const renderCardMain = (state: CardMainState, actions: CardMainActions): HTMLElement =>
-  renderCard(h(CardMain, { state, actions }));
-const renderCardScan = (state: CardScanState, actions: CardScanActions): HTMLElement =>
-  renderCard(h(CardScan, { state, actions }));
-const renderCardSummary = (status: SummaryStatus, actions: CardSummaryActions): HTMLElement =>
-  renderCard(h(CardSummary, { status, actions }));
-const renderFocusConfirm = (endsAt: number | null, clock: Clock, actions: FocusActions): HTMLElement =>
-  renderCard(h(FocusConfirm, { endsAt, clock, actions }));
+const renderCardMain = (
+  state: CardMainState,
+  actions: CardMainActions,
+): HTMLElement => renderCard(h(CardMain, { state, actions }));
+const renderCardScan = (
+  state: CardScanState,
+  actions: CardScanActions,
+): HTMLElement => renderCard(h(CardScan, { state, actions }));
+const renderCardSummary = (
+  status: SummaryStatus,
+  actions: CardSummaryActions,
+): HTMLElement => renderCard(h(CardSummary, { status, actions }));
+const renderFocusConfirm = (
+  endsAt: number | null,
+  clock: Clock,
+  actions: FocusActions,
+): HTMLElement => renderCard(h(FocusConfirm, { endsAt, clock, actions }));
 const renderJokeCloud = (text: string, onClose: () => void): HTMLElement =>
   renderCard(h(JokeCloud, { text, onClose }));
 
@@ -51,7 +74,10 @@ const noopMainActions = {
 
 describe("floating card, main screen", () => {
   it("before any scan shows the no-scan text and the inventory button labels", () => {
-    const card = renderCardMain({ counts: null, serverDown: false, focusOn: false }, noopMainActions);
+    const card = renderCardMain(
+      { counts: null, serverDown: false, focusOn: false },
+      noopMainActions,
+    );
     expect(card.querySelector("h3")?.textContent).toBe(TEXT_CARD_MAIN[3]);
     expect(paragraphs(card)).toContain(TEXT_CARD_MAIN[4]);
     expect(buttonLabels(card)).toEqual([
@@ -67,7 +93,11 @@ describe("floating card, main screen", () => {
 
   it("after a scan lists the New, Learning and Known counts", () => {
     const card = renderCardMain(
-      { counts: { new: 12, learning: 7, known: 5 }, serverDown: false, focusOn: false },
+      {
+        counts: { new: 12, learning: 7, known: 5 },
+        serverDown: false,
+        focusOn: false,
+      },
       noopMainActions,
     );
     const items = [...card.querySelectorAll("li")].map((li) => li.textContent);
@@ -80,11 +110,16 @@ describe("floating card, main screen", () => {
   });
 
   it("server down shows the notice and turns Scan and Quiz off", () => {
-    const card = renderCardMain({ counts: null, serverDown: true, focusOn: false }, noopMainActions);
+    const card = renderCardMain(
+      { counts: null, serverDown: true, focusOn: false },
+      noopMainActions,
+    );
     expect(paragraphs(card)).toContain(TEXT_CARD_MAIN[11]);
     expect(card.querySelector<HTMLButtonElement>(".scan")?.disabled).toBe(true);
     expect(card.querySelector<HTMLButtonElement>(".quiz")?.disabled).toBe(true);
-    expect(card.querySelector<HTMLButtonElement>(".summary")?.disabled).toBe(false);
+    expect(card.querySelector<HTMLButtonElement>(".summary")?.disabled).toBe(
+      false,
+    );
   });
 
   it("each button calls its own action", () => {
@@ -96,66 +131,109 @@ describe("floating card, main screen", () => {
       onOpenPanel: vi.fn(),
       onCollapse: vi.fn(),
     };
-    const card = renderCardMain({ counts: null, serverDown: false, focusOn: true }, actions);
+    const card = renderCardMain(
+      { counts: null, serverDown: false, focusOn: true },
+      actions,
+    );
     card.querySelector<HTMLButtonElement>(".scan")?.click();
     card.querySelector<HTMLButtonElement>(".summary")?.click();
     card.querySelector<HTMLButtonElement>(".quiz")?.click();
     card.querySelector<HTMLButtonElement>(".focus")?.click();
     card.querySelector<HTMLButtonElement>(".open-panel")?.click();
     card.querySelector<HTMLButtonElement>(".x")?.click();
-    for (const fn of Object.values(actions)) expect(fn).toHaveBeenCalledTimes(1);
+    for (const fn of Object.values(actions))
+      expect(fn).toHaveBeenCalledTimes(1);
   });
 
   it("marks the focus button while focus is on", () => {
-    const card = renderCardMain({ counts: null, serverDown: false, focusOn: true }, noopMainActions);
+    const card = renderCardMain(
+      { counts: null, serverDown: false, focusOn: true },
+      noopMainActions,
+    );
     expect(card.querySelector(".focus")).not.toBeNull();
     expect(card.querySelector(".focus.on")).not.toBeNull();
-    const off = renderCardMain({ counts: null, serverDown: false, focusOn: false }, noopMainActions);
+    const off = renderCardMain(
+      { counts: null, serverDown: false, focusOn: false },
+      noopMainActions,
+    );
     expect(off.querySelector(".focus.on")).toBeNull();
   });
 });
 
 describe("floating card, scan screen", () => {
-  const actions = { onShowInPanel: vi.fn(), onScanAgain: vi.fn(), onBack: vi.fn() };
+  const actions = {
+    onShowInPanel: vi.fn(),
+    onScanAgain: vi.fn(),
+    onBack: vi.fn(),
+  };
 
   it("while scanning shows the scanning text and no Scan again", () => {
-    const card = renderCardScan({ status: { kind: "scanning" }, focusOn: false }, actions);
+    const card = renderCardScan(
+      { status: { kind: "scanning" }, focusOn: false },
+      actions,
+    );
     expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[0]]);
     expect(buttonLabels(card)).toEqual([TEXT_CARD_SCAN[4], TEXT_CARD_SCAN[6]]);
   });
 
   it("done shows the found-concepts line with the counts", () => {
     const card = renderCardScan(
-      { status: { kind: "done", counts: { new: 12, learning: 7, known: 5 } }, focusOn: false },
+      {
+        status: { kind: "done", counts: { new: 12, learning: 7, known: 5 } },
+        focusOn: false,
+      },
       actions,
     );
     expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[1]]);
-    expect(buttonLabels(card)).toEqual([TEXT_CARD_SCAN[4], TEXT_CARD_SCAN[5], TEXT_CARD_SCAN[6]]);
+    expect(buttonLabels(card)).toEqual([
+      TEXT_CARD_SCAN[4],
+      TEXT_CARD_SCAN[5],
+      TEXT_CARD_SCAN[6],
+    ]);
   });
 
   it("done puts total, new, learning and known in the right slots", () => {
     const card = renderCardScan(
-      { status: { kind: "done", counts: { new: 3, learning: 1, known: 2 } }, focusOn: false },
+      {
+        status: { kind: "done", counts: { new: 3, learning: 1, known: 2 } },
+        focusOn: false,
+      },
       actions,
     );
-    expect(paragraphs(card)).toEqual(["Found 6 concepts: 3 New, 1 Learning, 2 Known."]);
+    expect(paragraphs(card)).toEqual([
+      "Found 6 concepts: 3 New, 1 Learning, 2 Known.",
+    ]);
   });
 
   it("empty and error show their inventory text", () => {
-    const empty = renderCardScan({ status: { kind: "empty" }, focusOn: false }, actions);
+    const empty = renderCardScan(
+      { status: { kind: "empty" }, focusOn: false },
+      actions,
+    );
     expect(paragraphs(empty)).toEqual([TEXT_CARD_SCAN[2]]);
-    const error = renderCardScan({ status: { kind: "error" }, focusOn: false }, actions);
+    const error = renderCardScan(
+      { status: { kind: "error" }, focusOn: false },
+      actions,
+    );
     expect(paragraphs(error)).toEqual([TEXT_CARD_SCAN[3]]);
   });
 
   it("server down shows its notice and turns Scan again off", () => {
-    const card = renderCardScan({ status: { kind: "serverDown" }, focusOn: false }, actions);
+    const card = renderCardScan(
+      { status: { kind: "serverDown" }, focusOn: false },
+      actions,
+    );
     expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[8]]);
-    expect(card.querySelector<HTMLButtonElement>(".scan-again")?.disabled).toBe(true);
+    expect(card.querySelector<HTMLButtonElement>(".scan-again")?.disabled).toBe(
+      true,
+    );
   });
 
   it("focus on adds the panel-only note", () => {
-    const card = renderCardScan({ status: { kind: "empty" }, focusOn: true }, actions);
+    const card = renderCardScan(
+      { status: { kind: "empty" }, focusOn: true },
+      actions,
+    );
     expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[2], TEXT_CARD_SCAN[7]]);
   });
 });
@@ -167,21 +245,34 @@ describe("floating card, summary screen", () => {
     const card = renderCardSummary({ kind: "needsScan" }, actions);
     expect(card.querySelector("h2")?.textContent).toBe(TEXT_CARD_SUMMARY[0]);
     expect(paragraphs(card)).toEqual([TEXT_CARD_SUMMARY[3]]);
-    expect(buttonLabels(card)).toEqual([TEXT_CARD_SUMMARY[6], TEXT_CARD_SUMMARY[7]]);
+    expect(buttonLabels(card)).toEqual([
+      TEXT_CARD_SUMMARY[6],
+      TEXT_CARD_SUMMARY[7],
+    ]);
   });
 
   it("loading and error show their inventory text", () => {
-    expect(paragraphs(renderCardSummary({ kind: "loading" }, actions))).toEqual([TEXT_CARD_SUMMARY[4]]);
-    expect(paragraphs(renderCardSummary({ kind: "error" }, actions))).toEqual([TEXT_CARD_SUMMARY[5]]);
+    expect(paragraphs(renderCardSummary({ kind: "loading" }, actions))).toEqual(
+      [TEXT_CARD_SUMMARY[4]],
+    );
+    expect(paragraphs(renderCardSummary({ kind: "error" }, actions))).toEqual([
+      TEXT_CARD_SUMMARY[5],
+    ]);
   });
 
   it("a queued job shows the loading text (the queued copy is not in the approved inventory)", () => {
-    expect(paragraphs(renderCardSummary({ kind: "queued" }, actions))).toEqual([TEXT_CARD_SUMMARY[4]]);
+    expect(paragraphs(renderCardSummary({ kind: "queued" }, actions))).toEqual([
+      TEXT_CARD_SUMMARY[4],
+    ]);
   });
 
   it("ready shows the page text summary and the topics found", () => {
     const card = renderCardSummary(
-      { kind: "ready", text: "A page about TCP.", topics: ["Networking basics", "SYN-ACK"] },
+      {
+        kind: "ready",
+        text: "A page about TCP.",
+        topics: ["Networking basics", "SYN-ACK"],
+      },
       actions,
     );
     const headings = [...card.querySelectorAll("h3")].map((h) => h.textContent);
@@ -193,7 +284,11 @@ describe("floating card, summary screen", () => {
 });
 
 describe("focus mode confirm (D50)", () => {
-  const actions = () => ({ onTurnOn: vi.fn(), onTurnOff: vi.fn(), onCancel: vi.fn() });
+  const actions = () => ({
+    onTurnOn: vi.fn(),
+    onTurnOff: vi.fn(),
+    onCancel: vi.fn(),
+  });
 
   it("defaults to a 3 hour auto-end, matching the inventory text", () => {
     expect(DEFAULT_FOCUS_HOURS).toBe(3);
@@ -220,8 +315,13 @@ describe("focus mode confirm (D50)", () => {
     const a = actions();
     const card = renderFocusConfirm(null, () => now, a);
     expect(card.querySelector("h2")?.textContent).toBe(TEXT_FOCUS_CONFIRM[0]);
-    expect(card.querySelector(".duration")?.textContent).toBe(TEXT_FOCUS_CONFIRM[2]);
-    expect(buttonLabels(card)).toEqual([TEXT_FOCUS_CONFIRM[4], TEXT_FOCUS_CONFIRM[6]]);
+    expect(card.querySelector(".duration")?.textContent).toBe(
+      TEXT_FOCUS_CONFIRM[2],
+    );
+    expect(buttonLabels(card)).toEqual([
+      TEXT_FOCUS_CONFIRM[4],
+      TEXT_FOCUS_CONFIRM[6],
+    ]);
     card.querySelector<HTMLButtonElement>(".turn-on")?.click();
     expect(a.onTurnOn).toHaveBeenCalledWith(now + 3 * 60 * 60 * 1000);
   });
@@ -234,7 +334,10 @@ describe("focus mode confirm (D50)", () => {
     // start 09:00 local + 3 h; literal pins the HH:MM format
     expect(paragraphs(card)).toContain("Focus mode ends at 12:00.");
     expect(formatEndsAt(new Date(2026, 10, 26, 9, 5).getTime())).toBe("09:05");
-    expect(buttonLabels(card)).toEqual([TEXT_FOCUS_CONFIRM[5], TEXT_FOCUS_CONFIRM[6]]);
+    expect(buttonLabels(card)).toEqual([
+      TEXT_FOCUS_CONFIRM[5],
+      TEXT_FOCUS_CONFIRM[6],
+    ]);
     card.querySelector<HTMLButtonElement>(".turn-off")?.click();
     expect(a.onTurnOff).toHaveBeenCalledTimes(1);
   });
@@ -243,7 +346,10 @@ describe("focus mode confirm (D50)", () => {
     const start = new Date(2026, 10, 26, 9, 0).getTime();
     const endsAt = focusEndsAt(() => start);
     const card = renderFocusConfirm(endsAt, () => endsAt + 1, actions());
-    expect(buttonLabels(card)).toEqual([TEXT_FOCUS_CONFIRM[4], TEXT_FOCUS_CONFIRM[6]]);
+    expect(buttonLabels(card)).toEqual([
+      TEXT_FOCUS_CONFIRM[4],
+      TEXT_FOCUS_CONFIRM[6],
+    ]);
   });
 
   it("focus confirm Cancel calls onCancel", () => {
@@ -262,5 +368,22 @@ describe("joke cloud", () => {
     expect(buttonLabels(card)).toEqual([TEXT_JOKE_CLOUD[0]]);
     card.querySelector<HTMLButtonElement>(".x")?.click();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("card host open", () => {
+  it("mounts the main card with its text and buttons into the shadow root", () => {
+    const sendMessage = vi.fn(() => Promise.resolve({ ok: true, data: null }));
+    const cards = mountCardHost(document, { sendMessage });
+    try {
+      expect(queryDeep(document, ".card-main")).toBeNull();
+      cards.open();
+      const card = queryDeep(document, ".card-main");
+      expect(card).not.toBeNull();
+      expect(card?.querySelector("h3")?.textContent).toBeTruthy();
+      expect(card?.querySelectorAll("button").length).toBeGreaterThan(0);
+    } finally {
+      cards.dispose();
+    }
   });
 });
