@@ -3,7 +3,7 @@
 /** Longest a single core request may take, in milliseconds. */
 export const REQUEST_TIMEOUT_MS = 5000;
 
-/** Longest a single local model chat request may take, in milliseconds. A local model answers far slower than the core. */
+/** Longest a single local model chat request may take, in milliseconds. A local model answers far slower than the core. Must stay above the `[relay] timeout_seconds` setting in the core config (90 s). */
 export const LOCAL_MODEL_TIMEOUT_MS = 120000;
 
 /** Delay between two probes of the server link by the open side panel, in milliseconds. */

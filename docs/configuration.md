@@ -187,7 +187,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `relay.max_request_bytes` | 8192 | `KATA_RELAY_MAX_REQUEST_BYTES` |
 | `relay.max_chunk_bytes` | 6144 | `KATA_RELAY_MAX_CHUNK_BYTES` |
 | `relay.max_answer_bytes` | 65536 | `KATA_RELAY_MAX_ANSWER_BYTES` |
-| `relay.timeout_seconds` | 15 | `KATA_RELAY_TIMEOUT_SECONDS` |
+| `relay.timeout_seconds` | 90 | `KATA_RELAY_TIMEOUT_SECONDS` |
 | `relay.max_tokens` | 4096 | `KATA_RELAY_MAX_TOKENS` |
 | `relay.presence_window_seconds` | 20 | `KATA_RELAY_PRESENCE_WINDOW_SECONDS` |
 | `exam_mode.idle_timeout_seconds` | 10800 | `KATA_EXAM_MODE_IDLE_TIMEOUT_SECONDS` |
