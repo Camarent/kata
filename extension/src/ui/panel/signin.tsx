@@ -5,7 +5,7 @@ import { OidcSettingsError } from "../../oidcSettings";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
 import type { WaInput } from "../jsx/webAwesomeTags";
-import { TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
+import { TEXT_APP_NAME, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
 import { isOfflineError, isTimeoutError, userMessage } from "../userMessage";
 
 const [HEADING, SERVER_LABEL, SUBMIT, SIGNING_IN, FAILED] = TEXT_SIGNIN;
@@ -36,6 +36,15 @@ interface SignedOutScreenProps {
 }
 
 type SignInFormProps = SignInScreenProps & { handlers: PanelHandlers };
+
+/** App header of the sign-in screens: the app name only, no connection chip, since no server is linked yet. */
+function AppHeader(): JSX.Element {
+  return (
+    <div class="panel-head">
+      <span class="app-name">{TEXT_APP_NAME}</span>
+    </div>
+  );
+}
 
 /**
  * Sign-in form: the server URL only. While onSignIn runs the form shows
@@ -75,28 +84,27 @@ function SignInForm({ prefill, canCancel, handlers }: SignInFormProps): JSX.Elem
   };
 
   return (
-    <form class="signin" onSubmit={(event) => void submit(event)}>
-      <h2>{HEADING}</h2>
-      <label>
-        {SERVER_LABEL}
-        <wa-input ref={setServer} name="baseUrl" type="text" placeholder="https://kata.example.org" />
-      </label>
-      <wa-button
-        type="submit"
-        class="btn"
-        disabled={signingIn}
-      >
-        {SUBMIT}
-      </wa-button>
-      {canCancel && (
-        <wa-button type="button" class="btn" onClick={() => handlers.onCancelChange()}>
-          Cancel
+    <div class="signin-screen">
+      <AppHeader />
+      <form class="signin" onSubmit={(event) => void submit(event)}>
+        <h2>{HEADING}</h2>
+        <label>
+          {SERVER_LABEL}
+          <wa-input ref={setServer} name="baseUrl" type="text" placeholder="https://kata.example.org" />
+        </label>
+        <wa-button type="submit" variant="brand" disabled={signingIn}>
+          {SUBMIT}
         </wa-button>
-      )}
-      <p class="error" role="alert">
-        {message}
-      </p>
-    </form>
+        {canCancel && (
+          <wa-button type="button" onClick={() => handlers.onCancelChange()}>
+            Cancel
+          </wa-button>
+        )}
+        <p class="error" role="alert">
+          {message}
+        </p>
+      </form>
+    </div>
   );
 }
 
@@ -108,12 +116,15 @@ function SignedOut({ prefill, handlers }: SignedOutScreenProps & { handlers: Pan
   const [signingIn, setSigningIn] = useState(false);
   if (signingIn) return <SignInForm prefill={prefill} canCancel={false} handlers={handlers} />;
   return (
-    <div class="signed-out">
-      <p class="signed-out-text">{SIGNED_OUT}</p>
-      <wa-button type="button" class="btn signed-out-sign-in" onClick={() => setSigningIn(true)}>
-        {SIGN_IN_BUTTON}
-      </wa-button>
-      <p class="signed-out-note">{NEEDS_DEVICE}</p>
+    <div class="signed-out-screen">
+      <AppHeader />
+      <div class="signed-out">
+        <p class="signed-out-text">{SIGNED_OUT}</p>
+        <wa-button type="button" variant="brand" class="signed-out-sign-in" onClick={() => setSigningIn(true)}>
+          {SIGN_IN_BUTTON}
+        </wa-button>
+        <p class="signed-out-note">{NEEDS_DEVICE}</p>
+      </div>
     </div>
   );
 }

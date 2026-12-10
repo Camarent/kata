@@ -52,6 +52,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .settings-connection wa-button.change-server, .settings-connection wa-button.disconnect, .settings-row wa-button { border: 0; padding: 0; background: none; margin: 0 var(--space-2) var(--space-2) 0; }
 /* Header Settings button: its 36 px target, so the header stays one 48 px row. */
 .panel-head wa-button.open-settings::part(base) { min-height: 36px; font-size: var(--font-size-xs); }
+/* Sign-in and signed-out screens: one box only (the wa-button draws its own), no border on the form or the block. */
+.signin, .signed-out { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 0; }
 .connind { font: inherit; font-size: var(--font-size-xs); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; padding: var(--space-0-5) var(--space-2); min-height: 36px; min-width: 36px; cursor: pointer; color: var(--color-text); display: inline-flex; align-items: center; gap: var(--space-1); }
 .tabs { display: flex; border-bottom: 1px solid var(--color-border); }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
