@@ -550,6 +550,18 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(root.querySelector(".em-result")).not.toBeNull());
     });
 
+    it("turning the switch off while a settings sub-page is open shows the exam result screen", async () => {
+      const { api, sendMessage } = examChrome(true);
+      await bootPanel(mountPoint(), api);
+      openTab("settings");
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
+      root.querySelector<HTMLElement>("li.settings-row wa-button.open-appearance")!.click();
+      await vi.waitFor(() => expect(root.querySelector(".settings-home")).toBeNull());
+      switchButton()!.click();
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:end" }));
+      await vi.waitFor(() => expect(root.querySelector(".em-result")).not.toBeNull());
+    });
+
     it("a kata.examMode change re-reads the state and redraws the switch", async () => {
       const { api, background, fire } = examChrome(false);
       await bootPanel(mountPoint(), api);
@@ -1161,6 +1173,19 @@ describe("bootPanel Tracks tab and settings home", () => {
     root.querySelector<HTMLButtonElement>("button.open-exam-entry")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.exam-entry")).not.toBeNull());
     expect(root.querySelector("li.review-row")).toBeNull();
+  });
+
+  it("the exam entry button opens the entry form over an open Settings sub-page", async () => {
+    root = document.createElement("main");
+    document.body.append(root);
+    const { api } = chromeWith({});
+    await bootPanel(root, api);
+    openTab("settings");
+    await vi.waitFor(() => expect(root.querySelector("li.settings-row wa-button.open-appearance")).not.toBeNull());
+    root.querySelector<HTMLElement>("li.settings-row wa-button.open-appearance")!.click();
+    await vi.waitFor(() => expect(root.querySelector(".settings-home")).toBeNull());
+    root.querySelector<HTMLButtonElement>("button.open-exam-entry")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.exam-entry")).not.toBeNull());
   });
 
   /** Opens the exam entry on the settings tab and fills the date; the caller sets the score and saves. */

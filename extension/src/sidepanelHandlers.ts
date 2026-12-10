@@ -23,7 +23,7 @@ import type {
   TrackPage,
 } from "./coreClientTypes";
 import type { MarkOutcome } from "./offlineQueue";
-import type { ExamModeWiring } from "./sidepanelExamMode";
+import { showExamScreen, type ExamModeWiring } from "./sidepanelExamMode";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
@@ -229,10 +229,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     onOpenExamEntry() {
       // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
       // Review state is cleared too: from the Review tab it would otherwise keep the Review screen up.
-      state.review = null;
-      state.reviewQuiz = null;
-      state.tab = "settings";
-      state.examScreen = { kind: "entry", failed: false };
+      showExamScreen(state, { kind: "entry", failed: false });
       draw();
     },
 
