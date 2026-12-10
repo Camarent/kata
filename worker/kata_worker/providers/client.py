@@ -55,7 +55,6 @@ REASONING_ONLY_MESSAGE = (
 # Failure reasons the core reports for the engine chooser, with their fixed message and error code.
 ENGINE_FAILURES: dict[str, tuple[str, FailureCode]] = {
     NO_ENGINE_REASON: (NO_ENGINE_MESSAGE, "no_engine"),
-    SECRET_BLOCKED_REASON: (SECRET_BLOCKED_MESSAGE, "secret_blocked"),
 }
 NO_KEY_REASON = "no_key"
 AUTH_REASON = "auth"
@@ -162,6 +161,13 @@ def _failure(target: Target, state: RelayCallState) -> ProviderError:
     if entry is not None:
         message, code = entry
         return ProviderError(message, code=code)
+    if state.reason == SECRET_BLOCKED_REASON:
+        return ProviderError(
+            SECRET_BLOCKED_MESSAGE,
+            code="secret_blocked",
+            rule=state.rule,
+            found_in=state.found_in,
+        )
     if target == CLOUD_TARGET and state.reason == NO_KEY_REASON:
         return ProviderError(NO_CLOUD_KEY_MESSAGE, code=NO_CLOUD_KEY_CODE)
     if target == CLOUD_TARGET and state.reason == AUTH_REASON:

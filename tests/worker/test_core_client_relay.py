@@ -104,6 +104,33 @@ def test_poll_relay_call_returns_reason_when_failed(monkeypatch: pytest.MonkeyPa
     assert state == RelayCallState(state="failed", answer=None, reason="model_error")
 
 
+def test_poll_relay_call_carries_secret_rule_and_found_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    output = {"reason": "secret_blocked", "rule": "high_entropy", "found_in": "user"}
+    client, _ = _client(monkeypatch, [FakeResponse(200, {"status": "failed", "output": output})])
+
+    state = client.poll_relay_call(41, user_id=3)
+
+    assert state == RelayCallState(
+        state="failed",
+        answer=None,
+        reason="secret_blocked",
+        rule="high_entropy",
+        found_in="user",
+    )
+
+
+def test_poll_relay_call_drops_rule_outside_vocabulary_and_keeps_found_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    output = {"reason": "secret_blocked", "rule": "bogus", "found_in": "user"}
+    client, _ = _client(monkeypatch, [FakeResponse(200, {"status": "failed", "output": output})])
+
+    state = client.poll_relay_call(41, user_id=3)
+
+    assert state.rule is None
+    assert state.found_in == "user"
+
+
 def test_poll_relay_call_returns_v2_result_as_answer_json(monkeypatch: pytest.MonkeyPatch) -> None:
     output = {"v": 2, "engine": "local", "text": "x", "usage": None}
     client, _ = _client(monkeypatch, [FakeResponse(200, {"status": "done", "output": output})])

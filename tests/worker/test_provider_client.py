@@ -265,6 +265,20 @@ def test_failed_call_raises_the_code_of_its_reason(
     assert str(info.value).startswith(message)
 
 
+def test_secret_blocked_call_carries_rule_and_found_in_to_the_error() -> None:
+    state = RelayCallState(
+        state="failed", reason="secret_blocked", rule="high_entropy", found_in="user"
+    )
+    core = FakeCore(states=[state])
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        _provider(core, FakeClock(), "local").complete(SYSTEM, USER)
+
+    assert info.value.code == "secret_blocked"
+    assert info.value.rule == "high_entropy"
+    assert info.value.found_in == "user"
+
+
 @pytest.mark.parametrize("target", ["local", "cloud"], ids=["local", "cloud"])
 def test_empty_result_text_raises_model_error_without_reply_text(target: str) -> None:
     core = FakeCore(states=[_done(text="")])

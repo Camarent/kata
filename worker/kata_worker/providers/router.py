@@ -84,6 +84,8 @@ def _failure_outcome(exc: ProviderError) -> FailureOutcome:
         return "timeout" if exc.code == "relay_timeout" else "unreachable"
     if exc.code == "no_cloud_key":
         return "no_cloud_key"
+    if exc.code == "secret_blocked":
+        return "secret_blocked"
     return "model_error"
 
 
@@ -170,7 +172,14 @@ class Router:
                 raise RouteExhausted(
                     f"route exhausted for {task_class}: {target}={kind}",
                     code=exc.code,
-                    attempts=(ProviderAttempt(target, _failure_outcome(exc)),),
+                    attempts=(
+                        ProviderAttempt(
+                            target,
+                            _failure_outcome(exc),
+                            rule=exc.rule,
+                            found_in=exc.found_in,
+                        ),
+                    ),
                 ) from exc
         self._log(f"route {task_class}: answered by {target}")
         return Routed(reply=reply, engine=target)
