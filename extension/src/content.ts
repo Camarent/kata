@@ -259,7 +259,7 @@ export async function mountFloatingUi(
   let stopWatching: (() => void) | undefined;
   let undoLast: (() => void) | null = null;
   // The side panel holds the full views and the quiz, so both card buttons ask the background to open it.
-  const openPanel = (): void => void runtime.sendMessage({ type: "card:openPanel" }).catch(() => undefined);
+  const openPanel = (): void => void runtime.sendMessage({ type: "card:openPanel" }).catch((err: unknown) => console.error(err));
   // Unset until mountPin resolves: a scan status that arrives before then has no pin to update.
   let pin: Pin | undefined;
   // The last scan state seen; applied to the pin once it mounts so an early status is not lost.

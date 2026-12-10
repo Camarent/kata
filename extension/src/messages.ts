@@ -45,6 +45,8 @@ export interface RuntimeLike {
     addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void): void;
   };
   sendMessage(message: PageMutatedMessage | ExamReadingMessage | PanelMessage | ScanProgressMessage): Promise<unknown>;
+  /** chrome.runtime.getURL: the URL of an extension page. Optional in tests that never open one. */
+  getURL?(path: string): string;
 }
 
 /** Reply to a panel message: the result, or the error text; `status` and `code` are set when the core refused it (CoreHttpError). */
@@ -60,7 +62,7 @@ export interface ChromeLike extends PanelOpenApi {
   tabs: {
     query(query: { active: boolean; currentWindow: boolean }): Promise<{ id?: number; url?: string }[]>;
     sendMessage(tabId: number, message: ContentMessage | ScanProgressMessage): Promise<unknown>;
-    create(properties: { url: string }): Promise<unknown>;
+    create(properties: { url: string; windowId?: number }): Promise<unknown>;
     onUpdated: {
       addListener(listener: (tabId: number, changes: { url?: string; status?: string }, tab: { url?: string }) => void): void;
     };

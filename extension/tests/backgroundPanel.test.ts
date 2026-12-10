@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { wireBackground } from "../src/background";
 import { reportChunks, shownHighlights, type Backend } from "../src/backgroundBackend";
 import type { ConceptScanClient, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "../src/conceptScan";
 import { createConceptScanner } from "../src/backgroundRescan";
@@ -111,6 +112,91 @@ function scanBackend() {
   } as unknown as Backend;
   return { backend, scans };
 }
+
+describe("card:openPanel message wiring", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * Fake `chrome` that captures the runtime message listener. `firefox` drops sidePanel, so
+   * openPanel goes through sidebarAction; `openImpl` can reject, as Firefox does outside a user
+   * input handler. `errors` collects console.error calls.
+   */
+  function cardChrome(options: { firefox?: boolean; openImpl?: () => Promise<void> } = {}) {
+    let messageListener:
+      | ((message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void)
+      | undefined;
+    const open = vi.fn(options.openImpl ?? (async () => undefined));
+    const sidebarOpen = vi.fn(options.openImpl ?? (async () => undefined));
+    const create = vi.fn(async () => ({}));
+    const errors: unknown[][] = [];
+    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      errors.push(args);
+    });
+    const api = {
+      action: { onClicked: { addListener: () => undefined } },
+      sidePanel: options.firefox === true ? undefined : { open },
+      sidebarAction: { open: sidebarOpen },
+      tabs: {
+        query: vi.fn(async () => []),
+        sendMessage: vi.fn(async () => undefined),
+        create,
+        onUpdated: { addListener: () => undefined },
+      },
+      runtime: {
+        onMessage: {
+          addListener(listener) {
+            messageListener = listener;
+          },
+        },
+        sendMessage: vi.fn(async () => undefined),
+        getURL: (path: string) => `moz-extension://ext.test/${path}`,
+      },
+      scripting: { registerContentScripts: vi.fn(), unregisterContentScripts: vi.fn() },
+    } as unknown as ChromeLike;
+    wireBackground(api, {} as Backend);
+    return {
+      open,
+      sidebarOpen,
+      create,
+      errors,
+      send: (message: unknown, sender: unknown) => messageListener?.(message, sender, () => undefined),
+    };
+  }
+
+  it("opens the side panel with the sender tab's windowId", () => {
+    const chrome = cardChrome();
+    chrome.send({ type: "card:openPanel" }, { tab: { id: 7, windowId: 4 } });
+    expect(chrome.open).toHaveBeenCalledWith({ windowId: 4 });
+    expect(chrome.create).not.toHaveBeenCalled();
+    expect(chrome.errors).toEqual([]);
+  });
+
+  it("without a sender tab logs an error and opens nothing", () => {
+    const chrome = cardChrome();
+    chrome.send({ type: "card:openPanel" }, {});
+    expect(chrome.open).not.toHaveBeenCalled();
+    expect(chrome.create).not.toHaveBeenCalled();
+    expect(chrome.errors).toHaveLength(1);
+    expect(String(chrome.errors[0][0])).toContain("no sender tab");
+  });
+
+  it("when sidebarAction.open rejects without a user input handler, logs the error and opens the panel page in a tab of that window", async () => {
+    const chrome = cardChrome({
+      firefox: true,
+      openImpl: () => Promise.reject(new Error("sidebarAction.open may only be called from a user input handler")),
+    });
+    chrome.send({ type: "card:openPanel" }, { tab: { id: 7, windowId: 4 } });
+    await vi.waitFor(() => expect(chrome.create).toHaveBeenCalledWith({
+      url: "moz-extension://ext.test/sidepanel.html",
+      windowId: 4,
+    }));
+    expect(chrome.sidebarOpen).toHaveBeenCalledOnce();
+    expect(chrome.errors).toHaveLength(1);
+    expect(String(chrome.errors[0][0])).toContain("user input handler");
+  });
+});
 
 describe("background panel handler", () => {
   it("accepts the scan retry message of one chunk as a panel message", () => {
