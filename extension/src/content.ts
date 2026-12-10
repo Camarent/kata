@@ -13,7 +13,7 @@ import { readExamQuestion, type ExamQuestion } from "./examModeReader";
 import { hideExamUnreadable, showExamUnreadable } from "./ui/overlay/examModeUnreadable";
 import { createLastActionStore, type LastActionStore, undoMessages } from "./ui/undo";
 import { TEXT_FOCUS_CONFIRM } from "./ui/strings";
-import { storedJokeSchedule } from "./settingsStore";
+import { SettingsStore, storedJokeSchedule } from "./settingsStore";
 
 export type { ContentMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
 
@@ -264,7 +264,10 @@ export async function mountFloatingUi(
   let pin: Pin | undefined;
   // The last scan state seen; applied to the pin once it mounts so an early status is not lost.
   let lastScan: ScanState | undefined;
+  // The plugin theme is read before the card host mounts, so the pin and menu never paint in the other theme first.
+  const theme = await new SettingsStore(storage).theme();
   const cards = mountCardHost(doc, runtime, {
+    theme,
     onOpenPanel: openPanel,
     onQuiz: openPanel,
     onUndoable: (undo) => {

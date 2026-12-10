@@ -9,7 +9,7 @@ import { createShadowHost } from "./ui/overlay/shadowHost";
 import { scanBlocks } from "./scanner";
 import type { ConceptScanError, ConceptScanResult, ScanChunkState } from "./conceptScan";
 import type { Joke, SummaryReply } from "./coreClientTypes";
-import type { JokeSchedule } from "./settingsStore";
+import type { JokeSchedule, Theme } from "./settingsStore";
 import { FINAL_CHUNK_STATES, isScanProgressMessage, scanEnded, type PanelReply, type RuntimeLike } from "./messages";
 
 /** The part of `chrome.runtime` the card needs: send one message to the background script, and hear its scan progress. */
@@ -35,6 +35,8 @@ export interface CardHostOptions {
   onScanStatus?: (status: ScanStatus) => void;
   /** Runs when the main card's cross closes the card: the pin collapses to its icon, which opens the card again. */
   onCollapse?: () => void;
+  /** The plugin theme setting; written to the host as data-theme so the overlay tokens follow it, not the page. Absent: the page's colour scheme decides. */
+  theme?: Theme;
 }
 
 /** Page-wide state the cards hold: focus mode on, and the core unreachable (the last scan found it down). */
@@ -122,6 +124,8 @@ const CARD_HOST_ID = "kata-card-host";
 export function mountCardHost(doc: Document, runtime: CardRuntime, options: CardHostOptions = {}): CardHost {
   const shadowHost = createShadowHost(doc, CARD_HOST_ID);
   shadowHost.host.className = "kata-card-host";
+  // The overlay tokens read this attribute on :host: the plugin setting wins over the page's colour scheme.
+  if (options.theme !== undefined) shadowHost.host.setAttribute("data-theme", options.theme);
   const container = doc.createElement("div");
   shadowHost.shadow.append(container);
   const onOpenPanel = options.onOpenPanel ?? ((): void => undefined);

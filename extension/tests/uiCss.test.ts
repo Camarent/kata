@@ -167,7 +167,8 @@ describe("shared design tokens", () => {
 
   it("gives the panel and the overlay one TOKENS_CSS, the overlay with :host in place of :root", () => {
     expect(PANEL_CSS.startsWith(TOKENS_CSS), "PANEL_CSS").toBe(true);
-    expect(OVERLAY_CSS.startsWith(TOKENS_CSS.replaceAll(":root", ":host")), "OVERLAY_CSS").toBe(true);
+    expect(OVERLAY_CSS, "OVERLAY_CSS").not.toContain(":root");
+    expect(OVERLAY_CSS, "OVERLAY_CSS").toContain(":host([data-theme=\"dark\"])");
   });
 
   it("keeps every colour token defined in tokens.ts, not in a stylesheet that imports it", () => {

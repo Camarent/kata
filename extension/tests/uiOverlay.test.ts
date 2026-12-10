@@ -7,6 +7,7 @@ import {
   renderConceptActions,
   sharedReviewState,
 } from "../src/ui/overlay/blockMenu";
+import { mountCardHost } from "../src/cardHost";
 import { type ImageMenuActions, renderImageMenu } from "../src/ui/overlay/imageMenu";
 import { renderListPicker } from "../src/ui/overlay/listPicker";
 import { TEXT_BLOCK_MENU, TEXT_IMAGE_PIN_MENU, TEXT_LIST_PICKER, TEXT_PIN, TEXT_REVIEW } from "../src/ui/strings";
@@ -48,6 +49,37 @@ function buttonLabels(root: HTMLElement): string[] {
 function statusText(root: HTMLElement): string {
   return queryDeep(root, ".menu-status")?.textContent ?? "";
 }
+
+describe("card host theme", () => {
+  const noReply = (): Promise<unknown> => Promise.resolve(undefined);
+
+  it("writes the plugin theme setting to the card host as data-theme", () => {
+    const cards = mountCardHost(document, { sendMessage: noReply }, { theme: "dark" });
+    try {
+      expect(document.getElementById("kata-card-host")?.getAttribute("data-theme")).toBe("dark");
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("writes light for a light plugin setting, whatever the page's colour scheme", () => {
+    const cards = mountCardHost(document, { sendMessage: noReply }, { theme: "light" });
+    try {
+      expect(document.getElementById("kata-card-host")?.getAttribute("data-theme")).toBe("light");
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("sets no data-theme when no theme is given, so the page's colour scheme decides", () => {
+    const cards = mountCardHost(document, { sendMessage: noReply });
+    try {
+      expect(document.getElementById("kata-card-host")?.hasAttribute("data-theme")).toBe(false);
+    } finally {
+      cards.dispose();
+    }
+  });
+});
 
 describe("block menu", () => {
   it("renders the inventory heading and notes, and no bulk row by itself", () => {
