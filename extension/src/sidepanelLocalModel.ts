@@ -7,6 +7,7 @@
 
 import type { ModelhostRequest } from "./messages";
 import type { ModelhostEngine } from "./coreClient";
+import { loadModelFallback } from "./engineStatus";
 import { el } from "./ui/dom";
 import {
   failureMessage,
@@ -207,6 +208,7 @@ export function localModelHandlers(deps: {
         state.localModel = {
           settings: await loadLocalModelSettings(area),
           probe,
+          fallback: await loadModelFallback(area),
           notice: LOCAL_MODEL_SAVED_NOTICE,
           saved: true,
         };

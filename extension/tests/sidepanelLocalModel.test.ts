@@ -464,6 +464,28 @@ describe("renderLocalModelSettings", () => {
     expect(ok.querySelector(".local-model-status")?.classList.contains("err")).toBe(false);
   });
 
+  it("shows the fallback line when the chosen model is not on the server", () => {
+    const view = {
+      settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS },
+      probe: null,
+      fallback: { chosen: "kata-l", used: "llama3" },
+    };
+    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()) };
+    const section = renderLocalModelSettings(view, handlers);
+    expect(section.querySelector(".local-model-fallback")?.textContent).toBe(
+      "Model kata-l is not on the server; llama3 is used instead.",
+    );
+  });
+
+  it("shows no fallback line when no fallback is stored", () => {
+    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()) };
+    const section = renderLocalModelSettings(
+      { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null, fallback: null },
+      handlers,
+    );
+    expect(section.querySelector(".local-model-fallback")).toBeNull();
+  });
+
   it("submits the form with the host and the model levels trimmed", async () => {
     const view = {
       settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, models: defaultModelTable() },

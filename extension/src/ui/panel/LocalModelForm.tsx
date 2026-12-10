@@ -6,17 +6,20 @@ import {
   type LocalModelSettings,
   type ProbeResult,
 } from "../../localModel";
+import type { ModelFallback } from "../../engineStatus";
 import { needsUnencryptedWarning as isClearTextHttp } from "../../loopbackHost";
 import { modelForClass, TASK_CLASSES, type ModelTable } from "../../modelLevels";
 import { mountPreact } from "../jsx/mount";
 
 /**
- * What the local model section shows: the stored settings, the last probe, and the last notice.
+ * What the local model section shows: the stored settings, the last probe, the stored model fallback, and the last notice.
  * saved is set by a successful save; the panel draw while it is set shows the stored values. onSave clears it after that draw.
+ * fallback is null or absent when the chosen model was found on the server, so no fallback line is shown.
  */
 export interface LocalModelView {
   settings: LocalModelSettings;
   probe: ProbeResult | null;
+  fallback?: ModelFallback | null;
   notice?: string;
   saved?: boolean;
 }
@@ -85,6 +88,9 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
       <p class="local-model-address">{`Address: ${localModelUrl(settings, "")}`}</p>
       <p class="local-model-port">{`Port: ${settings.port}`}</p>
       <p class={localModelStatusClass(view?.probe ?? null)}>{localModelStatusText(view?.probe ?? null)}</p>
+      {view?.fallback && (
+        <p class="local-model-fallback">{`Model ${view.fallback.chosen} is not on the server; ${view.fallback.used} is used instead.`}</p>
+      )}
       <button type="button" class="btn local-model-check" onClick={() => void handlers.onCheck()}>
         Check model
       </button>
