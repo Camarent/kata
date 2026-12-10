@@ -3,6 +3,7 @@ import { CardMain, type PageCounts } from "./ui/card/cardMain";
 import { CardScan, type ScanProgress, type ScanStatus } from "./ui/card/cardScan";
 import { CardSummary, type SummaryStatus } from "./ui/card/cardSummary";
 import { FocusConfirm, isFocusOn } from "./ui/card/focus";
+import { contentExamMode, toggleExamMode } from "./examModeContent";
 import { JokeCloud } from "./ui/card/jokeCloud";
 import { PageChanged } from "./ui/overlay/pageChanged";
 import { createShadowHost } from "./ui/overlay/shadowHost";
@@ -155,8 +156,12 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   let prompt: ComponentChild = null;
   let joke: ComponentChild = null;
   let current: ComponentChild = null;
+  /** True while the scan card is the shown screen: progress events then repaint it. */
+  let scanShown = false;
   /** Counts started scans; a scan whose number is no longer the latest was stopped or replaced. */
   let scanRun = 0;
+  /** Removes the exam-mode listener of the main card; set only while the main card is the shown screen. */
+  let stopExamWatch: (() => void) | undefined;
   let disposed = false;
   /** Wakes the report when focus mode ends, so the pin stops saying focus is on without a scan. */
   let focusExpiry: ReturnType<typeof setTimeout> | undefined;
@@ -181,19 +186,43 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
       container,
     );
   };
-  /** Shows `card` (or none); a joke cloud never outlives the screen it was added to. */
-  const draw = (card: ComponentChild): void => {
+  /** Shows `card` (or none); a joke cloud never outlives the screen it was added to. `scan` marks the scan card. */
+  const draw = (card: ComponentChild, scan = false): void => {
+    stopExamWatch?.();
+    stopExamWatch = undefined;
     current = card;
     joke = null;
+    scanShown = scan;
+    paint();
+  };
+  const mainCard = (): ComponentChild => (
+    <CardMain
+      state={{
+        counts,
+        serverDown,
+        focusOn: isFocusOn(focusEnds, Date.now),
+        examOn: contentExamMode().isOn(),
+      }}
+      actions={{
+        onScan: () => void scan(),
+        onSummary: showSummary,
+        onQuiz,
+        onFocus: showFocus,
+        onExamToggle: () => toggleExamMode(!contentExamMode().isOn()),
+        onOpenPanel,
+        onCollapse: collapseCard,
+      }}
+    />
+  );
+  /** Repaints the main card in place when exam mode changes, as the pin does. */
+  const repaintMain = (): void => {
+    current = mainCard();
     paint();
   };
   const showMain = (): void => {
-    draw(
-      <CardMain
-        state={{ counts, serverDown, focusOn: isFocusOn(focusEnds, Date.now) }}
-        actions={{ onScan: () => void scan(), onSummary: showSummary, onQuiz, onFocus: showFocus, onOpenPanel, onCollapse: collapseCard }}
-      />,
-    );
+    draw(mainCard());
+    // The exam button follows the flag while the main card is shown; draw drops this listener with the screen.
+    stopExamWatch = contentExamMode().subscribe(repaintMain);
   };
   /** The main card's cross: the card closes and the pin goes to its icon. */
   const collapseCard = (): void => {
@@ -230,14 +259,21 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
       />,
     );
   };
+  const scanCard = (status: ScanStatus): ComponentChild => (
+    <CardScan
+      state={{ status, focusOn: false }}
+      actions={{
+        onShowInPanel: onOpenPanel,
+        onScanAgain: () => void scan(),
+        // Stop takes the same path as the host's cancelScan.
+        onStop: () => host.cancelScan(),
+        onBack: showMain,
+      }}
+    />
+  );
   const showScan = (status: ScanStatus): void => {
     options.onScanStatus?.(status);
-    draw(
-      <CardScan
-        state={{ status, focusOn: false }}
-        actions={{ onShowInPanel: onOpenPanel, onScanAgain: () => void scan(), onBack: showMain }}
-      />,
-    );
+    draw(scanCard(status), status.kind === "scanning");
   };
   const showSummary = (): void => {
     const actions = { onOpenInPanel: onOpenPanel, onBack: showMain };
@@ -281,9 +317,10 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     scanRun += 1;
     const run = scanRun;
     showScan({ kind: "scanning" });
-    const card = current;
-    // A joke keeps the wait short, but never while focus mode or exam mode is on.
-    if (!isFocusOn(focusEnds, Date.now) && (options.jokeAllowed?.() ?? true)) void showJoke(() => current === card);
+    // A joke keeps the wait short, but never while focus mode or exam mode is on. Progress repaints the scan card, so the
+    // joke stays while this scan run is the one shown.
+    if (!isFocusOn(focusEnds, Date.now) && (options.jokeAllowed?.() ?? true))
+      void showJoke(() => run === scanRun && scanShown);
     const status = await requestScan(runtime);
     // Stopped or replaced while waiting: the late reply changes nothing.
     if (run !== scanRun) return;
@@ -318,7 +355,13 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     const progress: ScanProgress = { chunk: message.index + 1, total: message.total };
     if (lastProvider !== undefined) progress.provider = lastProvider;
     if (lastModel !== undefined) progress.model = lastModel;
-    options.onScanStatus?.({ kind: "scanning", progress });
+    const status: ScanStatus = { kind: "scanning", progress };
+    options.onScanStatus?.(status);
+    // The scan card shows the same progress; repainting keeps a joke cloud beside it.
+    if (scanShown) {
+      current = scanCard(status);
+      paint();
+    }
     // A chunk event that leaves every chunk in a final state ends the scan: the pin reads done, as the reply would
     // (no counts here, so the empty kind, which the pin maps to done like a finished scan).
     if (FINAL_CHUNK_STATES.includes(message.state) && scanEnded([...chunkStates.values()], message.total)) {
@@ -342,12 +385,12 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
             },
             onBack: () => {
               prompt = null;
-              draw(current);
+              paint();
             },
           }}
         />
       );
-      draw(current);
+      paint();
     },
     scan(): void {
       void scan();
@@ -364,6 +407,8 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     dispose(): void {
       disposed = true;
       clearTimeout(focusExpiry);
+      stopExamWatch?.();
+      stopExamWatch = undefined;
       runtime.onMessage?.removeListener?.(onProgress);
       render(null, container);
       shadowHost.host.remove();

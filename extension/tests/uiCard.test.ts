@@ -25,9 +25,12 @@ import {
 } from "../src/ui/card/focus";
 import { JokeCloud } from "../src/ui/card/jokeCloud";
 import { mountCardHost } from "../src/cardHost";
+import { toggleExamMode } from "../src/examModeContent";
 import { h, renderCard } from "./helpers/preact";
 import { queryDeep } from "./helpers/shadow";
 import {
+  EXAM_MODE_TEXT,
+  PIN_TEXT,
   TEXT_CARD_MAIN,
   TEXT_CARD_SCAN,
   TEXT_CARD_SUMMARY,
@@ -68,6 +71,7 @@ const noopMainActions = {
   onSummary: vi.fn(),
   onQuiz: vi.fn(),
   onFocus: vi.fn(),
+  onExamToggle: vi.fn(),
   onOpenPanel: vi.fn(),
   onCollapse: vi.fn(),
 };
@@ -75,7 +79,7 @@ const noopMainActions = {
 describe("floating card, main screen", () => {
   it("before any scan shows the no-scan text and the inventory button labels", () => {
     const card = renderCardMain(
-      { counts: null, serverDown: false, focusOn: false },
+      { counts: null, serverDown: false, focusOn: false, examOn: false },
       noopMainActions,
     );
     expect(card.querySelector("h3")?.textContent).toBe(TEXT_CARD_MAIN[3]);
@@ -85,6 +89,7 @@ describe("floating card, main screen", () => {
       TEXT_CARD_MAIN[6],
       TEXT_CARD_MAIN[7],
       TEXT_CARD_MAIN[8],
+      EXAM_MODE_TEXT.pinMenu,
       TEXT_CARD_MAIN[9],
       TEXT_CARD_MAIN[10],
     ]);
@@ -97,6 +102,7 @@ describe("floating card, main screen", () => {
         counts: { new: 12, learning: 7, known: 5 },
         serverDown: false,
         focusOn: false,
+        examOn: false,
       },
       noopMainActions,
     );
@@ -111,7 +117,7 @@ describe("floating card, main screen", () => {
 
   it("server down shows the notice and turns Scan and Quiz off", () => {
     const card = renderCardMain(
-      { counts: null, serverDown: true, focusOn: false },
+      { counts: null, serverDown: true, focusOn: false, examOn: false },
       noopMainActions,
     );
     expect(paragraphs(card)).toContain(TEXT_CARD_MAIN[11]);
@@ -128,17 +134,19 @@ describe("floating card, main screen", () => {
       onSummary: vi.fn(),
       onQuiz: vi.fn(),
       onFocus: vi.fn(),
+      onExamToggle: vi.fn(),
       onOpenPanel: vi.fn(),
       onCollapse: vi.fn(),
     };
     const card = renderCardMain(
-      { counts: null, serverDown: false, focusOn: true },
+      { counts: null, serverDown: false, focusOn: true, examOn: false },
       actions,
     );
     card.querySelector<HTMLButtonElement>(".scan")?.click();
     card.querySelector<HTMLButtonElement>(".summary")?.click();
     card.querySelector<HTMLButtonElement>(".quiz")?.click();
     card.querySelector<HTMLButtonElement>(".focus")?.click();
+    card.querySelector<HTMLButtonElement>(".exam-mode")?.click();
     card.querySelector<HTMLButtonElement>(".open-panel")?.click();
     card.querySelector<HTMLButtonElement>(".x")?.click();
     for (const fn of Object.values(actions))
@@ -147,16 +155,42 @@ describe("floating card, main screen", () => {
 
   it("marks the focus button while focus is on", () => {
     const card = renderCardMain(
-      { counts: null, serverDown: false, focusOn: true },
+      { counts: null, serverDown: false, focusOn: true, examOn: false },
       noopMainActions,
     );
     expect(card.querySelector(".focus")).not.toBeNull();
     expect(card.querySelector(".focus.on")).not.toBeNull();
     const off = renderCardMain(
-      { counts: null, serverDown: false, focusOn: false },
+      { counts: null, serverDown: false, focusOn: false, examOn: false },
       noopMainActions,
     );
     expect(off.querySelector(".focus.on")).toBeNull();
+  });
+
+  it("the exam mode button carries the pin menu text and marks itself while exam mode is on", () => {
+    const off = renderCardMain(
+      { counts: null, serverDown: false, focusOn: false, examOn: false },
+      noopMainActions,
+    );
+    expect(off.querySelector(".exam-mode")?.textContent).toBe(
+      EXAM_MODE_TEXT.pinMenu,
+    );
+    expect(off.querySelector(".exam-mode.on")).toBeNull();
+    const on = renderCardMain(
+      { counts: null, serverDown: false, focusOn: false, examOn: true },
+      noopMainActions,
+    );
+    expect(on.querySelector(".exam-mode.on")).not.toBeNull();
+  });
+
+  it("the exam mode button calls onExamToggle", () => {
+    const onExamToggle = vi.fn();
+    const card = renderCardMain(
+      { counts: null, serverDown: false, focusOn: false, examOn: false },
+      { ...noopMainActions, onExamToggle },
+    );
+    card.querySelector<HTMLButtonElement>(".exam-mode")?.click();
+    expect(onExamToggle).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -164,16 +198,62 @@ describe("floating card, scan screen", () => {
   const actions = {
     onShowInPanel: vi.fn(),
     onScanAgain: vi.fn(),
+    onStop: vi.fn(),
     onBack: vi.fn(),
   };
 
-  it("while scanning shows the scanning text and no Scan again", () => {
+  it("while scanning shows the scanning text, Stop and no Scan again", () => {
     const card = renderCardScan(
       { status: { kind: "scanning" }, focusOn: false },
       actions,
     );
     expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[0]]);
-    expect(buttonLabels(card)).toEqual([TEXT_CARD_SCAN[4], TEXT_CARD_SCAN[6]]);
+    expect(buttonLabels(card)).toEqual([
+      TEXT_CARD_SCAN[4],
+      PIN_TEXT.stop,
+      TEXT_CARD_SCAN[6],
+    ]);
+  });
+
+  it("Stop calls its action", () => {
+    const onStop = vi.fn();
+    const card = renderCardScan(
+      { status: { kind: "scanning" }, focusOn: false },
+      { ...actions, onStop },
+    );
+    card.querySelector<HTMLButtonElement>(".stop")?.click();
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("scanning with progress shows chunk n of m, then the provider and model line", () => {
+    const card = renderCardScan(
+      {
+        status: {
+          kind: "scanning",
+          progress: { chunk: 2, total: 5, provider: "ollama", model: "llama3" },
+        },
+        focusOn: false,
+      },
+      actions,
+    );
+    expect(paragraphs(card)).toEqual([
+      `${PIN_TEXT.scanning} ${PIN_TEXT.chunk} 2 ${PIN_TEXT.of} 5`,
+      `${PIN_TEXT.provider}: ollama ${PIN_TEXT.model}: llama3`,
+    ]);
+  });
+
+  it("scanning with only a provider shows the provider alone", () => {
+    const card = renderCardScan(
+      {
+        status: { kind: "scanning", progress: { provider: "ollama" } },
+        focusOn: false,
+      },
+      actions,
+    );
+    expect(paragraphs(card)).toEqual([
+      TEXT_CARD_SCAN[0],
+      `${PIN_TEXT.provider}: ollama`,
+    ]);
   });
 
   it("done shows the found-concepts line with the counts", () => {
@@ -371,6 +451,32 @@ describe("joke cloud", () => {
   });
 });
 
+// Exam mode as a flag the test flips: the card host reads it and listens for each change.
+const exam = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  let on = false;
+  return {
+    listeners,
+    isOn: (): boolean => on,
+    set(next: boolean): void {
+      on = next;
+      for (const listener of [...listeners]) listener();
+    },
+  };
+});
+vi.mock("../src/examModeContent", () => ({
+  contentExamMode: () => ({
+    isOn: exam.isOn,
+    subscribe(listener: () => void) {
+      exam.listeners.add(listener);
+      return () => {
+        exam.listeners.delete(listener);
+      };
+    },
+  }),
+  toggleExamMode: vi.fn(),
+}));
+
 describe("card host page info", () => {
   const scanReply = {
     ok: true,
@@ -446,6 +552,81 @@ describe("card host page info", () => {
     }
   });
 
+  it("Stop ends a running rescan: sends the cancel and drops its count", async () => {
+    let reply: Promise<unknown> = Promise.resolve(scanReply);
+    const sendMessage = vi.fn((message: { type: string }) =>
+      message.type === "panel:scanConcepts"
+        ? reply
+        : Promise.resolve({ ok: true, data: null }),
+    );
+    const { cards, onPageInfo } = mountWithPageInfo(sendMessage);
+    try {
+      cards.open();
+      press(".scan");
+      await flush();
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: 3, focusOn: false, serverDown: false });
+      reply = new Promise<unknown>(() => undefined);
+      cards.scan();
+      await flush();
+      expect(queryDeep(document, ".stop")).not.toBeNull();
+      press(".stop");
+      await flush();
+      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanCancel" });
+      expect(queryDeep(document, ".card-main")).not.toBeNull();
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: null, focusOn: false, serverDown: false });
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("a scan progress event repaints the scan model line and keeps the joke beside the scan card", async () => {
+    let listener: ((message: unknown) => void) | undefined;
+    const sendMessage = vi.fn((message: { type: string }) => {
+      if (message.type === "panel:scanConcepts")
+        return new Promise<unknown>(() => undefined);
+      if (message.type === "panel:nextJoke")
+        return Promise.resolve({ ok: true, data: { text: "A joke" } });
+      return Promise.resolve({ ok: true, data: null });
+    });
+    const runtime = {
+      sendMessage,
+      onMessage: {
+        addListener: (next: (message: unknown) => void) => {
+          listener = next;
+        },
+      },
+    };
+    const jokeSchedule = {
+      isDue: async () => true,
+      markShown: async () => undefined,
+    };
+    const cards = mountCardHost(document, runtime as never, {
+      jokeSchedule: jokeSchedule as never,
+    });
+    try {
+      cards.open();
+      press(".scan");
+      await flush();
+      expect(queryDeep(document, ".joke-cloud")).not.toBeNull();
+      listener?.({
+        type: "scan:progress",
+        chunkId: 1,
+        state: "running",
+        index: 1,
+        total: 4,
+        provider: "ollama",
+        model: "llama3",
+      });
+      await flush();
+      expect(queryDeep(document, ".scan-model")?.textContent).toBe(
+        `${PIN_TEXT.provider}: ollama ${PIN_TEXT.model}: llama3`,
+      );
+      expect(queryDeep(document, ".joke-cloud")).not.toBeNull();
+    } finally {
+      cards.dispose();
+    }
+  });
+
   it("reports server down when the scan cannot reach the server", async () => {
     const sendMessage = vi.fn(() => Promise.reject(new Error("no server")));
     const { cards, onPageInfo } = mountWithPageInfo(sendMessage);
@@ -513,6 +694,63 @@ describe("card host open", () => {
       expect(card?.querySelectorAll("button").length).toBeGreaterThan(0);
     } finally {
       cards.dispose();
+    }
+  });
+
+  it("the main card's exam button follows exam mode while the card is shown", () => {
+    const sendMessage = vi.fn(() => Promise.resolve({ ok: true, data: null }));
+    const cards = mountCardHost(document, { sendMessage });
+    try {
+      cards.open();
+      expect(queryDeep(document, ".exam-mode.on")).toBeNull();
+      exam.set(true);
+      expect(queryDeep(document, ".exam-mode.on")).not.toBeNull();
+      exam.set(false);
+      expect(queryDeep(document, ".exam-mode.on")).toBeNull();
+      expect(queryDeep(document, ".exam-mode")).not.toBeNull();
+      cards.close();
+      expect(exam.listeners.size).toBe(0);
+    } finally {
+      cards.dispose();
+      exam.set(false);
+    }
+  });
+
+  it("the main card's exam button toggles exam mode to the opposite of the flag", () => {
+    const sendMessage = vi.fn(() => Promise.resolve({ ok: true, data: null }));
+    const toggle = vi.mocked(toggleExamMode);
+    toggle.mockClear();
+    const cards = mountCardHost(document, { sendMessage });
+    try {
+      cards.open();
+      exam.set(false);
+      queryDeep(document, ".exam-mode")?.dispatchEvent(new MouseEvent("click"));
+      expect(toggle).toHaveBeenLastCalledWith(true);
+      exam.set(true);
+      queryDeep(document, ".exam-mode.on")?.dispatchEvent(new MouseEvent("click"));
+      expect(toggle).toHaveBeenLastCalledWith(false);
+      expect(toggle).toHaveBeenCalledTimes(2);
+    } finally {
+      cards.dispose();
+      exam.set(false);
+      toggle.mockClear();
+    }
+  });
+
+  it("the exam button keeps following exam mode after the page-changed prompt is closed with Back", () => {
+    const sendMessage = vi.fn(() => Promise.resolve({ ok: true, data: null }));
+    const cards = mountCardHost(document, { sendMessage });
+    try {
+      cards.open();
+      cards.pageChanged();
+      queryDeep(document, ".page-changed .x")?.dispatchEvent(new MouseEvent("click"));
+      exam.set(true);
+      expect(queryDeep(document, ".exam-mode.on")).not.toBeNull();
+      exam.set(false);
+      expect(queryDeep(document, ".exam-mode.on")).toBeNull();
+    } finally {
+      cards.dispose();
+      exam.set(false);
     }
   });
 });
