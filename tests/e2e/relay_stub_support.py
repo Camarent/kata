@@ -195,6 +195,25 @@ def run_tag_job(core_base: str, token: str, payload: str) -> dict[str, Any]:
     return wait_for_job(core_base, token, enqueue_tag_job(core_base, token, payload))
 
 
+def wait_for_addon_usage(core_base: str, token: str, model: str) -> dict[str, Any]:
+    """Poll GET /usage until the token's user has an add-on usage row for `model`; return that row.
+
+    The row carries the add-on's token counts and call count for the model, read through the core's
+    usage route. The wait ends on that row or a deadline, never on a timer.
+    """
+    headers = {"Authorization": f"Bearer {token}"}
+    deadline = time.monotonic() + WAIT_SECONDS
+    while True:
+        response = httpx.get(f"{core_base}/usage", headers=headers, timeout=HTTP_TIMEOUT_SECONDS)
+        assert response.status_code == 200, response.text
+        rows = [row for row in response.json()["addon"] if row["model"] == model]
+        if rows:
+            row: dict[str, Any] = rows[0]
+            return row
+        assert time.monotonic() < deadline, f"no add-on usage row for model {model}: {response.text}"
+        _PAUSE.wait(POLL_SECONDS)
+
+
 def wait_for_stub_chat_post(stub: Any, chat_path: str) -> None:
     """Wait until the stub's request log holds a chat POST. The reply itself may still be held."""
     deadline = time.monotonic() + WAIT_SECONDS
