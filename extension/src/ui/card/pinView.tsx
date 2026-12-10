@@ -5,6 +5,7 @@
 import type { JSX } from "preact";
 import { EXAM_MODE_TEXT, PIN_TEXT, TEXT_PIN, TEXT_PIN_COLLAPSED } from "../strings";
 import type { PinPosition } from "./pinPosition";
+import { MascotIcon } from "./mascot";
 
 const [MASCOT_LABEL, , COLLAPSE_LABEL, , , , UNDO_LABEL, NOTHING_TO_UNDO_LABEL] = TEXT_PIN;
 /** Float menu scan strings, read by key from PIN_TEXT. */
@@ -19,7 +20,12 @@ const {
   failed: FAILED_LABEL,
   provider: PROVIDER_LABEL,
   model: MODEL_LABEL,
+  newCount: NEW_COUNT_LABEL,
+  focus: FOCUS_LABEL,
+  offline: OFFLINE_LABEL,
 } = PIN_TEXT;
+/** The bar's count alerts from this many new concepts up; below it the bar shows the plain name. */
+export const NEW_ALERT_MIN = 3;
 const [OPEN_COLLAPSED_LABEL] = TEXT_PIN_COLLAPSED;
 /** Drag grip glyph; decorative, so it carries no label. */
 const GRIP_GLYPH = "⋮";
@@ -38,6 +44,13 @@ export interface ScanState {
   model?: string;
 }
 
+/** Page facts the bar shows: new concepts of the last scan (null before one), focus mode, and the core unreachable. */
+export interface PinPage {
+  newCount: number | null;
+  focusOn: boolean;
+  serverDown: boolean;
+}
+
 /** What the pin view shows; the controller in `mountPin` owns it and draws again on each change. */
 export interface PinViewState {
   collapsed: boolean;
@@ -47,6 +60,7 @@ export interface PinViewState {
   examOn: boolean;
   position: PinPosition | null;
   scan: ScanState;
+  page: PinPage;
   /** The open menu sits below the pin: there is no room above it in the viewport. */
   menuBelow: boolean;
   /** The open menu aligns to the pin's left edge: there is no room left of its right edge. */
@@ -93,16 +107,17 @@ function scanModelText(scan: ScanState): string | null {
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
-/** Mascot icon inside each pin button: an empty button shows the user nothing. */
-function MascotIcon(): JSX.Element {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="10" fill="currentColor" />
-      <circle cx="9" cy="10" r="1.6" fill="var(--color-bg)" />
-      <circle cx="15" cy="10" r="1.6" fill="var(--color-bg)" />
-      <path d="M8 15 Q12 18 16 15" fill="none" stroke="var(--color-bg)" stroke-width="1.6" stroke-linecap="round" />
-    </svg>
-  );
+/**
+ * The bar's count text and whether the mascot alerts. Server down wins, then focus mode; the alert
+ * shows only in the "N new" case. The sample "12 new" in TEXT_PIN sets the wording; N replaces its number.
+ */
+function pinCount(page: PinPage): { text: string; alert: boolean } {
+  if (page.serverDown) return { text: OFFLINE_LABEL, alert: false };
+  if (page.focusOn) return { text: FOCUS_LABEL, alert: false };
+  if (page.newCount !== null && page.newCount >= NEW_ALERT_MIN) {
+    return { text: NEW_COUNT_LABEL.replace(/^\d+/, String(page.newCount)), alert: true };
+  }
+  return { text: MASCOT_LABEL, alert: false };
 }
 
 /** The pin's root class: the menu side modifiers flip the open menu away from a viewport edge. */
@@ -116,6 +131,7 @@ export function PinView({ state, on }: { state: PinViewState; on: PinViewHandler
   const mascotTip = state.examOn ? EXAM_MODE_TEXT.pinTooltip : MASCOT_LABEL;
   const collapsedTip = state.examOn ? EXAM_MODE_TEXT.pinTooltip : OPEN_COLLAPSED_LABEL;
   const modelLine = scanModelText(state.scan);
+  const count = pinCount(state.page);
   const style = state.position
     ? { left: `${state.position.x}px`, top: `${state.position.y}px`, right: "auto", bottom: "auto" }
     : undefined;
@@ -127,7 +143,7 @@ export function PinView({ state, on }: { state: PinViewState; on: PinViewHandler
         </span>
         <button
           type="button"
-          class="pinbtn"
+          class={count.alert ? "pinbtn alert" : "pinbtn"}
           title={mascotTip}
           aria-label={mascotTip}
           aria-haspopup="menu"
@@ -135,6 +151,7 @@ export function PinView({ state, on }: { state: PinViewState; on: PinViewHandler
         >
           <MascotIcon />
         </button>
+        <span class="pincount">{count.text}</span>
         <button
           type="button"
           class="x"

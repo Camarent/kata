@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Pin, type PinActions, mountPin } from "../src/ui/card/pin";
 import { PinPositionStore, clampPinPosition } from "../src/ui/card/pinPosition";
 import type { StorageArea } from "../src/tokenStore";
+import { CARD_RULES_CSS } from "../src/ui/cardCss";
 import { EXAM_MODE_TEXT } from "../src/ui/strings";
 
 /** Stand-in for the exam-mode flag: `on` is the flag, `listeners` hear its changes, `toggles` log the menu. */
@@ -541,5 +542,77 @@ describe("mountPin exam-mode dot and menu entry", () => {
   it("labels the menu entry with the inventory string", async () => {
     const pin = await mount();
     expect(pin.element.querySelector(".pin-menu .menu-exam-mode")?.textContent).toBe(EXAM_MODE_TEXT.pinMenu);
+  });
+});
+
+describe("mountPin mascot, count and alert", () => {
+  let parent: HTMLElement;
+  let pins: Pin[];
+
+  beforeEach(() => {
+    parent = document.createElement("div");
+    document.body.append(parent);
+    pins = [];
+  });
+
+  afterEach(() => {
+    for (const pin of pins) pin.dispose();
+    parent.remove();
+  });
+
+  const mount = async (): Promise<Pin> => {
+    const pin = await mountPin(parent, new PinPositionStore(fakeArea()), {
+      lastAction: () => null,
+      onUndo: () => undefined,
+    });
+    pins.push(pin);
+    return pin;
+  };
+  const countText = (pin: Pin): string | null | undefined => pin.element.querySelector(".pincount")?.textContent;
+  const mascot = (pin: Pin): HTMLElement | null => pin.element.querySelector<HTMLElement>(".pinwrap .pinbtn");
+
+  it("draws the mascot pin in both pin buttons, with the accent head and no smiley", async () => {
+    const pin = await mount();
+    const icons = pin.element.querySelectorAll(".pinbtn svg");
+    expect(icons).toHaveLength(2);
+    for (const icon of icons) {
+      expect(icon.querySelector("rect")?.getAttribute("fill")).toBe("var(--color-accent)");
+      expect(icon.querySelector('circle[r="10"]')).toBeNull();
+    }
+  });
+
+  it("shows the plain name and no alert while no scan has counted new concepts", async () => {
+    const pin = await mount();
+    expect(countText(pin)).toBe("kata");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(false);
+  });
+
+  it("shows the new count and the alert from three new concepts up", async () => {
+    const pin = await mount();
+    pin.setPage({ newCount: 3, focusOn: false, serverDown: false });
+    expect(countText(pin)).toBe("3 new");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(true);
+    pin.setPage({ newCount: 2, focusOn: false, serverDown: false });
+    expect(countText(pin)).toBe("kata");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(false);
+  });
+
+  it("shows focus mode with no alert, even with many new concepts", async () => {
+    const pin = await mount();
+    pin.setPage({ newCount: 9, focusOn: true, serverDown: false });
+    expect(countText(pin)).toBe("Focus mode is on.");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(false);
+  });
+
+  it("shows server down first, over focus mode and the count, with no alert", async () => {
+    const pin = await mount();
+    pin.setPage({ newCount: 9, focusOn: true, serverDown: true });
+    expect(countText(pin)).toBe("Server down");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(false);
+  });
+
+  it("stops the alert wiggle under reduced motion", () => {
+    const rule = "@media (prefers-reduced-motion: reduce) { .pinbtn.alert svg { animation: none; } }";
+    expect(CARD_RULES_CSS).toContain(rule);
   });
 });

@@ -7,9 +7,9 @@
 import { render } from "preact";
 import { contentExamMode, toggleExamMode } from "../../examModeContent";
 import { type PinPositionStore, clampPinPosition } from "./pinPosition";
-import { PinView, type PinViewHandlers, type PinViewState, type ScanState } from "./pinView";
+import { PinView, type PinPage, type PinViewHandlers, type PinViewState, type ScanState } from "./pinView";
 
-export type { ScanState } from "./pinView";
+export type { PinPage, ScanState } from "./pinView";
 
 /** Gap between the pin and the open menu; the same as --space-2 in cardCss. */
 const MENU_GAP_PX = 8;
@@ -37,6 +37,8 @@ export interface Pin {
   expand(): void;
   /** Draws the scan state in the mini-menu, with the scan button when idle and the stop button while running. */
   setStatus(next: ScanState): void;
+  /** Draws the page facts the bar shows: the new-concept count, focus mode and server down. */
+  setPage(next: PinPage): void;
   /** Closes the menu, removes the listeners and the element. */
   dispose(): void;
 }
@@ -54,6 +56,7 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     examOn: exam.isOn(),
     position: null,
     scan: { status: "idle" },
+    page: { newCount: null, focusOn: false, serverDown: false },
     menuBelow: false,
     menuAlignLeft: false,
   };
@@ -239,6 +242,10 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     },
     setStatus(next: ScanState): void {
       state.scan = next;
+      draw();
+    },
+    setPage(next: PinPage): void {
+      state.page = next;
       draw();
     },
     dispose(): void {

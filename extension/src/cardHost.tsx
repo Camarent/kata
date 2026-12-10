@@ -37,12 +37,21 @@ export interface CardHostOptions {
   onCollapse?: () => void;
   /** The plugin theme setting; written to the host as data-theme so the overlay tokens follow it, not the page. Absent: the page's colour scheme decides. */
   theme?: Theme;
+  /** Runs after each scan, focus change and server-down change with the page facts the pin bar shows. */
+  onPageInfo?: (info: PageInfo) => void;
 }
 
 /** Page-wide state the cards hold: focus mode on, and the core unreachable (the last scan found it down). */
 export interface PageState {
   focusOn: boolean;
   offline: boolean;
+}
+
+/** Page facts the pin bar shows: new concepts of the last scan (null before one), focus mode, and the core unreachable. */
+export interface PageInfo {
+  newCount: number | null;
+  focusOn: boolean;
+  serverDown: boolean;
 }
 
 export interface CardHost {
@@ -138,6 +147,8 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   const onQuiz = options.onQuiz ?? ((): void => undefined);
 
   let counts: PageCounts | null = null;
+  /** New concepts the pin shows: from the current scan only, null after an empty, failed or stopped scan. */
+  let pinNewCount: number | null = null;
   let serverDown = false;
   /** End time of focus mode (epoch ms), null when focus was never turned on. */
   let focusEnds: number | null = null;
@@ -147,6 +158,18 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   /** Counts started scans; a scan whose number is no longer the latest was stopped or replaced. */
   let scanRun = 0;
   let disposed = false;
+  /** Wakes the report when focus mode ends, so the pin stops saying focus is on without a scan. */
+  let focusExpiry: ReturnType<typeof setTimeout> | undefined;
+  /** Tells the pin the page facts it shows; called after each scan, focus change and server-down change. */
+  const reportPage = (): void => {
+    clearTimeout(focusExpiry);
+    focusExpiry = undefined;
+    if (disposed) return;
+    options.onPageInfo?.({ newCount: pinNewCount, focusOn: isFocusOn(focusEnds, Date.now), serverDown });
+    if (focusEnds !== null && focusEnds > Date.now()) {
+      focusExpiry = setTimeout(reportPage, focusEnds - Date.now());
+    }
+  };
 
   const paint = (): void => {
     render(
@@ -186,9 +209,11 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
           onTurnOn: (endsAt) => {
             const before = focusEnds;
             focusEnds = endsAt;
+            reportPage();
             // Turning focus on can be undone from the pin's mini-menu.
             options.onUndoable?.(() => {
               focusEnds = before;
+              reportPage();
               options.onUndoable?.(null);
               if (current) showMain();
             });
@@ -196,6 +221,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
           },
           onTurnOff: () => {
             focusEnds = null;
+            reportPage();
             options.onUndoable?.(null);
             showMain();
           },
@@ -262,10 +288,12 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     // Stopped or replaced while waiting: the late reply changes nothing.
     if (run !== scanRun) return;
     serverDown = status.kind === "serverDown";
+    pinNewCount = status.kind === "done" ? status.counts.new : null;
     if (status.kind === "done") {
       counts = status.counts;
       options.onScanned?.();
     }
+    reportPage();
     showScan(status);
   };
 
@@ -327,12 +355,15 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     cancelScan(): void {
       scanRun += 1;
       runtime.sendMessage({ type: "panel:scanCancel" }).catch(() => undefined);
+      pinNewCount = null;
+      reportPage();
       showMain();
     },
     pageState: (): PageState => ({ focusOn: isFocusOn(focusEnds, Date.now), offline: serverDown }),
     setTheme,
     dispose(): void {
       disposed = true;
+      clearTimeout(focusExpiry);
       runtime.onMessage?.removeListener?.(onProgress);
       render(null, container);
       shadowHost.host.remove();

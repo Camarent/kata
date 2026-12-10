@@ -371,6 +371,135 @@ describe("joke cloud", () => {
   });
 });
 
+describe("card host page info", () => {
+  const scanReply = {
+    ok: true,
+    data: { blocks: [{ skipped: false, concepts: [{ state: "new" }, { state: "new" }, { state: "new" }] }] },
+  };
+  /** Lets the awaited scan and focus replies run; fake timers do not stop promise jobs. */
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  };
+  const press = (selector: string): void => (queryDeep(document, selector) as HTMLButtonElement | null)?.click();
+  const mountWithPageInfo = (sendMessage: (message: { type: string }) => Promise<unknown>) => {
+    const onPageInfo = vi.fn();
+    const onUndoable = vi.fn();
+    const cards = mountCardHost(document, { sendMessage: sendMessage as never }, { onPageInfo, onUndoable });
+    return { cards, onPageInfo, onUndoable };
+  };
+
+  it("reports the new count after a scan", async () => {
+    const sendMessage = vi.fn((message: { type: string }) =>
+      Promise.resolve(message.type === "panel:scanConcepts" ? scanReply : { ok: true, data: null }),
+    );
+    const { cards, onPageInfo } = mountWithPageInfo(sendMessage);
+    try {
+      cards.open();
+      press(".scan");
+      await flush();
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: 3, focusOn: false, serverDown: false });
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("drops the new count when a rescan finds an empty page", async () => {
+    const emptyReply = { ok: true, data: { blocks: [{ skipped: false, concepts: [] }] } };
+    let reply: unknown = scanReply;
+    const sendMessage = vi.fn((message: { type: string }) =>
+      Promise.resolve(message.type === "panel:scanConcepts" ? reply : { ok: true, data: null }),
+    );
+    const { cards, onPageInfo } = mountWithPageInfo(sendMessage);
+    try {
+      cards.open();
+      press(".scan");
+      await flush();
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: 3, focusOn: false, serverDown: false });
+      reply = emptyReply;
+      cards.scan();
+      await flush();
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: null, focusOn: false, serverDown: false });
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("drops the new count when a rescan is stopped", async () => {
+    let reply: Promise<unknown> = Promise.resolve(scanReply);
+    const sendMessage = vi.fn((message: { type: string }) =>
+      message.type === "panel:scanConcepts" ? reply : Promise.resolve({ ok: true, data: null }),
+    );
+    const { cards, onPageInfo } = mountWithPageInfo(sendMessage);
+    try {
+      cards.open();
+      press(".scan");
+      await flush();
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: 3, focusOn: false, serverDown: false });
+      reply = new Promise<unknown>(() => undefined);
+      cards.scan();
+      await flush();
+      cards.cancelScan();
+      await flush();
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: null, focusOn: false, serverDown: false });
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("reports server down when the scan cannot reach the server", async () => {
+    const sendMessage = vi.fn(() => Promise.reject(new Error("no server")));
+    const { cards, onPageInfo } = mountWithPageInfo(sendMessage);
+    try {
+      cards.open();
+      press(".scan");
+      await flush();
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: null, focusOn: false, serverDown: true });
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("reports focus on, the undo of focus on, and focus off", async () => {
+    const sendMessage = vi.fn(() => Promise.resolve({ ok: true, data: null }));
+    const { cards, onPageInfo, onUndoable } = mountWithPageInfo(sendMessage);
+    try {
+      cards.open();
+      press(".focus");
+      press(".turn-on");
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: null, focusOn: true, serverDown: false });
+      // The last onUndoable call hands the card host the undo of focus on.
+      const undo = onUndoable.mock.calls.at(-1)?.[0] as () => void;
+      undo();
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: null, focusOn: false, serverDown: false });
+      press(".focus");
+      press(".turn-on");
+      press(".focus");
+      press(".turn-off");
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: null, focusOn: false, serverDown: false });
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("reports focus off by itself when the focus end time passes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 1, 9, 0, 0));
+    const sendMessage = vi.fn(() => Promise.resolve({ ok: true, data: null }));
+    const { cards, onPageInfo } = mountWithPageInfo(sendMessage);
+    try {
+      cards.open();
+      press(".focus");
+      press(".turn-on");
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: null, focusOn: true, serverDown: false });
+      vi.advanceTimersByTime(3 * 60 * 60 * 1000 + 1);
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: null, focusOn: false, serverDown: false });
+    } finally {
+      cards.dispose();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("card host open", () => {
   it("mounts the main card with its text and buttons into the shadow root", () => {
     const sendMessage = vi.fn(() => Promise.resolve({ ok: true, data: null }));

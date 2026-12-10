@@ -1,7 +1,7 @@
 import { applyHighlights, clearHighlights } from "./highlight";
 import { scanBlocks } from "./scanner";
 import type { StorageArea } from "./tokenStore";
-import { mountCardHost, type CardHost, type CardRuntime, type PageState } from "./cardHost";
+import { mountCardHost, type CardHost, type CardRuntime, type PageInfo, type PageState } from "./cardHost";
 import { attachImageMenus, createOverlayHost, type OverlayHost } from "./overlayHost";
 import type { ScanStatus } from "./ui/card/cardScan";
 import { mountPin, type Pin, type ScanState } from "./ui/card/pin";
@@ -265,6 +265,8 @@ export async function mountFloatingUi(
   let pin: Pin | undefined;
   // The last scan state seen; applied to the pin once it mounts so an early status is not lost.
   let lastScan: ScanState | undefined;
+  // The page facts the bar shows (new count, focus, server down); replayed to the pin on mount, as lastScan is.
+  let lastPage: PageInfo | undefined;
   // The plugin theme is read before the card host mounts, so the pin and menu never paint in the other theme first.
   const theme = await new SettingsStore(storage).theme();
   const cards = mountCardHost(doc, runtime, {
@@ -285,6 +287,10 @@ export async function mountFloatingUi(
     onScanStatus: (status) => {
       lastScan = pinScanState(status);
       pin?.setStatus(lastScan);
+    },
+    onPageInfo: (info) => {
+      lastPage = info;
+      pin?.setPage(info);
     },
   });
   // The theme was changed in another context: re-read it (validated) so the card host follows, without a reload.
@@ -326,6 +332,7 @@ export async function mountFloatingUi(
   }
   pin = mounted;
   if (lastScan !== undefined) mounted.setStatus(lastScan);
+  if (lastPage !== undefined) mounted.setPage(lastPage);
   // Only the collapsed icon opens the main card; the expanded mascot keeps its undo mini-menu.
   mounted.element.querySelectorAll(".pinbtn").forEach((button) => {
     if (!button.closest(".pinwrap")) button.addEventListener("click", () => cards.open());

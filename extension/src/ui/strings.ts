@@ -59,7 +59,9 @@ export const TEXT_PIN = [
 
 /** Named pin strings: read these by key, not by TEXT_PIN position. Each value is one TEXT_PIN entry. */
 export const PIN_TEXT = {
+  newCount: TEXT_PIN[3],
   offline: TEXT_PIN[4],
+  focus: TEXT_PIN[5],
   undo: TEXT_PIN[6],
   scan: TEXT_PIN[8],
   stop: TEXT_PIN[9],

@@ -12,6 +12,7 @@ export const CARD_RULES_CSS = `
 .pinbtn { min-height: 36px; min-width: 36px; background: none; border: 0; padding: 2px; border-radius: 50%; cursor: pointer; color: var(--color-text); display: flex; }
 .pinbtn svg { width: 36px; height: 36px; }
 .pinbtn.alert svg { animation: wiggle 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pinbtn.alert svg { animation: none; } }
 /* The pin's display:flex rules would override the hidden attribute: hidden screen parts must stay hidden. */
 .kata-float [hidden] { display: none !important; }
 .pin-scan { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
