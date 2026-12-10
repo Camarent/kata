@@ -1,15 +1,13 @@
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import cases from "./fixtures/secret-scan-cases.json";
 import { SECRET_KINDS, scanSecrets, type SecretKind } from "../src/secretScan";
 
-const EXTENSION_SCANNER = fileURLToPath(
-  new URL("../src/secretScan.ts", import.meta.url),
-);
-const CORE_SCANNER = fileURLToPath(
-  new URL("../../core/kata_core/egress/scanner.py", import.meta.url),
-);
+const TESTS_DIR = dirname(fileURLToPath(import.meta.url));
+const EXTENSION_SCANNER = join(TESTS_DIR, "../src/secretScan.ts");
+const CORE_SCANNER = join(TESTS_DIR, "../../core/kata_core/egress/scanner.py");
 const URL_PATH_ANCHOR = /URL_PATH_MIN_ENTROPY = ([0-9.]+)/g;
 
 // Reads the value after the one anchor in a scanner source. Zero or several anchors throw, so a
