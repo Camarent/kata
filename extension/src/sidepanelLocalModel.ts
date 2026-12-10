@@ -1,5 +1,5 @@
 /**
- * Side panel local model section: the server address, port and model name, the last probe answer,
+ * Side panel local model section: the server address, port, the last probe answer,
  * and the settings form. The handlers save through localModel.ts and ask the browser for the host
  * permission of a non-loopback host on Save; the section's markup is the Preact component in
  * ui/panel/LocalModelForm.tsx, re-exported here.

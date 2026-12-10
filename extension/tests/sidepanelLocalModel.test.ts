@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, probeModel, type LocalModelSettings } from "../src/localModel";
-import { TASK_CLASSES, defaultModelTable } from "../src/modelLevels";
+import { defaultModelTable } from "../src/modelLevels";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
 import { failureMessage } from "../src/ui/failureMessages";
@@ -359,20 +359,26 @@ describe("renderLocalModelSettings form without a switch", () => {
     expect(section.querySelector(".local-model-use-input")).toBeNull();
   });
 
-  it("saves the form with the edited model level for one class and the rest unchanged", () => {
+  it("test_local_form_has_no_model_name_or_ollama", () => {
+    const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null };
+    const section = renderLocalModelSettings(view, handlersStub());
+    expect(section.querySelectorAll('input[aria-label^="Model level"]')).toHaveLength(0);
+    expect(section.querySelectorAll(".local-model-level-input")).toHaveLength(0);
+    expect(section.querySelectorAll(".local-model-model-input")).toHaveLength(0);
+    expect(section.querySelectorAll("input")).toHaveLength(2);
+    expect(section.textContent).not.toMatch(/ollama/i);
+  });
+
+  it("saves the form with the host and port typed and the stored model table unchanged", () => {
     const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null };
     const handlers = handlersStub();
     const section = renderLocalModelSettings(view, handlers);
-    const tagLevel = section.querySelector<HTMLInputElement>('.local-model-level-input[data-task-class="tag"]');
-    expect(tagLevel?.getAttribute("aria-label")).toBe("Model level for tag");
-    if (tagLevel === null) throw new Error("no level input for tag");
-    tagLevel.value = "kata-xl";
     section.querySelector<HTMLFormElement>(".local-model-form")?.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(handlers.onSave).toHaveBeenCalledWith({
       scheme: "http",
       host: "127.0.0.1",
       port: 11434,
-      models: { ...defaultModelTable(), tag: "kata-xl" },
+      models: defaultModelTable(),
     });
   });
 
@@ -438,7 +444,7 @@ describe("renderLocalModelSettings form without a switch", () => {
 });
 
 describe("renderLocalModelSettings", () => {
-  it("shows the address, port, one level input per task class and the answer line", () => {
+  it("shows the address, port and the answer line", () => {
     const view = {
       settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS },
       probe: { ok: true as const, model: "llama3" },
@@ -447,7 +453,6 @@ describe("renderLocalModelSettings", () => {
     const section = renderLocalModelSettings(view, handlers);
     expect(section.querySelector(".local-model-address")?.textContent).toBe("Address: http://127.0.0.1:11434");
     expect(section.querySelector(".local-model-port")?.textContent).toBe("Port: 11434");
-    expect(section.querySelectorAll(".local-model-level-input")).toHaveLength(TASK_CLASSES.length);
     expect(section.querySelector(".local-model-model-input")).toBeNull();
     expect(section.querySelector(".local-model-status")?.textContent).toBe("Answers: yes (model llama3)");
   });
@@ -486,7 +491,7 @@ describe("renderLocalModelSettings", () => {
     expect(section.querySelector(".local-model-fallback")).toBeNull();
   });
 
-  it("submits the form with the host and the model levels trimmed", async () => {
+  it("submits the form with the host trimmed and the stored model table", async () => {
     const view = {
       settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, models: defaultModelTable() },
       probe: null,
@@ -495,20 +500,18 @@ describe("renderLocalModelSettings", () => {
     const section = renderLocalModelSettings(view, handlers);
     const hostInput = section.querySelector<HTMLInputElement>(".local-model-host-input");
     const portInput = section.querySelector<HTMLInputElement>(".local-model-port-input");
-    const tagInput = section.querySelector<HTMLInputElement>('.local-model-level-input[data-task-class="tag"]');
     const form = section.querySelector<HTMLFormElement>(".local-model-form");
-    if (hostInput === null || portInput === null || tagInput === null || form === null) {
+    if (hostInput === null || portInput === null || form === null) {
       throw new Error("settings form is missing a field");
     }
     hostInput.value = " localhost ";
     portInput.value = "8080";
-    tagInput.value = " kata-xl ";
     form.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(handlers.onSave).toHaveBeenCalledWith({
       scheme: "http",
       host: "localhost",
       port: 8080,
-      models: { ...defaultModelTable(), tag: "kata-xl" },
+      models: defaultModelTable(),
     });
   });
 
