@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runEngine, type EngineCache, type EngineDeps } from "../src/engine";
 import { loadEngineOrder, saveEngineOrder, type EngineOrder } from "../src/engineOrder";
 import { saveCloudKey } from "../src/cloudKey";
+import { loadModelFallback } from "../src/engineStatus";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, saveLocalModelSettings } from "../src/localModel";
 import type { EngineName, NeutralRequest } from "../src/neutral";
 import type { StorageArea } from "../src/tokenStore";
@@ -47,16 +48,16 @@ function chat(status: number): Response {
   return json({ choices: [{ message: { content: "answer" } }], usage: { prompt_tokens: 3, completion_tokens: 4 } });
 }
 
-/** Local model list, and a chat answer per engine: local is the 127.0.0.1 server, cloud is CLOUD_BASE. */
-function serve(statuses: { local?: number; cloud?: number }): (url: string) => Response {
+/** Local model list (default: the kata-l level), and a chat answer per engine: local is the 127.0.0.1 server, cloud is CLOUD_BASE. */
+function serve(statuses: { local?: number; cloud?: number; models?: string[] }): (url: string) => Response {
+  const ids = statuses.models ?? ["kata-l"];
   return (url) => {
-    if (url.endsWith("/v1/models")) return json({ data: [{ id: "local-model" }] });
+    if (url.endsWith("/v1/models")) return json({ data: ids.map((id) => ({ id })) });
     return url.startsWith(CLOUD_BASE) ? chat(statuses.cloud ?? 200) : chat(statuses.local ?? 200);
   };
 }
 
 interface Options {
-  localOn?: boolean;
   cloudKey?: boolean;
   granted?: boolean;
   order?: EngineOrder;
@@ -64,20 +65,21 @@ interface Options {
 }
 
 /** Builds the deps and the recorded fetch URLs. The fake permission grants the cloud host when granted. */
-async function harness(options: Options): Promise<{ deps: EngineDeps; urls: string[]; storage: TestArea }> {
+async function harness(
+  options: Options,
+): Promise<{ deps: EngineDeps; urls: string[]; bodies: string[]; storage: TestArea }> {
   const storage = memoryArea();
-  await saveLocalModelSettings(storage, {
-    ...DEFAULT_LOCAL_MODEL_SETTINGS,
-    modelName: options.localOn === false ? "" : "local-model",
-  });
+  await saveLocalModelSettings(storage, DEFAULT_LOCAL_MODEL_SETTINGS);
   if (options.cloudKey ?? true) {
     await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, { kind: "openai", model: "cloud-model" });
   }
   if (options.order !== undefined) await saveEngineOrder(storage, options.order);
   const urls: string[] = [];
-  const fetchFn = (input: RequestInfo | URL): Promise<Response> => {
+  const bodies: string[] = [];
+  const fetchFn = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
     urls.push(url);
+    if (typeof init?.body === "string") bodies.push(init.body);
     return Promise.resolve(options.answer(url));
   };
   const cache: EngineCache = { model: {} };
@@ -88,11 +90,16 @@ async function harness(options: Options): Promise<{ deps: EngineDeps; urls: stri
     clock: { now: () => 1000 },
     cache,
   };
-  return { deps, urls, storage };
+  return { deps, urls, bodies, storage };
 }
 
-function request(target: EngineName, user = "hello"): NeutralRequest {
-  return { v: 2, target, task_class: "test", system: "system", user, images: [], temperature: null, max_tokens: 10 };
+function request(target: EngineName, user = "hello", taskClass = "test"): NeutralRequest {
+  return { v: 2, target, task_class: taskClass, system: "system", user, images: [], temperature: null, max_tokens: 10 };
+}
+
+/** The model names sent to the chat endpoints, in call order. */
+function sentModels(bodies: readonly string[]): unknown[] {
+  return bodies.map((body) => (JSON.parse(body) as { model?: unknown }).model);
 }
 
 const isCloudUrl = (url: string): boolean => url.startsWith(CLOUD_BASE);
@@ -128,7 +135,7 @@ describe("runEngine", () => {
   });
 
   it("neither_engine_usable_gives_no_engine", async () => {
-    const { deps } = await harness({ localOn: false, cloudKey: false, answer: serve({}) });
+    const { deps } = await harness({ cloudKey: false, answer: serve({ models: [] }) });
     const outcome = await runEngine("local", request("local"), deps);
     expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "both" });
   });
@@ -141,7 +148,7 @@ describe("runEngine", () => {
   });
 
   it("secret_in_cloud_text_blocks_before_any_cloud_fetch", async () => {
-    const { deps, urls } = await harness({ localOn: false, answer: serve({}) });
+    const { deps, urls } = await harness({ answer: serve({ models: [] }) });
     const outcome = await runEngine("cloud", request("cloud", `key ${AWS_KEY}`), deps);
     expect(outcome).toEqual({ kind: "failure", reason: "secret_blocked" });
     expect(urls).toEqual([]);
@@ -154,11 +161,40 @@ describe("runEngine", () => {
   });
 
   it("failure_writes_no_storage", async () => {
-    const { deps, storage } = await harness({ localOn: false, answer: serve({ cloud: 503 }) });
+    const { deps, storage } = await harness({ answer: serve({ cloud: 503, models: [] }) });
     const before = storage.writes.length;
     const outcome = await runEngine("cloud", request("cloud"), deps);
     expect(outcome.kind).toBe("failure");
     expect(storage.writes.length).toBe(before);
+  });
+
+  it("chosen_level_listed_is_the_model_sent_with_no_fallback", async () => {
+    const { deps, bodies, storage } = await harness({ answer: serve({ models: ["other", "kata-l"] }) });
+    await runEngine("local", request("local"), deps);
+    expect(sentModels(bodies)).toEqual(["kata-l"]);
+    expect(await loadModelFallback(storage)).toBeNull();
+  });
+
+  it("chosen_level_missing_uses_first_listed_and_saves_fallback", async () => {
+    const { deps, bodies, storage } = await harness({ answer: serve({ models: ["llama3", "phi"] }) });
+    const outcome = await runEngine("local", request("local"), deps);
+    expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
+    expect(sentModels(bodies)).toEqual(["llama3"]);
+    expect(await loadModelFallback(storage)).toEqual({ chosen: "kata-l", used: "llama3" });
+  });
+
+  it("calls_after_fallback_send_the_same_model", async () => {
+    const { deps, bodies } = await harness({ answer: serve({ models: ["llama3", "phi"] }) });
+    await runEngine("local", request("local"), deps);
+    await runEngine("local", request("local"), deps);
+    expect(sentModels(bodies)).toEqual(["llama3", "llama3"]);
+  });
+
+  it("vision_skips_local_and_goes_to_cloud", async () => {
+    const { deps, urls } = await harness({ answer: serve({}) });
+    const outcome = await runEngine("local", request("local", "hello", "vision"), deps);
+    expect(outcome.kind === "ok" && outcome.result.engine).toBe("cloud");
+    expect(urls.some(isLocalChatUrl)).toBe(false);
   });
 });
 

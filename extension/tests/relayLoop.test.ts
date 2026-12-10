@@ -106,11 +106,11 @@ function chatAnswer(): Response {
  * Fake engine fetch: the local server lists one model and answers chat (or fails with localStatus);
  * the cloud base answers chat. Each URL is recorded so a test can tell which engine was called.
  */
-function engineFetch(urls: string[], localStatus = 200): (input: RequestInfo | URL) => Promise<Response> {
+function engineFetch(urls: string[], localStatus = 200, localIds: string[] = ["local-model"]): (input: RequestInfo | URL) => Promise<Response> {
   return (input) => {
     const url = String(input);
     urls.push(url);
-    if (url.endsWith("/v1/models")) return Promise.resolve(Response.json({ data: [{ id: "local-model" }] }));
+    if (url.endsWith("/v1/models")) return Promise.resolve(Response.json({ data: localIds.map((id) => ({ id })) }));
     if (url.startsWith(CLOUD_BASE)) return Promise.resolve(chatAnswer());
     return Promise.resolve(localStatus === 200 ? chatAnswer() : new Response("error", { status: localStatus }));
   };
@@ -128,10 +128,7 @@ interface Options {
 /** Relay deps over a fake core and a fake engine: storage holds the local settings and the cloud key. */
 async function harness(options: Options = {}) {
   const storage = memoryArea();
-  await saveLocalModelSettings(storage, {
-    ...DEFAULT_LOCAL_MODEL_SETTINGS,
-    modelName: options.localOn === false ? "" : "local-model",
-  });
+  await saveLocalModelSettings(storage, DEFAULT_LOCAL_MODEL_SETTINGS);
   if (options.cloudKey ?? false) await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, { kind: "openai", model: "cloud-model" });
   const core = fakeCore(options.queue ?? [], options.resultStatus);
   const engineUrls: string[] = [];
@@ -140,7 +137,7 @@ async function harness(options: Options = {}) {
     signedInSession: async () => (options.signedIn === false ? null : SESSION),
     relayFor: (baseUrl) => relayApi(new CoreClient({ baseUrl, auth, timeoutMs: 1000, fetchImpl: core.fetchImpl })),
     engine: {
-      fetch: engineFetch(engineUrls, options.localStatus),
+      fetch: engineFetch(engineUrls, options.localStatus, options.localOn === false ? [] : ["local-model"]),
       storage,
       permissions: { contains: async () => true },
       clock: { now: () => 1000 },

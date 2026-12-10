@@ -93,7 +93,7 @@ const LATEST_TAG = ":latest";
  * Returns the server id the typed name stands for, or null. A typed name matches an id equal to
  * it, to it plus LATEST_TAG, or to it with a trailing LATEST_TAG removed.
  */
-function matchModelId(ids: readonly string[], typedName: string): string | null {
+export function matchModelId(ids: readonly string[], typedName: string): string | null {
   const bare = typedName.endsWith(LATEST_TAG)
     ? typedName.slice(0, -LATEST_TAG.length)
     : typedName;
@@ -251,7 +251,7 @@ function modelsUrl(settings: LocalModelSettings): string {
 }
 
 /** Model ids from the OpenAI-style list shape { data: [{ id: string }] }; entries without an id are skipped. */
-function modelIds(value: unknown): string[] | null {
+export function modelIds(value: unknown): string[] | null {
   if (typeof value !== "object" || value === null || !("data" in value))
     return null;
   const data: unknown = value.data;

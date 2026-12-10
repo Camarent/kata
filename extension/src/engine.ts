@@ -9,11 +9,18 @@ import { CLOUD_CALL_TIMEOUT_MS, LOCAL_MODEL_TIMEOUT_MS, REQUEST_TIMEOUT_MS } fro
 import type { RelayFailureReason } from "./coreClientRelay";
 import { loadCloudKey, type StoredCloudKey } from "./cloudKey";
 import { loadEngineOrder, type EngineOrder } from "./engineOrder";
-import { saveLastEngine, type EngineMissing } from "./engineStatus";
+import {
+  loadModelFallback,
+  saveLastEngine,
+  saveModelFallback,
+  type EngineMissing,
+  type ModelFallback,
+} from "./engineStatus";
 import { localModelUrl, loadLocalModelSettings, probeModel, type LocalModelSettings } from "./localModel";
 import type { HostPermissionsApi } from "./localModelPermission";
-import { isRecord, type EngineName, type NeutralRequest, type NeutralResult } from "./neutral";
-import { fillModel, type ModelCache } from "./relayModel";
+import { CLOUD_ONLY_LEVEL, modelForClass } from "./modelLevels";
+import type { EngineName, NeutralRequest, NeutralResult } from "./neutral";
+import { resolveLocalModel, type ModelCache } from "./relayModel";
 import { scanSecrets } from "./secretScan";
 import type { StorageArea } from "./tokenStore";
 
@@ -63,37 +70,41 @@ function toOutcome(engine: EngineName, posted: AdapterOutcome): EngineOutcome {
   return { kind: "ok", result: { v: 2, engine, text: posted.text, usage: posted.usage } };
 }
 
-/** True when the local server answers a probe. The answer is reused for PROBE_CACHE_MS. */
+/** True when the local server's model list has an id. The answer is reused for PROBE_CACHE_MS. */
 async function localUsable(settings: LocalModelSettings, deps: EngineDeps): Promise<boolean> {
-  // No separate switch: the local engine is used once a model name is picked.
-  if (settings.modelName === "") return false;
+  // The probe ignores the saved model name: the model is picked per task class in attemptLocal.
   const server = localModelUrl(settings, "");
   const now = deps.clock.now();
   const cached = deps.cache.probe;
   if (cached !== undefined && cached.server === server && now - cached.at < PROBE_CACHE_MS) {
     return cached.usable;
   }
-  const probe = await probeModel(settings, deps.fetch);
+  const probe = await probeModel({ ...settings, modelName: "" }, deps.fetch);
   deps.cache.probe = { server, usable: probe.ok, at: now };
   return probe.ok;
 }
 
-/** The model name for the local call, from fillModel; "" when none can be found. */
-async function localModelName(settings: LocalModelSettings, deps: EngineDeps): Promise<string> {
-  const body = await fillModel("{}", settings, deps.fetch, deps.cache.model, REQUEST_TIMEOUT_MS);
-  const parsed: unknown = JSON.parse(body);
-  return isRecord(parsed) && typeof parsed.model === "string" ? parsed.model : "";
+/** Stores the fallback for the panel; writes only when the stored value differs. */
+async function recordModelFallback(area: StorageArea, fallback: ModelFallback | null): Promise<void> {
+  const stored = await loadModelFallback(area);
+  if (stored?.chosen === fallback?.chosen && stored?.used === fallback?.used) return;
+  await saveModelFallback(area, fallback);
 }
 
 async function attemptLocal(request: NeutralRequest, ctx: EngineContext): Promise<Attempt> {
+  const level = modelForClass(ctx.settings.models, request.task_class);
+  if (level === CLOUD_ONLY_LEVEL) return { kind: "unusable", missing: "local" };
   if (!(await localUsable(ctx.settings, ctx.deps))) return { kind: "unusable", missing: "local" };
-  const model = await localModelName(ctx.settings, ctx.deps);
+  const resolved = await resolveLocalModel(level, ctx.settings, ctx.deps.fetch, ctx.deps.cache.model, REQUEST_TIMEOUT_MS);
+  if (resolved === null) return { kind: "unusable", missing: "local" };
   const posted = await adaptersByKind.openai.call(
     request,
-    { baseUrl: localModelUrl(ctx.settings, "/v1"), model, key: "" },
+    { baseUrl: localModelUrl(ctx.settings, "/v1"), model: resolved.name, key: "" },
     ctx.deps.fetch,
     AbortSignal.timeout(LOCAL_MODEL_TIMEOUT_MS),
   );
+  // Written only for an answer: a failed call writes nothing (see runEngine).
+  if (posted.kind === "ok") await recordModelFallback(ctx.deps.storage, resolved.fallback);
   return { kind: "ran", outcome: toOutcome("local", posted) };
 }
 
