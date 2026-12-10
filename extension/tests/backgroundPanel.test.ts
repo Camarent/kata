@@ -191,7 +191,7 @@ describe("card:openPanel message wiring", () => {
       firefox: true,
       openImpl: () => Promise.reject(new Error("sidebarAction.open may only be called from a user input handler")),
     });
-    chrome.send({ type: "card:openPanel" }, { tab: { id: 7, windowId: 4 } });
+    chrome.send({ type: "card:openPanel" }, { tab: { id: 7, windowId: 4, active: true } });
     await vi.waitFor(() => expect(chrome.create).toHaveBeenCalledWith({
       url: "moz-extension://ext.test/sidepanel.html",
       windowId: 4,
@@ -468,7 +468,10 @@ describe("fallback panel tab per window", () => {
     let messageListener:
       | ((message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void)
       | undefined;
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const errors: unknown[][] = [];
+    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      errors.push(args);
+    });
     const create = vi.fn(async (_properties: { url: string; windowId?: number }) => ({ id: PANEL_TAB }));
     const update = vi.fn(async (_tabId: number, _properties: { active: boolean }) => {
       if (options.updateRejects === true) throw new Error("No tab with id");
@@ -501,10 +504,34 @@ describe("fallback panel tab per window", () => {
     return {
       create,
       update,
-      click: (windowId: number, tabId: number) =>
-        messageListener?.({ type: "card:openPanel" }, { tab: { id: tabId, windowId } }, () => undefined),
+      errors,
+      click: (windowId: number, tabId: number, active = true) =>
+        messageListener?.({ type: "card:openPanel" }, { tab: { id: tabId, windowId, active } }, () => undefined),
     };
   }
+
+  /** True once the inactive-tab log line has been written (it follows the rejected open). */
+  function inactiveLogged(errors: unknown[][]): boolean {
+    return errors.some((args) => String(args[0]).includes("not active"));
+  }
+
+  it("a card click from an inactive tab creates no panel tab when none exists yet", async () => {
+    const chrome = fallbackChrome();
+    chrome.click(4, TAB, false);
+    await vi.waitFor(() => expect(inactiveLogged(chrome.errors)).toBe(true));
+    expect(chrome.create).not.toHaveBeenCalled();
+    expect(chrome.update).not.toHaveBeenCalled();
+  });
+
+  it("after an active click created a panel tab, a card click from an inactive tab neither focuses nor creates", async () => {
+    const chrome = fallbackChrome();
+    chrome.click(4, TAB, true);
+    await vi.waitFor(() => expect(chrome.create).toHaveBeenCalledOnce());
+    chrome.click(4, TAB, false);
+    await vi.waitFor(() => expect(inactiveLogged(chrome.errors)).toBe(true));
+    expect(chrome.create).toHaveBeenCalledOnce();
+    expect(chrome.update).not.toHaveBeenCalled();
+  });
 
   it("two card clicks sent without waiting open one panel tab, and a later click focuses that tab", async () => {
     const chrome = fallbackChrome();
