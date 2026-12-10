@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   CLOUD_ONLY_LEVEL,
@@ -10,9 +10,7 @@ import {
 } from "../src/modelLevels";
 
 /** The worker's task class list, read from its source so the two cannot drift. */
-const BASE_PY = fileURLToPath(
-  new URL("../../worker/kata_worker/providers/base.py", import.meta.url),
-);
+const BASE_PY = join(process.cwd(), "../worker/kata_worker/providers/base.py");
 const ANCHOR = "TASK_CLASSES = (";
 
 /** Names listed in the worker's TASK_CLASSES tuple, in source order. */

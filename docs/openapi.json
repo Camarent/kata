@@ -1430,9 +1430,43 @@
         "type": "object"
       },
       "FailRequest": {
+        "additionalProperties": false,
         "properties": {
+          "found_in": {
+            "anyOf": [
+              {
+                "enum": [
+                  "system",
+                  "user"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found In"
+          },
           "reason": {
             "$ref": "#/components/schemas/FailureReason"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "enum": [
+                  "aws_access_key",
+                  "github_token",
+                  "private_key",
+                  "password_assignment",
+                  "high_entropy"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
           }
         },
         "required": [
@@ -2606,6 +2640,21 @@
       },
       "ProviderOutcome": {
         "properties": {
+          "found_in": {
+            "anyOf": [
+              {
+                "enum": [
+                  "system",
+                  "user"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found In"
+          },
           "outcome": {
             "enum": [
               "not_configured",
@@ -2616,7 +2665,9 @@
               "unreachable",
               "model_error",
               "no_cloud_key",
-              "unavailable"
+              "unavailable",
+              "no_engine",
+              "secret_blocked"
             ],
             "title": "Outcome",
             "type": "string"
@@ -2625,6 +2676,24 @@
             "pattern": "^[a-z0-9_]{1,32}$",
             "title": "Provider",
             "type": "string"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "enum": [
+                  "aws_access_key",
+                  "github_token",
+                  "private_key",
+                  "password_assignment",
+                  "high_entropy"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
           }
         },
         "required": [
@@ -7260,7 +7329,7 @@
     },
     "/relay/{job_id}/fail": {
       "post": {
-        "description": "Mark a call the caller leased as failed with a fixed reason. 409 when the lease does not match.",
+        "description": "Mark a call the caller leased as failed with a fixed reason, and store `rule` and `found_in` beside it\nwhen sent. 422 for a value outside the fixed sets or an extra field. 409 when the lease does not match.",
         "operationId": "post_call_failure_relay__job_id__fail_post",
         "parameters": [
           {
