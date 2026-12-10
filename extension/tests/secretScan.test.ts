@@ -1,6 +1,29 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import cases from "./fixtures/secret-scan-cases.json";
 import { SECRET_KINDS, scanSecrets, type SecretKind } from "../src/secretScan";
+
+const EXTENSION_SCANNER = fileURLToPath(
+  new URL("../src/secretScan.ts", import.meta.url),
+);
+const CORE_SCANNER = fileURLToPath(
+  new URL("../../core/kata_core/egress/scanner.py", import.meta.url),
+);
+const URL_PATH_ANCHOR = /URL_PATH_MIN_ENTROPY = ([0-9.]+)/g;
+
+// Reads the value after the one anchor in a scanner source. Zero or several anchors throw, so a
+// decoy copy of the constant cannot silently win the comparison.
+function readUrlPathMinEntropy(path: string): number {
+  const source = readFileSync(path, "utf8");
+  const matches = [...source.matchAll(URL_PATH_ANCHOR)];
+  if (matches.length !== 1) {
+    throw new Error(
+      `expected one "URL_PATH_MIN_ENTROPY =" anchor in ${path}, found ${matches.length}`,
+    );
+  }
+  return Number(matches[0]?.[1]);
+}
 
 // The shared case file holds placeholders instead of key literals; the pytest reads the same
 // file and fills them with the same values. Literals are split so no key shape sits in source.
@@ -98,6 +121,12 @@ describe("scanSecrets", () => {
     expect(scanSecrets(`\u{1F600} ${AWS_KEY}`)).toEqual([
       { rule: "aws_access_key", kind: "aws_access_key", offset: 2 },
     ]);
+  });
+
+  it("keeps URL_PATH_MIN_ENTROPY equal to the Python scanner's value", () => {
+    expect(readUrlPathMinEntropy(EXTENSION_SCANNER)).toBe(
+      readUrlPathMinEntropy(CORE_SCANNER),
+    );
   });
 
   it("never puts the matched text in a finding", () => {
