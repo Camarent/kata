@@ -50,9 +50,18 @@ async function answerCall(deps: RelayDeps, relay: RelayApi, call: RelayCall): Pr
   try {
     await relay.postResult(call, outcome.result);
   } catch (err) {
+    if (!(err instanceof CoreHttpError)) throw err;
     // The core answers 413 when the answer is over its cap: report that, not the answer.
-    if (!(err instanceof CoreHttpError) || err.status !== 413) throw err;
-    await relay.postFailure(call, "refused");
+    if (err.status === 413) {
+      await relay.postFailure(call, "refused");
+      return;
+    }
+    // Any other 4xx except 409 (lease conflict, rethrown) means the core rejected the result: fail the call.
+    if (err.status >= 400 && err.status < 500 && err.status !== 409) {
+      await relay.postFailure(call, "model_error");
+      return;
+    }
+    throw err;
   }
 }
 

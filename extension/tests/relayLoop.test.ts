@@ -235,6 +235,32 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     // The result POST comes first (the core refuses it with 413), then the refused failure.
     expect(posts(core.sent)[1]?.body).toEqual({ reason: "refused" });
   });
+
+  it("posts model_error when the core rejects the result with a 422", async () => {
+    // Arrange
+    const { deps, core } = await harness({ localOn: true, resultStatus: 422, queue: [queuedCall("local")] });
+    // Act
+    const pass = await relayPass(deps);
+    // Assert
+    expect(pass).toBe("served");
+    expect(posts(core.sent)[1]?.body).toEqual({ reason: "model_error" });
+  });
+
+  it("rethrows a 409 lease conflict and posts no failure", async () => {
+    // Arrange
+    const { deps, core } = await harness({ localOn: true, resultStatus: 409, queue: [queuedCall("local")] });
+    // Act and assert
+    await expect(relayPass(deps)).rejects.toMatchObject({ status: 409 });
+    expect(posts(core.sent)).toHaveLength(1);
+  });
+
+  it("rethrows a 500 and posts no failure", async () => {
+    // Arrange
+    const { deps, core } = await harness({ localOn: true, resultStatus: 500, queue: [queuedCall("local")] });
+    // Act and assert
+    await expect(relayPass(deps)).rejects.toMatchObject({ status: 500 });
+    expect(posts(core.sent)).toHaveLength(1);
+  });
 });
 
 describe("relayPass asks the core for both targets", () => {
