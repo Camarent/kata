@@ -105,7 +105,7 @@ describe("runEngine", () => {
     const outcome = await runEngine("local", request("local"), deps);
     expect(outcome).toEqual({
       kind: "ok",
-      result: { v: 2, engine: "local", text: "answer", usage: { input_tokens: 3, output_tokens: 4 } },
+      result: { v: 2, engine: "local", text: "answer", usage: { input_tokens: 3, output_tokens: 4, model: "local-model" } },
     });
     expect(urls.some(isCloudUrl)).toBe(false);
     expect(storage.writes.slice(before)).toEqual(["lastEngine"]);

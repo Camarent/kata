@@ -169,7 +169,7 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     // Assert
     expect(pass).toBe("served");
     expect(posts(core.sent)).toEqual([
-      { url: `${CORE}/relay/7/result?lease_expires_at=2026-12-09T10%3A00%3A00%2B00%3A00`, body: { result: { v: 2, engine: "local", text: "answer", usage: { input_tokens: 3, output_tokens: 4 } } } },
+      { url: `${CORE}/relay/7/result?lease_expires_at=2026-12-09T10%3A00%3A00%2B00%3A00`, body: { result: { v: 2, engine: "local", text: "answer", usage: { input_tokens: 3, output_tokens: 4, model: "local-model" } } } },
     ]);
   });
 

@@ -191,7 +191,7 @@ describe("cloud key never reaches the core", () => {
     const run = await runPass({ queue: [{ target: "cloud", user: "hello" }], cloudKey: true });
     // Assert
     const [result] = corePosts(run.sent);
-    expect(result?.body).toEqual({ result: { v: 2, engine: "cloud", text: "answer", usage: { input_tokens: 3, output_tokens: 4 } } });
+    expect(result?.body).toEqual({ result: { v: 2, engine: "cloud", text: "answer", usage: { input_tokens: 3, output_tokens: 4, model: "cloud-model" } } });
     const posted = JSON.stringify(result?.body);
     expect(posted).not.toContain(KEY_MARKER);
     expect(posted).not.toContain("cloud.test");
