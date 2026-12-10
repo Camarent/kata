@@ -1,12 +1,16 @@
 """Stub Ollama server for tests and local dev. Standard library only; binds 127.0.0.1 on an ephemeral port.
 
-Routes: GET /api/tags and POST /v1/chat/completions. The reply depends on the mode, set at start or
-per request with the X-Stub-Mode header:
+Routes: GET /api/tags, GET /v1/models and POST /v1/chat/completions. The reply depends on the mode, set
+at start or per request with the X-Stub-Mode header:
   ok         classification or tag reply when the prompt has the marker, else fixed text; the worker's
-             real tag and scan prompts get the JSON replies parse_tag and parse_classification read
-Every handled request is appended to StubOllama.requests, so a test can assert what the client sent.
+             real tag and scan prompts get the fenced JSON replies parse_tag and parse_classification read
+  length     content cut short with finish_reason 'length', the way a model stops at max_tokens
   garbage    200 with a body that is not JSON
   reasoning  empty content, a reasoning field and finish_reason 'length' when max_tokens is small
+Every reply has the response shape of the real server (id, object, created, model, system_fingerprint,
+choices with a message that has a reasoning field, usage); an unknown model answers 404 in the real
+model_not_found shape. The shapes are the recorded samples under tests/fixtures/ollama.
+Every handled request is appended to StubOllama.requests, so a test can assert what the client sent.
   error500   500 with a JSON error body
   slow       holds the reply until the test sets StubOllama.slow_gate; slow_held is set while the
              reply is held and cleared once it is written
@@ -24,9 +28,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import TracebackType
 from typing import Any, cast
 
-MODES = ("ok", "garbage", "reasoning", "error500", "slow")
+MODES = ("ok", "garbage", "length", "reasoning", "error500", "slow")
 MODE_HEADER = "X-Stub-Mode"
 TAGS_PATH = "/api/tags"
+MODELS_PATH = "/v1/models"
 CHAT_PATH = "/v1/chat/completions"
 LOOPBACK = "127.0.0.1"
 SERVER_THREAD_NAME = "stub-ollama"
@@ -39,12 +44,25 @@ TAG_MARKER = "TAGS"
 # parse_classification read back.
 WORKER_TAG_MARKER = '"category"'
 WORKER_SCAN_MARKER = "classify one scanned page"
-CLASSIFY_REPLY = "label: stub-class"
-TAG_REPLY = json.dumps({"category": "stub-category", "topic": "stub-topic"})
-SCAN_REPLY = json.dumps({"area": "stub-area", "topic": "stub-topic", "candidates": []})
+FENCE = "```"
+CLASSIFY_REPLY = f'{FENCE}json\n{{"label": "stub-class"}}\n{FENCE}'
+TAG_REPLY = (
+    f"{FENCE}json\n"
+    + json.dumps({"category": "stub-category", "topic": "stub-topic"})
+    + f"\n{FENCE}"
+)
+SCAN_REPLY = (
+    f"{FENCE}json\n"
+    + json.dumps({"area": "stub-area", "topic": "stub-topic", "candidates": []})
+    + f"\n{FENCE}"
+)
 FIXED_REPLY = "stub reply"
+TRUNCATED_REPLY = "stub reply cut"
 REASONING_TEXT = "stub reasoning"
 GARBAGE_BODY = b"<<not json>>"
+STUB_ID = "chatcmpl-stub"
+STUB_CREATED = 0
+STUB_FINGERPRINT = "fp_ollama"
 
 
 def _prompt_text(request: dict[str, Any]) -> str:
@@ -66,26 +84,57 @@ def _ok_content(prompt: str) -> str:
     return FIXED_REPLY
 
 
-def _envelope(model: str, message: dict[str, str], finish_reason: str) -> dict[str, Any]:
+def _usage(prompt: str, content: str, reasoning: str | None) -> dict[str, Any]:
+    # Word counts stand in for tokens: deterministic, and the same shape as the real server's usage.
+    prompt_tokens = len(prompt.split())
+    completion_tokens = len(content.split()) + len((reasoning or "").split())
     return {
+        "prompt_tokens": prompt_tokens,
+        "prompt_tokens_details": {"cached_tokens": 0},
+        "completion_tokens": completion_tokens,
+        "total_tokens": prompt_tokens + completion_tokens,
+    }
+
+
+def _completion(
+    model: str, prompt: str, content: str, reasoning: str | None, finish_reason: str
+) -> dict[str, Any]:
+    # The recorded truncated sample has no reasoning field; a reply that reasoned has one.
+    message: dict[str, Any] = {"role": "assistant", "content": content}
+    if reasoning is not None:
+        message["reasoning"] = reasoning
+    return {
+        "id": STUB_ID,
         "object": "chat.completion",
+        "created": STUB_CREATED,
         "model": model,
-        "choices": [
-            {
-                "index": 0,
-                "message": {"role": "assistant", **message},
-                "finish_reason": finish_reason,
-            }
-        ],
+        "system_fingerprint": STUB_FINGERPRINT,
+        "choices": [{"index": 0, "message": message, "finish_reason": finish_reason}],
+        "usage": _usage(prompt, content, reasoning),
     }
 
 
 def _chat_body(model: str, request: dict[str, Any], mode: str) -> dict[str, Any]:
+    prompt = _prompt_text(request)
+    if mode == "length":
+        return _completion(model, prompt, TRUNCATED_REPLY, None, "length")
     if mode == "reasoning":
         max_tokens = request.get("max_tokens")
         if isinstance(max_tokens, int) and max_tokens <= REASONING_MAX_TOKENS:
-            return _envelope(model, {"content": "", "reasoning": REASONING_TEXT}, "length")
-    return _envelope(model, {"content": _ok_content(_prompt_text(request))}, "stop")
+            return _completion(model, prompt, "", REASONING_TEXT, "length")
+    return _completion(model, prompt, _ok_content(prompt), REASONING_TEXT, "stop")
+
+
+def _not_found_body(model: str) -> dict[str, Any]:
+    # The real server's model_not_found error shape, recorded under tests/fixtures/ollama.
+    return {
+        "error": {
+            "message": f"model '{model}' not found",
+            "type": "not_found_error",
+            "param": None,
+            "code": None,
+        }
+    }
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -97,12 +146,19 @@ class _Handler(BaseHTTPRequestHandler):
         return cast(_Server, self.server).stub
 
     def do_GET(self) -> None:
-        if self.path != TAGS_PATH:
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"no route: {self.path}"})
+        if self.path == TAGS_PATH:
+            self._stub._record({"method": "GET", "path": TAGS_PATH})
+            models = [{"name": name, "model": name} for name in self._stub.models]
+            self._send_json(HTTPStatus.OK, {"models": models})
             return
-        self._stub._record({"method": "GET", "path": TAGS_PATH})
-        models = [{"name": name, "model": name} for name in self._stub.models]
-        self._send_json(HTTPStatus.OK, {"models": models})
+        if self.path == MODELS_PATH:
+            self._stub._record({"method": "GET", "path": MODELS_PATH})
+            data = [
+                {"id": name, "object": "model", "owned_by": "stub"} for name in self._stub.models
+            ]
+            self._send_json(HTTPStatus.OK, {"object": "list", "data": data})
+            return
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": f"no route: {self.path}"})
 
     def do_POST(self) -> None:
         if self.path != CHAT_PATH:
@@ -128,7 +184,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "model is required"})
             return
         if model not in self._stub.models:
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"model not found: {model}"})
+            self._send_json(HTTPStatus.NOT_FOUND, _not_found_body(model))
             return
         mode = self.headers.get(MODE_HEADER) or self._stub.mode
         if mode not in MODES:

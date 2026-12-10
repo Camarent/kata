@@ -7,6 +7,7 @@ import http.client
 import importlib.util
 import json
 import queue
+import re
 import sys
 import threading
 from collections.abc import Callable, Iterator
@@ -21,6 +22,13 @@ SCRIPT = REPO_ROOT / "scripts" / "dev" / "stub_ollama.py"
 TIMEOUT_SECONDS = 10
 LOOPBACK = "127.0.0.1"
 MODE_HEADER = "X-Stub-Mode"
+FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "ollama"
+FIXTURE_NAMES = (
+    "chat_reasoning_fenced_json_kata_l.json",
+    "chat_truncated_finish_length_kata_l.json",
+    "classify_reasoning_fenced_json_kata_m.json",
+    "model_not_found.json",
+)
 
 
 def _load_script() -> ModuleType:
@@ -81,6 +89,16 @@ def _message(body: bytes) -> dict[str, Any]:
     return message
 
 
+def _fixture(name: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads((FIXTURE_DIR / name).read_text(encoding="utf-8"))
+    return loaded
+
+
+def _unfence(text: str) -> str:
+    lines = text.splitlines()
+    return "\n".join(lines[1:-1])
+
+
 def test_tags_lists_default_model(make_stub: Callable[..., Any]) -> None:
     stub = make_stub()
 
@@ -120,13 +138,76 @@ def test_chat_rejects_json_without_model_with_400(make_stub: Callable[..., Any])
     assert json.loads(body)["error"] == "model is required"
 
 
-def test_chat_unknown_model_gives_404(make_stub: Callable[..., Any]) -> None:
+def test_chat_unknown_model_gives_404_in_the_recorded_model_not_found_shape(
+    make_stub: Callable[..., Any],
+) -> None:
     stub = make_stub()
+    recorded = _fixture("model_not_found.json")
 
     status, body = _request(stub, "POST", "/v1/chat/completions", body=_chat(model="no-such-model"))
 
-    assert status == 404
-    assert json.loads(body)["error"] == "model not found: no-such-model"
+    assert status == recorded["status"]
+    assert json.loads(body) == recorded["body"]
+
+
+def test_v1_models_lists_the_models_given_as_argument(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(models=["alpha", "beta"])
+
+    status, body = _request(stub, "GET", "/v1/models")
+
+    assert status == 200
+    listing = json.loads(body)
+    assert listing["object"] == "list"
+    assert [model["id"] for model in listing["data"]] == ["alpha", "beta"]
+
+
+def test_fixtures_hold_no_http_url_and_no_ip_port() -> None:
+    for name in FIXTURE_NAMES:
+        text = (FIXTURE_DIR / name).read_text(encoding="utf-8")
+        assert not re.search(r"https?://", text), name
+        assert not re.search(r"\d{1,3}(?:\.\d{1,3}){3}:\d+", text), name
+
+
+def test_ok_reply_has_the_recorded_sample_shape(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(mode="ok")
+    recorded = _fixture("classify_reasoning_fenced_json_kata_m.json")["body"]
+
+    _, body = _request(stub, "POST", "/v1/chat/completions", body=_chat(content="CLASSIFY this"))
+
+    reply = json.loads(body)
+    assert set(reply) == set(recorded)
+    assert set(reply["choices"][0]) == set(recorded["choices"][0])
+    assert set(reply["choices"][0]["message"]) == set(recorded["choices"][0]["message"])
+    assert set(reply["usage"]) == set(recorded["usage"])
+    assert set(reply["usage"]["prompt_tokens_details"]) == set(
+        recorded["usage"]["prompt_tokens_details"]
+    )
+
+
+def test_length_mode_cuts_the_reply_and_says_finish_reason_length(
+    make_stub: Callable[..., Any],
+) -> None:
+    stub = make_stub(mode="length")
+    recorded = _fixture("chat_truncated_finish_length_kata_l.json")["body"]
+
+    status, body = _request(stub, "POST", "/v1/chat/completions", body=_chat())
+
+    reply = json.loads(body)
+    assert status == 200
+    assert reply["choices"][0]["finish_reason"] == "length"
+    assert set(reply["choices"][0]["message"]) == set(recorded["choices"][0]["message"])
+    assert set(reply) == set(recorded)
+
+
+def test_usage_counts_prompt_completion_and_total_tokens(make_stub: Callable[..., Any]) -> None:
+    stub = make_stub(mode="ok")
+
+    _, body = _request(stub, "POST", "/v1/chat/completions", body=_chat(content="one two three"))
+
+    usage = json.loads(body)["usage"]
+    assert usage["prompt_tokens"] == 3
+    assert usage["completion_tokens"] > 0
+    assert usage["total_tokens"] == usage["prompt_tokens"] + usage["completion_tokens"]
 
 
 def test_chat_valid_request_returns_content_in_first_choice(make_stub: Callable[..., Any]) -> None:
@@ -147,7 +228,7 @@ def test_ok_mode_classifies_a_recognised_classification_prompt(
         stub, "POST", "/v1/chat/completions", body=_chat(content="CLASSIFY this page")
     )
 
-    assert _message(body)["content"] == "label: stub-class"
+    assert json.loads(_unfence(_message(body)["content"])) == {"label": "stub-class"}
 
 
 def test_ok_mode_returns_tag_json_for_a_recognised_tag_prompt(
@@ -159,7 +240,7 @@ def test_ok_mode_returns_tag_json_for_a_recognised_tag_prompt(
         stub, "POST", "/v1/chat/completions", body=_chat(content="TAGS for this note")
     )
 
-    assert json.loads(_message(body)["content"]) == {
+    assert json.loads(_unfence(_message(body)["content"])) == {
         "category": "stub-category",
         "topic": "stub-topic",
     }
@@ -209,7 +290,7 @@ def test_ok_mode_answers_the_worker_scan_prompt_with_parseable_classification_js
         body=_chat(content="You classify one scanned page of course material for a trainer."),
     )
 
-    assert json.loads(_message(body)["content"]) == {
+    assert json.loads(_unfence(_message(body)["content"])) == {
         "area": "stub-area",
         "topic": "stub-topic",
         "candidates": [],

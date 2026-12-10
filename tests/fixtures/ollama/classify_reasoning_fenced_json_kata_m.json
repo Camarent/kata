@@ -1,0 +1,29 @@
+{
+  "status": 200,
+  "body": {
+    "id": "chatcmpl-920",
+    "object": "chat.completion",
+    "created": 1796848953,
+    "model": "kata-m:latest",
+    "system_fingerprint": "fp_ollama",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "```json\n{\"area\": \"Biology\", \"topic\": \"Viruses\"}\n```",
+          "reasoning": "*   Input text: \"Viruses are small infectious agents that replicate only inside living cells of an organism.\"\n    *   Task: Classify the page into \"area\" and \"topic\".\n    *   Output format: JSON only: `{\"area\":str,\"topic\":str}`.\n\n    *   Content: Definition of viruses.\n    *   Subject matter: Biology, Microbiology, Science.\n    *   Specific topic: Virology, Viruses.\n\n    *   Area: Biology (or Science)\n    *   Topic: Viruses (or Virology)\n\n    *   `{\"area\": \"Biology\", \"topic\": \"Viruses\"}`"
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 51,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens": 159,
+      "total_tokens": 210
+    }
+  }
+}

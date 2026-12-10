@@ -1,0 +1,29 @@
+{
+  "status": 200,
+  "body": {
+    "id": "chatcmpl-123",
+    "object": "chat.completion",
+    "created": 1796841237,
+    "model": "kata-l:latest",
+    "system_fingerprint": "fp_ollama",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "```json\n{\n  \"topic\": \"virus\"\n}\n```",
+          "reasoning": "The user wants a JSON object with the key \"topic\" and the value \"virus\".\nThe user provided the exact structure and content in the prompt.\nI need to return a single short JSON object."
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 29,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens": 63,
+      "total_tokens": 92
+    }
+  }
+}
