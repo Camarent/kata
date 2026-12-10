@@ -12,11 +12,12 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from kata_core.api.deps import Conn, current_user, get_cfg, machine_only
 from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
+from kata_core.jobs.failure import FoundIn, SecretRule
 from kata_core.relay.contract import NeutralRequest, NeutralResult, Target
 from kata_core.relay.service import (
     RELAY_KIND,
@@ -101,7 +102,13 @@ class AnswerRequest(BaseModel):
 
 
 class FailRequest(BaseModel):
+    # extra="forbid": a field outside this set is a 422, never stored. rule and found_in are optional, so a
+    # body with only reason (the old add-on form) stays valid.
+    model_config = ConfigDict(extra="forbid")
+
     reason: FailureReason
+    rule: SecretRule | None = None
+    found_in: FoundIn | None = None
 
 
 def _call_kind_and_payload(body: CallRequest) -> tuple[RelayKind, str]:
@@ -229,8 +236,11 @@ def post_answer(
 def post_call_failure(
     job_id: int, body: FailRequest, ctx: AddonCaller, conn: Conn, lease: LeaseQuery
 ) -> Response:
-    """Mark a call the caller leased as failed with a fixed reason. 409 when the lease does not match."""
-    if not post_failure(conn, job_id, ctx.user_id, body.reason, lease):
+    """Mark a call the caller leased as failed with a fixed reason, and store `rule` and `found_in` beside it
+    when sent. 422 for a value outside the fixed sets or an extra field. 409 when the lease does not match."""
+    if not post_failure(
+        conn, job_id, ctx.user_id, body.reason, lease, rule=body.rule, found_in=body.found_in
+    ):
         conn.rollback()
         raise HTTPException(status_code=409, detail="relay call not leased by you")
     return Response(status_code=204)

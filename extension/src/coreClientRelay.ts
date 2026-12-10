@@ -7,6 +7,7 @@
 import type { CoreClient } from "./coreClient";
 import type { EngineName, NeutralRequest, NeutralResult } from "./neutral";
 import { parseNeutralRequest } from "./neutral";
+import type { FoundIn, SecretKind } from "./secretScan";
 
 /** Fixed failure reason codes the add-on may post for a leased call. */
 export type RelayFailureReason =
@@ -18,6 +19,12 @@ export type RelayFailureReason =
   | "auth"
   | "no_engine"
   | "secret_blocked";
+
+/** The secret rule that blocked a call and where it was found. Carries no matched text and no offset. */
+export interface SecretGuard {
+  readonly rule: SecretKind;
+  readonly foundIn: FoundIn;
+}
 
 /** One neutral model call leased from the core. leaseExpiresAt is echoed back to pin the answer to this lease. */
 export interface RelayCall {
@@ -34,8 +41,8 @@ export interface RelayApi {
   takeNext(targets: readonly EngineName[]): Promise<RelayCall | null>;
   /** Post a neutral result of a leased call. Throws CoreHttpError (413) when the answer is over the core cap. */
   postResult(call: RelayCall, result: NeutralResult): Promise<void>;
-  /** Post a failure reason for a leased call. */
-  postFailure(call: RelayCall, reason: RelayFailureReason): Promise<void>;
+  /** Post a failure reason for a leased call; a secret_blocked failure also sends its guard rule and found_in. */
+  postFailure(call: RelayCall, reason: RelayFailureReason, guard?: SecretGuard): Promise<void>;
 }
 
 /** The core's answer to GET /relay/next, before it is checked. */
@@ -81,8 +88,9 @@ export function relayApi(client: CoreClient): RelayApi {
       await client.request("POST", `/relay/${call.id}/result${leaseQuery(call)}`, { result });
     },
 
-    async postFailure(call, reason) {
-      await client.request("POST", `/relay/${call.id}/fail${leaseQuery(call)}`, { reason });
+    async postFailure(call, reason, guard) {
+      const body = guard === undefined ? { reason } : { reason, rule: guard.rule, found_in: guard.foundIn };
+      await client.request("POST", `/relay/${call.id}/fail${leaseQuery(call)}`, body);
     },
   };
 }

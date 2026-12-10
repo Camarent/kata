@@ -24,7 +24,6 @@ TABS_SELECTOR = "nav.tabs"
 SETTINGS_TAB_SELECTOR = ".tab-settings"
 ADDRESS_SELECTOR = ".local-model-address"
 PORT_SELECTOR = ".local-model-port"
-NAME_SELECTOR = ".local-model-name"
 STATUS_SELECTOR = ".local-model-status"
 CHECK_SELECTOR = ".local-model-check"
 HOST_INPUT_SELECTOR = ".local-model-host-input"
@@ -62,7 +61,6 @@ def _seed_local_model(driver: Any, port: int) -> None:
         "scheme": "http",
         "host": LOOPBACK,
         "port": port,
-        "modelName": MODEL_NAME,
     }
     reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
     assert reply == {"ok": True}, reply
@@ -110,7 +108,6 @@ def test_panel_shows_address_port_model_and_answer(browser_name: str, driver: An
         _open_settings_tab(driver)
         assert LOOPBACK in page_text(driver, ADDRESS_SELECTOR)
         assert str(_port_of(model_base)) in page_text(driver, PORT_SELECTOR)
-        assert MODEL_NAME in page_text(driver, NAME_SELECTOR)
         driver.find_element("css selector", CHECK_SELECTOR).click()
         wait_text(driver, STATUS_SELECTOR, f"Answers: yes (model {MODEL_NAME})")
 

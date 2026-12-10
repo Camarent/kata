@@ -130,6 +130,22 @@ def test_failure_detail_holds_no_key_prompt_or_path_from_the_error_message() -> 
         assert leaked not in text
 
 
+def test_secret_blocked_detail_names_rule_and_where_it_was_found() -> None:
+    error = ProviderError("blocked", code="secret_blocked", rule="high_entropy", found_in="user")
+    router = _router({EXPLAIN: "local"}, {"local": _local([error])})
+
+    exc = _exhausted(router, EXPLAIN, False)
+
+    assert failure_detail(exc) == [
+        {
+            "provider": "local",
+            "outcome": "secret_blocked",
+            "rule": "high_entropy",
+            "found_in": "user",
+        }
+    ]
+
+
 def _worker_config(core_url: str) -> Config:
     worker = {
         "core_url": core_url,

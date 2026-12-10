@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol, TypeVar, runtime_checkable
 
-from kata_core.jobs.failure import FailureCode, FailureOutcome
+from kata_core.jobs.failure import FailureCode, FailureOutcome, FoundIn, SecretRule
 
 PROVIDER_UNAVAILABLE: FailureCode = "provider_unavailable"
 
@@ -31,10 +31,15 @@ TASK_CLASSES = (
 
 @dataclass(frozen=True, slots=True)
 class ProviderAttempt:
-    """One provider the router passed over or tried, and why. `outcome` is from the fixed FailureOutcome set."""
+    """One provider the router passed over or tried, and why. `outcome` is from the fixed FailureOutcome set.
+
+    `rule` and `found_in` are set only for a `secret_blocked` outcome: the secret kind and where it was found.
+    """
 
     provider: str
     outcome: FailureOutcome
+    rule: SecretRule | None = None
+    found_in: FoundIn | None = None
 
 
 class ProviderError(Exception):
@@ -42,7 +47,8 @@ class ProviderError(Exception):
 
     `code` is the fixed reason code the core stores on the job; the message may name hosts and
     is never stored. `attempts` is the per-provider outcome list a router builds; it is empty
-    for an error raised by a single provider.
+    for an error raised by a single provider. `rule` and `found_in` are set only for a
+    `secret_blocked` error, and are copied into the attempt the router builds.
     """
 
     def __init__(
@@ -51,10 +57,14 @@ class ProviderError(Exception):
         *,
         code: FailureCode = PROVIDER_UNAVAILABLE,
         attempts: tuple[ProviderAttempt, ...] = (),
+        rule: SecretRule | None = None,
+        found_in: FoundIn | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.attempts = attempts
+        self.rule = rule
+        self.found_in = found_in
 
 
 class ProviderUnreachable(ProviderError):
@@ -74,11 +84,22 @@ def failure_detail(exc: BaseException) -> list[dict[str, str]]:
     """The per-provider outcomes to post with a failed job: `{provider, outcome}` per attempt.
 
     Empty for any error that is not a ProviderError carrying attempts. Only fixed vocabulary
-    is returned, never the message text of the error.
+    is returned, never the message text of the error. `rule` and `found_in` are added to an
+    attempt only when it has them (a secret_blocked outcome).
     """
     if not isinstance(exc, ProviderError):
         return []
-    return [{"provider": attempt.provider, "outcome": attempt.outcome} for attempt in exc.attempts]
+    return [_attempt_detail(attempt) for attempt in exc.attempts]
+
+
+def _attempt_detail(attempt: ProviderAttempt) -> dict[str, str]:
+    """One attempt as the detail entry the core stores; rule and found_in only when set."""
+    entry = {"provider": attempt.provider, "outcome": attempt.outcome}
+    if attempt.rule is not None:
+        entry["rule"] = attempt.rule
+    if attempt.found_in is not None:
+        entry["found_in"] = attempt.found_in
+    return entry
 
 
 @dataclass(frozen=True)

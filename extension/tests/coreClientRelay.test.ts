@@ -105,4 +105,24 @@ describe("relayApi contract v2", () => {
       body: { result },
     });
   });
+
+  it("postFailure with a guard sends its rule and found_in beside the reason", async () => {
+    // Arrange
+    const { fetchImpl, sent } = fakeFetch(204);
+    const relay = relayApi(clientOver(fetchImpl));
+    // Act
+    await relay.postFailure(CALL, "secret_blocked", { rule: "aws_access_key", foundIn: "system" });
+    // Assert
+    expect(sent[0]?.body).toEqual({ reason: "secret_blocked", rule: "aws_access_key", found_in: "system" });
+  });
+
+  it("postFailure without a guard sends only the reason", async () => {
+    // Arrange
+    const { fetchImpl, sent } = fakeFetch(204);
+    const relay = relayApi(clientOver(fetchImpl));
+    // Act
+    await relay.postFailure(CALL, "model_error");
+    // Assert
+    expect(sent[0]?.body).toEqual({ reason: "model_error" });
+  });
 });

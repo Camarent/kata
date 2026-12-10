@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, probeModel, type LocalModelSettings } from "../src/localModel";
+import { TASK_CLASSES, defaultModelTable } from "../src/modelLevels";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
 import { failureMessage } from "../src/ui/failureMessages";
@@ -72,7 +74,7 @@ describe("localModelHandlers save", () => {
     const state = panelState();
     const area: StorageArea = { ...memoryArea(), set: () => Promise.reject(new Error("quota exceeded for user 42")) };
     const handlers = localModelHandlers({ area, fetchFn: offlineFetch, permissions: permissionsApi(true), state, draw: () => {} });
-    await handlers.onSave({ scheme: "http", host: "localhost", port: 8080, modelName: "phi" });
+    await handlers.onSave({ scheme: "http", host: "localhost", port: 8080, models: defaultModelTable() });
     expect(state.localModel?.notice).toBe(failureMessage("unknown").message);
   });
 
@@ -86,7 +88,7 @@ describe("localModelHandlers save", () => {
       state,
       draw,
     });
-    await handlers.onSave({ scheme: "http", host: "user@nas.lan", port: 11434, modelName: "" });
+    await handlers.onSave({ scheme: "http", host: "user@nas.lan", port: 11434, models: defaultModelTable() });
     expect(state.localModel?.notice).toBe(
       "local model host must not contain credentials",
     );
@@ -103,7 +105,7 @@ describe("localModelHandlers save", () => {
       state,
       draw: () => {},
     });
-    const wanted: LocalModelSettings = { scheme: "http", host: "localhost", port: 8080, modelName: "phi" };
+    const wanted: LocalModelSettings = { scheme: "http", host: "localhost", port: 8080, models: defaultModelTable() };
     await handlers.onSave(wanted);
     expect(state.localModel?.settings).toEqual(wanted);
     expect(state.localModel?.notice).toBe("Saved.");
@@ -178,7 +180,7 @@ describe("localModelHandlers save permission", () => {
     const state = panelState();
     const permissions = permissionsApi(true);
     const handlers = localModelHandlers({ area: memoryArea(), fetchFn: offlineFetch, permissions, state, draw: () => {} });
-    void handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, modelName: "" });
+    void handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, models: defaultModelTable() });
     expect(permissions.request).toHaveBeenCalledTimes(1);
     expect(permissions.request).toHaveBeenCalledWith({ origins: ["http://nas.lan/*"] });
   });
@@ -187,7 +189,7 @@ describe("localModelHandlers save permission", () => {
     const state = panelState();
     const permissions = permissionsApi(true);
     const handlers = localModelHandlers({ area: memoryArea(), fetchFn: offlineFetch, permissions, state, draw: () => {} });
-    await handlers.onSave({ scheme: "http", host: "user@nas.lan", port: 11434, modelName: "" });
+    await handlers.onSave({ scheme: "http", host: "user@nas.lan", port: 11434, models: defaultModelTable() });
     expect(permissions.request).not.toHaveBeenCalled();
     expect(state.localModel?.notice).toBe("local model host must not contain credentials");
   });
@@ -196,7 +198,7 @@ describe("localModelHandlers save permission", () => {
     const state = panelState();
     const permissions = permissionsApi(true);
     const handlers = localModelHandlers({ area: memoryArea(), fetchFn: offlineFetch, permissions, state, draw: () => {} });
-    await handlers.onSave({ scheme: "http", host: "localhost", port: 8080, modelName: "" });
+    await handlers.onSave({ scheme: "http", host: "localhost", port: 8080, models: defaultModelTable() });
     expect(permissions.request).not.toHaveBeenCalled();
     expect(state.localModel?.notice).toBe("Saved.");
   });
@@ -213,7 +215,7 @@ describe("localModelHandlers save permission", () => {
       state,
       draw: () => {},
     });
-    await handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, modelName: "llama3" });
+    await handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, models: defaultModelTable() });
     expect(set).not.toHaveBeenCalled();
     expect(state.localModel?.settings).toEqual(DEFAULT_LOCAL_MODEL_SETTINGS);
     expect(state.localModel?.notice).toBe(failureMessage("permission_refused").message);
@@ -225,7 +227,7 @@ describe("localModelHandlers save permission", () => {
     const area: StorageArea = { ...memoryArea(), set };
     const permissions = { request: vi.fn(() => Promise.reject(new Error("no user gesture"))) };
     const handlers = localModelHandlers({ area, fetchFn: offlineFetch, permissions, state, draw: () => {} });
-    await handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, modelName: "" });
+    await handlers.onSave({ scheme: "http", host: "nas.lan", port: 11434, models: defaultModelTable() });
     expect(set).not.toHaveBeenCalled();
     expect(state.localModel?.notice).toBe(failureMessage("permission_refused").message);
   });
@@ -248,7 +250,7 @@ describe("localModelHandlers check", () => {
     expect(state.localModel?.notice).toBe(failureMessage("probe_failed").message);
   });
 
-  it("puts the missing-model reason in the notice", async () => {
+  it("reports the first listed model with no notice, whatever the stored level table names", async () => {
     const state = panelState();
     const handlers = localModelHandlers({
       area: memoryArea(),
@@ -257,9 +259,10 @@ describe("localModelHandlers check", () => {
       state,
       draw: () => {},
     });
-    state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi" }, probe: null };
+    state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, models: { ...defaultModelTable(), tag: "phi" } }, probe: null };
     await handlers.onCheck();
-    expect(state.localModel?.notice).toBe(failureMessage("probe_failed").message);
+    expect(state.localModel?.probe).toEqual({ ok: true, model: "llama3" });
+    expect(state.localModel?.notice).toBeUndefined();
   });
 
   it("clears the notice when the check passes", async () => {
@@ -278,7 +281,7 @@ describe("localModelHandlers check", () => {
 });
 
 describe("localModelHandlers save keeps the typed settings", () => {
-  it("saves with no model name and makes no probe", async () => {
+  it("probes the saved host on save, with no model name to send", async () => {
     const state = panelState();
     const fetchSpy = vi.fn(offlineFetch);
     const handlers = localModelHandlers({
@@ -289,9 +292,9 @@ describe("localModelHandlers save keeps the typed settings", () => {
       draw: () => {},
     });
     await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "localhost" });
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(state.localModel?.settings.host).toBe("localhost");
-    expect(state.localModel?.probe).toBeNull();
+    expect(state.localModel?.probe?.ok).toBe(false);
     expect(state.localModel?.notice).toBe("Saved.");
   });
 
@@ -304,8 +307,7 @@ describe("localModelHandlers save keeps the typed settings", () => {
       state,
       draw: () => {},
     });
-    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi" });
-    expect(state.localModel?.settings.modelName).toBe("phi");
+    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS });
     expect(state.localModel?.probe).toEqual({ ok: true, model: "phi" });
     expect(state.localModel?.notice).toBe("Saved.");
   });
@@ -319,7 +321,7 @@ describe("localModelHandlers save keeps the typed settings", () => {
       state,
       draw: () => {},
     });
-    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "localhost", modelName: "phi" });
+    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "localhost" });
     expect(state.localModel?.settings.host).toBe("localhost");
     expect(state.localModel?.probe?.ok).toBe(false);
     expect(state.localModel?.notice).toBe("Saved.");
@@ -340,7 +342,7 @@ describe("localModelHandlers save keeps the typed settings", () => {
       draw: () => {},
     });
     state.localModel = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "127.0.0.1" }, probe: null };
-    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "localhost", modelName: "phi" });
+    await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "localhost" });
     expect(urls).toHaveLength(1);
     expect(urls[0]).toContain("localhost");
     expect(urls[0]).not.toContain("127.0.0.1");
@@ -357,12 +359,21 @@ describe("renderLocalModelSettings form without a switch", () => {
     expect(section.querySelector(".local-model-use-input")).toBeNull();
   });
 
-  it("saves the form fields without a switch value", () => {
-    const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "phi" }, probe: null };
+  it("saves the form with the edited model level for one class and the rest unchanged", () => {
+    const view = { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null };
     const handlers = handlersStub();
     const section = renderLocalModelSettings(view, handlers);
+    const tagLevel = section.querySelector<HTMLInputElement>('.local-model-level-input[data-task-class="tag"]');
+    expect(tagLevel?.getAttribute("aria-label")).toBe("Model level for tag");
+    if (tagLevel === null) throw new Error("no level input for tag");
+    tagLevel.value = "kata-xl";
     section.querySelector<HTMLFormElement>(".local-model-form")?.dispatchEvent(new Event("submit", { cancelable: true }));
-    expect(handlers.onSave).toHaveBeenCalledWith({ scheme: "http", host: "127.0.0.1", port: 11434, modelName: "phi" });
+    expect(handlers.onSave).toHaveBeenCalledWith({
+      scheme: "http",
+      host: "127.0.0.1",
+      port: 11434,
+      models: { ...defaultModelTable(), tag: "kata-xl" },
+    });
   });
 
   it("needsUnencryptedWarning is true for http to a non-loopback host", () => {
@@ -427,22 +438,23 @@ describe("renderLocalModelSettings form without a switch", () => {
 });
 
 describe("renderLocalModelSettings", () => {
-  it("shows the address, port, model name and the answer line", () => {
+  it("shows the address, port, one level input per task class and the answer line", () => {
     const view = {
-      settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "llama3" },
+      settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS },
       probe: { ok: true as const, model: "llama3" },
     };
     const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()) };
     const section = renderLocalModelSettings(view, handlers);
     expect(section.querySelector(".local-model-address")?.textContent).toBe("Address: http://127.0.0.1:11434");
     expect(section.querySelector(".local-model-port")?.textContent).toBe("Port: 11434");
-    expect(section.querySelector(".local-model-name")?.textContent).toBe("Model: llama3");
+    expect(section.querySelectorAll(".local-model-level-input")).toHaveLength(TASK_CLASSES.length);
+    expect(section.querySelector(".local-model-model-input")).toBeNull();
     expect(section.querySelector(".local-model-status")?.textContent).toBe("Answers: yes (model llama3)");
   });
 
   it("marks a failed check with the error class and leaves an ok check plain", () => {
     const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()) };
-    const settings = { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "llama3" };
+    const settings = { ...DEFAULT_LOCAL_MODEL_SETTINGS };
     const failed = renderLocalModelSettings(
       { settings, probe: { ok: false as const, errorText: "local model server is offline" } },
       handlers,
@@ -452,25 +464,52 @@ describe("renderLocalModelSettings", () => {
     expect(ok.querySelector(".local-model-status")?.classList.contains("err")).toBe(false);
   });
 
-  it("submits the form with the host and model name trimmed", async () => {
+  it("shows the fallback line when the chosen model is not on the server", () => {
     const view = {
-      settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, modelName: "" },
+      settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS },
+      probe: null,
+      fallback: { chosen: "kata-l", used: "llama3" },
+    };
+    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()) };
+    const section = renderLocalModelSettings(view, handlers);
+    expect(section.querySelector(".local-model-fallback")?.textContent).toBe(
+      "Model kata-l is not on the server; llama3 is used instead.",
+    );
+  });
+
+  it("shows no fallback line when no fallback is stored", () => {
+    const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()) };
+    const section = renderLocalModelSettings(
+      { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null, fallback: null },
+      handlers,
+    );
+    expect(section.querySelector(".local-model-fallback")).toBeNull();
+  });
+
+  it("submits the form with the host and the model levels trimmed", async () => {
+    const view = {
+      settings: { scheme: "http" as const, host: "127.0.0.1", port: 11434, models: defaultModelTable() },
       probe: null,
     };
     const handlers = { onSave: vi.fn(() => Promise.resolve()), onCheck: vi.fn(() => Promise.resolve()) };
     const section = renderLocalModelSettings(view, handlers);
     const hostInput = section.querySelector<HTMLInputElement>(".local-model-host-input");
     const portInput = section.querySelector<HTMLInputElement>(".local-model-port-input");
-    const modelInput = section.querySelector<HTMLInputElement>(".local-model-model-input");
+    const tagInput = section.querySelector<HTMLInputElement>('.local-model-level-input[data-task-class="tag"]');
     const form = section.querySelector<HTMLFormElement>(".local-model-form");
-    if (hostInput === null || portInput === null || modelInput === null || form === null) {
+    if (hostInput === null || portInput === null || tagInput === null || form === null) {
       throw new Error("settings form is missing a field");
     }
     hostInput.value = " localhost ";
     portInput.value = "8080";
-    modelInput.value = " phi ";
+    tagInput.value = " kata-xl ";
     form.dispatchEvent(new Event("submit", { cancelable: true }));
-    expect(handlers.onSave).toHaveBeenCalledWith({ scheme: "http", host: "localhost", port: 8080, modelName: "phi" });
+    expect(handlers.onSave).toHaveBeenCalledWith({
+      scheme: "http",
+      host: "localhost",
+      port: 8080,
+      models: { ...defaultModelTable(), tag: "kata-xl" },
+    });
   });
 
 });

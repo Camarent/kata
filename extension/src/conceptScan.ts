@@ -88,9 +88,14 @@ export interface ConceptScanResult {
   chunks: ScanChunkStatus[];
 }
 
-/** A failed scan: `error` is the reason, never a thrown exception. */
+/**
+ * A failed scan: `error` is the reason, never a thrown exception. `code` and `detail` are set only when
+ * the failed job stored a failure code, as a failed chunk's are.
+ */
 export interface ConceptScanError {
   error: string;
+  code?: string;
+  detail?: ModelhostFailureDetail[];
 }
 
 /** Thrown by `waitForOutput` when a job runs past `maxWaitMs`; a chunk retries on it, other failures do not. */
@@ -335,6 +340,7 @@ export async function runConceptScan(
 
     return { ...target, blocks, chunks };
   } catch (err) {
-    return { error: err instanceof Error ? err.message : String(err) };
+    const failure = err instanceof JobFailed ? err.failure : {};
+    return { error: err instanceof Error ? err.message : String(err), ...failure };
   }
 }

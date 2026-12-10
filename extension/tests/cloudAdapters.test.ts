@@ -1,7 +1,19 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { adaptersByKind, type AdapterConfig } from "../src/cloudAdapters";
+import { adaptersByKind, type AdapterConfig, type AdapterOutcome } from "../src/cloudAdapters";
 import type { CloudFetch } from "../src/cloudCall";
 import { isRecord, parseNeutralRequest, type NeutralRequest } from "../src/neutral";
+
+const FIXTURE_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../tests/fixtures/ollama");
+const GOLDEN_PATH = join(FIXTURE_DIR, "adapter_results.json");
+const SAMPLE_NAMES = [
+  "chat_reasoning_fenced_json_kata_l",
+  "chat_truncated_finish_length_kata_l",
+  "classify_reasoning_fenced_json_kata_m",
+  "model_not_found",
+] as const;
 
 const KEY = "sk-test-SECRETVALUE1234";
 const ANTHROPIC_CONFIG: AdapterConfig = {
@@ -173,7 +185,7 @@ describe("anthropic adapter", () => {
     expect(outcome).toEqual({
       kind: "ok",
       text: '{"category":"ops","topic":"deploys"}',
-      usage: { input_tokens: 11, output_tokens: 7 },
+      usage: { input_tokens: 11, output_tokens: 7, model: "claude-test" },
     });
   });
 
@@ -280,7 +292,7 @@ describe("openai adapter", () => {
     expect(outcome).toEqual({
       kind: "ok",
       text: '{"category":"ops","topic":"deploys"}',
-      usage: { input_tokens: 11, output_tokens: 7 },
+      usage: { input_tokens: 11, output_tokens: 7, model: "gpt-test" },
     });
   });
 
@@ -318,5 +330,74 @@ describe("openai adapter", () => {
     const { fetchFn } = fakeFetch(jsonResponse(openaiOkReply));
     const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
     expect(JSON.stringify(outcome)).not.toContain(KEY);
+  });
+});
+
+/** Parses one saved sample: its HTTP status and its body. */
+function readSample(name: string): { status: number; body: unknown } {
+  const parsed: unknown = JSON.parse(readFileSync(join(FIXTURE_DIR, `${name}.json`), "utf8"));
+  if (!isRecord(parsed) || typeof parsed.status !== "number") throw new Error(`sample ${name} has no status`);
+  return { status: parsed.status, body: parsed.body };
+}
+
+/** Pushes every saved sample through the openai adapter, keyed by sample name. */
+async function sampleOutcomes(): Promise<Record<string, AdapterOutcome>> {
+  const entries = await Promise.all(
+    SAMPLE_NAMES.map(async (name) => {
+      const sample = readSample(name);
+      const { fetchFn } = fakeFetch(jsonResponse(sample.body, sample.status));
+      const outcome = await adaptersByKind.openai.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
+      return [name, outcome] as const;
+    }),
+  );
+  return Object.fromEntries(entries);
+}
+
+function firstContent(body: unknown): string {
+  const choices = isRecord(body) && Array.isArray(body.choices) ? body.choices : [];
+  const message: unknown = isRecord(choices[0]) ? choices[0].message : undefined;
+  if (!isRecord(message) || typeof message.content !== "string") throw new Error("sample has no message content");
+  return message.content;
+}
+
+describe("openai adapter on saved model server samples", () => {
+  it("returns the kata-l answer with the response model in usage", async () => {
+    const outcomes = await sampleOutcomes();
+    expect(outcomes["chat_reasoning_fenced_json_kata_l"]).toMatchObject({
+      kind: "ok",
+      text: firstContent(readSample("chat_reasoning_fenced_json_kata_l").body),
+      usage: { model: "kata-l:latest" },
+    });
+  });
+
+  it("returns the kata-m answer with the response model in usage", async () => {
+    const outcomes = await sampleOutcomes();
+    expect(outcomes["classify_reasoning_fenced_json_kata_m"]).toMatchObject({
+      kind: "ok",
+      usage: { model: "kata-m:latest" },
+    });
+  });
+
+  it("keeps the truncated answer's content as an ok outcome", async () => {
+    const outcomes = await sampleOutcomes();
+    expect(outcomes["chat_truncated_finish_length_kata_l"]).toMatchObject({
+      kind: "ok",
+      text: firstContent(readSample("chat_truncated_finish_length_kata_l").body),
+    });
+  });
+
+  it("maps the 404 sample to model_rejected", async () => {
+    const outcomes = await sampleOutcomes();
+    expect(outcomes["model_not_found"]).toEqual({ kind: "failure", reason: "model_rejected" });
+  });
+
+  it("matches the golden results file; UPDATE_GOLDEN=1 rewrites it", async () => {
+    const okOnly = Object.fromEntries(Object.entries(await sampleOutcomes()).filter(([, outcome]) => outcome.kind === "ok"));
+    if (process.env.UPDATE_GOLDEN === "1") {
+      writeFileSync(GOLDEN_PATH, `${JSON.stringify(okOnly, null, 2)}\n`);
+    } else {
+      const golden: unknown = JSON.parse(readFileSync(GOLDEN_PATH, "utf8"));
+      expect(golden).toEqual(okOnly);
+    }
   });
 });

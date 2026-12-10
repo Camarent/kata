@@ -6,8 +6,8 @@ export type CloudKind = "anthropic" | "openai";
 /** One image of a request: MIME type and base64 payload, without a data: prefix. */
 export type NeutralImage = { media_type: string; base64: string };
 
-/** Token counts one answer reports. */
-export type NeutralUsage = { input_tokens: number; output_tokens: number };
+/** Token counts one answer reports, and the model that produced them. */
+export type NeutralUsage = { input_tokens: number; output_tokens: number; model: string };
 
 export type NeutralRequest = {
   v: 2;

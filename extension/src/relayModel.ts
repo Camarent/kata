@@ -1,45 +1,39 @@
 /**
- * Fills the model name of a relayed chat request when the core sent none. The saved local model name
- * wins; otherwise the first model the local server lists is used, read once per session and cached.
- * Every failure returns the request unchanged, so the model server answers its own error.
+ * Resolves the local model name for one call: the id the chosen model level names when the local server
+ * lists it (matchModelId), otherwise the first id the server lists. The id list is read once per session
+ * and cached, so one session never alternates between models.
  */
 
-import { localModelUrl, type LocalModelSettings } from "./localModel";
+import { localModelUrl, matchModelId, modelIds, type LocalModelSettings } from "./localModel";
+import type { ModelFallback } from "./engineStatus";
 
 /**
- * The first model the local server listed, kept for the session, with the server URL it was read from.
+ * The server's model ids, kept for the session, with the server URL they were read from.
  * Absent until one is read; a different server is a cache miss.
  */
 export interface ModelCache {
-  model?: string;
+  ids?: readonly string[];
   server?: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+/** The model name to send, and the fallback when the chosen level was not listed (null when it was). */
+export interface ResolvedModel {
+  name: string;
+  fallback: ModelFallback | null;
 }
 
-/** Name of the first entry of the GET /api/tags answer { models: [{ name }] }, or null when there is none. */
-function firstModelName(value: unknown): string | null {
-  if (!isRecord(value) || !Array.isArray(value.models)) return null;
-  const first: unknown = value.models[0];
-  if (!isRecord(first) || typeof first.name !== "string" || first.name === "")
-    return null;
-  return first.name;
-}
-
-/** The server's first model name, read once and cached; null when the answer is unusable. */
-async function serverModelName(
+/** The ids from GET /v1/models, read once and cached; null when the answer is unusable or lists nothing. */
+async function serverModelIds(
   settings: LocalModelSettings,
   fetchFn: typeof fetch,
   cache: ModelCache,
   timeoutMs: number,
-): Promise<string | null> {
+): Promise<readonly string[] | null> {
   const server = localModelUrl(settings, "");
-  if (cache.model !== undefined && cache.server === server) return cache.model;
+  if (cache.ids !== undefined && cache.server === server) return cache.ids;
   let answer: unknown;
   try {
-    const res = await fetchFn(localModelUrl(settings, "/api/tags"), {
+    const res = await fetchFn(localModelUrl(settings, "/v1/models"), {
       method: "GET",
       redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
@@ -49,38 +43,29 @@ async function serverModelName(
   } catch {
     return null;
   }
-  const name = firstModelName(answer);
-  if (name !== null) {
-    cache.model = name;
-    cache.server = server;
-  }
-  return name;
+  const ids = modelIds(answer);
+  if (ids === null || ids.length === 0) return null;
+  cache.ids = ids;
+  cache.server = server;
+  return ids;
 }
 
 /**
- * Returns the request text with a model name set. A request that already names a model, or that is not
- * a JSON object, comes back unchanged with no fetch. Otherwise the saved settings name is used, then the
- * server list (through `cache`), with the tags request given `timeoutMs` milliseconds to answer.
+ * The model name for the chosen level: the listed id it names, else the first listed id with a fallback.
+ * Null when the server lists no model; the caller then treats the local engine as unusable.
  */
-export async function fillModel(
-  body: string,
+export async function resolveLocalModel(
+  chosen: string,
   settings: LocalModelSettings,
   fetchFn: typeof fetch,
   cache: ModelCache,
   timeoutMs: number,
-): Promise<string> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    return body;
-  }
-  if (!isRecord(parsed) || Array.isArray(parsed)) return body;
-  if (typeof parsed.model === "string" && parsed.model !== "") return body;
-  const name =
-    settings.modelName !== ""
-      ? settings.modelName
-      : await serverModelName(settings, fetchFn, cache, timeoutMs);
-  if (name === null) return body;
-  return JSON.stringify({ ...parsed, model: name });
+): Promise<ResolvedModel | null> {
+  const ids = await serverModelIds(settings, fetchFn, cache, timeoutMs);
+  if (ids === null) return null;
+  const found = matchModelId(ids, chosen);
+  if (found !== null) return { name: found, fallback: null };
+  const first = ids[0];
+  if (first === undefined) return null;
+  return { name: first, fallback: { chosen, used: first } };
 }

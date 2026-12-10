@@ -135,6 +135,7 @@ Relay contract v2 (`?target=` with `format=2`):
 - `NeutralRequest` is `{"v": 2, "target": "local" or "cloud", "task_class", "system", "user", "images": [{"media_type", "data"}], "temperature", "max_tokens"}`. It names no model, provider or URL, and an extra key is refused.
 - `NeutralResult` is `{"v": 2, "engine": "local" or "cloud", "text", "usage"}`. `usage` is `{"input_tokens", "output_tokens", "model"}` or null. Usage is advisory: the core records it for the call owner's day (UTC) at result time, in the same transaction as the stored result, so a refused post records nothing.
 - A failed call names its reason with `POST /relay/{job_id}/fail`; `no_engine` and `secret_blocked` are the reasons a v2 call can end with.
+- The fail body is `{"reason", "rule"?, "found_in"?}`. `reason` is a fixed failure code. `rule` (optional) is a fixed secret rule name: `aws_access_key`, `github_token`, `private_key`, `password_assignment` or `high_entropy`. `found_in` (optional) is `system` or `user`, the prompt part where the finding sits. Both optional fields come from fixed vocabularies and never carry matched text; an extra field is a 422. A stored `rule` and `found_in` reach the owner's job `Details` beside the reason.
 - The server holds no model key. Job outputs carry `engine` (`local` or `cloud`), never a provider or model name.
 
 Notes:

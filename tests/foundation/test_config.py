@@ -275,6 +275,12 @@ def test_example_has_no_cloud_switch(tmp_path: Path) -> None:
     assert "providers" not in cfg.sections
 
 
+def test_example_relay_timeout_fits_model_swap() -> None:
+    # A local model swap takes about 50 s; the relay caller must wait at least 60 s for it.
+    data = tomllib.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+    assert data["relay"]["timeout_seconds"] >= 60
+
+
 def test_env_override_bad_cast_raises(tmp_path: Path) -> None:
     path = _copy_example(tmp_path)
     with pytest.raises(ConfigError, match="KATA_CORE_PORT"):

@@ -1,16 +1,23 @@
 // Text of the panel status line. The inventory (ui/strings.ts) has no entry for these lines.
-import type { PanelStatus } from "../../sidepanelState";
-import { failureMessage } from "../failureMessages";
+import type { PanelStatus, ScanFailure } from "../../sidepanelState";
+import { failureMessage, type FailureMessage } from "../failureMessages";
 
 /** Reason a scan or panel call failed. */
 export type ErrorReason = "timeout" | "auth" | "failed";
 
-/** User-facing text for each error reason. The failed reason reads the unknown row of the failure table. */
-const ERROR_TEXT: Record<ErrorReason, string> = {
+/** User-facing text for the timeout and auth reasons. */
+const ERROR_TEXT: Record<Exclude<ErrorReason, "failed">, string> = {
   timeout: "Core did not answer in time",
   auth: "Sign-in failed or expired",
-  failed: failureMessage("unknown").message,
 };
+
+/** Failure code of a failed scan whose job stored no code: the unknown copy. */
+const UNKNOWN_FAILURE_CODE = "unknown";
+
+/** Message and copyable details of a failed scan: the failed job's code and outcomes, or the unknown copy. */
+export function scanFailureCopy(failure: ScanFailure | undefined): FailureMessage {
+  return failureMessage(failure?.code ?? UNKNOWN_FAILURE_CODE, failure?.detail);
+}
 
 /** Status line text while a scan runs. */
 const SCANNING_TEXT = "scanning";
@@ -30,6 +37,9 @@ export function statusText(status: PanelStatus): string {
     case "partial":
       return partialText(status.done, status.total);
     case "error":
+      if (status.reason === "failed") {
+        return scanFailureCopy(status.failure).message;
+      }
       return ERROR_TEXT[status.reason];
     case "notice":
       return status.text;

@@ -74,7 +74,7 @@ def _open_add_on(
     """Load the panel with the local model settings and the signed-in session, so the relay loop runs."""
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     open_panel(driver, browser_name)
-    settings = {"host": LOOPBACK, "port": _port_of(model_base), "modelName": MODEL_NAME}
+    settings = {"host": LOOPBACK, "port": _port_of(model_base)}
     reply = driver.execute_async_script(SEED_SCRIPT, LOCAL_MODEL_KEY, settings)
     assert reply == {"ok": True}, reply
     seed_session(driver, core_base, token)

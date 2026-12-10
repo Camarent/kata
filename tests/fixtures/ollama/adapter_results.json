@@ -1,0 +1,29 @@
+{
+  "chat_reasoning_fenced_json_kata_l": {
+    "kind": "ok",
+    "text": "```json\n{\n  \"topic\": \"virus\"\n}\n```",
+    "usage": {
+      "input_tokens": 29,
+      "output_tokens": 63,
+      "model": "kata-l:latest"
+    }
+  },
+  "chat_truncated_finish_length_kata_l": {
+    "kind": "ok",
+    "text": "Hi! 👋 How can I help you",
+    "usage": {
+      "input_tokens": 18,
+      "output_tokens": 8,
+      "model": "kata-l:latest"
+    }
+  },
+  "classify_reasoning_fenced_json_kata_m": {
+    "kind": "ok",
+    "text": "```json\n{\"area\": \"Biology\", \"topic\": \"Viruses\"}\n```",
+    "usage": {
+      "input_tokens": 51,
+      "output_tokens": 159,
+      "model": "kata-m:latest"
+    }
+  }
+}

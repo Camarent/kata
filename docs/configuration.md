@@ -187,7 +187,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `relay.max_request_bytes` | 8192 | `KATA_RELAY_MAX_REQUEST_BYTES` |
 | `relay.max_chunk_bytes` | 6144 | `KATA_RELAY_MAX_CHUNK_BYTES` |
 | `relay.max_answer_bytes` | 65536 | `KATA_RELAY_MAX_ANSWER_BYTES` |
-| `relay.timeout_seconds` | 15 | `KATA_RELAY_TIMEOUT_SECONDS` |
+| `relay.timeout_seconds` | 90 | `KATA_RELAY_TIMEOUT_SECONDS` |
 | `relay.max_tokens` | 4096 | `KATA_RELAY_MAX_TOKENS` |
 | `relay.presence_window_seconds` | 20 | `KATA_RELAY_PRESENCE_WINDOW_SECONDS` |
 | `exam_mode.idle_timeout_seconds` | 10800 | `KATA_EXAM_MODE_IDLE_TIMEOUT_SECONDS` |
@@ -195,6 +195,8 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `exam_mode.lane_max_items` | 200 | `KATA_EXAM_MODE_LANE_MAX_ITEMS` |
 | `exam_mode.max_question_chars` | 4000 | `KATA_EXAM_MODE_MAX_QUESTION_CHARS` |
 | `exam_mode.max_name_chars` | 80 | `KATA_EXAM_MODE_MAX_NAME_CHARS` |
+
+`relay.timeout_seconds` defaults to 90 in [config/kata.example.toml](../config/kata.example.toml). A relay caller waits this long for an answer before the cloud fallback starts. 90 covers a local model swap, which takes about 50 s. The add-on's `LOCAL_MODEL_TIMEOUT_MS` must stay above this value, or the add-on gives up before the relay does.
 
 When `learn_api.token_endpoint` is set it beats discovery: the deployed Pocket ID discovery document lists an internal container URL that a caller outside the compose network cannot reach, so the owner's host config sets the public `<IdP public URL>/api/oidc/token`. Either way the endpoint is checked before any request (`checked_endpoint` in [core/kata_core/learn/credentials.py](../core/kata_core/learn/credentials.py)): it must be an absolute `https` URL with a host and no user info; plain `http` is accepted only for a loopback host (tests, local dev). Anything else raises `TokenError`. A token endpoint taken from the discovery document must also be on the same host as `oidc.issuer`; otherwise core refuses it, because the client secret is sent there. A configured `learn_api.token_endpoint` may name another host (for example the internal Pocket ID URL). The same check (`checked_endpoint`) also runs on `oidc.issuer` before the discovery request and on `learn_api.base_url` before each learn call, so the bearer token is never sent over plain `http` to a non-loopback host; a bad `base_url` raises `Misconfigured`.
 

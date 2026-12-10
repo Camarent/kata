@@ -102,13 +102,27 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
   return isRecord(parsed) ? parsed : null;
 }
 
-/** Token counts from a usage object under the provider's key names; null when either is missing. */
-function numericUsage(usage: unknown, inputKey: string, outputKey: string): NeutralUsage | null {
+/** Longest model name a usage record keeps; a longer name is cut to this many characters. */
+const USAGE_MODEL_MAX_CHARS = 100;
+
+/**
+ * Token counts under the provider's key names, with the model that answered: the reply's model field,
+ * else the requested model. Null when either count is missing.
+ */
+function numericUsage(
+  reply: Record<string, unknown>,
+  inputKey: string,
+  outputKey: string,
+  requestedModel: string,
+): NeutralUsage | null {
+  const usage = reply.usage;
   if (!isRecord(usage)) return null;
   const input = usage[inputKey];
   const output = usage[outputKey];
   if (typeof input !== "number" || typeof output !== "number") return null;
-  return { input_tokens: input, output_tokens: output };
+  const reported = reply.model;
+  const model = typeof reported === "string" && reported !== "" ? reported : requestedModel;
+  return { input_tokens: input, output_tokens: output, model: model.slice(0, USAGE_MODEL_MAX_CHARS) };
 }
 
 function isTextBlock(block: unknown): block is { type: "text"; text: string } {
@@ -144,7 +158,7 @@ function anthropicBody(request: NeutralRequest, model: string): Record<string, u
   };
 }
 
-function parseAnthropicReply(text: string): AdapterOutcome {
+function parseAnthropicReply(text: string, requestedModel: string): AdapterOutcome {
   const reply = parseJsonObject(text);
   if (reply === null || !Array.isArray(reply.content)) return { kind: "failure", reason: "model_error" };
   const replyText = reply.content
@@ -155,7 +169,7 @@ function parseAnthropicReply(text: string): AdapterOutcome {
   return {
     kind: "ok",
     text: replyText,
-    usage: numericUsage(reply.usage, "input_tokens", "output_tokens"),
+    usage: numericUsage(reply, "input_tokens", "output_tokens", requestedModel),
   };
 }
 
@@ -174,7 +188,7 @@ const anthropicAdapter: CloudAdapter = {
       anthropicBody(request, config.model),
       signal,
     );
-    return posted.kind === "failure" ? posted : parseAnthropicReply(posted.text);
+    return posted.kind === "failure" ? posted : parseAnthropicReply(posted.text, config.model);
   },
 };
 
@@ -203,7 +217,7 @@ function openaiBody(request: NeutralRequest, model: string): Record<string, unkn
   };
 }
 
-function parseOpenAiReply(text: string): AdapterOutcome {
+function parseOpenAiReply(text: string, requestedModel: string): AdapterOutcome {
   const reply = parseJsonObject(text);
   if (reply === null || !Array.isArray(reply.choices)) return { kind: "failure", reason: "model_error" };
   const first: unknown = reply.choices[0];
@@ -214,7 +228,7 @@ function parseOpenAiReply(text: string): AdapterOutcome {
   return {
     kind: "ok",
     text: message.content,
-    usage: numericUsage(reply.usage, "prompt_tokens", "completion_tokens"),
+    usage: numericUsage(reply, "prompt_tokens", "completion_tokens", requestedModel),
   };
 }
 
@@ -231,7 +245,7 @@ const openaiAdapter: CloudAdapter = {
       openaiBody(request, config.model),
       signal,
     );
-    return posted.kind === "failure" ? posted : parseOpenAiReply(posted.text);
+    return posted.kind === "failure" ? posted : parseOpenAiReply(posted.text, config.model);
   },
 };
 

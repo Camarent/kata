@@ -106,11 +106,11 @@ function chatAnswer(): Response {
  * Fake engine fetch: the local server lists one model and answers chat (or fails with localStatus);
  * the cloud base answers chat. Each URL is recorded so a test can tell which engine was called.
  */
-function engineFetch(urls: string[], localStatus = 200): (input: RequestInfo | URL) => Promise<Response> {
+function engineFetch(urls: string[], localStatus = 200, localIds: string[] = ["local-model"]): (input: RequestInfo | URL) => Promise<Response> {
   return (input) => {
     const url = String(input);
     urls.push(url);
-    if (url.endsWith("/v1/models")) return Promise.resolve(Response.json({ data: [{ id: "local-model" }] }));
+    if (url.endsWith("/v1/models")) return Promise.resolve(Response.json({ data: localIds.map((id) => ({ id })) }));
     if (url.startsWith(CLOUD_BASE)) return Promise.resolve(chatAnswer());
     return Promise.resolve(localStatus === 200 ? chatAnswer() : new Response("error", { status: localStatus }));
   };
@@ -128,10 +128,7 @@ interface Options {
 /** Relay deps over a fake core and a fake engine: storage holds the local settings and the cloud key. */
 async function harness(options: Options = {}) {
   const storage = memoryArea();
-  await saveLocalModelSettings(storage, {
-    ...DEFAULT_LOCAL_MODEL_SETTINGS,
-    modelName: options.localOn === false ? "" : "local-model",
-  });
+  await saveLocalModelSettings(storage, DEFAULT_LOCAL_MODEL_SETTINGS);
   if (options.cloudKey ?? false) await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, { kind: "openai", model: "cloud-model" });
   const core = fakeCore(options.queue ?? [], options.resultStatus);
   const engineUrls: string[] = [];
@@ -140,7 +137,7 @@ async function harness(options: Options = {}) {
     signedInSession: async () => (options.signedIn === false ? null : SESSION),
     relayFor: (baseUrl) => relayApi(new CoreClient({ baseUrl, auth, timeoutMs: 1000, fetchImpl: core.fetchImpl })),
     engine: {
-      fetch: engineFetch(engineUrls, options.localStatus),
+      fetch: engineFetch(engineUrls, options.localStatus, options.localOn === false ? [] : ["local-model"]),
       storage,
       permissions: { contains: async () => true },
       clock: { now: () => 1000 },
@@ -169,7 +166,7 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     // Assert
     expect(pass).toBe("served");
     expect(posts(core.sent)).toEqual([
-      { url: `${CORE}/relay/7/result?lease_expires_at=2026-12-09T10%3A00%3A00%2B00%3A00`, body: { result: { v: 2, engine: "local", text: "answer", usage: { input_tokens: 3, output_tokens: 4 } } } },
+      { url: `${CORE}/relay/7/result?lease_expires_at=2026-12-09T10%3A00%3A00%2B00%3A00`, body: { result: { v: 2, engine: "local", text: "answer", usage: { input_tokens: 3, output_tokens: 4, model: "local-model" } } } },
     ]);
   });
 
@@ -204,7 +201,7 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     // Act
     await relayPass(deps);
     // Assert
-    expect(posts(core.sent)[0]?.body).toEqual({ reason: "secret_blocked" });
+    expect(posts(core.sent)[0]?.body).toEqual({ reason: "secret_blocked", rule: "aws_access_key", found_in: "user" });
     expect(engineUrls.some((url) => url.startsWith(CLOUD_BASE))).toBe(false);
   });
 
@@ -234,6 +231,32 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     // Assert
     // The result POST comes first (the core refuses it with 413), then the refused failure.
     expect(posts(core.sent)[1]?.body).toEqual({ reason: "refused" });
+  });
+
+  it("posts model_error when the core rejects the result with a 422", async () => {
+    // Arrange
+    const { deps, core } = await harness({ localOn: true, resultStatus: 422, queue: [queuedCall("local")] });
+    // Act
+    const pass = await relayPass(deps);
+    // Assert
+    expect(pass).toBe("served");
+    expect(posts(core.sent)[1]?.body).toEqual({ reason: "model_error" });
+  });
+
+  it("rethrows a 409 lease conflict and posts no failure", async () => {
+    // Arrange
+    const { deps, core } = await harness({ localOn: true, resultStatus: 409, queue: [queuedCall("local")] });
+    // Act and assert
+    await expect(relayPass(deps)).rejects.toMatchObject({ status: 409 });
+    expect(posts(core.sent)).toHaveLength(1);
+  });
+
+  it("rethrows a 500 and posts no failure", async () => {
+    // Arrange
+    const { deps, core } = await harness({ localOn: true, resultStatus: 500, queue: [queuedCall("local")] });
+    // Act and assert
+    await expect(relayPass(deps)).rejects.toMatchObject({ status: 500 });
+    expect(posts(core.sent)).toHaveLength(1);
   });
 });
 

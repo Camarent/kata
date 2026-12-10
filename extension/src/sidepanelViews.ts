@@ -5,8 +5,8 @@ import { userMessage } from "./ui/userMessage";
 import { routeScreen } from "./ui/panel/router";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
 import { renderScanStrip } from "./ui/panel/scanStrip";
-import { statusText, type ErrorReason } from "./ui/panel/statusText";
-import type { PanelRow, PanelState } from "./sidepanelState";
+import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
+import type { PanelRow, PanelState, PanelStatus } from "./sidepanelState";
 
 /** True for a block whose scan failed: no topic, with the reason the scan gave. Failed blocks are counted, not listed. */
 function isFailedRow(row: PanelRow): boolean {
@@ -32,13 +32,20 @@ function scanResultRow(row: PanelRow, knownBlocks?: Set<string>): ScanResultRow 
 const REASON_ERROR_NAME: Record<ErrorReason, string> = { timeout: "TimeoutError", auth: "AuthError", failed: "Error" };
 
 /**
- * Banner status and mapped copy for a failed scan: a timeout is offline; auth and other failures are
- * errors. The copy comes from userMessage, fed an Error of the reason's class.
+ * Banner status, mapped copy and, for a failed job, its copyable details of a failed scan: a timeout is
+ * offline; auth and other failures are errors. A failed scan's copy comes from its job's code; the other
+ * reasons come from userMessage, fed an Error of the reason's class.
  */
-function scanFailure(reason: ErrorReason): { status: ScanResultsStatus; message: string } {
-  const err = new Error(reason);
-  err.name = REASON_ERROR_NAME[reason];
-  return { status: reason === "timeout" ? "offline" : "error", message: userMessage(err) };
+function scanFailure(
+  error: Extract<PanelStatus, { kind: "error" }>,
+): { status: ScanResultsStatus; message: string; details?: string } {
+  if (error.reason === "failed") {
+    const copy = scanFailureCopy(error.failure);
+    return { status: "error", message: copy.message, details: copy.details };
+  }
+  const err = new Error(error.reason);
+  err.name = REASON_ERROR_NAME[error.reason];
+  return { status: error.reason === "timeout" ? "offline" : "error", message: userMessage(err) };
 }
 
 /**
@@ -51,7 +58,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   const rows = state.rows.filter((row) => !isFailedRow(row));
   const failedCount = state.rows.length - rows.length;
   const empty = state.rows.length === 0 && state.status.kind === "idle";
-  const failure = state.status.kind === "error" ? scanFailure(state.status.reason) : null;
+  const failure = state.status.kind === "error" ? scanFailure(state.status) : null;
   // Every block failed: no concept to list, so the screen shows the error banner.
   let status: ScanResultsStatus = empty ? "empty" : "ready";
   if (rows.length === 0 && failedCount > 0) status = "error";
@@ -82,6 +89,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
         onStop: () => void handlers.onScanStop?.(),
         onRetryChunk: (chunkId) => void handlers.onScanRetryChunk?.(chunkId),
         onRetryScan: () => void handlers.onScan(),
+        ...(failure?.details === undefined ? {} : { failureDetails: failure.details }),
       }),
     );
   }

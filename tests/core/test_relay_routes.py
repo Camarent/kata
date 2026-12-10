@@ -644,3 +644,65 @@ def test_failure_stores_the_no_engine_and_secret_blocked_reasons(
 
         assert resp.status_code == 204
         assert status.json() == {"status": "failed", "output": {"reason": reason}}
+
+
+def test_failure_stores_the_secret_rule_and_where_it_was_found(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = _queue(client, worker_headers(cfg), ana_id, "hello")
+    lease = _next(client, ana).json()["lease_expires_at"]
+
+    resp = client.post(
+        f"/relay/{job_id}/fail",
+        json={"reason": "secret_blocked", "rule": "high_entropy", "found_in": "user"},
+        headers=ana,
+        params={"lease_expires_at": lease},
+    )
+    status = client.get(
+        f"/relay/calls/{job_id}", params={"user_id": ana_id}, headers=worker_headers(cfg)
+    )
+
+    assert resp.status_code == 204
+    assert status.json() == {
+        "status": "failed",
+        "output": {"reason": "secret_blocked", "rule": "high_entropy", "found_in": "user"},
+    }
+
+
+def test_failure_with_a_free_text_rule_is_422_and_leaves_the_call_leased(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = _queue(client, worker_headers(cfg), ana_id, "hello")
+    lease = _next(client, ana).json()["lease_expires_at"]
+
+    resp = client.post(
+        f"/relay/{job_id}/fail",
+        json={"reason": "secret_blocked", "rule": "my own text"},
+        headers=ana,
+        params={"lease_expires_at": lease},
+    )
+    status = client.get(
+        f"/relay/calls/{job_id}", params={"user_id": ana_id}, headers=worker_headers(cfg)
+    )
+
+    assert resp.status_code == 422
+    assert status.json()["status"] == "leased"
+
+
+def test_failure_with_an_extra_field_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    job_id = _queue(client, worker_headers(cfg), ana_id, "hello")
+    lease = _next(client, ana).json()["lease_expires_at"]
+
+    resp = client.post(
+        f"/relay/{job_id}/fail",
+        json={"reason": "timeout", "message": "http://internal.example"},
+        headers=ana,
+        params={"lease_expires_at": lease},
+    )
+
+    assert resp.status_code == 422

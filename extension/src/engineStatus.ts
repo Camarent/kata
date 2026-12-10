@@ -52,3 +52,28 @@ export async function loadEngineMissing(area: StorageArea): Promise<EngineMissin
   const value: unknown = items[ENGINE_MISSING_STORAGE_KEY];
   return isEngineMissing(value) ? value : null;
 }
+
+/** The model level the local server did not list, and the model name used in its place. */
+export interface ModelFallback {
+  chosen: string;
+  used: string;
+}
+
+/** Storage key holding the model fallback of the last local call, as one value. */
+const MODEL_FALLBACK_STORAGE_KEY = "modelFallback";
+
+function isModelFallback(value: unknown): value is ModelFallback {
+  return isRecord(value) && typeof value.chosen === "string" && typeof value.used === "string";
+}
+
+/** Saves the model fallback of the last local call, or null when the chosen model was found. */
+export async function saveModelFallback(area: StorageArea, fallback: ModelFallback | null): Promise<void> {
+  await area.set({ [MODEL_FALLBACK_STORAGE_KEY]: fallback });
+}
+
+/** The saved model fallback, or null when none is stored or the stored value is malformed. */
+export async function loadModelFallback(area: StorageArea): Promise<ModelFallback | null> {
+  const items = await area.get(MODEL_FALLBACK_STORAGE_KEY);
+  const value: unknown = items[MODEL_FALLBACK_STORAGE_KEY];
+  return isModelFallback(value) ? { chosen: value.chosen, used: value.used } : null;
+}

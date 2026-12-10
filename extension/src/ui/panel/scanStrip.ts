@@ -38,6 +38,16 @@ interface ScanStripProps {
   onStop: () => void;
   onRetryChunk: (chunkId: number) => void;
   onRetryScan?: () => void;
+  /** Copyable details of the failed scan's job (code, provider outcomes); shown only on a failed scan. */
+  failureDetails?: string;
+}
+
+/** A Details disclosure with the copyable text: the code and the provider outcomes of a failure. */
+function detailsDisclosure(text: string): HTMLElement {
+  const details = el("details", undefined, "scan-failed-details");
+  details.append(el("summary", STRIP_PENDING_COPY.details));
+  details.append(el("pre", text));
+  return details;
 }
 
 /** The chunk that answered with a provider or model: the latest such chunk. */
@@ -99,13 +109,11 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
       item.append(el("span", `${PIN_TEXT.chunk} ${chunk.index + 1} ${PIN_TEXT.of} ${chunk.total}`, "scan-failed-number"));
       item.append(el("span", message.message, "scan-failed-reason"));
       item.append(button(PIN_TEXT.retry, () => props.onRetryChunk(chunk.chunkId), "scan-retry"));
-      const details = el("details", undefined, "scan-failed-details");
-      details.append(el("summary", STRIP_PENDING_COPY.details));
-      details.append(el("pre", message.details));
-      item.append(details);
+      item.append(detailsDisclosure(message.details));
       list.append(item);
     }
     wrap.append(list);
   }
+  if (failed && props.failureDetails !== undefined) wrap.append(detailsDisclosure(props.failureDetails));
   return wrap;
 }

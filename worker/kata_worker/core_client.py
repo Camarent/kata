@@ -13,9 +13,10 @@ import json
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast, get_args
 from urllib.parse import SplitResult, urlencode, urlsplit
 
+from kata_core.jobs.failure import FoundIn, SecretRule
 from kata_core.learn.credentials import TokenError, TokenSource, load_client_secret
 
 if TYPE_CHECKING:
@@ -81,6 +82,23 @@ class RelayCallState:
     state: str
     answer: str | None = field(default=None, repr=False)
     reason: str | None = None
+    # Set only for a secret_blocked failure: the secret kind and where it was found; None otherwise.
+    rule: SecretRule | None = None
+    found_in: FoundIn | None = None
+
+
+_SECRET_RULES: frozenset[str] = frozenset(get_args(SecretRule))
+_FOUND_IN_VALUES: frozenset[str] = frozenset(get_args(FoundIn))
+
+
+def _secret_rule(value: object) -> SecretRule | None:
+    """The secret kind of a poll answer, or None when absent or outside the fixed vocabulary."""
+    return cast(SecretRule, value) if isinstance(value, str) and value in _SECRET_RULES else None
+
+
+def _found_in(value: object) -> FoundIn | None:
+    """Where the secret was found, or None when absent or outside the fixed vocabulary."""
+    return cast(FoundIn, value) if isinstance(value, str) and value in _FOUND_IN_VALUES else None
 
 
 def _loopback_base(core_url: str, core_hosts: Sequence[str]) -> SplitResult:
@@ -378,6 +396,8 @@ class CoreClient:
                 state=str(data["status"]),
                 answer=None if answer is None else str(answer),
                 reason=None if reason is None else str(reason),
+                rule=_secret_rule(output.get("rule")),
+                found_in=_found_in(output.get("found_in")),
             )
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise CoreError(f"GET /relay/calls/{job_id}: unreadable call body") from exc

@@ -8,6 +8,7 @@ import { examModeWiring } from "./sidepanelExamMode";
 import { originPattern } from "./sidepanelSignIn";
 import { buildPanelHandlers, clearPanelSession, panelSend } from "./sidepanelHandlers";
 import { loadPanelCourses } from "./sidepanelCourse";
+import { loadModelFallback } from "./engineStatus";
 import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
 import { linkProbe } from "./sidepanelLink";
@@ -71,7 +72,11 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     review: null,
     tab: "scan",
     courses: [],
-    localModel: { settings: await loadLocalModelSettings(api.storage.local), probe: null },
+    localModel: {
+      settings: await loadLocalModelSettings(api.storage.local),
+      probe: null,
+      fallback: await loadModelFallback(api.storage.local),
+    },
   };
   const settings = new SettingsStore(api.storage.local);
   applyPanelTheme(root, await settings.theme());

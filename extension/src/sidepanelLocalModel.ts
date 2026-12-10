@@ -7,6 +7,7 @@
 
 import type { ModelhostRequest } from "./messages";
 import type { ModelhostEngine } from "./coreClient";
+import { loadModelFallback } from "./engineStatus";
 import { el } from "./ui/dom";
 import {
   failureMessage,
@@ -201,15 +202,13 @@ export function localModelHandlers(deps: {
           draw();
           return;
         }
-        // The probe needs a model name; a save without one makes no probe. A failed probe never blocks the save.
-        const probe =
-          settings.modelName === ""
-            ? null
-            : await probeModel(settings, fetchFn);
+        // A failed probe never blocks the save.
+        const probe = await probeModel(settings, fetchFn);
         await saveLocalModelSettings(area, settings);
         state.localModel = {
           settings: await loadLocalModelSettings(area),
           probe,
+          fallback: await loadModelFallback(area),
           notice: LOCAL_MODEL_SAVED_NOTICE,
           saved: true,
         };

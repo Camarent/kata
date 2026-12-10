@@ -111,7 +111,7 @@ function routedFetch(queue: Queued[], cloudStatus: number, sent: Sent[]) {
 /** Runs one relay pass against the fake fetch and records what the console printed. */
 async function runPass(scenario: Scenario): Promise<Run> {
   const storage = memoryArea();
-  await saveLocalModelSettings(storage, { ...DEFAULT_LOCAL_MODEL_SETTINGS, modelName: "local-model", useLocalModel: false });
+  await saveLocalModelSettings(storage, { ...DEFAULT_LOCAL_MODEL_SETTINGS, useLocalModel: false });
   if (scenario.cloudKey) await saveCloudKey(storage, KEY_MARKER, CLOUD_BASE, { kind: "openai", model: "cloud-model" });
   const sent: Sent[] = [];
   const fetchImpl = routedFetch(scenario.queue, scenario.cloudStatus ?? 200, sent);
@@ -191,7 +191,7 @@ describe("cloud key never reaches the core", () => {
     const run = await runPass({ queue: [{ target: "cloud", user: "hello" }], cloudKey: true });
     // Assert
     const [result] = corePosts(run.sent);
-    expect(result?.body).toEqual({ result: { v: 2, engine: "cloud", text: "answer", usage: { input_tokens: 3, output_tokens: 4 } } });
+    expect(result?.body).toEqual({ result: { v: 2, engine: "cloud", text: "answer", usage: { input_tokens: 3, output_tokens: 4, model: "cloud-model" } } });
     const posted = JSON.stringify(result?.body);
     expect(posted).not.toContain(KEY_MARKER);
     expect(posted).not.toContain("cloud.test");
@@ -213,7 +213,9 @@ describe("cloud key never reaches the core", () => {
     const run = await runPass({ queue: [{ target: "cloud", user: AWS_KEY }], cloudKey: true });
     // Assert
     expect(cloudCalls(run.sent)).toHaveLength(0);
-    expect(corePosts(run.sent).map((p) => p.body)).toEqual([{ reason: "secret_blocked" }]);
+    expect(corePosts(run.sent).map((p) => p.body)).toEqual([
+      { reason: "secret_blocked", rule: "aws_access_key", found_in: "user" },
+    ]);
     expectNoKeyInCoreTraffic(run.sent);
     expectNoKeyInConsole(run.logged);
   });

@@ -5,6 +5,7 @@ import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
 import type { CloudKeyView } from "./ui/panel/CloudKeyForm";
 import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
+import type { ProviderOutcome } from "./ui/failureMessages";
 import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import type { IgnoredRowView } from "./ui/panel/ignoredList";
 import type { LocalModelView } from "./ui/panel/LocalModelForm";
@@ -36,12 +37,18 @@ export interface ScanProgress {
   chunks: ScanStripChunk[];
 }
 
-/** Status line shown above the results. */
+/** The failed job a scan error came from: its stored failure code and the provider outcomes it stored. */
+export interface ScanFailure {
+  code: string;
+  detail: ProviderOutcome[];
+}
+
+/** Status line shown above the results. `failure` is set when the failed job stored a code. */
 export type PanelStatus =
   | { kind: "idle" }
   | { kind: "scanning" }
   | { kind: "partial"; done: number; total: number }
-  | { kind: "error"; reason: "timeout" | "auth" | "failed" }
+  | { kind: "error"; reason: "timeout" | "auth" | "failed"; failure?: ScanFailure }
   | { kind: "notice"; text: string };
 
 /**

@@ -15,6 +15,19 @@ export const SECRET_KINDS = [
 
 export type SecretKind = (typeof SECRET_KINDS)[number];
 
+export function isSecretKind(value: unknown): value is SecretKind {
+  return SECRET_KINDS.some((kind) => kind === value);
+}
+
+/** Where a secret was found in a blocked request: the instructions (system) or the page text (user). */
+export const FOUND_IN_VALUES = ["system", "user"] as const;
+
+export type FoundIn = (typeof FOUND_IN_VALUES)[number];
+
+export function isFoundIn(value: unknown): value is FoundIn {
+  return FOUND_IN_VALUES.some((where) => where === value);
+}
+
 export interface SecretFinding {
   readonly rule: SecretKind;
   readonly offset: number;
@@ -39,6 +52,14 @@ const ENTROPY_TOKEN = /[A-Za-z0-9+\/_=-]{20,}/g;
 // brace). The path, query and fragment are not part of the span, so a token there is scanned.
 // Delimiters stop the span so JSON text after a URL is still scanned.
 const URL_SPAN = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s/?#"'<>,;()\[\]{}]*/g;
+
+// The whole URL: from the scheme to the first space or delimiter. A match inside it but after the
+// host span is in the path, query or fragment and needs URL_PATH_MIN_ENTROPY to be a finding.
+const URL_EXTENT = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s"'<>,;()\[\]{}]*/g;
+
+// Entropy floor (bits per character) for a high_entropy match inside a URL path, query or fragment.
+// Readable slugs such as Wikipedia titles sit between 4.0 and 4.5; random tokens sit above 4.5.
+const URL_PATH_MIN_ENTROPY = 4.5;
 
 const RULES: readonly SecretRule[] = [
   {
@@ -102,10 +123,38 @@ function compareFindings(a: SecretFinding, b: SecretFinding): number {
   return a.kind < b.kind ? -1 : 1;
 }
 
+function within(span: Span, spans: readonly Span[]): boolean {
+  return spans.some(([lo, hi]) => lo <= span[0] && span[1] <= hi);
+}
+
+// Entropy floor for a match of `rule` at [start, end). Null: the match lies wholly inside a URL
+// span of a skipInUrls rule, so it is not a finding. Otherwise the floor in bits per character;
+// 0 means no entropy check. Inside a URL extent (path, query, fragment) the floor is raised to
+// URL_PATH_MIN_ENTROPY.
+function minEntropyFor(
+  rule: SecretRule,
+  start: number,
+  end: number,
+  urlSpans: readonly Span[],
+  urlExtents: readonly Span[],
+): number | null {
+  const span: Span = [start, end];
+  if (!rule.skipInUrls) return rule.minEntropy;
+  if (within(span, urlSpans)) return null;
+  if (within(span, urlExtents)) {
+    return Math.max(rule.minEntropy, URL_PATH_MIN_ENTROPY);
+  }
+  return rule.minEntropy;
+}
+
 // Findings in `text`, ordered by offset. Rules run in RULES order. A match that overlaps an
 // earlier finding is dropped, so one secret reports once under the most specific rule.
 export function scanSecrets(text: string): SecretFinding[] {
   const urlSpans: Span[] = [...text.matchAll(URL_SPAN)].map((m) => [
+    m.index,
+    m.index + m[0].length,
+  ]);
+  const urlExtents: Span[] = [...text.matchAll(URL_EXTENT)].map((m) => [
     m.index,
     m.index + m[0].length,
   ]);
@@ -114,14 +163,12 @@ export function scanSecrets(text: string): SecretFinding[] {
   for (const rule of RULES) {
     for (const match of text.matchAll(rule.pattern)) {
       const start = match.index;
-      const span: Span = [start, start + match[0].length];
-      if (
-        rule.skipInUrls &&
-        urlSpans.some(([lo, hi]) => lo <= start && span[1] <= hi)
-      )
-        continue;
+      const end = start + match[0].length;
+      const span: Span = [start, end];
+      const minEntropy = minEntropyFor(rule, start, end, urlSpans, urlExtents);
+      if (minEntropy === null) continue;
       if (claimed.some((other) => overlaps(span, other))) continue;
-      if (rule.minEntropy > 0 && entropy(match[0]) < rule.minEntropy) continue;
+      if (minEntropy > 0 && entropy(match[0]) < minEntropy) continue;
       claimed.push(span);
       findings.push({
         rule: rule.kind,
