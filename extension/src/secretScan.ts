@@ -40,6 +40,14 @@ const ENTROPY_TOKEN = /[A-Za-z0-9+\/_=-]{20,}/g;
 // Delimiters stop the span so JSON text after a URL is still scanned.
 const URL_SPAN = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s/?#"'<>,;()\[\]{}]*/g;
 
+// The whole URL: from the scheme to the first space or delimiter. A match inside it but after the
+// host span is in the path, query or fragment and needs URL_PATH_MIN_ENTROPY to be a finding.
+const URL_EXTENT = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s"'<>,;()\[\]{}]*/g;
+
+// Entropy floor (bits per character) for a high_entropy match inside a URL path, query or fragment.
+// Readable slugs such as Wikipedia titles sit between 4.0 and 4.5; random tokens sit above 4.5.
+const URL_PATH_MIN_ENTROPY = 4.5;
+
 const RULES: readonly SecretRule[] = [
   {
     kind: "aws_access_key",
@@ -109,19 +117,25 @@ export function scanSecrets(text: string): SecretFinding[] {
     m.index,
     m.index + m[0].length,
   ]);
+  const urlExtents: Span[] = [...text.matchAll(URL_EXTENT)].map((m) => [
+    m.index,
+    m.index + m[0].length,
+  ]);
   const claimed: Span[] = [];
   const findings: SecretFinding[] = [];
   for (const rule of RULES) {
     for (const match of text.matchAll(rule.pattern)) {
       const start = match.index;
       const span: Span = [start, start + match[0].length];
-      if (
-        rule.skipInUrls &&
-        urlSpans.some(([lo, hi]) => lo <= start && span[1] <= hi)
-      )
-        continue;
+      let minEntropy = rule.minEntropy;
+      if (rule.skipInUrls) {
+        if (urlSpans.some(([lo, hi]) => lo <= start && span[1] <= hi)) continue;
+        if (urlExtents.some(([lo, hi]) => lo <= start && span[1] <= hi)) {
+          minEntropy = Math.max(minEntropy, URL_PATH_MIN_ENTROPY);
+        }
+      }
       if (claimed.some((other) => overlaps(span, other))) continue;
-      if (rule.minEntropy > 0 && entropy(match[0]) < rule.minEntropy) continue;
+      if (minEntropy > 0 && entropy(match[0]) < minEntropy) continue;
       claimed.push(span);
       findings.push({
         rule: rule.kind,
