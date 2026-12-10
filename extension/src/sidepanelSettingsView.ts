@@ -14,6 +14,7 @@ import {
 } from "./ui/panel/settingsPages";
 import { renderLocalModel, renderLocalModelSettings } from "./sidepanelLocalModel";
 import type { PanelState, SettingsView } from "./sidepanelState";
+import { EXAM_MODE_TEXT } from "./ui/strings";
 
 /** Panel-only exam text: the score line label of the exam result screen. */
 const EXAM_SCORE_LABEL = "Score:";
@@ -23,6 +24,11 @@ const CONNECTION_DEVICE_LABEL = "This browser";
 
 /** Source line of the jokes page: the jokes come from the core server. */
 const JOKE_SOURCE_LABEL = "Core server";
+
+/** True for the exam mode error notices (core unreachable, idle end) that the panel shows under the exam switch. */
+export function isExamModeError(status: PanelState["status"]): boolean {
+  return status.kind === "notice" && (status.text === EXAM_MODE_TEXT.errorCore || status.text === EXAM_MODE_TEXT.errorIdle);
+}
 
 /**
  * A store-backed settings page (connection, sites, jokes, appearance) or the sign-out confirm; null when
@@ -34,7 +40,7 @@ function settingsSubpage(state: PanelState, settings: SettingsView, handlers: Se
     case "connection": {
       if (state.signOutConfirm != null) {
         return renderSignOutConfirm(
-          { unsynced: state.queue?.length ?? 0, failed: state.signOutConfirm.failed },
+          { unsynced: state.link?.unsynced ?? 0, failed: state.signOutConfirm.failed },
           { onConfirm: () => handlers.onSignOutConfirm(), onCancel: () => handlers.onSignOutCancel() },
         );
       }
@@ -43,7 +49,8 @@ function settingsSubpage(state: PanelState, settings: SettingsView, handlers: Se
         { onSignOut: () => handlers.onSignOutOpen(), onChangeServer: () => handlers.onChangeServer(), onDisconnect: () => handlers.onDisconnect(), onBack },
       );
       // Notices and errors (e.g. a refused Disconnect) show on the page that holds the button.
-      if (state.status.kind === "notice" || state.status.kind === "error") {
+      // Exam mode errors already show under the exam switch above the tabs, so they are not repeated here.
+      if ((state.status.kind === "notice" || state.status.kind === "error") && !isExamModeError(state.status)) {
         view.append(el("p", statusText(state.status), "status"));
       }
       return view;

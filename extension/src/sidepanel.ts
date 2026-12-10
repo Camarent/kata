@@ -1,6 +1,5 @@
 import { DEFAULT_REVIEW_SORT } from "./coreClientTypes";
 import { button, el } from "./ui/dom";
-import { EXAM_MODE_TEXT } from "./ui/strings";
 import { renderConnection } from "./ui/panel/connection";
 import { renderExamModeSwitch } from "./ui/panel/examModeSwitch";
 import { routeScreen } from "./ui/panel/router";
@@ -13,7 +12,7 @@ import { renderCoursesView } from "./sidepanelCoursesView";
 import { renderReviewQuiz } from "./sidepanelReviewView";
 import { renderScanTab } from "./sidepanelViews";
 import { statusText } from "./ui/panel/statusText";
-import { renderSettingsView } from "./sidepanelSettingsView";
+import { isExamModeError, renderSettingsView } from "./sidepanelSettingsView";
 import { renderTracksView } from "./sidepanelTracks";
 
 export type {
@@ -45,9 +44,7 @@ function drawExamControls(root: HTMLElement, state: PanelState, handlers: PanelH
   }
   // Exam mode errors (core unreachable, idle end) show under the switch.
   const status = state.status;
-  if (status.kind === "notice" && (status.text === EXAM_MODE_TEXT.errorCore || status.text === EXAM_MODE_TEXT.errorIdle)) {
-    root.append(el("p", statusText(status), "status"));
-  }
+  if (isExamModeError(status)) root.append(el("p", statusText(status), "status"));
   const onOpenExamEntry = handlers.onOpenExamEntry;
   if (onOpenExamEntry !== undefined) root.append(button(EXAM_ENTRY_OPEN, () => onOpenExamEntry(), "open-exam-entry"));
 }
