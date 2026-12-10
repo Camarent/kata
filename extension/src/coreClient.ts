@@ -1,5 +1,6 @@
 /** HTTP client for the local kata core: health, jobs, marks. Every call has a timeout. */
 
+import type { FoundIn, SecretKind } from "./secretScan";
 import type {
   BlockState,
   ConceptListRow,
@@ -80,10 +81,15 @@ export interface ModelhostOutput {
   capabilities?: Record<string, unknown>;
 }
 
-/** One provider's outcome in a failed modelhost job (e.g. provider "ollama", outcome "timeout"). */
+/**
+ * One provider's outcome in a failed modelhost job (e.g. provider "ollama", outcome "timeout").
+ * rule and found_in are set only for a secret block and only with a value from the fixed vocabularies.
+ */
 export interface ModelhostFailureDetail {
   provider: string;
   outcome: string;
+  rule?: SecretKind;
+  found_in?: FoundIn;
 }
 
 /**

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   failureMessage,
   isFailureOutcome,
+  providerOutcomes,
   type ProviderOutcome,
 } from "../src/ui/failureMessages";
 import { FAILURE_PENDING_COPY } from "../src/ui/strings";
@@ -108,5 +109,77 @@ describe("failureMessage", () => {
     for (const name of CODES) expect(message, name).not.toContain(name);
     expect(message).not.toContain("not_configured");
     expect(message).not.toContain("code:");
+  });
+
+  it("names the rule and the page text in the details for a user-side secret block", () => {
+    const blocked = providerOutcomes([
+      {
+        provider: "anthropic",
+        outcome: "secret_blocked",
+        rule: "high_entropy",
+        found_in: "user",
+      },
+    ]);
+    expect(failureMessage("secret_blocked", blocked).details).toBe(
+      "code: secret_blocked\nanthropic: secret_blocked\nblocked by rule high_entropy in the page text",
+    );
+  });
+
+  it("names the instructions for a system-side secret block", () => {
+    const blocked = providerOutcomes([
+      {
+        provider: "anthropic",
+        outcome: "secret_blocked",
+        rule: "github_token",
+        found_in: "system",
+      },
+    ]);
+    expect(failureMessage("secret_blocked", blocked).details).toBe(
+      "code: secret_blocked\nanthropic: secret_blocked\nblocked by rule github_token in the instructions",
+    );
+  });
+
+  it("gives no rule line when the rule has no found_in", () => {
+    const blocked = providerOutcomes([
+      { provider: "anthropic", outcome: "secret_blocked", rule: "high_entropy" },
+    ]);
+    expect(failureMessage("secret_blocked", blocked).details).toBe(
+      "code: secret_blocked\nanthropic: secret_blocked",
+    );
+  });
+
+  it("drops a rule that is not a secret kind and keeps the outcome", () => {
+    const kept = providerOutcomes([
+      {
+        provider: "anthropic",
+        outcome: "secret_blocked",
+        rule: "made_up_rule",
+        found_in: "user",
+      },
+    ]);
+    expect(kept).toEqual([
+      { provider: "anthropic", outcome: "secret_blocked", found_in: "user" },
+    ]);
+    expect(failureMessage("secret_blocked", kept).details).toBe(
+      "code: secret_blocked\nanthropic: secret_blocked",
+    );
+  });
+
+  it("drops a found_in outside system and user", () => {
+    const kept = providerOutcomes([
+      {
+        provider: "anthropic",
+        outcome: "secret_blocked",
+        rule: "password_assignment",
+        found_in: "page",
+      },
+    ]);
+    expect(kept).toEqual([
+      {
+        provider: "anthropic",
+        outcome: "secret_blocked",
+        rule: "password_assignment",
+      },
+    ]);
   });
 });

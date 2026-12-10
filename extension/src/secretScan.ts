@@ -15,6 +15,19 @@ export const SECRET_KINDS = [
 
 export type SecretKind = (typeof SECRET_KINDS)[number];
 
+export function isSecretKind(value: unknown): value is SecretKind {
+  return SECRET_KINDS.some((kind) => kind === value);
+}
+
+/** Where a secret was found in a blocked request: the instructions (system) or the page text (user). */
+export const FOUND_IN_VALUES = ["system", "user"] as const;
+
+export type FoundIn = (typeof FOUND_IN_VALUES)[number];
+
+export function isFoundIn(value: unknown): value is FoundIn {
+  return FOUND_IN_VALUES.some((where) => where === value);
+}
+
 export interface SecretFinding {
   readonly rule: SecretKind;
   readonly offset: number;

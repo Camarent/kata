@@ -10,8 +10,17 @@ import type {
   ModelhostFailureDetail,
   ModelhostOutput,
 } from "./coreClient";
+import { isFoundIn, isSecretKind } from "./secretScan";
 
-const isFailureDetail = (entry: unknown): entry is ModelhostFailureDetail =>
+/** A detail entry as the core sent it: rule and found_in are untrusted until checked. */
+interface RawFailureDetail {
+  readonly provider: string;
+  readonly outcome: string;
+  readonly rule?: unknown;
+  readonly found_in?: unknown;
+}
+
+const isFailureDetail = (entry: unknown): entry is RawFailureDetail =>
   typeof entry === "object" &&
   entry !== null &&
   "provider" in entry &&
@@ -19,12 +28,21 @@ const isFailureDetail = (entry: unknown): entry is ModelhostFailureDetail =>
   "outcome" in entry &&
   typeof entry.outcome === "string";
 
+/** Keeps rule and found_in only when each is in its fixed vocabulary; anything else is dropped. */
+function checkedFailureDetail(entry: RawFailureDetail): ModelhostFailureDetail {
+  const detail: ModelhostFailureDetail = {
+    provider: entry.provider,
+    outcome: entry.outcome,
+  };
+  if (isSecretKind(entry.rule)) detail.rule = entry.rule;
+  if (isFoundIn(entry.found_in)) detail.found_in = entry.found_in;
+  return detail;
+}
+
 /** Reads a failed job's `detail` list; entries without a string provider and outcome are dropped. */
 export function readFailureDetail(raw: unknown): ModelhostFailureDetail[] {
   if (!Array.isArray(raw)) return [];
-  return raw
-    .filter(isFailureDetail)
-    .map((entry) => ({ provider: entry.provider, outcome: entry.outcome }));
+  return raw.filter(isFailureDetail).map(checkedFailureDetail);
 }
 
 /** The model host calls of one CoreClient. Each `modelhost*` queue call returns the job id. */

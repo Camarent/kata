@@ -1,9 +1,9 @@
 import { FAILURE_PENDING_COPY } from "./strings";
+import { isFoundIn, isSecretKind, type FoundIn, type SecretKind } from "../secretScan";
 
 /**
- * Fixed outcome vocabulary of a provider in a failed job's detail. Mirrors core failure.py FailureOutcome,
- * except no_engine and secret_blocked: this side accepts them, core does not list them yet (follow-up:
- * core rejects them with 422 until it does). Free text is never accepted.
+ * Fixed outcome vocabulary of a provider in a failed job's detail. Mirrors core failure.py FailureOutcome.
+ * Free text is never accepted.
  */
 export const FAILURE_OUTCOMES = [
   "not_configured",
@@ -21,10 +21,15 @@ export const FAILURE_OUTCOMES = [
 
 export type FailureOutcome = (typeof FAILURE_OUTCOMES)[number];
 
-/** One provider the worker passed over or that failed, with why. */
+/**
+ * One provider the worker passed over or that failed, with why. rule and found_in are set only for a
+ * secret block, and only with values from the secret-scan vocabularies.
+ */
 export interface ProviderOutcome {
   readonly provider: string;
   readonly outcome: FailureOutcome;
+  readonly rule?: SecretKind;
+  readonly found_in?: FoundIn;
 }
 
 /** Three-part copy of one failure: what happened, the cause, and the next step. */
@@ -70,21 +75,49 @@ function noCloudKeySet(detail: readonly ProviderOutcome[]): boolean {
  * vocabulary is dropped, so the copy never shows free text from the core.
  */
 export function providerOutcomes(
-  detail: readonly { readonly provider: string; readonly outcome: string }[],
+  detail: readonly {
+    readonly provider: string;
+    readonly outcome: string;
+    readonly rule?: string;
+    readonly found_in?: string;
+  }[],
 ): ProviderOutcome[] {
-  return detail.flatMap((item) =>
-    isFailureOutcome(item.outcome) ? [{ provider: item.provider, outcome: item.outcome }] : [],
-  );
+  return detail.flatMap((item) => {
+    if (!isFailureOutcome(item.outcome)) return [];
+    return [
+      {
+        provider: item.provider,
+        outcome: item.outcome,
+        ...(isSecretKind(item.rule) ? { rule: item.rule } : {}),
+        ...(isFoundIn(item.found_in) ? { found_in: item.found_in } : {}),
+      },
+    ];
+  });
 }
 
 export function isFailureOutcome(value: string): value is FailureOutcome {
   return FAILURE_OUTCOMES.some((known) => known === value);
 }
 
-/** Copyable text: the code on the first line, then one `provider: outcome` line per provider. */
+/** Where a secret was found, as the copyable text names it. */
+const FOUND_IN_PLACE: Record<FoundIn, string> = {
+  system: " in the instructions",
+  user: " in the page text",
+};
+
+/**
+ * Copyable text: the code on the first line, then one `provider: outcome` line per provider, and a
+ * `blocked by rule` line after a provider blocked by a secret rule with a known place. A rule with no
+ * place gets no line.
+ */
 function detailText(code: string, detail: readonly ProviderOutcome[]): string {
   const lines = [`code: ${code}`];
-  for (const item of detail) lines.push(`${item.provider}: ${item.outcome}`);
+  for (const item of detail) {
+    lines.push(`${item.provider}: ${item.outcome}`);
+    if (item.rule !== undefined && item.found_in !== undefined) {
+      lines.push(`blocked by rule ${item.rule}${FOUND_IN_PLACE[item.found_in]}`);
+    }
+  }
   return lines.join("\n");
 }
 
