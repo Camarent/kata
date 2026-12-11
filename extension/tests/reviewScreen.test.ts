@@ -3,6 +3,7 @@ import { renderReview } from "../src/ui/panel/review";
 import type { ReviewHandlers } from "../src/types";
 import type { ReviewRow } from "../src/messages";
 import { failureMessage } from "../src/ui/failureMessages";
+import { TRACKS_TAB_TEXT } from "../src/ui/strings";
 
 function handlers(overrides: Partial<ReviewHandlers> = {}): ReviewHandlers {
   return { onSet: vi.fn(async () => undefined), ...overrides };
@@ -273,9 +274,9 @@ describe("review sort", () => {
     const root = document.createElement("div");
     document.body.append(root);
     renderReview(root, [row(1, "a")], handlers(), { sort: "viewed", order: "desc" });
-    const select = root.querySelector<HTMLSelectElement>(".review-sort .sort select");
-    expect(select?.value).toBe("viewed");
-    expect(root.querySelector(".review-sort .sort-order")?.getAttribute("aria-pressed")).toBe("true");
+    const pressed = root.querySelector('.review-sort .sort-key[aria-pressed="true"]');
+    expect(pressed?.textContent).toBe(TRACKS_TAB_TEXT.viewedSort);
+    expect(root.querySelector(".review-sort .sort-order")?.getAttribute("data-order")).toBe("inverse");
     root.remove();
   });
 
@@ -284,10 +285,11 @@ describe("review sort", () => {
     document.body.append(root);
     const onSort = vi.fn();
     renderReview(root, [row(1, "a")], handlers({ onSort }), { sort: "name", order: "desc" });
-    const select = root.querySelector<HTMLSelectElement>(".review-sort .sort select");
-    if (!select) throw new Error("no sort select");
-    select.value = "added";
-    select.dispatchEvent(new Event("change"));
+    const addedKey = [...root.querySelectorAll<HTMLButtonElement>(".review-sort .sort-key")].find(
+      (b) => b.textContent === TRACKS_TAB_TEXT.addedSort,
+    );
+    if (!addedKey) throw new Error("no added sort key");
+    addedKey.click();
     expect(onSort).toHaveBeenCalledWith({ sort: "added", order: "desc" });
     root.remove();
   });

@@ -48,18 +48,20 @@ describe("tracks tab", () => {
     expect(screen.querySelector(".track-row .progress")?.textContent).toBe("Progress: 40%");
     expect(screen.querySelectorAll(".too-slow")).toHaveLength(1);
     expect(screen.querySelector(".too-slow")?.textContent).toBe("Too slow for the deadline.");
-    const sort = screen.querySelector<HTMLSelectElement>(".sort select");
-    expect(sort?.value).toBe("name");
-    expect(Array.from(sort?.options ?? []).map((o) => o.textContent)).toEqual(["Name", "Added date", "Relevance"]);
+    expect(screen.querySelector("select")).toBeNull();
+    expect(screen.querySelector('.sort-key[aria-pressed="true"]')?.textContent).toBe("Name");
+    expect(Array.from(screen.querySelectorAll(".sort-control .sort-key")).map((b) => b.textContent)).toEqual([
+      "Name",
+      "Added date",
+      "Relevance",
+    ]);
   });
 
   it("ready: a sort key no row has is hidden; the direction toggle shows inverse when set", () => {
     const bare: TrackRowView[] = [{ id: 1, name: "Algebra", progress: "40%", tooSlow: false }];
     const screen = renderTracksTab({ state: "ready", rows: bare, sort: "name", order: "inverse" }, tabHandlers());
-    expect(Array.from(screen.querySelectorAll<HTMLOptionElement>(".sort select option")).map((o) => o.value)).toEqual([
-      "name",
-    ]);
-    expect(screen.querySelector(".sort-order")?.getAttribute("aria-pressed")).toBe("true");
+    expect(Array.from(screen.querySelectorAll(".sort-control .sort-key")).map((b) => b.textContent)).toEqual(["Name"]);
+    expect(screen.querySelector(".sort-order")?.getAttribute("data-order")).toBe("inverse");
   });
 
   it("ready: the direction toggle calls onSort with the same key and the other direction", () => {
@@ -79,14 +81,10 @@ describe("tracks tab", () => {
     expect(handlers.onNew).toHaveBeenCalledOnce();
   });
 
-  it("ready: changing the sort select calls onSort with the key", () => {
+  it("ready: clicking a sort key button calls onSort with the key", () => {
     const handlers = tabHandlers();
     const screen = renderTracksTab({ state: "ready", rows, sort: "name" }, handlers);
-    const sort = screen.querySelector<HTMLSelectElement>(".sort select");
-    if (sort) {
-      sort.value = "added";
-      sort.dispatchEvent(new Event("change"));
-    }
+    screen.querySelectorAll<HTMLButtonElement>(".sort-control .sort-key")[1]?.click();
     expect(handlers.onSort).toHaveBeenCalledWith("added", "direct");
   });
 

@@ -534,8 +534,8 @@ describe("courses tab sort", () => {
     const root = document.createElement("div");
     document.body.append(root);
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
-    const options = Array.from(root.querySelectorAll<HTMLOptionElement>(".sort select option")).map((o) => o.value);
-    expect(options).toEqual(["name", "added"]);
+    const keys = Array.from(root.querySelectorAll<HTMLButtonElement>(".sort-control .sort-key")).map((b) => b.textContent);
+    expect(keys).toEqual(["Name", "Added date"]);
     expect(titles(root)).toEqual(["Linear algebra", "Zoology"]);
   });
 
@@ -548,16 +548,12 @@ describe("courses tab sort", () => {
     expect(onSort).toHaveBeenCalledWith("name", "inverse");
   });
 
-  it("reports a change of the sort select to onSort with added", () => {
+  it("reports a click on the added key button to onSort with added", () => {
     const onSort = vi.fn();
     const root = document.createElement("div");
     document.body.append(root);
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), onSort }));
-    const sort = root.querySelector<HTMLSelectElement>(".sort select");
-    if (sort) {
-      sort.value = "added";
-      sort.dispatchEvent(new Event("change"));
-    }
+    root.querySelectorAll<HTMLButtonElement>(".sort-control .sort-key")[1]?.click();
     expect(onSort).toHaveBeenCalledWith("added", "direct");
   });
 
@@ -581,7 +577,7 @@ describe("courses tab sort", () => {
     document.body.append(redraw);
     redraw.append(renderCoursesTab(handlers(), props));
     expect(titles(redraw)).toEqual(["Linear algebra", "Zoology"]);
-    expect(redraw.querySelector<HTMLSelectElement>(".sort select")?.value).toBe("added");
-    expect(redraw.querySelector(".sort-order")?.getAttribute("aria-pressed")).toBe("true");
+    expect(redraw.querySelector('.sort-key[aria-pressed="true"]')?.textContent).toBe("Added date");
+    expect(redraw.querySelector(".sort-order")?.getAttribute("data-order")).toBe("inverse");
   });
 });

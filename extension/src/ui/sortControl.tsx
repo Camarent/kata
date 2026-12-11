@@ -26,30 +26,41 @@ const KEY_OPTIONS: ReadonlyArray<readonly [SortKey, string]> = [
   ["relevance", RELEVANCE_SORT],
 ];
 
-/** Sort key select plus the direct/inverse toggle; a change calls onChange with the new key and direction. */
+/** Sort keys as a row of toggle buttons (the current key pressed) plus the direction icon button; a click calls onChange. */
 export function SortControl({ sort, order, hidden = [], onChange }: SortControlProps): JSX.Element {
   const options = KEY_OPTIONS.filter(([key]) => !hidden.includes(key));
   const toggled: SortOrder = order === "direct" ? "inverse" : "direct";
   return (
-    <div class="sort-control">
-      <label class="sort">
-        {SORT_BY}
-        <select onChange={(event) => onChange(event.currentTarget.value as SortKey, order)}>
-          {options.map(([key, text]) => (
-            <option key={key} value={key} selected={key === sort}>
-              {text}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="button" class="sort-order" aria-pressed={order === "inverse"} onClick={() => onChange(sort, toggled)}>
-        {SORT_DIRECTION_LABEL[order]}
+    <div class="sort-control" role="group" aria-label={SORT_BY}>
+      <span class="sort-label">{SORT_BY}</span>
+      {options.map(([key, text]) => (
+        <button key={key} type="button" class="sort-key" aria-pressed={key === sort} onClick={() => onChange(key, order)}>
+          {text}
+        </button>
+      ))}
+      <button
+        type="button"
+        class="sort-order"
+        aria-label={SORT_DIRECTION_LABEL[order]}
+        data-order={order}
+        onClick={() => onChange(sort, toggled)}
+      >
+        <svg class="sort-order-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path
+            d="M8 2.5v11M4 9.5l4 4 4-4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
     </div>
   );
 }
 
-/** Sort control element: one key select (keys in `hidden` left out) and the direction toggle. */
+/** Sort control element: one button per key (keys in `hidden` left out) and the direction toggle. */
 export function renderSortControl(props: SortControlProps): HTMLElement {
   return mountPreactRoot(SortControl, props);
 }
