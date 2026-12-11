@@ -18,6 +18,10 @@ export type LibraryBackend = Pick<
   | "createTrack"
   | "patchTrack"
   | "deleteTrack"
+  | "goals"
+  | "createGoal"
+  | "goalSources"
+  | "createGoalList"
   | "addDecisionPoint"
   | "addQuizSource"
   | "miniQuiz"
@@ -61,6 +65,22 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async deleteTrack(trackId) {
       await trackApi.deleteTrack(clientFor(await requireSession()), trackId);
+    },
+
+    async goals(trackId) {
+      return trackApi.listGoals(clientFor(await requireSession()), trackId);
+    },
+
+    async createGoal(trackId, input) {
+      return trackApi.createGoal(clientFor(await requireSession()), trackId, input);
+    },
+
+    async goalSources(trackId, goalId) {
+      return trackApi.listGoalSources(clientFor(await requireSession()), trackId, goalId);
+    },
+
+    async createGoalList(trackId, goalId, input) {
+      return trackApi.createGoalList(clientFor(await requireSession()), trackId, goalId, input);
     },
 
     async addDecisionPoint(trackId, input) {
