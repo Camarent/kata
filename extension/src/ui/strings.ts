@@ -56,6 +56,7 @@ export const TEXT_PIN = [
   "Retry",
   "Scan stopped",
   "Drag",
+  "Core connected",
 ] as const;
 
 /** Named pin strings: read these by key, not by TEXT_PIN position. Each value is one TEXT_PIN entry. */
@@ -77,6 +78,7 @@ export const PIN_TEXT = {
   retry: TEXT_PIN[18],
   stopped: TEXT_PIN[19],
   drag: TEXT_PIN[20],
+  connected: TEXT_PIN[21],
 } as const;
 
 export const TEXT_PIN_COLLAPSED = [

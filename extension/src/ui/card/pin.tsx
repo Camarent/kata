@@ -1,45 +1,43 @@
 /**
- * Floating pin: the mascot button opens a mini-menu with one Undo. The pin drags to a stored
- * spot, collapses to a small icon button and expands again. Esc closes the menu.
+ * Floating pin: the bar holds the grip, the mascot (opens and closes the main card), Undo, the count,
+ * the connection dot and the collapse cross. The pin drags to a stored spot, collapses to a small icon
+ * button (its press opens the card) and expands again.
  * Screens: "pin" when expanded, "pin-collapsed" when collapsed. The pin is a Preact component
  * mounted into the parent (the card shadow root); each state change draws it again.
  */
 import { render } from "preact";
-import { contentExamMode, toggleExamMode } from "../../examModeContent";
+import { contentExamMode } from "../../examModeContent";
 import { type PinPositionStore, clampPinPosition } from "./pinPosition";
 import { PinView, type PinPage, type PinViewHandlers, type PinViewState, type ScanState } from "./pinView";
 
 export type { PinPage, ScanState } from "./pinView";
 
-/** Gap between the pin and the open menu; the same as --space-2 in cardCss. */
-const MENU_GAP_PX = 8;
-
-/** Undo state and actions the mini-menu calls. */
+/** Undo state and actions the bar calls. */
 export interface PinActions {
   /** Label of the last action Undo would revert; null when there is nothing to undo. */
   lastAction(): string | null;
   onUndo(): void;
   /** shortcut: no-op when absent. */
-  onScan?(): void;
-  /** shortcut: no-op when absent. */
-  onStop?(): void;
+  onMascot?(): void;
+  /** Called when the collapsed icon is pressed, after the pin expands. shortcut: no-op when absent. */
+  onIconOpen?(): void;
 }
 
 export interface Pin {
   /** Root element of the pin; attached to the parent given to mountPin. */
   readonly element: HTMLElement;
   readonly collapsed: boolean;
-  /** True while the mini-menu is open. */
-  readonly menuOpen: boolean;
-  /** Shows the small icon button; an open mini-menu closes with it. No-op when already collapsed. */
+  /** Shows the small icon button. No-op when already collapsed. */
   collapse(): void;
   /** Shows the full pin again. No-op when already expanded. */
   expand(): void;
-  /** Draws the scan state in the mini-menu, with the scan button when idle and the stop button while running. */
+  /** Reads the last action again and draws the Undo button: called whenever an undoable action is recorded or undone. */
+  refreshUndo(): void;
+  /** Stores the scan state of the last scan. The bar does not draw it; the card shows the scan. */
   setStatus(next: ScanState): void;
   /** Draws the page facts the bar shows: the new-concept count, focus mode and server down. */
   setPage(next: PinPage): void;
-  /** Closes the menu, removes the listeners and the element. */
+  /** Removes the listeners and the element. */
   dispose(): void;
 }
 
@@ -51,55 +49,17 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
 
   const state: PinViewState = {
     collapsed: false,
-    menuOpen: false,
     lastAction: actions.lastAction(),
     examOn: exam.isOn(),
     position: null,
     scan: { status: "idle" },
     page: { newCount: null, focusOn: false, serverDown: false },
-    menuBelow: false,
-    menuAlignLeft: false,
   };
   const draw = (): void => render(<PinView state={state} on={handlers} />, container);
   const root = (): HTMLElement => container.firstElementChild as HTMLElement;
 
-  // Mini-menu: closes on Escape or on a press outside the pin; the listeners exist only while it is open.
-  const onKeydown = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") closeMenu();
-  };
-  const onOutside = (event: Event): void => {
-    if (!event.composedPath().includes(root())) closeMenu();
-  };
-  const openMenu = (): void => {
-    if (state.menuOpen) return;
+  const refreshUndo = (): void => {
     state.lastAction = actions.lastAction();
-    state.menuOpen = true;
-    document.addEventListener("keydown", onKeydown);
-    document.addEventListener("mousedown", onOutside, true);
-    document.addEventListener("click", onOutside, true);
-    draw();
-    updateMenuSide();
-  };
-  function closeMenu(): void {
-    if (!state.menuOpen) return;
-    state.menuOpen = false;
-    document.removeEventListener("keydown", onKeydown);
-    document.removeEventListener("mousedown", onOutside, true);
-    document.removeEventListener("click", onOutside, true);
-    draw();
-  }
-
-  // The open menu opens above the pin and right-aligned to it. Near a viewport edge it flips below the pin
-  // (no room above) or aligns to the pin's left edge (no room to the left). Measured again on every move.
-  const updateMenuSide = (): void => {
-    if (!state.menuOpen) return;
-    const popover = root().querySelector<HTMLElement>(".kata-popover");
-    const pinRect = root().getBoundingClientRect();
-    const menuBelow = pinRect.top - (popover?.offsetHeight ?? 0) - MENU_GAP_PX < 0;
-    const menuAlignLeft = pinRect.right - (popover?.offsetWidth ?? 0) < 0;
-    if (menuBelow === state.menuBelow && menuAlignLeft === state.menuAlignLeft) return;
-    state.menuBelow = menuBelow;
-    state.menuAlignLeft = menuAlignLeft;
     draw();
   };
 
@@ -108,7 +68,6 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     state.position = clampPinPosition({ x, y }, viewport, size);
     draw();
-    updateMenuSide();
   };
   // The button the user sees in the current state: the mascot when expanded, the icon when collapsed.
   const visibleButtonRect = (): DOMRect | null => {
@@ -154,19 +113,15 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
   };
 
   const handlers: PinViewHandlers = {
-    onMascot: () => (state.menuOpen ? closeMenu() : openMenu()),
+    onMascot: () => actions.onMascot?.(),
     onCollapse: () => pin.collapse(),
-    onExpand: () => pin.expand(),
-    onUndo: () => {
-      closeMenu();
-      actions.onUndo();
+    onExpand: () => {
+      pin.expand();
+      actions.onIconOpen?.();
     },
-    onScan: () => actions.onScan?.(),
-    onStop: () => actions.onStop?.(),
-    onExamToggle: () => {
-      // Before the first storage read resolves, isOn() is false: a click that early asks to start.
-      closeMenu();
-      toggleExamMode(!exam.isOn());
+    onUndo: () => {
+      actions.onUndo();
+      refreshUndo();
     },
     onGripDown: (event) => {
       // A second pointer while a drag runs is ignored: it would save "none" as the user-select to restore.
@@ -226,12 +181,8 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     get collapsed() {
       return state.collapsed;
     },
-    get menuOpen() {
-      return state.menuOpen;
-    },
     collapse(): void {
       if (state.collapsed) return;
-      closeMenu();
       switchScreen(() => {
         state.collapsed = true;
       });
@@ -242,6 +193,7 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
         state.collapsed = false;
       });
     },
+    refreshUndo,
     setStatus(next: ScanState): void {
       state.scan = next;
       draw();
@@ -251,7 +203,6 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
       draw();
     },
     dispose(): void {
-      closeMenu();
       unsubscribeExam();
       stopFirstSpot();
       window.removeEventListener("resize", onResize);

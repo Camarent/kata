@@ -275,6 +275,7 @@ export async function mountFloatingUi(
     onQuiz: openPanel,
     onUndoable: (undo) => {
       undoLast = undo;
+      pin?.refreshUndo();
     },
     onScanned: () => {
       stopWatching?.();
@@ -317,12 +318,9 @@ export async function mountFloatingUi(
         undoLast = null;
         undo?.();
       },
-      onScan: () => cards.scan(),
-      onStop: () => {
-        cards.cancelScan();
-        lastScan = undefined;
-        pin?.setStatus({ status: "idle" });
-      },
+      // The mascot toggles the main card; the collapsed icon expands the pin and opens the card.
+      onMascot: () => (cards.isOpen() ? cards.close() : cards.open()),
+      onIconOpen: () => cards.open(),
     });
   } catch (error) {
     // A failed position read must not leave a half-mounted page: undo what was added.
@@ -333,10 +331,6 @@ export async function mountFloatingUi(
   pin = mounted;
   if (lastScan !== undefined) mounted.setStatus(lastScan);
   if (lastPage !== undefined) mounted.setPage(lastPage);
-  // Only the collapsed icon opens the main card; the expanded mascot keeps its undo mini-menu.
-  mounted.element.querySelectorAll(".pinbtn").forEach((button) => {
-    if (!button.closest(".pinwrap")) button.addEventListener("click", () => cards.open());
-  });
   return {
     pin: mounted,
     cards,
@@ -359,8 +353,20 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
   const flag = failClosedFlag(rawFlag);
   const gate = contentGate(flag);
   flag.load().catch(() => undefined);
-  // One last-action record per page: the menus write it, the pin's Undo reads it.
-  const lastAction = createLastActionStore();
+  // One last-action record per page: the menus write it, the pin's Undo reads it. Each write refreshes the pin's Undo.
+  const store = createLastActionStore();
+  const lastAction: LastActionStore = {
+    ...store,
+    record(action) {
+      store.record(action);
+      floating?.pin.refreshUndo();
+    },
+    take() {
+      const taken = store.take();
+      floating?.pin.refreshUndo();
+      return taken;
+    },
+  };
   registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate, lastAction);
   // Readings are fire and forget: the content side never waits for the background to answer.
   watchExamQuestion(

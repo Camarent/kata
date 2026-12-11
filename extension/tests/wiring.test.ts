@@ -1413,8 +1413,10 @@ describe("content script floating UI mount", () => {
       expect(ui.cards.shadow.contains(ui.pin.element)).toBe(true);
       expect(ui.pin.element.classList.contains("kata-float")).toBe(true);
 
-      // The expanded mascot only opens its undo menu; the collapsed icon opens the main card.
+      // The expanded mascot opens the main card and a second press closes it; the collapsed icon opens it too.
       expect(deep(".card-main")).toBeNull();
+      ui.pin.element.querySelector<HTMLButtonElement>(".pinwrap .pinbtn")?.click();
+      expect(deep(".card-main")).not.toBeNull();
       ui.pin.element.querySelector<HTMLButtonElement>(".pinwrap .pinbtn")?.click();
       expect(deep(".card-main")).toBeNull();
       ui.pin.collapse();
@@ -1509,8 +1511,7 @@ describe("content script floating UI mount", () => {
         return { ok: true, data: null };
       },
     };
-    const scanStatus = (): string | null | undefined =>
-      ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan");
+    const scanRunning = (): boolean => deep(".card-scan .status.scanning") !== null;
     const ui = await mountFloatingUi(document, memoryArea(), runtime);
     try {
       ui.pin.collapse();
@@ -1518,14 +1519,14 @@ describe("content script floating UI mount", () => {
         .find((button) => !button.closest(".pinwrap"))
         ?.click();
       deep<HTMLButtonElement>(".card-main .scan")?.click();
-      await vi.waitFor(() => expect(scanStatus()).toBe("running"));
-      ui.pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.click();
-      await vi.waitFor(() => expect(scanStatus()).toBe("idle"));
+      await vi.waitFor(() => expect(scanRunning()).toBe(true));
+      deep<HTMLButtonElement>(".card-scan .stop")?.click();
+      await vi.waitFor(() => expect(scanRunning()).toBe(false));
       expect(sent).toContainEqual({ type: "panel:scanCancel" });
-      // Wait for the cancelled scan's reply, then for the card to handle it; it must not turn the float to done or failed.
+      // Wait for the cancelled scan's reply, then for the card to handle it; it must not turn the card to done or failed.
       await scanReply;
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(scanStatus()).toBe("idle");
+      expect(scanRunning()).toBe(false);
       expect(deep(".card-scan .status.done")).toBeNull();
     } finally {
       ui.dispose();
@@ -1631,15 +1632,16 @@ describe("content script floating UI mount", () => {
       // The scan result replaces the card and the cloud.
       await vi.waitFor(() => expect(deep(".joke-cloud")).toBeNull());
 
-      // Focus on is undoable from the pin mini-menu; nothing to undo before.
+      // Focus on is undoable from the pin's Undo button; nothing to undo before.
       deep<HTMLButtonElement>(".card-scan .back")?.click();
-      const undo = () => ui.pin.element.querySelector<HTMLButtonElement>(".menu-undo");
+      const undo = () => ui.pin.element.querySelector<HTMLButtonElement>(".pin-undo");
       expect(undo()?.disabled).toBe(true);
       deep<HTMLButtonElement>(".card-main .focus")?.click();
       deep<HTMLButtonElement>(".focus-confirm .turn-on")?.click();
       expect(deep(".card-main .focus.on")).not.toBeNull();
-      ui.pin.element.querySelector<HTMLButtonElement>(".pinwrap .pinbtn")?.click();
+      // The Undo label refreshes when the change is recorded, with no menu to open first.
       expect(undo()?.disabled).toBe(false);
+      expect(undo()?.title).toMatch(/^Undo: /);
       undo()?.click();
       expect(deep(".card-main .focus.on")).toBeNull();
     } finally {
@@ -1752,16 +1754,12 @@ describe("content script floating UI mount", () => {
         };
       },
     };
-    vi.mocked(mountPin).mockImplementationOnce(async (shadow, store, options) => {
-      // The scan finishes while mountPin is still pending: the status callback runs with no pin yet.
-      options.onScan();
-      await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
-      return actualMountPin(shadow, store, options);
-    });
+    // The bar starts no scan any more: the card does, so the mount runs with no scan pending.
+    vi.mocked(mountPin).mockImplementationOnce(async (shadow, store, options) => actualMountPin(shadow, store, options));
     const ui = await mountFloatingUi(document, memoryArea(), runtime);
     try {
       expect(ui.pin.element.isConnected).toBe(true);
-      expect(ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan")).toBe("done");
+      expect(deep(".card-scan")).toBeNull();
     } finally {
       ui.dispose();
     }
@@ -1810,18 +1808,18 @@ describe("content script floating UI mount", () => {
       provider: "local",
       model: "m1",
     });
-    const scanStatus = (): string | null | undefined => ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan");
+    const scanStatus = (): string | undefined => deep(".card-scan .status")?.className.split(" ")[1];
     const ui = await mountFloatingUi(document, memoryArea(), runtime);
     try {
       openMainCard(ui);
       deep<HTMLButtonElement>(".card-main .scan")?.click();
-      await vi.waitFor(() => expect(scanStatus()).toBe("running"));
+      await vi.waitFor(() => expect(scanStatus()).toBe("scanning"));
       progress?.(progressMessage(0));
       progress?.(progressMessage(1));
-      await vi.waitFor(() => expect(ui.pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning chunk 2 of 5"));
-      expect(ui.pin.element.textContent).toContain("local");
-      expect(ui.pin.element.textContent).toContain("m1");
-      ui.pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.click();
+      await vi.waitFor(() => expect(deep(".card-scan .status")?.textContent).toBe("Scanning chunk 2 of 5"));
+      expect(deep(".card-scan")?.textContent).toContain("local");
+      expect(deep(".card-scan")?.textContent).toContain("m1");
+      deep<HTMLButtonElement>(".card-scan .stop")?.click();
       expect(sent).toContainEqual({ type: "panel:scanCancel" });
     } finally {
       ui.dispose();
@@ -1845,16 +1843,16 @@ describe("content script floating UI mount", () => {
         return { ok: true, data: null };
       },
     };
-    const scanStatus = (): string | null | undefined => ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan");
+    const scanStatus = (): string | undefined => deep(".card-scan .status")?.className.split(" ")[1];
     const ui = await mountFloatingUi(document, memoryArea(), runtime);
     try {
       openMainCard(ui);
       deep<HTMLButtonElement>(".card-main .scan")?.click();
-      await vi.waitFor(() => expect(scanStatus()).toBe("running"));
+      await vi.waitFor(() => expect(scanStatus()).toBe("scanning"));
       progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 2, failedCode: "relay_timeout" });
       progress?.({ type: "scan:progress", chunkId: 1, state: "running", index: 1, total: 2 });
-      await vi.waitFor(() => expect(ui.pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning chunk 2 of 2"));
-      expect(scanStatus()).toBe("running");
+      await vi.waitFor(() => expect(deep(".card-scan .status")?.textContent).toBe("Scanning chunk 2 of 2"));
+      expect(scanStatus()).toBe("scanning");
       answerScan?.({
         ok: true,
         data: {
@@ -1888,16 +1886,14 @@ describe("content script floating UI mount", () => {
         return { ok: true, data: null };
       },
     };
-    const scanStatus = (): string | null | undefined => ui.pin.element.querySelector(".pin-scan")?.getAttribute("data-scan");
+    const scanStatus = (): string | undefined => deep(".card-scan .status")?.className.split(" ")[1];
     const ui = await mountFloatingUi(document, memoryArea(), runtime);
     try {
       openMainCard(ui);
       deep<HTMLButtonElement>(".card-main .scan")?.click();
-      await vi.waitFor(() => expect(scanStatus()).toBe("running"));
+      await vi.waitFor(() => expect(scanStatus()).toBe("scanning"));
       progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 2, failedCode: "relay_timeout" });
       progress?.({ type: "scan:progress", chunkId: 1, state: "failed", index: 1, total: 2, failedCode: "relay_timeout" });
-      // Both chunks final (failed): the scan is over, so the pin reads done before the reply arrives.
-      await vi.waitFor(() => expect(scanStatus()).toBe("done"));
       answerScan?.({
         ok: true,
         data: {
@@ -1908,7 +1904,7 @@ describe("content script floating UI mount", () => {
           ],
         },
       });
-      await vi.waitFor(() => expect(scanStatus()).toBe("failed"));
+      await vi.waitFor(() => expect(scanStatus()).toBe("error"));
     } finally {
       ui.dispose();
     }

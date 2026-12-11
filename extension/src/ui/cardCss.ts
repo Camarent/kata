@@ -15,8 +15,11 @@ export const CARD_RULES_CSS = `
 @media (prefers-reduced-motion: reduce) { .pinbtn.alert svg { animation: none; } }
 /* The pin's display:flex rules would override the hidden attribute: hidden screen parts must stay hidden. */
 .kata-float [hidden] { display: none !important; }
-.pin-scan { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
-.scan-status, .scan-model { color: var(--color-text-muted); }
+.pin-undo { min-height: 36px; min-width: 36px; padding: 0 6px; background: none; border: 0; color: var(--color-text); cursor: pointer; font-size: 16px; }
+.pin-undo:disabled { color: var(--color-text-muted); cursor: default; }
+.pin-conn { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); }
+.pin-conn.down { background: var(--color-error); }
+.scan-model { color: var(--color-text-muted); }
 @keyframes wiggle { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } }
 .drag { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; cursor: grab; touch-action: none; color: var(--color-text-muted); background: none; border: 0; padding: 0; font-size: 14px; }
 .pinhandle { display: flex; align-items: center; gap: var(--space-2); }
@@ -38,10 +41,7 @@ export const CARD_RULES_CSS = `
 .kata-popover { position: fixed; z-index: var(--z-menu); display: flex; flex-direction: column; gap: var(--gap); width: min(260px, calc(100% - 16px)); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: var(--shadow); padding: var(--gap-lg); font-size: 14px; }
 .kata-popover[hidden] { display: none; }
 /* The float menu opens above its pill: the float sits at the bottom edge, so a fixed popover below it falls off screen. */
-.kata-float .kata-popover { position: absolute; right: 0; bottom: calc(100% + var(--space-2)); }
 /* Viewport-edge flips set by pin.tsx updateMenuSide: below the pin when no room above, left-aligned when no room left. */
-.kata-float.menu-below .kata-popover { bottom: auto; top: calc(100% + var(--space-2)); }
-.kata-float.menu-align-left .kata-popover { right: auto; left: 0; }
 .kata-popover > *, .kata-popover .row, .kata-popover p { margin: 0; }
 .kata-popover h2 { font-size: 15px; margin: 0; }
 .title { margin: 0; font-size: 15px; font-weight: 600; }
@@ -51,9 +51,9 @@ export const CARD_RULES_CSS = `
 .no-scan, .server-down, .needs-scan, .queued, .offline, .no-meaning, .panel-note, .focus-note, .page-text, .ends-after, .duration, .ends-at, .joke, .menu-status, .menu-note { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .block-bulk, .concept-row { display: flex; flex-direction: column; gap: var(--space-2); }
 .candidates, .topics, .menu-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
-.card-main, .card-scan, .card-summary, .concept-actions, .pin-menu, .hl-which-one, .hl-hover-menu, .list-picker, .joke-cloud { display: flex; flex-direction: column; gap: var(--space-2); }
+.card-main, .card-scan, .card-summary, .concept-actions, .hl-which-one, .hl-hover-menu, .list-picker, .joke-cloud { display: flex; flex-direction: column; gap: var(--space-2); }
 .quiz-pin-count { font-size: 13px; font-weight: 600; }
-.menu-undo, .menu-exam-mode, .menu-scan, .menu-stop, .not-this-meaning, .candidate, .page-changed-action { font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 6px 12px; min-height: 36px; min-width: 36px; cursor: pointer; }
+.not-this-meaning, .candidate, .page-changed-action { font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 6px 12px; min-height: 36px; min-width: 36px; cursor: pointer; }
 .kata-image-pin { position: absolute; min-height: 36px; min-width: 36px; }
 `;
 

@@ -64,6 +64,8 @@ export interface CardHost {
   pageState(): PageState;
   /** Shows the main card. */
   open(): void;
+  /** True while the main card is shown; the pin's mascot toggles on it. */
+  isOpen(): boolean;
   /** Hides the card (the page-changed prompt stays). */
   close(): void;
   /** Shows the page-changed prompt; its action rescans, Back dismisses it. */
@@ -186,6 +188,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
       container,
     );
   };
+  let mainShown = false;
   /** Shows `card` (or none); a joke cloud never outlives the screen it was added to. `scan` marks the scan card. */
   const draw = (card: ComponentChild, scan = false): void => {
     stopExamWatch?.();
@@ -193,6 +196,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     current = card;
     joke = null;
     scanShown = scan;
+    mainShown = false;
     paint();
   };
   const mainCard = (): ComponentChild => (
@@ -221,6 +225,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   };
   const showMain = (): void => {
     draw(mainCard());
+    mainShown = true;
     // The exam button follows the flag while the main card is shown; draw drops this listener with the screen.
     stopExamWatch = contentExamMode().subscribe(repaintMain);
   };
@@ -372,6 +377,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     element: shadowHost.host,
     shadow: shadowHost.shadow,
     open: showMain,
+    isOpen: (): boolean => mainShown,
     close(): void {
       draw(null);
     },
