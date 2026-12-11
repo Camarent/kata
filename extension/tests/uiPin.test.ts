@@ -134,7 +134,7 @@ describe("mountPin", () => {
   const mount = async (
     store: PinPositionStore,
     lastAction: string | null = "Known",
-    actions: Pick<PinActions, "onMascot" | "onIconOpen"> = {},
+    actions: Pick<PinActions, "onMascot" | "onIconOpen" | "onMoved"> = {},
   ) => {
     const calls = { undo: 0 };
     const pin = await mountPin(parent, store, {
@@ -209,6 +209,17 @@ describe("mountPin", () => {
     pointer("pointerup", 50, 40);
     expect(pin.collapsed).toBe(true);
     expect(area.data["kata.pinPosition"]).toEqual({ x: 50, y: 40 });
+  });
+
+  it("reports the pin's box on each drag move, so the cards can follow it", async () => {
+    const onMoved = vi.fn();
+    const { pin } = await mount(new PinPositionStore(fakeArea()), "Known", { onMoved });
+    const grip = pin.element.querySelector<HTMLElement>(".drag");
+    grip?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true }));
+    const before = onMoved.mock.calls.length;
+    pointer("pointermove", 50, 40);
+    expect(onMoved.mock.calls.length).toBeGreaterThan(before);
+    pointer("pointerup", 50, 40);
   });
 
   it("restores a stored position clamped to a smaller viewport", async () => {

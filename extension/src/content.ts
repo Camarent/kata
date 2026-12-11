@@ -321,6 +321,8 @@ export async function mountFloatingUi(
       // The mascot toggles the main card; the collapsed icon expands the pin and opens the card.
       onMascot: () => (cards.isOpen() ? cards.close() : cards.open()),
       onIconOpen: () => cards.open(),
+      // The cards follow the pin: they open beside it and move with a drag, a screen switch or a resize.
+      onMoved: (rect) => cards.anchorTo(rect),
     });
   } catch (error) {
     // A failed position read must not leave a half-mounted page: undo what was added.

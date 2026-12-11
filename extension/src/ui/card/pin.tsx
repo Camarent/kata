@@ -21,6 +21,8 @@ export interface PinActions {
   onMascot?(): void;
   /** Called when the collapsed icon is pressed, after the pin expands. shortcut: no-op when absent. */
   onIconOpen?(): void;
+  /** Called after each place: a drag, a screen switch or a resize. The rect is the pin's box. shortcut: no-op when absent. */
+  onMoved?(rect: DOMRect): void;
 }
 
 export interface Pin {
@@ -68,6 +70,7 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     state.position = clampPinPosition({ x, y }, viewport, size);
     draw();
+    actions.onMoved?.(root().getBoundingClientRect());
   };
   // The button the user sees in the current state: the mascot when expanded, the icon when collapsed.
   const visibleButtonRect = (): DOMRect | null => {

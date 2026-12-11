@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CardMain,
   type CardMainActions,
@@ -740,6 +740,106 @@ describe("card host page info", () => {
     } finally {
       cards.dispose();
       vi.useRealTimers();
+    }
+  });
+});
+
+describe("card host anchor", () => {
+  const pinBox = { left: 900, top: 700, right: 936, bottom: 736 };
+  // jsdom lays nothing out: the anchored container measures this size, which a test may change.
+  const size = { width: 300, height: 200 };
+  let savedWidth: number;
+  let savedHeight: number;
+  let restoreSizes: Array<() => void> = [];
+
+  beforeEach(() => {
+    savedWidth = window.innerWidth;
+    savedHeight = window.innerHeight;
+    window.innerWidth = 1000;
+    window.innerHeight = 800;
+    size.width = 300;
+    size.height = 200;
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => size.width);
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => size.height);
+    restoreSizes = [() => width.mockRestore(), () => height.mockRestore()];
+  });
+
+  afterEach(() => {
+    for (const restore of restoreSizes) restore();
+    window.innerWidth = savedWidth;
+    window.innerHeight = savedHeight;
+  });
+
+  const boxOf = (selector: string): HTMLElement | undefined => queryDeep(document, selector)?.parentElement ?? undefined;
+
+  it("opens the card above the pin with its right edge aligned to the pin", () => {
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) });
+    try {
+      cards.anchorTo(pinBox);
+      cards.open();
+      expect(boxOf(".card-main")?.style.left).toBe("636px");
+      expect(boxOf(".card-main")?.style.top).toBe("492px");
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("follows a new pin box and left-aligns when there is no room to the left of the pin", () => {
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) });
+    try {
+      cards.open();
+      cards.anchorTo({ left: 10, top: 700, right: 46, bottom: 736 });
+      expect(boxOf(".card-main")?.style.left).toBe("10px");
+      expect(boxOf(".card-main")?.style.top).toBe("492px");
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("flips below the pin when there is no room above it", () => {
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) });
+    try {
+      cards.anchorTo({ left: 900, top: 20, right: 936, bottom: 56 });
+      cards.open();
+      expect(boxOf(".card-main")?.style.top).toBe("64px");
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("stays inside the viewport when flipped below does not fit either", () => {
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) });
+    try {
+      cards.anchorTo({ left: 900, top: 10, right: 936, bottom: 800 });
+      cards.open();
+      expect(boxOf(".card-main")?.style.top).toBe("600px");
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("measures the cards again when their content changes size", () => {
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) });
+    try {
+      cards.anchorTo(pinBox);
+      cards.open();
+      size.height = 100;
+      cards.pageChanged();
+      expect(boxOf(".page-changed")?.style.top).toBe("592px");
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("puts the page-changed prompt in the same anchored box as the card", () => {
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) });
+    try {
+      cards.anchorTo(pinBox);
+      cards.pageChanged();
+      expect(boxOf(".page-changed")?.style.left).toBe("636px");
+      expect(boxOf(".page-changed")?.style.top).toBe("492px");
+    } finally {
+      cards.dispose();
     }
   });
 });
