@@ -29,6 +29,7 @@ export function createPublishBackend({ api, requireSession, clientFor }: Publish
           title: course.title,
           version: course.version,
           created_at: course.created_at,
+          concept_ids: course.concept_ids,
         })),
         limit: list.limit,
         total: list.total,

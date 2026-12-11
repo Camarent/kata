@@ -94,15 +94,44 @@ describe("exam result, one test per inventory state", () => {
     expect(box.querySelector(".exam-known-heading")?.textContent).toBe(TEXT_EXAM_RESULT[1]);
     expect(box.querySelector(".exam-needs-heading")?.textContent).toBe(TEXT_EXAM_RESULT[2]);
     expect(box.querySelector(".exam-known-explain")?.textContent).toBe(TEXT_EXAM_RESULT[3]);
-    expect([...box.querySelectorAll(".exam-known li")].map((li) => li.textContent)).toEqual(["SYN", "#2"]);
-    expect([...box.querySelectorAll(".exam-needs li")].map((li) => li.textContent)).toEqual(["FIN"]);
+    expect([...box.querySelectorAll(".exam-known li")].map((li) => li.textContent)).toEqual([
+      `SYN ${TEXT_EXAM_RESULT[1]}`,
+      `#2 ${TEXT_EXAM_RESULT[1]}`,
+    ]);
+    expect([...box.querySelectorAll(".exam-needs li")].map((li) => li.textContent)).toEqual([
+      `FIN ${TEXT_EXAM_RESULT[2]}`,
+    ]);
+  });
+
+  it("loaded: each row carries a state chip, Known for right answers and Needs practice for wrong ones", () => {
+    const box = renderExamResult({ result: RESULT }, RESULT_HANDLERS());
+    expect([...box.querySelectorAll(".exam-known .sg")].map((chip) => chip.textContent)).toEqual([
+      TEXT_EXAM_RESULT[1],
+      TEXT_EXAM_RESULT[1],
+    ]);
+    expect([...box.querySelectorAll(".exam-needs .sg")].map((chip) => chip.textContent)).toEqual([
+      TEXT_EXAM_RESULT[2],
+    ]);
+  });
+
+  it("loaded: no right answers means no Known heading and no explanation", () => {
+    const allWrong: ExamResult = { ...RESULT, concepts: [{ concept_id: 3, correct: false, confirmed: false }] };
+    const box = renderExamResult({ result: allWrong, itemsCourse: true }, RESULT_HANDLERS());
+    expect(box.querySelector(".exam-known-heading")).toBeNull();
+    expect(box.querySelector(".exam-known-explain")).toBeNull();
+    expect(box.querySelector(".exam-needs-heading")?.textContent).toBe(TEXT_EXAM_RESULT[2]);
   });
 
   it("loaded: Open course items sends the wrong concept ids", () => {
     const handlers = RESULT_HANDLERS();
-    const box = renderExamResult({ result: RESULT }, handlers);
+    const box = renderExamResult({ result: RESULT, itemsCourse: true }, handlers);
     buttonWith(box, TEXT_EXAM_RESULT[4]).click();
     expect(handlers.onOpenItems).toHaveBeenCalledWith([3]);
+  });
+
+  it("loaded: Open course items is absent when no listed course covers a wrong concept", () => {
+    const box = renderExamResult({ result: RESULT, itemsCourse: false }, RESULT_HANDLERS());
+    expect(box.querySelector(".exam-open-items")).toBeNull();
   });
 
   it("loaded: no wrong answers means no Needs practice block", () => {
@@ -120,7 +149,7 @@ describe("exam result, one test per inventory state", () => {
 
   it("D58: rendering and every other click write no mark; only Done confirms the pending right answers", () => {
     const handlers = RESULT_HANDLERS();
-    const box = renderExamResult({ result: RESULT }, handlers);
+    const box = renderExamResult({ result: RESULT, itemsCourse: true }, handlers);
     expect(Object.keys(handlers).sort()).toEqual(["onConfirm", "onOpenItems"]);
     buttonWith(box, TEXT_EXAM_RESULT[4]).click();
     expect(handlers.onConfirm).not.toHaveBeenCalled();

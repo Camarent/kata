@@ -110,6 +110,8 @@ export interface CourseLink {
   version: number;
   /** Core creation time of the course; the Courses tab sorts by it as added. */
   created_at?: string;
+  /** Concepts the course covers; the exam result looks up the course that covers a wrong concept. */
+  concept_ids?: number[];
 }
 
 /** The Courses list: the ready courses, the course limit and the count against it. */

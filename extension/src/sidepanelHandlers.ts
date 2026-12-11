@@ -34,7 +34,7 @@ import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
 import { signInHandlers } from "./sidepanelSignIn";
 import { loadTrackList, sortTrackRows, trackCreateHandlers, trackScreenNav } from "./sidepanelTracks";
-import { courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
+import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
 import { focusEndsAt, isFocusOn } from "./ui/card/focus";
@@ -144,6 +144,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     state.examScreen = null;
     draw();
   };
+
+  const courses = courseHandlers({ api, state, draw });
 
   const handlers: PanelHandlers = {
     localModel,
@@ -268,6 +270,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     examResult: {
       // Back leaves the result without marking anything; the settings home shows again.
       onBack: closeExam,
+      // Opens the first listed course that covers a wrong concept, through the Courses tab's open path.
+      onOpenItems(conceptIds) {
+        const course = courseForConcepts(state.courses, conceptIds);
+        if (course === undefined) return;
+        void courses.onOpenCourse(course.id);
+      },
       onConfirm(conceptIds) {
         const shown = state.examScreen;
         if (shown?.kind !== "result") return;
@@ -335,7 +343,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
-    ...courseHandlers({ api, state, draw }),
+    ...courses,
 
     async onModelhost(request: ModelhostRequest) {
       const reply = await api.runtime.sendMessage({ type: "panel:modelhost", request });

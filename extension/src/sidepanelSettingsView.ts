@@ -13,6 +13,8 @@ import {
   renderSignOutConfirm,
 } from "./ui/panel/settingsPages";
 import { renderLocalModel, renderLocalModelSettings } from "./sidepanelLocalModel";
+import { courseForConcepts } from "./sidepanelCourse";
+import { wrongConceptIds } from "./ui/panel/examResult";
 import type { PanelState, SettingsView } from "./sidepanelState";
 import { EXAM_MODE_TEXT } from "./ui/strings";
 
@@ -97,7 +99,8 @@ export function renderSettingsView(state: PanelState, handlers: PanelHandlers): 
   }
   if (state.examScreen?.kind === "result" && handlers.examResult !== undefined) {
     const { result, confirmFailed } = state.examScreen;
-    tab.append(routeScreen("exam-result", { result, failed: confirmFailed === true }, handlers.examResult));
+    const itemsCourse = courseForConcepts(state.courses, wrongConceptIds(result)) !== undefined;
+    tab.append(routeScreen("exam-result", { result, failed: confirmFailed === true, itemsCourse }, handlers.examResult));
     if (result.score !== null) tab.append(el("p", `${EXAM_SCORE_LABEL} ${Math.round(result.score * 100)}%`, "exam-score"));
     return tab;
   }

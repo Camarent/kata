@@ -1,4 +1,4 @@
-import type { CourseList } from "./messages";
+import type { CourseLink, CourseList } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { NamedList } from "./coreClientTypes";
 import type { PanelHandlers } from "./types";
@@ -26,6 +26,17 @@ export async function loadPanelCourses(api: Pick<PanelChromeLike, "runtime">, st
   state.coursesFailed = !reply.ok;
   state.courseLimit = list?.limit;
   state.courseTotal = list?.total;
+}
+
+/**
+ * The first listed course whose concept_ids include one of the given concept ids, in list order;
+ * undefined when no listed course covers any of them.
+ */
+export function courseForConcepts(
+  courses: readonly CourseLink[] | undefined,
+  conceptIds: readonly number[],
+): CourseLink | undefined {
+  return courses?.find((course) => (course.concept_ids ?? []).some((id) => conceptIds.includes(id)));
 }
 
 /**
