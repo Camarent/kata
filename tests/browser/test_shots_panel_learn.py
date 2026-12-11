@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, panel_url
-from browser.signed_in import grant_host_permission, seed_session
+from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
 from browser.stub_core import stub_core
 from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
 
@@ -53,6 +53,18 @@ STUB_RESULT = {
     "status": "pending",
     "concepts": [],
 }
+# The course page's concepts come from the regenerate preview: carried and dropped concepts (as in test_panel_course).
+COURSE_PREVIEW = {
+    "carried": [{"id": 11, "label": "Vectors", "state": "known"}],
+    "added": [],
+    "dropped": [],
+}
+IGNORED_ROWS = [{"concept_id": 21, "label": "Vectors"}]
+# Storage key of the pending marks queue (extension/src/offlineQueue.ts QUEUE_KEY). One pending mark makes
+# the sign-out confirm show the unsynced note.
+QUEUE_KEY = "kata.markQueue"
+PENDING_MARKS = [{"kind": "topic", "id": 1, "state": "known"}]
+SETTINGS_BUTTON_SELECTOR = ".panel-head wa-button.open-settings"
 FILL_ENTRY = """
 const entry = document.querySelector('section.exam-entry');
 entry.querySelector('input[name="date"]').value = '2026-01-01';
@@ -78,6 +90,7 @@ def _open_course_detail(driver: Any, wait: Any) -> None:
     _open_courses(driver, wait)
     _click(driver, "section.courses-tab li button")
     _wait_present(wait, "section.course-page")
+    _wait_present(wait, "section.course-page li.course-concept")
 
 
 def _open_tracks(driver: Any, wait: Any) -> None:
@@ -92,12 +105,42 @@ def _open_track_detail(driver: Any, wait: Any) -> None:
 
 
 def _open_exam(driver: Any, wait: Any) -> None:
-    _click(driver, "nav.tabs wa-tab.tab-settings")
-    _wait_present(wait, "button.open-exam-entry")
-    _click(driver, "button.open-exam-entry")
+    _open_track_detail(driver, wait)
+    _wait_present(wait, "section.track-detail button.open-exam-entry")
+    _click(driver, "section.track-detail button.open-exam-entry")
     _wait_present(wait, "section.exam-entry")
     driver.execute_script(FILL_ENTRY)
     _wait_present(wait, "section.exam-result")
+
+
+def _open_settings_page(driver: Any, wait: Any, page: str, shown_selector: str) -> None:
+    """Open the settings home from the panel header, then the settings page named by its row class (open-<page>)."""
+    _click(driver, SETTINGS_BUTTON_SELECTOR)
+    _wait_present(wait, "section.settings-home")
+    _click(driver, f"section.settings-home wa-button.open-{page}")
+    _wait_present(wait, shown_selector)
+
+
+def _open_sites(driver: Any, wait: Any) -> None:
+    _open_settings_page(driver, wait, "sites", "section.settings-sites")
+
+
+def _open_jokes(driver: Any, wait: Any) -> None:
+    _open_settings_page(driver, wait, "jokes", "section.settings-jokes")
+
+
+def _open_appearance(driver: Any, wait: Any) -> None:
+    _open_settings_page(driver, wait, "appearance", "section.settings-appearance")
+
+
+def _open_ignored(driver: Any, wait: Any) -> None:
+    _open_settings_page(driver, wait, "ignored", ".ignored-list")
+
+
+def _open_signout_confirm(driver: Any, wait: Any) -> None:
+    _open_settings_page(driver, wait, "connection", "section.settings-connection")
+    _click(driver, "section.settings-connection .sign-out")
+    _wait_present(wait, "section.signout-confirm p.note")
 
 
 _NAVIGATE: dict[str, Callable[[Any, Any], None]] = {
@@ -106,6 +149,11 @@ _NAVIGATE: dict[str, Callable[[Any, Any], None]] = {
     "tracks": _open_tracks,
     "track-detail": _open_track_detail,
     "exam": _open_exam,
+    "settings-sites": _open_sites,
+    "settings-jokes": _open_jokes,
+    "settings-appearance": _open_appearance,
+    "ignored-list": _open_ignored,
+    "signout-confirm": _open_signout_confirm,
 }
 _MISSING_SCREENS = sorted(set(_NAVIGATE) - set(PLAN.screens))
 # A learn screen dropped from shot_screens.json must fail here, not vanish from the run (shots-report expects it too).
@@ -128,7 +176,13 @@ def test_panel_learn_shots(browser_name: str, color_scheme: str, screen: str, dr
     force_scheme(driver, browser_name, color_scheme)
     open_panel(driver, browser_name)
     received: list[str] = []
-    routes: dict[str, Any] = {"/v1/tracks": STUB_TRACKS, "/exams/import": STUB_RESULT}
+    routes: dict[str, Any] = {
+        "/v1/tracks": STUB_TRACKS,
+        "/exams/import": STUB_RESULT,
+        f"/v1/courses/{COURSE_ID}/regenerate-preview": COURSE_PREVIEW,
+        # The ignored list page opens only once its rows load (sidepanelIgnored openIgnoredPage).
+        "/concepts/ignored": IGNORED_ROWS,
+    }
     with stub_core(routes, received) as base_url:
         # The stub serves the same dict it was started with, so the course open_url can name the stub port now.
         course_url = f"{base_url}/c/{COURSE_ID}"
@@ -137,6 +191,8 @@ def test_panel_learn_shots(browser_name: str, color_scheme: str, screen: str, dr
             "items": [{**STUB_LIST["items"][0], "open_url": course_url}],
         }
         seed_session(driver, base_url)
+        reply = driver.execute_async_script(SEED_SCRIPT, QUEUE_KEY, PENDING_MARKS)
+        assert reply == {"ok": True}, reply
         grant_host_permission(driver, base_url)
         wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
         for width, height in PLAN.sizes:

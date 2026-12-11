@@ -1,7 +1,8 @@
-import type { CourseList } from "./messages";
+import type { CourseLink, CourseList } from "./messages";
+import type { CourseConcept } from "./coreClientCourses";
 import type { NamedList } from "./coreClientTypes";
 import type { PanelHandlers } from "./types";
-import type { PanelState } from "./sidepanelState";
+import type { CoursePageState, PanelState } from "./sidepanelState";
 import { CoreHttpError } from "./coreClient";
 import type { PanelChromeLike } from "./sidepanelBoot";
 
@@ -25,6 +26,42 @@ export async function loadPanelCourses(api: Pick<PanelChromeLike, "runtime">, st
   state.coursesFailed = !reply.ok;
   state.courseLimit = list?.limit;
   state.courseTotal = list?.total;
+}
+
+/**
+ * The first listed course whose concept_ids include one of the given concept ids, in list order;
+ * undefined when no listed course covers any of them.
+ */
+export function courseForConcepts(
+  courses: readonly CourseLink[] | undefined,
+  conceptIds: readonly number[],
+): CourseLink | undefined {
+  return courses?.find((course) => (course.concept_ids ?? []).some((id) => conceptIds.includes(id)));
+}
+
+/**
+ * Loads the concepts of the open course page. The page may be closed or replaced while the request runs,
+ * so only the page that asked takes the answer; a refused or rejected request marks the page as failed.
+ */
+async function loadCoursePageConcepts(
+  api: Pick<PanelChromeLike, "runtime">,
+  state: PanelState,
+  page: CoursePageState,
+  courseId: number,
+  draw: () => void,
+): Promise<void> {
+  try {
+    const reply = await api.runtime.sendMessage({ type: "panel:courseConcepts", courseId });
+    if (state.coursePage !== page) return;
+    page.concepts = reply.ok ? ((reply.data as CourseConcept[] | undefined) ?? []) : [];
+    page.conceptsFailed = !reply.ok;
+  } catch {
+    // The background did not answer (reloaded or unreachable): the page shows the could-not-load line.
+    if (state.coursePage !== page) return;
+    page.concepts = [];
+    page.conceptsFailed = true;
+  }
+  draw();
 }
 
 /** The course handlers of the Courses tab and its course page; each change reloads the list from the core. */
@@ -60,8 +97,10 @@ export function courseHandlers(deps: {
       if (!reply.ok) throw new Error(reply.error);
       const course = state.courses?.find((listed) => listed.id === courseId);
       if (course === undefined) return;
-      state.coursePage = { title: course.title, version: course.version };
+      const page: CoursePageState = { title: course.title, version: course.version };
+      state.coursePage = page;
       draw();
+      await loadCoursePageConcepts(api, state, page, courseId, draw);
     },
     onCloseCourse: () => closeCourse(state, draw),
     onOpenList(listName: string) {

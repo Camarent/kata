@@ -55,11 +55,15 @@ export const TEXT_PIN = [
   "Model",
   "Retry",
   "Scan stopped",
+  "Drag",
+  "Core connected",
 ] as const;
 
 /** Named pin strings: read these by key, not by TEXT_PIN position. Each value is one TEXT_PIN entry. */
 export const PIN_TEXT = {
+  newCount: TEXT_PIN[3],
   offline: TEXT_PIN[4],
+  focus: TEXT_PIN[5],
   undo: TEXT_PIN[6],
   scan: TEXT_PIN[8],
   stop: TEXT_PIN[9],
@@ -73,6 +77,8 @@ export const PIN_TEXT = {
   model: TEXT_PIN[17],
   retry: TEXT_PIN[18],
   stopped: TEXT_PIN[19],
+  drag: TEXT_PIN[20],
+  connected: TEXT_PIN[21],
 } as const;
 
 export const TEXT_PIN_COLLAPSED = [
@@ -94,6 +100,9 @@ export const TEXT_CARD_MAIN = [
   "Server down. Scan and Quiz are off.",
   "Edits are made in the panel.",
 ] as const;
+
+/** The card header's title: the inventory's title of the main card screen. */
+export const TEXT_CARD_TITLE = "kata card";
 
 export const TEXT_CARD_SCAN = [
   "Scanning...",
@@ -402,7 +411,7 @@ export const FAILURE_PENDING_COPY = {
     next: "Add your key under Settings, Cloud key.",
   },
   // Placeholder wording: the error-messages stage owns the wording of this line.
-  no_engine: "No model is available: check Settings, Local model and Cloud key.",
+  no_engine: "No model is available: check Settings, Models and Cloud key.",
   // Placeholder wording: the error-messages stage owns the wording of this line.
   secret_blocked: "A secret was found in the text, so it was not sent to the cloud.",
   permission_refused: {
@@ -465,6 +474,9 @@ export const TEXT_FAILURE_PENDING: readonly string[] = Object.values(FAILURE_PEN
 export const STRIP_PENDING_COPY = {
   details: "Details",
 } as const;
+
+/** Compact panel header: the app name shown beside the connection status. */
+export const TEXT_APP_NAME = "kata";
 
 /**
  * Inline copy of the connection, sign-in, course, known-row and add-domain screens that is not in the
@@ -614,12 +626,15 @@ export const TEXT_COURSE_REGENERATE = [
   "Could not regenerate the course.",
 ] as const;
 
+// Index 4 ("No course items yet.") is no longer rendered by the course page; kept so the indexes stay put.
 export const TEXT_COURSE_PAGE = [
   "Course items",
   "Start exam",
   "Back to panel",
   "Could not load the course page.",
   "No course items yet.",
+  "No concepts in this course yet.",
+  "{known} of {total} known",
 ] as const;
 
 export const TEXT_QUIZ_RUN = [
@@ -982,6 +997,7 @@ export const TRACK_DETAIL_TEXT = {
   sources: TEXT_TRACK_DETAIL[8],
   addSource: TEXT_TRACK_DETAIL[9],
   quiz: TEXT_TRACK_DETAIL[11],
+  examEntry: TEXT_TRACK_DETAIL[13],
   back: TEXT_TRACK_DETAIL[27],
   noSources: TEXT_TRACK_DETAIL[28],
   loadFailed: TEXT_TRACK_DETAIL[29],

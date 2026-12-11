@@ -58,13 +58,13 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
       )}
       <button
         type="button"
-        class="btn"
+        class="btn primary"
         disabled={loadFailed}
         onClick={() => void handlers.onOpenCourse(course.id)}
       >
         {OPEN_PAGE}
       </button>
-      {/* Start and exam have no core route yet (task-14 rework item 3): shown disabled. */}
+      {/* Start and exam have no core route yet: shown disabled. */}
       <button type="button" class="btn" disabled>
         {CHANGE_START}
       </button>

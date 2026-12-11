@@ -19,12 +19,22 @@ interface ExamResultProps {
   result: ExamResult | null;
   names?: ReadonlyMap<number, string>;
   failed?: boolean;
+  /** True when a listed course covers a wrong concept; the Open course items button is drawn only then. */
+  itemsCourse?: boolean;
+  /** Message of a refused Open course items; shown under the wrong concepts until the next try. */
+  openError?: string;
+}
+
+/** The concept ids of the wrong answers of a result, in the order the core lists them. */
+export function wrongConceptIds(result: ExamResult): number[] {
+  return result.concepts.filter((c) => !c.correct).map((c) => c.concept_id);
 }
 
 /**
  * Callbacks of the exam result screen. D58: nothing is marked until the user presses Done;
  * onConfirm gets the ids of the right answers still awaiting confirmation (the only writes).
- * onOpenItems is optional: without it the "Open course items" button is not drawn.
+ * onOpenItems is optional: without it the "Open course items" button is not drawn, and it is drawn only when
+ * the props say a listed course covers a wrong concept.
  * onBack is optional: without it the Back button is not drawn; Back leaves the result without marking anything.
  */
 export interface ExamResultHandlers {
@@ -38,6 +48,8 @@ function ExamResultBody({
   result,
   names,
   failed,
+  itemsCourse,
+  openError,
   handlers,
 }: ExamResultProps & {
   handlers: ExamResultHandlers;
@@ -47,27 +59,35 @@ function ExamResultBody({
   const right = result.concepts.filter((c) => c.correct);
   const wrong = result.concepts.filter((c) => !c.correct);
   const pending = right.filter((c) => !c.confirmed).map((c) => c.concept_id);
-  const wrongIds = wrong.map((c) => c.concept_id);
+  const wrongIds = wrongConceptIds(result);
   const openItems = handlers.onOpenItems;
 
   return (
     <>
-      <h3 class="exam-known-heading">{KNOWN}</h3>
-      <p class="exam-known-explain">{EXPLAIN}</p>
-      <ul class="exam-known">
-        {right.map((c) => (
-          <li key={c.concept_id}>{name(c.concept_id)}</li>
-        ))}
-      </ul>
+      {right.length > 0 && (
+        <>
+          <h3 class="exam-known-heading">{KNOWN}</h3>
+          <p class="exam-known-explain">{EXPLAIN}</p>
+          <ul class="exam-known">
+            {right.map((c) => (
+              <li key={c.concept_id}>
+                {name(c.concept_id)} <span class="sg known">{KNOWN}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {wrong.length > 0 && (
         <>
           <h3 class="exam-needs-heading">{NEEDS_PRACTICE}</h3>
           <ul class="exam-needs">
             {wrong.map((c) => (
-              <li key={c.concept_id}>{name(c.concept_id)}</li>
+              <li key={c.concept_id}>
+                {name(c.concept_id)} <span class="sg learning">{NEEDS_PRACTICE}</span>
+              </li>
             ))}
           </ul>
-          {openItems !== undefined && (
+          {openItems !== undefined && itemsCourse === true && (
             <wa-button
               class="btn exam-open-items"
               type="button"
@@ -77,6 +97,11 @@ function ExamResultBody({
             </wa-button>
           )}
         </>
+      )}
+      {openError !== undefined && (
+        <p class="exam-open-error" role="alert">
+          {openError}
+        </p>
       )}
       <wa-button
         class="btn exam-done"

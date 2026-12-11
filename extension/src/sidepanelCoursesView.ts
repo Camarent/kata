@@ -7,9 +7,16 @@ import { routeScreen } from "./ui/panel/router";
 export function renderCoursesView(state: PanelState, handlers: PanelHandlers): HTMLElement {
   const serverDown = state.link?.serverUp === false;
   if (state.coursePage) {
-    // The course items are not in the core course list yet, so the page lists none.
-    const page = { ...state.coursePage, items: [], loadFailed: false, onBack: () => handlers.onCloseCourse?.() };
-    return routeScreen("course-page", page, undefined);
+    const page = state.coursePage;
+    const props = {
+      title: page.title,
+      version: page.version,
+      // Unset while the concepts load: the page shows no rows and no empty line until the answer.
+      concepts: page.concepts,
+      loadFailed: page.conceptsFailed === true,
+      onBack: () => handlers.onCloseCourse?.(),
+    };
+    return routeScreen("course-page", props, undefined);
   }
   if (state.courseGenerate) {
     const props = {

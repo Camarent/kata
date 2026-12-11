@@ -12,13 +12,12 @@ declare module "preact" {
   }
 }
 
-/** Tabs in bar order, with the label each shows (labels come from the Scan results inventory text). */
+/** Tabs in bar order, with the label each shows (labels come from the Scan results inventory text). Settings opens from the panel header. */
 const TABS: ReadonlyArray<readonly [PanelTab, string]> = [
   ["scan", SCAN_RESULTS_TEXT.scan],
   ["review", SCAN_RESULTS_TEXT.review],
   ["courses", SCAN_RESULTS_TEXT.courses],
   ["tracks", SCAN_RESULTS_TEXT.tracks],
-  ["settings", SCAN_RESULTS_TEXT.settings],
 ];
 
 type TabBarProps = {

@@ -3,7 +3,7 @@ import { renderPanel, type PanelHandlers, type PanelRow, type PanelState } from 
 import type { SettingsPageHandlers } from "../src/types";
 import { MOUNTED_SETTINGS_PAGES } from "../src/ui/panel/settingsHome";
 import { rowsFromScanResult } from "../src/sidepanelScan";
-import { INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { EXAM_MODE_TEXT, INLINE_PENDING_COPY, TEXT_CONN_DETAIL, TEXT_COURSES_TAB, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 import { failureMessage } from "../src/ui/failureMessages";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
@@ -139,6 +139,15 @@ describe("settings pages", () => {
     expect(pages.onSignOutOpen).toHaveBeenCalledTimes(1);
   });
 
+  it("connection page offers Change server and Disconnect and calls the panel handlers", () => {
+    const pages = { ...settingsPageHandlers(), onChangeServer: vi.fn(), onDisconnect: vi.fn() };
+    drawPage(settingsState({ settingsPage: "connection" }), pages);
+    must("wa-button.change-server").click();
+    expect(pages.onChangeServer).toHaveBeenCalledTimes(1);
+    must("wa-button.disconnect").click();
+    expect(pages.onDisconnect).toHaveBeenCalledTimes(1);
+  });
+
   it("sign-out confirm replaces the connection page and calls confirm or cancel", () => {
     const pages = settingsPageHandlers();
     drawPage(settingsState({ settingsPage: "connection", signOutConfirm: { failed: false } }), pages);
@@ -152,6 +161,39 @@ describe("settings pages", () => {
   it("sign-out confirm shows the refused notice after a failed sign-out", () => {
     drawPage(settingsState({ settingsPage: "connection", signOutConfirm: { failed: true } }), settingsPageHandlers());
     expect(must(".signout-confirm .error").textContent?.trim()).not.toBe("");
+  });
+
+  it("sign-out confirm counts the unsynced marks of the link state, not the offline queue", () => {
+    drawPage(
+      settingsState({ settingsPage: "connection", link: { serverUp: false, unsynced: 3 }, signOutConfirm: { failed: false } }),
+      settingsPageHandlers(),
+    );
+    expect(must(".signout-confirm .note").textContent).toContain("3");
+  });
+
+  it("exam mode error notice shows once on the connection page, under the switch", () => {
+    renderPanel(
+      root,
+      settingsState({
+        settingsPage: "connection",
+        examMode: true,
+        status: { kind: "notice", text: EXAM_MODE_TEXT.errorCore },
+      }),
+      handlers({ settingsPages: settingsPageHandlers(), onExamModeToggle: vi.fn() }),
+    );
+    const notices = [...root.querySelectorAll(".status")].filter((p) => p.textContent === EXAM_MODE_TEXT.errorCore);
+    expect(notices).toHaveLength(1);
+    expect(root.querySelector(".settings-connection")).not.toBeNull();
+    // The notice sits under the switch: outside the connection page and before the tab bar.
+    expect(root.querySelector(".settings-connection .status")).toBeNull();
+    const notice = notices[0];
+    expect(notice?.parentElement).toBe(root);
+    expect(notice?.compareDocumentPosition(must(".tabs")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("other notices still show on the connection page", () => {
+    drawPage(settingsState({ settingsPage: "connection", status: { kind: "notice", text: "core is unreachable" } }), settingsPageHandlers());
+    expect(must(".settings-tab .status").textContent).toBe("core is unreachable");
   });
 
   it("sites page lists each auto-scan site with a remove button that passes its site", () => {
@@ -220,15 +262,12 @@ describe("renderPanel", () => {
     await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe("Enter the server URL"));
   });
 
-  it("connected view shows the session origin with Change server and Disconnect", () => {
-    const h = handlers();
-    renderPanel(root, { session, rows: [], status: { kind: "idle" } }, h);
+  it("connected header shows no server URL and no Change server or Disconnect", () => {
+    renderPanel(root, { session, rows: [], status: { kind: "idle" } }, handlers());
     expect(root.querySelector("form.signin")).toBeNull();
-    expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
-    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
-    expect(h.onChangeServer).toHaveBeenCalledTimes(1);
-    root.querySelector<HTMLElement>("wa-button.disconnect")!.click();
-    expect(h.onDisconnect).toHaveBeenCalledTimes(1);
+    expect(root.querySelector("div.panel-head p.origin")).toBeNull();
+    expect(root.querySelector("div.panel-head wa-button.change-server")).toBeNull();
+    expect(root.querySelector("div.panel-head wa-button.disconnect")).toBeNull();
   });
 
   it("header connection indicator shows Connected when the server answers", () => {
@@ -471,7 +510,6 @@ describe("renderPanel", () => {
       "Review",
       "Courses",
       "Tracks",
-      "Settings",
     ]);
     expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-scan")).toBe(true);
   });
@@ -504,11 +542,11 @@ describe("renderPanel", () => {
   it("calls onTab with the tab of the clicked tab button", () => {
     const h = handlers();
     renderPanel(root, { session, rows: [], status: { kind: "idle" } }, h);
-    for (const tab of ["review", "courses", "tracks", "settings", "scan"]) {
+    for (const tab of ["review", "courses", "tracks", "scan"]) {
       root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
       expect(h.onTab).toHaveBeenLastCalledWith(tab);
     }
-    expect(h.onTab).toHaveBeenCalledTimes(5);
+    expect(h.onTab).toHaveBeenCalledTimes(4);
   });
 
   it("draws the review rows when state.review is set and marks the Review tab", () => {

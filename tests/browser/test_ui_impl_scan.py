@@ -38,7 +38,7 @@ HOVER_POPOVER_SELECTOR = ".hl-hover-menu"
 # The Known icon button of the hover menu, found by its aria-label.
 HOVER_KNOWN_SELECTOR = '.hl-hover-menu button[aria-label="Known"]'
 PIN_TOGGLE_SELECTOR = ".kata-float .pinwrap .pinbtn"
-PIN_UNDO_SELECTOR = ".menu-undo"
+PIN_UNDO_SELECTOR = ".pin-undo"
 SCAN_TAB_SELECTOR = "nav.tabs wa-tab.tab-scan"
 REVIEW_TAB_SELECTOR = "nav.tabs wa-tab.tab-review"
 VIEWPORT = (1280, 800)

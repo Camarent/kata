@@ -11,6 +11,7 @@ import type { ChunkBlock, ChunkTarget, ConceptScanResult, ScanChunkEvent } from 
 import type { HighlightResult } from "./highlight";
 import { createConceptScanner, pageKeyOf } from "./backgroundRescan";
 import { OfflineQueue } from "./offlineQueue";
+import { userTab } from "./panelFallback";
 import { createProgressBridge } from "./progressBridge";
 import { runScan } from "./scanSession";
 import type { ChromeLike, ReviewRow, ScanProgressMessage, ScanResponse } from "./messages";
@@ -171,7 +172,7 @@ export function createBackend(
 
     async scan() {
       const session = await requireSession();
-      const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+      const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
       const page = (await api.tabs.sendMessage(tab.id, { type: "scan" })) as ScanResponse;
       if (!page?.blocks) throw new Error("page gave no blocks");
@@ -182,7 +183,7 @@ export function createBackend(
       const session = await requireSession();
       // A new scan replaces the rescan of the page before it.
       scanner.stopRescan();
-      const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+      const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
       if (tab.url === undefined) throw new Error("page has no URL");
       return scanTabPage(session, tab.id, tab.url, signal);
@@ -253,7 +254,7 @@ export function createBackend(
       // The watched page (last scan merged with rescans) counts only while the active tab still shows it.
       // Limit: areas come from that scan only; off-page concepts fall in "Other concepts" because
       // the core review tree carries no concept ids per area.
-      const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+      const tab = await userTab(api);
       const watched = scanner.current();
       const scan = tab?.url !== undefined && watched?.pageKey === pageKeyOf(tab.url) ? watched.result : null;
       for (const block of scan?.blocks ?? []) {

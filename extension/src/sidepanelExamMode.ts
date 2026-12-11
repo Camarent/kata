@@ -26,6 +26,19 @@ function emptyExamModeResult(): ExamModeResultProps {
   };
 }
 
+/**
+ * Puts an exam screen over the Settings tab. It clears Review, any open Settings sub-page and a sign-out
+ * confirm, because those would otherwise hide the screen. The caller redraws.
+ */
+export function showExamScreen(state: PanelState, screen: NonNullable<PanelState["examScreen"]>): void {
+  state.review = null;
+  state.reviewQuiz = null;
+  state.settingsPage = null;
+  state.signOutConfirm = null;
+  state.tab = "settings";
+  state.examScreen = screen;
+}
+
 /** Only a confirmed or dismissed decision counts as decided; anything else leaves the row open. */
 function decisionOf(decision: string | undefined): "confirmed" | "dismissed" | null {
   return decision === "confirmed" || decision === "dismissed" ? decision : null;
@@ -127,7 +140,8 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
         }
         // Turning the switch off opens the result screen; the saved result then leads to the proposals.
         // A refused end leaves the switch on: no result screen then.
-        if (!next && !state.examMode) state.examScreen = { kind: "em-result", result: emptyExamModeResult() };
+        // The result form draws in the Settings tab, so turning off from another tab selects that tab (as onOpenExamEntry does).
+        if (!next && !state.examMode) showExamScreen(state, { kind: "em-result", result: emptyExamModeResult() });
         draw();
       },
 

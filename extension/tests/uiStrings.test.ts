@@ -209,6 +209,7 @@ describe("ui strings pinned to the screen inventory", () => {
       sources: "Sources",
       addSource: "Add source",
       quiz: "Quiz this track",
+      examEntry: "Enter exam results",
       back: "Back",
       noSources: "This track has no sources yet.",
       loadFailed: "Could not load the track.",

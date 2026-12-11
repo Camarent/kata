@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Pin, type PinActions, mountPin } from "../src/ui/card/pin";
 import { PinPositionStore, clampPinPosition } from "../src/ui/card/pinPosition";
 import type { StorageArea } from "../src/tokenStore";
+import { CARD_RULES_CSS } from "../src/ui/cardCss";
 import { EXAM_MODE_TEXT } from "../src/ui/strings";
 
 /** Stand-in for the exam-mode flag: `on` is the flag, `listeners` hear its changes, `toggles` log the menu. */
@@ -25,8 +26,6 @@ vi.mock("../src/examModeContent", () => ({
     exam.toggles.push(on);
   },
 }));
-
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** In-memory chrome.storage.local stand-in; `fail` makes every call reject. */
 function fakeArea(fail = false): StorageArea & { data: Record<string, unknown> } {
@@ -111,6 +110,8 @@ describe("mountPin", () => {
   let savedWidth: number;
   let savedHeight: number;
 
+  const setPointerCapture = vi.fn();
+
   beforeEach(() => {
     savedWidth = window.innerWidth;
     savedHeight = window.innerHeight;
@@ -118,18 +119,22 @@ describe("mountPin", () => {
     parent = document.createElement("div");
     document.body.append(parent);
     pins = [];
+    // jsdom has no pointer capture: the grip's capture call needs a stand-in.
+    Object.defineProperty(Element.prototype, "setPointerCapture", { value: setPointerCapture, configurable: true });
   });
 
   afterEach(() => {
     for (const pin of pins) pin.dispose();
     parent.remove();
     setViewport(savedWidth, savedHeight);
+    setPointerCapture.mockClear();
+    delete (Element.prototype as Partial<Element>).setPointerCapture;
   });
 
   const mount = async (
     store: PinPositionStore,
     lastAction: string | null = "Known",
-    scan: Pick<PinActions, "onScan" | "onStop"> = {},
+    actions: Pick<PinActions, "onMascot" | "onIconOpen" | "onMoved"> = {},
   ) => {
     const calls = { undo: 0 };
     const pin = await mountPin(parent, store, {
@@ -137,7 +142,7 @@ describe("mountPin", () => {
       onUndo: () => {
         calls.undo += 1;
       },
-      ...scan,
+      ...actions,
     });
     pins.push(pin);
     return { pin, calls };
@@ -160,6 +165,63 @@ describe("mountPin", () => {
     expect(pin.element.style.left).toBe("400px");
   });
 
+  it("blocks text selection while the grip is dragged and restores it on release", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    const grip = pin.element.querySelector<HTMLElement>(".drag");
+    const down = new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true, cancelable: true });
+    grip?.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(setPointerCapture).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.style.userSelect).toBe("none");
+    pointer("pointerup", 0, 0);
+    expect(document.documentElement.style.userSelect).toBe("");
+  });
+
+  it("restores text selection when the drag is cancelled", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    const grip = pin.element.querySelector<HTMLElement>(".drag");
+    grip?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true, cancelable: true }));
+    expect(document.documentElement.style.userSelect).toBe("none");
+    pointer("pointercancel", 0, 0);
+    expect(document.documentElement.style.userSelect).toBe("");
+  });
+
+  it("ignores a second pointer on the grip while a drag runs, so selection is restored", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    const grip = pin.element.querySelector<HTMLElement>(".drag");
+    grip?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true, cancelable: true }));
+    grip?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true, cancelable: true }));
+    expect(setPointerCapture).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.style.userSelect).toBe("none");
+    pointer("pointerup", 0, 0);
+    expect(document.documentElement.style.userSelect).toBe("");
+  });
+
+  it("titles the grip Drag and drags the collapsed pin by its grip", async () => {
+    const area = fakeArea();
+    const { pin } = await mount(new PinPositionStore(area));
+    expect(pin.element.querySelector<HTMLElement>(".drag")?.title).toBe("Drag");
+    pin.collapse();
+    const grip = [...pin.element.querySelectorAll<HTMLElement>(".drag")].find((el) => !el.closest("[hidden]"));
+    expect(grip?.title).toBe("Drag");
+    grip?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true }));
+    pointer("pointermove", 50, 40);
+    pointer("pointerup", 50, 40);
+    expect(pin.collapsed).toBe(true);
+    expect(area.data["kata.pinPosition"]).toEqual({ x: 50, y: 40 });
+  });
+
+  it("reports the pin's box on each drag move, so the cards can follow it", async () => {
+    const onMoved = vi.fn();
+    const { pin } = await mount(new PinPositionStore(fakeArea()), "Known", { onMoved });
+    const grip = pin.element.querySelector<HTMLElement>(".drag");
+    grip?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true }));
+    const before = onMoved.mock.calls.length;
+    pointer("pointermove", 50, 40);
+    expect(onMoved.mock.calls.length).toBeGreaterThan(before);
+    pointer("pointerup", 50, 40);
+  });
+
   it("restores a stored position clamped to a smaller viewport", async () => {
     const area = fakeArea();
     area.data["kata.pinPosition"] = { x: 350, y: 250 };
@@ -171,6 +233,7 @@ describe("mountPin", () => {
 
   it("clamps the first spot inside the viewport when nothing is stored", async () => {
     // The card rect sits past the right and bottom edges of a 200x200 viewport; no stored position.
+    // The pin measures 40x40 (getBoundingClientRect, as place() reads it), so the clamped spot is 160,160.
     const measured = { left: 300, top: 300, right: 340, bottom: 340, width: 40, height: 40 };
     const spy = vi
       .spyOn(Element.prototype, "getBoundingClientRect")
@@ -178,8 +241,8 @@ describe("mountPin", () => {
     try {
       setViewport(200, 200);
       const { pin } = await mount(new PinPositionStore(fakeArea()));
-      expect(pin.element.style.left).toBe("200px");
-      expect(pin.element.style.top).toBe("200px");
+      expect(pin.element.style.left).toBe("160px");
+      expect(pin.element.style.top).toBe("160px");
     } finally {
       spy.mockRestore();
     }
@@ -218,8 +281,9 @@ describe("mountPin", () => {
       expect(pin.element.style.left).toBe("");
       rect = shown;
       hooks.notify?.();
-      expect(pin.element.style.left).toBe("200px");
-      expect(pin.element.style.top).toBe("200px");
+      // The pin measures 40x40 once shown, so the 200x200 viewport clamps the spot to 160,160.
+      expect(pin.element.style.left).toBe("160px");
+      expect(pin.element.style.top).toBe("160px");
       expect(observed.disconnected).toBe(true);
     } finally {
       spy.mockRestore();
@@ -250,41 +314,50 @@ describe("mountPin", () => {
     expect(pin.element.dataset.screen).toBe("pin");
   });
 
-  it("closes an open mini-menu when the pin collapses", async () => {
+  it("the bar holds grip, mascot, Undo, count, connection dot and cross, with no popover", async () => {
     const { pin } = await mount(new PinPositionStore(fakeArea()));
-    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
-    expect(pin.menuOpen).toBe(true);
-    pin.collapse();
-    expect(pin.menuOpen).toBe(false);
+    const order = [...pin.element.querySelectorAll<HTMLElement>(".pinwrap > *")].map((el) => el.className);
+    expect(order).toEqual(["drag", "pinbtn", "pin-undo", "pincount", "pin-conn", "x"]);
+    expect(pin.element.querySelector(".pin-menu, .kata-popover")).toBeNull();
+    expect(pin.element.classList.contains("menu-below")).toBe(false);
+    expect(pin.element.classList.contains("menu-align-left")).toBe(false);
   });
 
-  it("shows one Undo in the mini-menu and calls onUndo once", async () => {
+  it("the Undo button on the bar calls onUndo once", async () => {
     const { pin, calls } = await mount(new PinPositionStore(fakeArea()));
-    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
-    const buttons = pin.element.querySelectorAll<HTMLButtonElement>(".pin-menu .menu-undo");
-    expect(buttons.length).toBe(1);
-    expect(buttons[0]?.textContent).toBe("Undo");
-    buttons[0]?.click();
+    const undo = pin.element.querySelector<HTMLButtonElement>(".pinwrap .pin-undo");
+    expect(undo?.textContent).toBe("↶");
+    undo?.click();
     expect(calls.undo).toBe(1);
-    expect(pin.menuOpen).toBe(false);
   });
 
-  it("with no action: Undo is disabled, titled nothing to undo, and no action text shows", async () => {
+  it("with no action: Undo is disabled and titled nothing to undo", async () => {
     const { pin } = await mount(new PinPositionStore(fakeArea()), null);
-    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
-    const undo = pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-undo");
+    const undo = pin.element.querySelector<HTMLButtonElement>(".pin-undo");
     expect(undo?.disabled).toBe(true);
     expect(undo?.title).toBe("Nothing to undo");
-    expect(pin.element.querySelector(".pin-menu .menu-note")).toBeNull();
   });
 
-  it("with one action: the action text shows and Undo is enabled", async () => {
+  it("with one action: Undo is enabled and titled with the action label", async () => {
     const { pin } = await mount(new PinPositionStore(fakeArea()), "Known");
-    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
-    const undo = pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-undo");
+    const undo = pin.element.querySelector<HTMLButtonElement>(".pin-undo");
     expect(undo?.disabled).toBe(false);
     expect(undo?.title).toBe("Undo: Known");
-    expect(pin.element.querySelector(".pin-menu .menu-note")?.textContent).toBe("Known");
+  });
+
+  it("refreshUndo redraws Undo when the record changes, with no menu to open", async () => {
+    let last: string | null = null;
+    const pin = await mountPin(parent, new PinPositionStore(fakeArea()), {
+      lastAction: () => last,
+      onUndo: () => undefined,
+    });
+    pins.push(pin);
+    expect(pin.element.querySelector<HTMLButtonElement>(".pin-undo")?.disabled).toBe(true);
+    last = "Focus on";
+    pin.refreshUndo();
+    const undo = pin.element.querySelector<HTMLButtonElement>(".pin-undo");
+    expect(undo?.disabled).toBe(false);
+    expect(undo?.title).toBe("Undo: Focus on");
   });
 
   it("after Undo the record is empty: Undo is disabled again", async () => {
@@ -297,87 +370,52 @@ describe("mountPin", () => {
       },
     });
     pins.push(pin);
-    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
-    pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-undo")?.click();
-    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
-    const undo = pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-undo");
+    pin.element.querySelector<HTMLButtonElement>(".pin-undo")?.click();
+    const undo = pin.element.querySelector<HTMLButtonElement>(".pin-undo");
     expect(undo?.disabled).toBe(true);
   });
 
-  it("closes the mini-menu on Escape", async () => {
-    const { pin } = await mount(new PinPositionStore(fakeArea()));
-    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
-    expect(pin.menuOpen).toBe(true);
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    await flush();
-    expect(pin.menuOpen).toBe(false);
-  });
-
-  it("shows the not-scanned text and the scan button while idle", async () => {
-    const { pin } = await mount(new PinPositionStore(fakeArea()));
-    pin.setStatus({ status: "idle" });
-    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Not scanned");
-    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(false);
-  });
-
-  it("hides the stop button when idle", async () => {
-    const { pin } = await mount(new PinPositionStore(fakeArea()));
-    pin.setStatus({ status: "idle" });
-    expect(pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.hidden).toBe(true);
-  });
-
-  it("shows chunk n of m, the provider and the model, with the stop button while running", async () => {
-    const { pin } = await mount(new PinPositionStore(fakeArea()));
-    pin.setStatus({ status: "running", chunk: 2, total: 5, provider: "local", model: "m1" });
-    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning chunk 2 of 5");
-    expect(pin.element.querySelector(".scan-model")?.textContent).toBe("Provider: local Model: m1");
-    expect(pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.hidden).toBe(false);
-    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(true);
-  });
-
-  it("shows the scanning text without chunk numbers when the total is unknown", async () => {
-    const { pin } = await mount(new PinPositionStore(fakeArea()));
-    pin.setStatus({ status: "running" });
-    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning");
-    expect(pin.element.querySelector(".scan-model")).toBeNull();
-  });
-
-  it("shows the scanning text without the chunk number when only the chunk is known", async () => {
-    const { pin } = await mount(new PinPositionStore(fakeArea()));
-    pin.setStatus({ status: "running", chunk: 2 });
-    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scanning");
-  });
-
-  it("shows the done text with neither scan nor stop button", async () => {
-    const { pin } = await mount(new PinPositionStore(fakeArea()));
-    pin.setStatus({ status: "done" });
-    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scan done");
-    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(true);
-    expect(pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.hidden).toBe(true);
-  });
-
-  it("shows the failed text with neither scan nor stop button", async () => {
-    const { pin } = await mount(new PinPositionStore(fakeArea()));
-    pin.setStatus({ status: "failed" });
-    expect(pin.element.querySelector(".scan-status")?.textContent).toBe("Scan failed");
-    expect(pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.hidden).toBe(true);
-  });
-
-  it("calls onScan and onStop from the scan and stop buttons", async () => {
-    const calls = { scan: 0, stop: 0 };
-    const { pin } = await mount(new PinPositionStore(fakeArea()), true, {
-      onScan: () => {
-        calls.scan += 1;
+  it("the mascot press calls onMascot; the collapsed icon expands the pin and calls onIconOpen", async () => {
+    const calls = { mascot: 0, open: 0 };
+    const { pin } = await mount(new PinPositionStore(fakeArea()), "Known", {
+      onMascot: () => {
+        calls.mascot += 1;
       },
-      onStop: () => {
-        calls.stop += 1;
+      onIconOpen: () => {
+        calls.open += 1;
       },
     });
-    pin.setStatus({ status: "idle" });
-    pin.element.querySelector<HTMLButtonElement>(".menu-scan")?.click();
-    pin.setStatus({ status: "running" });
-    pin.element.querySelector<HTMLButtonElement>(".menu-stop")?.click();
-    expect(calls).toEqual({ scan: 1, stop: 1 });
+    pin.element.querySelector<HTMLButtonElement>(".pinwrap .pinbtn")?.click();
+    expect(calls).toEqual({ mascot: 1, open: 0 });
+    pin.collapse();
+    pin.element.querySelector<HTMLButtonElement>(".pinhandle .pinbtn")?.click();
+    expect(calls).toEqual({ mascot: 1, open: 1 });
+    expect(pin.collapsed).toBe(false);
+  });
+
+  it("the connection dot reads Core connected, and Server down when the core is unreachable", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    const dot = () => pin.element.querySelector<HTMLElement>(".pin-conn");
+    expect(dot()?.getAttribute("aria-label")).toBe("Core connected");
+    expect(dot()?.classList.contains("down")).toBe(false);
+    pin.setPage({ newCount: null, focusOn: false, serverDown: true });
+    expect(dot()?.getAttribute("aria-label")).toBe("Server down");
+    expect(dot()?.classList.contains("down")).toBe(true);
+  });
+
+  it("draws no scan text or scan buttons on the bar: the card shows the scan", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    pin.setStatus({ status: "running", chunk: 2, total: 5, provider: "local", model: "m1" });
+    expect(pin.element.querySelector(".scan-status, .scan-model, .menu-scan, .menu-stop")).toBeNull();
+  });
+
+  it("exposes the scan status on the bar root as data-scan", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    expect(pin.element.getAttribute("data-scan")).toBe("idle");
+    pin.setStatus({ status: "running", chunk: 2, total: 5 });
+    expect(pin.element.getAttribute("data-scan")).toBe("running");
+    pin.setStatus({ status: "done" });
+    expect(pin.element.getAttribute("data-scan")).toBe("done");
   });
 });
 
@@ -446,24 +484,82 @@ describe("mountPin exam-mode dot and menu entry", () => {
     expect(exam.listeners.size).toBe(0);
   });
 
-  it("sends exam mode on once when the menu entry is clicked while off", async () => {
+  it("the bar has no exam entry: exam mode is switched on the card, so the pin sends nothing", async () => {
     const pin = await mount();
-    pin.element.querySelector<HTMLButtonElement>('button[aria-label="kata"]')?.click();
-    pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-exam-mode")?.click();
-    expect(exam.toggles).toEqual([true]);
-    expect(pin.menuOpen).toBe(false);
+    expect(pin.element.querySelector(".menu-exam-mode")).toBeNull();
+    pin.element.querySelector<HTMLButtonElement>(".pinwrap .pinbtn")?.click();
+    expect(exam.toggles).toEqual([]);
+  });
+});
+
+describe("mountPin mascot, count and alert", () => {
+  let parent: HTMLElement;
+  let pins: Pin[];
+
+  beforeEach(() => {
+    parent = document.createElement("div");
+    document.body.append(parent);
+    pins = [];
   });
 
-  it("sends exam mode off when the menu entry is clicked while on", async () => {
-    exam.on = true;
-    const pin = await mount();
-    pin.element.querySelector<HTMLButtonElement>("button.pinbtn")?.click();
-    pin.element.querySelector<HTMLButtonElement>(".pin-menu .menu-exam-mode")?.click();
-    expect(exam.toggles).toEqual([false]);
+  afterEach(() => {
+    for (const pin of pins) pin.dispose();
+    parent.remove();
   });
 
-  it("labels the menu entry with the inventory string", async () => {
+  const mount = async (): Promise<Pin> => {
+    const pin = await mountPin(parent, new PinPositionStore(fakeArea()), {
+      lastAction: () => null,
+      onUndo: () => undefined,
+    });
+    pins.push(pin);
+    return pin;
+  };
+  const countText = (pin: Pin): string | null | undefined => pin.element.querySelector(".pincount")?.textContent;
+  const mascot = (pin: Pin): HTMLElement | null => pin.element.querySelector<HTMLElement>(".pinwrap .pinbtn");
+
+  it("draws the mascot pin in both pin buttons, with the accent head and no smiley", async () => {
     const pin = await mount();
-    expect(pin.element.querySelector(".pin-menu .menu-exam-mode")?.textContent).toBe(EXAM_MODE_TEXT.pinMenu);
+    const icons = pin.element.querySelectorAll(".pinbtn svg");
+    expect(icons).toHaveLength(2);
+    for (const icon of icons) {
+      expect(icon.querySelector("rect")?.getAttribute("fill")).toBe("var(--color-accent)");
+      expect(icon.querySelector('circle[r="10"]')).toBeNull();
+    }
+  });
+
+  it("shows the plain name and no alert while no scan has counted new concepts", async () => {
+    const pin = await mount();
+    expect(countText(pin)).toBe("kata");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(false);
+  });
+
+  it("shows the new count and the alert from three new concepts up", async () => {
+    const pin = await mount();
+    pin.setPage({ newCount: 3, focusOn: false, serverDown: false });
+    expect(countText(pin)).toBe("3 new");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(true);
+    pin.setPage({ newCount: 2, focusOn: false, serverDown: false });
+    expect(countText(pin)).toBe("kata");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(false);
+  });
+
+  it("shows focus mode with no alert, even with many new concepts", async () => {
+    const pin = await mount();
+    pin.setPage({ newCount: 9, focusOn: true, serverDown: false });
+    expect(countText(pin)).toBe("Focus mode is on.");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(false);
+  });
+
+  it("shows server down first, over focus mode and the count, with no alert", async () => {
+    const pin = await mount();
+    pin.setPage({ newCount: 9, focusOn: true, serverDown: true });
+    expect(countText(pin)).toBe("Server down");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(false);
+  });
+
+  it("stops the alert wiggle under reduced motion", () => {
+    const rule = "@media (prefers-reduced-motion: reduce) { .pinbtn.alert svg { animation: none; } }";
+    expect(CARD_RULES_CSS).toContain(rule);
   });
 });

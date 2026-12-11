@@ -1,0 +1,116 @@
+"""Browser proof: the compact panel header shows the app name and one connection status, no server URL.
+
+Runs once per browser (browser_name param, see conftest.py). A missing browser, driver or selenium
+skips that case; nothing here reaches beyond 127.0.0.1 (the stub core and the extension pages).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
+from browser.shots import save_shot, set_viewport
+from browser.signed_in import grant_host_permission, seed_session
+from browser.stub_core import stub_core
+
+HEADER_SELECTOR = ".panel-head"
+APP_NAME_SELECTOR = ".panel-head .app-name"
+CONNIND_SELECTOR = ".panel-head .connind"
+CONNECTED_TEXT = "Connected"
+MAX_HEADER_HEIGHT_PX = 48
+# Header height and text, the number of leaf elements on the whole page whose text is exactly the
+# status (the second status line sat below the header), and the
+# computed font size of the app name next to the body font size (script arguments: the selectors
+# and the status text).
+HEADER_METRICS_SCRIPT = """
+const head = document.querySelector(arguments[0]);
+const appName = document.querySelector(arguments[1]);
+return {
+  height: head ? head.getBoundingClientRect().height : -1,
+  text: head ? head.textContent : '',
+  connectedLeaves: [...document.body.querySelectorAll('*')].filter(
+    (el) => el.children.length === 0 && el.textContent.trim() === arguments[2]
+  ).length,
+  appNameFontSize: appName ? parseFloat(getComputedStyle(appName).fontSize) : -1,
+  bodyFontSize: parseFloat(getComputedStyle(document.body).fontSize),
+};
+"""
+CONNECTED_WAIT_SCRIPT = (
+    "const el = document.querySelector(arguments[0]);"
+    "return !!el && el.textContent.trim() === arguments[1];"
+)
+
+
+SETTINGS_TAB_SELECTOR = ".panel-head wa-button.open-settings"
+OPEN_CONNECTION_SELECTOR = ".open-connection"
+MOVED_BUTTON_SELECTORS = [
+    ".settings-connection wa-button.change-server",
+    ".settings-connection wa-button.disconnect",
+]
+SIGN_OUT_SELECTOR = ".settings-connection wa-button.sign-out"
+NARROW_VIEWPORT = (390, 844)
+# Border and padding of each button host (script argument: the selectors). The Web Awesome button
+# draws its own box inside the host, so any host border or padding shows as a second box.
+HOST_BOX_SCRIPT = """
+return arguments[0].map((selector) => {
+  const style = getComputedStyle(document.querySelector(selector));
+  return [style.borderTopWidth, style.borderLeftWidth, style.paddingTop, style.paddingLeft];
+});
+"""
+CLICK_WHEN_PRESENT_SCRIPT = (
+    "const el = document.querySelector(arguments[0]); if (el) el.click(); return !!el;"
+)
+ALL_PRESENT_SCRIPT = "return arguments[0].every((selector) => !!document.querySelector(selector));"
+
+
+def _open_connected_panel(driver: Any, browser_name: str, base_url: str) -> None:
+    seed_session(driver, base_url)
+    grant_host_permission(driver, base_url)
+    driver.get(panel_url(browser_name))
+
+
+def _header_metrics(driver: Any, browser_name: str) -> tuple[dict[str, Any], str]:
+    """Open a signed-in panel against the stub core, wait for the Connected indicator, read the header."""
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    open_panel(driver, browser_name)
+    with stub_core({}) as base_url:
+        _open_connected_panel(driver, browser_name, base_url)
+        wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+        wait.until(
+            lambda d: d.execute_script(CONNECTED_WAIT_SCRIPT, CONNIND_SELECTOR, CONNECTED_TEXT)
+        )
+        metrics = driver.execute_script(
+            HEADER_METRICS_SCRIPT, HEADER_SELECTOR, APP_NAME_SELECTOR, CONNECTED_TEXT
+        )
+    return metrics, base_url
+
+
+def test_header_compact_one_status(browser_name: str, driver: Any) -> None:
+    metrics, _ = _header_metrics(driver, browser_name)
+    assert metrics["height"] <= MAX_HEADER_HEIGHT_PX, metrics
+    assert metrics["appNameFontSize"] >= metrics["bodyFontSize"], metrics
+    assert metrics["connectedLeaves"] == 1, metrics
+
+
+def test_server_url_not_in_header(browser_name: str, driver: Any) -> None:
+    metrics, base_url = _header_metrics(driver, browser_name)
+    assert base_url not in metrics["text"], metrics["text"]
+
+
+def test_moved_buttons_have_no_second_box(browser_name: str, driver: Any) -> None:
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    open_panel(driver, browser_name)
+    set_viewport(driver, *NARROW_VIEWPORT)
+    with stub_core({}) as base_url:
+        _open_connected_panel(driver, browser_name, base_url)
+        wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+        for selector in (SETTINGS_TAB_SELECTOR, OPEN_CONNECTION_SELECTOR):
+            wait.until(lambda d: d.execute_script(CLICK_WHEN_PRESENT_SCRIPT, selector))
+        wait.until(lambda d: d.execute_script(ALL_PRESENT_SCRIPT, MOVED_BUTTON_SELECTORS))
+        boxes = driver.execute_script(HOST_BOX_SCRIPT, MOVED_BUTTON_SELECTORS)
+        save_shot(driver, f"settings-connection-{browser_name}-{NARROW_VIEWPORT[0]}")
+    assert boxes == [["0px"] * 4] * len(MOVED_BUTTON_SELECTORS), boxes
+    sign_out_box = driver.execute_script(HOST_BOX_SCRIPT, [SIGN_OUT_SELECTOR])
+    assert sign_out_box[0][0] != "0px", sign_out_box

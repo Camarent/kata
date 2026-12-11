@@ -13,8 +13,11 @@ export const TOKENS_CSS = `
   --color-known: #1d7a3c; --color-new: #56606b; --color-learning: #7d5f00;
   --color-known-tint: #d7f0df; --color-new-tint: #e4e7ec; --color-learning-tint: #fdf1b8;
   --color-error: #b3261e; --color-error-bg: #fdecea; --color-warning: #8a5a00; --color-warning-bg: #fff4e0;
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --radius: 6px;
-  --touch-min: 36px; --font-body: system-ui, sans-serif; --font-size: 15px; --font-size-small: 13px;
+  --space-0-5: 2px; --space-1: 4px; --space-1-5: 6px; --space-2: 8px; --space-2-5: 10px; --space-3: 12px;
+  --space-4: 16px; --space-icon-inset: 34px; --radius: 6px;
+  --focus-width: 3px; --focus-offset: 2px; --flash-ring: 2px;
+  --touch-min: 36px; --font-body: system-ui, sans-serif; --font-size-xs: 12px; --font-size-small: 13px;
+  --font-size-mid: 14px; --font-size: 15px; --font-size-md: 16px; --font-size-lg: 18px;
   --duration: 150ms; --shadow: 0 6px 20px rgba(0,0,0,.18);
   --gap: var(--space-2); --gap-lg: var(--space-3); --icon: 20px;
   --z-float: 20; --z-card: 20; --z-menu: 60;

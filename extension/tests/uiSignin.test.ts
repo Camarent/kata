@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { renderSignIn } from "../src/ui/panel/signin";
+import { renderSignIn, renderSignedOut } from "../src/ui/panel/signin";
+import { TEXT_APP_NAME } from "../src/ui/strings";
 import type { PanelHandlers } from "../src/types";
 
 /** Web Awesome form controls render as custom elements: the value is a property. */
@@ -50,5 +51,29 @@ describe("sign-in form", () => {
     screen.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
     screen.querySelector<HTMLElement>('wa-button[type="submit"]')!.click();
     await vi.waitFor(() => expect(onSignIn).toHaveBeenCalledWith({ baseUrl: "https://kata.example.org" }));
+  });
+
+  it("shows the app header with the app name and no connection chip", () => {
+    const screen = renderSignIn(handlers(), { prefill: "", canCancel: false });
+    expect(screen.querySelector(".panel-head .app-name")?.textContent).toBe(TEXT_APP_NAME);
+    expect(screen.querySelector(".connind")).toBeNull();
+  });
+
+  it("uses the brand variant on Sign in and keeps Cancel neutral", () => {
+    const screen = renderSignIn(handlers(), { prefill: "", canCancel: true });
+    expect(screen.querySelector('wa-button[type="submit"]')?.getAttribute("variant")).toBe("brand");
+    const cancel = [...screen.querySelectorAll("wa-button")].find((b) => b.textContent?.trim() === "Cancel");
+    expect(cancel?.getAttribute("variant")).toBeNull();
+  });
+
+  it("keeps the error paragraph empty when there is no message, so the :empty rule hides it", () => {
+    const screen = renderSignIn(handlers(), { prefill: "", canCancel: false });
+    expect(screen.querySelector(".error")?.textContent).toBe("");
+  });
+
+  it("signed-out screen shows the app header and a brand Sign in button", () => {
+    const screen = renderSignedOut({ prefill: "" }, handlers());
+    expect(screen.querySelector(".panel-head .app-name")?.textContent).toBe(TEXT_APP_NAME);
+    expect(screen.querySelector(".signed-out-sign-in")?.getAttribute("variant")).toBe("brand");
   });
 });

@@ -1,40 +1,45 @@
 /**
- * Floating pin: the mascot button opens a mini-menu with one Undo. The pin drags to a stored
- * spot, collapses to a small icon button and expands again. Esc closes the menu.
+ * Floating pin: the bar holds the grip, the mascot (opens and closes the main card), Undo, the count,
+ * the connection dot and the collapse cross. The pin drags to a stored spot, collapses to a small icon
+ * button (its press opens the card) and expands again.
  * Screens: "pin" when expanded, "pin-collapsed" when collapsed. The pin is a Preact component
  * mounted into the parent (the card shadow root); each state change draws it again.
  */
 import { render } from "preact";
-import { contentExamMode, toggleExamMode } from "../../examModeContent";
+import { contentExamMode } from "../../examModeContent";
 import { type PinPositionStore, clampPinPosition } from "./pinPosition";
-import { PinView, type PinViewHandlers, type PinViewState, type ScanState } from "./pinView";
+import { PinView, type PinPage, type PinViewHandlers, type PinViewState, type ScanState } from "./pinView";
 
-export type { ScanState } from "./pinView";
+export type { PinPage, ScanState } from "./pinView";
 
-/** Undo state and actions the mini-menu calls. */
+/** Undo state and actions the bar calls. */
 export interface PinActions {
   /** Label of the last action Undo would revert; null when there is nothing to undo. */
   lastAction(): string | null;
   onUndo(): void;
   /** shortcut: no-op when absent. */
-  onScan?(): void;
-  /** shortcut: no-op when absent. */
-  onStop?(): void;
+  onMascot?(): void;
+  /** Called when the collapsed icon is pressed, after the pin expands. shortcut: no-op when absent. */
+  onIconOpen?(): void;
+  /** Called after each place: a drag, a screen switch or a resize. The rect is the pin's box. shortcut: no-op when absent. */
+  onMoved?(rect: DOMRect): void;
 }
 
 export interface Pin {
   /** Root element of the pin; attached to the parent given to mountPin. */
   readonly element: HTMLElement;
   readonly collapsed: boolean;
-  /** True while the mini-menu is open. */
-  readonly menuOpen: boolean;
-  /** Shows the small icon button; an open mini-menu closes with it. No-op when already collapsed. */
+  /** Shows the small icon button. No-op when already collapsed. */
   collapse(): void;
   /** Shows the full pin again. No-op when already expanded. */
   expand(): void;
-  /** Draws the scan state in the mini-menu, with the scan button when idle and the stop button while running. */
+  /** Reads the last action again and draws the Undo button: called whenever an undoable action is recorded or undone. */
+  refreshUndo(): void;
+  /** Stores the scan state of the last scan. The bar does not draw it; the card shows the scan. */
   setStatus(next: ScanState): void;
-  /** Closes the menu, removes the listeners and the element. */
+  /** Draws the page facts the bar shows: the new-concept count, focus mode and server down. */
+  setPage(next: PinPage): void;
+  /** Removes the listeners and the element. */
   dispose(): void;
 }
 
@@ -46,45 +51,28 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
 
   const state: PinViewState = {
     collapsed: false,
-    menuOpen: false,
     lastAction: actions.lastAction(),
     examOn: exam.isOn(),
     position: null,
     scan: { status: "idle" },
+    page: { newCount: null, focusOn: false, serverDown: false },
   };
   const draw = (): void => render(<PinView state={state} on={handlers} />, container);
   const root = (): HTMLElement => container.firstElementChild as HTMLElement;
 
-  // Mini-menu: closes on Escape or on a press outside the pin; the listeners exist only while it is open.
-  const onKeydown = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") closeMenu();
-  };
-  const onOutside = (event: Event): void => {
-    if (!event.composedPath().includes(root())) closeMenu();
-  };
-  const openMenu = (): void => {
-    if (state.menuOpen) return;
+  const refreshUndo = (): void => {
     state.lastAction = actions.lastAction();
-    state.menuOpen = true;
-    document.addEventListener("keydown", onKeydown);
-    document.addEventListener("mousedown", onOutside, true);
-    document.addEventListener("click", onOutside, true);
     draw();
   };
-  function closeMenu(): void {
-    if (!state.menuOpen) return;
-    state.menuOpen = false;
-    document.removeEventListener("keydown", onKeydown);
-    document.removeEventListener("mousedown", onOutside, true);
-    document.removeEventListener("click", onOutside, true);
-    draw();
-  }
 
   const place = (x: number, y: number): void => {
-    const size = { width: root().offsetWidth, height: root().offsetHeight };
+    // Fractional box: offsetWidth rounds, and a rounded-up clamp lets the pin's real edge past the viewport.
+    const box = root().getBoundingClientRect();
+    const size = { width: box.width, height: box.height };
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     state.position = clampPinPosition({ x, y }, viewport, size);
     draw();
+    actions.onMoved?.(root().getBoundingClientRect());
   };
   // The button the user sees in the current state: the mascot when expanded, the icon when collapsed.
   const visibleButtonRect = (): DOMRect | null => {
@@ -107,38 +95,52 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
   window.addEventListener("resize", onResize);
 
   // Drag: grab offset is set on pointerdown; the position is saved once, on pointerup.
+  // While dragging, the page cannot select text: the root's user-select is none until the drag ends.
   let grab: { dx: number; dy: number } | null = null;
+  let savedUserSelect = "";
   const onMove = (event: MouseEvent): void => {
     if (grab) place(event.clientX - grab.dx, event.clientY - grab.dy);
   };
-  const onUp = (): void => {
-    if (!grab) return;
+  const endDrag = (): void => {
     grab = null;
     document.removeEventListener("pointermove", onMove);
     document.removeEventListener("pointerup", onUp);
+    document.removeEventListener("pointercancel", onCancel);
+    document.documentElement.style.userSelect = savedUserSelect;
+  };
+  const onUp = (): void => {
+    if (!grab) return;
+    endDrag();
     if (state.position) void store.save(state.position);
+  };
+  const onCancel = (): void => {
+    if (grab) endDrag();
   };
 
   const handlers: PinViewHandlers = {
-    onMascot: () => (state.menuOpen ? closeMenu() : openMenu()),
+    onMascot: () => actions.onMascot?.(),
     onCollapse: () => pin.collapse(),
-    onExpand: () => pin.expand(),
-    onUndo: () => {
-      closeMenu();
-      actions.onUndo();
+    onExpand: () => {
+      pin.expand();
+      actions.onIconOpen?.();
     },
-    onScan: () => actions.onScan?.(),
-    onStop: () => actions.onStop?.(),
-    onExamToggle: () => {
-      // Before the first storage read resolves, isOn() is false: a click that early asks to start.
-      closeMenu();
-      toggleExamMode(!exam.isOn());
+    onUndo: () => {
+      actions.onUndo();
+      refreshUndo();
     },
     onGripDown: (event) => {
+      // A second pointer while a drag runs is ignored: it would save "none" as the user-select to restore.
+      if (grab) return;
+      // No default action: the browser must not start a text selection from the grip.
+      event.preventDefault();
       const rect = root().getBoundingClientRect();
       grab = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+      (event.currentTarget as Element).setPointerCapture(event.pointerId);
+      savedUserSelect = document.documentElement.style.userSelect;
+      document.documentElement.style.userSelect = "none";
       document.addEventListener("pointermove", onMove);
       document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onCancel);
     },
   };
 
@@ -184,12 +186,8 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     get collapsed() {
       return state.collapsed;
     },
-    get menuOpen() {
-      return state.menuOpen;
-    },
     collapse(): void {
       if (state.collapsed) return;
-      closeMenu();
       switchScreen(() => {
         state.collapsed = true;
       });
@@ -200,17 +198,20 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
         state.collapsed = false;
       });
     },
+    refreshUndo,
     setStatus(next: ScanState): void {
       state.scan = next;
       draw();
     },
+    setPage(next: PinPage): void {
+      state.page = next;
+      draw();
+    },
     dispose(): void {
-      closeMenu();
       unsubscribeExam();
       stopFirstSpot();
       window.removeEventListener("resize", onResize);
-      document.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerup", onUp);
+      if (grab) endDrag();
       render(null, container);
       container.remove();
     },

@@ -16,7 +16,7 @@ from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
 LESSON_PATH = "/lesson.html"
-TAB_ORDER = ["scan", "review", "courses", "tracks", "settings"]
+TAB_ORDER = ["scan", "review", "courses", "tracks"]
 TAB_SELECTOR = "nav.tabs wa-tab"
 # The active flag and aria-selected of each wa-tab, in bar order (the selector is the script argument).
 TAB_STATE_SCRIPT = """
@@ -82,7 +82,7 @@ def test_tab_bar_marks_only_the_current_tab_active(browser_name: str, driver: An
         _open_connected_panel(driver, browser_name, base_url)
         wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
         wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{TAB_SELECTOR}')"))
-        for tab in ["courses", "tracks", "settings", "scan"]:
+        for tab in ["courses", "tracks", "scan"]:
             driver.execute_script(CLICK_TAB_SCRIPT, f"{TAB_SELECTOR}.tab-{tab}")
             wait.until(
                 lambda d, tab=tab: d.execute_script(

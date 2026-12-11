@@ -283,7 +283,9 @@
       "Provider",
       "Model",
       "Retry",
-      "Scan stopped"
+      "Scan stopped",
+      "Drag",
+      "Core connected"
     ]
   },
   {
@@ -1994,7 +1996,9 @@
       "Start exam",
       "Back to panel",
       "Could not load the course page.",
-      "No course items yet."
+      "No course items yet.",
+      "No concepts in this course yet.",
+      "{known} of {total} known"
     ]
   },
   {
@@ -3455,7 +3459,7 @@
       "No Anthropic key is set.",
       "This step needs a cloud key and none is saved.",
       "Add your key under Settings, Cloud key.",
-      "No model is available: check Settings, Local model and Cloud key.",
+      "No model is available: check Settings, Models and Cloud key.",
       "A secret was found in the text, so it was not sent to the cloud.",
       "The browser did not allow access to the local model address.",
       "Access to that address was refused.",

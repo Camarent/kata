@@ -23,7 +23,7 @@ import type {
   TrackPage,
 } from "./coreClientTypes";
 import type { MarkOutcome } from "./offlineQueue";
-import type { ExamModeWiring } from "./sidepanelExamMode";
+import { showExamScreen, type ExamModeWiring } from "./sidepanelExamMode";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
@@ -31,11 +31,14 @@ import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import { CoreHttpError } from "./coreClient";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
+import { userMessage } from "./ui/userMessage";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
 import { signInHandlers } from "./sidepanelSignIn";
 import { loadTrackList, sortTrackRows, trackCreateHandlers, trackScreenNav } from "./sidepanelTracks";
-import { courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
+import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { scanHandlers } from "./sidepanelScan";
+import { SettingsStore } from "./settingsStore";
+import { focusEndsAt, isFocusOn } from "./ui/card/focus";
 
 /** Everything the handlers read or change; bootPanel owns each of them. */
 export interface PanelHandlerDeps {
@@ -121,6 +124,14 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
   const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(state, draw);
 
+  /** Opens the exam result entry form from the track detail screen. */
+  function openExamEntry(): void {
+    // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
+    // Review state is cleared too: from the Review tab it would otherwise keep the Review screen up.
+    showExamScreen(state, { kind: "entry", failed: false });
+    draw();
+  }
+
   /** Finish or Stop: a Review quiz run closes back to the Review tab; otherwise the track detail is shown again. */
   const closeQuizRun = (): void => {
     if (state.reviewQuiz != null) {
@@ -142,6 +153,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     state.examScreen = null;
     draw();
   };
+
+  const courses = courseHandlers({ api, state, draw });
 
   const handlers: PanelHandlers = {
     localModel,
@@ -180,6 +193,13 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       // Remember the marked block: a re-scan of the same page reports it new again, the mark stays.
       if (blockId !== undefined) state.knownBlocks = new Set(state.knownBlocks).add(blockId);
       return reply.data as MarkOutcome;
+    },
+
+    async onFocusToggle() {
+      const endsAt = isFocusOn(state.focusEnds ?? null, Date.now) ? null : focusEndsAt(Date.now);
+      state.focusEnds = endsAt;
+      draw();
+      await new SettingsStore(api.storage.local).setFocusEnds(endsAt);
     },
 
     async onTab(tab: PanelTab) {
@@ -226,10 +246,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       }
     },
 
-    onOpenExamEntry() {
-      state.examScreen = { kind: "entry", failed: false };
-      draw();
-    },
+    onOpenExamEntry: openExamEntry,
 
     examEntry: {
       async onSave(input) {
@@ -257,6 +274,32 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     examResult: {
       // Back leaves the result without marking anything; the settings home shows again.
       onBack: closeExam,
+      // Opens the first listed course that covers a wrong concept, through the Courses tab's open path.
+      // On success the Courses tab shows the course page; a refused open keeps the result with its message.
+      onOpenItems(conceptIds) {
+        const course = courseForConcepts(state.courses, conceptIds);
+        if (course === undefined) return;
+        const shown = state.examScreen?.kind === "result" ? state.examScreen : null;
+        // The result is only touched while it is still the one on screen.
+        const stillShown = (): boolean =>
+          shown !== null && state.examScreen?.kind === "result" && state.examScreen.result === shown.result;
+        courses.onOpenCourse(course.id).then(
+          () => {
+            if (!stillShown()) return;
+            state.tab = "courses";
+            state.examScreen = null;
+            state.courseGenerate = false;
+            state.listScreen = null;
+            state.settingsPage = null;
+            draw();
+          },
+          (err: unknown) => {
+            if (shown === null || !stillShown()) return;
+            state.examScreen = { ...shown, openError: userMessage(err) };
+            draw();
+          },
+        );
+      },
       onConfirm(conceptIds) {
         const shown = state.examScreen;
         if (shown?.kind !== "result") return;
@@ -324,7 +367,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
-    ...courseHandlers({ api, state, draw }),
+    ...courses,
 
     async onModelhost(request: ModelhostRequest) {
       const reply = await api.runtime.sendMessage({ type: "panel:modelhost", request });
@@ -355,6 +398,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       onBack: backFromTrack,
       onAddSource: () => openFromDetail("source-add"),
       onQuiz: () => openFromDetail("quiz"),
+      onExamEntry: openExamEntry,
     },
     sourceAdd: {
       // Paste, file, page, course and the submit are not wired yet: the screen only routes here.

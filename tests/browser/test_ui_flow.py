@@ -93,15 +93,6 @@ def _find(driver: Any, selector: str) -> Any:
     return found
 
 
-def _menu_shown(driver: Any, selector: str) -> bool:
-    """True while the element is rendered (has a layout box)."""
-    return bool(
-        driver.execute_script(
-            "return arguments[0].getClientRects().length > 0", _find(driver, selector)
-        )
-    )
-
-
 def _pin_box(driver: Any) -> dict[str, float]:
     box: dict[str, float] = driver.execute_script(
         "const r = arguments[0].getBoundingClientRect();"
@@ -244,21 +235,18 @@ def test_component_pin_collapse_and_expand(driver: Any, sample_site: str) -> Non
     assert _find(driver, PIN).get_attribute("data-screen") == "pin"
     _find(driver, f"{PIN} .x").click()
     assert _find(driver, PIN).get_attribute("data-screen") == "pin-collapsed"
-    _find(driver, f"{PIN} > .pinbtn").click()
+    _find(driver, f"{PIN} .pinhandle .pinbtn").click()
     assert _find(driver, PIN).get_attribute("data-screen") == "pin"
 
 
-def test_component_escape_closes_the_pin_menu(driver: Any, sample_site: str) -> None:
-    from selenium.webdriver.common.keys import Keys
-
+def test_component_mascot_click_keeps_the_pin_screen(driver: Any, sample_site: str) -> None:
+    # The pin has no popover menu any more; the card that a mascot click opens is mounted by the
+    # content script, which this harness does not run. So this only checks the click leaves the pin
+    # in place with its screen still "pin". The Escape-closes-the-card check is a vitest in
+    # extension/tests/uiCard.test.ts (card host Escape), not a browser flow.
     _open(driver, sample_site)
-    menu = f"{PIN} .kata-popover"
     _find(driver, f"{PIN} .pinwrap .pinbtn").click()
-    support = pytest.importorskip("selenium.webdriver.support.ui")
-    support.WebDriverWait(driver, WAIT_SECONDS).until(lambda d: _menu_shown(d, menu))
-    _actions(driver).send_keys(Keys.ESCAPE).perform()
-    support.WebDriverWait(driver, WAIT_SECONDS).until(lambda d: not _menu_shown(d, menu))
-    assert not _menu_shown(driver, menu)
+    assert _find(driver, PIN).get_attribute("data-screen") == "pin"
 
 
 def test_component_review_tree_is_collapsed_by_default(driver: Any, sample_site: str) -> None:

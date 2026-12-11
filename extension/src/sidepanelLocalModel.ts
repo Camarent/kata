@@ -1,5 +1,5 @@
 /**
- * Side panel local model section: the server address, port and model name, the last probe answer,
+ * Side panel local model section: the server address, port, the last probe answer,
  * and the settings form. The handlers save through localModel.ts and ask the browser for the host
  * permission of a non-loopback host on Save; the section's markup is the Preact component in
  * ui/panel/LocalModelForm.tsx, re-exported here.
@@ -9,6 +9,7 @@ import type { ModelhostRequest } from "./messages";
 import type { ModelhostEngine } from "./coreClient";
 import { loadModelFallback } from "./engineStatus";
 import { el } from "./ui/dom";
+import { TEXT_SETTINGS_SECTIONS } from "./ui/panel/settingsHome";
 import {
   failureMessage,
   providerOutcomes,
@@ -34,6 +35,8 @@ import type {
   LocalModelView,
 } from "./ui/panel/LocalModelForm";
 import { userMessage } from "./ui/userMessage";
+
+const [, , , MODELS] = TEXT_SETTINGS_SECTIONS;
 
 // The section's markup, its view types and its text helpers live in the Preact component module; this module owns the handlers and re-exports them.
 export {
@@ -102,8 +105,11 @@ function renderModelFits(
  * runs one modelhost job and shows its text and the per-model fits; buttons wait while a job runs.
  */
 export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
-  const section = el("section", undefined, "local-model");
-  section.append(el("h2", "Local model"));
+  const section = el("section", undefined, "settings-section local-model");
+  section.append(
+    el("h3", MODELS[0]),
+    el("p", MODELS[1], "settings-section-line"),
+  );
   const text = el("p", undefined, "modelhost-text");
   const models = el("div", undefined, "modelhost-models");
   const engine = el("select", undefined, "modelhost-engine");
@@ -155,12 +161,14 @@ export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
       ? { action: "use", engine: engine.value }
       : null,
   );
+  // The engine choice and Use engine share one row (modelhost-engine-row) so Use engine never wraps below its select.
+  const engineRow = el("div", undefined, "modelhost-engine-row");
+  engineRow.append(engine, useEngine);
   section.append(
     button("Start", "modelhost-start", () => ({ action: "start" })),
     button("Measure", "modelhost-measure", () => ({ action: "measure" })),
     button("Status", "modelhost-status", () => ({ action: "status" })),
-    engine,
-    useEngine,
+    engineRow,
     text,
     models,
   );

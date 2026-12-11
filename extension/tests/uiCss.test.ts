@@ -82,14 +82,14 @@ function selectorStylesClass(selector: string, name: string): boolean {
 
 /**
  * Classes the card and overlay sources write that have no rule of their own in OVERLAY_CSS. Each is a JS-only hook:
- * a button action name (the button carries the shared `.btn` base), a modifier on a `.card`, or an element whose
+ * a button action name or the `primary` modifier (the button carries the shared `.btn` base and its rules), a modifier on a `.card`, or an element whose
  * writer sets its style inline (`kata-exam-unreadable`, `pin-exam-dot`). Content and container classes have their
  * own rules, so they are not listed here.
  */
 const JS_ONLY_CLASSES: readonly string[] = [
   "back", "cancel","concept-delete", "concept-ignore",
   "kata-exam-unreadable", "list-picker-cancel", "pin-exam-dot", "list-picker-new", "open-in-panel", "open-panel", "page-changed",
-  "quiz", "scan", "scan-again", "show-in-panel", "summary", "turn-off", "turn-on",
+  "primary", "quiz", "scan", "scan-again", "show-in-panel", "stop", "summary", "turn-off", "turn-on",
 ];
 
 /**
@@ -167,7 +167,8 @@ describe("shared design tokens", () => {
 
   it("gives the panel and the overlay one TOKENS_CSS, the overlay with :host in place of :root", () => {
     expect(PANEL_CSS.startsWith(TOKENS_CSS), "PANEL_CSS").toBe(true);
-    expect(OVERLAY_CSS.startsWith(TOKENS_CSS.replaceAll(":root", ":host")), "OVERLAY_CSS").toBe(true);
+    expect(OVERLAY_CSS, "OVERLAY_CSS").not.toContain(":root");
+    expect(OVERLAY_CSS, "OVERLAY_CSS").toContain(":host([data-theme=\"dark\"])");
   });
 
   it("keeps every colour token defined in tokens.ts, not in a stylesheet that imports it", () => {
@@ -248,6 +249,26 @@ describe("panel and card stylesheets", () => {
         expect(b, `${theme} --${bg}`).toBeDefined();
         expect(contrast(a ?? "", b ?? ""), `${theme} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  });
+
+  it("draws settings rows full width, left aligned, 36px tall, label in the text token on the panel background", () => {
+    const row = RULES.find((r) => r.selectors.includes(".settings-row wa-button") && r.decls.has("width"));
+    expect(row?.decls.get("width")).toBe("100%");
+    const label = RULES.find((r) => r.selectors.includes(".settings-row wa-button::part(base)"));
+    expect(label?.decls.get("width")).toBe("100%");
+    expect(label?.decls.get("justify-content")).toBe("flex-start");
+    expect(label?.decls.get("text-align")).toBe("left");
+    expect(label?.decls.get("min-height")).toBe("36px");
+    expect(label?.decls.get("color")).toBe("var(--color-text)");
+    // The row has no fill of its own, so its label sits on the panel body (--color-surface) in each theme.
+    for (const theme of [":root", ':root:not([data-theme="light"])', ':root[data-theme="dark"]']) {
+      const tokens = tokensOf(theme);
+      const fg = tokens.get("--color-text") ?? "";
+      const bg = tokens.get("--color-surface") ?? "";
+      expect(fg, `${theme} --color-text`).not.toBe("");
+      expect(bg, `${theme} --color-surface`).not.toBe("");
+      expect(contrast(fg, bg), `${theme} settings row label on --color-surface`).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

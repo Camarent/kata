@@ -10,9 +10,9 @@ export const SHARED_RULES_CSS = `
 .row.space { justify-content: space-between; }
 .btn, .tab {
   font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border);
-  border-radius: var(--radius); padding: 6px 12px; min-height: 36px; min-width: 36px; max-width: 100%; cursor: pointer;
+  border-radius: var(--radius); padding: var(--space-1-5) var(--space-3); min-height: 36px; min-width: 36px; max-width: 100%; cursor: pointer;
 }
-.btn.small { min-height: 36px; min-width: 36px; padding: 2px 8px; font-size: var(--font-size-small); }
+.btn.small { min-height: 36px; min-width: 36px; padding: var(--space-0-5) var(--space-2); font-size: var(--font-size-small); }
 .btn:hover, .tab:hover { background: var(--color-surface); }
 .btn.primary { background: var(--color-accent); color: var(--color-accent-text); border-color: var(--color-accent); }
 .btn.primary:hover { filter: brightness(1.08); }

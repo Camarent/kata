@@ -70,6 +70,8 @@ export type PanelTab = "scan" | "review" | "courses" | "tracks" | "settings";
 export interface PanelHandlers {
   /** The user chose a tab. */
   onTab: (tab: PanelTab) => void | Promise<void>;
+  /** The header's Focus mode button: turns focus on for the default hours, or off when it is on. */
+  onFocusToggle?: () => void | Promise<void>;
   onSignIn: (input: ServerFormInput) => void | Promise<void>;
   onDisconnect: () => void | Promise<void>;
   onChangeServer: () => void;
@@ -182,5 +184,8 @@ export interface SettingsPageHandlers {
   onSignOutOpen(): void;
   onSignOutCancel(): void;
   onSignOutConfirm(): Promise<void>;
+  /** Change server and Disconnect on the Settings connection page. */
+  onChangeServer(): void;
+  onDisconnect(): void | Promise<void>;
   onBack(): void;
 }

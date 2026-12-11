@@ -23,6 +23,21 @@ STUB_RESULT = {
     "status": "pending",
     "concepts": [],
 }
+STUB_TRACKS = {
+    "items": [
+        {
+            "id": 1,
+            "name": "Alpha",
+            "deadline": "2027-01-01",
+            "priority": 0,
+            "status": "active",
+            "items": [],
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z",
+        }
+    ],
+    "next_before_id": None,
+}
 FILL_ENTRY = """
 const entry = document.querySelector('section.exam-entry');
 entry.querySelector('input[name="date"]').value = '2026-01-01';
@@ -39,7 +54,7 @@ def test_panel_exam_result_screen(browser_name: str, driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     open_panel(driver, browser_name)
     received: list[str] = []
-    with stub_core({"/exams/import": STUB_RESULT}, received) as base_url:
+    with stub_core({"/v1/tracks": STUB_TRACKS, "/exams/import": STUB_RESULT}, received) as base_url:
         seed_session(driver, base_url)
         grant_host_permission(driver, base_url)
         driver.get(panel_url(browser_name))
@@ -49,9 +64,11 @@ def test_panel_exam_result_screen(browser_name: str, driver: Any) -> None:
             return lambda d: d.execute_script(f"return !!document.querySelector('{selector}')")
 
         wait.until(present("nav.tabs"))
-        _click(driver, "nav.tabs wa-tab.tab-settings")
-        wait.until(present("button.open-exam-entry"))
-        _click(driver, "button.open-exam-entry")
+        _click(driver, "nav.tabs wa-tab.tab-tracks")
+        wait.until(present("section.tracks-tab button.open-track"))
+        _click(driver, "section.tracks-tab button.open-track")
+        wait.until(present("section.track-detail button.open-exam-entry"))
+        _click(driver, "section.track-detail button.open-exam-entry")
         wait.until(present("section.exam-entry"))
         driver.execute_script(FILL_ENTRY)
         wait.until(present("section.exam-result"))

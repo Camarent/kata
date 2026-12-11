@@ -1,6 +1,7 @@
 import type { Backend } from "./backgroundBackend";
 import type { ConceptScanError } from "./conceptScan";
 import type { ScanResult } from "./scanSession";
+import type { CourseConcept } from "./coreClientCourses";
 import type { TopicOverview, Joke, JokeSource, MiniQuestion, SummaryReply } from "./coreClientTypes";
 import type { ModelhostResult } from "./messages";
 
@@ -81,6 +82,9 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
     },
     async regenerateCourse(courseId: number): Promise<void> {
       if (!flag.isOn()) await backend.regenerateCourse(courseId);
+    },
+    async courseConcepts(courseId: number): Promise<CourseConcept[]> {
+      return flag.isOn() ? [] : backend.courseConcepts(courseId);
     },
   };
 }

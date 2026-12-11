@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
-import type { PanelState } from "../src/sidepanel";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PanelHandlers, PanelState } from "../src/sidepanel";
+import { renderSettingsView } from "../src/sidepanelSettingsView";
 import { requestActiveSite, settingsPageHandlers, type SiteGrantApi } from "../src/sidepanelSettings";
 import type { StorageArea } from "../src/tokenStore";
 import { ignoredClientHandlers, renderIgnoredList } from "../src/ui/panel/ignoredList";
@@ -23,6 +24,10 @@ import {
   TEXT_SETTINGS_SITES,
   TEXT_SIGNOUT_CONFIRM,
 } from "../src/ui/strings";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 /** Web Awesome form controls render as custom elements: the value and the checked state are properties. */
 type WaInput = HTMLElement & { value: string };
@@ -58,6 +63,46 @@ describe("settings home", () => {
     expect(rows).toHaveLength(MOUNTED_SETTINGS_PAGES.length);
     for (const row of rows) row.click();
     expect(onOpen.mock.calls.map(([page]) => page)).toEqual([...MOUNTED_SETTINGS_PAGES]);
+  });
+
+  it("draws every row as a plain wa-button, not a filled one", () => {
+    const screen = renderSettingsHome({ onOpen: vi.fn() });
+    const rows = [...screen.querySelectorAll<HTMLElement>("li.settings-row wa-button")];
+    expect(rows).toHaveLength(MOUNTED_SETTINGS_PAGES.length);
+    for (const row of rows) expect(row.getAttribute("appearance"), row.textContent ?? "").toBe("plain");
+  });
+
+  it("groups the rows under their section headings, each with its short line", () => {
+    vi.stubGlobal("chrome", { runtime: { getManifest: () => ({ version: "9.8.7" }) } });
+    const screen = renderSettingsHome({ onOpen: vi.fn() });
+    const sections = [...screen.querySelectorAll<HTMLElement>("section.settings-section")].map((section) => ({
+      heading: section.querySelector("h3")?.textContent,
+      line: section.querySelector("p.settings-section-line")?.textContent,
+      controls: [...section.querySelectorAll<HTMLElement>("li.settings-row wa-button")].map((b) => b.textContent),
+    }));
+    expect(sections.map((section) => [section.heading, section.controls])).toEqual([
+      ["Account and server", ["Connection", "Cloud key"]],
+      ["Scanning", ["Auto-scan sites", "Ignored words and topics"]],
+      ["Appearance", ["Appearance", "Jokes"]],
+      ["About", []],
+    ]);
+    for (const section of sections) expect(section.line).toBeTruthy();
+    expect(sections.at(-1)?.line).toBe("Version 9.8.7");
+  });
+
+  it("puts the Models section between Account and server and Scanning on the settings tab", () => {
+    const tab = renderSettingsView({} as PanelState, {} as PanelHandlers);
+    const sections = [...tab.querySelectorAll<HTMLElement>("section.settings-section")].map((section) => [
+      section.querySelector("h3")?.textContent,
+      [...section.querySelectorAll<HTMLElement>("li.settings-row wa-button, button")].map((b) => b.textContent),
+    ]);
+    expect(sections).toEqual([
+      ["Account and server", ["Connection", "Cloud key"]],
+      ["Models", ["Start", "Measure", "Status", "Use engine"]],
+      ["Scanning", ["Auto-scan sites", "Ignored words and topics"]],
+      ["Appearance", ["Appearance", "Jokes"]],
+      ["About", []],
+    ]);
   });
 });
 

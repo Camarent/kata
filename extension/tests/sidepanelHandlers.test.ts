@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PanelMessage, ReviewRow } from "../src/messages";
+import type { CourseLink, PanelMessage, ReviewRow } from "../src/messages";
 import type { MiniQuestion } from "../src/coreClientTypes";
 import type { PanelState } from "../src/sidepanel";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
+import { SETTINGS_KEYS } from "../src/settingsStore";
 import type { SettingsPageHandlers } from "../src/types";
 import type { SettingsPage } from "../src/ui/panel/settingsHome";
 import type { TokenStore } from "../src/tokenStore";
@@ -105,6 +106,60 @@ describe("onSortCourses", () => {
     expect(state.coursesSort).toBe("added");
     expect(state.coursesOrder).toBe("inverse");
     expect(draw).toHaveBeenCalled();
+  });
+});
+
+describe("onFocusToggle", () => {
+  const HOUR_MS = 3_600_000;
+
+  /** Handlers over a store with the given stored focus end time; `set` is the storage write spy. */
+  function focusHandlers(state: PanelState) {
+    const set = vi.fn().mockResolvedValue(undefined);
+    const api = {
+      runtime: { sendMessage: vi.fn() },
+      storage: { local: { get: vi.fn().mockResolvedValue({}), set } },
+    } as unknown as PanelChromeLike;
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw: vi.fn(),
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+    return { handlers, set };
+  }
+
+  it("turns focus on for the default three hours when it is off, and writes the end time", async () => {
+    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set(), focusEnds: null };
+    const { handlers, set } = focusHandlers(state);
+    const before = Date.now();
+
+    await handlers.onFocusToggle?.();
+
+    expect(state.focusEnds).toBeGreaterThanOrEqual(before + 3 * HOUR_MS);
+    expect(state.focusEnds).toBeLessThanOrEqual(Date.now() + 3 * HOUR_MS);
+    expect(set).toHaveBeenCalledWith({ [SETTINGS_KEYS.focusEndsAt]: state.focusEnds });
+  });
+
+  it("turns focus off when it is on, and writes null", async () => {
+    const state: PanelState = {
+      session: null,
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+      focusEnds: Date.now() + HOUR_MS,
+    };
+    const { handlers, set } = focusHandlers(state);
+
+    await handlers.onFocusToggle?.();
+
+    expect(state.focusEnds).toBeNull();
+    expect(set).toHaveBeenCalledWith({ [SETTINGS_KEYS.focusEndsAt]: null });
   });
 });
 
@@ -282,5 +337,45 @@ describe("onReviewQuiz", () => {
     await earlier;
 
     expect(state.reviewQuiz).toEqual({ status: "empty", questions: [], index: 0 });
+  });
+});
+
+describe("examResult onOpenItems", () => {
+  const course = (id: number, concept_ids: number[]): CourseLink => ({
+    id,
+    title: `Course ${id}`,
+    version: 1,
+    concept_ids,
+  });
+
+  /** Panel handlers over a listed course set; the other calls are never reached by these tests. */
+  function examHarness(courses: CourseLink[]) {
+    const api = { runtime: { sendMessage: vi.fn().mockResolvedValue({ ok: true }) } } as unknown as PanelChromeLike;
+    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set(), courses };
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw: vi.fn(),
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+    return { api, handlers };
+  }
+
+  it("opens the first listed course that covers a wrong concept, through the open course path", () => {
+    const { api, handlers } = examHarness([course(4, [1]), course(5, [3, 9]), course(6, [3])]);
+    handlers.examResult?.onOpenItems?.([3]);
+    expect(api.runtime.sendMessage).toHaveBeenCalledWith({ type: "panel:openCourse", courseId: 5 });
+  });
+
+  it("opens nothing when no listed course covers a wrong concept", () => {
+    const { api, handlers } = examHarness([course(4, [1])]);
+    handlers.examResult?.onOpenItems?.([3]);
+    expect(api.runtime.sendMessage).not.toHaveBeenCalled();
   });
 });

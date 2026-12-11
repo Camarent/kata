@@ -5,6 +5,7 @@ import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { PANEL_CSS } from "../src/ui/panelCss";
 import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike } from "../src/sidepanelBoot";
 import type { PanelMessage, PanelReply } from "../src/messages";
+import { SETTINGS_KEYS } from "../src/settingsStore";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
 import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_PAGE, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
@@ -254,12 +255,13 @@ describe("bootPanel", () => {
   it("a cancelled change drops the typed URL: the next Change server prefills the session's", async () => {
     const { api } = fakeChrome({ ok: false, error: "core is unreachable" }, signedIn);
     await bootPanel(mountPoint(), api);
+    await openConnectionPage();
     root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(failureMessage("network").message));
     [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === "Cancel")!.click();
-    await vi.waitFor(() => expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000"));
+    await vi.waitFor(() => expect(root.querySelector(".settings-connection .origin")?.textContent).toContain("http://localhost:8000"));
     root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("http://localhost:8000");
@@ -283,6 +285,7 @@ describe("bootPanel", () => {
   it("Disconnect removes the session origin, sends panel:disconnect and draws first-run", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
+    await openConnectionPage();
     root.querySelector<HTMLElement>("wa-button.disconnect")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     expect(permissions.remove).toHaveBeenCalledWith({ origins: ["http://localhost:8000/*"] });
@@ -293,16 +296,18 @@ describe("bootPanel", () => {
   it("a refused disconnect keeps the origin permission and the session on screen", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: false, error: "x" }, signedIn);
     await bootPanel(mountPoint(), api);
+    await openConnectionPage();
     root.querySelector<HTMLElement>("wa-button.disconnect")!.click();
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:disconnect" }));
     await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("x"));
-    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:disconnect" });
     expect(permissions.remove).not.toHaveBeenCalled();
-    expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000");
+    expect(root.querySelector(".settings-connection .origin")?.textContent).toContain("http://localhost:8000");
   });
 
   it("Change server asks for the new origin, signs in, then removes the old origin", async () => {
     const { api, sendMessage, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
+    await openConnectionPage();
     root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("http://localhost:8000");
     submitSignIn(root, "https://kata.example.org");
@@ -319,11 +324,12 @@ describe("bootPanel", () => {
   it("Cancel in change mode returns to the connected view without touching permissions", async () => {
     const { api, permissions } = fakeChrome({ ok: true }, signedIn);
     await bootPanel(mountPoint(), api);
+    await openConnectionPage();
     root.querySelector<HTMLElement>("wa-button.change-server")!.click();
     await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
     const cancel = [...root.querySelectorAll<HTMLElement>("button, wa-button")].find((b) => b.textContent === "Cancel")!;
     cancel.click();
-    await vi.waitFor(() => expect(root.querySelector("p.origin")?.textContent).toBe("http://localhost:8000"));
+    await vi.waitFor(() => expect(root.querySelector(".settings-connection .origin")?.textContent).toContain("http://localhost:8000"));
     expect(permissions.request).not.toHaveBeenCalled();
     expect(permissions.remove).not.toHaveBeenCalled();
   });
@@ -342,28 +348,48 @@ describe("bootPanel", () => {
   const reviewRows = [{ conceptId: 5, label: "ser", state: null, evidence: "" }];
   const signedIn = { baseUrl: "http://localhost:8000", token: "t" };
 
+  /** Opens Settings, then its Connection page, where Change server and Disconnect now sit. */
+  async function openConnectionPage(): Promise<void> {
+    openSettings();
+    await vi.waitFor(() => expect(root.querySelector("wa-button.open-connection")).not.toBeNull());
+    root.querySelector<HTMLElement>("wa-button.open-connection")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.settings-connection")).not.toBeNull());
+  }
+
   /** Clicks the tab button of `tab` in the tab bar. */
   const openTab = (tab: string): void => {
     root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
   };
 
+  /** Clicks the Settings button in the panel header. */
+  const openSettings = (): void => {
+    root.querySelector<HTMLElement>(".panel-head wa-button.open-settings")!.click();
+  };
+
   describe("tab bar", () => {
-    // Lists is a section of the Courses tab (design note D10), so the bar has five tabs.
+    // Lists is a section of the Courses tab (design note D10); Settings opens from the header, so the bar has four tabs.
     it.each([
       ["review", "li.review-row"],
       ["courses", "section.courses-tab"],
       ["tracks", "section.tracks-tab"],
-      ["settings", "section.settings-home"],
       ["scan", "section.scan-results"],
     ])("a click on the %s tab draws its registry screen (%s)", async (tab, selector) => {
       const { api } = fakeChrome({ ok: true, data: reviewRows }, signedIn);
       await bootPanel(mountPoint(), api);
       // Start from another tab, so the click has to leave it.
-      openTab(tab === "scan" ? "settings" : "scan");
+      openTab(tab === "scan" ? "review" : "scan");
       await vi.waitFor(() => expect(root.querySelector("nav.tabs")).not.toBeNull());
       openTab(tab);
       await vi.waitFor(() => expect(root.querySelector(selector)).not.toBeNull());
       expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains(`tab-${tab}`)).toBe(true);
+    });
+
+    it("the header Settings button draws the settings home and leaves the tab bar on its tab", async () => {
+      const { api } = fakeChrome({ ok: true, data: reviewRows }, signedIn);
+      await bootPanel(mountPoint(), api);
+      openSettings();
+      await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
+      expect(root.querySelector("nav.tabs wa-tab[aria-current]")).toBeNull();
     });
 
     it.each(["Enter", " "])("the %j key on a focused tab draws its screen, as a click does", async (key) => {
@@ -373,7 +399,7 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(root.querySelector("li.review-row")).not.toBeNull());
     });
 
-    it("draws the five tabs of the bar in order", async () => {
+    it("draws the four tabs of the bar in order, with no Settings tab", async () => {
       const { api } = fakeChrome({ ok: true }, signedIn);
       await bootPanel(mountPoint(), api);
       expect([...root.querySelectorAll("nav.tabs wa-tab")].map((b) => [...b.classList].find((c) => c.startsWith("tab-")))).toEqual([
@@ -381,7 +407,6 @@ describe("bootPanel", () => {
         "tab-review",
         "tab-courses",
         "tab-tracks",
-        "tab-settings",
       ]);
     });
   });
@@ -469,6 +494,43 @@ describe("bootPanel", () => {
     });
   });
 
+  describe("focus mode", () => {
+    const FOCUS_TOGGLE = "div.panel-head wa-button.focus-toggle";
+
+    /** Fake chrome with the stored focus end time (none when undefined); `fire` runs the storage.onChanged listeners. */
+    function focusChrome(focusEnds: number | null | undefined) {
+      const items: Record<string, unknown> = { "kata.session": signedIn, "kata.oidc": OIDC_TOKENS };
+      if (focusEnds !== undefined) items[SETTINGS_KEYS.focusEndsAt] = focusEnds;
+      const area = memoryArea(items);
+      const listeners: Array<(changes: Record<string, { newValue?: unknown }>) => void> = [];
+      const api: PanelChromeLike = {
+        runtime: { sendMessage: vi.fn(async (): Promise<PanelReply> => ({ ok: true, data: null })) },
+        storage: { local: area, onChanged: { addListener: (listener) => void listeners.push(listener) } },
+        permissions: fakePermissions(),
+      };
+      const fire = (changes: Record<string, { newValue?: unknown }>) => listeners.forEach((listener) => listener(changes));
+      return { api, area, fire };
+    }
+
+    it("boot shows the header Focus button on when the stored end time is still in the future", async () => {
+      const root = mountPoint();
+      const { api } = focusChrome(Date.now() + 3_600_000);
+      await bootPanel(root, api);
+      await vi.waitFor(() => expect(root.querySelector(FOCUS_TOGGLE)?.getAttribute("aria-pressed")).toBe("true"));
+    });
+
+    it("a stored focus change from another context updates the header Focus button without a reload", async () => {
+      const root = mountPoint();
+      const { api, area, fire } = focusChrome(null);
+      await bootPanel(root, api);
+      await vi.waitFor(() => expect(root.querySelector(FOCUS_TOGGLE)?.getAttribute("aria-pressed")).toBe("false"));
+
+      await area.set({ [SETTINGS_KEYS.focusEndsAt]: Date.now() + 3_600_000 });
+      fire({ [SETTINGS_KEYS.focusEndsAt]: { newValue: Date.now() + 3_600_000 } });
+      await vi.waitFor(() => expect(root.querySelector(FOCUS_TOGGLE)?.getAttribute("aria-pressed")).toBe("true"));
+    });
+  });
+
   describe("exam mode switch", () => {
     /** Fake chrome whose background keeps exam mode in `background.on`; `fire` runs the storage.onChanged listeners. */
     function examChrome(initiallyOn: boolean) {
@@ -501,14 +563,14 @@ describe("bootPanel", () => {
     it("shows the exam mode the background reports on boot", async () => {
       const { api } = examChrome(true);
       await bootPanel(mountPoint(), api);
-      openTab("settings");
+      openSettings();
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
     });
 
     it("turning the switch on sends panel:examMode:start and shows the re-read state", async () => {
       const { api, sendMessage } = examChrome(false);
       await bootPanel(mountPoint(), api);
-      openTab("settings");
+      openSettings();
       await vi.waitFor(() => expect(switchButton()).not.toBeNull());
       switchButton()!.click();
       await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:start" }));
@@ -519,7 +581,7 @@ describe("bootPanel", () => {
     it("turning the switch off sends panel:examMode:end and opens the exam result screen", async () => {
       const { api, sendMessage } = examChrome(true);
       await bootPanel(mountPoint(), api);
-      openTab("settings");
+      openSettings();
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
       switchButton()!.click();
       await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:end" }));
@@ -527,10 +589,32 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(root.querySelector(".em-result")).not.toBeNull());
     });
 
+    it("turning the switch off from the scan tab still opens the exam result screen", async () => {
+      const { api, sendMessage } = examChrome(true);
+      await bootPanel(mountPoint(), api);
+      openTab("scan");
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
+      switchButton()!.click();
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:end" }));
+      await vi.waitFor(() => expect(root.querySelector(".em-result")).not.toBeNull());
+    });
+
+    it("turning the switch off while a settings sub-page is open shows the exam result screen", async () => {
+      const { api, sendMessage } = examChrome(true);
+      await bootPanel(mountPoint(), api);
+      openSettings();
+      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
+      root.querySelector<HTMLElement>("li.settings-row wa-button.open-appearance")!.click();
+      await vi.waitFor(() => expect(root.querySelector(".settings-home")).toBeNull());
+      switchButton()!.click();
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:end" }));
+      await vi.waitFor(() => expect(root.querySelector(".em-result")).not.toBeNull());
+    });
+
     it("a kata.examMode change re-reads the state and redraws the switch", async () => {
       const { api, background, fire } = examChrome(false);
       await bootPanel(mountPoint(), api);
-      openTab("settings");
+      openSettings();
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
       background.on = true;
       fire({ "kata.examMode": { newValue: { sessionId: "7" } } });
@@ -550,14 +634,14 @@ describe("bootPanel", () => {
       const { api, background } = examChrome(true);
       background.failState = true;
       await bootPanel(mountPoint(), api);
-      openTab("settings");
+      openSettings();
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
     });
 
     it("a failed re-read on a storage change counts as off without an unhandled rejection", async () => {
       const { api, background, fire } = examChrome(true);
       await bootPanel(mountPoint(), api);
-      openTab("settings");
+      openSettings();
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
       background.failState = true;
       fire({ "kata.examMode": {} });
@@ -1010,6 +1094,11 @@ describe("bootPanel Tracks tab and settings home", () => {
     root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
   };
 
+  /** Clicks the Settings button in the panel header. */
+  const openSettings = (): void => {
+    root.querySelector<HTMLElement>(".panel-head wa-button.open-settings")!.click();
+  };
+
   /** A track as the core sends it (`TrackOut`), with the fields the tab reads. */
   const track = (id: number, name: string, status = "active") => ({
     id,
@@ -1021,6 +1110,14 @@ describe("bootPanel Tracks tab and settings home", () => {
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
   });
+
+  /** Opens the track detail of the first listed track from the Tracks tab, then its Enter exam results button. */
+  const openExamFromDetail = async (): Promise<void> => {
+    openTab("tracks");
+    await vi.waitFor(() => expect(root.querySelector("button.open-track")).not.toBeNull());
+    root.querySelector<HTMLButtonElement>("button.open-track")!.click();
+    root.querySelector<HTMLButtonElement>("section.track-detail button.open-exam-entry")!.click();
+  };
 
   it("the Tracks tab draws the rows of the panel:tracks reply, sorted by name", async () => {
     root = document.createElement("main");
@@ -1053,7 +1150,7 @@ describe("bootPanel Tracks tab and settings home", () => {
       "panel:ignored": { ok: true, data: [{ concept_id: 8, label: "serial" }] },
     });
     await bootPanel(root, api);
-    openTab("settings");
+    openSettings();
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
     root.querySelector<HTMLElement>("wa-button.open-ignored")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.ignored-list")?.textContent).toContain("serial"));
@@ -1068,7 +1165,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     document.body.append(root);
     const { api, sendMessage, permissions } = chromeWith({});
     await bootPanel(root, api);
-    openTab("settings");
+    openSettings();
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
     root.querySelector<HTMLElement>("wa-button.open-sites")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.settings-sites")).not.toBeNull());
@@ -1086,7 +1183,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     document.body.append(root);
     const { api, sendMessage, permissions } = chromeWith({}, fakePermissions(false));
     await bootPanel(root, api);
-    openTab("settings");
+    openSettings();
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
     root.querySelector<HTMLElement>("wa-button.open-sites")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.settings-sites")).not.toBeNull());
@@ -1096,7 +1193,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "panel:addCurrentSite" }));
   });
 
-  it("the settings tab opens the exam entry, saving imports the result and draws the result screen with its score", async () => {
+  it("the track detail opens the exam entry, saving imports the result and draws the result screen with its score", async () => {
     root = document.createElement("main");
     document.body.append(root);
     const stored = {
@@ -1108,10 +1205,12 @@ describe("bootPanel Tracks tab and settings home", () => {
       status: "pending",
       concepts: [],
     };
-    const { api, sendMessage } = chromeWith({ "panel:importExamResult": { ok: true, data: stored } });
+    const { api, sendMessage } = chromeWith({
+      "panel:importExamResult": { ok: true, data: stored },
+      "panel:tracks": { ok: true, data: { items: [track(1, "Alpha")], next_before_id: null } },
+    });
     await bootPanel(root, api);
-    openTab("settings");
-    root.querySelector<HTMLButtonElement>("button.open-exam-entry")!.click();
+    await openExamFromDetail();
     const entry = root.querySelector("section.exam-entry")!;
     entry.querySelector<HTMLInputElement>('input[name="date"]')!.value = "2026-01-01";
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "85";
@@ -1127,14 +1226,29 @@ describe("bootPanel Tracks tab and settings home", () => {
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:confirmExamResult", resultId: 5, conceptIds: [] });
   });
 
-  /** Opens the exam entry on the settings tab and fills the date; the caller sets the score and saves. */
+  it("the track detail exam button opens the entry form over an open Settings sub-page", async () => {
+    root = document.createElement("main");
+    document.body.append(root);
+    const { api } = chromeWith({ "panel:tracks": { ok: true, data: { items: [track(1, "Alpha")], next_before_id: null } } });
+    await bootPanel(root, api);
+    openSettings();
+    await vi.waitFor(() => expect(root.querySelector("li.settings-row wa-button.open-appearance")).not.toBeNull());
+    root.querySelector<HTMLElement>("li.settings-row wa-button.open-appearance")!.click();
+    await vi.waitFor(() => expect(root.querySelector(".settings-home")).toBeNull());
+    await openExamFromDetail();
+    await vi.waitFor(() => expect(root.querySelector("section.exam-entry")).not.toBeNull());
+  });
+
+  /** Opens the exam entry from the track detail and fills the date; the caller sets the score and saves. */
   const openFilledEntry = async (replies: Record<string, PanelReply>) => {
     root = document.createElement("main");
     document.body.append(root);
-    const chrome = chromeWith(replies);
+    const chrome = chromeWith({
+      "panel:tracks": { ok: true, data: { items: [track(1, "Alpha")], next_before_id: null } },
+      ...replies,
+    });
     await bootPanel(root, chrome.api);
-    openTab("settings");
-    root.querySelector<HTMLButtonElement>("button.open-exam-entry")!.click();
+    await openExamFromDetail();
     const entry = root.querySelector("section.exam-entry")!;
     entry.querySelector<HTMLInputElement>('input[name="date"]')!.value = "2026-01-01";
     return { entry, sendMessage: chrome.sendMessage };
@@ -1188,7 +1302,54 @@ describe("bootPanel Tracks tab and settings home", () => {
     );
   });
 
-  it("the result screen with a wrong concept draws no Open course items button until it is wired", async () => {
+  it("Open course items draws the course page of the listed course and removes the result screen", async () => {
+    const stored = {
+      id: 9,
+      origin: "page",
+      taken_at: "2026-01-01T00:00:00Z",
+      passed: false,
+      score: 0.4,
+      status: "pending",
+      concepts: [{ concept_id: 3, correct: false, confirmed: false }],
+    };
+    const { entry } = await openFilledEntry({
+      "panel:importExamResult": { ok: true, data: stored },
+      "panel:courses": { ok: true, data: { items: [{ id: 4, title: "Algebra", status: "ready", concept_ids: [3] }], limit: 5, total: 1 } },
+      "panel:openCourse": { ok: true },
+    });
+    entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "40";
+    clickHost(entry.querySelector("wa-button.save-result"));
+    await vi.waitFor(() => expect(root.querySelector("wa-button.exam-open-items")).not.toBeNull());
+    clickHost(root.querySelector("wa-button.exam-open-items"));
+    await vi.waitFor(() => expect(root.querySelector("section.course-page")).not.toBeNull());
+    expect(root.querySelector("section.exam-result")).toBeNull();
+  });
+
+  it("a refused panel:openCourse keeps the result screen and shows its message", async () => {
+    const stored = {
+      id: 10,
+      origin: "page",
+      taken_at: "2026-01-01T00:00:00Z",
+      passed: false,
+      score: 0.4,
+      status: "pending",
+      concepts: [{ concept_id: 3, correct: false, confirmed: false }],
+    };
+    const { entry } = await openFilledEntry({
+      "panel:importExamResult": { ok: true, data: stored },
+      "panel:courses": { ok: true, data: { items: [{ id: 4, title: "Algebra", status: "ready", concept_ids: [3] }], limit: 5, total: 1 } },
+      "panel:openCourse": { ok: false, error: "open refused" },
+    });
+    entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "40";
+    clickHost(entry.querySelector("wa-button.save-result"));
+    await vi.waitFor(() => expect(root.querySelector("wa-button.exam-open-items")).not.toBeNull());
+    clickHost(root.querySelector("wa-button.exam-open-items"));
+    await vi.waitFor(() => expect(root.querySelector("p.exam-open-error")?.textContent).toBe(failureMessage("unknown").message));
+    expect(root.querySelector("section.exam-result")).not.toBeNull();
+    expect(root.querySelector("section.course-page")).toBeNull();
+  });
+
+  it("the result screen with a wrong concept draws no Open course items button when no listed course covers the concept", async () => {
     const stored = {
       id: 8,
       origin: "page",
@@ -1211,7 +1372,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     document.body.append(root);
     const { api } = chromeWith({ "panel:ignored": { ok: false, error: "gone" } });
     await bootPanel(root, api);
-    openTab("settings");
+    openSettings();
     await vi.waitFor(() => expect(root.querySelector("section.settings-home")).not.toBeNull());
     root.querySelector<HTMLElement>("wa-button.open-ignored")!.click();
     // Let the refused reply settle; the page must not open and nothing may reject unhandled.

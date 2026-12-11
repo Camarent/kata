@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from tests.browser import test_shots_float, test_shots_panel_learn, test_shots_panel_scan
 from tests.browser.shots import SHOT_PLAN_PATH, SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -72,6 +73,19 @@ def test_set_viewport_sets_inner_width_and_shot_png_width(
     assert names == [path.name]
     assert inner_width == width
     assert png_width == width
+
+
+def test_every_panel_screen_in_plan_has_a_shot_setup() -> None:
+    # A panel screen listed in shot_screens.json but set up in neither panel shot file is shot nowhere,
+    # and no test would fail for it. The float screens have their setups in test_shots_float.
+    panel_screens = [
+        screen
+        for screen in load_shot_plan().screens
+        if screen not in test_shots_float.FLOAT_SCREENS
+    ]
+    covered = set(test_shots_panel_scan.SCREEN_SETUPS) | set(test_shots_panel_learn._NAVIGATE)
+    without_setup = [screen for screen in panel_screens if screen not in covered]
+    assert without_setup == [], f"panel screens with no shot setup: {', '.join(without_setup)}"
 
 
 def test_load_shot_plan_sizes_are_int_tuples_matching_json() -> None:

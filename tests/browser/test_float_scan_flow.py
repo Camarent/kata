@@ -1,12 +1,13 @@
 """End-to-end floating menu scan flow in a real browser, with real mouse input.
 
-The built extension runs on float.html against the stub core (stub_core.py). The float menu is
-`.kata-float` (extension/src/ui/card/pin.tsx): its mascot button opens the menu, and the scan state is
-`.pin-scan[data-scan]` with the scan button (`.menu-scan`, shown when idle) and the stop button
-(`.menu-stop`, shown when running). Every click is real input: Chrome gets CDP `Input.dispatchMouseEvent`,
-Firefox gets ActionChains. A running job (`/jobs/1` status "running") keeps the scan running until stop;
-a failed job (`/jobs/1` status "failed") shows the failed state. Runs once per browser (browser_name param,
-see conftest.py); nothing here reaches beyond 127.0.0.1.
+The built extension runs on float.html against the stub core (stub_core.py). The mascot in the pin bar
+(`.kata-float .pinwrap .pinbtn`, ui/card/pinView.tsx) opens the main card (`.card-main`); its scan button
+(`.card-main .scan`) starts a scan and the scan card (`.card-scan`, ui/card/cardScan.tsx) shows the state:
+`.status.scanning` while running, with the stop button (`.card-scan .stop`), and `.status.error` when failed.
+Every click is real input: Chrome gets CDP `Input.dispatchMouseEvent`, Firefox gets ActionChains. A running
+job (`/jobs/1` status "running") keeps the scan running until stop; a failed job (`/jobs/1` status "failed")
+shows the failed state. Runs once per browser (browser_name param, see conftest.py); nothing here reaches
+beyond 127.0.0.1.
 """
 
 from __future__ import annotations
@@ -19,10 +20,15 @@ from browser.stub_core import stub_core
 
 FLOAT_PATH = "/float.html"
 PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
-MENU_TOGGLE_SELECTOR = ".kata-float .pinwrap .pinbtn"
-SCAN_BUTTON_SELECTOR = ".kata-float .menu-scan"
-STOP_BUTTON_SELECTOR = ".kata-float .menu-stop"
-SCAN_STATE_SELECTOR = ".kata-float .pin-scan[data-scan='{state}']"
+MASCOT_SELECTOR = ".kata-float .pinwrap .pinbtn"
+CARD_SELECTOR = ".card-main"
+SCAN_BUTTON_SELECTOR = ".card-main .scan"
+STOP_BUTTON_SELECTOR = ".card-scan .stop"
+# Scan card status classes: `status scanning` while running, `status error` when failed.
+RUNNING_STATUS_SELECTOR = ".card-scan .status.scanning"
+FAILED_STATUS_SELECTOR = ".card-scan .status.error"
+# Back to idle: Stop returns the card to the main screen, whose scan button is shown again.
+IDLE_SELECTOR = ".card-main .scan"
 # Centre of the element in viewport CSS pixels, plus its size: a hidden (display none) element has no size.
 CENTER_SCRIPT = (
     "const r = arguments[0].getBoundingClientRect();"
@@ -73,8 +79,9 @@ def _open_float(driver: Any, page_server: str, base_url: str) -> Any:
 
 
 def _start_scan(browser_name: str, wait: Any) -> None:
-    # The menu is closed at first: the mascot opens it, then the idle scan button starts the scan.
-    wait.until(lambda d: _mouse_click(d, browser_name, MENU_TOGGLE_SELECTOR))
+    # The card is closed at first: the mascot opens it, then its idle scan button starts the scan.
+    wait.until(lambda d: _mouse_click(d, browser_name, MASCOT_SELECTOR))
+    wait.until(lambda d: deep_exists(d, CARD_SELECTOR))
     wait.until(lambda d: _mouse_click(d, browser_name, SCAN_BUTTON_SELECTOR))
 
 
@@ -86,11 +93,11 @@ def test_float_scan_runs_then_stop_returns_to_idle(
     with stub_core(RUNNING_ROUTES) as base_url:
         wait = _open_float(driver, page_server, base_url)
         _start_scan(browser_name, wait)
-        wait.until(lambda d: deep_exists(d, SCAN_STATE_SELECTOR.format(state="running")))
+        wait.until(lambda d: deep_exists(d, RUNNING_STATUS_SELECTOR))
 
         wait.until(lambda d: _mouse_click(d, browser_name, STOP_BUTTON_SELECTOR))
-        wait.until(lambda d: deep_exists(d, SCAN_STATE_SELECTOR.format(state="idle")))
-        assert deep_exists(driver, SCAN_STATE_SELECTOR.format(state="running")) is False
+        wait.until(lambda d: deep_exists(d, IDLE_SELECTOR))
+        assert deep_exists(driver, RUNNING_STATUS_SELECTOR) is False
 
 
 def test_float_scan_failure_shows_failed_state(
@@ -101,6 +108,6 @@ def test_float_scan_failure_shows_failed_state(
     with stub_core(FAILED_ROUTES) as base_url:
         wait = _open_float(driver, page_server, base_url)
         _start_scan(browser_name, wait)
-        wait.until(lambda d: deep_exists(d, SCAN_STATE_SELECTOR.format(state="failed")))
-        assert deep_exists(driver, SCAN_STATE_SELECTOR.format(state="failed")) is True
-        assert deep_exists(driver, SCAN_STATE_SELECTOR.format(state="running")) is False
+        wait.until(lambda d: deep_exists(d, FAILED_STATUS_SELECTOR))
+        assert deep_exists(driver, FAILED_STATUS_SELECTOR) is True
+        assert deep_exists(driver, RUNNING_STATUS_SELECTOR) is False

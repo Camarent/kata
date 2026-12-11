@@ -85,4 +85,25 @@ describe("SettingsStore", () => {
     await expect(store.setJokeIntervalHours(0)).rejects.toThrow();
     await expect(store.setJokeIntervalHours(Number.NaN)).rejects.toThrow();
   });
+
+  it("reads focus mode as off when nothing or a non-number is stored", async () => {
+    expect(await new SettingsStore(fakeArea()).focusEnds()).toBeNull();
+    const area = fakeArea({ [SETTINGS_KEYS.focusEndsAt]: "soon" });
+    expect(await new SettingsStore(area).focusEnds()).toBeNull();
+  });
+
+  it("writes and reads the focus end time, and null turns focus off", async () => {
+    const area = fakeArea();
+    const store = new SettingsStore(area);
+    await store.setFocusEnds(1_700_000_000_000);
+    expect(await store.focusEnds()).toBe(1_700_000_000_000);
+    await store.setFocusEnds(null);
+    expect(await store.focusEnds()).toBeNull();
+  });
+
+  it("rejects a focus end time that is not finite", async () => {
+    const store = new SettingsStore(fakeArea());
+    await expect(store.setFocusEnds(Number.NaN)).rejects.toThrow();
+    await expect(store.setFocusEnds(Number.POSITIVE_INFINITY)).rejects.toThrow();
+  });
 });

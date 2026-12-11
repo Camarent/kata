@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
+import type { SettingsPageHandlers } from "../src/types";
 import { button } from "../src/ui/dom";
 import { routeScreen } from "../src/ui/panel/router";
 import { SCREENS } from "../src/ui/panel/screens";
@@ -224,16 +225,33 @@ describe("panel shell screens, one test per inventory state", () => {
       link,
     });
 
+    it("header Focus mode button: aria-pressed follows focus state and a click calls onFocusToggle", () => {
+      const onFocusToggle = vi.fn();
+      renderPanel(root, { ...connected({ serverUp: true, unsynced: 0 }), focusEnds: Date.now() + 60_000 }, { ...handlers(), onFocusToggle });
+      const button = root.querySelector<HTMLElement>("div.panel-head wa-button.focus-toggle");
+      expect(button?.getAttribute("aria-pressed")).toBe("true");
+      button?.click();
+      expect(onFocusToggle).toHaveBeenCalledTimes(1);
+    });
+
+    it("header Focus mode button: an ended or unset focus time reads as off", () => {
+      renderPanel(root, { ...connected({ serverUp: true, unsynced: 0 }), focusEnds: Date.now() - 1 }, { ...handlers(), onFocusToggle: vi.fn() });
+      expect(root.querySelector("div.panel-head wa-button.focus-toggle")?.getAttribute("aria-pressed")).toBe("false");
+      renderPanel(root, connected({ serverUp: true, unsynced: 0 }), { ...handlers(), onFocusToggle: vi.fn() });
+      expect(root.querySelector("div.panel-head wa-button.focus-toggle")?.getAttribute("aria-pressed")).toBe("false");
+    });
+
     it("connected: shows Connected with no retry button", () => {
       renderPanel(root, connected({ serverUp: true, unsynced: 0 }), handlers());
-      expect(root.querySelector("div.conn-detail p.conn-state")?.textContent).toBe(TEXT_CONN_DETAIL[0]);
+      expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[0]);
+      expect(root.querySelector("div.conn-detail p.conn-state")).toBeNull();
       expect(root.querySelector("wa-button.retry-now")).toBeNull();
     });
 
     it("offline: shows Server down with the unsynced count, the scan note, Retry now and Show unsynced marks", () => {
       const h = handlers();
       renderPanel(root, connected({ serverUp: false, unsynced: 3 }), h);
-      expect(root.querySelector("div.conn-detail p.conn-state")?.textContent).toBe(
+      expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(
         INLINE_PENDING_COPY.serverDownUnsynced.replace("{n}", "3"),
       );
       expect(root.querySelector("div.conn-detail p.conn-note")?.textContent).toBe(TEXT_CONN_DETAIL[4]);
@@ -245,9 +263,45 @@ describe("panel shell screens, one test per inventory state", () => {
 
     it("error: shows plain Server down when no marks wait", () => {
       renderPanel(root, connected({ serverUp: false, unsynced: 0 }), handlers());
-      expect(root.querySelector("div.conn-detail p.conn-state")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
+      expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
       expect(root.querySelector("wa-button.show-queue")).toBeNull();
     });
+  });
+
+  it("header holds one status and no server controls; the settings connection page holds both buttons", () => {
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, link: { serverUp: true, unsynced: 0 } }, handlers());
+    expect(root.querySelectorAll("div.panel-head .connind")).toHaveLength(1);
+    expect(root.querySelector("div.panel-head wa-button.change-server")).toBeNull();
+    expect(root.querySelector("div.panel-head wa-button.disconnect")).toBeNull();
+    const pages: SettingsPageHandlers = {
+      open: vi.fn(() => Promise.resolve()),
+      onRemoveSite: vi.fn(() => Promise.resolve()),
+      onAddSite: vi.fn(() => Promise.resolve()),
+      onToggleJokes: vi.fn(() => Promise.resolve()),
+      onJokeInterval: vi.fn(() => Promise.resolve()),
+      onTheme: vi.fn(() => Promise.resolve()),
+      onSignOutOpen: vi.fn(),
+      onSignOutCancel: vi.fn(),
+      onSignOutConfirm: vi.fn(() => Promise.resolve()),
+      onChangeServer: vi.fn(),
+      onDisconnect: vi.fn(),
+      onBack: vi.fn(),
+    };
+    renderPanel(
+      root,
+      {
+        session,
+        rows: [],
+        status: { kind: "idle" },
+        tab: "settings",
+        ignored: [],
+        settings: { sites: [], jokesEnabled: true, jokeIntervalHours: 2, theme: "system" },
+        settingsPage: "connection",
+      },
+      handlers({ settingsPages: pages }),
+    );
+    expect(root.querySelector(".settings-connection wa-button.change-server")).not.toBeNull();
+    expect(root.querySelector(".settings-connection wa-button.disconnect")).not.toBeNull();
   });
 
   describe("offline queue (empty, offline)", () => {
@@ -303,10 +357,20 @@ describe("panel shell screens, one test per inventory state", () => {
 
   it("tab bar: only the current tab is marked selected, not the first one", () => {
     const root = document.createElement("div");
-    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "settings" }, handlers());
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "courses" }, handlers());
     const selected = [...root.querySelectorAll("nav.tabs wa-tab")].map((tab) => tab.getAttribute("aria-selected"));
-    expect(selected).toEqual(["false", "false", "false", "false", "true"]);
-    expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-settings")).toBe(true);
+    expect(selected).toEqual(["false", "false", "true", "false"]);
+    expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-courses")).toBe(true);
+    expect(root.querySelector("nav.tabs wa-tab.tab-courses")?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("header: the Settings button opens the settings tab and is not a tab", () => {
+    const root = document.createElement("div");
+    const onTab = vi.fn();
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "scan" }, { ...handlers(), onTab });
+    expect(root.querySelector("nav.tabs wa-tab.tab-settings")).toBeNull();
+    root.querySelector<HTMLElement>(".panel-head wa-button.open-settings")!.click();
+    expect(onTab).toHaveBeenCalledWith("settings");
   });
 
   it("scan strip: state, chunk and model parts are joined by a separator", () => {

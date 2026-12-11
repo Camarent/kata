@@ -3,6 +3,12 @@ import type { ClassAttributes, HTMLAttributes } from "preact";
 /** Attributes Preact accepts on a Web Awesome element; the library itself is loaded by ui/jsx/webAwesome. */
 export type WaAttributes = HTMLAttributes<HTMLElement> & { disabled?: boolean; type?: string; value?: string };
 
+/** A wa-button: the common attributes plus the Web Awesome variant (brand is the primary button). */
+export type WaButtonAttributes = WaAttributes & {
+  variant?: "brand" | "neutral" | "success" | "warning" | "danger";
+  appearance?: "accent" | "filled" | "outlined" | "plain";
+};
+
 /** A wa-input element: a Web Awesome text field whose typed text is its value property. */
 export type WaInput = HTMLElement & { value: string };
 
@@ -14,7 +20,7 @@ export type WaInputAttributes = Omit<WaAttributes, "ref"> &
 declare module "preact" {
   namespace JSX {
     interface IntrinsicElements {
-      "wa-button": WaAttributes;
+      "wa-button": WaButtonAttributes;
       "wa-input": WaInputAttributes;
     }
   }

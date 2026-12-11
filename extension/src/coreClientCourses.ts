@@ -19,6 +19,23 @@ export interface ProgressSaved {
   evidence_written: number;
 }
 
+/** One concept in a course's regenerate preview. `label` is empty and `state` is `missing` when the concept is no longer visible. */
+export interface CourseConcept {
+  id: number;
+  label: string;
+  state: "new" | "learning" | "known" | "missing";
+}
+
+/**
+ * Answer of `GET /v1/courses/{id}/regenerate-preview`: what a regenerate would keep, add and drop against the
+ * caller's marks. `carried` and `dropped` are the course's concepts; `added` is not part of the course yet.
+ */
+export interface RegeneratePreview {
+  carried: CourseConcept[];
+  added: CourseConcept[];
+  dropped: CourseConcept[];
+}
+
 /** The caller's ready courses, newest first (first page of `GET /v1/courses`). */
 export async function listCourses(client: CoreClient): Promise<CourseSummary[]> {
   const res = await client.request<{ items: CourseSummary[] }>("GET", "/v1/courses");
@@ -39,6 +56,11 @@ export function createCourse(client: CoreClient, title: string): Promise<CourseA
 /** Queue a rebuild of a course (`POST /v1/courses/{id}/regenerate`). Throws CoreHttpError with `code` on 409/404. */
 export function regenerateCourse(client: CoreClient, courseId: number): Promise<CourseAccepted> {
   return client.request<CourseAccepted>("POST", `/v1/courses/${encodeURIComponent(courseId)}/regenerate`);
+}
+
+/** What regenerating the course would keep, add and drop (`GET /v1/courses/{id}/regenerate-preview`). Writes nothing. */
+export function regeneratePreview(client: CoreClient, courseId: number): Promise<RegeneratePreview> {
+  return client.request<RegeneratePreview>("GET", `/v1/courses/${encodeURIComponent(courseId)}/regenerate-preview`);
 }
 
 /** Short, user-facing text for a failed course create or delete. */
@@ -91,6 +113,7 @@ export interface CoursesApi {
   listCoursesMeta(): Promise<CourseListMeta>;
   createCourse(title: string): Promise<CourseAccepted>;
   regenerateCourse(courseId: number): Promise<CourseAccepted>;
+  regeneratePreview(courseId: number): Promise<RegeneratePreview>;
   deleteCourse(courseId: number): Promise<boolean>;
   getProgress(courseId: number): Promise<CourseProgress>;
   putProgress(courseId: number, docJson: string, revision: number): Promise<ProgressSaved>;
@@ -103,6 +126,7 @@ export function coursesApi(client: CoreClient): CoursesApi {
     listCoursesMeta: () => listCoursesMeta(client),
     createCourse: (title) => createCourse(client, title),
     regenerateCourse: (courseId) => regenerateCourse(client, courseId),
+    regeneratePreview: (courseId) => regeneratePreview(client, courseId),
     deleteCourse: (courseId) => deleteCourse(client, courseId),
     getProgress: (courseId) => getProgress(client, courseId),
     putProgress: (courseId, docJson, revision) => putProgress(client, courseId, docJson, revision),

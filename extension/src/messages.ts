@@ -45,10 +45,24 @@ export interface RuntimeLike {
     addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void): void;
   };
   sendMessage(message: PageMutatedMessage | ExamReadingMessage | PanelMessage | ScanProgressMessage): Promise<unknown>;
+  /** chrome.runtime.getURL: the URL of an extension page. Optional in tests that never open one. */
+  getURL?(path: string): string;
 }
 
 /** Reply to a panel message: the result, or the error text; `status` and `code` are set when the core refused it (CoreHttpError). */
 export type PanelReply = { ok: true; data?: unknown } | { ok: false; error: string; status?: number; code?: string };
+
+/** A browser tab as the extension reads it: id and URL, both optional as in the browser's own type. */
+export interface PanelTab {
+  id?: number;
+  url?: string;
+}
+
+/** The session storage area: values live for the browser session and survive a suspended background page. */
+export interface SessionArea {
+  get(key: string): Promise<Record<string, unknown>>;
+  set(items: Record<string, unknown>): Promise<void>;
+}
 
 /** The part of `chrome` the background script uses; tests pass a fake with these members. */
 export interface ChromeLike extends PanelOpenApi {
@@ -60,7 +74,10 @@ export interface ChromeLike extends PanelOpenApi {
   tabs: {
     query(query: { active: boolean; currentWindow: boolean }): Promise<{ id?: number; url?: string }[]>;
     sendMessage(tabId: number, message: ContentMessage | ScanProgressMessage): Promise<unknown>;
-    create(properties: { url: string }): Promise<unknown>;
+    /** The fallback panel tab (panelFallback): read, focus and create tabs. Optional in tests that never open one. */
+    get?(tabId: number): Promise<PanelTab>;
+    update?(tabId: number, properties: { active: boolean }): Promise<unknown>;
+    create(properties: { url: string; windowId?: number }): Promise<PanelTab | undefined>;
     onUpdated: {
       addListener(listener: (tabId: number, changes: { url?: string; status?: string }, tab: { url?: string }) => void): void;
     };
@@ -68,7 +85,7 @@ export interface ChromeLike extends PanelOpenApi {
   runtime: RuntimeLike;
   scripting: ScriptingLike;
   /** Storage change events: the exam-mode flag follows other tabs through them. Optional in tests. */
-  storage?: { onChanged: StorageChangeSource };
+  storage?: { onChanged: StorageChangeSource; session?: SessionArea };
 }
 
 /** Review state of one concept: known, learning or new. */
@@ -93,6 +110,8 @@ export interface CourseLink {
   version: number;
   /** Core creation time of the course; the Courses tab sorts by it as added. */
   created_at?: string;
+  /** Concepts the course covers; the exam result looks up the course that covers a wrong concept. */
+  concept_ids?: number[];
 }
 
 /** The Courses list: the ready courses, the course limit and the count against it. */
@@ -163,6 +182,7 @@ export type PanelMessage =
   | { type: "panel:deleteCourse"; courseId: number }
   | { type: "panel:createCourse"; title: string }
   | { type: "panel:regenerateCourse"; courseId: number }
+  | { type: "panel:courseConcepts"; courseId: number }
   | { type: "panel:modelhost"; request: ModelhostRequest }
   | { type: "panel:tracks"; limit?: number; beforeId?: number }
   | { type: "panel:getTrack"; trackId: number }

@@ -1,19 +1,19 @@
 import { applyHighlights, clearHighlights } from "./highlight";
 import { scanBlocks } from "./scanner";
 import type { StorageArea } from "./tokenStore";
-import { mountCardHost, type CardHost, type CardRuntime, type PageState } from "./cardHost";
+import { mountCardHost, type CardHost, type CardRuntime, type PageInfo, type PageState } from "./cardHost";
 import { attachImageMenus, createOverlayHost, type OverlayHost } from "./overlayHost";
 import type { ScanStatus } from "./ui/card/cardScan";
 import { mountPin, type Pin, type ScanState } from "./ui/card/pin";
 import { PinPositionStore } from "./ui/card/pinPosition";
 import type { ContentMessage, ExamReadingMessage, RuntimeLike, ScanResponse } from "./messages";
-import { ExamModeFlag } from "./examMode";
+import { ExamModeFlag, type StorageChangeSource } from "./examMode";
 import { contentGate, failClosedFlag } from "./examModeGate";
 import { readExamQuestion, type ExamQuestion } from "./examModeReader";
 import { hideExamUnreadable, showExamUnreadable } from "./ui/overlay/examModeUnreadable";
 import { createLastActionStore, type LastActionStore, undoMessages } from "./ui/undo";
 import { TEXT_FOCUS_CONFIRM } from "./ui/strings";
-import { storedJokeSchedule } from "./settingsStore";
+import { SETTINGS_KEYS, SettingsStore, storedJokeSchedule } from "./settingsStore";
 
 export type { ContentMessage, PageMutatedMessage, RuntimeLike, ScanResponse } from "./messages";
 
@@ -255,20 +255,33 @@ export async function mountFloatingUi(
   runtime: CardRuntime,
   gate: ContentGate = OPEN_GATE,
   lastAction: LastActionStore = createLastActionStore(),
+  changes?: StorageChangeSource,
 ): Promise<FloatingUi> {
   let stopWatching: (() => void) | undefined;
   let undoLast: (() => void) | null = null;
   // The side panel holds the full views and the quiz, so both card buttons ask the background to open it.
-  const openPanel = (): void => void runtime.sendMessage({ type: "card:openPanel" }).catch(() => undefined);
+  const openPanel = (): void => void runtime.sendMessage({ type: "card:openPanel" }).catch((err: unknown) => console.error(err));
   // Unset until mountPin resolves: a scan status that arrives before then has no pin to update.
   let pin: Pin | undefined;
   // The last scan state seen; applied to the pin once it mounts so an early status is not lost.
   let lastScan: ScanState | undefined;
+  // The page facts the bar shows (new count, focus, server down); replayed to the pin on mount, as lastScan is.
+  let lastPage: PageInfo | undefined;
+  // The plugin theme is read before the card host mounts, so the pin and menu never paint in the other theme first.
+  const theme = await new SettingsStore(storage).theme();
+  // Focus mode is stored, so the card starts from the stored end time and writes each change back.
+  const focusEnds = await new SettingsStore(storage).focusEnds();
   const cards = mountCardHost(doc, runtime, {
+    theme,
+    focusEnds,
+    onFocusWrite: (endsAt) => {
+      new SettingsStore(storage).setFocusEnds(endsAt).catch((err: unknown) => console.error(err));
+    },
     onOpenPanel: openPanel,
     onQuiz: openPanel,
     onUndoable: (undo) => {
       undoLast = undo;
+      pin?.refreshUndo();
     },
     onScanned: () => {
       stopWatching?.();
@@ -282,6 +295,27 @@ export async function mountFloatingUi(
       lastScan = pinScanState(status);
       pin?.setStatus(lastScan);
     },
+    onPageInfo: (info) => {
+      lastPage = info;
+      pin?.setPage(info);
+    },
+  });
+  // The theme was changed in another context: re-read it (validated) so the card host follows, without a reload.
+  let disposed = false;
+  changes?.addListener((changed) => {
+    if (disposed || changed[SETTINGS_KEYS.theme] === undefined) return;
+    void new SettingsStore(storage)
+      .theme()
+      .then((next) => cards.setTheme(next))
+      .catch(() => undefined);
+  });
+  // Focus mode was turned on or off in the panel or another tab: the card follows the stored end time.
+  changes?.addListener((changed) => {
+    if (disposed || changed[SETTINGS_KEYS.focusEndsAt] === undefined) return;
+    void new SettingsStore(storage)
+      .focusEnds()
+      .then((endsAt) => cards.setFocusEnds(endsAt))
+      .catch(() => undefined);
   });
   // The pin's Undo reverts the last menu state change; turning focus on is the card's own undo, taken when no menu change is recorded.
   let mounted: Pin;
@@ -298,12 +332,11 @@ export async function mountFloatingUi(
         undoLast = null;
         undo?.();
       },
-      onScan: () => cards.scan(),
-      onStop: () => {
-        cards.cancelScan();
-        lastScan = undefined;
-        pin?.setStatus({ status: "idle" });
-      },
+      // The mascot toggles the main card; the collapsed icon expands the pin and opens the card.
+      onMascot: () => (cards.isOpen() ? cards.close() : cards.open()),
+      onIconOpen: () => cards.open(),
+      // The cards follow the pin: they open beside it and move with a drag, a screen switch or a resize.
+      onMoved: (rect) => cards.anchorTo(rect),
     });
   } catch (error) {
     // A failed position read must not leave a half-mounted page: undo what was added.
@@ -313,14 +346,12 @@ export async function mountFloatingUi(
   }
   pin = mounted;
   if (lastScan !== undefined) mounted.setStatus(lastScan);
-  // Only the collapsed icon opens the main card; the expanded mascot keeps its undo mini-menu.
-  mounted.element.querySelectorAll(".pinbtn").forEach((button) => {
-    if (!button.closest(".pinwrap")) button.addEventListener("click", () => cards.open());
-  });
+  if (lastPage !== undefined) mounted.setPage(lastPage);
   return {
     pin: mounted,
     cards,
     dispose(): void {
+      disposed = true;
       stopWatching?.();
       cards.dispose();
       mounted.dispose();
@@ -338,8 +369,20 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
   const flag = failClosedFlag(rawFlag);
   const gate = contentGate(flag);
   flag.load().catch(() => undefined);
-  // One last-action record per page: the menus write it, the pin's Undo reads it.
-  const lastAction = createLastActionStore();
+  // One last-action record per page: the menus write it, the pin's Undo reads it. Each write refreshes the pin's Undo.
+  const store = createLastActionStore();
+  const lastAction: LastActionStore = {
+    ...store,
+    record(action) {
+      store.record(action);
+      floating?.pin.refreshUndo();
+    },
+    take() {
+      const taken = store.take();
+      floating?.pin.refreshUndo();
+      return taken;
+    },
+  };
   registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate, lastAction);
   // Readings are fire and forget: the content side never waits for the background to answer.
   watchExamQuestion(
@@ -348,7 +391,7 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
     (message) => void chrome.runtime.sendMessage(message).catch(() => undefined),
   );
   // A failed mount is already cleaned up; the page works without the floating UI.
-  mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate, lastAction)
+  mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate, lastAction, chrome.storage.onChanged)
     .then((ui) => {
       floating = ui;
     })

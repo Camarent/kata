@@ -30,10 +30,13 @@ PAGE_PATH = "/scan_quality.html"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
 FLOAT_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
 FLOAT_MENU_TOGGLE_SELECTOR = ".kata-float .pinwrap .pinbtn"
-FLOAT_SCAN_SELECTOR = ".kata-float .menu-scan"
-FLOAT_STOP_SELECTOR = ".kata-float .menu-stop"
-FLOAT_SCAN_STATUS_SELECTOR = ".kata-float .pin-scan .scan-status"
-FLOAT_SCAN_MODEL_SELECTOR = ".kata-float .pin-scan .scan-model"
+FLOAT_SCAN_SELECTOR = ".card-main .scan"
+FLOAT_STOP_SELECTOR = ".card-scan .stop"
+FLOAT_SCAN_STATUS_SELECTOR = ".card-scan .status"
+FLOAT_SCAN_MODEL_SELECTOR = ".card-scan .scan-model"
+# A panel-started scan never opens the card's scan screen, so the done waits read the bar root's
+# data-scan, which the pin sets from every scan on the tab whether the card or the panel started it.
+FLOAT_SCAN_DONE_SELECTOR = ".kata-float[data-scan='done']"
 # Centre of the element in viewport CSS pixels, plus its size: a hidden (display none) element has no size.
 CENTER_SCRIPT = (
     "const r = arguments[0].getBoundingClientRect();"
@@ -300,10 +303,10 @@ def _float_text(driver: Any, css: str) -> str:
     return str(driver.execute_script("return arguments[0].textContent", element) or "")
 
 
-def _float_in(driver: Any, handle: str, css: str) -> str:
-    """The text of the float element css in the window handle (the float lives in the page tab)."""
-    driver.switch_to.window(handle)
-    return _float_text(driver, css)
+def _float_done(driver: Any, tabs: _Tabs) -> bool:
+    """True once the float (in the page tab) shows the scan done."""
+    driver.switch_to.window(tabs.page)
+    return deep_exists(driver, FLOAT_SCAN_DONE_SELECTOR)
 
 
 def test_scan_quality_streams_chunk_and_strip(
@@ -334,7 +337,7 @@ def test_scan_quality_streams_chunk_and_strip(
         # The page loads its float after the session is seeded, so reload the page tab first.
         driver.refresh()
         wait_until(driver, FLOAT_WAIT_SECONDS, lambda d: deep_exists(d, FLOAT_EXPANDED_SELECTOR))
-        # The menu is closed at first: the mascot opens it, then the idle scan button starts the scan.
+        # The card is closed at first: the mascot opens it, then the card's scan button starts the scan.
         wait_until(
             driver,
             FLOAT_WAIT_SECONDS,
@@ -406,11 +409,13 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
             driver,
             FAILED_CHUNK_WAIT_SECONDS,
             # A job that stores no failure code reads the unknown row of the failure table.
-            lambda d: _in_window(d, tabs.panel, FAILED_REASONS_SCRIPT)
-            == [
-                "Unexpected error. The failure gave no reason we can show. "
-                "Try again, and report it with the Details if it keeps happening."
-            ],
+            lambda d: (
+                _in_window(d, tabs.panel, FAILED_REASONS_SCRIPT)
+                == [
+                    "Unexpected error. The failure gave no reason we can show. "
+                    "Try again, and report it with the Details if it keeps happening."
+                ]
+            ),
         )
         # A scan with a failed chunk reads the translated failed word ("Scan failed"), not "Scan done".
         # The panel strip and rows update after the float's event, so each check waits for its own state.
@@ -423,7 +428,7 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
         wait_until(
             driver,
             FAILED_CHUNK_WAIT_SECONDS,
-            lambda d: "done" in _float_in(d, tabs.page, FLOAT_SCAN_STATUS_SELECTOR),
+            lambda d: _float_done(d, tabs),
         )
         # Chunks 1 and 2 are done: one result row each. The failed chunk 3 adds no topic row.
         wait_until(
@@ -462,7 +467,7 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
         wait_until(
             driver,
             RETRY_WAIT_SECONDS,
-            lambda d: "done" in _float_in(d, tabs.page, FLOAT_SCAN_STATUS_SELECTOR),
+            lambda d: _float_done(d, tabs),
         )
 
 

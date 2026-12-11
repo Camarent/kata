@@ -1,6 +1,6 @@
-"""Browser proof of the Settings home list and the model level inputs after a saved edit.
+"""Browser proof of the Settings home list and the host input after a saved edit.
 
-The settings home is a list of buttons: no bullet markers. A saved model level shows in its input
+The settings home is a list of buttons: no bullet markers. A saved host shows in its input
 after the panel reloads. Runs once per browser (browser_name param, see conftest.py). A missing
 browser, driver or selenium skips that case; nothing here reaches beyond 127.0.0.1.
 """
@@ -17,11 +17,11 @@ from browser.stub_core import stub_core
 from browser.waits import page_text, wait_text
 
 TABS_SELECTOR = "nav.tabs"
-SETTINGS_TAB_SELECTOR = ".tab-settings"
+SETTINGS_TAB_SELECTOR = ".panel-head wa-button.open-settings"
 HOME_LIST_SELECTOR = "section.settings-home ul"
 HOME_ROW_SELECTOR = "section.settings-home li.settings-row"
-TAG_LEVEL_SELECTOR = '.local-model-level-input[data-task-class="tag"]'
-EDITED_LEVEL = "kata-xl"
+HOST_INPUT_SELECTOR = ".local-model-host-input"
+EDITED_HOST = "localhost"
 SAVE_SELECTOR = ".local-model-save"
 NOTICE_SELECTOR = ".local-model-notice"
 ADDRESS_SELECTOR = ".local-model-address"
@@ -46,10 +46,14 @@ def _open_settings_tab(driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     stale = pytest.importorskip("selenium.common.exceptions").StaleElementReferenceException
     # The panel can redraw right after its tabs appear; retry the click when it hits a detached node.
-    clicker = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS, ignored_exceptions=(stale,))
+    clicker = webdriver_support.WebDriverWait(
+        driver, PANEL_WAIT_SECONDS, ignored_exceptions=(stale,)
+    )
     clicker.until(lambda d: d.find_element("css selector", SETTINGS_TAB_SELECTOR).click() or True)
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-    wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{HOME_ROW_SELECTOR}')"))
+    wait.until(
+        lambda d: d.execute_script(f"return !!document.querySelector('{HOME_ROW_SELECTOR}')")
+    )
 
 
 def _list_style_of(driver: Any, selector: str) -> str:
@@ -67,18 +71,18 @@ def test_settings_home_list_has_no_bullets(browser_name: str, driver: Any) -> No
         assert _list_style_of(driver, HOME_LIST_SELECTOR) == "none"
 
 
-def test_model_level_edit_shows_after_reload(browser_name: str, driver: Any) -> None:
+def test_host_edit_shows_after_reload(browser_name: str, driver: Any) -> None:
     with stub_core({}) as core_base:
         _open_signed_in_panel(driver, browser_name, core_base)
         _open_settings_tab(driver)
-        level_input = driver.find_element("css selector", TAG_LEVEL_SELECTOR)
-        level_input.clear()
-        level_input.send_keys(EDITED_LEVEL)
+        host_input = driver.find_element("css selector", HOST_INPUT_SELECTOR)
+        host_input.clear()
+        host_input.send_keys(EDITED_HOST)
         driver.find_element("css selector", SAVE_SELECTOR).click()
         wait_text(driver, NOTICE_SELECTOR, "Saved.")
         driver.refresh()
         _wait_for_tabs(driver)
         _open_settings_tab(driver)
-        reloaded = driver.find_element("css selector", TAG_LEVEL_SELECTOR)
-        assert reloaded.get_attribute("value") == EDITED_LEVEL
+        reloaded = driver.find_element("css selector", HOST_INPUT_SELECTOR)
+        assert reloaded.get_attribute("value") == EDITED_HOST
         assert page_text(driver, ADDRESS_SELECTOR)
