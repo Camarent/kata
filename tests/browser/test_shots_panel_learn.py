@@ -92,9 +92,9 @@ def _open_track_detail(driver: Any, wait: Any) -> None:
 
 
 def _open_exam(driver: Any, wait: Any) -> None:
-    _click(driver, ".panel-head wa-button.open-settings")
-    _wait_present(wait, "button.open-exam-entry")
-    _click(driver, "button.open-exam-entry")
+    _open_track_detail(driver, wait)
+    _wait_present(wait, "section.track-detail button.open-exam-entry")
+    _click(driver, "section.track-detail button.open-exam-entry")
     _wait_present(wait, "section.exam-entry")
     driver.execute_script(FILL_ENTRY)
     _wait_present(wait, "section.exam-result")

@@ -123,6 +123,14 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
   const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(state, draw);
 
+  /** Opens the exam result entry form from the track detail screen. */
+  function openExamEntry(): void {
+    // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
+    // Review state is cleared too: from the Review tab it would otherwise keep the Review screen up.
+    showExamScreen(state, { kind: "entry", failed: false });
+    draw();
+  }
+
   /** Finish or Stop: a Review quiz run closes back to the Review tab; otherwise the track detail is shown again. */
   const closeQuizRun = (): void => {
     if (state.reviewQuiz != null) {
@@ -237,12 +245,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       }
     },
 
-    onOpenExamEntry() {
-      // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
-      // Review state is cleared too: from the Review tab it would otherwise keep the Review screen up.
-      showExamScreen(state, { kind: "entry", failed: false });
-      draw();
-    },
+    onOpenExamEntry: openExamEntry,
 
     examEntry: {
       async onSave(input) {
@@ -374,6 +377,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       onBack: backFromTrack,
       onAddSource: () => openFromDetail("source-add"),
       onQuiz: () => openFromDetail("quiz"),
+      onExamEntry: openExamEntry,
     },
     sourceAdd: {
       // Paste, file, page, course and the submit are not wired yet: the screen only routes here.

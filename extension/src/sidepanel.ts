@@ -1,5 +1,5 @@
 import { DEFAULT_REVIEW_SORT } from "./coreClientTypes";
-import { button, el } from "./ui/dom";
+import { el } from "./ui/dom";
 import { renderConnection } from "./ui/panel/connection";
 import { isFocusOn } from "./ui/card/focus";
 import { renderExamModeSwitch } from "./ui/panel/examModeSwitch";
@@ -31,12 +31,9 @@ function currentTab(state: PanelState): PanelTab {
   return state.review != null ? "review" : (state.tab ?? "scan");
 }
 
-/** Panel-only exam text: the entry button that opens the exam result form. */
-const EXAM_ENTRY_OPEN = "Enter exam result";
-
 /**
- * Exam mode switch, its error line and the exam result entry button. They sit in the panel above the tab bar,
- * not in Settings: the design puts exam mode on the panel, and Settings holds no exam control.
+ * Exam mode switch and its error line. They sit in the panel above the tab bar, not in Settings: the design
+ * puts exam mode on the panel, and Settings holds no exam control. The exam result entry button is on the track detail.
  */
 function drawExamControls(root: HTMLElement, state: PanelState, handlers: PanelHandlers): void {
   const onExamModeToggle = handlers.onExamModeToggle;
@@ -46,8 +43,6 @@ function drawExamControls(root: HTMLElement, state: PanelState, handlers: PanelH
   // Exam mode errors (core unreachable, idle end) show under the switch.
   const status = state.status;
   if (isExamModeError(status)) root.append(el("p", statusText(status), "status"));
-  const onOpenExamEntry = handlers.onOpenExamEntry;
-  if (onOpenExamEntry !== undefined) root.append(button(EXAM_ENTRY_OPEN, () => onOpenExamEntry(), "open-exam-entry"));
 }
 
 /** Draws the panel into root: sign-in form when signed out, else the tab bar and the current tab's screen. */

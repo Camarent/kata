@@ -3,7 +3,7 @@ import { mountPreactRoot } from "../jsx/mount";
 import { QUIZ_RUN_TEXT, SIGNIN_TEXT, TRACK_DETAIL_TEXT } from "../strings";
 import type { TrackScreenState } from "./tracksTab";
 
-// The sort and exam labels of TRACK_DETAIL_TEXT are not used on this screen.
+// The sort labels of TRACK_DETAIL_TEXT are not used on this screen.
 const {
   title: TITLE,
   goal: GOAL_LABEL,
@@ -16,6 +16,7 @@ const {
   sources: SOURCES,
   addSource: ADD_SOURCE,
   quiz: QUIZ,
+  examEntry: EXAM_ENTRY,
   back: BACK,
   noSources: NO_SOURCES,
   loadFailed: LOAD_FAILED,
@@ -51,11 +52,12 @@ interface TrackDetailProps {
   serverDown: boolean;
 }
 
-/** Handlers of the detail screen: go back, add a source, start a quiz. */
+/** Handlers of the detail screen: go back, add a source, start a quiz, enter exam results. */
 export interface TrackDetailHandlers {
   onBack: () => void;
   onAddSource: () => void;
   onQuiz: () => void;
+  onExamEntry: () => void;
 }
 
 /** The track's facts in one wa-card: name, goal, deadline, progress, velocity and the notes. */
@@ -115,14 +117,17 @@ function TrackDetail({ state, track, serverDown, handlers }: TrackDetailViewProp
       {body}
       {serverDown && <p class="server-down">{QUIZ_OFF}</p>}
       <div class="actions">
-        <button type="button" class="btn back" onClick={() => handlers.onBack()}>
-          {BACK}
-        </button>
         <button type="button" class="btn add-source" onClick={() => handlers.onAddSource()}>
           {ADD_SOURCE}
         </button>
         <button type="button" class="btn quiz" disabled={serverDown} onClick={() => handlers.onQuiz()}>
           {QUIZ}
+        </button>
+        <button type="button" class="btn open-exam-entry" onClick={() => handlers.onExamEntry()}>
+          {EXAM_ENTRY}
+        </button>
+        <button type="button" class="btn back" onClick={() => handlers.onBack()}>
+          {BACK}
         </button>
       </div>
     </section>
@@ -132,7 +137,7 @@ function TrackDetail({ state, track, serverDown, handlers }: TrackDetailViewProp
 /**
  * Track detail: goal, deadline, progress and velocity, the finish-early and too-slow notes, the drop
  * reason, and the sources with "This track has no sources yet." when there are none. Error and
- * offline states show their message in place of the track. Back, Add source and Quiz always show.
+ * offline states show their message in place of the track. Add source, Quiz, Enter exam results and Back always show.
  */
 export function renderTrackDetail(props: TrackDetailProps, handlers: TrackDetailHandlers): HTMLElement {
   return mountPreactRoot(TrackDetail,{ ...props, handlers });

@@ -997,6 +997,7 @@ export const TRACK_DETAIL_TEXT = {
   sources: TEXT_TRACK_DETAIL[8],
   addSource: TEXT_TRACK_DETAIL[9],
   quiz: TEXT_TRACK_DETAIL[11],
+  examEntry: TEXT_TRACK_DETAIL[13],
   back: TEXT_TRACK_DETAIL[27],
   noSources: TEXT_TRACK_DETAIL[28],
   loadFailed: TEXT_TRACK_DETAIL[29],

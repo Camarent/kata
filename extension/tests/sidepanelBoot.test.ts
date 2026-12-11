@@ -1111,6 +1111,14 @@ describe("bootPanel Tracks tab and settings home", () => {
     updated_at: "2026-01-01T00:00:00Z",
   });
 
+  /** Opens the track detail of the first listed track from the Tracks tab, then its Enter exam results button. */
+  const openExamFromDetail = async (): Promise<void> => {
+    openTab("tracks");
+    await vi.waitFor(() => expect(root.querySelector("button.open-track")).not.toBeNull());
+    root.querySelector<HTMLButtonElement>("button.open-track")!.click();
+    root.querySelector<HTMLButtonElement>("section.track-detail button.open-exam-entry")!.click();
+  };
+
   it("the Tracks tab draws the rows of the panel:tracks reply, sorted by name", async () => {
     root = document.createElement("main");
     document.body.append(root);
@@ -1185,7 +1193,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "panel:addCurrentSite" }));
   });
 
-  it("the settings tab opens the exam entry, saving imports the result and draws the result screen with its score", async () => {
+  it("the track detail opens the exam entry, saving imports the result and draws the result screen with its score", async () => {
     root = document.createElement("main");
     document.body.append(root);
     const stored = {
@@ -1197,10 +1205,12 @@ describe("bootPanel Tracks tab and settings home", () => {
       status: "pending",
       concepts: [],
     };
-    const { api, sendMessage } = chromeWith({ "panel:importExamResult": { ok: true, data: stored } });
+    const { api, sendMessage } = chromeWith({
+      "panel:importExamResult": { ok: true, data: stored },
+      "panel:tracks": { ok: true, data: { items: [track(1, "Alpha")], next_before_id: null } },
+    });
     await bootPanel(root, api);
-    openSettings();
-    root.querySelector<HTMLButtonElement>("button.open-exam-entry")!.click();
+    await openExamFromDetail();
     const entry = root.querySelector("section.exam-entry")!;
     entry.querySelector<HTMLInputElement>('input[name="date"]')!.value = "2026-01-01";
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "85";
@@ -1216,40 +1226,29 @@ describe("bootPanel Tracks tab and settings home", () => {
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:confirmExamResult", resultId: 5, conceptIds: [] });
   });
 
-  it("the exam entry button opens the entry form from the Review tab", async () => {
+  it("the track detail exam button opens the entry form over an open Settings sub-page", async () => {
     root = document.createElement("main");
     document.body.append(root);
-    const reviewRow = { conceptId: 5, label: "ser", state: null, evidence: "" };
-    const { api } = chromeWith({ "panel:review": { ok: true, data: [reviewRow] } });
-    await bootPanel(root, api);
-    openTab("review");
-    await vi.waitFor(() => expect(root.querySelector("li.review-row")).not.toBeNull());
-    root.querySelector<HTMLButtonElement>("button.open-exam-entry")!.click();
-    await vi.waitFor(() => expect(root.querySelector("section.exam-entry")).not.toBeNull());
-    expect(root.querySelector("li.review-row")).toBeNull();
-  });
-
-  it("the exam entry button opens the entry form over an open Settings sub-page", async () => {
-    root = document.createElement("main");
-    document.body.append(root);
-    const { api } = chromeWith({});
+    const { api } = chromeWith({ "panel:tracks": { ok: true, data: { items: [track(1, "Alpha")], next_before_id: null } } });
     await bootPanel(root, api);
     openSettings();
     await vi.waitFor(() => expect(root.querySelector("li.settings-row wa-button.open-appearance")).not.toBeNull());
     root.querySelector<HTMLElement>("li.settings-row wa-button.open-appearance")!.click();
     await vi.waitFor(() => expect(root.querySelector(".settings-home")).toBeNull());
-    root.querySelector<HTMLButtonElement>("button.open-exam-entry")!.click();
+    await openExamFromDetail();
     await vi.waitFor(() => expect(root.querySelector("section.exam-entry")).not.toBeNull());
   });
 
-  /** Opens the exam entry on the settings tab and fills the date; the caller sets the score and saves. */
+  /** Opens the exam entry from the track detail and fills the date; the caller sets the score and saves. */
   const openFilledEntry = async (replies: Record<string, PanelReply>) => {
     root = document.createElement("main");
     document.body.append(root);
-    const chrome = chromeWith(replies);
+    const chrome = chromeWith({
+      "panel:tracks": { ok: true, data: { items: [track(1, "Alpha")], next_before_id: null } },
+      ...replies,
+    });
     await bootPanel(root, chrome.api);
-    openSettings();
-    root.querySelector<HTMLButtonElement>("button.open-exam-entry")!.click();
+    await openExamFromDetail();
     const entry = root.querySelector("section.exam-entry")!;
     entry.querySelector<HTMLInputElement>('input[name="date"]')!.value = "2026-01-01";
     return { entry, sendMessage: chrome.sendMessage };

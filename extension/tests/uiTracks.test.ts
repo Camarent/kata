@@ -30,7 +30,7 @@ function tabHandlers() {
 }
 
 function detailHandlers() {
-  return { onBack: vi.fn(), onAddSource: vi.fn(), onQuiz: vi.fn() };
+  return { onBack: vi.fn(), onAddSource: vi.fn(), onQuiz: vi.fn(), onExamEntry: vi.fn() };
 }
 
 afterEach(() => {
@@ -303,6 +303,15 @@ describe("track detail", () => {
     expect(handlers.onBack).toHaveBeenCalledOnce();
     expect(handlers.onAddSource).toHaveBeenCalledOnce();
     expect(handlers.onQuiz).toHaveBeenCalledOnce();
+  });
+
+  it("Enter exam results calls its handler; the actions read Add source, Quiz, Enter exam results, Back", () => {
+    const handlers = detailHandlers();
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, handlers);
+    screen.querySelector<HTMLButtonElement>(".open-exam-entry")?.click();
+    expect(handlers.onExamEntry).toHaveBeenCalledOnce();
+    const labels = Array.from(screen.querySelectorAll<HTMLButtonElement>(".actions button")).map((b) => b.textContent);
+    expect(labels).toEqual(["Add source", "Quiz this track", "Enter exam results", "Back"]);
   });
 
   it("server up: Quiz is enabled and shows no server-down reason", () => {
