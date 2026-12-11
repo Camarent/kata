@@ -17,6 +17,7 @@ from kata_core.planning.goals_store import (
     detach_concept,
     goal_concepts,
     list_goals,
+    list_sources,
 )
 from kata_core.planning.tracks_store import create_track, delete_track
 from kata_core.storage.concepts import create_concept
@@ -89,6 +90,22 @@ def test_add_several_sources_per_goal(conn: psycopg.Connection[Any]) -> None:
         kinds.append(source.kind)
     assert kinds == list(SOURCE_KINDS)
     assert _count(conn, "SELECT count(*) FROM track_goal_source WHERE goal_id = %s", goal.id) == 3
+
+
+def test_list_sources_newest_first_and_empty_for_foreign_or_missing(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    bob = _user(conn, "bob")
+    goal = create_goal(conn, alice, _track(conn, alice, "Piano"), "Scales", None)
+    assert goal is not None
+    first = add_source(conn, alice, goal.id, "text", "first", "a")
+    second = add_source(conn, alice, goal.id, "page", "second", "b")
+    assert first is not None and second is not None
+
+    assert [s.id for s in list_sources(conn, alice, goal.id)] == [second.id, first.id]
+    assert list_sources(conn, bob, goal.id) == []
+    assert list_sources(conn, alice, goal.id + 1000) == []
 
 
 def test_add_source_rejects_unknown_kind_and_foreign_goal(conn: psycopg.Connection[Any]) -> None:

@@ -286,3 +286,34 @@ def test_delete_goal(client: TestClient, db: ScratchDatabase, cfg: Config) -> No
 
     assert resp.status_code == 204
     assert client.get(f"/v1/tracks/{track_id}/goals", headers=headers).json() == []
+
+
+def test_list_sources_newest_first(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    track_id = _track(client, headers)
+    goal = _goal(client, headers, track_id)
+    first = _add_source(client, headers, track_id, goal["id"], []).json()
+    second = _add_source(client, headers, track_id, goal["id"], []).json()
+
+    resp = client.get(f"/v1/tracks/{track_id}/goals/{goal['id']}/sources", headers=headers)
+
+    assert resp.status_code == 200
+    assert [s["id"] for s in resp.json()] == [second["id"], first["id"]]
+
+
+def test_list_sources_is_404_for_goal_of_another_track_or_user(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana = _token_for(client, db, cfg, "ana")
+    bob = _token_for(client, db, cfg, "bob")
+    first = _track(client, ana)
+    second = _track(client, ana)
+    goal = _goal(client, ana, first)
+    _add_source(client, ana, first, goal["id"], [])
+
+    other_track = client.get(f"/v1/tracks/{second}/goals/{goal['id']}/sources", headers=ana)
+    other_user = client.get(f"/v1/tracks/{first}/goals/{goal['id']}/sources", headers=bob)
+
+    assert other_track.status_code == 404
+    assert other_track.json()["detail"] == "goal not found"
+    assert other_user.status_code == 404

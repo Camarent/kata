@@ -10844,6 +10844,77 @@
       }
     },
     "/v1/tracks/{track_id}/goals/{goal_id}/sources": {
+      "get": {
+        "description": "The text sources of a goal on the track, newest first. 404 when the goal is not on the track.",
+        "operationId": "list_sources_route_v1_tracks__track_id__goals__goal_id__sources_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Track Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Goal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/kata_core__api__routes__track_goals__SourceOut"
+                  },
+                  "title": "Response List Sources Route V1 Tracks  Track Id  Goals  Goal Id  Sources Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sources Route"
+      },
       "post": {
         "description": "Add a text source and link its concept ids to the goal. 422, nothing stored, when a concept is unknown or private.",
         "operationId": "add_source_route_v1_tracks__track_id__goals__goal_id__sources_post",

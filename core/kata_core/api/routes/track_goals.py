@@ -33,6 +33,7 @@ from kata_core.planning.goals_store import (
     detach_concept,
     goal_marks,
     list_goals,
+    list_sources,
 )
 from kata_core.planning.tracks_store import get_track
 from kata_core.planning.velocity import pace, progress, velocity
@@ -61,7 +62,9 @@ class GoalIn(BaseModel):
 
 class SourceIn(BaseModel):
     kind: Literal["text", "file", "page"]
-    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_LIMIT)]
+    label: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_LIMIT)
+    ]
     body: Annotated[str, StringConstraints(max_length=BODY_LIMIT)]
     concept_ids: list[Annotated[int, Field(ge=1, le=MAX_BIGINT)]] = Field(
         default_factory=list, max_length=MAX_SOURCE_CONCEPTS
@@ -119,7 +122,9 @@ def _goal_on_track(conn: Conn, user_id: int, track_id: int, goal_id: int) -> Goa
 
 def _known_history(marks: list[tuple[int, str | None, datetime | None]]) -> list[tuple[date, int]]:
     """Cumulative known count per day, from the UTC day each known mark was last written."""
-    days = sorted(at.astimezone(UTC).date() for _, state, at in marks if state == KNOWN and at is not None)
+    days = sorted(
+        at.astimezone(UTC).date() for _, state, at in marks if state == KNOWN and at is not None
+    )
     history: list[tuple[date, int]] = []
     for index, day in enumerate(days):
         if index + 1 == len(days) or days[index + 1] != day:
@@ -175,7 +180,17 @@ def list_goals_route(track_id: Ident, ctx: Caller, conn: Conn, cfg: Cfg) -> list
     if get_track(conn, ctx.user_id, track_id) is None:
         raise _track_not_found()
     window_days = int(cfg.get("planning", "velocity_window_days"))
-    return [_goal_out(conn, ctx.user_id, goal, window_days) for goal in list_goals(conn, ctx.user_id, track_id)]
+    return [
+        _goal_out(conn, ctx.user_id, goal, window_days)
+        for goal in list_goals(conn, ctx.user_id, track_id)
+    ]
+
+
+@router.get("/{goal_id}/sources", response_model=list[SourceOut])
+def list_sources_route(track_id: Ident, goal_id: Ident, ctx: Caller, conn: Conn) -> list[SourceOut]:
+    """The text sources of a goal on the track, newest first. 404 when the goal is not on the track."""
+    _goal_on_track(conn, ctx.user_id, track_id, goal_id)
+    return [_source_out(source) for source in list_sources(conn, ctx.user_id, goal_id)]
 
 
 @router.delete("/{goal_id}", status_code=204)
@@ -188,7 +203,9 @@ def delete_goal_route(track_id: Ident, goal_id: Ident, ctx: Caller, conn: Conn) 
 
 
 @router.post("/{goal_id}/sources", status_code=201, response_model=SourceOut)
-def add_source_route(track_id: Ident, goal_id: Ident, body: SourceIn, ctx: Caller, conn: Conn) -> SourceOut:
+def add_source_route(
+    track_id: Ident, goal_id: Ident, body: SourceIn, ctx: Caller, conn: Conn
+) -> SourceOut:
     """Add a text source and link its concept ids to the goal. 422, nothing stored, when a concept is unknown or private."""
     _goal_on_track(conn, ctx.user_id, track_id, goal_id)
     with conn.transaction():
@@ -201,7 +218,9 @@ def add_source_route(track_id: Ident, goal_id: Ident, body: SourceIn, ctx: Calle
 
 
 @router.delete("/{goal_id}/concepts/{concept_id}", status_code=204)
-def detach_concept_route(track_id: Ident, goal_id: Ident, concept_id: Ident, ctx: Caller, conn: Conn) -> Response:
+def detach_concept_route(
+    track_id: Ident, goal_id: Ident, concept_id: Ident, ctx: Caller, conn: Conn
+) -> Response:
     """Unlink one concept from the goal. 404 when the goal is not on the track."""
     _goal_on_track(conn, ctx.user_id, track_id, goal_id)
     detach_concept(conn, ctx.user_id, goal_id, concept_id)
@@ -209,13 +228,19 @@ def detach_concept_route(track_id: Ident, goal_id: Ident, concept_id: Ident, ctx
 
 
 @router.post("/{goal_id}/list", status_code=201, response_model=GoalListOut)
-def goal_list_route(track_id: Ident, goal_id: Ident, body: ListIn, ctx: Caller, conn: Conn) -> GoalListOut:
+def goal_list_route(
+    track_id: Ident, goal_id: Ident, body: ListIn, ctx: Caller, conn: Conn
+) -> GoalListOut:
     """Create a named list holding the goal's concepts that are not known yet (D14).
 
     409 when the user already has a list with that name; 422 when the name is blank.
     """
     _goal_on_track(conn, ctx.user_id, track_id, goal_id)
-    open_ids = [concept_id for concept_id, state, _ in goal_marks(conn, ctx.user_id, goal_id) if state != KNOWN]
+    open_ids = [
+        concept_id
+        for concept_id, state, _ in goal_marks(conn, ctx.user_id, goal_id)
+        if state != KNOWN
+    ]
     with conn.transaction():
         try:
             list_id = create_list(conn, ctx.user_id, body.name)
