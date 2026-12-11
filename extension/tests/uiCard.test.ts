@@ -799,6 +799,36 @@ describe("card host page info", () => {
       vi.useRealTimers();
     }
   });
+
+  it("undo of focus on restores the earlier end time and writes it back", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 1, 9, 0, 0));
+    const now = Date.now();
+    // An earlier end time that has passed: focus was off before the card turned it on.
+    const earlierEnd = now - 60 * 60 * 1000;
+    const sendMessage = vi.fn(() => Promise.resolve({ ok: true, data: null }));
+    const onPageInfo = vi.fn();
+    const onUndoable = vi.fn();
+    const onFocusWrite = vi.fn();
+    const cards = mountCardHost(
+      document,
+      { sendMessage: sendMessage as never },
+      { onPageInfo, onUndoable, onFocusWrite, focusEnds: earlierEnd },
+    );
+    try {
+      cards.open();
+      press(".focus");
+      press(".turn-on");
+      expect(onFocusWrite).toHaveBeenLastCalledWith(now + 3 * 60 * 60 * 1000);
+      const undo = onUndoable.mock.calls.at(-1)?.[0] as () => void;
+      undo();
+      expect(onFocusWrite).toHaveBeenLastCalledWith(earlierEnd);
+      expect(onPageInfo).toHaveBeenLastCalledWith({ newCount: null, focusOn: false, serverDown: false });
+    } finally {
+      cards.dispose();
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("card host anchor", () => {

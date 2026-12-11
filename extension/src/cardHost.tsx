@@ -1,17 +1,18 @@
 import { render, type ComponentChild } from "preact";
 import { CardMain, type PageCounts } from "./ui/card/cardMain";
-import { CardScan, type ScanProgress, type ScanStatus } from "./ui/card/cardScan";
-import { CardSummary, type SummaryStatus } from "./ui/card/cardSummary";
-import { FocusConfirm, isFocusOn } from "./ui/card/focus";
+import type { ScanStatus } from "./ui/card/cardScan";
 import { contentExamMode, toggleExamMode } from "./examModeContent";
-import { JokeCloud } from "./ui/card/jokeCloud";
+import { isFocusOn } from "./ui/card/focus";
 import { PageChanged } from "./ui/overlay/pageChanged";
 import { createShadowHost } from "./ui/overlay/shadowHost";
-import { scanBlocks } from "./scanner";
-import type { ConceptScanError, ConceptScanResult, ScanChunkState } from "./conceptScan";
-import type { Joke, SummaryReply } from "./coreClientTypes";
+import type { RuntimeLike } from "./messages";
 import type { JokeSchedule, Theme } from "./settingsStore";
-import { FINAL_CHUNK_STATES, isScanProgressMessage, scanEnded, type PanelReply, type RuntimeLike } from "./messages";
+import { placeCards, type AnchorRect } from "./cardPlacement";
+import { createFocus } from "./cardFocus";
+import { createProgress } from "./cardProgress";
+import { createScanRun } from "./cardScanRun";
+
+export { newConceptLabels } from "./cardRequests";
 
 /** The part of `chrome.runtime` the card needs: send one message to the background script, and hear its scan progress. */
 export interface CardRuntime {
@@ -88,88 +89,164 @@ export interface CardHost {
   dispose(): void;
 }
 
-/** The pin's box in viewport coordinates; the cards are placed against it. */
-type AnchorRect = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+/** What the card screen needs from the wired modules: shared state as getters, actions as callbacks. */
+interface CardScreenDeps {
+  doc: Document;
+  container: HTMLElement;
+  /** Places the container beside the pin; called on each repaint. */
+  place(): void;
+  getCounts(): PageCounts | null;
+  getTopGaps(): string[];
+  getServerDown(): boolean;
+  getFocusOn(): boolean;
+  scan(): void;
+  showSummary(): void;
+  showFocus(): void;
+  onQuiz(): void;
+  onOpenPanel(): void;
+  onCollapse?(): void;
+}
 
-/** Gap between the pin's box and the cards, in px. shortcut: a literal, not the --space-2 token; read the token from CSS when the cards need it. */
-const CARD_PIN_GAP_PX = 8;
+/** The screens drawn into the card container and the host's open/close/escape actions on them. */
+interface CardScreen {
+  draw(card: ComponentChild, scan?: boolean): void;
+  paint(): void;
+  /** Replaces the shown card without dropping a joke cloud or the exam watch; used by scan progress. */
+  repaint(card: ComponentChild): void;
+  showMain(): void;
+  repaintMain(): void;
+  showPageChanged(): void;
+  collapse(): void;
+  isMainShown(): boolean;
+  hasCard(): boolean;
+  isCurrent(card: ComponentChild): boolean;
+  isScanShown(): boolean;
+  isDisposed(): boolean;
+  setJoke(joke: ComponentChild): void;
+  dispose(): void;
+}
 
 /**
- * Top-left of a box of `size` beside `anchor`: above the anchor with right edges aligned; below it when there is
- * no room above; left-aligned to the anchor when there is no room to its left. Clamped inside the viewport.
+ * Owns what is drawn into the card container — the current card, the page-changed prompt, the joke cloud —
+ * and the main card's exam-mode watch. The scan and focus modules reach it through callbacks.
  */
-function anchoredBox(
-  anchor: AnchorRect,
-  size: { width: number; height: number },
-  viewport: { width: number; height: number },
-): { left: number; top: number } {
-  const above = anchor.top - CARD_PIN_GAP_PX - size.height;
-  const top = above >= 0 ? above : anchor.bottom + CARD_PIN_GAP_PX;
-  const right = anchor.right - size.width;
-  const left = right >= 0 ? right : anchor.left;
-  return {
-    left: Math.max(0, Math.min(left, viewport.width - size.width)),
-    top: Math.max(0, Math.min(top, viewport.height - size.height)),
+function createCardScreen(deps: CardScreenDeps): CardScreen {
+  let prompt: ComponentChild = null;
+  let joke: ComponentChild = null;
+  let current: ComponentChild = null;
+  /** True while the scan card is the shown screen: progress events then repaint it. */
+  let scanShown = false;
+  let mainShown = false;
+  /** Removes the exam-mode listener of the main card; set only while the main card is the shown screen. */
+  let stopExamWatch: (() => void) | undefined;
+  let disposed = false;
+
+  const paint = (): void => {
+    render(
+      <>
+        {current}
+        {prompt}
+        {joke}
+      </>,
+      deps.container,
+    );
+    deps.place();
   };
-}
-
-/** Counts concepts of a scan result by state; a concept with no id is counted once per mention. */
-function countConcepts(result: ConceptScanResult): PageCounts {
-  const counts: PageCounts = { new: 0, learning: 0, known: 0 };
-  for (const block of result.blocks) {
-    if (block.skipped) continue;
-    for (const concept of block.concepts) counts[concept.state] += 1;
-  }
-  return counts;
-}
-
-/** Labels of the new concepts of a scan result, distinct, in page order. */
-export function newConceptLabels(result: ConceptScanResult): string[] {
-  const labels: string[] = [];
-  for (const block of result.blocks) {
-    if (block.skipped) continue;
-    for (const concept of block.concepts) {
-      if (concept.state === "new" && !labels.includes(concept.label)) labels.push(concept.label);
-    }
-  }
-  return labels;
-}
-
-/** Runs the concept scan through the background script and maps its reply to a card status. */
-async function requestScan(runtime: CardRuntime): Promise<ScanStatus & { counts?: PageCounts; topGaps?: string[] }> {
-  let reply: PanelReply;
-  try {
-    reply = (await runtime.sendMessage({ type: "panel:scanConcepts" })) as PanelReply;
-  } catch {
-    return { kind: "serverDown" };
-  }
-  if (!reply || !reply.ok || reply.data == null) return { kind: "error" };
-  const data = reply.data as ConceptScanResult | ConceptScanError;
-  if ("error" in data) return { kind: "error" };
-  // No chunk extracted and at least one failed (job failed or timed out): the scan failed, not an empty page.
-  const states = (data.chunks ?? []).map((chunk) => chunk.state);
-  if (states.includes("failed") && !states.includes("done")) return { kind: "error" };
-  const counts = countConcepts(data);
-  if (counts.new + counts.learning + counts.known === 0) return { kind: "empty" };
-  return { kind: "done", counts, topGaps: newConceptLabels(data) };
-}
-
-/**
- * Asks the background script for the page summary (`panel:requestSummary`) and maps the reply to a
- * card status. A queued job (`{ id }`) shows the loading text: the card does not poll the job, so the
- * user opens the summary again to get the result.
- */
-export async function requestSummary(runtime: CardRuntime, url: string, text: string): Promise<SummaryStatus> {
-  let reply: PanelReply;
-  try {
-    reply = (await runtime.sendMessage({ type: "panel:requestSummary", url, text })) as PanelReply;
-  } catch {
-    return { kind: "error" };
-  }
-  if (!reply || !reply.ok || reply.data == null) return { kind: "error" };
-  const data = reply.data as SummaryReply;
-  if ("id" in data) return { kind: "queued" };
-  return { kind: "ready", text: data.summary, topics: [] };
+  /** Shows `card` (or none); a joke cloud never outlives the screen it was added to. `scan` marks the scan card. */
+  const draw = (card: ComponentChild, scan = false): void => {
+    stopExamWatch?.();
+    stopExamWatch = undefined;
+    current = card;
+    joke = null;
+    scanShown = scan;
+    mainShown = false;
+    paint();
+  };
+  const mainCard = (): ComponentChild => (
+    <CardMain
+      state={{
+        counts: deps.getCounts(),
+        topGaps: deps.getTopGaps(),
+        serverDown: deps.getServerDown(),
+        focusOn: deps.getFocusOn(),
+        examOn: contentExamMode().isOn(),
+      }}
+      actions={{
+        onScan: deps.scan,
+        onSummary: deps.showSummary,
+        onQuiz: deps.onQuiz,
+        onFocus: deps.showFocus,
+        onExamToggle: () => toggleExamMode(!contentExamMode().isOn()),
+        onOpenPanel: deps.onOpenPanel,
+        onCollapse: collapse,
+      }}
+    />
+  );
+  const repaint = (card: ComponentChild): void => {
+    current = card;
+    paint();
+  };
+  /** Repaints the main card in place when exam mode changes, as the pin does. */
+  const repaintMain = (): void => {
+    repaint(mainCard());
+  };
+  const showMain = (): void => {
+    draw(mainCard());
+    mainShown = true;
+    // The exam button follows the flag while the main card is shown; draw drops this listener with the screen.
+    stopExamWatch = contentExamMode().subscribe(repaintMain);
+  };
+  /** The main card's cross: the card closes and the pin goes to its icon. */
+  const collapse = (): void => {
+    draw(null);
+    deps.onCollapse?.();
+  };
+  // Escape closes the main card the way its cross does: the card hides and the pin goes to its icon.
+  // A key the page already handled (defaultPrevented) is left to the page, so its dialogs keep Escape.
+  const onEscape = (event: KeyboardEvent): void => {
+    if (event.key === "Escape" && mainShown && !event.defaultPrevented) collapse();
+  };
+  deps.doc.addEventListener("keydown", onEscape);
+  return {
+    draw,
+    paint,
+    repaint,
+    showMain,
+    repaintMain,
+    showPageChanged(): void {
+      prompt = (
+        <PageChanged
+          actions={{
+            onAction: () => {
+              prompt = null;
+              deps.scan();
+            },
+            onBack: () => {
+              prompt = null;
+              paint();
+            },
+          }}
+        />
+      );
+      paint();
+    },
+    collapse,
+    isMainShown: () => mainShown,
+    hasCard: () => current !== null,
+    isCurrent: (card) => current === card,
+    isScanShown: () => scanShown,
+    isDisposed: () => disposed,
+    setJoke: (next) => {
+      joke = next;
+    },
+    dispose(): void {
+      disposed = true;
+      deps.doc.removeEventListener("keydown", onEscape);
+      stopExamWatch?.();
+      stopExamWatch = undefined;
+      render(null, deps.container);
+    },
+  };
 }
 
 /** Id of the host element of the card shadow root. */
@@ -179,6 +256,8 @@ const CARD_HOST_ID = "kata-card-host";
  * Mounts the page cards (main, scan, summary) and the page-changed prompt into one shadow root on
  * the page body (createShadowHost); the card stylesheet is that shadow root's overlay stylesheet.
  * Scan data comes from the background script (`panel:scanConcepts`); the cards redraw on each step.
+ * The screens and state live in the card modules (cardPlacement, cardRequests, cardFocus, cardProgress,
+ * cardScanRun); this function wires them together.
  */
 export function mountCardHost(doc: Document, runtime: CardRuntime, options: CardHostOptions = {}): CardHost {
   const shadowHost = createShadowHost(doc, CARD_HOST_ID);
@@ -195,314 +274,86 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   container.style.zIndex = "var(--z-menu)";
   shadowHost.shadow.append(container);
   let anchor: AnchorRect | null = null;
-  const placeCards = (): void => {
-    if (anchor === null) return;
-    const size = { width: container.offsetWidth, height: container.offsetHeight };
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    const { left, top } = anchoredBox(anchor, size, viewport);
-    container.style.left = `${left}px`;
-    container.style.top = `${top}px`;
-  };
-  const onOpenPanel = options.onOpenPanel ?? ((): void => undefined);
-  const onQuiz = options.onQuiz ?? ((): void => undefined);
-
-  let counts: PageCounts | null = null;
-  /** Labels of the new concepts of the last done scan, shown as the card's top gaps. Kept like counts: a page change or a stopped scan does not clear them. */
-  let topGaps: string[] = [];
-  /** New concepts the pin shows: from the current scan only, null after an empty, failed or stopped scan. */
-  let pinNewCount: number | null = null;
-  let serverDown = false;
-  /** End time of focus mode (epoch ms), null when focus is off. Starts from the stored value. */
-  let focusEnds: number | null = options.focusEnds ?? null;
-  let prompt: ComponentChild = null;
-  let joke: ComponentChild = null;
-  let current: ComponentChild = null;
-  /** True while the scan card is the shown screen: progress events then repaint it. */
-  let scanShown = false;
-  /** Counts started scans; a scan whose number is no longer the latest was stopped or replaced. */
-  let scanRun = 0;
-  /** Removes the exam-mode listener of the main card; set only while the main card is the shown screen. */
-  let stopExamWatch: (() => void) | undefined;
-  let disposed = false;
-  /** Wakes the report when focus mode ends, so the pin stops saying focus is on without a scan. */
-  let focusExpiry: ReturnType<typeof setTimeout> | undefined;
-  /** Tells the pin the page facts it shows; called after each scan, focus change and server-down change. */
-  const reportPage = (): void => {
-    clearTimeout(focusExpiry);
-    focusExpiry = undefined;
-    if (disposed) return;
-    options.onPageInfo?.({ newCount: pinNewCount, focusOn: isFocusOn(focusEnds, Date.now), serverDown });
-    if (focusEnds !== null && focusEnds > Date.now()) {
-      focusExpiry = setTimeout(reportPage, focusEnds - Date.now());
-    }
-  };
-
-  const paint = (): void => {
-    render(
-      <>
-        {current}
-        {prompt}
-        {joke}
-      </>,
-      container,
-    );
-    placeCards();
-  };
-  let mainShown = false;
-  /** Shows `card` (or none); a joke cloud never outlives the screen it was added to. `scan` marks the scan card. */
-  const draw = (card: ComponentChild, scan = false): void => {
-    stopExamWatch?.();
-    stopExamWatch = undefined;
-    current = card;
-    joke = null;
-    scanShown = scan;
-    mainShown = false;
-    paint();
-  };
-  const mainCard = (): ComponentChild => (
-    <CardMain
-      state={{
-        counts,
-        topGaps,
-        serverDown,
-        focusOn: isFocusOn(focusEnds, Date.now),
-        examOn: contentExamMode().isOn(),
-      }}
-      actions={{
-        onScan: () => void scan(),
-        onSummary: showSummary,
-        onQuiz,
-        onFocus: showFocus,
-        onExamToggle: () => toggleExamMode(!contentExamMode().isOn()),
-        onOpenPanel,
-        onCollapse: collapseCard,
-      }}
-    />
+  const screen = createCardScreen({
+    doc,
+    container,
+    place: () => placeCards(container, anchor),
+    getCounts: () => run.counts(),
+    getTopGaps: () => run.topGaps(),
+    getServerDown: () => run.serverDown(),
+    getFocusOn: () => isFocusOn(focus.focusEnds(), Date.now),
+    scan: () => void run.scan(),
+    showSummary: () => run.showSummary(),
+    showFocus: () => focus.showFocus(),
+    onQuiz: options.onQuiz ?? ((): void => undefined),
+    onOpenPanel: options.onOpenPanel ?? ((): void => undefined),
+    onCollapse: options.onCollapse,
+  });
+  const focus = createFocus(
+    {
+      isDisposed: () => screen.isDisposed(),
+      hasCard: () => screen.hasCard(),
+      getPinNewCount: () => run.pinNewCount(),
+      getServerDown: () => run.serverDown(),
+      draw: screen.draw,
+      showMain: screen.showMain,
+      onPageInfo: options.onPageInfo,
+      onFocusWrite: options.onFocusWrite,
+      onUndoable: options.onUndoable,
+    },
+    options.focusEnds ?? null,
   );
-  /** Repaints the main card in place when exam mode changes, as the pin does. */
-  const repaintMain = (): void => {
-    current = mainCard();
-    paint();
-  };
-  const showMain = (): void => {
-    draw(mainCard());
-    mainShown = true;
-    // The exam button follows the flag while the main card is shown; draw drops this listener with the screen.
-    stopExamWatch = contentExamMode().subscribe(repaintMain);
-  };
-  /** The main card's cross: the card closes and the pin goes to its icon. */
-  const collapseCard = (): void => {
-    host.close();
-    options.onCollapse?.();
-  };
-  // Escape closes the main card the way its cross does: the card hides and the pin goes to its icon.
-  // A key the page already handled (defaultPrevented) is left to the page, so its dialogs keep Escape.
-  const onEscape = (event: KeyboardEvent): void => {
-    if (event.key === "Escape" && mainShown && !event.defaultPrevented) collapseCard();
-  };
-  doc.addEventListener("keydown", onEscape);
-  const showFocus = (): void => {
-    draw(
-      <FocusConfirm
-        endsAt={focusEnds}
-        clock={Date.now}
-        actions={{
-          onTurnOn: (endsAt) => {
-            const before = focusEnds;
-            focusEnds = endsAt;
-            options.onFocusWrite?.(endsAt);
-            reportPage();
-            // Turning focus on can be undone from the pin's mini-menu.
-            options.onUndoable?.(() => {
-              focusEnds = before;
-              options.onFocusWrite?.(before);
-              reportPage();
-              options.onUndoable?.(null);
-              if (current) showMain();
-            });
-            showMain();
-          },
-          onTurnOff: () => {
-            focusEnds = null;
-            options.onFocusWrite?.(null);
-            reportPage();
-            options.onUndoable?.(null);
-            showMain();
-          },
-          onCancel: showMain,
-        }}
-      />,
-    );
-  };
-  const scanCard = (status: ScanStatus): ComponentChild => (
-    <CardScan
-      state={{ status, focusOn: false }}
-      actions={{
-        onShowInPanel: onOpenPanel,
-        onScanAgain: () => void scan(),
-        // Stop takes the same path as the host's cancelScan.
-        onStop: () => host.cancelScan(),
-        onBack: showMain,
-      }}
-    />
-  );
-  const showScan = (status: ScanStatus): void => {
-    options.onScanStatus?.(status);
-    draw(scanCard(status), status.kind === "scanning");
-  };
-  const showSummary = (): void => {
-    const actions = { onOpenInPanel: onOpenPanel, onBack: showMain };
-    // The summary needs a scan first; the page text is the scanned blocks.
-    if (counts === null) {
-      draw(<CardSummary status={{ kind: "needsScan" }} actions={actions} />);
-      return;
-    }
-    const loading = <CardSummary status={{ kind: "loading" }} actions={actions} />;
-    draw(loading);
-    const text = scanBlocks(doc).map((block) => block.text).join("\n");
-    void requestSummary(runtime, doc.location.href, text).then((status) => {
-      // The user closed the card or went back while waiting: drop the reply.
-      if (current === loading) draw(<CardSummary status={status} actions={actions} />);
-    });
-  };
-  /** Adds a joke cloud beside the card when one is due; a refused or empty joke shows nothing. */
-  const showJoke = async (stillScanning: () => boolean): Promise<void> => {
-    try {
-      if (options.jokeSchedule === undefined || !(await options.jokeSchedule.isDue())) return;
-      const reply = (await runtime.sendMessage({ type: "panel:nextJoke" })) as PanelReply;
-      const next = reply && reply.ok ? (reply.data as Joke | null) : null;
-      // A late joke must not land on the result card.
-      if (!next || !stillScanning()) return;
-      joke = (
-        <JokeCloud
-          text={next.text}
-          onClose={() => {
-            joke = null;
-            paint();
-          }}
-        />
-      );
-      paint();
-      await options.jokeSchedule.markShown();
-    } catch {
-      // No joke is fine: the scan goes on.
-    }
-  };
-  const scan = async (): Promise<void> => {
-    scanRun += 1;
-    const run = scanRun;
-    showScan({ kind: "scanning" });
-    // A joke keeps the wait short, but never while focus mode or exam mode is on. Progress repaints the scan card, so the
-    // joke stays while this scan run is the one shown.
-    if (!isFocusOn(focusEnds, Date.now) && (options.jokeAllowed?.() ?? true))
-      void showJoke(() => run === scanRun && scanShown);
-    const status = await requestScan(runtime);
-    // Stopped or replaced while waiting: the late reply changes nothing.
-    if (run !== scanRun) return;
-    serverDown = status.kind === "serverDown";
-    pinNewCount = status.kind === "done" ? status.counts.new : null;
-    if (status.kind === "done") {
-      counts = status.counts;
-      topGaps = status.topGaps ?? [];
-      options.onScanned?.();
-    }
-    reportPage();
-    showScan(status);
-  };
-
-  // Progress reaches the pin only: the scan card keeps its plain scanning line. Any scan on this tab counts, whether
-  // the card or the panel started it: the pin follows the page's scan, not only its own. A failed chunk is no status
-  // here; the scan's reply decides failed or done once all chunks are in.
-  const chunkStates = new Map<number, ScanChunkState>();
-  let lastProvider: string | undefined;
-  let lastModel: string | undefined;
-  const onProgress = (message: unknown): void => {
-    if (disposed || !isScanProgressMessage(message)) return;
-    if (message.state === "waiting" && message.index === 0) {
-      // The first event of a new scan: drop the previous scan's chunks and provenance.
-      chunkStates.clear();
-      lastProvider = undefined;
-      lastModel = undefined;
-    }
-    chunkStates.set(message.chunkId, message.state);
-    // A chunk's running event carries no provider or model; the last answering chunk's do.
-    if (message.provider !== undefined) lastProvider = message.provider;
-    if (message.model !== undefined) lastModel = message.model;
-    const progress: ScanProgress = { chunk: message.index + 1, total: message.total };
-    if (lastProvider !== undefined) progress.provider = lastProvider;
-    if (lastModel !== undefined) progress.model = lastModel;
-    const status: ScanStatus = { kind: "scanning", progress };
-    options.onScanStatus?.(status);
-    // The scan card shows the same progress; repainting keeps a joke cloud beside it.
-    if (scanShown) {
-      current = scanCard(status);
-      paint();
-    }
-    // A chunk event that leaves every chunk in a final state ends the scan: the pin reads done, as the reply would
-    // (no counts here, so the empty kind, which the pin maps to done like a finished scan).
-    if (FINAL_CHUNK_STATES.includes(message.state) && scanEnded([...chunkStates.values()], message.total)) {
-      options.onScanStatus?.({ kind: "empty" });
-    }
-  };
+  const run = createScanRun({
+    runtime,
+    doc,
+    getFocusEnds: () => focus.focusEnds(),
+    isScanShown: () => screen.isScanShown(),
+    isCurrent: screen.isCurrent,
+    reportPage: () => focus.reportPage(),
+    draw: screen.draw,
+    showMain: screen.showMain,
+    setJoke: screen.setJoke,
+    paint: screen.paint,
+    onOpenPanel: options.onOpenPanel ?? ((): void => undefined),
+    onScanned: options.onScanned,
+    onScanStatus: options.onScanStatus,
+    jokeAllowed: options.jokeAllowed,
+    jokeSchedule: options.jokeSchedule,
+  });
+  const progress = createProgress({
+    isDisposed: () => screen.isDisposed(),
+    isScanShown: () => screen.isScanShown(),
+    repaintScan: (status) => screen.repaint(run.scanCard(status)),
+    onScanStatus: options.onScanStatus,
+  });
   const host: CardHost = {
     element: shadowHost.host,
     shadow: shadowHost.shadow,
-    open: showMain,
-    isOpen: (): boolean => mainShown,
-    close(): void {
-      draw(null);
-    },
-    pageChanged(): void {
-      prompt = (
-        <PageChanged
-          actions={{
-            onAction: () => {
-              prompt = null;
-              void scan();
-            },
-            onBack: () => {
-              prompt = null;
-              paint();
-            },
-          }}
-        />
-      );
-      paint();
-    },
-    scan(): void {
-      void scan();
-    },
-    cancelScan(): void {
-      scanRun += 1;
-      runtime.sendMessage({ type: "panel:scanCancel" }).catch(() => undefined);
-      pinNewCount = null;
-      reportPage();
-      showMain();
-    },
-    pageState: (): PageState => ({ focusOn: isFocusOn(focusEnds, Date.now), offline: serverDown }),
+    open: screen.showMain,
+    isOpen: () => screen.isMainShown(),
+    close: () => screen.draw(null),
+    pageChanged: () => screen.showPageChanged(),
+    scan: () => void run.scan(),
+    cancelScan: () => run.cancelScan(),
+    pageState: (): PageState => ({ focusOn: isFocusOn(focus.focusEnds(), Date.now), offline: run.serverDown() }),
     setTheme,
     setFocusEnds(endsAt: number | null): void {
-      if (disposed) return;
-      focusEnds = endsAt;
-      reportPage();
-      if (mainShown) repaintMain();
+      if (screen.isDisposed()) return;
+      focus.setFocusEnds(endsAt);
+      if (screen.isMainShown()) screen.repaintMain();
     },
     anchorTo(rect: AnchorRect): void {
-      if (disposed) return;
+      if (screen.isDisposed()) return;
       anchor = rect;
-      placeCards();
+      placeCards(container, anchor);
     },
     dispose(): void {
-      disposed = true;
-      doc.removeEventListener("keydown", onEscape);
-      clearTimeout(focusExpiry);
-      stopExamWatch?.();
-      stopExamWatch = undefined;
-      runtime.onMessage?.removeListener?.(onProgress);
-      render(null, container);
+      screen.dispose();
+      focus.dispose();
+      runtime.onMessage?.removeListener?.(progress.onProgress);
       shadowHost.host.remove();
     },
   };
-  runtime.onMessage?.addListener(onProgress);
+  runtime.onMessage?.addListener(progress.onProgress);
   return host;
 }
