@@ -62,7 +62,8 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
     if (state.session === null && state.status.kind === "error") {
       root.append(routeScreen("signed-out", { prefill }, handlers));
     } else {
-      root.append(routeScreen("signin", { prefill, canCancel: state.session !== null }, handlers));
+      const connected = state.session !== null && state.link?.serverUp === true;
+      root.append(routeScreen("signin", { prefill, canCancel: state.session !== null, connected }, handlers));
     }
     if (state.status.kind === "error" || state.status.kind === "notice") {
       root.append(el("p", statusText(state.status), "status"));

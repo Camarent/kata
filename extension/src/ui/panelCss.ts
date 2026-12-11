@@ -52,6 +52,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .panel-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--color-border); background: var(--color-surface); flex-wrap: wrap; }
 .panel-head .title { flex: 1; font-weight: 600; display: flex; align-items: center; gap: var(--space-1-5); }
 .panel-head .app-name { flex: 1; font-size: var(--font-size-md); font-weight: 600; }
+.panel-head .logo { display: inline-flex; width: 22px; height: 22px; }
+.panel-head .logo svg { width: 100%; height: 100%; }
 /* wa-button draws its own box: the shared .btn box on the host would show as a second border and padding. */
 .settings-connection wa-button.change-server, .settings-connection wa-button.disconnect, .settings-row wa-button { border: 0; padding: 0; background: none; margin: 0 var(--space-2) var(--space-2) 0; }
 /* Settings rows: full-width navigation rows, label left aligned, at least 36px tall. */

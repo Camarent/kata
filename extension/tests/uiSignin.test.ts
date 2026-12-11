@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderSignIn, renderSignedOut } from "../src/ui/panel/signin";
-import { TEXT_APP_NAME } from "../src/ui/strings";
+import { TEXT_APP_NAME, TEXT_CONN_DETAIL } from "../src/ui/strings";
 import type { PanelHandlers } from "../src/types";
 
 /** Web Awesome form controls render as custom elements: the value is a property. */
@@ -47,27 +47,47 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
 describe("sign-in form", () => {
   it("calls onSignIn with the typed server URL when the form is submitted", async () => {
     const onSignIn = vi.fn(async () => {});
-    const screen = renderSignIn(handlers({ onSignIn }), { prefill: "", canCancel: false });
+    const screen = renderSignIn(handlers({ onSignIn }), { prefill: "", canCancel: false, connected: false });
     screen.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
     screen.querySelector<HTMLElement>('wa-button[type="submit"]')!.click();
     await vi.waitFor(() => expect(onSignIn).toHaveBeenCalledWith({ baseUrl: "https://kata.example.org" }));
   });
 
-  it("shows the app header with the app name and no connection chip", () => {
-    const screen = renderSignIn(handlers(), { prefill: "", canCancel: false });
+  it("shows the header with the logo, the app name and the Server down chip when not connected", () => {
+    const screen = renderSignIn(handlers(), { prefill: "", canCancel: false, connected: false });
+    expect(screen.querySelector(".panel-head .logo svg")).not.toBeNull();
     expect(screen.querySelector(".panel-head .app-name")?.textContent).toBe(TEXT_APP_NAME);
-    expect(screen.querySelector(".connind")).toBeNull();
+    expect(screen.querySelector(".panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
+  });
+
+  it("shows the Connected chip only when connected is true", () => {
+    const screen = renderSignIn(handlers(), { prefill: "", canCancel: false, connected: true });
+    expect(screen.querySelector(".panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[0]);
+  });
+
+  it("shows the server URL placeholder on a first run with no prefilled URL", () => {
+    const screen = renderSignIn(handlers(), { prefill: "", canCancel: false, connected: false });
+    expect(screen.querySelector<HTMLElement>('wa-input[name="baseUrl"]')?.getAttribute("placeholder")).toBe(
+      "https://kata.example.org",
+    );
+  });
+
+  it("has no Code, Device label or other field, only the server URL input", () => {
+    const screen = renderSignIn(handlers(), { prefill: "", canCancel: false, connected: false });
+    expect(screen.textContent).not.toContain("Device label");
+    expect(screen.querySelector('input[name="code"], wa-input[name="code"]')).toBeNull();
+    expect(screen.querySelectorAll("wa-input")).toHaveLength(1);
   });
 
   it("uses the brand variant on Sign in and keeps Cancel neutral", () => {
-    const screen = renderSignIn(handlers(), { prefill: "", canCancel: true });
+    const screen = renderSignIn(handlers(), { prefill: "", canCancel: true, connected: false });
     expect(screen.querySelector('wa-button[type="submit"]')?.getAttribute("variant")).toBe("brand");
     const cancel = [...screen.querySelectorAll("wa-button")].find((b) => b.textContent?.trim() === "Cancel");
     expect(cancel?.getAttribute("variant")).toBeNull();
   });
 
   it("keeps the error paragraph empty when there is no message, so the :empty rule hides it", () => {
-    const screen = renderSignIn(handlers(), { prefill: "", canCancel: false });
+    const screen = renderSignIn(handlers(), { prefill: "", canCancel: false, connected: false });
     expect(screen.querySelector(".error")?.textContent).toBe("");
   });
 
