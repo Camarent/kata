@@ -90,8 +90,20 @@ function countConcepts(result: ConceptScanResult): PageCounts {
   return counts;
 }
 
+/** Labels of the new concepts of a scan result, distinct, in page order. */
+export function newConceptLabels(result: ConceptScanResult): string[] {
+  const labels: string[] = [];
+  for (const block of result.blocks) {
+    if (block.skipped) continue;
+    for (const concept of block.concepts) {
+      if (concept.state === "new" && !labels.includes(concept.label)) labels.push(concept.label);
+    }
+  }
+  return labels;
+}
+
 /** Runs the concept scan through the background script and maps its reply to a card status. */
-async function requestScan(runtime: CardRuntime): Promise<ScanStatus & { counts?: PageCounts }> {
+async function requestScan(runtime: CardRuntime): Promise<ScanStatus & { counts?: PageCounts; topGaps?: string[] }> {
   let reply: PanelReply;
   try {
     reply = (await runtime.sendMessage({ type: "panel:scanConcepts" })) as PanelReply;
@@ -106,7 +118,7 @@ async function requestScan(runtime: CardRuntime): Promise<ScanStatus & { counts?
   if (states.includes("failed") && !states.includes("done")) return { kind: "error" };
   const counts = countConcepts(data);
   if (counts.new + counts.learning + counts.known === 0) return { kind: "empty" };
-  return { kind: "done", counts };
+  return { kind: "done", counts, topGaps: newConceptLabels(data) };
 }
 
 /**
@@ -150,6 +162,8 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   const onQuiz = options.onQuiz ?? ((): void => undefined);
 
   let counts: PageCounts | null = null;
+  /** Labels of the new concepts of the last done scan, shown as the card's top gaps. Kept like counts: a page change or a stopped scan does not clear them. */
+  let topGaps: string[] = [];
   /** New concepts the pin shows: from the current scan only, null after an empty, failed or stopped scan. */
   let pinNewCount: number | null = null;
   let serverDown = false;
@@ -203,6 +217,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     <CardMain
       state={{
         counts,
+        topGaps,
         serverDown,
         focusOn: isFocusOn(focusEnds, Date.now),
         examOn: contentExamMode().isOn(),
@@ -333,6 +348,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     pinNewCount = status.kind === "done" ? status.counts.new : null;
     if (status.kind === "done") {
       counts = status.counts;
+      topGaps = status.topGaps ?? [];
       options.onScanned?.();
     }
     reportPage();

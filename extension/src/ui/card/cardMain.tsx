@@ -1,10 +1,12 @@
 /**
- * Floating card, main screen: the page's concept counts and the card's actions.
+ * Floating card, main screen: header with the mascot, the connection dot and the cross; the page's
+ * concept counts as tiles; the top gaps (new concepts, as text); and the card's actions.
  * Scan and Quiz are off while the server is down. Text comes from TEXT_CARD_MAIN.
  */
-import { EXAM_MODE_TEXT, TEXT_CARD_MAIN } from "../strings";
+import { EXAM_MODE_TEXT, TEXT_CARD_MAIN, TEXT_CARD_TITLE } from "../strings";
 import type { JSX } from "preact";
 import { Btn } from "../jsx/Btn";
+import { MascotIcon } from "./mascot";
 
 const [
   NEW,
@@ -22,6 +24,9 @@ const [
   PANEL_NOTE,
 ] = TEXT_CARD_MAIN;
 
+/** Most top gaps the card lists. */
+export const TOP_GAPS_MAX = 3;
+
 /** Concept counts of the scanned page. */
 export interface PageCounts {
   new: number;
@@ -29,9 +34,10 @@ export interface PageCounts {
   known: number;
 }
 
-/** What the main card shows: counts are null before any scan. */
+/** What the main card shows: counts are null before any scan; `topGaps` are the new concepts' labels in page order. */
 export interface CardMainState {
   counts: PageCounts | null;
+  topGaps: string[];
   serverDown: boolean;
   focusOn: boolean;
   /** Exam mode is on: the exam mode button then asks to end it. */
@@ -52,28 +58,54 @@ export interface CardMainActions {
 
 /** The main card as a Preact component. */
 export function CardMain({ state, actions }: { state: CardMainState; actions: CardMainActions }): JSX.Element {
-  const { counts, serverDown, focusOn, examOn } = state;
+  const { counts, topGaps, serverDown, focusOn, examOn } = state;
   return (
     <div class="card card-main">
+      <div class="card-head">
+        <MascotIcon />
+        <span class="card-title">{TEXT_CARD_TITLE}</span>
+        <span class={serverDown ? "dot down" : "dot up"} aria-hidden="true" />
+        <button type="button" class="x" aria-label={COLLAPSE} onClick={() => actions.onCollapse()}>
+          ×
+        </button>
+      </div>
       <h3>{TOP_GAPS}</h3>
       {counts === null ? (
         <p class="no-scan">{NO_SCAN}</p>
       ) : (
         <ul class="counts">
-          <li>{`${NEW}: ${counts.new}`}</li>
-          <li>{`${LEARNING}: ${counts.learning}`}</li>
-          <li>{`${KNOWN}: ${counts.known}`}</li>
+          <li class="count" data-state="new">
+            <b>{counts.new}</b>
+            <span>{NEW}</span>
+          </li>
+          <li class="count" data-state="learning">
+            <b>{counts.learning}</b>
+            <span>{LEARNING}</span>
+          </li>
+          <li class="count" data-state="known">
+            <b>{counts.known}</b>
+            <span>{KNOWN}</span>
+          </li>
+        </ul>
+      )}
+      {topGaps.length > 0 && (
+        <ul class="top-gaps">
+          {topGaps.slice(0, TOP_GAPS_MAX).map((label) => (
+            <li key={label}>{label}</li>
+          ))}
         </ul>
       )}
       {serverDown && <p class="server-down">{SERVER_DOWN}</p>}
-      <Btn label={SCAN} onClick={actions.onScan} cls="scan" disabled={serverDown} />
-      <Btn label={SUMMARY} onClick={actions.onSummary} cls="summary" />
-      <Btn label={QUIZ} onClick={actions.onQuiz} cls="quiz" disabled={serverDown} />
-      <Btn label={FOCUS} onClick={actions.onFocus} cls={focusOn ? "focus on" : "focus"} />
-      <Btn label={EXAM_MODE_TEXT.pinMenu} onClick={actions.onExamToggle} cls={examOn ? "exam-mode on" : "exam-mode"} />
-      <Btn label={OPEN_PANEL} onClick={actions.onOpenPanel} cls="open-panel" />
-      <Btn label={COLLAPSE} onClick={actions.onCollapse} cls="x" />
       <p class="panel-note">{PANEL_NOTE}</p>
+      <div class="btn-row">
+        <Btn label={SCAN} onClick={actions.onScan} cls="scan primary" disabled={serverDown} />
+        <Btn label={SUMMARY} onClick={actions.onSummary} cls="summary" />
+        <Btn label={QUIZ} onClick={actions.onQuiz} cls="quiz" disabled={serverDown} />
+        <Btn label={FOCUS} onClick={actions.onFocus} cls={focusOn ? "focus on" : "focus"} />
+        <Btn label={EXAM_MODE_TEXT.pinMenu} onClick={actions.onExamToggle} cls={examOn ? "exam-mode on" : "exam-mode"} />
+        <Btn label={OPEN_PANEL} onClick={actions.onOpenPanel} cls="open-panel" />
+        <Btn label={COLLAPSE} onClick={actions.onCollapse} cls="x" />
+      </div>
     </div>
   );
 }

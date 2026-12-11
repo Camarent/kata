@@ -29,11 +29,15 @@ export const CARD_RULES_CSS = `
 .card header h2 { flex: 1; margin: 0; font-size: 16px; }
 .x { min-height: 36px; min-width: 36px; padding: 0 8px; background: none; border: 0; color: var(--color-text-muted); cursor: pointer; font: inherit; }
 .counts { display: flex; gap: var(--space-2); margin: var(--space-2) 0; }
+.card-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.card-title { flex: 1; font-size: 16px; font-weight: 600; }
+.top-gaps { margin: 0 0 var(--space-2); padding-left: 18px; }
+.btn-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .count { flex: 1; text-align: center; border-radius: var(--radius); padding: 6px 2px; border: 1px solid var(--color-border); font-size: 12px; }
 .count b { display: block; font-size: 20px; }
-.count.new { background: var(--color-new-tint); }
-.count.learning { background: var(--color-learning-tint); }
-.count.known { background: var(--color-known-tint); }
+.count[data-state="new"] { background: var(--color-new-tint); }
+.count[data-state="learning"] { background: var(--color-learning-tint); }
+.count[data-state="known"] { background: var(--color-known-tint); }
 .cloud { position: relative; max-width: 260px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 14px; padding: 10px 34px 10px 12px; box-shadow: var(--shadow); font-size: 14px; }
 .cloud::after { content: ""; position: absolute; bottom: -8px; right: 30px; width: 14px; height: 14px; background: var(--color-bg); border-right: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); transform: rotate(45deg); }
 .cloud .x { position: absolute; top: 4px; right: 4px; min-height: 36px; min-width: 36px; padding: 0 6px; }

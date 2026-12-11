@@ -3,7 +3,9 @@ import {
   CardMain,
   type CardMainActions,
   type CardMainState,
+  TOP_GAPS_MAX,
 } from "../src/ui/card/cardMain";
+import type { ConceptScanResult } from "../src/conceptScan";
 import {
   CardScan,
   type CardScanActions,
@@ -24,7 +26,7 @@ import {
   type FocusActions,
 } from "../src/ui/card/focus";
 import { JokeCloud } from "../src/ui/card/jokeCloud";
-import { mountCardHost } from "../src/cardHost";
+import { mountCardHost, newConceptLabels } from "../src/cardHost";
 import { toggleExamMode } from "../src/examModeContent";
 import { h, renderCard } from "./helpers/preact";
 import { queryDeep } from "./helpers/shadow";
@@ -33,6 +35,7 @@ import {
   PIN_TEXT,
   TEXT_CARD_MAIN,
   TEXT_CARD_SCAN,
+  TEXT_CARD_TITLE,
   TEXT_CARD_SUMMARY,
   TEXT_FOCUS_CONFIRM,
   TEXT_JOKE_CLOUD,
@@ -79,12 +82,13 @@ const noopMainActions = {
 describe("floating card, main screen", () => {
   it("before any scan shows the no-scan text and the inventory button labels", () => {
     const card = renderCardMain(
-      { counts: null, serverDown: false, focusOn: false, examOn: false },
+      { counts: null, topGaps: [], serverDown: false, focusOn: false, examOn: false },
       noopMainActions,
     );
     expect(card.querySelector("h3")?.textContent).toBe(TEXT_CARD_MAIN[3]);
     expect(paragraphs(card)).toContain(TEXT_CARD_MAIN[4]);
     expect(buttonLabels(card)).toEqual([
+      "×",
       TEXT_CARD_MAIN[5],
       TEXT_CARD_MAIN[6],
       TEXT_CARD_MAIN[7],
@@ -100,24 +104,83 @@ describe("floating card, main screen", () => {
     const card = renderCardMain(
       {
         counts: { new: 12, learning: 7, known: 5 },
+        topGaps: [],
         serverDown: false,
         focusOn: false,
         examOn: false,
       },
       noopMainActions,
     );
-    const items = [...card.querySelectorAll("li")].map((li) => li.textContent);
-    expect(items).toEqual([
-      `${TEXT_CARD_MAIN[0]}: 12`,
-      `${TEXT_CARD_MAIN[1]}: 7`,
-      `${TEXT_CARD_MAIN[2]}: 5`,
+    const tiles = [...card.querySelectorAll(".counts li")].map((li) => [
+      li.querySelector("b")?.textContent,
+      li.querySelector("span")?.textContent,
     ]);
+    expect(tiles).toEqual([
+      ["12", TEXT_CARD_MAIN[0]],
+      ["7", TEXT_CARD_MAIN[1]],
+      ["5", TEXT_CARD_MAIN[2]],
+    ]);
+    expect(card.querySelectorAll(".count").length).toBe(3);
     expect(card.querySelector(".no-scan")).toBeNull();
+  });
+
+  it("the header shows the mascot, the title, the connection dot and a cross that calls onCollapse", () => {
+    const onCollapse = vi.fn();
+    const card = renderCardMain(
+      { counts: null, topGaps: [], serverDown: true, focusOn: false, examOn: false },
+      { ...noopMainActions, onCollapse },
+    );
+    const head = card.querySelector(".card-head");
+    expect(head?.querySelector("svg")).not.toBeNull();
+    expect(head?.querySelector(".card-title")?.textContent).toBe(TEXT_CARD_TITLE);
+    expect(head?.querySelector(".dot.down")).not.toBeNull();
+    expect(head?.querySelector(".x")?.getAttribute("aria-label")).toBe(TEXT_CARD_MAIN[10]);
+    head?.querySelector<HTMLButtonElement>(".x")?.click();
+    expect(onCollapse).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists up to TOP_GAPS_MAX top gaps as text, and no list when there are none", () => {
+    const labels = ["Alpha", "Beta", "Gamma", "Delta"];
+    const card = renderCardMain(
+      { counts: null, topGaps: labels, serverDown: false, focusOn: false, examOn: false },
+      noopMainActions,
+    );
+    const gaps = [...card.querySelectorAll(".top-gaps li")].map((li) => li.textContent);
+    expect(gaps).toEqual(labels.slice(0, TOP_GAPS_MAX));
+    expect(card.querySelector(".top-gaps b, .top-gaps a, .top-gaps button")).toBeNull();
+    const none = renderCardMain(
+      { counts: null, topGaps: [], serverDown: false, focusOn: false, examOn: false },
+      noopMainActions,
+    );
+    expect(none.querySelector(".top-gaps")).toBeNull();
+  });
+
+  it("the scan button leads the button row, and the note sits above the buttons", () => {
+    const card = renderCardMain(
+      { counts: null, topGaps: [], serverDown: false, focusOn: false, examOn: false },
+      noopMainActions,
+    );
+    expect(card.querySelector(".btn-row > .btn:first-child")?.classList.contains("scan")).toBe(true);
+    expect(card.querySelector(".btn-row > .btn:first-child")?.classList.contains("primary")).toBe(true);
+    const note = card.querySelector(".panel-note");
+    const row = card.querySelector(".btn-row");
+    expect(note && row && note.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the top gaps of a scan are the new concepts' labels, distinct, in page order", () => {
+    const result = {
+      blocks: [
+        { blockId: "1", concepts: [{ label: "Alpha", state: "new" }, { label: "Beta", state: "known" }] },
+        { blockId: "2", skipped: true, concepts: [{ label: "Hidden", state: "new" }] },
+        { blockId: "3", concepts: [{ label: "Alpha", state: "new" }, { label: "Gamma", state: "new" }] },
+      ],
+    } as unknown as ConceptScanResult;
+    expect(newConceptLabels(result)).toEqual(["Alpha", "Gamma"]);
   });
 
   it("server down shows the notice and turns Scan and Quiz off", () => {
     const card = renderCardMain(
-      { counts: null, serverDown: true, focusOn: false, examOn: false },
+      { counts: null, topGaps: [], serverDown: true, focusOn: false, examOn: false },
       noopMainActions,
     );
     expect(paragraphs(card)).toContain(TEXT_CARD_MAIN[11]);
@@ -139,7 +202,7 @@ describe("floating card, main screen", () => {
       onCollapse: vi.fn(),
     };
     const card = renderCardMain(
-      { counts: null, serverDown: false, focusOn: true, examOn: false },
+      { counts: null, topGaps: [], serverDown: false, focusOn: true, examOn: false },
       actions,
     );
     card.querySelector<HTMLButtonElement>(".scan")?.click();
@@ -155,13 +218,13 @@ describe("floating card, main screen", () => {
 
   it("marks the focus button while focus is on", () => {
     const card = renderCardMain(
-      { counts: null, serverDown: false, focusOn: true, examOn: false },
+      { counts: null, topGaps: [], serverDown: false, focusOn: true, examOn: false },
       noopMainActions,
     );
     expect(card.querySelector(".focus")).not.toBeNull();
     expect(card.querySelector(".focus.on")).not.toBeNull();
     const off = renderCardMain(
-      { counts: null, serverDown: false, focusOn: false, examOn: false },
+      { counts: null, topGaps: [], serverDown: false, focusOn: false, examOn: false },
       noopMainActions,
     );
     expect(off.querySelector(".focus.on")).toBeNull();
@@ -169,7 +232,7 @@ describe("floating card, main screen", () => {
 
   it("the exam mode button carries the pin menu text and marks itself while exam mode is on", () => {
     const off = renderCardMain(
-      { counts: null, serverDown: false, focusOn: false, examOn: false },
+      { counts: null, topGaps: [], serverDown: false, focusOn: false, examOn: false },
       noopMainActions,
     );
     expect(off.querySelector(".exam-mode")?.textContent).toBe(
@@ -177,7 +240,7 @@ describe("floating card, main screen", () => {
     );
     expect(off.querySelector(".exam-mode.on")).toBeNull();
     const on = renderCardMain(
-      { counts: null, serverDown: false, focusOn: false, examOn: true },
+      { counts: null, topGaps: [], serverDown: false, focusOn: false, examOn: true },
       noopMainActions,
     );
     expect(on.querySelector(".exam-mode.on")).not.toBeNull();
@@ -186,7 +249,7 @@ describe("floating card, main screen", () => {
   it("the exam mode button calls onExamToggle", () => {
     const onExamToggle = vi.fn();
     const card = renderCardMain(
-      { counts: null, serverDown: false, focusOn: false, examOn: false },
+      { counts: null, topGaps: [], serverDown: false, focusOn: false, examOn: false },
       { ...noopMainActions, onExamToggle },
     );
     card.querySelector<HTMLButtonElement>(".exam-mode")?.click();

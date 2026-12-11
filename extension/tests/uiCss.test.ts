@@ -82,14 +82,14 @@ function selectorStylesClass(selector: string, name: string): boolean {
 
 /**
  * Classes the card and overlay sources write that have no rule of their own in OVERLAY_CSS. Each is a JS-only hook:
- * a button action name (the button carries the shared `.btn` base), a modifier on a `.card`, or an element whose
+ * a button action name or the `primary` modifier (the button carries the shared `.btn` base and its rules), a modifier on a `.card`, or an element whose
  * writer sets its style inline (`kata-exam-unreadable`, `pin-exam-dot`). Content and container classes have their
  * own rules, so they are not listed here.
  */
 const JS_ONLY_CLASSES: readonly string[] = [
   "back", "cancel","concept-delete", "concept-ignore",
   "kata-exam-unreadable", "list-picker-cancel", "pin-exam-dot", "list-picker-new", "open-in-panel", "open-panel", "page-changed",
-  "quiz", "scan", "scan-again", "show-in-panel", "stop", "summary", "turn-off", "turn-on",
+  "primary", "quiz", "scan", "scan-again", "show-in-panel", "stop", "summary", "turn-off", "turn-on",
 ];
 
 /**

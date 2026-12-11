@@ -101,6 +101,9 @@ export const TEXT_CARD_MAIN = [
   "Edits are made in the panel.",
 ] as const;
 
+/** The card header's title: the inventory's title of the main card screen. */
+export const TEXT_CARD_TITLE = "kata card";
+
 export const TEXT_CARD_SCAN = [
   "Scanning...",
   "Found 24 concepts: 12 New, 7 Learning, 5 Known.",
