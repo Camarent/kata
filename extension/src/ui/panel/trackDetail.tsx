@@ -41,7 +41,13 @@ export interface TrackDetailView {
   tooSlow: boolean;
   /** Why progress dropped after a source was added; null when it did not drop. */
   dropReason: string | null;
-  sources: string[];
+  sources: TrackSourceRow[];
+}
+
+/** One source of the track's first goal: its label and the date it was added (YYYY-MM-DD). */
+export interface TrackSourceRow {
+  label: string;
+  added: string;
 }
 
 /** Props of the detail screen: its state and the track (ready only). */
@@ -77,7 +83,7 @@ function TrackFacts({ track }: { track: TrackDetailView }): JSX.Element {
 }
 
 /** Sources box: the heading, then the source list or the no-sources text. */
-function Sources({ sources }: { sources: string[] }): JSX.Element {
+function Sources({ sources }: { sources: TrackSourceRow[] }): JSX.Element {
   return (
     <div class="sources">
       <h3>{SOURCES}</h3>
@@ -86,7 +92,9 @@ function Sources({ sources }: { sources: string[] }): JSX.Element {
       ) : (
         <ul>
           {sources.map((source, index) => (
-            <li key={index}>{source}</li>
+            <li key={index}>
+              {source.label} <span class="added">{source.added}</span>
+            </li>
           ))}
         </ul>
       )}

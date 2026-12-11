@@ -613,6 +613,56 @@ describe("renderPanel", () => {
   const trackDetailHandlers = () =>
     handlers({ trackDetail: { onBack: vi.fn(), onAddSource: vi.fn(), onQuiz: vi.fn() } });
 
+  it("the tracks list renders each row's progress, and a row with no progress keeps its name", () => {
+    renderPanel(
+      root,
+      {
+        session,
+        rows: [],
+        status: { kind: "idle" },
+        tab: "tracks",
+        tracks: {
+          state: "ready",
+          rows: [
+            { id: 7, name: "Spanish", progress: "50%", tooSlow: true, added: "2026-01-02", priority: 1 },
+            { id: 8, name: "Latin", progress: "", tooSlow: false, added: "2026-01-03", priority: 2 },
+          ],
+          sort: "name",
+        },
+        link: { serverUp: true, unsynced: 0 },
+      },
+      handlers(),
+    );
+    const progress = Array.from(root.querySelectorAll(".progress")).map((el) => el.textContent ?? "");
+    expect(progress).toHaveLength(2);
+    expect(progress[0]).toContain("50%");
+    expect(progress[1]).not.toContain("%");
+    expect(root.textContent).toContain("Latin");
+  });
+
+  it("the track detail shows the goal's progress, velocity and the too-slow note", () => {
+    const state: PanelState = {
+      ...trackDetailState(true),
+      trackViews: {
+        7: {
+          name: "Spanish",
+          goal: "Rust basics",
+          deadline: "2026-12-31",
+          progress: "50%",
+          velocity: "0.4 / week",
+          finishEarly: false,
+          tooSlow: true,
+          dropReason: null,
+          sources: [],
+        },
+      },
+    };
+    renderPanel(root, state, trackDetailHandlers());
+    expect(root.textContent).toContain("50%");
+    expect(root.textContent).toContain("0.4 / week");
+    expect(root.textContent).toContain("Too slow for the deadline.");
+  });
+
   it("server up: the track detail Quiz button is enabled with no server-down reason", () => {
     renderPanel(root, trackDetailState(true), trackDetailHandlers());
     expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(false);

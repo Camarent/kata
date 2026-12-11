@@ -128,6 +128,12 @@ export interface PanelState {
   tracks?: TracksTabProps;
   /** Loaded tracks by id for the detail screen; a track missing here shows the detail's loading state. */
   trackViews?: Record<number, TrackDetailView>;
+  /** First goal id per track, from the panel:goals replies; the detail reads its sources from this goal. */
+  trackGoalIds?: Record<number, number> | undefined;
+  /** Set when the sources of a track detail were refused; the detail then shows its could-not-load state. */
+  trackSourcesError?: { trackId: number } | undefined;
+  /** Track the create form saved before its goal was refused; a retry sends only the goal. Unset when no save is pending. */
+  trackCreated?: { trackId: number } | undefined;
   /** Track screen the Tracks tab opened: one track's detail, or the create form; null or unset shows the list. */
   trackScreen?: TrackScreen | null;
   /** Settings page drawn in place of the settings home; null or unset shows the home. */

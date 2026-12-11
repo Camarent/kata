@@ -1,5 +1,5 @@
 import type { ModelhostRequest, ModelhostResult, ReviewState } from "./messages";
-import type { ReviewSortChoice } from "./coreClientTypes";
+import type { GoalList, GoalListIn, ReviewSortChoice } from "./coreClientTypes";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -116,6 +116,8 @@ export interface PanelHandlers {
   onLoadTracks?: (opts?: { limit?: number; beforeId?: number }) => Promise<TrackPage>;
   onGetTrack?: (trackId: number) => Promise<Track>;
   onCreateTrack?: (input: TrackIn) => Promise<Track>;
+  /** Track detail Create list: turns one goal's missing concepts into a list (panel:createGoalList); task 7 mounts it. */
+  onCreateGoalList?: (trackId: number, goalId: number, input: GoalListIn) => Promise<GoalList>;
   onPatchTrack?: (trackId: number, patch: TrackPatch) => Promise<Track>;
   onDeleteTrack?: (trackId: number) => Promise<void>;
   onAddDecisionPoint?: (trackId: number, input: PointIn) => Promise<DecisionPoint>;

@@ -22,7 +22,7 @@ const track: TrackDetailView = {
   finishEarly: false,
   tooSlow: false,
   dropReason: null,
-  sources: ["Chapter 3"],
+  sources: [{ label: "Chapter 3", added: "2026-01-01" }],
 };
 
 function tabHandlers() {

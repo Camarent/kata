@@ -15,6 +15,7 @@ import type {
   ConceptAlias,
   DecisionPoint,
   ExamResult,
+  GoalList,
   IgnoredConcept,
   Joke,
   JokeSource,
@@ -34,7 +35,7 @@ import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { userMessage } from "./ui/userMessage";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
 import { signInHandlers } from "./sidepanelSignIn";
-import { loadTrackList, sortTrackRows, trackCreateHandlers, trackScreenNav } from "./sidepanelTracks";
+import { loadTrackList, loadTrackSources, sortTrackRows, trackCreateHandlers, trackScreenNav } from "./sidepanelTracks";
 import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
@@ -83,6 +84,9 @@ export function clearPanelSession(state: PanelState): void {
   state.listScreen = null;
   state.tracks = undefined;
   state.trackViews = undefined;
+  state.trackGoalIds = undefined;
+  state.trackSourcesError = undefined;
+  state.trackCreated = undefined;
   state.settingsPage = null;
   state.tab = "scan";
   state.status = { kind: "idle" };
@@ -214,6 +218,9 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       state.examScreen = null;
       if (tab === "tracks") {
         await loadTracks();
+        // The list reload rebuilds each track's view without sources; an open detail reloads its own.
+        const screen = state.trackScreen;
+        if (screen?.kind === "detail") await loadTrackSources(state, send, draw, screen.trackId);
         return;
       }
       draw();
@@ -316,11 +323,14 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
     onOpenTrack(trackId: number) {
       state.trackScreen = { kind: "detail", trackId };
+      state.trackSourcesError = undefined;
       draw();
+      void loadTrackSources(state, send, draw, trackId);
     },
 
     onNewTrack() {
       state.trackScreen = { kind: "create" };
+      state.trackCreated = undefined;
       draw();
     },
 
@@ -378,6 +388,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     onLoadTracks: (opts) => send<TrackPage>({ type: "panel:tracks", limit: opts?.limit, beforeId: opts?.beforeId }),
     onGetTrack: (trackId) => send<Track>({ type: "panel:getTrack", trackId }),
     onCreateTrack: (input) => send<Track>({ type: "panel:createTrack", input }),
+    onCreateGoalList: (trackId, goalId, input) => send<GoalList>({ type: "panel:createGoalList", trackId, goalId, input }),
     onPatchTrack: (trackId, patch) => send<Track>({ type: "panel:patchTrack", trackId, patch }),
     onDeleteTrack: (trackId) => send<void>({ type: "panel:deleteTrack", trackId }),
     onAddDecisionPoint: (trackId, input) => send<DecisionPoint>({ type: "panel:addDecisionPoint", trackId, input }),

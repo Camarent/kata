@@ -1,35 +1,70 @@
 import type { PanelMessage } from "./messages";
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
-import type { Track, TrackPage } from "./coreClientTypes";
+import type { Goal, GoalSource, Track, TrackPage } from "./coreClientTypes";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
-import type { TrackRowView, TrackSortKey, TracksTabProps } from "./ui/panel/tracksTab";
+import type { TrackRowView, TrackScreenState, TrackSortKey, TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
 import { sortRows } from "./ui/panel/sortRows";
 
-/** One track as the Tracks tab draws it. The core sends no progress or pace, so the status stands in for progress. */
-export function trackRowView(track: Track): TrackRowView {
-  return { id: track.id, name: track.name, progress: track.status, tooSlow: false, added: track.created_at, priority: track.priority };
+/** Scale of a progress fraction to a percentage. */
+const PERCENT = 100;
+/** Days in a week, to turn a per-day velocity into a per-week one. */
+const DAYS_PER_WEEK = 7;
+/** Length of the date part of an ISO timestamp (`YYYY-MM-DD`). */
+const ISO_DATE_LENGTH = 10;
+
+/** Progress text: the known share of the goal's concepts, as a percentage; empty without a goal. */
+function goalProgressText(goal: Goal | undefined): string {
+  return goal === undefined ? "" : `${Math.round(goal.progress * PERCENT)}%`;
+}
+
+/** Velocity text: concepts gained per week to one decimal (`0.4 / week`); empty without a goal. */
+function goalVelocityText(goal: Goal | undefined): string {
+  return goal === undefined ? "" : `${(goal.velocity_per_day * DAYS_PER_WEEK).toFixed(1)} / week`;
+}
+
+/** One track as the Tracks tab draws it: its first goal's progress and pace; no goal leaves the progress empty. */
+export function trackRowView(track: Track, goal?: Goal): TrackRowView {
+  return {
+    id: track.id,
+    name: track.name,
+    progress: goalProgressText(goal),
+    tooSlow: goal?.pace === "slow",
+    added: track.created_at,
+    priority: track.priority,
+  };
 }
 
 /**
- * One track as the detail screen draws it. The core Track has no goal, progress, velocity or pace flags,
- * so those take neutral empty values (open work is not tracked in code); the items stand in for the sources.
+ * One track as the detail screen draws it, with its first goal's name, deadline, progress, velocity and pace.
+ * Without a goal the goal fields stay empty and the track deadline stands in. Sources are not in the track;
+ * they load when the detail opens (loadTrackSources).
  */
-export function trackDetailView(track: Track): TrackDetailView {
+export function trackDetailView(track: Track, goal?: Goal): TrackDetailView {
   return {
     name: track.name,
-    goal: "",
-    deadline: track.deadline,
-    progress: "",
-    velocity: "",
-    finishEarly: false,
-    tooSlow: false,
+    goal: goal?.name ?? "",
+    deadline: goal === undefined ? track.deadline : (goal.deadline ?? ""),
+    progress: goalProgressText(goal),
+    velocity: goalVelocityText(goal),
+    finishEarly: goal?.pace === "fast",
+    tooSlow: goal?.pace === "slow",
     dropReason: null,
-    sources: track.items.map((item) => item.label),
+    sources: [],
   };
+}
+
+/** The first goal of a track; undefined when the goals call is refused or the track has none. */
+async function firstGoal(send: <T>(message: PanelMessage) => Promise<T>, trackId: number): Promise<Goal | undefined> {
+  try {
+    const goals = await send<Goal[]>({ type: "panel:goals", trackId });
+    return goals[0];
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -56,7 +91,8 @@ function compareMissingLast<T>(a: T | undefined, b: T | undefined, compare: (x: 
 }
 
 /**
- * Loads the Tracks tab from the panel:tracks reply; a refused list shows the could-not-load state.
+ * Loads the Tracks tab from the panel:tracks reply, then each track's first goal (panel:goals); a refused
+ * goals call leaves that track without a goal. A refused list shows the could-not-load state.
  * The caller passes the panel state, its message sender and its redraw.
  */
 export async function loadTrackList(
@@ -70,11 +106,43 @@ export async function loadTrackList(
   draw();
   try {
     const page = await send<TrackPage>({ type: "panel:tracks" });
-    const rows = page.items.map(trackRowView);
-    state.trackViews = Object.fromEntries(page.items.map((track) => [track.id, trackDetailView(track)]));
+    const goals = await Promise.all(page.items.map((track) => firstGoal(send, track.id)));
+    const withGoal = page.items.map((track, index) => ({ track, goal: goals[index] }));
+    const rows = withGoal.map(({ track, goal }) => trackRowView(track, goal));
+    state.trackViews = Object.fromEntries(withGoal.map(({ track, goal }) => [track.id, trackDetailView(track, goal)]));
+    state.trackGoalIds = Object.fromEntries(
+      withGoal.flatMap(({ track, goal }) => (goal === undefined ? [] : [[track.id, goal.id]])),
+    );
+    state.trackSourcesError = undefined;
     state.tracks = { state: rows.length === 0 ? "empty" : "ready", rows: sortTrackRows(rows, sort, order), sort, order };
   } catch {
     state.tracks = { state: "error", rows: [], sort, order };
+  }
+  draw();
+}
+
+/**
+ * Loads the sources of a track's first goal (panel:goalSources) into its detail view as dated rows.
+ * A refused read sets trackSourcesError, so the detail shows its could-not-load state, not an empty list.
+ */
+export async function loadTrackSources(
+  state: PanelState,
+  send: <T>(message: PanelMessage) => Promise<T>,
+  draw: () => void,
+  trackId: number,
+): Promise<void> {
+  const goalId = state.trackGoalIds?.[trackId];
+  if (goalId === undefined || state.trackViews?.[trackId] === undefined) return;
+  try {
+    const sources = await send<GoalSource[]>({ type: "panel:goalSources", trackId, goalId });
+    // The added date is the date part of the ISO timestamp added_at.
+    const rows = sources.map((source) => ({ label: source.label, added: source.added_at.slice(0, ISO_DATE_LENGTH) }));
+    // Read the view after the await: a list reload during the fetch must not be overwritten with its old data.
+    const view = state.trackViews?.[trackId];
+    if (view === undefined) return;
+    state.trackViews = { ...state.trackViews, [trackId]: { ...view, sources: rows } };
+  } catch {
+    state.trackSourcesError = { trackId };
   }
   draw();
 }
@@ -116,26 +184,46 @@ export interface TrackCreateDeps {
   onCancel: () => void;
 }
 
-/** Create-track form handlers: save sends the name and deadline, then the list reloads; cancel goes back. */
+/**
+ * Create-track form handlers: save sends the track, then its goal when the form has a goal name or a deadline,
+ * then the list reloads; cancel goes back. A refused call rejects, so the form shows its error line and stays open.
+ */
 export function trackCreateHandlers(deps: TrackCreateDeps): TrackCreateHandlers {
   return {
-    // A refused save rejects: the form shows its error line and stays open. The core takes only a name and deadline.
+    // The core takes only a name and deadline for a track; a goal takes its own name (the track name when none is typed).
     async onCreate(input) {
-      await deps.send<Track>({ type: "panel:createTrack", input: { name: input.name, deadline: input.deadline } });
+      const trackId =
+        deps.state.trackCreated?.trackId ??
+        (await deps.send<Track>({ type: "panel:createTrack", input: { name: input.name, deadline: input.deadline } })).id;
+      deps.state.trackCreated = { trackId };
+      const goalName = input.goal.trim();
+      if (goalName !== "" || input.deadline !== "") {
+        await deps.send<Goal>({
+          type: "panel:createGoal",
+          trackId,
+          input: { name: goalName === "" ? input.name : goalName, deadline: input.deadline === "" ? null : input.deadline },
+        });
+      }
+      deps.state.trackCreated = undefined;
       deps.state.trackScreen = null;
       await deps.loadTracks();
     },
-    onCancel: deps.onCancel,
+    onCancel() {
+      deps.state.trackCreated = undefined;
+      deps.onCancel();
+    },
   };
 }
 
 /** Tracks tab: the state the panel holds (loading until the panel:tracks reply arrives), with its rows. */
 export function renderTracksView(state: PanelState, handlers: PanelHandlers): HTMLElement {
   if (state.trackScreen?.kind === "detail" && handlers.trackDetail !== undefined) {
-    const track = state.trackViews?.[state.trackScreen.trackId] ?? null;
+    const trackId = state.trackScreen.trackId;
+    const track = state.trackViews?.[trackId] ?? null;
     const serverDown = state.link?.serverUp === false;
-    const props = track === null ? { state: "loading" as const, track, serverDown } : { state: "ready" as const, track, serverDown };
-    return routeScreen("track-detail", props, handlers.trackDetail);
+    const screenState: TrackScreenState =
+      state.trackSourcesError?.trackId === trackId ? "error" : track === null ? "loading" : "ready";
+    return routeScreen("track-detail", { state: screenState, track, serverDown }, handlers.trackDetail);
   }
   if (state.trackScreen?.kind === "source-add" && handlers.sourceAdd !== undefined) {
     return routeScreen("source-add", { status: "idle" }, handlers.sourceAdd);
