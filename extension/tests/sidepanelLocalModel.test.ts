@@ -126,6 +126,7 @@ function stubPanelHandlers(): PanelHandlers {
     onSetConcept: vi.fn(async () => {}),
     onCloseReview: vi.fn(),
     onOpenCourse: vi.fn(async () => {}),
+    onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),

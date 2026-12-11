@@ -43,7 +43,7 @@ async function confirmDelete(
   }
 }
 
-/** Opens a course; a refused open shows its error text on the error line and turns the button on again. */
+/** Opens a course's preview; a refused open shows its error text on the error line and turns the button on again. */
 async function openCourse(
   handlers: PanelHandlers,
   button: HTMLButtonElement,
@@ -53,7 +53,7 @@ async function openCourse(
   setError("");
   button.disabled = true;
   try {
-    await handlers.onOpenCourse(courseId);
+    await handlers.onOpenCoursePreview(courseId);
   } catch (err) {
     setError(userMessage(err));
   } finally {
@@ -201,7 +201,7 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
 }
 
 /**
- * Courses tab: the ready courses, each with Open course (handlers.onOpenCourse) and Delete (confirmed,
+ * Courses tab: the ready courses, each with Open course (handlers.onOpenCoursePreview) and Delete (confirmed,
  * then handlers.onDeleteCourse), and Generate course. Below them the Lists section lists the named
  * lists, each with Open list (props.onOpenList).
  * With no courses the tab shows the empty text; with a failed load it shows the could-not-load text.

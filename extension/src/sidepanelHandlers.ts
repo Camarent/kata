@@ -79,6 +79,8 @@ export function clearPanelSession(state: PanelState): void {
   state.courses = [];
   state.coursesFailed = false;
   state.coursePage = null;
+  state.coursePreview = null;
+  state.courseRegenerate = null;
   state.courseGenerate = false;
   state.lists = undefined;
   state.listScreen = null;

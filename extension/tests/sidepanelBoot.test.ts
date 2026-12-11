@@ -8,7 +8,7 @@ import type { PanelMessage, PanelReply } from "../src/messages";
 import { SETTINGS_KEYS } from "../src/settingsStore";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
-import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_PAGE, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_DETAIL, TEXT_COURSE_PAGE, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 import { failureMessage } from "../src/ui/failureMessages";
 
 /** The handlers bootPanel hands to renderPanel; the courses regenerate action has no other DOM entry point yet. */
@@ -898,40 +898,41 @@ describe("bootPanel", () => {
     return { api, sendMessage };
   }
 
-  it("Open course sends panel:openCourse with the course id", async () => {
+  it("Open course sends panel:courseConcepts with the course id", async () => {
     const { api, sendMessage } = courseChrome(() => ({ ok: true }));
     await bootPanel(mountPoint(), api);
     openTab("courses");
     root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
-    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:openCourse", courseId: 4 }));
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:courseConcepts", courseId: 4 }));
   });
 
-  it("Open course shows the course page with its version label, and Back returns to the list", async () => {
+  it("Open course shows the course preview with its version label, and Back returns to the list", async () => {
     const versioned = { items: [{ id: 4, title: "Algebra", status: "ready", version: 2 }], limit: 5, total: 1 };
     const { api } = courseChrome(() => ({ ok: true }), () => versioned);
     await bootPanel(mountPoint(), api);
     openTab("courses");
     root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
-    await vi.waitFor(() => expect(root.querySelector("section.course-page")).not.toBeNull());
-    expect(root.querySelector("section.course-page h2")?.textContent).toBe("Algebra");
-    expect(root.querySelector("section.course-page p.course-version")?.textContent).toBe(`${COURSE_VERSION_LABEL} 2`);
+    await vi.waitFor(() => expect(root.querySelector("section.course-detail")).not.toBeNull());
+    expect(root.querySelector("section.course-detail h3")?.textContent).toBe("Algebra");
+    expect(root.querySelector("section.course-detail p.course-version")?.textContent).toBe(`${COURSE_VERSION_LABEL} 2`);
     expect(root.querySelector("section.courses-tab")).toBeNull();
-    const back = [...root.querySelectorAll<HTMLButtonElement>("section.course-page button")].find(
-      (button) => button.textContent === TEXT_COURSE_PAGE[2],
+    const back = [...root.querySelectorAll<HTMLButtonElement>("section.course-detail button")].find(
+      (button) => button.textContent === TEXT_COURSE_DETAIL[6],
     );
     back!.click();
-    expect(root.querySelector("section.course-page")).toBeNull();
+    expect(root.querySelector("section.course-detail")).toBeNull();
     expect(root.querySelector("section.courses-tab li span")?.textContent).toBe("Algebra");
   });
 
-  it("a refused open shows the userMessage text on the Courses tab and turns the button on again", async () => {
-    const { api } = courseChrome(() => ({ ok: false, error: "open refused" }));
+  it("a refused concepts load shows the preview's could-not-load line, never an empty ready list", async () => {
+    const { api } = courseChrome((message) =>
+      message.type === "panel:courseConcepts" ? { ok: false, error: "core down" } : { ok: true },
+    );
     await bootPanel(mountPoint(), api);
     openTab("courses");
-    const open = root.querySelector<HTMLButtonElement>("section.courses-tab li button")!;
-    open.click();
-    await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(failureMessage("unknown").message));
-    expect(open.disabled).toBe(false);
+    root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.course-detail p.error")?.textContent).toBe(TEXT_COURSE_DETAIL[8]));
+    expect(root.querySelector("section.course-detail li")).toBeNull();
   });
 
   it("the Courses tab shows n of limit from the course list", async () => {

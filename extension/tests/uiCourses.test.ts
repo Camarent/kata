@@ -34,8 +34,8 @@ const course: CourseSummary = {
 };
 
 const TWO_CONCEPTS: CourseConcept[] = [
-  { id: 1, label: "Vectors", state: "known" },
-  { id: 2, label: "Matrices", state: "new" },
+  { id: 1, label: "Vectors", state: "known", mastery: 0.85 },
+  { id: 2, label: "Matrices", state: "new", mastery: 0.1 },
 ];
 
 function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
@@ -50,6 +50,10 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
     onSetConcept: vi.fn(async () => {}),
     onCloseReview: vi.fn(),
     onOpenCourse: vi.fn(async () => {}),
+    onOpenCoursePreview: vi.fn(async () => {}),
+    onCloseCoursePreview: vi.fn(),
+    onOpenCourseRegenerate: vi.fn(),
+    onCloseCourseRegenerate: vi.fn(),
     onDeleteCourse: vi.fn(async () => {}),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
@@ -100,7 +104,7 @@ describe("courses tab, one test per inventory state", () => {
     expect(textsOf(root, "h2")).toEqual([TEXT_COURSES_TAB[0]]);
     expect(textsOf(root, "li span")).toEqual(["Linear algebra", "Version 2"]);
     buttonNamed(root, TEXT_COURSES_TAB[5]).click();
-    expect(h.onOpenCourse).toHaveBeenCalledWith(7);
+    expect(h.onOpenCoursePreview).toHaveBeenCalledWith(7);
   });
 
   it("shows the course version from the course, not a constant", () => {
@@ -192,7 +196,7 @@ describe("courses tab, one test per inventory state", () => {
   });
 
   it("shows the userMessage copy, not the raw error text, when opening a course fails", async () => {
-    const h = handlers({ onOpenCourse: vi.fn(async () => { throw new Error("secret detail 500"); }) });
+    const h = handlers({ onOpenCoursePreview: vi.fn(async () => { throw new Error("secret detail 500"); }) });
     root.append(renderCoursesTab(h, { courses: [course], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
     buttonNamed(root, TEXT_COURSES_TAB[5]).click();
     await flush();
@@ -307,32 +311,45 @@ describe("course preview and regenerate, one test per inventory state", () => {
     root.remove();
   });
 
-  it("preview shows the title, the start note and the exits", () => {
+  it("preview shows the title, the start note and one row per concept with its chip, mastery bar and disabled start select", () => {
     const h = handlers();
-    const onRegenerate = vi.fn();
-    const onBack = vi.fn();
-    root.append(renderCourseDetail(h, { course, loadFailed: false, onBack, onRegenerate }));
+    root.append(renderCourseDetail(h, { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack: vi.fn(), onRegenerate: vi.fn() }));
     expect(textsOf(root, "h2")).toEqual([TEXT_COURSE_DETAIL[0]]);
     expect(textsOf(root, "h3")).toEqual(["Linear algebra"]);
     expect(textsOf(root, "p.course-version")).toEqual(["Version 2"]);
     root.replaceChildren();
-    root.append(renderCourseDetail(h, { course: { ...course, version: 3 }, loadFailed: false, onBack, onRegenerate }));
+    root.append(renderCourseDetail(h, { course: { ...course, version: 3 }, concepts: TWO_CONCEPTS, loadFailed: false, onBack: vi.fn(), onRegenerate: vi.fn() }));
     expect(textsOf(root, "p.course-version")).toEqual(["Version 3"]);
     root.replaceChildren();
-    root.append(renderCourseDetail(h, { course, loadFailed: false, onBack, onRegenerate }));
-    buttonNamed(root, TEXT_COURSE_DETAIL[3]).click();
+    root.append(renderCourseDetail(h, { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack: vi.fn(), onRegenerate: vi.fn() }));
+    expect(textsOf(root, "li span.label")).toEqual(["Vectors", "Matrices"]);
+    expect(textsOf(root, "li span.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
+    const widths = [...root.querySelectorAll<HTMLElement>("li .bar i")].map((node) => node.style.width);
+    expect(widths).toEqual(["85%", "10%"]);
+    const selects = [...root.querySelectorAll<HTMLSelectElement>("li select")];
+    expect(selects).toHaveLength(2);
+    for (const select of selects) expect(select.disabled).toBe(true);
+  });
+
+  it("preview Start exam and Open course page reach onOpenCourse, Regenerate and Back reach their exits", () => {
+    const h = handlers();
+    const onRegenerate = vi.fn();
+    const onBack = vi.fn();
+    root.append(renderCourseDetail(h, { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack, onRegenerate }));
+    buttonNamed(root, TEXT_COURSE_DETAIL[5]).click();
     expect(h.onOpenCourse).toHaveBeenCalledWith(7);
+    buttonNamed(root, TEXT_COURSE_DETAIL[3]).click();
+    expect(h.onOpenCourse).toHaveBeenCalledTimes(2);
     buttonNamed(root, TEXT_COURSE_DETAIL[4]).click();
     expect(onRegenerate).toHaveBeenCalledTimes(1);
     buttonNamed(root, TEXT_COURSE_DETAIL[6]).click();
     expect(onBack).toHaveBeenCalledTimes(1);
-    expect(buttonNamed(root, TEXT_COURSE_DETAIL[2]).disabled).toBe(true);
-    expect(buttonNamed(root, TEXT_COURSE_DETAIL[5]).disabled).toBe(true);
   });
 
-  it("preview shows the could-not-load text and disables the course actions when the load fails", () => {
-    root.append(renderCourseDetail(handlers(), { course, loadFailed: true, onBack: vi.fn(), onRegenerate: vi.fn() }));
+  it("preview shows the could-not-load text and no rows when the load fails, and disables the course actions", () => {
+    root.append(renderCourseDetail(handlers(), { course, concepts: [], loadFailed: true, onBack: vi.fn(), onRegenerate: vi.fn() }));
     expect(textsOf(root, "p.error")).toEqual([TEXT_COURSE_DETAIL[8]]);
+    expect(root.querySelector("li")).toBeNull();
     expect(buttonNamed(root, TEXT_COURSE_DETAIL[3]).disabled).toBe(true);
     expect(buttonNamed(root, TEXT_COURSE_DETAIL[4]).disabled).toBe(true);
   });
@@ -465,6 +482,78 @@ describe("course page concepts through the panel handlers", () => {
     expect(root.querySelector("p.empty")).toBeNull();
     expect(root.querySelector("li")).toBeNull();
     expect(root.querySelector("p.error")).toBeNull();
+  });
+});
+
+describe("course preview through the panel handlers", () => {
+  let root: HTMLElement;
+  const linked = { id: 7, title: "Linear algebra", version: 2 };
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("Open course sends panel:courseConcepts and renderCoursesView routes course-detail with the concept rows", async () => {
+    const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> =>
+      message.type === "panel:courseConcepts" ? { ok: true, data: TWO_CONCEPTS } : { ok: true },
+    );
+    const state: PanelState = { courses: [linked] };
+    const { onOpenCoursePreview } = courseHandlers({ api: { runtime: { sendMessage } }, state, draw: vi.fn() });
+    await onOpenCoursePreview(7);
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:courseConcepts", courseId: 7 });
+    root.append(renderCoursesView(state, handlers()));
+    expect(root.querySelector("section.course-detail h3")?.textContent).toBe("Linear algebra");
+    expect(textsOf(root, "li span.label")).toEqual(["Vectors", "Matrices"]);
+    expect(textsOf(root, "li span.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
+  });
+
+  it("Open course page from the preview, then Back, returns to the Courses list, not the preview", async () => {
+    const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> =>
+      message.type === "panel:courseConcepts" ? { ok: true, data: TWO_CONCEPTS } : { ok: true },
+    );
+    const state: PanelState = { courses: [linked] };
+    const course = courseHandlers({ api: { runtime: { sendMessage } }, state, draw: vi.fn() });
+    await course.onOpenCoursePreview(7);
+    await course.onOpenCourse(7);
+    course.onCloseCourse();
+    root.append(renderCoursesView(state, handlers()));
+    expect(root.querySelector("section.courses-tab")).not.toBeNull();
+    expect(root.querySelector("section.course-detail")).toBeNull();
+  });
+
+  it("a refused preview load shows the could-not-load line, never an empty ready list", async () => {
+    const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> =>
+      message.type === "panel:courseConcepts" ? { ok: false, error: "core down" } : { ok: true },
+    );
+    const state: PanelState = { courses: [linked] };
+    const { onOpenCoursePreview } = courseHandlers({ api: { runtime: { sendMessage } }, state, draw: vi.fn() });
+    await onOpenCoursePreview(7);
+    root.append(renderCoursesView(state, handlers()));
+    expect(textsOf(root, "p.error")).toEqual([TEXT_COURSE_DETAIL[8]]);
+    expect(root.querySelector("li")).toBeNull();
+  });
+
+  it("Back clears the preview field and Regenerate opens the course-regenerate screen", async () => {
+    const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> =>
+      message.type === "panel:courseConcepts" ? { ok: true, data: TWO_CONCEPTS } : { ok: true },
+    );
+    const state: PanelState = { courses: [linked] };
+    const course = courseHandlers({ api: { runtime: { sendMessage } }, state, draw: vi.fn() });
+    await course.onOpenCoursePreview(7);
+    course.onOpenCourseRegenerate(7);
+    root.append(renderCoursesView(state, handlers()));
+    expect(root.querySelector("form.course-regenerate")).not.toBeNull();
+    course.onCloseCourseRegenerate();
+    root.replaceChildren();
+    root.append(renderCoursesView(state, handlers()));
+    expect(root.querySelector("section.course-detail")).not.toBeNull();
+    course.onCloseCoursePreview();
+    expect(state.coursePreview).toBeNull();
   });
 });
 

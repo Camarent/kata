@@ -28,6 +28,17 @@ export interface CoursePageState {
   conceptsFailed?: boolean;
 }
 
+/** The course preview the Courses tab opened: which course, and its concepts once loaded. */
+export interface CoursePreviewState {
+  courseId: number;
+  title: string;
+  version: number;
+  /** Concepts of the course; unset until the load answers. */
+  concepts?: CourseConcept[];
+  /** True when the concepts could not be loaded: the preview shows its could-not-load line. */
+  conceptsFailed?: boolean;
+}
+
 /** One scanned block: its topic when tagged, and whether the user already knows it. */
 export interface PanelRow {
   blockId: string;
@@ -112,6 +123,10 @@ export interface PanelState {
   courseTotal?: number;
   /** Course the Courses tab opened: its course page replaces the list; null or unset shows the list. */
   coursePage?: CoursePageState | null;
+  /** Course the Courses tab opened as the preview (course-detail screen); null or unset shows the tab or the course page. */
+  coursePreview?: CoursePreviewState | null;
+  /** Regenerate screen open for the preview's course; it replaces the preview until Cancel or an accepted regenerate. */
+  courseRegenerate?: { courseId: number } | null;
   /** True while the generate-course screen is open; it replaces the Courses tab. */
   courseGenerate?: boolean;
   /** Named lists of the Courses tab Lists section; unset means still loading. */

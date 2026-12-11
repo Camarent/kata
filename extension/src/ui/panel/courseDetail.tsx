@@ -4,8 +4,9 @@ import { useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
 import type { CourseSummary } from "../../coreClient";
 import { CoreOfflineError } from "../../coreClient";
+import type { CourseConcept } from "../../coreClientCourses";
 import { mountPreactRoot } from "../jsx/mount";
-import { COURSE_DETAIL_TEXT, COURSE_GENERATE_TEXT, COURSE_REGENERATE_TEXT, COURSE_VERSION_LABEL } from "../strings";
+import { COURSE_DETAIL_TEXT, COURSE_GENERATE_TEXT, COURSE_REGENERATE_TEXT, COURSE_VERSION_LABEL, REVIEW_TEXT } from "../strings";
 
 const {
   preview: PREVIEW,
@@ -30,10 +31,18 @@ const {
   failed: REGEN_FAILED,
 } = COURSE_REGENERATE_TEXT;
 const SERVER_DOWN_LABEL = COURSE_GENERATE_TEXT.serverDown;
+/** Mastery is a 0..1 fraction; the bar width and the Mastery label use percent and two decimals. */
+const PERCENT_SCALE = 100;
+const MASTERY_DECIMALS = 2;
 
-/** Props of the course preview: the course and the two screen exits. */
+// The chip words are the review rows' words; a missing concept has no chip text (the core drops it from the list).
+const CHIP_TEXT: Record<CourseConcept["state"], string> = { ...REVIEW_TEXT, missing: "" };
+
+/** Props of the course preview: the course, its concepts once loaded, and the two screen exits. */
 interface CourseDetailProps {
-  course: CourseSummary;
+  course: Pick<CourseSummary, "id" | "title" | "version">;
+  /** Unset while the concepts load; an empty list means the course has no concepts. */
+  concepts?: CourseConcept[];
   loadFailed: boolean;
   onBack: () => void;
   onRegenerate: () => void;
@@ -41,21 +50,40 @@ interface CourseDetailProps {
 
 type CourseDetailViewProps = CourseDetailProps & { readonly handlers: PanelHandlers };
 
-/** Course preview markup: a wa-card with the title, version and start note, then the action buttons. */
+/** Course preview markup: a wa-card with the title, version and start note, the concept rows, then the action buttons. */
 function CourseDetail(props: CourseDetailViewProps): JSX.Element {
   const { course, loadFailed, handlers } = props;
+  let body: JSX.Element | null = null;
+  if (loadFailed) {
+    body = <p class="error">{LOAD_FAILED}</p>;
+  } else if (props.concepts !== undefined) {
+    body = (
+      <ul class="course-items">
+        {props.concepts.map((concept) => (
+          <li key={concept.id} class="course-concept">
+            <span class="label">{concept.label}</span>
+            <span class={`sg ${concept.state}`}>{CHIP_TEXT[concept.state]}</span>
+            <span class="bar" role="img" aria-label={`Mastery ${concept.mastery.toFixed(MASTERY_DECIMALS)}`}>
+              <i style={{ width: `${Math.round(concept.mastery * PERCENT_SCALE)}%` }} />
+            </span>
+            {/* The start rung is stored per course; a per-concept value needs a migration, so the select is drawn disabled. */}
+            <select class="start-select" disabled aria-label={CHANGE_START}>
+              <option>{CHANGE_START}</option>
+            </select>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
     <section class="course-detail">
       <h2>{PREVIEW}</h2>
-      {loadFailed ? (
-        <p class="error">{LOAD_FAILED}</p>
-      ) : (
-        <wa-card class="course-card">
-          <h3>{course.title}</h3>
-          <p class="course-version">{`${COURSE_VERSION_LABEL} ${course.version}`}</p>
-          <p>{START_NOTE}</p>
-        </wa-card>
-      )}
+      <wa-card class="course-card">
+        <h3>{course.title}</h3>
+        <p class="course-version">{`${COURSE_VERSION_LABEL} ${course.version}`}</p>
+        <p>{START_NOTE}</p>
+      </wa-card>
+      {body}
       <button
         type="button"
         class="btn primary"
@@ -64,15 +92,12 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
       >
         {OPEN_PAGE}
       </button>
-      {/* Start and exam have no core route yet: shown disabled. */}
-      <button type="button" class="btn" disabled>
-        {CHANGE_START}
-      </button>
-      <button type="button" class="btn" disabled>
-        {START_EXAM}
-      </button>
       <button type="button" class="btn" disabled={loadFailed} onClick={() => props.onRegenerate()}>
         {REGENERATE}
+      </button>
+      {/* Start exam opens the course page (handlers.onOpenCourse); the exam runs there. */}
+      <button type="button" class="btn" onClick={() => void handlers.onOpenCourse(course.id)}>
+        {START_EXAM}
       </button>
       <button type="button" class="btn" onClick={() => props.onBack()}>
         {BACK}
@@ -82,8 +107,9 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
 }
 
 /**
- * Course preview: title, the learning-start note, Open course page (handlers.onOpenCourse),
- * Regenerate and Back. A failed load shows the could-not-load text in place of the details.
+ * Course preview: title, version, the learning-start note, one row per concept (label, state chip,
+ * mastery bar, disabled start select), then Open course page and Start exam (both handlers.onOpenCourse),
+ * Regenerate and Back. A failed load shows the could-not-load text in place of the rows.
  */
 export function renderCourseDetail(handlers: PanelHandlers, props: CourseDetailProps): HTMLElement {
   return mountPreactRoot(CourseDetail,{ ...props, handlers });
@@ -91,7 +117,7 @@ export function renderCourseDetail(handlers: PanelHandlers, props: CourseDetailP
 
 /** Props of the regenerate screen: the course to rebuild, the Cancel exit and the success exit. */
 interface CourseRegenerateProps {
-  course: CourseSummary;
+  course: Pick<CourseSummary, "id" | "title" | "version">;
   onCancel: () => void;
   /** Called after the request is accepted; the caller leaves the screen. */
   onDone: () => void;

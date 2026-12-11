@@ -21,6 +21,7 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
     onSetConcept: vi.fn(async () => {}),
     onCloseReview: vi.fn(),
     onOpenCourse: vi.fn(async () => {}),
+    onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
@@ -1028,12 +1029,12 @@ describe("renderPanel", () => {
     return [...item.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label)!;
   };
 
-  it("calls onOpenCourse with the course id when Open course is clicked", () => {
+  it("calls onOpenCoursePreview with the course id when Open course is clicked", () => {
     const h = handlers();
     renderPanel(root, coursesState(), h);
     tabButton("Biology", TEXT_COURSES_TAB[5]).click();
-    expect(h.onOpenCourse).toHaveBeenCalledTimes(1);
-    expect(h.onOpenCourse).toHaveBeenCalledWith(9);
+    expect(h.onOpenCoursePreview).toHaveBeenCalledTimes(1);
+    expect(h.onOpenCoursePreview).toHaveBeenCalledWith(9);
   });
 
   it("Delete asks first, Cancel keeps the course and Confirm calls onDeleteCourse with its id", async () => {

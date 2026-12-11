@@ -92,6 +92,14 @@ export interface PanelHandlers {
   onOpenCourse: (courseId: number) => Promise<void>;
   /** Back from the course page to the Courses list. */
   onCloseCourse?: () => void;
+  /** Opens the course preview (course-detail screen) from the course row of the Courses tab. */
+  onOpenCoursePreview: (courseId: number) => Promise<void>;
+  /** Back from the course preview to the Courses list. */
+  onCloseCoursePreview?: () => void;
+  /** Opens the regenerate screen for the preview's course. */
+  onOpenCourseRegenerate?: (courseId: number) => void;
+  /** Leaves the regenerate screen back to the preview. */
+  onCloseCourseRegenerate?: () => void;
   onDeleteCourse: (courseId: number) => Promise<void>;
   /** Opens the generate-course screen from the Courses tab. */
   onOpenGenerate?: () => void;

@@ -2,7 +2,7 @@ import type { CourseLink, CourseList } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { NamedList } from "./coreClientTypes";
 import type { PanelHandlers } from "./types";
-import type { CoursePageState, PanelState } from "./sidepanelState";
+import type { CoursePageState, CoursePreviewState, PanelState } from "./sidepanelState";
 import { CoreHttpError } from "./coreClient";
 import type { PanelChromeLike } from "./sidepanelBoot";
 
@@ -40,31 +40,32 @@ export function courseForConcepts(
 }
 
 /**
- * Loads the concepts of the open course page. The page may be closed or replaced while the request runs,
- * so only the page that asked takes the answer; a refused or rejected request marks the page as failed.
+ * Loads the concepts of a course into `holder` (the course page or the course preview). The holder may be
+ * closed or replaced while the request runs, so only the holder that asked takes the answer; a refused or
+ * rejected request marks it as failed.
  */
-async function loadCoursePageConcepts(
+async function loadConcepts(
   api: Pick<PanelChromeLike, "runtime">,
-  state: PanelState,
-  page: CoursePageState,
+  holder: { concepts?: CourseConcept[]; conceptsFailed?: boolean },
+  isCurrent: () => boolean,
   courseId: number,
   draw: () => void,
 ): Promise<void> {
   try {
     const reply = await api.runtime.sendMessage({ type: "panel:courseConcepts", courseId });
-    if (state.coursePage !== page) return;
-    page.concepts = reply.ok ? ((reply.data as CourseConcept[] | undefined) ?? []) : [];
-    page.conceptsFailed = !reply.ok;
+    if (!isCurrent()) return;
+    holder.concepts = reply.ok ? ((reply.data as CourseConcept[] | undefined) ?? []) : [];
+    holder.conceptsFailed = !reply.ok;
   } catch {
-    // The background did not answer (reloaded or unreachable): the page shows the could-not-load line.
-    if (state.coursePage !== page) return;
-    page.concepts = [];
-    page.conceptsFailed = true;
+    // The background did not answer (reloaded or unreachable): the holder shows the could-not-load line.
+    if (!isCurrent()) return;
+    holder.concepts = [];
+    holder.conceptsFailed = true;
   }
   draw();
 }
 
-/** The course handlers of the Courses tab and its course page; each change reloads the list from the core. */
+/** The course handlers of the Courses tab, its course preview and its course page; each change reloads the list from the core. */
 export function courseHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
   state: PanelState;
@@ -73,6 +74,10 @@ export function courseHandlers(deps: {
   PanelHandlers,
   | "onOpenCourse"
   | "onCloseCourse"
+  | "onOpenCoursePreview"
+  | "onCloseCoursePreview"
+  | "onOpenCourseRegenerate"
+  | "onCloseCourseRegenerate"
   | "onOpenGenerate"
   | "onCloseGenerate"
   | "onCreateCourse"
@@ -98,11 +103,34 @@ export function courseHandlers(deps: {
       const course = state.courses?.find((listed) => listed.id === courseId);
       if (course === undefined) return;
       const page: CoursePageState = { title: course.title, version: course.version };
+      // The course page replaces the preview and any regenerate screen; Back then returns to the Courses list.
+      state.coursePreview = null;
+      state.courseRegenerate = null;
       state.coursePage = page;
       draw();
-      await loadCoursePageConcepts(api, state, page, courseId, draw);
+      await loadConcepts(api, page, () => state.coursePage === page, courseId, draw);
     },
     onCloseCourse: () => closeCourse(state, draw),
+    async onOpenCoursePreview(courseId: number) {
+      const course = state.courses?.find((listed) => listed.id === courseId);
+      if (course === undefined) return;
+      const preview: CoursePreviewState = { courseId, title: course.title, version: course.version };
+      state.coursePreview = preview;
+      draw();
+      await loadConcepts(api, preview, () => state.coursePreview === preview, courseId, draw);
+    },
+    onCloseCoursePreview: () => {
+      state.coursePreview = null;
+      draw();
+    },
+    onOpenCourseRegenerate(courseId: number) {
+      state.courseRegenerate = { courseId };
+      draw();
+    },
+    onCloseCourseRegenerate() {
+      state.courseRegenerate = null;
+      draw();
+    },
     onOpenList(listName: string) {
       state.listScreen = { name: listName };
       draw();
