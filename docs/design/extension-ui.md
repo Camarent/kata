@@ -49,7 +49,7 @@ Screens: page highlights, concept hover menu, block menu, image pin menu, floati
 - When the model cannot decide which concept a word means, the hover menu shows "Which one?" with the candidates. The pick is remembered for that page's topic (decision 54).
 - "Not this meaning" in the hover menu reassigns the highlight to another concept and teaches the alias (decision 54).
 - A concept that is not an exact word in the text appears only in the block menu (decision 33 risk note).
-- Undo is not in the concept menu: one Undo button lives in the pin mini menu (decision 57 a).
+- Undo is not in the concept menu: one Undo button lives in the pin bar (decision 57 a).
 - Pages are dynamic: the page is rescanned on change (mutation watch, debounced), and marks are kept by concept id (decision 55 d).
 - Long blocks are split so that the menu fits the viewport.
 - States: no concepts on the page, concepts found, mixed block, server down (marks are queued, shown with a "not synced" dot).
@@ -148,7 +148,7 @@ The module that draws each part, by symbol (see the extension module doc for the
 - Icon state buttons: `renderStateMenu`, order from `STATE_ORDER`.
 - Sort controls: `SortControl`, `renderSortControl`.
 - Settings pages: `MOUNTED_SETTINGS_PAGES`; settings values in `SETTINGS_DEFAULTS`.
-- Pin mini-menu Undo: `PinActions.onUndo`.
+- Pin bar Undo: `PinActions.onUndo`.
 - Panel and card screens: the registry `SCREENS`.
 
 ## Out of scope
