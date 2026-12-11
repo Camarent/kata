@@ -15,8 +15,15 @@
     "tracks",
     "track-detail",
     "exam",
-    "float-closed",
-    "float-open"
+    "settings-sites",
+    "settings-jokes",
+    "settings-appearance",
+    "ignored-list",
+    "signout-confirm",
+    "pin",
+    "pin-collapsed",
+    "card-main",
+    "page-changed"
   ],
   "browsers": ["firefox", "chrome"],
   "sizes": [[390, 844], [1280, 800]],

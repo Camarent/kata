@@ -1,8 +1,10 @@
-"""Floating menu proof: screenshots of the floating pin in both states, and a real-mouse drag.
+"""Floating menu proof: screenshots of the floating pin in both states, the main card after a scan, and the
+page-changed prompt after a scan of a lesson page; and a real-mouse drag.
 
 The built content.js runs on float.html (no stub core, no harness bundle). The pin root is
 `.kata-float` (extension/src/ui/card/pin.tsx); its data-screen is "pin" when expanded and
 "pin-collapsed" when collapsed. The shots write only when KATA_BROWSER_SHOTS_DIR is set (shots.py).
+The card and prompt cases run the scan from the pin on float.html and on the lesson page, against the stub core.
 The drag moves the pin with ActionChains (click_and_hold, move_by_offset, release) and checks that
 its rect moved and stays inside the window. Runs once per browser (browser_name param, see conftest.py).
 """
@@ -13,17 +15,33 @@ from typing import Any
 
 import pytest
 
-from browser.panel_page import deep_exists, deep_find, deep_find_all
+from browser.panel_page import deep_exists, deep_find, deep_find_all, open_panel
+from browser.signed_in import grant_host_permission, seed_session
+from browser.stub_core import stub_core
 from tests.browser.shots import load_shot_plan, set_viewport, shoot
+from tests.browser.test_shots_panel_scan import STUB_ROUTES_DONE
 
 PLAN = load_shot_plan()
 FLOAT_PATH = "/float.html"
+LESSON_PATH = "/lesson.html"
+# Shot screens this file draws; test_shots_helper leaves them out of the panel screen check.
+FLOAT_SCREENS = ("pin", "pin-collapsed", "card-main", "page-changed")
 PIN_ROOT_SELECTOR = ".kata-float"
 PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
 PIN_COLLAPSED_SELECTOR = ".kata-float[data-screen='pin-collapsed']"
 COLLAPSE_BUTTON_SELECTOR = ".kata-float .x"
 # The drag grip span (pin.ts, class "drag"): the only element whose pointerdown starts a drag.
 DRAG_HANDLE_SELECTOR = ".kata-float .drag"
+MASCOT_SELECTOR = ".kata-float .pinwrap .pinbtn"
+CARD_SELECTOR = ".card-main"
+SCAN_BUTTON_SELECTOR = ".card-main .scan"
+STOP_BUTTON_SELECTOR = ".card-scan .stop"
+RUNNING_STATUS_SELECTOR = ".card-scan .status.scanning"
+PAGE_CHANGED_SELECTOR = ".page-changed"
+# Appends a paragraph to the lesson page so the scanned page reads as changed.
+PAGE_CHANGE_SCRIPT = (
+    "const p = document.createElement('p'); p.textContent = 'Changed'; document.body.append(p);"
+)
 RECT_SCRIPT = "const r = arguments[0].getBoundingClientRect();return {left: r.left, top: r.top, right: r.right, bottom: r.bottom};"
 WAIT_SECONDS = 10
 DRAG_DX = -40
@@ -59,6 +77,22 @@ def _collapse_pin(driver: Any, wait: Any) -> None:
     wait.until(collapsed_or_clicked)
 
 
+def _click_when_present(driver: Any, selector: str) -> bool:
+    """Click the deep-found element; False while it is not in the page yet."""
+    element = deep_find(driver, selector)
+    if element is None:
+        return False
+    element.click()
+    return True
+
+
+def _start_scan_from_pin(driver: Any, wait: Any) -> None:
+    # The card is closed at first: the mascot opens it, then its idle scan button starts the scan.
+    wait.until(lambda d: _click_when_present(d, MASCOT_SELECTOR))
+    wait.until(lambda d: deep_exists(d, CARD_SELECTOR))
+    wait.until(lambda d: _click_when_present(d, SCAN_BUTTON_SELECTOR))
+
+
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
 @pytest.mark.parametrize("width,height", PLAN.sizes)
 def test_float_shots(
@@ -73,12 +107,68 @@ def test_float_shots(
     _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
     assert len(deep_find_all(driver, PIN_EXPANDED_SELECTOR)) == 1
     assert deep_find_all(driver, PIN_COLLAPSED_SELECTOR) == []
-    shoot(driver, f"float-open-{color_scheme}", browser_name, width)
+    shoot(driver, f"pin-{color_scheme}", browser_name, width)
 
     _collapse_pin(driver, wait)
     assert len(deep_find_all(driver, PIN_COLLAPSED_SELECTOR)) == 1
     assert deep_find_all(driver, PIN_EXPANDED_SELECTOR) == []
-    shoot(driver, f"float-closed-{color_scheme}", browser_name, width)
+    shoot(driver, f"pin-collapsed-{color_scheme}", browser_name, width)
+
+
+@pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
+@pytest.mark.parametrize("width,height", PLAN.sizes)
+def test_float_card_main_after_scan_shot(
+    driver: Any, page_server: str, browser_name: str, color_scheme: str, width: int, height: int
+) -> None:
+    # The driver fixture skips first when selenium is missing, so these imports are reached only with it.
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    set_viewport(driver, width, height)
+    open_panel(driver, browser_name)
+    with stub_core({"/jobs": {"id": 1}, "/jobs/1": {"status": "running"}}) as base_url:
+        seed_session(driver, base_url)
+        grant_host_permission(driver, base_url)
+        driver.get(f"{page_server}{FLOAT_PATH}")
+        wait = WebDriverWait(driver, WAIT_SECONDS)
+        _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
+        _start_scan_from_pin(driver, wait)
+        wait.until(lambda d: deep_exists(d, RUNNING_STATUS_SELECTOR))
+        # Stop returns the card to its main screen, the state the shot names card-main.
+        wait.until(lambda d: _click_when_present(d, STOP_BUTTON_SELECTOR))
+        wait.until(lambda d: deep_exists(d, SCAN_BUTTON_SELECTOR))
+        assert deep_exists(driver, CARD_SELECTOR) is True
+        assert deep_exists(driver, RUNNING_STATUS_SELECTOR) is False
+        shoot(driver, f"card-main-{color_scheme}", browser_name, width)
+
+
+@pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
+@pytest.mark.parametrize("width,height", PLAN.sizes)
+def test_page_changed_prompt_shot(
+    driver: Any, page_server: str, browser_name: str, color_scheme: str, width: int, height: int
+) -> None:
+    # The driver fixture skips first when selenium is missing, so these imports are reached only with it.
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    set_viewport(driver, width, height)
+    open_panel(driver, browser_name)
+    received: list[str] = []
+    with stub_core(STUB_ROUTES_DONE, received) as base_url:
+        seed_session(driver, base_url)
+        grant_host_permission(driver, base_url)
+        driver.get(f"{page_server}{LESSON_PATH}")
+        wait = WebDriverWait(driver, WAIT_SECONDS)
+        _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
+        _start_scan_from_pin(driver, wait)
+        # The page is watched once its scan is done: change it on each poll until the prompt shows.
+        wait.until(lambda d: any(request.endswith("/jobs/1") for request in received))
+
+        def prompt_after_change(d: Any) -> bool:
+            d.execute_script(PAGE_CHANGE_SCRIPT)
+            return deep_exists(d, PAGE_CHANGED_SELECTOR)
+
+        wait.until(prompt_after_change)
+        assert deep_exists(driver, PAGE_CHANGED_SELECTOR) is True
+        shoot(driver, f"page-changed-{color_scheme}", browser_name, width)
 
 
 def test_float_drag_moves_inside_window(driver: Any, page_server: str) -> None:

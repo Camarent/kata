@@ -32,8 +32,15 @@ EXPECTED_SCREENS = [
     "tracks",
     "track-detail",
     "exam",
-    "float-closed",
-    "float-open",
+    "settings-sites",
+    "settings-jokes",
+    "settings-appearance",
+    "ignored-list",
+    "signout-confirm",
+    "pin",
+    "pin-collapsed",
+    "card-main",
+    "page-changed",
 ]
 
 
@@ -120,7 +127,7 @@ def test_missing_shot_exits_1_and_names_it(tmp_path: Path) -> None:
 
 def test_every_missing_shot_is_listed(tmp_path: Path) -> None:
     names = _expected_pngs()
-    gone = ["signin-dark-chrome-1280.png", "float-open-light-firefox-390.png"]
+    gone = ["signin-dark-chrome-1280.png", "pin-light-firefox-390.png"]
     names = [name for name in names if name not in gone]
     _write_all(tmp_path, names)
     result = _run(tmp_path)
