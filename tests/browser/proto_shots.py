@@ -1,0 +1,68 @@
+"""Shared shot loop and signed-in panel setup for the prototype shot files (test_shots_panel_*.py).
+
+shoot_widths runs one screen at every size of shot_screens.json; signed_in_panel opens the panel signed in
+against the stub core. Both leave the shot naming to browser.shots.shoot.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from typing import Any
+
+import pytest
+
+from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel
+from browser.signed_in import grant_host_permission, seed_session
+from browser.stub_core import stub_core
+from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
+
+# Prototype screen names that map to the shot-plan screen ids of shot_screens.json.
+INVENTORY_ALIASES = {
+    "courses-tab": "courses",
+    "settings-home": "settings",
+    "tracks-tab": "tracks",
+    "exam-result": "exam",
+    "scan-results": "results",
+}
+
+
+def shoot_widths(
+    driver: Any,
+    screen: str,
+    color_scheme: str,
+    browser_name: str,
+    prepare: Callable[[], None],
+) -> None:
+    """Shoot one screen at every size of the shot plan, as <screen>-<scheme>-<browser>-<width>.png.
+
+    For each size: set the viewport, call prepare() to bring the screen up, then save it. The PNG must exist
+    exactly when SHOTS_DIR_ENV is set; unset, shoot writes nothing.
+    """
+    for width, height in load_shot_plan().sizes:
+        set_viewport(driver, width, height)
+        prepare()
+        shot = shoot(driver, f"{screen}-{color_scheme}", browser_name, width)
+        shots_expected = bool(os.environ.get(SHOTS_DIR_ENV))
+        assert (shot is not None and shot.is_file()) == shots_expected
+
+
+@contextmanager
+def signed_in_panel(
+    driver: Any, browser_name: str, color_scheme: str, routes: dict[str, Any]
+) -> Generator[tuple[str, Any, list[str]]]:
+    """Open the panel in one colour scheme, signed in against the stub core started with routes.
+
+    Yields (base_url, wait, received): the stub's base URL, a WebDriverWait on the panel, and the list of
+    stub request paths. The routes dict is the one the stub serves, so a caller may add routes inside the block.
+    """
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    force_scheme(driver, browser_name, color_scheme)
+    open_panel(driver, browser_name)
+    received: list[str] = []
+    with stub_core(routes, received) as base_url:
+        seed_session(driver, base_url)
+        grant_host_permission(driver, base_url)
+        wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+        yield base_url, wait, received
