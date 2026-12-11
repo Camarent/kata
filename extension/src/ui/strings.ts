@@ -626,12 +626,15 @@ export const TEXT_COURSE_REGENERATE = [
   "Could not regenerate the course.",
 ] as const;
 
+// Index 4 ("No course items yet.") is no longer rendered by the course page; kept so the indexes stay put.
 export const TEXT_COURSE_PAGE = [
   "Course items",
   "Start exam",
   "Back to panel",
   "Could not load the course page.",
   "No course items yet.",
+  "No concepts in this course yet.",
+  "{known} of {total} known",
 ] as const;
 
 export const TEXT_QUIZ_RUN = [

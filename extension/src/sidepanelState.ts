@@ -1,4 +1,5 @@
 import type { CourseLink, ReviewRow } from "./messages";
+import type { CourseConcept } from "./coreClientCourses";
 import type { ScanTopic } from "./scanSession";
 import type { ExamResult, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
@@ -16,6 +17,16 @@ import type { ThemeChoice } from "./ui/panel/settingsPages";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
+
+/** The course page the Courses tab opened: its title and version, and its concepts once loaded. */
+export interface CoursePageState {
+  title: string;
+  version: number;
+  /** Concepts of the course; unset until the load answers. */
+  concepts?: CourseConcept[];
+  /** True when the concepts could not be loaded: the page shows a plain line. */
+  conceptsFailed?: boolean;
+}
 
 /** One scanned block: its topic when tagged, and whether the user already knows it. */
 export interface PanelRow {
@@ -100,7 +111,7 @@ export interface PanelState {
   /** Courses counted against the limit; defaults to the number of listed courses. */
   courseTotal?: number;
   /** Course the Courses tab opened: its course page replaces the list; null or unset shows the list. */
-  coursePage?: { title: string; version: number } | null;
+  coursePage?: CoursePageState | null;
   /** True while the generate-course screen is open; it replaces the Courses tab. */
   courseGenerate?: boolean;
   /** Named lists of the Courses tab Lists section; unset means still loading. */

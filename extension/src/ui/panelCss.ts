@@ -41,6 +41,10 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .sg.known { --wa-color-fill-loud: var(--color-known-tint); --wa-color-border-loud: var(--color-known); }
 .sg.learning { --wa-color-fill-loud: var(--color-learning-tint); --wa-color-border-loud: var(--color-learning); }
 .sg.new { --wa-color-fill-loud: var(--color-new-tint); --wa-color-border-loud: var(--color-new); }
+/* Course page: the known-of-total bar, and the primary Open course page button of the course detail. */
+.course-bar { display: block; width: 100%; height: 8px; margin: 0 0 var(--gap); }
+.course-concept { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+.course-detail .btn.primary { font-weight: 600; border-color: var(--color-accent); }
 .def { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .path { color: var(--color-text-muted); font-size: var(--font-size-small); }
 .tag { font-size: var(--font-size-xs); border: 1px solid var(--color-border); border-radius: 4px; padding: 0 var(--space-1-5); background: var(--color-surface); }

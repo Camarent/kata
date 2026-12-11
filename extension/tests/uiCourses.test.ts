@@ -1,11 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreOfflineError, type CourseSummary } from "../src/coreClient";
+import type { CourseConcept } from "../src/coreClientCourses";
 import type { PanelHandlers } from "../src/sidepanel";
 import { renderCourseDetail, renderCourseRegenerate } from "../src/ui/panel/courseDetail";
 import { renderCourseGenerate } from "../src/ui/panel/courseGenerate";
+import type { PanelMessage, PanelReply } from "../src/messages";
+import { courseHandlers } from "../src/sidepanelCourse";
+import { renderCoursesView } from "../src/sidepanelCoursesView";
+import type { PanelState } from "../src/sidepanelState";
 import { renderCoursePage } from "../src/ui/panel/coursePage";
 import { renderCoursesTab } from "../src/ui/panel/coursesTab";
-import { TEXT_COURSE_DETAIL, TEXT_COURSE_GENERATE, TEXT_COURSE_PAGE, TEXT_COURSE_REGENERATE, TEXT_COURSES_TAB } from "../src/ui/strings";
+import {
+  REVIEW_TEXT,
+  TEXT_COURSE_DETAIL,
+  TEXT_COURSE_GENERATE,
+  TEXT_COURSE_PAGE,
+  TEXT_COURSE_REGENERATE,
+  TEXT_COURSES_TAB,
+} from "../src/ui/strings";
 import { failureMessage } from "../src/ui/failureMessages";
 
 const course: CourseSummary = {
@@ -20,6 +32,11 @@ const course: CourseSummary = {
   created_at: "2026-11-01T10:00:00Z",
   updated_at: "2026-11-02T10:00:00Z",
 };
+
+const TWO_CONCEPTS: CourseConcept[] = [
+  { id: 1, label: "Vectors", state: "known" },
+  { id: 2, label: "Matrices", state: "new" },
+];
 
 function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
   return {
@@ -380,6 +397,77 @@ describe("course preview and regenerate, one test per inventory state", () => {
   });
 });
 
+describe("course page concepts through the panel handlers", () => {
+  let root: HTMLElement;
+  const linked = { id: 7, title: "Linear algebra", version: 2 };
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("Open course sends panel:courseConcepts and the page shows one row per concept with its state chip", async () => {
+    const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> =>
+      message.type === "panel:courseConcepts" ? { ok: true, data: TWO_CONCEPTS } : { ok: true },
+    );
+    const state: PanelState = { courses: [linked] };
+    const { onOpenCourse } = courseHandlers({ api: { runtime: { sendMessage } }, state, draw: vi.fn() });
+    await onOpenCourse(7);
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:courseConcepts", courseId: 7 });
+    root.append(renderCoursesView(state, handlers()));
+    expect(textsOf(root, "li span.label")).toEqual(["Vectors", "Matrices"]);
+    expect(textsOf(root, "li span.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
+    expect(textsOf(root, "p.course-progress")).toEqual(["1 of 2 known"]);
+  });
+
+  it("a refused concepts load shows the could-not-load line and keeps Back to panel usable", async () => {
+    const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> =>
+      message.type === "panel:courseConcepts" ? { ok: false, error: "core down" } : { ok: true },
+    );
+    const state: PanelState = { courses: [linked] };
+    const { onOpenCourse } = courseHandlers({ api: { runtime: { sendMessage } }, state, draw: vi.fn() });
+    await onOpenCourse(7);
+    root.append(renderCoursesView(state, handlers()));
+    expect(textsOf(root, "p.error")).toEqual([TEXT_COURSE_PAGE[3]]);
+    expect(root.querySelector("li")).toBeNull();
+    expect(buttonNamed(root, TEXT_COURSE_PAGE[2]).disabled).toBe(false);
+  });
+
+  it("a rejected concepts request shows the could-not-load line, not the no-concepts line", async () => {
+    const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> => {
+      if (message.type === "panel:courseConcepts") throw new Error("background reloaded");
+      return { ok: true };
+    });
+    const state: PanelState = { courses: [linked] };
+    const { onOpenCourse } = courseHandlers({ api: { runtime: { sendMessage } }, state, draw: vi.fn() });
+    await onOpenCourse(7);
+    root.append(renderCoursesView(state, handlers()));
+    expect(textsOf(root, "p.error")).toEqual([TEXT_COURSE_PAGE[3]]);
+    expect(root.querySelector("p.empty")).toBeNull();
+  });
+
+  it("while the concepts load the page shows no rows and no no-concepts line", async () => {
+    const sendMessage = vi.fn((message: PanelMessage): Promise<PanelReply> => {
+      // The concepts request never answers in this test: the page stays in its loading state.
+      if (message.type === "panel:courseConcepts") return new Promise<PanelReply>(() => undefined);
+      return Promise.resolve({ ok: true });
+    });
+    const state: PanelState = { courses: [linked] };
+    const { onOpenCourse } = courseHandlers({ api: { runtime: { sendMessage } }, state, draw: vi.fn() });
+    void onOpenCourse(7);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    root.append(renderCoursesView(state, handlers()));
+    expect(root.querySelector("section.course-page h2")?.textContent).toBe("Linear algebra");
+    expect(root.querySelector("p.empty")).toBeNull();
+    expect(root.querySelector("li")).toBeNull();
+    expect(root.querySelector("p.error")).toBeNull();
+  });
+});
+
 describe("course page, one test per inventory state", () => {
   let root: HTMLElement;
 
@@ -392,35 +480,44 @@ describe("course page, one test per inventory state", () => {
     root.remove();
   });
 
-  it("lists the course items and calls onBack from Back to panel", () => {
+  it("lists each concept with its label and its state chip, and calls onBack from Back to panel", () => {
     const onBack = vi.fn();
-    root.append(renderCoursePage({ title: "Linear algebra", items: ["Vectors", "Matrices"], loadFailed: false, onBack }));
+    root.append(renderCoursePage({ title: "Linear algebra", concepts: TWO_CONCEPTS, loadFailed: false, onBack }));
     expect(textsOf(root, "h3")).toEqual([TEXT_COURSE_PAGE[0]]);
-    expect(textsOf(root, "li")).toEqual(["Vectors", "Matrices"]);
+    expect(textsOf(root, "li span.label")).toEqual(["Vectors", "Matrices"]);
+    expect(textsOf(root, "li span.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
     buttonNamed(root, TEXT_COURSE_PAGE[2]).click();
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the known-of-total progress and a bar with the known count", () => {
+    root.append(renderCoursePage({ title: "Linear algebra", concepts: TWO_CONCEPTS, loadFailed: false, onBack: vi.fn() }));
+    expect(textsOf(root, "p.course-progress")).toEqual(["1 of 2 known"]);
+    const bar = root.querySelector<HTMLProgressElement>("progress.course-bar");
+    expect([bar?.value, bar?.max]).toEqual([1, 2]);
+  });
+
   it("uses a section with no nested main and no h1", () => {
-    root.append(renderCoursePage({ title: "Linear algebra", items: ["Vectors"], loadFailed: false, onBack: vi.fn() }));
+    root.append(renderCoursePage({ title: "Linear algebra", concepts: TWO_CONCEPTS, loadFailed: false, onBack: vi.fn() }));
     expect(root.querySelector("main")).toBeNull();
     expect(root.querySelector("section.course-page")).not.toBeNull();
     expect(root.querySelector("h1")).toBeNull();
   });
 
-  it("shows the no-items text when the course has no items", () => {
-    root.append(renderCoursePage({ title: "Linear algebra", items: [], loadFailed: false, onBack: vi.fn() }));
-    expect(textsOf(root, "p.empty")).toEqual([TEXT_COURSE_PAGE[4]]);
+  it("shows the no-concepts text when the course has no concepts", () => {
+    root.append(renderCoursePage({ title: "Linear algebra", concepts: [], loadFailed: false, onBack: vi.fn() }));
+    expect(textsOf(root, "p.empty")).toEqual([TEXT_COURSE_PAGE[5]]);
     expect(root.querySelector("ul")).toBeNull();
+    expect(root.querySelector("progress")).toBeNull();
   });
 
   it("does not render Start exam", () => {
-    root.append(renderCoursePage({ title: "Linear algebra", items: ["Vectors"], loadFailed: false, onBack: vi.fn() }));
+    root.append(renderCoursePage({ title: "Linear algebra", concepts: TWO_CONCEPTS, loadFailed: false, onBack: vi.fn() }));
     expect([...root.querySelectorAll("button")].map((b) => b.textContent)).toEqual([TEXT_COURSE_PAGE[2]]);
   });
 
-  it("shows the could-not-load text in place of the items", () => {
-    root.append(renderCoursePage({ title: "Linear algebra", items: [], loadFailed: true, onBack: vi.fn() }));
+  it("shows the could-not-load text in place of the concepts", () => {
+    root.append(renderCoursePage({ title: "Linear algebra", concepts: [], loadFailed: true, onBack: vi.fn() }));
     expect(textsOf(root, "p.error")).toEqual([TEXT_COURSE_PAGE[3]]);
     expect(root.querySelector("ul")).toBeNull();
   });

@@ -58,7 +58,7 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
       )}
       <button
         type="button"
-        class="btn"
+        class="btn primary"
         disabled={loadFailed}
         onClick={() => void handlers.onOpenCourse(course.id)}
       >
