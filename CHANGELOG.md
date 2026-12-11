@@ -5,6 +5,49 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.19] - 2026-12-11
+
+### Added
+
+- track detail gets Enter exam results; panel drops the exam entry button
+- exam result state chips, Open course items to a listed course, no empty Known section
+- panel asks for a course's concepts and states
+
+### Fixed
+
+- open course items shows the course page or says why not
+- card Escape skips keys the page handled; test: pin undo selector, reduced-motion regex, drop unused helper
+- pin examEntry in track detail keys and courses reply with concept_ids
+- pin course page's two new strings in the screen inventory
+- course page shows could-not-load on rejected concepts request and no rows while loading
+- card, scan card and page-changed prompt anchor beside the pin and follow it
+- header cross shows glyph with collapse aria-label
+- pin the Core connected dot text in the screen inventory
+- pin bar holds Undo and connection dot, mascot opens the card, popover menu removed
+- sign-in screens get app header, brand button, one box
+- tab labels stay on one line at 390 px, all four tabs checked
+- grip drags from a 36 px hit box with a Drag tooltip
+- clear pin new count when a scan is stopped
+- exam notice placement pinned under the switch; one exam-error predicate
+- card click from an inactive tab never opens the fallback panel tab
+- float pin and menu follow theme change without reload
+- exam entry and exam-off result show over an open Settings sub-page
+- one fallback panel tab per window acts on its source page
+- focus, flash, inset and shared rules on the type and spacing scale
+- exam entry and exam-off result open from the Review tab
+- float menu opens inside the viewport and follows the pin
+- scope settings button box reset to change-server and disconnect, check sign-out box
+- float pill and menu follow the plugin theme
+- stop tab labels breaking mid-word at 390 px
+- wait for released pin spot before reopen assert
+- card:openPanel falls back to a panel tab when the browser rejects the open
+
+### Changed
+
+- pin bar, pin dot, exam open-items and fallback panel match code
+- drop internal task labels from two course comments
+- split card host into placement, requests, focus, progress and scan run modules
+
 ## [0.4.18] - 2026-12-10
 
 ### Added
