@@ -111,6 +111,18 @@ def _ids(items: list[dict[str, Any]]) -> list[int]:
     return sorted(int(item["id"]) for item in items)
 
 
+def _mastery(items: list[dict[str, Any]], concept_id: int) -> float:
+    """The `mastery` of the one item in `items` with id `concept_id`."""
+    found = [float(item["mastery"]) for item in items if item["id"] == concept_id]
+    assert len(found) == 1, found
+    return found[0]
+
+
+def _set_concept_ids(db: ScratchDatabase, course_id: int, concept_ids: list[int]) -> None:
+    with db.connect() as conn:
+        conn.execute("UPDATE course SET concept_ids = %s WHERE id = %s", (concept_ids, course_id))
+
+
 def test_preview_splits_carried_added_and_dropped(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
@@ -131,6 +143,34 @@ def test_preview_splits_carried_added_and_dropped(
     assert _ids(preview["added"]) == [new_gap]
     assert _ids(preview["dropped"]) == [gone]
     assert preview["dropped"][0]["state"] == "known"
+
+
+def test_preview_gives_mastery_per_concept(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _token_for(client, db, cfg, "mira")
+    kept = _concept(client, headers, "stacks")
+    gone = _concept(client, headers, "queues")
+    _mark(client, headers, kept, "learning")
+    body = _create(client, headers, {"title": "data", "concept_ids": [kept, gone]})
+    _mark(client, headers, gone, "known")
+    new_gap = _concept(client, headers, "heaps")
+    missing = 999_999  # no such concept: the course keeps an id the caller cannot see
+    _set_concept_ids(db, body["id"], [kept, gone, missing])
+    bases = {
+        state: float(cfg.get("knowledge", f"base_{state}"))
+        for state in ("known", "learning", "new")
+    }
+
+    resp = client.get(f"/v1/courses/{body['id']}/regenerate-preview", headers=headers)
+
+    assert resp.status_code == 200, resp.text
+    preview = resp.json()
+    assert _mastery(preview["carried"], kept) == pytest.approx(bases["learning"])
+    assert _mastery(preview["added"], new_gap) == pytest.approx(bases["new"])
+    assert _mastery(preview["dropped"], gone) == pytest.approx(bases["known"])
+    assert _mastery(preview["dropped"], missing) == 0.0
+    assert [item["state"] for item in preview["dropped"] if item["id"] == missing] == ["missing"]
 
 
 def test_regenerate_keeps_row_bumps_version_and_queues_rungs(

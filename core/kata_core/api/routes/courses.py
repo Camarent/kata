@@ -88,6 +88,7 @@ class CarriedConceptOut(BaseModel):
     id: int
     label: str  # empty when the concept is no longer visible
     state: str  # new, learning, known, or `missing`
+    mastery: float  # 0..1 score of the caller; 0.0 when the concept has no score or is `missing`
 
 
 class RegeneratePreviewOut(BaseModel):
@@ -271,6 +272,7 @@ class _CarryOver(NamedTuple):
     dropped: list[int]  # course concepts now known, or no longer visible
     states: dict[str, str]
     labels: dict[str, str]
+    scores: dict[str, float]
 
 
 def _carry_over(
@@ -297,7 +299,7 @@ def _carry_over(
         except GapRuleError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         added = [int(key) for key in chosen if int(key) not in carried]
-    return _CarryOver(carried, added, dropped, states, labels)
+    return _CarryOver(carried, added, dropped, states, labels, scores)
 
 
 def _carry_item(cid: int, carry: _CarryOver) -> CarriedConceptOut:
@@ -306,6 +308,7 @@ def _carry_item(cid: int, carry: _CarryOver) -> CarriedConceptOut:
         id=cid,
         label=carry.labels.get(key, ""),
         state=carry.states.get(key, MISSING_STATE),
+        mastery=carry.scores.get(key, 0.0),
     )
 
 

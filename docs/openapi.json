@@ -405,6 +405,10 @@
             "title": "Label",
             "type": "string"
           },
+          "mastery": {
+            "title": "Mastery",
+            "type": "number"
+          },
           "state": {
             "title": "State",
             "type": "string"
@@ -413,7 +417,8 @@
         "required": [
           "id",
           "label",
-          "state"
+          "state",
+          "mastery"
         ],
         "title": "CarriedConceptOut",
         "type": "object"
