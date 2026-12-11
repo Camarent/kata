@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -34,18 +35,21 @@ def shoot_widths(
     color_scheme: str,
     browser_name: str,
     prepare: Callable[[], None],
-) -> None:
+) -> list[Path | None]:
     """Shoot one screen at every size of the shot plan, as <screen>-<scheme>-<browser>-<width>.png.
 
     For each size: set the viewport, call prepare() to bring the screen up, then save it. The PNG must exist
-    exactly when SHOTS_DIR_ENV is set; unset, shoot writes nothing.
+    exactly when SHOTS_DIR_ENV is set; unset, shoot writes nothing. Returns one shoot result per size, in plan order.
     """
+    results: list[Path | None] = []
     for width, height in load_shot_plan().sizes:
         set_viewport(driver, width, height)
         prepare()
         shot = shoot(driver, f"{screen}-{color_scheme}", browser_name, width)
         shots_expected = bool(os.environ.get(SHOTS_DIR_ENV))
         assert (shot is not None and shot.is_file()) == shots_expected
+        results.append(shot)
+    return results
 
 
 @contextmanager
