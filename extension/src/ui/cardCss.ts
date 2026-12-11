@@ -8,56 +8,56 @@
 
 export const CARD_RULES_CSS = `
 .kata-float { position: absolute; z-index: var(--z-float); right: 20px; bottom: 20px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.4; }
-.pinwrap { display: flex; align-items: center; gap: var(--space-2); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 28px; padding: 4px 10px 4px 4px; box-shadow: var(--shadow); }
-.pinbtn { min-height: 36px; min-width: 36px; background: none; border: 0; padding: 2px; border-radius: 50%; cursor: pointer; color: var(--color-text); display: flex; }
+.pinwrap { display: flex; align-items: center; gap: var(--space-2); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 28px; padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-1); box-shadow: var(--shadow); }
+.pinbtn { min-height: 36px; min-width: 36px; background: none; border: 0; padding: var(--space-0-5); border-radius: 50%; cursor: pointer; color: var(--color-text); display: flex; }
 .pinbtn svg { width: 36px; height: 36px; }
 .pinbtn.alert svg { animation: wiggle 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .pinbtn.alert svg { animation: none; } }
 /* The pin's display:flex rules would override the hidden attribute: hidden screen parts must stay hidden. */
 .kata-float [hidden] { display: none !important; }
-.pin-undo { min-height: 36px; min-width: 36px; padding: 0 6px; background: none; border: 0; color: var(--color-text); cursor: pointer; font-size: 16px; }
+.pin-undo { min-height: 36px; min-width: 36px; padding: 0 var(--space-1-5); background: none; border: 0; color: var(--color-text); cursor: pointer; font-size: var(--font-size-md); }
 .pin-undo:disabled { color: var(--color-text-muted); cursor: default; }
 .pin-conn { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); }
 .pin-conn.down { background: var(--color-error); }
 .scan-model { color: var(--color-text-muted); }
 @keyframes wiggle { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } }
-.drag { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; cursor: grab; touch-action: none; color: var(--color-text-muted); background: none; border: 0; padding: 0; font-size: 14px; }
+.drag { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; cursor: grab; touch-action: none; color: var(--color-text-muted); background: none; border: 0; padding: 0; font-size: var(--font-size-mid); }
 .pinhandle { display: flex; align-items: center; gap: var(--space-2); }
-.pincount { font-size: 13px; font-weight: 600; }
+.pincount { font-size: var(--font-size-small); font-weight: 600; }
 .card { width: min(300px, calc(100vw - 40px)); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 10px; box-shadow: var(--shadow); padding: var(--space-3); }
 .card header { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
-.card header h2 { flex: 1; margin: 0; font-size: 16px; }
-.x { min-height: 36px; min-width: 36px; padding: 0 8px; background: none; border: 0; color: var(--color-text-muted); cursor: pointer; font: inherit; }
+.card header h2 { flex: 1; margin: 0; font-size: var(--font-size-md); }
+.x { min-height: 36px; min-width: 36px; padding: 0 var(--space-2); background: none; border: 0; color: var(--color-text-muted); cursor: pointer; font: inherit; }
 .counts { display: flex; gap: var(--space-2); margin: var(--space-2) 0; }
 .card-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
-.card-title { flex: 1; font-size: 16px; font-weight: 600; }
+.card-title { flex: 1; font-size: var(--font-size-md); font-weight: 600; }
 .top-gaps { margin: 0 0 var(--space-2); padding-left: 18px; }
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.count { flex: 1; text-align: center; border-radius: var(--radius); padding: 6px 2px; border: 1px solid var(--color-border); font-size: 12px; }
+.count { flex: 1; text-align: center; border-radius: var(--radius); padding: var(--space-1-5) var(--space-0-5); border: 1px solid var(--color-border); font-size: var(--font-size-xs); }
 .count b { display: block; font-size: 20px; }
 .count[data-state="new"] { background: var(--color-new-tint); }
 .count[data-state="learning"] { background: var(--color-learning-tint); }
 .count[data-state="known"] { background: var(--color-known-tint); }
-.cloud { position: relative; max-width: 260px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 14px; padding: 10px 34px 10px 12px; box-shadow: var(--shadow); font-size: 14px; }
+.cloud { position: relative; max-width: 260px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 14px; padding: var(--space-2-5) var(--space-icon-inset) var(--space-2-5) var(--space-3); box-shadow: var(--shadow); font-size: var(--font-size-mid); }
 .cloud::after { content: ""; position: absolute; bottom: -8px; right: 30px; width: 14px; height: 14px; background: var(--color-bg); border-right: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); transform: rotate(45deg); }
-.cloud .x { position: absolute; top: 4px; right: 4px; min-height: 36px; min-width: 36px; padding: 0 6px; }
+.cloud .x { position: absolute; top: var(--space-1); right: var(--space-1); min-height: 36px; min-width: 36px; padding: 0 var(--space-1-5); }
 
-.kata-popover { position: fixed; z-index: var(--z-menu); display: flex; flex-direction: column; gap: var(--gap); width: min(260px, calc(100% - 16px)); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: var(--shadow); padding: var(--gap-lg); font-size: 14px; }
+.kata-popover { position: fixed; z-index: var(--z-menu); display: flex; flex-direction: column; gap: var(--gap); width: min(260px, calc(100% - 16px)); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: var(--shadow); padding: var(--gap-lg); font-size: var(--font-size-mid); }
 .kata-popover[hidden] { display: none; }
 /* The float menu opens above its pill: the float sits at the bottom edge, so a fixed popover below it falls off screen. */
 /* Viewport-edge flips of the cards are set by the card host's anchorTo: below the pin when no room above, left-aligned when no room left. */
 .kata-popover > *, .kata-popover .row, .kata-popover p { margin: 0; }
-.kata-popover h2 { font-size: 15px; margin: 0; }
-.title { margin: 0; font-size: 15px; font-weight: 600; }
+.kata-popover h2 { font-size: var(--font-size); margin: 0; }
+.title { margin: 0; font-size: var(--font-size); font-weight: 600; }
 .concept, .word { margin: 0; font-weight: 600; }
-.definition { margin: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.definition { margin: 0; font-size: var(--font-size-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .not-this-meaning-icon { width: 18px; height: 18px; }
 .no-scan, .server-down, .needs-scan, .queued, .offline, .no-meaning, .panel-note, .focus-note, .page-text, .ends-after, .duration, .ends-at, .joke, .menu-status, .menu-note { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .block-bulk, .concept-row { display: flex; flex-direction: column; gap: var(--space-2); }
 .candidates, .topics, .menu-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .card-main, .card-scan, .card-summary, .focus-confirm, .concept-actions, .hl-which-one, .hl-hover-menu, .list-picker, .joke-cloud { display: flex; flex-direction: column; gap: var(--space-2); }
-.quiz-pin-count { font-size: 13px; font-weight: 600; }
-.not-this-meaning, .candidate, .page-changed-action { font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 6px 12px; min-height: 36px; min-width: 36px; cursor: pointer; }
+.quiz-pin-count { font-size: var(--font-size-small); font-weight: 600; }
+.not-this-meaning, .candidate, .page-changed-action { font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-1-5) var(--space-3); min-height: 36px; min-width: 36px; cursor: pointer; }
 .kata-image-pin { position: absolute; min-height: 36px; min-width: 36px; }
 `;
 
