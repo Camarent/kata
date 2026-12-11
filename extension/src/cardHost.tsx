@@ -295,6 +295,12 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     host.close();
     options.onCollapse?.();
   };
+  // Escape closes the main card the way its cross does: the card hides and the pin goes to its icon.
+  // A key the page already handled (defaultPrevented) is left to the page, so its dialogs keep Escape.
+  const onEscape = (event: KeyboardEvent): void => {
+    if (event.key === "Escape" && mainShown && !event.defaultPrevented) collapseCard();
+  };
+  doc.addEventListener("keydown", onEscape);
   const showFocus = (): void => {
     draw(
       <FocusConfirm
@@ -488,6 +494,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     },
     dispose(): void {
       disposed = true;
+      doc.removeEventListener("keydown", onEscape);
       clearTimeout(focusExpiry);
       stopExamWatch?.();
       stopExamWatch = undefined;

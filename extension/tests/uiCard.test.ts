@@ -540,6 +540,63 @@ vi.mock("../src/examModeContent", () => ({
   toggleExamMode: vi.fn(),
 }));
 
+describe("card host Escape", () => {
+  const runtime = { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) };
+
+  it("Escape closes the open main card and calls onCollapse, as the cross does", () => {
+    const onCollapse = vi.fn();
+    const cards = mountCardHost(document, runtime as never, { onCollapse });
+    try {
+      cards.open();
+      expect(cards.isOpen()).toBe(true);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(cards.isOpen()).toBe(false);
+      expect(onCollapse).toHaveBeenCalledTimes(1);
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("other keys and a closed card are left alone", () => {
+    const onCollapse = vi.fn();
+    const cards = mountCardHost(document, runtime as never, { onCollapse });
+    try {
+      cards.open();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+      expect(cards.isOpen()).toBe(true);
+      cards.close();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(onCollapse).not.toHaveBeenCalled();
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("an Escape the page already handled is left to the page", () => {
+    const onCollapse = vi.fn();
+    const cards = mountCardHost(document, runtime as never, { onCollapse });
+    try {
+      cards.open();
+      const event = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+      event.preventDefault();
+      document.dispatchEvent(event);
+      expect(cards.isOpen()).toBe(true);
+      expect(onCollapse).not.toHaveBeenCalled();
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("dispose removes the listener, so Escape after dispose does nothing", () => {
+    const onCollapse = vi.fn();
+    const cards = mountCardHost(document, runtime as never, { onCollapse });
+    cards.open();
+    cards.dispose();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(onCollapse).not.toHaveBeenCalled();
+  });
+});
+
 describe("card host page info", () => {
   const scanReply = {
     ok: true,

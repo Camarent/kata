@@ -66,7 +66,9 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
   };
 
   const place = (x: number, y: number): void => {
-    const size = { width: root().offsetWidth, height: root().offsetHeight };
+    // Fractional box: offsetWidth rounds, and a rounded-up clamp lets the pin's real edge past the viewport.
+    const box = root().getBoundingClientRect();
+    const size = { width: box.width, height: box.height };
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     state.position = clampPinPosition({ x, y }, viewport, size);
     draw();

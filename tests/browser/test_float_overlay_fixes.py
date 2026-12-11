@@ -18,7 +18,31 @@ PIN_ROOT_SELECTOR = ".kata-float"
 PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
 PIN_COLLAPSED_SELECTOR = ".kata-float[data-screen='pin-collapsed']"
 COLLAPSE_SELECTOR = ".kata-float .pinwrap .x"
+COLLAPSED_ICON_SELECTOR = f"{PIN_COLLAPSED_SELECTOR} .pinhandle .pinbtn"
 CARD_SELECTOR = ".card-main"
+# The wiggle rule of the new mascot (extension/src/ui/cardCss.ts): an alert icon swings unless reduced motion.
+ALERT_ICON_SELECTOR = ".kata-float .pinwrap .pinbtn"
+ALERT_CLASS = "alert"
+WIGGLE_SVG_SCRIPT = "return getComputedStyle(arguments[0].querySelector('svg')).animationName;"
+ADD_ALERT_SCRIPT = "arguments[0].classList.add(arguments[1]);"
+# Reads the sheets of the pin's shadow root and reports whether a reduced-motion media rule stops the alert wiggle.
+REDUCED_MOTION_RULE_SCRIPT = """
+const root = arguments[0].getRootNode();
+const sheets = [...(root.adoptedStyleSheets || []), ...Array.from(root.querySelectorAll('style')).map((s) => s.sheet)];
+const rules = (sheet) => { try { return Array.from(sheet.cssRules); } catch (err) { return []; } };
+const byRules = sheets.some((sheet) => rules(sheet).some((rule) =>
+  rule.cssText.includes('prefers-reduced-motion') && rule.cssText.includes('.pinbtn.alert svg') &&
+  /animation:\\s*none/.test(rule.cssText)));
+if (byRules) return true;
+// Firefox holds the shadow stylesheet in a <style> element whose cssRules the page cannot read
+// (SecurityError); the rule text itself is readable, so match the media rule in it.
+const text = Array.from(root.querySelectorAll('style')).map((s) => s.textContent || '').join('\\n');
+const flat = text.replace(/\\/\\*.*?\\*\\//g, '').replace(/\\s+/g, ' ');
+return /@media[^{]*prefers-reduced-motion[^{]*\\{[^}]*\\.pinbtn\\.alert svg[^}]*animation:\\s*none/.test(flat);
+"""
+WIGGLE_ANIMATION_NAME = "wiggle"
+CDP_REDUCED_MOTION = {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]}
+CDP_NO_EMULATION = {"features": []}
 VISIBLE_BUTTON_SCRIPT = """
 const visible = [...arguments[0].querySelectorAll('.pinbtn')].find((b) => b.offsetWidth > 0);
 const r = visible.getBoundingClientRect();
@@ -102,14 +126,12 @@ def test_pin_keeps_spot_and_card_opens(driver: Any, page_server: str) -> None:
     )
 
     # The collapsed icon opens the main card: the card exists, has text and sits inside the viewport.
-    # Direct child: the expanded mascot button is also a .pinbtn, but it sits hidden inside .pinwrap.
+    # The icon sits in .pinhandle; the expanded mascot is also a .pinbtn but lives in .pinwrap.
     # Pointer click (selenium click), not a script click: a real click proves the icon is hit-testable,
     # so an overlay intercepting it would fail here. The settled wait above guarantees the card-open
     # listener is attached, so one click opens the card.
-    collapsed_icon = deep_find(driver, f"{PIN_COLLAPSED_SELECTOR} > .pinbtn")
-    assert collapsed_icon is not None, (
-        f"collapsed icon not found: {PIN_COLLAPSED_SELECTOR} > .pinbtn"
-    )
+    collapsed_icon = deep_find(driver, COLLAPSED_ICON_SELECTOR)
+    assert collapsed_icon is not None, f"collapsed icon not found: {COLLAPSED_ICON_SELECTOR}"
     collapsed_icon.click()
     wait.until(lambda d: deep_exists(d, CARD_SELECTOR))
     card = deep_find(driver, CARD_SELECTOR)
@@ -201,4 +223,37 @@ def test_quiz_pin_does_not_cover_page_text(
         )
         assert not _rects_intersect(quiz_pin, paragraph), (
             f"quiz pin {quiz_pin} covers page text {paragraph}"
+        )
+
+
+def test_alert_wiggle_stops_under_reduced_motion(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
+    # Imported here: the driver fixture skips first when selenium is missing.
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    driver.set_window_size(*VIEWPORT)
+    driver.get(f"{page_server}{FLOAT_PATH}")
+    wait = WebDriverWait(driver, WAIT_SECONDS)
+    wait.until(lambda d: deep_exists(d, PIN_EXPANDED_SELECTOR))
+    wait.until(_pin_settled)
+    icon = deep_find(driver, ALERT_ICON_SELECTOR)
+    assert icon is not None, f"mascot not found: {ALERT_ICON_SELECTOR}"
+    # The alert class is what the new-concepts count sets; forced here so the wiggle rule applies.
+    driver.execute_script(ADD_ALERT_SCRIPT, icon, ALERT_CLASS)
+    if browser_name == "chrome":
+        # Chrome emulates reduced motion over CDP: the alert icon's animation name must read none.
+        assert driver.execute_script(WIGGLE_SVG_SCRIPT, icon) == WIGGLE_ANIMATION_NAME, (
+            "no wiggle without emulation"
+        )
+        driver.execute_cdp_cmd("Emulation.setEmulatedMedia", CDP_REDUCED_MOTION)
+        try:
+            name = driver.execute_script(WIGGLE_SVG_SCRIPT, icon)
+        finally:
+            driver.execute_cdp_cmd("Emulation.setEmulatedMedia", CDP_NO_EMULATION)
+        assert name == "none", f"alert wiggle still animates under reduced motion: {name}"
+    else:
+        # Firefox has no emulation through the driver: the reduced-motion media rule must be in the shadow sheet.
+        assert driver.execute_script(REDUCED_MOTION_RULE_SCRIPT, icon), (
+            "no reduced-motion rule stops the alert wiggle in the shadow stylesheet"
         )

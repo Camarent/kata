@@ -233,6 +233,7 @@ describe("mountPin", () => {
 
   it("clamps the first spot inside the viewport when nothing is stored", async () => {
     // The card rect sits past the right and bottom edges of a 200x200 viewport; no stored position.
+    // The pin measures 40x40 (getBoundingClientRect, as place() reads it), so the clamped spot is 160,160.
     const measured = { left: 300, top: 300, right: 340, bottom: 340, width: 40, height: 40 };
     const spy = vi
       .spyOn(Element.prototype, "getBoundingClientRect")
@@ -240,8 +241,8 @@ describe("mountPin", () => {
     try {
       setViewport(200, 200);
       const { pin } = await mount(new PinPositionStore(fakeArea()));
-      expect(pin.element.style.left).toBe("200px");
-      expect(pin.element.style.top).toBe("200px");
+      expect(pin.element.style.left).toBe("160px");
+      expect(pin.element.style.top).toBe("160px");
     } finally {
       spy.mockRestore();
     }
@@ -280,8 +281,9 @@ describe("mountPin", () => {
       expect(pin.element.style.left).toBe("");
       rect = shown;
       hooks.notify?.();
-      expect(pin.element.style.left).toBe("200px");
-      expect(pin.element.style.top).toBe("200px");
+      // The pin measures 40x40 once shown, so the 200x200 viewport clamps the spot to 160,160.
+      expect(pin.element.style.left).toBe("160px");
+      expect(pin.element.style.top).toBe("160px");
       expect(observed.disconnected).toBe(true);
     } finally {
       spy.mockRestore();
@@ -405,6 +407,15 @@ describe("mountPin", () => {
     const { pin } = await mount(new PinPositionStore(fakeArea()));
     pin.setStatus({ status: "running", chunk: 2, total: 5, provider: "local", model: "m1" });
     expect(pin.element.querySelector(".scan-status, .scan-model, .menu-scan, .menu-stop")).toBeNull();
+  });
+
+  it("exposes the scan status on the bar root as data-scan", async () => {
+    const { pin } = await mount(new PinPositionStore(fakeArea()));
+    expect(pin.element.getAttribute("data-scan")).toBe("idle");
+    pin.setStatus({ status: "running", chunk: 2, total: 5 });
+    expect(pin.element.getAttribute("data-scan")).toBe("running");
+    pin.setStatus({ status: "done" });
+    expect(pin.element.getAttribute("data-scan")).toBe("done");
   });
 });
 

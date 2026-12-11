@@ -1,8 +1,8 @@
 """Floating pin and menu follow the plugin theme setting, not the page's colour scheme.
 
 The plugin theme (kata.theme in chrome.storage.local, SETTINGS_KEYS.theme) is written from the panel
-page before float.html loads. The pin's pill (`.pinwrap`) and the open menu (`.kata-popover`) both
-take their background from the overlay tokens, so their computed background shows which theme won.
+page before float.html loads. The pin's pill (`.pinwrap`) and the card the mascot opens (`.card-main`)
+both take their background from the overlay tokens, so their computed background shows which theme won.
 The page colour scheme is forced with the color_scheme fixture: the plugin setting must win over it.
 """
 
@@ -17,8 +17,8 @@ from browser.panel_page import deep_exists, deep_find, open_panel
 FLOAT_PATH = "/float.html"
 WAIT_SECONDS = 10
 PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
-MENU_OPEN_SELECTOR = ".kata-float button[aria-haspopup='menu']"
-MENU_SELECTOR = ".kata-float .kata-popover"
+MASCOT_SELECTOR = ".kata-float .pinwrap .pinbtn"
+CARD_SELECTOR = ".card-main"
 PILL_SELECTOR = ".kata-float .pinwrap"
 # Storage key of the plugin theme (extension/src/settingsStore.ts SETTINGS_KEYS.theme).
 THEME_KEY = "kata.theme"
@@ -48,7 +48,9 @@ def _background(driver: Any, selector: str) -> str:
     return driver.execute_script(BACKGROUND_SCRIPT, deep_find(driver, selector))
 
 
-def _float_backgrounds(driver: Any, page_server: str, browser_name: str, plugin_theme: str) -> tuple[str, str]:
+def _float_backgrounds(
+    driver: Any, page_server: str, browser_name: str, plugin_theme: str
+) -> tuple[str, str]:
     """Open the float with the plugin theme set; return the pill's and the open menu's background."""
     # Imported here: the driver fixture skips first when selenium is missing.
     from selenium.webdriver.support.ui import WebDriverWait
@@ -60,9 +62,9 @@ def _float_backgrounds(driver: Any, page_server: str, browser_name: str, plugin_
     wait = WebDriverWait(driver, WAIT_SECONDS)
     wait.until(lambda d: deep_exists(d, PIN_EXPANDED_SELECTOR))
     pill = _background(driver, PILL_SELECTOR)
-    wait.until(lambda d: _click_when_present(d, MENU_OPEN_SELECTOR))
-    wait.until(lambda d: deep_exists(d, MENU_SELECTOR))
-    return pill, _background(driver, MENU_SELECTOR)
+    wait.until(lambda d: _click_when_present(d, MASCOT_SELECTOR))
+    wait.until(lambda d: deep_exists(d, CARD_SELECTOR))
+    return pill, _background(driver, CARD_SELECTOR)
 
 
 @pytest.mark.parametrize("color_scheme", ["light"], indirect=True)

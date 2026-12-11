@@ -29,7 +29,7 @@ const COLLAPSE_GLYPH = "−";
 const EXAM_DOT_STYLE =
   "position:absolute;top:0;right:0;width:8px;height:8px;border-radius:50%;background:#d33;pointer-events:none;";
 
-/** Scan state of the last scan. The bar does not draw it: the card shows the scan. */
+/** Scan state of the last scan. The bar draws no scan text (the card shows the scan), but the root's data-scan exposes it. */
 export interface ScanState {
   status: "idle" | "running" | "done" | "failed";
   chunk?: number;
@@ -89,7 +89,12 @@ export function PinView({ state, on }: { state: PinViewState; on: PinViewHandler
     ? { left: `${state.position.x}px`, top: `${state.position.y}px`, right: "auto", bottom: "auto" }
     : undefined;
   return (
-    <div class="kata-float" data-screen={state.collapsed ? "pin-collapsed" : "pin"} style={style}>
+    <div
+      class="kata-float"
+      data-screen={state.collapsed ? "pin-collapsed" : "pin"}
+      data-scan={state.scan.status}
+      style={style}
+    >
       <div class="pinwrap" hidden={state.collapsed}>
         <span class="drag" aria-hidden="true" title={DRAG_LABEL} onPointerDown={on.onGripDown}>
           {GRIP_GLYPH}

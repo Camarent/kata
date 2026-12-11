@@ -183,8 +183,12 @@ def test_float_real_mouse_drag_and_content(
     _assert_visible_content(driver)
 
     resize_width, resize_height = RESIZE_VIEWPORT
-    driver.set_window_size(resize_width, resize_height)
-    wait.until(lambda d: d.execute_script(VIEWPORT_SCRIPT)[0] <= resize_width)
+    # Firefox counts window chrome inside the outer width, so the outer width minus the inner width is
+    # the chrome. Add it to the target so the inner viewport lands on resize_width, not below or above it.
+    outer_width = driver.get_window_size()["width"]
+    chrome_width = outer_width - driver.execute_script(VIEWPORT_SCRIPT)[0]
+    driver.set_window_size(resize_width + chrome_width, resize_height)
+    wait.until(lambda d: d.execute_script(VIEWPORT_SCRIPT)[0] == resize_width)
     # The float re-clamps on resize asynchronously: wait for the clamp before the final assert.
     wait.until(lambda d: _rect_inside_viewport(d, _rect(d, deep_find(d, PIN_ROOT_SELECTOR))))
     _assert_inside_viewport(driver, _rect(driver, deep_find(driver, PIN_ROOT_SELECTOR)))

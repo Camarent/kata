@@ -1,9 +1,10 @@
 """Floating menu scan states: screenshots of the pin menu with the scan idle, running and failed.
 
-The built content.js runs on float.html against the stub core. The menu opens from the mascot button
-(`button[aria-haspopup='menu']` in the `.kata-float` pin, ui/card/pin.tsx). Idle shows the scan button;
-the scan button starts a scan, and the stub job then answers running or failed (`.pin-scan[data-scan]`).
-Each case saves the open menu through shots.py shoot as float-<state>-<scheme>-<browser>-<width>.png, per
+The built content.js runs on float.html against the stub core. The mascot in the pin bar
+(`.kata-float .pinwrap .pinbtn`, ui/card/pinView.tsx) opens the main card (`.card-main`). Idle shows the
+card's scan button; the scan button starts a scan, and the stub job then answers running or failed (the scan
+card's `.status.scanning` or `.status.error`, ui/card/cardScan.tsx).
+Each case saves the open card through shots.py shoot as float-<state>-<scheme>-<browser>-<width>.png, per
 browser, colour scheme and window size from shot_screens.json. Without KATA_BROWSER_SHOTS_DIR the shoot
 call writes nothing. Nothing here reaches beyond 127.0.0.1 (the stub core and the float page).
 """
@@ -24,10 +25,15 @@ PLAN = load_shot_plan()
 FLOAT_PATH = "/float.html"
 WAIT_SECONDS = 10
 PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
-MENU_OPEN_SELECTOR = ".kata-float button[aria-haspopup='menu']"
-SCAN_START_SELECTOR = ".kata-float .menu-scan"
-SCAN_STATUS_SELECTOR = ".kata-float .pin-scan[data-scan='{}']"
+MASCOT_SELECTOR = ".kata-float .pinwrap .pinbtn"
+SCAN_START_SELECTOR = ".card-main .scan"
 SCAN_STATES = ("idle", "running", "failed")
+# The view that shows each scan state: idle is the main card's scan button, the others the scan card's status.
+SCAN_VIEW_SELECTOR = {
+    "idle": ".card-main .scan",
+    "running": ".card-scan .status.scanning",
+    "failed": ".card-scan .status.error",
+}
 CLASSIFICATION = {"area_id": 2, "topic_id": 3, "area": "net", "topic": "tcp", "candidates": []}
 # The idle case never starts a scan, so the stub needs no routes for it.
 SCAN_ROUTES: dict[str, dict[str, Any]] = {
@@ -78,11 +84,11 @@ def test_float_menu_scan_shots(
         driver.get(f"{page_server}{FLOAT_PATH}")
         wait = WebDriverWait(driver, WAIT_SECONDS)
         wait.until(lambda d: deep_exists(d, PIN_EXPANDED_SELECTOR))
-        wait.until(lambda d: _click_when_present(d, MENU_OPEN_SELECTOR))
+        wait.until(lambda d: _click_when_present(d, MASCOT_SELECTOR))
         if scan_state != "idle":
             wait.until(lambda d: _click_when_present(d, SCAN_START_SELECTOR))
             wait.until(lambda _d: any(request.endswith("/jobs/1") for request in received))
-        wait.until(lambda d: deep_exists(d, SCAN_STATUS_SELECTOR.format(scan_state)))
+        wait.until(lambda d: deep_exists(d, SCAN_VIEW_SELECTOR[scan_state]))
         saved = shoot(driver, f"float-{scan_state}-{color_scheme}", browser_name, width)
     if os.environ.get(SHOTS_DIR_ENV):
         assert saved is not None and saved.is_file(), (
