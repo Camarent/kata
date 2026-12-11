@@ -9,8 +9,26 @@ import { failureMessage } from "../src/ui/failureMessages";
 const UNREACHABLE = "Server not reachable.";
 
 const rows: TrackRowView[] = [
-  { id: 1, name: "Algebra", progress: "40%", tooSlow: true, added: "2026-01-02", priority: 2 },
-  { id: 2, name: "Biology", progress: "10%", tooSlow: false, added: "2026-03-04", priority: 1 },
+  {
+    id: 1,
+    name: "Algebra",
+    progress: "40%",
+    progressPercent: 40,
+    velocity: "2 concepts a week",
+    tooSlow: true,
+    added: "2026-01-02",
+    priority: 2,
+  },
+  {
+    id: 2,
+    name: "Biology",
+    progress: "10%",
+    progressPercent: 10,
+    velocity: "0.5 concepts a week",
+    tooSlow: false,
+    added: "2026-03-04",
+    priority: 1,
+  },
 ];
 
 const track: TrackDetailView = {
@@ -18,6 +36,7 @@ const track: TrackDetailView = {
   goal: "Solve quadratics",
   deadline: "2026-12-31",
   progress: "40%",
+  progressPercent: 40,
   velocity: "2 concepts a week",
   finishEarly: false,
   tooSlow: false,
@@ -30,7 +49,14 @@ function tabHandlers() {
 }
 
 function detailHandlers() {
-  return { onBack: vi.fn(), onAddSource: vi.fn(), onQuiz: vi.fn(), onExamEntry: vi.fn() };
+  return {
+    onBack: vi.fn(),
+    onAddSource: vi.fn(),
+    onCreateList: vi.fn(),
+    onQuiz: vi.fn(),
+    onGenerateCourse: vi.fn(),
+    onExamEntry: vi.fn(),
+  };
 }
 
 afterEach(() => {
@@ -55,6 +81,26 @@ describe("tracks tab", () => {
       "Added date",
       "Relevance",
     ]);
+  });
+
+  it("ready: each card shows its progress bar and velocity; the too-slow banner only on the slow track", () => {
+    const screen = renderTracksTab({ state: "ready", rows, sort: "name" }, tabHandlers());
+    const [slow, onTime] = Array.from(screen.querySelectorAll<HTMLElement>(".track-row"));
+    expect(slow.querySelector(".bar i")?.getAttribute("style")).toBe("width: 40%;");
+    expect(slow.querySelector(".bar")?.getAttribute("aria-label")).toBe("40%");
+    expect(slow.querySelector(".velocity")?.textContent).toBe("Velocity: 2 concepts a week");
+    expect(slow.querySelector("p.banner.too-slow")?.textContent).toBe("Too slow for the deadline.");
+    expect(onTime.querySelector(".bar i")?.getAttribute("style")).toBe("width: 10%;");
+    expect(onTime.querySelector(".velocity")?.textContent).toBe("Velocity: 0.5 concepts a week");
+    expect(onTime.querySelector(".too-slow")).toBeNull();
+  });
+
+  it("ready: a track with no goal shows no bar, no velocity and no banner", () => {
+    const noGoal: TrackRowView = { id: 3, name: "Chemistry", progress: "", progressPercent: null, velocity: "", tooSlow: false };
+    const screen = renderTracksTab({ state: "ready", rows: [noGoal], sort: "name" }, tabHandlers());
+    expect(screen.querySelector(".track-row .bar")).toBeNull();
+    expect(screen.querySelector(".track-row .velocity")).toBeNull();
+    expect(screen.querySelector(".track-row .too-slow")).toBeNull();
   });
 
   it("ready: a sort key no row has is hidden; the direction toggle shows inverse when set", () => {
@@ -237,10 +283,49 @@ describe("track detail", () => {
     expect(screen.querySelector(".goal")?.textContent).toBe("Goal: Solve quadratics");
     expect(screen.querySelector(".deadline")?.textContent).toBe("Deadline: 2026-12-31");
     expect(screen.querySelector(".progress")?.textContent).toBe("Progress: 40%");
+    expect(screen.querySelector(".bar i")?.getAttribute("style")).toBe("width: 40%;");
     expect(screen.querySelector(".velocity")?.textContent).toBe("Velocity: 2 concepts a week");
     expect(screen.querySelectorAll(".sources li")).toHaveLength(1);
+    expect(screen.querySelector(".sources li .added")?.textContent).toBe("2026-01-01");
+    expect(screen.querySelector(".too-slow")).toBeNull();
     expect(screen.querySelector(".finish-early")).toBeNull();
     expect(screen.querySelector(".drop-reason")).toBeNull();
+  });
+
+  it("ready: the action buttons are in the prototype order", () => {
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, detailHandlers());
+    expect(Array.from(screen.querySelectorAll(".actions button")).map((b) => b.textContent)).toEqual([
+      "Add source",
+      "Create list from missing concepts",
+      "Quiz this track",
+      "Generate course",
+      "Enter exam results",
+      "Back",
+    ]);
+  });
+
+  it("ready with an empty goal: the goal shows Not set yet. and the Create list button is disabled", () => {
+    const handlers = detailHandlers();
+    const screen = renderTrackDetail({ state: "ready", track: { ...track, goal: "", progressPercent: null, progress: "", velocity: "" }, serverDown: false }, handlers);
+    expect(screen.querySelector(".goal")?.textContent).toBe("Goal: Not set yet.");
+    expect(screen.querySelector(".bar")).toBeNull();
+    expect(screen.querySelector<HTMLButtonElement>(".create-list")?.disabled).toBe(true);
+  });
+
+  it("ready: Generate course and Create list call their handlers", () => {
+    const handlers = detailHandlers();
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, handlers);
+    screen.querySelector<HTMLButtonElement>(".generate-course")?.click();
+    screen.querySelector<HTMLButtonElement>(".create-list")?.click();
+    expect(handlers.onGenerateCourse).toHaveBeenCalledOnce();
+    expect(handlers.onCreateList).toHaveBeenCalledOnce();
+  });
+
+  it("ready: the too-slow banner shows only when the track is too slow", () => {
+    const slow = renderTrackDetail({ state: "ready", track: { ...track, tooSlow: true }, serverDown: false }, detailHandlers());
+    expect(slow.querySelector(".banner.too-slow")?.textContent).toBe("Too slow for the deadline.");
+    const fine = renderTrackDetail({ state: "ready", track, serverDown: false }, detailHandlers());
+    expect(fine.querySelector(".banner.too-slow")).toBeNull();
   });
 
   it("ready: shows the finish-early, too-slow and drop-reason notes when set", () => {
@@ -303,13 +388,20 @@ describe("track detail", () => {
     expect(handlers.onQuiz).toHaveBeenCalledOnce();
   });
 
-  it("Enter exam results calls its handler; the actions read Add source, Quiz, Enter exam results, Back", () => {
+  it("Enter exam results calls its handler; the actions read Add source, Create list, Quiz, Generate course, Enter exam results, Back", () => {
     const handlers = detailHandlers();
     const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, handlers);
     screen.querySelector<HTMLButtonElement>(".open-exam-entry")?.click();
     expect(handlers.onExamEntry).toHaveBeenCalledOnce();
     const labels = Array.from(screen.querySelectorAll<HTMLButtonElement>(".actions button")).map((b) => b.textContent);
-    expect(labels).toEqual(["Add source", "Quiz this track", "Enter exam results", "Back"]);
+    expect(labels).toEqual([
+      "Add source",
+      "Create list from missing concepts",
+      "Quiz this track",
+      "Generate course",
+      "Enter exam results",
+      "Back",
+    ]);
   });
 
   it("server up: Quiz is enabled and shows no server-down reason", () => {

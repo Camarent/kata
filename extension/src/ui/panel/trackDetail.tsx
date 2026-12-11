@@ -15,7 +15,9 @@ const {
   dropReason: DROP_REASON,
   sources: SOURCES,
   addSource: ADD_SOURCE,
+  createList: CREATE_LIST,
   quiz: QUIZ,
+  generateCourse: GENERATE_COURSE,
   examEntry: EXAM_ENTRY,
   back: BACK,
   noSources: NO_SOURCES,
@@ -36,6 +38,8 @@ export interface TrackDetailView {
   goal: string;
   deadline: string;
   progress: string;
+  /** Progress as a whole percentage for the bar; null when the track has no goal to measure. */
+  progressPercent: number | null;
   velocity: string;
   finishEarly: boolean;
   tooSlow: boolean;
@@ -62,11 +66,14 @@ interface TrackDetailProps {
 export interface TrackDetailHandlers {
   onBack: () => void;
   onAddSource: () => void;
+  /** Create list from missing concepts: makes one list on the track's goal; the button is disabled without a goal. */
+  onCreateList: () => void;
   onQuiz: () => void;
+  onGenerateCourse: () => void;
   onExamEntry: () => void;
 }
 
-/** The track's facts in one wa-card: name, goal, deadline, progress, velocity and the notes. */
+/** The track's facts in one wa-card: name, goal, deadline, progress bar, velocity and the notes. */
 function TrackFacts({ track }: { track: TrackDetailView }): JSX.Element {
   return (
     <wa-card>
@@ -74,10 +81,15 @@ function TrackFacts({ track }: { track: TrackDetailView }): JSX.Element {
       <p class="goal">{`${GOAL_LABEL}: ${factValue(track.goal)}`}</p>
       <p class="deadline">{`${DEADLINE_LABEL}: ${track.deadline}`}</p>
       <p class="progress">{`${PROGRESS_LABEL}: ${factValue(track.progress)}`}</p>
+      {track.progressPercent !== null && (
+        <div class="bar" role="img" aria-label={track.progress}>
+          <i style={`width: ${track.progressPercent}%`} />
+        </div>
+      )}
       <p class="velocity">{`${VELOCITY_LABEL}: ${factValue(track.velocity)}`}</p>
       {track.finishEarly && <p class="finish-early">{FINISH_EARLY}</p>}
-      {track.tooSlow && <wa-badge class="too-slow">{TOO_SLOW}</wa-badge>}
-      {track.dropReason !== null && <p class="drop-reason">{DROP_REASON}</p>}
+      {track.tooSlow && <p class="banner warn too-slow">{TOO_SLOW}</p>}
+      {track.dropReason !== null && <p class="banner warn drop-reason">{DROP_REASON}</p>}
     </wa-card>
   );
 }
@@ -128,8 +140,19 @@ function TrackDetail({ state, track, serverDown, handlers }: TrackDetailViewProp
         <button type="button" class="btn add-source" onClick={() => handlers.onAddSource()}>
           {ADD_SOURCE}
         </button>
+        <button
+          type="button"
+          class="btn create-list"
+          disabled={track !== null && track.progressPercent === null}
+          onClick={() => handlers.onCreateList()}
+        >
+          {CREATE_LIST}
+        </button>
         <button type="button" class="btn quiz" disabled={serverDown} onClick={() => handlers.onQuiz()}>
           {QUIZ}
+        </button>
+        <button type="button" class="btn generate-course" onClick={() => handlers.onGenerateCourse()}>
+          {GENERATE_COURSE}
         </button>
         <button type="button" class="btn open-exam-entry" onClick={() => handlers.onExamEntry()}>
           {EXAM_ENTRY}

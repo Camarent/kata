@@ -128,6 +128,26 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
   const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(state, draw);
 
+  /**
+   * Create list from missing concepts: one list on the detail's track goal (panel:createGoalList). The list
+   * is named with the prototype's "Missing: " prefix followed by the track name. A track with no goal has
+   * nothing to list; its button is disabled. A refused call (for example a duplicate name) shows its message
+   * on the status line.
+   */
+  async function createListFromDetail(): Promise<void> {
+    const screen = state.trackScreen;
+    if (screen == null || screen.kind === "create") return;
+    const { trackId } = screen;
+    const goalId = state.trackGoalIds?.[trackId];
+    const view = state.trackViews?.[trackId];
+    if (goalId === undefined || view === undefined) return;
+    try {
+      await send<GoalList>({ type: "panel:createGoalList", trackId, goalId, input: { name: `Missing: ${view.name}` } });
+    } catch (err) {
+      notice(userMessage(err));
+    }
+  }
+
   /** Opens the exam result entry form from the track detail screen. */
   function openExamEntry(): void {
     // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
@@ -408,7 +428,15 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     trackDetail: {
       onBack: backFromTrack,
       onAddSource: () => openFromDetail("source-add"),
+      onCreateList: () => {
+        void createListFromDetail();
+      },
       onQuiz: () => openFromDetail("quiz"),
+      onGenerateCourse: () => {
+        state.trackScreen = null;
+        state.tab = "courses";
+        courses.onOpenGenerate?.();
+      },
       onExamEntry: openExamEntry,
     },
     sourceAdd: {

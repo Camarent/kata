@@ -638,4 +638,28 @@ describe("track goals", () => {
       input: { name: "Missing concepts" },
     });
   });
+
+  it("track detail Create list posts the track's first goal and track name to panel:createGoalList", async () => {
+    const { state, sendMessage, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+      "panel:goalSources": { ok: true, data: [] },
+      "panel:createGoalList": { ok: true, data: { id: 9 } },
+    });
+    await handlers.onTab("tracks");
+    handlers.onOpenTrack?.(1);
+    await vi.waitFor(() => expect(state.trackViews?.[1]?.sources).toEqual([]));
+
+    handlers.trackDetail?.onCreateList();
+
+    const name = state.trackViews?.[1]?.name;
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith({
+        type: "panel:createGoalList",
+        trackId: 1,
+        goalId: goal().id,
+        input: { name: `Missing: ${name}` },
+      }),
+    );
+  });
 });
