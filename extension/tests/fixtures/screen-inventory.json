@@ -1996,7 +1996,9 @@
       "Start exam",
       "Back to panel",
       "Could not load the course page.",
-      "No course items yet."
+      "No course items yet.",
+      "No concepts in this course yet.",
+      "{known} of {total} known"
     ]
   },
   {
