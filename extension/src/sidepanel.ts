@@ -1,6 +1,7 @@
 import { DEFAULT_REVIEW_SORT } from "./coreClientTypes";
 import { button, el } from "./ui/dom";
 import { renderConnection } from "./ui/panel/connection";
+import { isFocusOn } from "./ui/card/focus";
 import { renderExamModeSwitch } from "./ui/panel/examModeSwitch";
 import { routeScreen } from "./ui/panel/router";
 import { TabBar } from "./ui/panel/TabBar";
@@ -78,7 +79,11 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
     return;
   }
   const tab = currentTab(state);
-  root.append(renderConnection(state.link, () => void handlers.onTab("settings")));
+  const focusToggle = handlers.onFocusToggle === undefined ? undefined : {
+    on: isFocusOn(state.focusEnds ?? null, Date.now),
+    onToggle: () => void handlers.onFocusToggle?.(),
+  };
+  root.append(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle));
   if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
   drawExamControls(root, state, handlers);
   root.append(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));

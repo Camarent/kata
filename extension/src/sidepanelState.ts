@@ -120,6 +120,8 @@ export interface PanelState {
   listScreen?: { name: string } | null;
   /** Server link and unsynced count; when set, the connection detail shows under the header. */
   link?: ConnectionDetailProps;
+  /** Focus mode end time (epoch ms) as stored; null or unset means focus is off. */
+  focusEnds?: number | null;
   /** Marks waiting in the offline queue; non-null means the Not synced marks screen. */
   queue?: QueuedMarkView[] | null;
   /** Tracks tab state and rows; unset means still loading. */

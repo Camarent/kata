@@ -84,6 +84,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   };
   const settings = new SettingsStore(api.storage.local);
   applyPanelTheme(root, await settings.theme());
+  state.focusEnds = await settings.focusEnds();
   const draw = (): void => renderPanel(root, state, handlers);
   const send = <T>(message: PanelMessage): Promise<T> => panelSend<T>(api, message);
   const examMode = examModeWiring({
@@ -136,6 +137,15 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   api.storage.onChanged?.addListener((changes) => {
     if (changes[SETTINGS_KEYS.theme] === undefined) return;
     void settings.theme().then((theme) => applyPanelTheme(root, theme));
+  });
+
+  // Focus mode was turned on or off here, on the card or in another tab: re-read it so the header button follows.
+  api.storage.onChanged?.addListener((changes) => {
+    if (changes[SETTINGS_KEYS.focusEndsAt] === undefined) return;
+    void settings.focusEnds().then((endsAt) => {
+      state.focusEnds = endsAt;
+      draw();
+    });
   });
 
   // The tokens were removed (refresh refused, or a failed sign-in cleared them): the open panel

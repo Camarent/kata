@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
-import { INLINE_PENDING_COPY, SCAN_RESULTS_TEXT, TEXT_APP_NAME, TEXT_CONN_DETAIL } from "../strings";
+import { INLINE_PENDING_COPY, SCAN_RESULTS_TEXT, TEXT_APP_NAME, TEXT_CONN_DETAIL, TEXT_FOCUS_CONFIRM } from "../strings";
 
 const [CONNECTED, SERVER_DOWN, RETRY_NOW, SHOW_UNSYNCED, SCAN_OFF] = TEXT_CONN_DETAIL;
 
@@ -18,12 +18,36 @@ function indicatorText(link: ConnectionDetailProps): string {
   return SERVER_DOWN;
 }
 
-/** Header block: the app name, the one connection status once the link state is known, and the Settings button. */
-function ConnectionHead({ link, onSettings }: { link: ConnectionDetailProps | undefined; onSettings: () => void }): JSX.Element {
+/** Focus mode of the header: whether it is on, and the toggle that turns it on or off. */
+export interface FocusToggle {
+  on: boolean;
+  onToggle: () => void;
+}
+
+/** Header block: the app name, the one connection status once the link state is known, the Focus mode button and the Settings button. */
+function ConnectionHead({
+  link,
+  onSettings,
+  focus,
+}: {
+  link: ConnectionDetailProps | undefined;
+  onSettings: () => void;
+  focus: FocusToggle | undefined;
+}): JSX.Element {
   return (
     <div class="panel-head connection">
       <span class="app-name">{TEXT_APP_NAME}</span>
       {link !== undefined && <span class="connind">{indicatorText(link)}</span>}
+      {focus !== undefined && (
+        <wa-button
+          type="button"
+          class="focus-toggle"
+          aria-pressed={focus.on ? "true" : "false"}
+          onClick={() => focus.onToggle()}
+        >
+          {TEXT_FOCUS_CONFIRM[0]}
+        </wa-button>
+      )}
       <wa-button type="button" class="open-settings" onClick={() => onSettings()}>
         {SCAN_RESULTS_TEXT.settings}
       </wa-button>
@@ -32,11 +56,16 @@ function ConnectionHead({ link, onSettings }: { link: ConnectionDetailProps | un
 }
 
 /**
- * Compact panel header: the app name, the connection indicator (once the link state is known) and the Settings button.
- * The server URL, Change server and Disconnect live on the Settings connection page.
+ * Compact panel header: the app name, the connection indicator (once the link state is known), the Focus mode
+ * button (when focus is given) and the Settings button. The server URL, Change server and Disconnect live on
+ * the Settings connection page.
  */
-export function renderConnection(link: ConnectionDetailProps | undefined, onSettings: () => void): HTMLElement {
-  return mountPreact(ConnectionHead, { link, onSettings });
+export function renderConnection(
+  link: ConnectionDetailProps | undefined,
+  onSettings: () => void,
+  focus?: FocusToggle,
+): HTMLElement {
+  return mountPreact(ConnectionHead, { link, onSettings, focus });
 }
 
 type ConnectionDetailViewProps = ConnectionDetailProps & { handlers: PanelHandlers };

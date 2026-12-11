@@ -54,6 +54,57 @@ function statusText(root: HTMLElement): string {
   return queryDeep(root, ".menu-status")?.textContent ?? "";
 }
 
+describe("card host focus mode", () => {
+  const noReply = (): Promise<unknown> => Promise.resolve(undefined);
+  const cardShadow = (): ShadowRoot | null | undefined => document.getElementById("kata-card-host")?.shadowRoot;
+
+  it("writes the end time when the card turns focus on", () => {
+    const onFocusWrite = vi.fn();
+    const cards = mountCardHost(document, { sendMessage: noReply }, { onFocusWrite });
+    try {
+      cards.open();
+      cardShadow()?.querySelector<HTMLButtonElement>(".focus")?.click();
+      cardShadow()?.querySelector<HTMLButtonElement>(".turn-on")?.click();
+      expect(onFocusWrite).toHaveBeenCalledWith(expect.any(Number));
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("shows focus on from a stored end time still in the future, and off once it has passed", () => {
+    const cards = mountCardHost(document, { sendMessage: noReply }, { focusEnds: Date.now() + 3_600_000 });
+    try {
+      cards.open();
+      expect(cardShadow()?.querySelector(".focus.on")).not.toBeNull();
+      cards.setFocusEnds(Date.now() - 1);
+      expect(cardShadow()?.querySelector(".focus.on")).toBeNull();
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it.each([
+    ["no earlier value", null],
+    ["an earlier stored end time", Date.now() - 1_000],
+  ])("Undo of turning focus on writes back %s", (_label, earlier) => {
+    const onFocusWrite = vi.fn();
+    const onUndoable = vi.fn();
+    const cards = mountCardHost(document, { sendMessage: noReply }, { focusEnds: earlier, onFocusWrite, onUndoable });
+    try {
+      cards.open();
+      cardShadow()?.querySelector<HTMLButtonElement>(".focus")?.click();
+      cardShadow()?.querySelector<HTMLButtonElement>(".turn-on")?.click();
+      expect(onFocusWrite).toHaveBeenLastCalledWith(expect.any(Number));
+      const undo = onUndoable.mock.calls.find(([arg]) => typeof arg === "function")?.[0];
+      expect(typeof undo).toBe("function");
+      (undo as () => void)();
+      expect(onFocusWrite).toHaveBeenLastCalledWith(earlier);
+    } finally {
+      cards.dispose();
+    }
+  });
+});
+
 describe("card host theme", () => {
   const noReply = (): Promise<unknown> => Promise.resolve(undefined);
 
@@ -117,6 +168,41 @@ describe("floating UI theme", () => {
       for (const listener of listeners) listener({ "kata.other": { newValue: 1 } });
       await flush();
       expect(host()?.getAttribute("data-theme")).toBe("dark");
+    } finally {
+      ui.dispose();
+    }
+  });
+
+  it("follows a change of the stored focus end time in another context without a reload", async () => {
+    const stored = new Map<string, unknown>([[SETTINGS_KEYS.focusEndsAt, null]]);
+    const area: StorageArea = {
+      get: (key) => Promise.resolve({ [key]: stored.get(key) }),
+      set: (items) => {
+        for (const [key, value] of Object.entries(items)) stored.set(key, value);
+        return Promise.resolve();
+      },
+      remove: (key) => {
+        stored.delete(key);
+        return Promise.resolve();
+      },
+    };
+    const listeners: Array<(changes: Record<string, { newValue?: unknown }>) => void> = [];
+    const changes: StorageChangeSource = { addListener: (listener) => void listeners.push(listener) };
+    const ui = await mountFloatingUi(document, area, { sendMessage: noReply }, undefined, undefined, changes);
+    try {
+      ui.cards.open();
+      const focusOn = (): Element | null | undefined => document.getElementById("kata-card-host")?.shadowRoot?.querySelector(".focus.on");
+      expect(focusOn()).toBeNull();
+
+      stored.set(SETTINGS_KEYS.focusEndsAt, Date.now() + 3_600_000);
+      for (const listener of listeners) listener({ [SETTINGS_KEYS.focusEndsAt]: { newValue: stored.get(SETTINGS_KEYS.focusEndsAt) } });
+      await flush();
+      expect(focusOn()).not.toBeNull();
+
+      stored.set(SETTINGS_KEYS.focusEndsAt, null);
+      for (const listener of listeners) listener({ [SETTINGS_KEYS.focusEndsAt]: { newValue: null } });
+      await flush();
+      expect(focusOn()).toBeNull();
     } finally {
       ui.dispose();
     }

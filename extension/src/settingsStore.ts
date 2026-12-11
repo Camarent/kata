@@ -7,6 +7,7 @@ export const SETTINGS_KEYS = {
   jokeIntervalHours: "kata.jokeIntervalHours",
   theme: "kata.theme",
   jokeShownAt: "kata.jokeShownAt",
+  focusEndsAt: "kata.focusEndsAt",
 } as const;
 
 /** Theme choices. "system" follows the browser setting. */
@@ -130,6 +131,18 @@ export class SettingsStore {
   /** Records the time (epoch ms) of a joke the card showed. */
   async markJokeShown(at: number): Promise<void> {
     await this.write(SETTINGS_KEYS.jokeShownAt, at);
+  }
+
+  /** Epoch ms when focus mode ends, or null when focus is off (never set, or a non-number stored). */
+  async focusEnds(): Promise<number | null> {
+    const value = await this.read(SETTINGS_KEYS.focusEndsAt);
+    return isEpochMs(value) ? value : null;
+  }
+
+  /** Sets the focus mode end time (epoch ms); null turns focus off. A non-finite time is rejected. */
+  async setFocusEnds(endsAt: number | null): Promise<void> {
+    if (endsAt !== null && !Number.isFinite(endsAt)) throw new Error("focus end time must be a finite number");
+    await this.write(SETTINGS_KEYS.focusEndsAt, endsAt);
   }
 
   private async read(key: string): Promise<unknown> {

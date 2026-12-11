@@ -38,6 +38,10 @@ export interface CardHostOptions {
   onCollapse?: () => void;
   /** The plugin theme setting; written to the host as data-theme so the overlay tokens follow it, not the page. Absent: the page's colour scheme decides. */
   theme?: Theme;
+  /** Stored focus mode end time (epoch ms) read on mount; null or absent means focus is off. */
+  focusEnds?: number | null;
+  /** Runs when the card turns focus mode on, off or back to the earlier value (undo), so the stored value follows. */
+  onFocusWrite?: (endsAt: number | null) => void;
   /** Runs after each scan, focus change and server-down change with the page facts the pin bar shows. */
   onPageInfo?: (info: PageInfo) => void;
 }
@@ -76,6 +80,8 @@ export interface CardHost {
   cancelScan(): void;
   /** Writes the plugin theme to the host as data-theme; undefined removes it, so the page's colour scheme decides. */
   setTheme(theme: Theme | undefined): void;
+  /** Takes a focus mode end time set elsewhere (the panel or another tab); does not write it back. */
+  setFocusEnds(endsAt: number | null): void;
   /** Places the cards beside the pin's box; kept until the next call and measured again on each repaint. */
   anchorTo(rect: AnchorRect): void;
   /** Removes the container. */
@@ -206,8 +212,8 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   /** New concepts the pin shows: from the current scan only, null after an empty, failed or stopped scan. */
   let pinNewCount: number | null = null;
   let serverDown = false;
-  /** End time of focus mode (epoch ms), null when focus was never turned on. */
-  let focusEnds: number | null = null;
+  /** End time of focus mode (epoch ms), null when focus is off. Starts from the stored value. */
+  let focusEnds: number | null = options.focusEnds ?? null;
   let prompt: ComponentChild = null;
   let joke: ComponentChild = null;
   let current: ComponentChild = null;
@@ -298,10 +304,12 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
           onTurnOn: (endsAt) => {
             const before = focusEnds;
             focusEnds = endsAt;
+            options.onFocusWrite?.(endsAt);
             reportPage();
             // Turning focus on can be undone from the pin's mini-menu.
             options.onUndoable?.(() => {
               focusEnds = before;
+              options.onFocusWrite?.(before);
               reportPage();
               options.onUndoable?.(null);
               if (current) showMain();
@@ -310,6 +318,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
           },
           onTurnOff: () => {
             focusEnds = null;
+            options.onFocusWrite?.(null);
             reportPage();
             options.onUndoable?.(null);
             showMain();
@@ -466,6 +475,12 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     },
     pageState: (): PageState => ({ focusOn: isFocusOn(focusEnds, Date.now), offline: serverDown }),
     setTheme,
+    setFocusEnds(endsAt: number | null): void {
+      if (disposed) return;
+      focusEnds = endsAt;
+      reportPage();
+      if (mainShown) repaintMain();
+    },
     anchorTo(rect: AnchorRect): void {
       if (disposed) return;
       anchor = rect;

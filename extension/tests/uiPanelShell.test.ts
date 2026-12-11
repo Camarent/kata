@@ -225,6 +225,22 @@ describe("panel shell screens, one test per inventory state", () => {
       link,
     });
 
+    it("header Focus mode button: aria-pressed follows focus state and a click calls onFocusToggle", () => {
+      const onFocusToggle = vi.fn();
+      renderPanel(root, { ...connected({ serverUp: true, unsynced: 0 }), focusEnds: Date.now() + 60_000 }, { ...handlers(), onFocusToggle });
+      const button = root.querySelector<HTMLElement>("div.panel-head wa-button.focus-toggle");
+      expect(button?.getAttribute("aria-pressed")).toBe("true");
+      button?.click();
+      expect(onFocusToggle).toHaveBeenCalledTimes(1);
+    });
+
+    it("header Focus mode button: an ended or unset focus time reads as off", () => {
+      renderPanel(root, { ...connected({ serverUp: true, unsynced: 0 }), focusEnds: Date.now() - 1 }, { ...handlers(), onFocusToggle: vi.fn() });
+      expect(root.querySelector("div.panel-head wa-button.focus-toggle")?.getAttribute("aria-pressed")).toBe("false");
+      renderPanel(root, connected({ serverUp: true, unsynced: 0 }), { ...handlers(), onFocusToggle: vi.fn() });
+      expect(root.querySelector("div.panel-head wa-button.focus-toggle")?.getAttribute("aria-pressed")).toBe("false");
+    });
+
     it("connected: shows Connected with no retry button", () => {
       renderPanel(root, connected({ serverUp: true, unsynced: 0 }), handlers());
       expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[0]);

@@ -36,6 +36,8 @@ import { signInHandlers } from "./sidepanelSignIn";
 import { loadTrackList, sortTrackRows, trackCreateHandlers, trackScreenNav } from "./sidepanelTracks";
 import { courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { scanHandlers } from "./sidepanelScan";
+import { SettingsStore } from "./settingsStore";
+import { focusEndsAt, isFocusOn } from "./ui/card/focus";
 
 /** Everything the handlers read or change; bootPanel owns each of them. */
 export interface PanelHandlerDeps {
@@ -180,6 +182,13 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       // Remember the marked block: a re-scan of the same page reports it new again, the mark stays.
       if (blockId !== undefined) state.knownBlocks = new Set(state.knownBlocks).add(blockId);
       return reply.data as MarkOutcome;
+    },
+
+    async onFocusToggle() {
+      const endsAt = isFocusOn(state.focusEnds ?? null, Date.now) ? null : focusEndsAt(Date.now);
+      state.focusEnds = endsAt;
+      draw();
+      await new SettingsStore(api.storage.local).setFocusEnds(endsAt);
     },
 
     async onTab(tab: PanelTab) {

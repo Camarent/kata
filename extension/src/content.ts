@@ -269,8 +269,14 @@ export async function mountFloatingUi(
   let lastPage: PageInfo | undefined;
   // The plugin theme is read before the card host mounts, so the pin and menu never paint in the other theme first.
   const theme = await new SettingsStore(storage).theme();
+  // Focus mode is stored, so the card starts from the stored end time and writes each change back.
+  const focusEnds = await new SettingsStore(storage).focusEnds();
   const cards = mountCardHost(doc, runtime, {
     theme,
+    focusEnds,
+    onFocusWrite: (endsAt) => {
+      new SettingsStore(storage).setFocusEnds(endsAt).catch((err: unknown) => console.error(err));
+    },
     onOpenPanel: openPanel,
     onQuiz: openPanel,
     onUndoable: (undo) => {
@@ -301,6 +307,14 @@ export async function mountFloatingUi(
     void new SettingsStore(storage)
       .theme()
       .then((next) => cards.setTheme(next))
+      .catch(() => undefined);
+  });
+  // Focus mode was turned on or off in the panel or another tab: the card follows the stored end time.
+  changes?.addListener((changed) => {
+    if (disposed || changed[SETTINGS_KEYS.focusEndsAt] === undefined) return;
+    void new SettingsStore(storage)
+      .focusEnds()
+      .then((endsAt) => cards.setFocusEnds(endsAt))
       .catch(() => undefined);
   });
   // The pin's Undo reverts the last menu state change; turning focus on is the card's own undo, taken when no menu change is recorded.

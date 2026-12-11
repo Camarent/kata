@@ -5,6 +5,7 @@ import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { PANEL_CSS } from "../src/ui/panelCss";
 import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike } from "../src/sidepanelBoot";
 import type { PanelMessage, PanelReply } from "../src/messages";
+import { SETTINGS_KEYS } from "../src/settingsStore";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
 import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_PAGE, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
@@ -490,6 +491,43 @@ describe("bootPanel", () => {
       await area.set({ "kata.theme": "dark" });
       fire({ "kata.theme": { newValue: "dark" } });
       await vi.waitFor(() => expect(document.documentElement.getAttribute("data-theme")).toBe("dark"));
+    });
+  });
+
+  describe("focus mode", () => {
+    const FOCUS_TOGGLE = "div.panel-head wa-button.focus-toggle";
+
+    /** Fake chrome with the stored focus end time (none when undefined); `fire` runs the storage.onChanged listeners. */
+    function focusChrome(focusEnds: number | null | undefined) {
+      const items: Record<string, unknown> = { "kata.session": signedIn, "kata.oidc": OIDC_TOKENS };
+      if (focusEnds !== undefined) items[SETTINGS_KEYS.focusEndsAt] = focusEnds;
+      const area = memoryArea(items);
+      const listeners: Array<(changes: Record<string, { newValue?: unknown }>) => void> = [];
+      const api: PanelChromeLike = {
+        runtime: { sendMessage: vi.fn(async (): Promise<PanelReply> => ({ ok: true, data: null })) },
+        storage: { local: area, onChanged: { addListener: (listener) => void listeners.push(listener) } },
+        permissions: fakePermissions(),
+      };
+      const fire = (changes: Record<string, { newValue?: unknown }>) => listeners.forEach((listener) => listener(changes));
+      return { api, area, fire };
+    }
+
+    it("boot shows the header Focus button on when the stored end time is still in the future", async () => {
+      const root = mountPoint();
+      const { api } = focusChrome(Date.now() + 3_600_000);
+      await bootPanel(root, api);
+      await vi.waitFor(() => expect(root.querySelector(FOCUS_TOGGLE)?.getAttribute("aria-pressed")).toBe("true"));
+    });
+
+    it("a stored focus change from another context updates the header Focus button without a reload", async () => {
+      const root = mountPoint();
+      const { api, area, fire } = focusChrome(null);
+      await bootPanel(root, api);
+      await vi.waitFor(() => expect(root.querySelector(FOCUS_TOGGLE)?.getAttribute("aria-pressed")).toBe("false"));
+
+      await area.set({ [SETTINGS_KEYS.focusEndsAt]: Date.now() + 3_600_000 });
+      fire({ [SETTINGS_KEYS.focusEndsAt]: { newValue: Date.now() + 3_600_000 } });
+      await vi.waitFor(() => expect(root.querySelector(FOCUS_TOGGLE)?.getAttribute("aria-pressed")).toBe("true"));
     });
   });
 
