@@ -21,6 +21,8 @@ interface ExamResultProps {
   failed?: boolean;
   /** True when a listed course covers a wrong concept; the Open course items button is drawn only then. */
   itemsCourse?: boolean;
+  /** Message of a refused Open course items; shown under the wrong concepts until the next try. */
+  openError?: string;
 }
 
 /** The concept ids of the wrong answers of a result, in the order the core lists them. */
@@ -47,6 +49,7 @@ function ExamResultBody({
   names,
   failed,
   itemsCourse,
+  openError,
   handlers,
 }: ExamResultProps & {
   handlers: ExamResultHandlers;
@@ -94,6 +97,11 @@ function ExamResultBody({
             </wa-button>
           )}
         </>
+      )}
+      {openError !== undefined && (
+        <p class="exam-open-error" role="alert">
+          {openError}
+        </p>
       )}
       <wa-button
         class="btn exam-done"

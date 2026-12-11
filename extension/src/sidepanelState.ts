@@ -137,7 +137,7 @@ export interface PanelState {
   /** Exam screen the Settings tab opened: the entry form (failed after a refused save) or a stored result. */
   examScreen?:
     | { kind: "entry"; failed: boolean }
-    | { kind: "result"; result: ExamResult; confirmFailed?: boolean }
+    | { kind: "result"; result: ExamResult; confirmFailed?: boolean; openError?: string }
     | { kind: "em-result"; result: ExamModeResultProps }
     | { kind: "em-proposals"; rows: ExamModeProposalRow[] }
     | null;

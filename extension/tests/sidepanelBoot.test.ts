@@ -1302,7 +1302,54 @@ describe("bootPanel Tracks tab and settings home", () => {
     );
   });
 
-  it("the result screen with a wrong concept draws no Open course items button until it is wired", async () => {
+  it("Open course items draws the course page of the listed course and removes the result screen", async () => {
+    const stored = {
+      id: 9,
+      origin: "page",
+      taken_at: "2026-01-01T00:00:00Z",
+      passed: false,
+      score: 0.4,
+      status: "pending",
+      concepts: [{ concept_id: 3, correct: false, confirmed: false }],
+    };
+    const { entry } = await openFilledEntry({
+      "panel:importExamResult": { ok: true, data: stored },
+      "panel:courses": { ok: true, data: { items: [{ id: 4, title: "Algebra", status: "ready", concept_ids: [3] }], limit: 5, total: 1 } },
+      "panel:openCourse": { ok: true },
+    });
+    entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "40";
+    clickHost(entry.querySelector("wa-button.save-result"));
+    await vi.waitFor(() => expect(root.querySelector("wa-button.exam-open-items")).not.toBeNull());
+    clickHost(root.querySelector("wa-button.exam-open-items"));
+    await vi.waitFor(() => expect(root.querySelector("section.course-page")).not.toBeNull());
+    expect(root.querySelector("section.exam-result")).toBeNull();
+  });
+
+  it("a refused panel:openCourse keeps the result screen and shows its message", async () => {
+    const stored = {
+      id: 10,
+      origin: "page",
+      taken_at: "2026-01-01T00:00:00Z",
+      passed: false,
+      score: 0.4,
+      status: "pending",
+      concepts: [{ concept_id: 3, correct: false, confirmed: false }],
+    };
+    const { entry } = await openFilledEntry({
+      "panel:importExamResult": { ok: true, data: stored },
+      "panel:courses": { ok: true, data: { items: [{ id: 4, title: "Algebra", status: "ready", concept_ids: [3] }], limit: 5, total: 1 } },
+      "panel:openCourse": { ok: false, error: "open refused" },
+    });
+    entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "40";
+    clickHost(entry.querySelector("wa-button.save-result"));
+    await vi.waitFor(() => expect(root.querySelector("wa-button.exam-open-items")).not.toBeNull());
+    clickHost(root.querySelector("wa-button.exam-open-items"));
+    await vi.waitFor(() => expect(root.querySelector("p.exam-open-error")?.textContent).toBe(failureMessage("unknown").message));
+    expect(root.querySelector("section.exam-result")).not.toBeNull();
+    expect(root.querySelector("section.course-page")).toBeNull();
+  });
+
+  it("the result screen with a wrong concept draws no Open course items button when no listed course covers the concept", async () => {
     const stored = {
       id: 8,
       origin: "page",

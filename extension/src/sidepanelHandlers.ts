@@ -31,6 +31,7 @@ import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import { CoreHttpError } from "./coreClient";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
+import { userMessage } from "./ui/userMessage";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
 import { signInHandlers } from "./sidepanelSignIn";
 import { loadTrackList, sortTrackRows, trackCreateHandlers, trackScreenNav } from "./sidepanelTracks";
@@ -274,10 +275,30 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       // Back leaves the result without marking anything; the settings home shows again.
       onBack: closeExam,
       // Opens the first listed course that covers a wrong concept, through the Courses tab's open path.
+      // On success the Courses tab shows the course page; a refused open keeps the result with its message.
       onOpenItems(conceptIds) {
         const course = courseForConcepts(state.courses, conceptIds);
         if (course === undefined) return;
-        void courses.onOpenCourse(course.id);
+        const shown = state.examScreen?.kind === "result" ? state.examScreen : null;
+        // The result is only touched while it is still the one on screen.
+        const stillShown = (): boolean =>
+          shown !== null && state.examScreen?.kind === "result" && state.examScreen.result === shown.result;
+        courses.onOpenCourse(course.id).then(
+          () => {
+            if (!stillShown()) return;
+            state.tab = "courses";
+            state.examScreen = null;
+            state.courseGenerate = false;
+            state.listScreen = null;
+            state.settingsPage = null;
+            draw();
+          },
+          (err: unknown) => {
+            if (shown === null || !stillShown()) return;
+            state.examScreen = { ...shown, openError: userMessage(err) };
+            draw();
+          },
+        );
       },
       onConfirm(conceptIds) {
         const shown = state.examScreen;
