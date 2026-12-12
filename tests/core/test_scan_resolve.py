@@ -8,6 +8,7 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.scan.resolve import is_ignored, resolve_item
+from kata_core.storage.concept_merges import record_merge, undo_merge
 from kata_core.storage.concepts import create_concept, ignore_concept, set_concept_mark
 from kata_core.storage.page_scan import remember_choice
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
@@ -332,3 +333,81 @@ def test_invisible_topic_is_refused(conn: psycopg.Connection[Any]) -> None:
     private_topic = ensure_topic(conn, category, "Bob only", owner_user_id=bob)
     with pytest.raises(LookupError):
         resolve_item(conn, alice, private_topic, "Anything")
+
+
+def test_merged_word_resolves_to_canonical(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    topic = _topic(conn, "Networking")
+    canonical = _shared_concept(conn, topic, "Three-way handshake")
+    merged = _shared_concept(conn, topic, "Handshake")
+    record_merge(conn, alice, canonical, merged, 0.97)
+    item = resolve_item(conn, alice, topic, "Handshake")
+    assert item.concept_id == canonical
+    assert item.label == "Three-way handshake"
+
+
+def test_merged_word_state_falls_back_to_merged_mark(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    topic = _topic(conn, "Networking")
+    canonical = _shared_concept(conn, topic, "Three-way handshake")
+    merged = _shared_concept(conn, topic, "Handshake")
+    record_merge(conn, alice, canonical, merged, 0.97)
+    set_concept_mark(conn, alice, merged, "learning")
+    assert resolve_item(conn, alice, topic, "Handshake").state == "learning"
+    set_concept_mark(conn, alice, canonical, "known")
+    assert resolve_item(conn, alice, topic, "Handshake").state == "known"
+
+
+def test_undo_restores_the_merged_word(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    topic = _topic(conn, "Networking")
+    canonical = _shared_concept(conn, topic, "Three-way handshake")
+    merged = _shared_concept(conn, topic, "Handshake")
+    merge_id = record_merge(conn, alice, canonical, merged, 0.97)
+    assert resolve_item(conn, alice, topic, "Handshake").concept_id == canonical
+    undo_merge(conn, alice, merge_id)
+    assert resolve_item(conn, alice, topic, "Handshake").concept_id == merged
+
+
+def test_merge_does_not_change_other_users(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    bob = _user(conn, "bob")
+    topic = _topic(conn, "Networking")
+    canonical = _shared_concept(conn, topic, "Three-way handshake")
+    merged = _shared_concept(conn, topic, "Handshake")
+    record_merge(conn, alice, canonical, merged, 0.97)
+    set_concept_mark(conn, bob, merged, "learning")
+    bob_item = resolve_item(conn, bob, topic, "Handshake")
+    assert bob_item.concept_id == merged
+    assert bob_item.state == "learning"
+
+
+def test_merged_word_in_other_topic_of_same_category_resolves_to_canonical(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    first_topic = _topic(conn, "Networking")
+    second_topic = _topic(conn, "Transport")
+    canonical = _shared_concept(conn, first_topic, "Three-way handshake")
+    merged = _shared_concept(conn, first_topic, "Handshake")
+    record_merge(conn, alice, canonical, merged, 0.97)
+    set_concept_mark(conn, alice, merged, "learning")
+    item = resolve_item(conn, alice, second_topic, "Handshake")
+    assert item.concept_id == canonical
+    assert item.label == "Three-way handshake"
+    assert item.state == "learning"
+    assert _concept_count(conn) == 2
+
+
+def test_merged_same_name_candidate_in_other_topic_resolves_to_canonical(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    first_topic = _topic(conn, "Networking")
+    second_topic = _topic(conn, "Transport")
+    canonical = _shared_concept(conn, first_topic, "Three-way handshake")
+    merged = _shared_concept(conn, first_topic, "Handshake")
+    record_merge(conn, alice, canonical, merged, 0.97)
+    item = resolve_item(conn, alice, second_topic, "Handshake", candidates=["Handshake", "Other"])
+    assert item.concept_id is None
+    assert item.candidates[0] == (canonical, "Handshake")

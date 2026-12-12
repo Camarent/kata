@@ -12,6 +12,7 @@ from typing import Any
 import psycopg
 from psycopg.errors import UniqueViolation
 
+from kata_core.storage.concept_merges import canonical_of
 from kata_core.storage.concepts import concept_visible
 from kata_core.storage.taxonomy import topic_visible
 
@@ -61,12 +62,13 @@ def list_concept_aliases(
     return [(int(aid), str(alias), None if owner is None else int(owner)) for aid, alias, owner in rows]
 
 
-def resolve_concept(
+def resolve_concept_raw(
     conn: psycopg.Connection[Any], user_id: int, topic_id: int, word: str
 ) -> int | None:
     """Return the id of the concept in topic `topic_id` whose label or alias equals `word`
-    (case-insensitively), or None. Only shared or own concepts and aliases count, and the topic
-    must be visible to `user_id`. An own match beats a shared one; a label beats an alias.
+    (case-insensitively), or None, without following merges. Only shared or own concepts and
+    aliases count, and the topic must be visible to `user_id`. An own match beats a shared one;
+    a label beats an alias.
     """
     if not topic_visible(conn, user_id, topic_id):
         return None
@@ -87,3 +89,14 @@ def resolve_concept(
     if row is None:
         return None
     return int(row[0])
+
+
+def resolve_concept(
+    conn: psycopg.Connection[Any], user_id: int, topic_id: int, word: str
+) -> int | None:
+    """Return resolve_concept_raw(...) mapped through the user's active merges: a word naming a
+    merged concept resolves to the canonical one."""
+    raw = resolve_concept_raw(conn, user_id, topic_id, word)
+    if raw is None:
+        return None
+    return canonical_of(conn, user_id, raw)
