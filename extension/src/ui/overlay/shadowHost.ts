@@ -1,11 +1,56 @@
 import { render, type ComponentChild } from "preact";
 import { OVERLAY_CSS } from "../overlayCss";
+import type { Theme } from "../../settingsStore";
 
 /** One open shadow root on a host element in the page, rendered by Preact. */
 export interface ShadowHost {
   readonly host: HTMLElement;
   readonly shadow: ShadowRoot;
   mount(vnode: ComponentChild): void;
+}
+
+/** The plugin theme per document; undefined means the page colour scheme decides. */
+const themeByDoc = new WeakMap<Document, Theme | undefined>();
+
+/** The host elements this module made per document, so a theme change reaches each of them. */
+const hostsByDoc = new WeakMap<Document, Set<HTMLElement>>();
+
+function hostsOf(doc: Document): Set<HTMLElement> {
+  let hosts = hostsByDoc.get(doc);
+  if (hosts === undefined) {
+    hosts = new Set<HTMLElement>();
+    hostsByDoc.set(doc, hosts);
+  }
+  return hosts;
+}
+
+/** Writes the plugin theme on one host as data-theme; the overlay tokens read it on :host. */
+function applyTheme(host: HTMLElement, theme: Theme | undefined): void {
+  if (theme === undefined) host.removeAttribute("data-theme");
+  else host.setAttribute("data-theme", theme);
+}
+
+/**
+ * Sets the plugin theme for every overlay host of the document, present and future: the card host
+ * and the page overlay host both take data-theme, so the plugin setting wins over the page's colour
+ * scheme. Undefined removes the attribute. Hosts that left the page are dropped from the record.
+ */
+export function setOverlayTheme(doc: Document, theme: Theme | undefined): void {
+  themeByDoc.set(doc, theme);
+  const hosts = hostsOf(doc);
+  for (const host of hosts) {
+    if (!host.isConnected) {
+      hosts.delete(host);
+      continue;
+    }
+    applyTheme(host, theme);
+  }
+}
+
+/** Records a host of this module and gives it the document's current plugin theme. */
+function adoptHost(doc: Document, host: HTMLElement): void {
+  hostsOf(doc).add(host);
+  applyTheme(host, themeByDoc.get(doc));
 }
 
 /**
@@ -19,6 +64,7 @@ export function createShadowHost(doc: Document, id: string): ShadowHost {
   const shadow = host.attachShadow({ mode: "open" });
   applyOverlayStyle(doc, shadow);
   doc.body.append(host);
+  adoptHost(doc, host);
   return { host, shadow, mount: mountIntoContainer(doc, shadow) };
 }
 
@@ -77,6 +123,7 @@ export function overlayRoot(doc: Document): ShadowHost {
   const existing = doc.getElementById(OVERLAY_HOST_ID);
   if (existing !== null && existing.shadowRoot !== null) {
     const shadow = existing.shadowRoot;
+    adoptHost(doc, existing);
     return { host: existing, shadow, mount: mountIntoContainer(doc, shadow) };
   }
   // An element with the id but no shadow root cannot be reused: replace it, never duplicate the id.

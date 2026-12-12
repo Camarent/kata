@@ -4,7 +4,7 @@ import type { ScanStatus } from "./ui/card/cardScan";
 import { contentExamMode, toggleExamMode } from "./examModeContent";
 import { isFocusOn } from "./ui/card/focus";
 import { PageChanged } from "./ui/overlay/pageChanged";
-import { createShadowHost } from "./ui/overlay/shadowHost";
+import { createShadowHost, setOverlayTheme } from "./ui/overlay/shadowHost";
 import type { RuntimeLike } from "./messages";
 import type { JokeSchedule, Theme } from "./settingsStore";
 import { placeCards, type AnchorRect } from "./cardPlacement";
@@ -265,10 +265,9 @@ const CARD_HOST_ID = "kata-card-host";
 export function mountCardHost(doc: Document, runtime: CardRuntime, options: CardHostOptions = {}): CardHost {
   const shadowHost = createShadowHost(doc, CARD_HOST_ID);
   shadowHost.host.className = "kata-card-host";
-  // The overlay tokens read this attribute on :host: the plugin setting wins over the page's colour scheme.
+  // The plugin setting wins over the page's colour scheme on every overlay host of the document.
   const setTheme = (theme: Theme | undefined): void => {
-    if (theme === undefined) shadowHost.host.removeAttribute("data-theme");
-    else shadowHost.host.setAttribute("data-theme", theme);
+    setOverlayTheme(doc, theme);
   };
   setTheme(options.theme);
   const container = doc.createElement("div");
