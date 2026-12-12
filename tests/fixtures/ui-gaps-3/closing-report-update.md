@@ -1,6 +1,6 @@
 # Closing report update: task-1 and task-2 rechecks applied
 
-Source: `.work/design-conformance/closing-report.md` (git-ignored; the checker reads it in the main checkout).
+Source: `design-conformance/closing-report.md` in the main checkout (git-ignored; the checker reads it there).
 Inputs: `tests/fixtures/ui-gaps-3/recheck-390.md` (task-1), `tests/fixtures/ui-gaps-3/recheck-em-wrong-view.md` (task-2).
 390 cells: `holds` rows keep their cell; `not recoverable` and `wrong` rows with a compared 390 cell become n/a with the recheck cause; rows already n/a are unchanged.
 C2: offline-queue built cell now names the registry shot `offline-queue (registry, test_shots_proto_account.py; file not taken)` (its setup exists in SCREEN_SETUPS; no built shot file was taken); the note cell keeps the cause. The other built-none rows are not in the registry and keep their cause.

@@ -1,6 +1,6 @@
 # Recheck of the 390 column of the closing report
 
-Source: `.work/design-conformance/closing-report.md`, Screens table (55 rows). Built 390 layout is checked against the panel css rules (`extension/src/ui/panelCss.ts`, `extension/src/ui/panel/headerCss.ts`, `extension/src/ui/panel/scanRowsCss.ts`) and the browser tests at 390 px. The reference 390 PNGs are not used: they show the prototype shell, not the screen.
+Source: `design-conformance/closing-report.md` in the main checkout, Screens table (55 rows). Built 390 layout is checked against the panel css rules (`extension/src/ui/panelCss.ts`, `extension/src/ui/panel/headerCss.ts`, `extension/src/ui/panel/scanRowsCss.ts`) and the browser tests at 390 px. The reference 390 PNGs are not used: they show the prototype shell, not the screen.
 
 Verdicts: `holds` = an in-tree css rule or browser test names this screen at 390 px. `wrong` = in-tree evidence contradicts the report cell. `not recoverable` = no in-tree css rule or browser test names this screen at 390 px, with the cause. Browser tests were not run for this recheck; verdicts rest on the test and rule names and bodies read.
 
