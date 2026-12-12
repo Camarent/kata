@@ -17,8 +17,9 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from check_unreachable import CONFORM_RELATIVE
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DESIGN_RELATIVE = ".work/design-conformance"
 REPORT_NAME = "closing-report.md"
 GAPS_NAME = "gaps-known.md"
 UNREACHABLE_NAME = "unreachable.md"
@@ -239,7 +240,7 @@ def unapproved_problems(text: str, bullets: list[str]) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    design = main_checkout() / DESIGN_RELATIVE
+    design = main_checkout() / CONFORM_RELATIVE
     report = Path(argv[1]) if len(argv) > 1 else design / REPORT_NAME
     print(report)
     if not report.is_file():

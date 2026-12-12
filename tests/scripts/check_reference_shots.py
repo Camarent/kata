@@ -10,10 +10,10 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from check_unreachable import CONFORM_RELATIVE
 from shoot_reference import in_prototype
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CONFORM_RELATIVE = ".work/design-conformance"
 FLOATING_IDS = ("pin", "pin-collapsed")
 ABSENT_IDS = (
     "failure-pending",

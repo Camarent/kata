@@ -14,8 +14,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from check_unreachable import CONFORM_RELATIVE
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
-REPORT_RELATIVE = ".work/design-conformance/gaps-known.md"
+REPORT_RELATIVE = f"{CONFORM_RELATIVE}/gaps-known.md"
 OUTCOMES = ("fixed", "already correct", "superseded by decision", "needs backend")
 GAP_IDS = (
     "signin",
