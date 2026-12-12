@@ -271,7 +271,6 @@ export type TrackHandlers = Pick<
   | "onLoadTracks"
   | "onGetTrack"
   | "onCreateTrack"
-  | "onCreateGoalList"
   | "onPatchTrack"
   | "onDeleteTrack"
   | "onAddDecisionPoint"
@@ -404,8 +403,6 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       }),
     onGetTrack: (trackId) => send<Track>({ type: "panel:getTrack", trackId }),
     onCreateTrack: (input) => send<Track>({ type: "panel:createTrack", input }),
-    onCreateGoalList: (trackId, goalId, input) =>
-      send<GoalList>({ type: "panel:createGoalList", trackId, goalId, input }),
     onPatchTrack: (trackId, patch) => send<Track>({ type: "panel:patchTrack", trackId, patch }),
     onDeleteTrack: (trackId) => send<void>({ type: "panel:deleteTrack", trackId }),
     onAddDecisionPoint: (trackId, input) => send<DecisionPoint>({ type: "panel:addDecisionPoint", trackId, input }),

@@ -9,6 +9,7 @@ import type { SettingsPageHandlers } from "../src/types";
 import type { SettingsPage } from "../src/ui/panel/settingsHome";
 import type { TokenStore } from "../src/tokenStore";
 import { buildPanelHandlers, clearPanelSession, panelSend } from "../src/sidepanelHandlers";
+import { userMessage } from "../src/ui/userMessage";
 
 describe("clearPanelSession", () => {
   it("forgets the blocks marked known in the dropped session", () => {
@@ -648,17 +649,22 @@ describe("track goals", () => {
     expect(state.trackViews?.[1]?.sources).toEqual([]);
   });
 
-  it("create list posts the goal's list name to panel:createGoalList", async () => {
-    const { sendMessage, handlers } = trackPanel({});
-
-    await handlers.onCreateGoalList?.(1, 7, { name: "Missing concepts" });
-
-    expect(sendMessage).toHaveBeenCalledWith({
-      type: "panel:createGoalList",
-      trackId: 1,
-      goalId: 7,
-      input: { name: "Missing concepts" },
+  it("a refused track detail Create list shows the refusal message on the status line", async () => {
+    const { state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+      "panel:goalSources": { ok: true, data: [] },
+      "panel:createGoalList": { ok: false, error: "duplicate" },
     });
+    await handlers.onTab("tracks");
+    handlers.onOpenTrack?.(1);
+    await vi.waitFor(() => expect(state.trackViews?.[1]?.sources).toEqual([]));
+
+    handlers.trackDetail?.onCreateList();
+
+    await vi.waitFor(() =>
+      expect(state.status).toEqual({ kind: "notice", text: userMessage(new Error("duplicate")) }),
+    );
   });
 
   it("track detail Create list posts the track's first goal and track name to panel:createGoalList", async () => {
