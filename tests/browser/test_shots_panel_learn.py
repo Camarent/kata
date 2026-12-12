@@ -68,7 +68,7 @@ STUB_RESULT = {
 }
 # The course page's concepts come from the regenerate preview: carried and dropped concepts (as in test_panel_course).
 COURSE_PREVIEW = {
-    "carried": [{"id": 11, "label": CONCEPT_BY_ID["seq"].label, "state": "known"}],
+    "carried": [{"id": 11, "label": CONCEPT_BY_ID["seq"].label, "state": "known", "mastery": 0.6}],
     "added": [],
     "dropped": [],
 }
@@ -100,10 +100,11 @@ def _open_courses(driver: Any, wait: Any) -> None:
 
 
 def _open_course_detail(driver: Any, wait: Any) -> None:
+    # The course row opens the preview (course-detail); the course page is behind its Open page button.
     _open_courses(driver, wait)
     _click(driver, "section.courses-tab li button")
-    _wait_present(wait, "section.course-page")
-    _wait_present(wait, "section.course-page li.course-concept")
+    _wait_present(wait, "section.course-detail")
+    _wait_present(wait, "section.course-detail li.course-concept")
 
 
 def _open_tracks(driver: Any, wait: Any) -> None:

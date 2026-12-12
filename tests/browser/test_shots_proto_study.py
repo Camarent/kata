@@ -61,7 +61,7 @@ STUB_TRACKS = {
 }
 # The course page's concepts come from the regenerate preview: one carried concept (as in the learn shots).
 COURSE_PREVIEW = {
-    "carried": [{"id": 11, "label": CONCEPT_BY_ID["seq"].label, "state": "known"}],
+    "carried": [{"id": 11, "label": CONCEPT_BY_ID["seq"].label, "state": "known", "mastery": 0.6}],
     "added": [],
     "dropped": [],
 }
@@ -86,10 +86,12 @@ def _open_quiz_run(driver: Any, wait: Any) -> None:
 
 
 def _open_course_page(driver: Any, wait: Any) -> None:
-    """Courses tab, then the course row: the course page shows its concepts from the regenerate preview."""
+    """Courses tab, the course row opens the preview, its Open page button shows the course page."""
     _click(driver, "nav.tabs wa-tab.tab-courses")
     _wait_present(wait, "section.courses-tab li button")
     _click(driver, "section.courses-tab li button")
+    _wait_present(wait, "section.course-detail li.course-concept")
+    _click(driver, "section.course-detail button.btn.primary:not([disabled])")
     _wait_present(wait, "section.course-page")
     _wait_present(wait, "section.course-page li.course-concept")
 
