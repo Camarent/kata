@@ -40,31 +40,35 @@ SCAN_SYSTEM_PROMPT = (
 
 log = logging.getLogger(__name__)
 
+# Same limit as MAX_NAME_CHARS in core/kata_core/scan/auto_merge.py; worker must not import core.
+MAX_NAME_CHARS = 200
+
 
 def _text_list(value: object, what: str) -> None:
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         raise TypeError(f"{what} is not a list of text")
 
 
-def _check_same_as(value: object) -> None:
-    """`same_as` is absent or null, or an object with a text name and a confidence number in 0..1."""
+def _is_valid_same_as(value: object) -> bool:
+    """True when `same_as` is absent or null, or an object with a text name of 1..MAX_NAME_CHARS and a confidence in 0..1."""
     if value is None:
-        return
+        return True
     if not isinstance(value, dict):
-        raise TypeError("a concept's same_as is not an object")
-    if not isinstance(value.get("name"), str):
-        raise TypeError("a concept's same_as lacks a text name")
+        return False
+    name = value.get("name")
+    if not isinstance(name, str) or not 1 <= len(name) <= MAX_NAME_CHARS:
+        return False
     confidence = value.get("confidence")
     if isinstance(confidence, bool) or not isinstance(confidence, int | float):
-        raise TypeError("a concept's same_as confidence is not a number")
-    if math.isnan(confidence) or not 0 <= confidence <= 1:
-        raise TypeError(f"a concept's same_as confidence {confidence} is outside 0..1")
+        return False
+    return not math.isnan(confidence) and 0 <= confidence <= 1
 
 
 def parse_extraction(reply: str) -> list[dict[str, Any]]:
     """Read the model reply: one JSON object whose `blocks` list holds the concepts of each block.
 
-    Every field is checked for its type; a bad shape raises TypeError and nothing is dropped silently.
+    Every field is checked for its type; a bad shape raises TypeError. A bad `same_as` hint is an optional
+    extra: it is removed from its concept and the concept keeps its other fields.
     `json.loads` raises ValueError on text that is not JSON. A code fence around the reply is dropped first.
     """
     data = json.loads(strip_fence(reply))
@@ -83,7 +87,9 @@ def parse_extraction(reply: str) -> list[dict[str, Any]]:
                 if not isinstance(concept.get(key), str):
                     raise TypeError(f"a concept in the reply lacks a text {key}")
             _text_list(concept.get("candidates"), "a concept's candidates")
-            _check_same_as(concept.get("same_as"))
+            if not _is_valid_same_as(concept.get("same_as")):
+                log.warning("dropped a bad same_as hint of concept %s", concept["word"])
+                del concept["same_as"]
     return blocks
 
 

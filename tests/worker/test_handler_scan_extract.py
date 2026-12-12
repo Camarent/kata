@@ -142,11 +142,16 @@ def test_same_as_with_confidence_in_range_parses(confidence: float) -> None:
         pytest.param(
             {"name": "Three-way handshake", "confidence": -0.1}, id="confidence-below-zero"
         ),
+        pytest.param({"name": "", "confidence": 0.9}, id="name-empty"),
+        pytest.param({"name": "x" * 201, "confidence": 0.9}, id="name-over-200"),
     ],
 )
-def test_bad_same_as_raises_type_error(same_as: object) -> None:
-    with pytest.raises(TypeError):
-        scan_handler.parse_extraction(_reply_with_same_as(same_as))
+def test_bad_same_as_is_dropped_and_concept_still_parses(same_as: object) -> None:
+    blocks = scan_handler.parse_extraction(_reply_with_same_as(same_as))
+
+    concept = blocks[0]["concepts"][0]
+    assert "same_as" not in concept
+    assert concept["name"] == "Three-way handshake"
 
 
 def test_scan_prompt_states_the_short_concept_name_rule() -> None:
