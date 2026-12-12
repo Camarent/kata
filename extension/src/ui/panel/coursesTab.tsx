@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
 import type { CourseSummary } from "../../coreClient";
-import { SortControl, type SortKey, type SortOrder } from "../sortControl";
+import type { SortKey, SortOrder } from "../sortControl";
 import { mountPreactRoot } from "../jsx/mount";
 import { COURSE_VERSION_LABEL, COURSES_TAB_TEXT } from "../strings";
 import type { CourseLink } from "../../messages";
@@ -21,6 +21,14 @@ const GENERATE = COURSES_TAB_TEXT.generate;
 const LOAD_FAILED = COURSES_TAB_TEXT.loadFailed;
 const SERVER_DOWN = COURSES_TAB_TEXT.serverDown;
 const NEW_LIST = COURSES_TAB_TEXT.newList;
+const SORT_BY = COURSES_TAB_TEXT.sortBy;
+const A_TO_Z = COURSES_TAB_TEXT.aToZ;
+const Z_TO_A = COURSES_TAB_TEXT.zToA;
+/** The courses sort select offers the two directions of the name sort, as the reference shows. */
+const COURSE_ORDER_OPTIONS: ReadonlyArray<readonly [SortOrder, string]> = [
+  ["direct", A_TO_Z],
+  ["inverse", Z_TO_A],
+];
 
 /** Opens a course's preview; a refused open shows its error text on the error line and turns the button on again. */
 async function openCourse(
@@ -63,18 +71,9 @@ interface CoursesTabProps {
   onNewList?: () => void;
 }
 
-/** Sort keys the courses list cannot offer: a course has no view count and no relevance, so both are hidden. */
-const COURSE_HIDDEN_SORT_KEYS: readonly SortKey[] = ["viewed", "relevance"];
-
-/** Comparator for one sort key: added compares the core created_at, every other key compares the title. */
-function courseComparator(sort: SortKey): (a: CourseLink, b: CourseLink) => number {
-  if (sort === "added") return (a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? "");
-  return (a, b) => a.title.localeCompare(b.title);
-}
-
-/** Courses by the sort key, direct or inverse; the list is copied, the props are left as they are. */
-function sortCourses(courses: readonly CourseLink[], sort: SortKey, order: SortOrder): CourseLink[] {
-  return sortRows(courses, courseComparator(sort), order);
+/** Courses by title, direct or inverse; the list is copied, the props are left as they are. */
+function sortCourses(courses: readonly CourseLink[], order: SortOrder): CourseLink[] {
+  return sortRows(courses, (a, b) => a.title.localeCompare(b.title), order);
 }
 
 /**
@@ -117,7 +116,6 @@ type CoursesTabViewProps = CoursesTabProps & { readonly handlers: PanelHandlers 
 /** Courses tab markup: Generate course and New list, the notices, one wa-card per course, then the Lists section. */
 function CoursesTab(props: CoursesTabViewProps): JSX.Element {
   const [error, setError] = useState("");
-  const sort = props.sort ?? "name";
   const order = props.order ?? "direct";
   const { handlers } = props;
   let body: JSX.Element;
@@ -128,14 +126,24 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
   } else {
     body = (
       <>
-        <SortControl
-          sort={sort}
-          order={order}
-          hidden={COURSE_HIDDEN_SORT_KEYS}
-          onChange={(key, next) => props.onSort?.(key, next)}
-        />
+        <label class="selwrap">
+          {SORT_BY}
+          <select
+            value={order}
+            onChange={(event) => {
+              const next = COURSE_ORDER_OPTIONS.find(([value]) => value === event.currentTarget.value)?.[0];
+              if (next !== undefined) props.onSort?.("name", next);
+            }}
+          >
+            {COURSE_ORDER_OPTIONS.map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </label>
         <ul class="course-list">
-          {sortCourses(props.courses, sort, order).map((course) => (
+          {sortCourses(props.courses, order).map((course) => (
             <li key={course.id}>
               <wa-card class="course-card">
                 <span>{course.title}</span>

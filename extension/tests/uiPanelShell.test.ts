@@ -382,7 +382,7 @@ describe("panel shell screens, one test per inventory state", () => {
     const root = document.createElement("div");
     renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "courses" }, handlers());
     const selected = [...root.querySelectorAll("nav.tabs wa-tab")].map((tab) => tab.getAttribute("aria-selected"));
-    expect(selected).toEqual(["false", "false", "true", "false"]);
+    expect(selected).toEqual(["false", "true", "false", "false"]);
     expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-courses")).toBe(true);
     expect(root.querySelector("nav.tabs wa-tab.tab-courses")?.getAttribute("aria-selected")).toBe("true");
   });

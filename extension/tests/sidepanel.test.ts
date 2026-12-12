@@ -798,9 +798,9 @@ describe("renderPanel", () => {
     ).toEqual([
       // Literal labels: a reorder of the inventory must fail here, not rename a tab silently.
       "Scan results",
-      "Review",
       "Courses",
       "Tracks",
+      "Review",
     ]);
     expect(
       root

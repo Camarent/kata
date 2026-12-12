@@ -553,6 +553,9 @@ export const COURSES_TAB_TEXT = {
   deleteYes: TEXT_COURSES_TAB[27],
   deleteFailed: TEXT_COURSES_TAB[28],
   notPublished: TEXT_COURSES_TAB[29],
+  sortBy: TEXT_COURSES_TAB[9],
+  aToZ: TEXT_COURSES_TAB[14],
+  zToA: TEXT_COURSES_TAB[15],
 } as const;
 
 /**

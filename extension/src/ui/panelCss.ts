@@ -20,6 +20,7 @@ a { color: var(--color-accent); }
 .stack > * + * { margin-top: var(--space-2); }
 .course-card > span, .track-row .name, .track-row .progress { display: block; margin: 0 0 var(--space-1); }
 .course-card > .btn, .track-row .btn { margin-top: var(--space-1); }
+.course-list, .lists-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
 
 label { display: block; font-size: var(--font-size-small); color: var(--color-text-muted); margin: 0 0 var(--space-1); }
 input[type=text], input[type=number], input[type=date], input[type=password], textarea, select {
@@ -43,7 +44,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .sg.new { --wa-color-fill-loud: var(--color-new-tint); --wa-color-border-loud: var(--color-new); }
 /* Course page: the known-of-total bar, and the primary Open course page button of the course detail. */
 .course-bar { display: block; width: 100%; height: 8px; margin: 0 0 var(--gap); }
-.course-concept { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+.course-concept { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap); }
+.course-concept .start-select { min-width: 0; max-width: 100%; }
 .course-detail .btn.primary { font-weight: 600; border-color: var(--color-accent); }
 .def { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .path { color: var(--color-text-muted); font-size: var(--font-size-small); }

@@ -8,7 +8,7 @@ import { EXAM_MODE_KEY, type StorageChangeSource } from "./examMode";
 import { examModeWiring } from "./sidepanelExamMode";
 import { originPattern } from "./sidepanelSignIn";
 import { buildPanelHandlers, clearPanelSession, panelSend } from "./sidepanelHandlers";
-import { loadPanelCourses } from "./sidepanelCourse";
+import { loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { loadModelFallback } from "./engineStatus";
 import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
@@ -95,6 +95,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   });
   if (state.session !== null) {
     await loadPanelCourses(api, state);
+    await loadPanelLists(api, state);
     await examMode.loadExamMode();
   }
 

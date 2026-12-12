@@ -153,42 +153,16 @@ describe("courses tab, one test per inventory state", () => {
     expect(textsOf(root, "p.empty")).toEqual([TEXT_COURSES_TAB[3]]);
   });
 
-  it("deletes the course from its preview after confirm, then goes back to the list", async () => {
-    const h = handlers();
-    const onBack = vi.fn();
-    root.append(renderCourseDetail(h, { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack, onRegenerate: vi.fn() }));
-    buttonNamed(root, TEXT_COURSES_TAB[25]).click();
-    const yes = root.querySelector<HTMLButtonElement>(".confirm-yes");
-    if (yes === null) throw new Error("no confirm box");
-    yes.click();
-    await flush();
-    expect(h.onDeleteCourse).toHaveBeenCalledWith(7);
-    expect(onBack).toHaveBeenCalledTimes(1);
+  it("draws no Delete button on the course preview, as the prototype shows none", () => {
+    root.append(renderCourseDetail(handlers(), { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack: vi.fn(), onRegenerate: vi.fn() }));
+    expect(Array.from(root.querySelectorAll("button"), (b) => b.textContent)).not.toContain(TEXT_COURSES_TAB[25]);
   });
 
-  it("keeps the course preview when the delete is cancelled", async () => {
-    const h = handlers();
-    const onBack = vi.fn();
-    root.append(renderCourseDetail(h, { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack, onRegenerate: vi.fn() }));
-    buttonNamed(root, TEXT_COURSES_TAB[25]).click();
-    const no = root.querySelector<HTMLButtonElement>(".confirm-no");
-    if (no === null) throw new Error("no confirm box");
-    no.click();
-    await flush();
-    expect(h.onDeleteCourse).not.toHaveBeenCalled();
-    expect(onBack).not.toHaveBeenCalled();
-    expect(root.querySelector(".confirm")).toBeNull();
-  });
-
-  it("shows the could-not-delete text on the preview when the delete fails, and keeps the preview", async () => {
-    const onBack = vi.fn();
-    const h = handlers({ onDeleteCourse: vi.fn(async () => { throw new Error("boom"); }) });
-    root.append(renderCourseDetail(h, { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack, onRegenerate: vi.fn() }));
-    buttonNamed(root, TEXT_COURSES_TAB[25]).click();
-    root.querySelector<HTMLButtonElement>(".confirm-yes")?.click();
-    await flush();
-    expect(textsOf(root, "p.error")).toEqual([TEXT_COURSES_TAB[28]]);
-    expect(onBack).not.toHaveBeenCalled();
+  it("draws each concept state as a badge chip with the state class", () => {
+    root.append(renderCourseDetail(handlers(), { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack: vi.fn(), onRegenerate: vi.fn() }));
+    expect(Array.from(root.querySelectorAll(".course-concept wa-badge.sg"), (chip) => chip.getAttribute("class"))).toEqual(
+      TWO_CONCEPTS.map((concept) => `sg ${concept.state}`),
+    );
   });
 
   it("shows the could-not-load text in place of the list", () => {
@@ -213,11 +187,6 @@ describe("courses tab, one test per inventory state", () => {
   it("disables Open course when the core is down", () => {
     root.append(renderCoursesTab(handlers(), { courses: [course], loadFailed: false, serverDown: true, onGenerate: vi.fn() }));
     expect(buttonNamed(root, TEXT_COURSES_TAB[5]).disabled).toBe(true);
-  });
-
-  it("disables the preview Delete when the core is down", () => {
-    root.append(renderCourseDetail(handlers(), { course, concepts: TWO_CONCEPTS, loadFailed: false, serverDown: true, onBack: vi.fn(), onRegenerate: vi.fn() }));
-    expect(buttonNamed(root, TEXT_COURSES_TAB[25]).disabled).toBe(true);
   });
 
   it("shows the userMessage copy, not the raw error text, when opening a course fails", async () => {
@@ -348,7 +317,7 @@ describe("course preview and regenerate, one test per inventory state", () => {
     root.replaceChildren();
     root.append(renderCourseDetail(h, { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack: vi.fn(), onRegenerate: vi.fn() }));
     expect(textsOf(root, "li span.label")).toEqual(["Vectors", "Matrices"]);
-    expect(textsOf(root, "li span.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
+    expect(textsOf(root, "li wa-badge.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
     const widths = [...root.querySelectorAll<HTMLElement>("li .bar i")].map((node) => node.style.width);
     expect(widths).toEqual(["85%", "10%"]);
     const selects = [...root.querySelectorAll<HTMLSelectElement>("li select")];
@@ -534,7 +503,7 @@ describe("course preview through the panel handlers", () => {
     root.append(renderCoursesView(state, handlers()));
     expect(root.querySelector("section.course-detail h3")?.textContent).toBe("Linear algebra");
     expect(textsOf(root, "li span.label")).toEqual(["Vectors", "Matrices"]);
-    expect(textsOf(root, "li span.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
+    expect(textsOf(root, "li wa-badge.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
   });
 
   it("Open course page from the preview, then Back, returns to the Courses list, not the preview", async () => {
@@ -760,54 +729,42 @@ describe("courses tab sort", () => {
   ];
   const titles = (root: HTMLElement) => Array.from(root.querySelectorAll(".course-card > span:first-child")).map((n) => n.textContent);
 
-  it("offers name and added, and lists the courses by title when name is the sort", () => {
+  it("offers the A to Z and Z to A directions in a Sort by select and lists the courses by title", () => {
     const root = document.createElement("div");
     document.body.append(root);
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
-    const keys = Array.from(root.querySelectorAll<HTMLButtonElement>(".sort-control .sort-key")).map((b) => b.textContent);
-    expect(keys).toEqual(["Name", "Added date"]);
+    const select = root.querySelector<HTMLSelectElement>(".selwrap select");
+    expect(Array.from(select?.options ?? [], (o) => o.textContent)).toEqual(["A to Z", "Z to A"]);
+    expect(select?.value).toBe("direct");
     expect(titles(root)).toEqual(["Linear algebra", "Zoology"]);
   });
 
-  it("reports the order toggle to onSort with the same key and the inverse order", () => {
+  it("reports a change of the select to onSort with the name key and the chosen direction", () => {
     const onSort = vi.fn();
     const root = document.createElement("div");
     document.body.append(root);
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), onSort }));
-    root.querySelector<HTMLButtonElement>(".sort-order")?.click();
+    const select = root.querySelector<HTMLSelectElement>(".selwrap select");
+    if (select === null) throw new Error("no sort select");
+    select.value = "inverse";
+    select.dispatchEvent(new Event("change"));
     expect(onSort).toHaveBeenCalledWith("name", "inverse");
   });
 
-  it("reports a click on the added key button to onSort with added", () => {
-    const onSort = vi.fn();
-    const root = document.createElement("div");
-    document.body.append(root);
-    root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), onSort }));
-    root.querySelectorAll<HTMLButtonElement>(".sort-control .sort-key")[1]?.click();
-    expect(onSort).toHaveBeenCalledWith("added", "direct");
-  });
-
-  it("sorts by the core created date when added is the sort, inverse when the order is inverse", () => {
-    const root = document.createElement("div");
-    document.body.append(root);
-    root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), sort: "added", order: "direct" }));
-    expect(titles(root)).toEqual(["Zoology", "Linear algebra"]);
+  it("lists the courses in reverse title order when the order is inverse", () => {
     const inverse = document.createElement("div");
     document.body.append(inverse);
-    inverse.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), sort: "added", order: "inverse" }));
-    expect(titles(inverse)).toEqual(["Linear algebra", "Zoology"]);
+    inverse.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), order: "inverse" }));
+    expect(titles(inverse)).toEqual(["Zoology", "Linear algebra"]);
+    expect(inverse.querySelector<HTMLSelectElement>(".selwrap select")?.value).toBe("inverse");
   });
 
-  it("a redraw with the stored sort and order keeps them", () => {
-    const props = { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), sort: "added" as const, order: "inverse" as const };
-    const first = document.createElement("div");
-    document.body.append(first);
-    first.append(renderCoursesTab(handlers(), props));
+  it("a redraw with the stored order keeps it", () => {
+    const props = { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), order: "inverse" as const };
     const redraw = document.createElement("div");
     document.body.append(redraw);
     redraw.append(renderCoursesTab(handlers(), props));
-    expect(titles(redraw)).toEqual(["Linear algebra", "Zoology"]);
-    expect(redraw.querySelector('.sort-key[aria-pressed="true"]')?.textContent).toBe("Added date");
-    expect(redraw.querySelector(".sort-order")?.getAttribute("data-order")).toBe("inverse");
+    expect(titles(redraw)).toEqual(["Zoology", "Linear algebra"]);
+    expect(redraw.querySelector<HTMLSelectElement>(".selwrap select")?.value).toBe("inverse");
   });
 });

@@ -252,6 +252,21 @@ describe("panel and card stylesheets", () => {
     }
   });
 
+  it("draws the course rows and the named lists without a list bullet", () => {
+    for (const selector of [".course-list", ".lists-list"]) {
+      const rule = RULES.find((r) => r.selectors.includes(selector) && r.decls.has("list-style"));
+      expect(rule?.decls.get("list-style"), selector).toBe("none");
+    }
+  });
+
+  it("lets a course preview concept row wrap, with the start select inside the row at 390", () => {
+    const row = RULES.find((r) => r.selectors.includes(".course-concept"));
+    expect(row?.decls.get("flex-wrap")).toBe("wrap");
+    const select = RULES.find((r) => r.selectors.includes(".course-concept .start-select"));
+    expect(select?.decls.get("max-width")).toBe("100%");
+    expect(select?.decls.get("min-width")).toBe("0");
+  });
+
   it("draws settings rows full width, left aligned, 36px tall, label in the text token on the panel background", () => {
     const row = RULES.find((r) => r.selectors.includes(".settings-row wa-button") && r.decls.has("width"));
     expect(row?.decls.get("width")).toBe("100%");

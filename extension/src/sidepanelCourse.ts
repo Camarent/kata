@@ -15,7 +15,8 @@ export function closeCourse(state: PanelState, draw: () => void): void {
 /** Named lists for the Courses tab Lists section; a refused list leaves it empty. */
 export async function loadPanelLists(api: Pick<PanelChromeLike, "runtime">, state: PanelState): Promise<void> {
   const reply = await api.runtime.sendMessage({ type: "panel:lists" });
-  state.lists = reply.ok ? (reply.data as NamedList[] | undefined) ?? [] : [];
+  const lists: unknown = reply.ok ? reply.data : undefined;
+  state.lists = Array.isArray(lists) ? (lists as NamedList[]) : [];
 }
 
 /** Ready courses for the Courses tab; a refused list leaves it empty and marks the load as failed. */

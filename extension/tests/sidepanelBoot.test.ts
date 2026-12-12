@@ -404,9 +404,9 @@ describe("bootPanel", () => {
       await bootPanel(mountPoint(), api);
       expect([...root.querySelectorAll("nav.tabs wa-tab")].map((b) => [...b.classList].find((c) => c.startsWith("tab-")))).toEqual([
         "tab-scan",
-        "tab-review",
         "tab-courses",
         "tab-tracks",
+        "tab-review",
       ]);
     });
   });
@@ -878,6 +878,15 @@ describe("bootPanel", () => {
     expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_COURSES_TAB[23]);
   });
 
+  it("loads the named lists at boot, so the Lists section shows them on a warm panel", async () => {
+    const lists = [{ id: 1, name: "Networking basics", item_count: 3 }];
+    const { api, sendMessage } = courseChrome((message) => (message.type === "panel:lists" ? { ok: true, data: lists } : { ok: true }));
+    await bootPanel(mountPoint(), api);
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:lists" });
+    openTab("courses");
+    expect(root.querySelector(".lists-list .list-count")?.textContent).toBe("3");
+  });
+
   it("signed out at boot sends no courses request and draws no tab bar", async () => {
     const { api, sendMessage } = fakeChrome({ ok: true, data: courseList });
     await bootPanel(mountPoint(), api);
@@ -942,48 +951,14 @@ describe("bootPanel", () => {
     expect(root.querySelector("section.courses-tab p.course-limit")).toBeNull();
   });
 
-  it("confirmed delete on the course preview sends panel:deleteCourse, reloads the list and drops the course", async () => {
-    let listed: unknown = courseList;
-    const { api, sendMessage } = courseChrome(
-      (message) => {
-        if (message.type === "panel:deleteCourse") listed = { items: [], limit: 5, total: 0 };
-        return { ok: true };
-      },
-      () => listed,
-    );
+  it("the course preview draws no Delete button, so no delete request is sent from it", async () => {
+    const { api, sendMessage } = courseChrome(() => ({ ok: true }));
     await bootPanel(mountPoint(), api);
     openTab("courses");
     root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.course-detail")).not.toBeNull());
-    const remove = [...root.querySelectorAll<HTMLButtonElement>("section.course-detail button")].find(
-      (b) => b.textContent === TEXT_COURSES_TAB[25],
-    )!;
-    remove.click();
-    clickHost(root.querySelector(".confirm-yes"));
-    await vi.waitFor(() => expect(root.querySelector("section.course-detail")).toBeNull());
-    expect(root.querySelector("section.courses-tab li")).toBeNull();
-    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:deleteCourse", courseId: 4 });
-    expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:courses")).toHaveLength(2);
-  });
-
-  it("a refused delete keeps the course preview and shows the delete-failed text on it", async () => {
-    const { api, sendMessage } = courseChrome((message) =>
-      message.type === "panel:deleteCourse" ? { ok: false, error: "delete refused" } : { ok: true },
-    );
-    await bootPanel(mountPoint(), api);
-    openTab("courses");
-    root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
-    await vi.waitFor(() => expect(root.querySelector("section.course-detail")).not.toBeNull());
-    const remove = [...root.querySelectorAll<HTMLButtonElement>("section.course-detail button")].find(
-      (b) => b.textContent === TEXT_COURSES_TAB[25],
-    )!;
-    remove.click();
-    root.querySelector<HTMLElement>(".confirm-yes")!.dispatchEvent(new MouseEvent("click"));
-    await vi.waitFor(() =>
-      expect(root.querySelector("section.course-detail p.error")?.textContent).toBe(TEXT_COURSES_TAB[28]),
-    );
-    expect(root.querySelector("section.course-detail h3")?.textContent).toBe("Algebra");
-    expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:courses")).toHaveLength(1);
+    expect([...root.querySelectorAll("section.course-detail button")].map((b) => b.textContent)).not.toContain(TEXT_COURSES_TAB[25]);
+    expect(sendMessage.mock.calls.some(([message]) => message.type === "panel:deleteCourse")).toBe(false);
   });
 
   it("onCreateCourse sends panel:createCourse with the title and reloads the list", async () => {
