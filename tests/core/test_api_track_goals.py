@@ -357,6 +357,18 @@ def test_batch_goals_omits_other_users_track(
     assert resp.json()["goals"] == {str(mine): []}
 
 
+def test_batch_goals_omits_missing_track(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    mine = _track(client, headers)
+
+    resp = _batch_goals(client, headers, f"{mine},{mine + 100000}")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["goals"] == {str(mine): []}
+
+
 def test_batch_goals_rejects_more_than_50_ids_and_bad_ids(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
