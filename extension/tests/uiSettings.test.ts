@@ -24,6 +24,7 @@ import {
 } from "../src/ui/panel/settingsPages";
 import {
   TEXT_IGNORED_LIST,
+  JOKE_SOURCE_OPTIONS,
   TEXT_PIN,
   TEXT_SETTINGS_ALLOWLIST,
   TEXT_SETTINGS_APPEARANCE,
@@ -37,9 +38,6 @@ import {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
-
-/** Web Awesome form controls render as custom elements: the value and the checked state are properties. */
-type WaSwitch = HTMLElement & { checked: boolean };
 
 /** Button (native or wa-button) with the given visible text inside root; fails the test when there is none. */
 function buttonNamed(root: HTMLElement, text: string): HTMLElement {
@@ -176,6 +174,17 @@ describe("sign-out confirm", () => {
     expect(allText(screen)).not.toContain("Could not sign out.");
   });
 
+  it("shows no unsynced warning and a red-outlined Sign out when no marks wait", () => {
+    const screen = renderSignOutConfirm(
+      { unsynced: 0, failed: false },
+      { onConfirm: vi.fn(), onCancel: vi.fn() },
+    );
+    expect(allText(screen)).not.toContain("not synced");
+    const confirm = buttonNamed(screen, TEXT_SIGNOUT_CONFIRM[2]);
+    expect(confirm.getAttribute("variant")).toBe("danger");
+    expect(confirm.getAttribute("appearance")).toBe("outlined");
+  });
+
   it("shows the live count with the inventory copy for one unsynced mark", () => {
     const screen = renderSignOutConfirm(
       { unsynced: 1, failed: false },
@@ -267,39 +276,73 @@ describe("settings sites", () => {
 });
 
 describe("settings jokes", () => {
-  it("shows the switch state, the interval and the source", () => {
+  it("shows the checkbox state and reports a toggle", () => {
     const onToggle = vi.fn();
     const screen = renderSettingsJokes(
-      { enabled: true, intervalHours: 2, source: "kata" },
+      { enabled: true, intervalHours: 2 },
       { onToggle, onInterval: vi.fn() },
     );
     expect(allText(screen)).toContain(TEXT_SETTINGS_JOKES[1]);
-    expect(allText(screen)).toContain(`${TEXT_SETTINGS_JOKES[2]} 2 hours`);
-    expect(allText(screen)).toContain("kata");
-    const box = screen.querySelector<WaSwitch>("wa-switch");
-    expect(box?.hasAttribute("checked")).toBe(true);
+    const box = screen.querySelector<HTMLInputElement>(
+      "section.settings-jokes input[type=checkbox]",
+    );
     if (box === null) throw new Error("no checkbox");
+    expect(box.checked).toBe(true);
     box.checked = false;
     box.dispatchEvent(new Event("change"));
     expect(onToggle).toHaveBeenCalledWith(false);
   });
 
-  it("presses the interval preset and reports its hours", () => {
+  it("lists the prototype interval choices with the stored one selected", () => {
+    const screen = renderSettingsJokes(
+      { enabled: true, intervalHours: 2 },
+      { onToggle: vi.fn(), onInterval: vi.fn() },
+    );
+    expect(allText(screen)).toContain(TEXT_SETTINGS_JOKES[2]);
+    const select = screen.querySelector<HTMLSelectElement>(".interval-select");
+    if (select === null) throw new Error("no interval select");
+    expect(
+      Array.from(select.options).map((option) => option.textContent),
+    ).toEqual(["1 hour", "2 hours", "4 hours", "8 hours"]);
+    expect(select.value).toBe("2");
+  });
+
+  it("keeps a stored interval that is not listed as the selected option", () => {
+    const screen = renderSettingsJokes(
+      { enabled: true, intervalHours: 12 },
+      { onToggle: vi.fn(), onInterval: vi.fn() },
+    );
+    const select = screen.querySelector<HTMLSelectElement>(".interval-select");
+    if (select === null) throw new Error("no interval select");
+    expect(select.value).toBe("12");
+    expect(select.selectedOptions[0]?.textContent).toBe("12 hours");
+  });
+
+  it("reports the hours of the picked interval", () => {
     const onInterval = vi.fn();
     const screen = renderSettingsJokes(
-      { enabled: true, intervalHours: 2, source: "kata" },
+      { enabled: true, intervalHours: 2 },
       { onToggle: vi.fn(), onInterval },
     );
-    const four = screen.querySelector<HTMLElement>(".interval-4");
-    if (four === null) throw new Error("no interval preset for 4 hours");
-    expect(four.getAttribute("aria-pressed")).toBe("false");
-    four.dispatchEvent(new Event("click"));
-    expect(onInterval).toHaveBeenCalledWith(4);
-    expect(
-      screen
-        .querySelector<HTMLElement>(".interval-2")
-        ?.getAttribute("aria-pressed"),
-    ).toBe("true");
+    const select = screen.querySelector<HTMLSelectElement>(".interval-select");
+    if (select === null) throw new Error("no interval select");
+    select.value = "8";
+    select.dispatchEvent(new Event("change"));
+    expect(onInterval).toHaveBeenCalledWith(8);
+  });
+
+  it("lists JokeAPI first and marks the other source as needing the backend", () => {
+    const screen = renderSettingsJokes(
+      { enabled: true, intervalHours: 2 },
+      { onToggle: vi.fn(), onInterval: vi.fn() },
+    );
+    const options = screen.querySelectorAll<HTMLOptionElement>(
+      ".source-select option",
+    );
+    expect(options[0]?.textContent).toBe(JOKE_SOURCE_OPTIONS[0]);
+    expect(options[1]?.textContent).toContain("needs backend: jokeSource");
+    expect(options[1]?.disabled).toBe(true);
+    expect(allText(screen)).not.toContain("Core server");
   });
 });
 
@@ -318,6 +361,16 @@ describe("settings appearance", () => {
         "aria-pressed",
       ),
     ).toBe("false");
+    expect(
+      buttonNamed(screen, TEXT_SETTINGS_APPEARANCE[3]).getAttribute(
+        "appearance",
+      ),
+    ).toBe("filled");
+    expect(
+      buttonNamed(screen, TEXT_SETTINGS_APPEARANCE[2]).getAttribute(
+        "appearance",
+      ),
+    ).toBe("outlined");
     buttonNamed(screen, TEXT_SETTINGS_APPEARANCE[4]).click();
     expect(onTheme).toHaveBeenCalledWith("system");
   });

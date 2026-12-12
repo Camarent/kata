@@ -81,9 +81,7 @@ export const PIN_TEXT = {
   connected: TEXT_PIN[21],
 } as const;
 
-export const TEXT_PIN_COLLAPSED = [
-  "Open pin",
-] as const;
+export const TEXT_PIN_COLLAPSED = ["Open pin"] as const;
 
 export const TEXT_CARD_MAIN = [
   "New",
@@ -138,9 +136,7 @@ export const TEXT_FOCUS_CONFIRM = [
   "Focus mode ends at 14:30.",
 ] as const;
 
-export const TEXT_JOKE_CLOUD = [
-  "Close joke",
-] as const;
+export const TEXT_JOKE_CLOUD = ["Close joke"] as const;
 
 export const TEXT_HL_HOVER_MENU = [
   "New",
@@ -413,7 +409,8 @@ export const FAILURE_PENDING_COPY = {
   // Placeholder wording: the error-messages stage owns the wording of this line.
   no_engine: "No model is available: check Settings, Models and Cloud key.",
   // Placeholder wording: the error-messages stage owns the wording of this line.
-  secret_blocked: "A secret was found in the text, so it was not sent to the cloud.",
+  secret_blocked:
+    "A secret was found in the text, so it was not sent to the cloud.",
   permission_refused: {
     happened: "The browser did not allow access to the local model address.",
     cause: "Access to that address was refused.",
@@ -446,7 +443,8 @@ export const FAILURE_PENDING_COPY = {
   },
   http_404: {
     happened: "The server does not have this page.",
-    cause: "The server address is out of date or the server is an older version.",
+    cause:
+      "The server address is out of date or the server is an older version.",
     next: "Update the extension or check the server address in Settings.",
   },
   http_5xx: {
@@ -463,8 +461,12 @@ export const FAILURE_PENDING_COPY = {
 } as const;
 
 /** Inventory pin of the failure-pending screen: every FAILURE_PENDING_COPY part flattened, verbatim from tests/fixtures/screen-inventory.json. */
-export const TEXT_FAILURE_PENDING: readonly string[] = Object.values(FAILURE_PENDING_COPY).flatMap(
-  (entry) => (typeof entry === "string" ? [entry] : [entry.happened, entry.cause, entry.next]),
+export const TEXT_FAILURE_PENDING: readonly string[] = Object.values(
+  FAILURE_PENDING_COPY,
+).flatMap((entry) =>
+  typeof entry === "string"
+    ? [entry]
+    : [entry.happened, entry.cause, entry.next],
 );
 
 /**
@@ -837,7 +839,8 @@ export const TEXT_CLOUD_KEY = {
   usageTitle: "Add-on tokens today",
   emptyKey: "Enter the API key to save it.",
   emptyModel: "Enter the model name to save it.",
-  needsAccess: "Access to the provider's site was not granted. The key is not saved.",
+  needsAccess:
+    "Access to the provider's site was not granted. The key is not saved.",
   saved: "Key saved.",
   cleared: "Key cleared.",
   noKeyToTest: "No key saved to test.",
@@ -890,8 +893,16 @@ export const TEXT_SETTINGS_JOKES = [
   "Back",
 ] as const;
 
-/** Unit after the joke interval number on the jokes page. */
-export const TEXT_JOKE_INTERVAL_UNIT = "hours";
+/** Joke interval choices of the jokes page, as the prototype lists them: stored hours with their label. */
+export const JOKE_INTERVAL_OPTIONS = [
+  { hours: 1, label: "1 hour" },
+  { hours: 2, label: "2 hours" },
+  { hours: 4, label: "4 hours" },
+  { hours: 8, label: "8 hours" },
+] as const;
+
+/** Joke sources of the jokes page, JokeAPI first; the second one is not stored by the core yet. */
+export const JOKE_SOURCE_OPTIONS = ["JokeAPI", "icanhazdadjoke"] as const;
 
 export const TEXT_SETTINGS_APPEARANCE = [
   "Appearance",
@@ -1051,10 +1062,7 @@ export const TEXT_EM_SWITCH = [
   "Answers on this page are recorded while on.",
 ] as const;
 
-export const TEXT_EM_PIN = [
-  "Exam mode",
-  "Exam mode is on: recording",
-] as const;
+export const TEXT_EM_PIN = ["Exam mode", "Exam mode is on: recording"] as const;
 
 export const TEXT_EM_UNREADABLE = [
   "This question cannot be read. Exam mode skips it.",
@@ -1105,7 +1113,6 @@ export const EXAM_MODE_TEXT = {
   errorCore: TEXT_EM_ERROR[0],
   errorIdle: TEXT_EM_ERROR[1],
 } as const;
-
 
 /** Review tab line when the mini quiz has no questions. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */
 export const REVIEW_QUIZ_EMPTY = "No quiz questions exist yet.";

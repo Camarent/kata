@@ -1,11 +1,11 @@
 import type { JSX } from "preact";
-import { useRef } from "preact/hooks";
-import { mountPreact, type WaControl } from "../jsx/mount";
+import { mountPreact } from "../jsx/mount";
 import {
   TEXT_SETTINGS_ALLOWLIST,
   TEXT_SETTINGS_APPEARANCE,
   TEXT_SETTINGS_CONNECTION,
-  TEXT_JOKE_INTERVAL_UNIT,
+  JOKE_INTERVAL_OPTIONS,
+  JOKE_SOURCE_OPTIONS,
   TEXT_SETTINGS_JOKES,
   TEXT_SETTINGS_SITES,
   TEXT_SIGNOUT_CONFIRM,
@@ -24,7 +24,7 @@ const [
 const [SO_TITLE, SO_UNSYNCED, SO_CONFIRM, SO_CANCEL, SO_FAILED] =
   TEXT_SIGNOUT_CONFIRM;
 const [S_TITLE, S_NOTE, S_REMOVE, S_BACK, S_EMPTY, S_ADD] = TEXT_SETTINGS_SITES;
-// The pinned "2 hours" entry is the default label only; the page shows the stored interval with this unit.
+// The "2 hours" entry is the default label only; the interval select lists JOKE_INTERVAL_OPTIONS.
 const [J_TITLE, J_SHOW, J_ONCE, , J_SOURCE, J_NOTE, J_BACK] =
   TEXT_SETTINGS_JOKES;
 const [A_TITLE, A_THEME, A_LIGHT, A_DARK, A_SYSTEM, A_BACK] =
@@ -148,6 +148,8 @@ function SignOutConfirmView({
       <wa-button
         type="button"
         class="btn confirm-sign-out"
+        variant="danger"
+        appearance="outlined"
         onClick={() => void confirm()}
       >
         {SO_CONFIRM}
@@ -242,14 +244,18 @@ export function renderSettingsSites(
   return mountPreact(SettingsSitesView, { props, handlers });
 }
 
-/** Hours between joke messages offered on the jokes page; the chosen one shows as pressed. */
-const JOKE_INTERVAL_CHOICES = [1, 2, 4, 8, 12, 24] as const;
+/** Marker for a joke source the core cannot store yet; the option stays listed but cannot be picked. */
+const SOURCE_NEEDS_BACKEND = "needs backend: jokeSource";
 
-/** Values of the jokes page: the switch, the interval in hours and the source. */
+/** True when the stored interval is one of the listed choices; an older stored value gets its own option. */
+function hasListedInterval(hours: number): boolean {
+  return JOKE_INTERVAL_OPTIONS.some((choice) => choice.hours === hours);
+}
+
+/** Values of the jokes page: the checkbox and the interval in hours. The core stores no joke source. */
 interface JokesProps {
   enabled: boolean;
   intervalHours: number;
-  source: string;
 }
 
 type JokesHandlers = {
@@ -258,7 +264,7 @@ type JokesHandlers = {
   onBack?: () => void;
 };
 
-/** Jokes settings body: the Show jokes switch, the frequency with its presets, the source and Back. */
+/** Jokes settings body: the Show jokes checkbox, the interval select, the source select and Back. */
 function SettingsJokesView({
   props,
   handlers,
@@ -266,38 +272,56 @@ function SettingsJokesView({
   props: JokesProps;
   handlers: JokesHandlers;
 }): JSX.Element {
-  const box = useRef<WaControl>(null);
   return (
     <section class="settings-jokes">
       <h2>{J_TITLE}</h2>
       <label class="show-jokes">
-        <wa-switch
-          ref={box}
+        <input
+          type="checkbox"
           checked={props.enabled}
-          onChange={() => handlers.onToggle(box.current?.checked ?? false)}
+          onChange={(event) => handlers.onToggle(event.currentTarget.checked)}
         />
         <span>{J_SHOW}</span>
       </label>
-      <p class="frequency">{`${J_ONCE} ${props.intervalHours} ${TEXT_JOKE_INTERVAL_UNIT}`}</p>
-      {JOKE_INTERVAL_CHOICES.map((hours) => (
-        <wa-button
-          key={hours}
-          type="button"
-          class={`btn interval-${hours}`}
-          aria-pressed={props.intervalHours === hours}
-          onClick={() => handlers.onInterval(hours)}
+      <label class="frequency">
+        <span>{J_ONCE}</span>
+        <select
+          class="interval-select"
+          value={String(props.intervalHours)}
+          onChange={(event) =>
+            handlers.onInterval(Number(event.currentTarget.value))
+          }
         >
-          {`${hours}`}
-        </wa-button>
-      ))}
-      <p class="source">{`${J_SOURCE}: ${props.source}`}</p>
+          {JOKE_INTERVAL_OPTIONS.map((choice) => (
+            <option key={choice.hours} value={String(choice.hours)}>
+              {choice.label}
+            </option>
+          ))}
+          {hasListedInterval(props.intervalHours) ? null : (
+            <option value={String(props.intervalHours)}>
+              {`${props.intervalHours} hours`}
+            </option>
+          )}
+        </select>
+      </label>
+      <label class="joke-source">
+        <span>{J_SOURCE}</span>
+        <select class="source-select" value={JOKE_SOURCE_OPTIONS[0]}>
+          <option value={JOKE_SOURCE_OPTIONS[0]}>
+            {JOKE_SOURCE_OPTIONS[0]}
+          </option>
+          <option value={JOKE_SOURCE_OPTIONS[1]} disabled>
+            {`${JOKE_SOURCE_OPTIONS[1]} (${SOURCE_NEEDS_BACKEND})`}
+          </option>
+        </select>
+      </label>
       <p class="note">{J_NOTE}</p>
       <BackButton label={J_BACK} onBack={handlers.onBack} />
     </section>
   );
 }
 
-/** Jokes settings: the Show jokes switch, the frequency with its presets and the source. */
+/** Jokes settings: the Show jokes checkbox, the interval select and the source select. */
 export function renderSettingsJokes(
   props: JokesProps,
   handlers: JokesHandlers,
@@ -330,17 +354,20 @@ function SettingsAppearanceView({
     <section class="settings-appearance">
       <h2>{A_TITLE}</h2>
       <p class="theme-label">{A_THEME}</p>
-      {choices.map(([theme, text]) => (
-        <wa-button
-          key={theme}
-          type="button"
-          class={`btn theme-${theme}`}
-          aria-pressed={props.theme === theme}
-          onClick={() => handlers.onTheme(theme)}
-        >
-          {text}
-        </wa-button>
-      ))}
+      <div class="seg theme-choices" role="group" aria-label={A_THEME}>
+        {choices.map(([theme, text]) => (
+          <wa-button
+            key={theme}
+            type="button"
+            class={`btn theme-${theme}`}
+            appearance={props.theme === theme ? "filled" : "outlined"}
+            aria-pressed={props.theme === theme}
+            onClick={() => handlers.onTheme(theme)}
+          >
+            {text}
+          </wa-button>
+        ))}
+      </div>
       <BackButton label={A_BACK} onBack={handlers.onBack} />
     </section>
   );

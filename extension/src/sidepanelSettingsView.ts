@@ -28,9 +28,6 @@ const [, , , MODELS_BACK] = TEXT_SETTINGS_SITES;
 /** Device label the connection page shows: the panel keeps no per-device name, so it names the browser. */
 const CONNECTION_DEVICE_LABEL = "This browser";
 
-/** Source line of the jokes page: the jokes come from the core server. */
-const JOKE_SOURCE_LABEL = "Core server";
-
 /** True for the exam mode error notices (core unreachable, idle end) that the panel shows under the exam switch. */
 export function isExamModeError(status: PanelState["status"]): boolean {
   return (
@@ -101,7 +98,6 @@ function settingsSubpage(
         {
           enabled: settings.jokesEnabled,
           intervalHours: settings.jokeIntervalHours,
-          source: JOKE_SOURCE_LABEL,
         },
         {
           onToggle: (enabled) => void handlers.onToggleJokes(enabled),
