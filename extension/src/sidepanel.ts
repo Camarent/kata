@@ -13,7 +13,7 @@ import { renderReviewQuiz } from "./sidepanelReviewView";
 import { renderScanTab } from "./sidepanelViews";
 import { statusText } from "./ui/panel/statusText";
 import { isExamModeError, renderSettingsView } from "./sidepanelSettingsView";
-import { renderTracksView } from "./sidepanelTracks";
+import { renderTracksView } from "./trackViews";
 
 export type {
   PanelRow,

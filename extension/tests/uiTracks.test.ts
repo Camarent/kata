@@ -6,7 +6,8 @@ import { renderTracksTab, type TrackRowView } from "../src/ui/panel/tracksTab";
 import type { Goal, Track } from "../src/coreClientTypes";
 import type { PanelMessage } from "../src/messages";
 import type { PanelState } from "../src/sidepanelState";
-import { loadTrackList, sortTrackRows } from "../src/sidepanelTracks";
+import { sortTrackRows } from "../src/trackViews";
+import { loadTrackList } from "../src/trackSources";
 import { failureMessage } from "../src/ui/failureMessages";
 
 const UNREACHABLE = "Server not reachable.";
