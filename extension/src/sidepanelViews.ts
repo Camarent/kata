@@ -4,6 +4,7 @@ import { SCAN_RESULTS_TEXT } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
 import { routeScreen } from "./ui/panel/router";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
+import type { SummaryTopicView } from "./ui/panel/summaryPanel";
 import { renderScanStrip } from "./ui/panel/scanStrip";
 import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
 import type { PanelRow, PanelState, PanelStatus } from "./sidepanelState";
@@ -26,6 +27,18 @@ function scanResultRow(row: PanelRow, knownBlocks?: Set<string>): ScanResultRow 
     ...(topicId === undefined ? {} : { topicId }),
     ...(row.conceptId === undefined ? {} : { conceptId: row.conceptId }),
   };
+}
+
+/** Knowledge summary topics of the tagged rows: each topic with the number of its rows. Untagged rows add none. */
+function summaryTopics(rows: PanelRow[]): SummaryTopicView[] {
+  const byId = new Map<number, SummaryTopicView>();
+  for (const row of rows) {
+    if (row.topic === null) continue;
+    const entry = byId.get(row.topic.id);
+    if (entry === undefined) byId.set(row.topic.id, { name: row.topic.label, conceptCount: 1 });
+    else entry.conceptCount += 1;
+  }
+  return [...byId.values()];
 }
 
 /** Error class userMessage maps each scan failure reason from. */
@@ -65,10 +78,13 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   if (failure !== null) status = failure.status;
   // A running scan shows the loading bar until the first chunk finishes; finished chunks list their rows at once.
   if (scanning && rows.length === 0) status = "loading";
+  const topics = summaryTopics(rows);
   const screenProps = {
     status,
     rows: rows.map((row) => scanResultRow(row, state.knownBlocks)),
     failedCount,
+    // The Knowledge summary segment shows only when some row is tagged with a topic.
+    ...(topics.length === 0 ? {} : { topics }),
     ...(failure === null ? {} : { message: failure.message }),
   };
   const screen = routeScreen("scan-results", screenProps, handlers);

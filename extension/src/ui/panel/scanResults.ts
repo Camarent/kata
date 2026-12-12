@@ -3,8 +3,16 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
 import { renderStateMenu } from "../stateMenu";
-import { INLINE_PENDING_COPY, TEXT_SCAN_RESULTS } from "../strings";
+import {
+  INLINE_PENDING_COPY,
+  TEXT_SCAN_RESULTS,
+  TEXT_SUMMARY_PANEL,
+} from "../strings";
 import { groupBySubject, type SubjectGroup } from "./subjectGroups";
+import { SummaryTopics, type SummaryTopicView } from "./summaryPanel";
+
+/** Heading of the Knowledge summary segment inside the scan-results frame (the summary panel's title). */
+const SUMMARY_TITLE = TEXT_SUMMARY_PANEL[0];
 
 /** Sort control of the ready list: the label, the sort key and the two directions (inventory strings). */
 const SORT_BY = TEXT_SCAN_RESULTS[2];
@@ -97,13 +105,15 @@ export type ScanResultsStatus = "empty" | "loading" | "error" | "offline" | "rea
 /**
  * Props of the scan-results screen. `message` is the banner copy for the error and offline states
  * (mapped from the failure by the caller); unset shows the scan's own failure copy. `failedCount`
- * is the number of blocks that failed to scan; unset or 0 shows no failure line.
+ * is the number of blocks that failed to scan; unset or 0 shows no failure line. `topics` set
+ * shows the Knowledge summary segment (topic list) inside the same frame; unset shows none.
  */
 interface ScanResultsProps {
   status: ScanResultsStatus;
   rows: ScanResultRow[];
   message?: string;
   failedCount?: number;
+  topics?: SummaryTopicView[];
 }
 
 const BADGE: Record<ScanResultState, string> = { new: NEW, learning: LEARNING, known: KNOWN };
@@ -232,6 +242,7 @@ export function ScanResultsView({
   rows,
   message,
   failedCount,
+  topics,
   handlers,
 }: ScanResultsProps & { handlers: PanelHandlers }): JSX.Element {
   const [order, setOrder] = useState<SortOrder>("page");
@@ -293,6 +304,14 @@ export function ScanResultsView({
     ),
     body,
     count > 0 ? h("p", { class: "failed" }, `${FAILED} ${count}`) : null,
+    topics === undefined
+      ? null
+      : h(
+          "div",
+          { class: "summary-segment" },
+          h("h3", null, SUMMARY_TITLE),
+          h(SummaryTopics, { topics, onAddTopic: undefined }),
+        ),
   );
 }
 
