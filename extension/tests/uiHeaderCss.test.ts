@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { HEADER_CSS } from "../src/ui/panel/headerCss";
+
+/** The declarations of the rule whose selector list matches `selector`, as one string. */
+function declarationsOf(css: string, selector: RegExp): string {
+  const rule = css.match(new RegExp(`(${selector.source})[^{]*\\{([^}]*)\\}`, "m"));
+  return rule?.[2] ?? "";
+}
+
+describe("HEADER_CSS", () => {
+  it("keeps the header as one row that does not wrap", () => {
+    const header = declarationsOf(HEADER_CSS, /\.panel-head\s*/);
+    expect(header).toMatch(/flex-wrap:\s*nowrap/);
+  });
+
+  it("sets the tab labels to the mid text size token", () => {
+    const tabs = declarationsOf(HEADER_CSS, /\.tabs\s*\.tab\b/);
+    expect(tabs).toMatch(/font-size:\s*var\(--font-size-mid\)/);
+  });
+
+  it("sets the Settings button and the exam mode switch to the header size", () => {
+    const settings = declarationsOf(HEADER_CSS, /\.panel-head\s+wa-button\.open-settings::part\(base\)/);
+    expect(settings).toMatch(/font-size:\s*var\(--font-size-small\)/);
+    const exam = declarationsOf(HEADER_CSS, /\.panel-head\s+wa-switch\.exam-mode-switch/);
+    expect(exam).toMatch(/font-size:\s*var\(--font-size-small\)/);
+    expect(exam).toMatch(/min-height:\s*36px/);
+  });
+
+  it("uses no hex colour", () => {
+    expect(HEADER_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  it("sets no px font-size, so every size is a type token", () => {
+    expect(HEADER_CSS).not.toMatch(/font-size:\s*\d+(\.\d+)?px/);
+  });
+});
