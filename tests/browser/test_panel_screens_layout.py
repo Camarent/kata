@@ -21,6 +21,7 @@ from browser.panel_page import (
     open_panel,
     panel_url,
 )
+from browser.shots import set_viewport
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 from browser.waits import wait_until
@@ -40,7 +41,6 @@ STUB_COURSES = {
     "total": 1,
 }
 STUB_ROUTES = {"/concepts/marks": [], "/v1/courses": STUB_COURSES}
-FIREFOX_SIDEWAYS_REASON = "firefox sideways scroll of the panel is red on the base; fixed in phase 03"
 TAB_ORDER = ["scan", "courses", "tracks", "review"]
 TAB_BAR_SELECTOR = "nav.tabs"
 TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"
@@ -124,11 +124,8 @@ def _click_tab(driver: Any, name: str) -> None:
 def test_scan_results_tab_does_not_scroll_sideways_at_390(
     browser_name: str, driver: Any, color_scheme: str
 ) -> None:
-    if browser_name == "firefox":
-        # Red on the base, owned by phase 03: firefox reports a 192px viewport after set_window_size and the
-        # panel scan frame overflows it.
-        pytest.xfail(FIREFOX_SIDEWAYS_REASON)
-    driver.set_window_size(PANEL_WIDTH, WINDOW_HEIGHT)
+    # set_window_size leaves firefox headless at a 192px viewport; set_viewport corrects it to 390px.
+    set_viewport(driver, PANEL_WIDTH, WINDOW_HEIGHT)
     force_scheme(driver, browser_name, color_scheme)
     with stub_core(STUB_ROUTES) as base_url:
         _open_signed_in(driver, browser_name, base_url)
