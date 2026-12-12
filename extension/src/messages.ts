@@ -172,6 +172,7 @@ export type PanelMessage =
   | { type: "panel:scanRetryChunk"; chunkId: number }
   | { type: "panel:chooseConcept"; topicId: number; word: string; conceptId: number }
   | { type: "panel:reassignConcept"; topicId: number; word: string; fromConceptId: number; toConceptId: number }
+  | { type: "panel:undoConceptMerge"; mergeId: number }
   | { type: "panel:topicOverview"; topicId: number }
   | { type: "panel:known"; topicId: number }
   | { type: "panel:review"; choice?: ReviewSortChoice }

@@ -219,6 +219,11 @@ export function createBackend(
       await clientFor(session).reassignConcept(topicId, word, fromConceptId, toConceptId);
     },
 
+    async undoConceptMerge(mergeId) {
+      const session = await requireSession();
+      await clientFor(session).undoConceptMerge(mergeId);
+    },
+
     async topicOverview(topicId) {
       const session = await requireSession();
       return clientFor(session).topicOverview(topicId);

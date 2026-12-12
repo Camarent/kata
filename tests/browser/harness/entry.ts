@@ -67,6 +67,7 @@ attachHlHover(document.getElementById("word") as HTMLElement, {
   client: {
     chooseConcept: async () => undefined as never,
     reassignConcept: async () => undefined as never,
+    undoConceptMerge: async () => undefined as never,
   },
   onState: (state) => {
     log.states.push(state);

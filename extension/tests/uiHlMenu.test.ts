@@ -26,7 +26,11 @@ function optsOf(over: Partial<HlMenuOptions> = {}): HlMenuOptions {
     word: "SYN",
     item: item(),
     offline: false,
-    client: { chooseConcept: vi.fn(async () => {}), reassignConcept: vi.fn(async () => {}) },
+    client: {
+      chooseConcept: vi.fn(async () => {}),
+      reassignConcept: vi.fn(async () => {}),
+      undoConceptMerge: vi.fn(async () => {}),
+    },
     onState: vi.fn(),
     ...over,
   };
@@ -116,6 +120,58 @@ describe("renderHlMenu", () => {
     const root = renderHlMenu(optsOf({ item: item({ candidates: [] }) }), vi.fn());
     expect(queryDeep(root, ".not-this-meaning")).toBeNull();
     expect(queryDeep(root, ".no-meaning")?.textContent).toBe(TEXT_HL_HOVER_MENU[5]);
+  });
+
+  it("shows no also-known-as line without merges", () => {
+    const root = renderHlMenu(optsOf({ item: item({ alsoKnownAs: [] }) }), vi.fn());
+    expect(queryDeep(root, '[data-role="also-known-as"]')).toBeNull();
+  });
+
+  it("shows the also-known-as labels with an Undo button each", () => {
+    const root = renderHlMenu(
+      optsOf({
+        item: item({
+          alsoKnownAs: [
+            { mergeId: 4, label: "SYN-ACK" },
+            { mergeId: 5, label: "SYN flood" },
+          ],
+        }),
+      }),
+      vi.fn(),
+    );
+    const line = queryDeep(root, '[data-role="also-known-as"]');
+    expect(line?.textContent).toContain(TEXT_HL_HOVER_MENU[12]);
+    expect(line?.textContent).toContain("SYN-ACK");
+    expect(line?.textContent).toContain("SYN flood");
+    expect(queryAllDeep(root, '[data-role="also-known-undo"]')).toHaveLength(2);
+  });
+
+  it("Undo calls undoConceptMerge once and hides the label", async () => {
+    const opts = optsOf({ item: item({ alsoKnownAs: [{ mergeId: 4, label: "SYN-ACK" }] }) });
+    const root = renderHlMenu(opts, vi.fn());
+    queryDeep<HTMLButtonElement>(root, '[data-role="also-known-undo"]')?.click();
+    await settle();
+    expect(opts.client.undoConceptMerge).toHaveBeenCalledTimes(1);
+    expect(opts.client.undoConceptMerge).toHaveBeenCalledWith(4);
+    expect(queryDeep(root, '[data-role="also-known-as"]')).toBeNull();
+  });
+
+  it("a failed Undo keeps the label and shows the error", async () => {
+    const opts = optsOf({
+      item: item({ alsoKnownAs: [{ mergeId: 4, label: "SYN-ACK" }] }),
+      client: {
+        chooseConcept: vi.fn(async () => {}),
+        reassignConcept: vi.fn(async () => {}),
+        undoConceptMerge: vi.fn(async () => {
+          throw new Error("core refused the undo");
+        }),
+      },
+    });
+    const root = renderHlMenu(opts, vi.fn());
+    queryDeep<HTMLButtonElement>(root, '[data-role="also-known-undo"]')?.click();
+    await settle();
+    expect(queryDeep(root, '[data-role="also-known-as"]')?.textContent).toContain("SYN-ACK");
+    expect(queryDeep(root, '[data-role="also-known-as"] .note')?.textContent).not.toBe("");
   });
 
   it("a state button calls onState with that state", () => {

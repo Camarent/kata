@@ -10,16 +10,18 @@ keep `conceptId` null and list their candidates.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import psycopg
 
 from kata_core.config import load_config
 from kata_core.jobs.queue import Job, store_output
+from kata_core.scan.auto_merge import maybe_merge
 from kata_core.scan.resolve import ResolvedItem, is_ignored, resolve_item
 from kata_core.scan.teachable import teachable
-from kata_core.storage.concepts import concept_label, concept_topic_id
+from kata_core.storage.concept_merges import active_merges_of, canonical_of, effective_state
+from kata_core.storage.concepts import concept_definition, concept_label, concept_topic_id
 from kata_core.storage.scan_blocks import block_concepts, remember_block_concepts
 from kata_core.storage.taxonomy import topic_visible
 
@@ -50,6 +52,7 @@ def extract_output_hook(
     if len(blocks) > max_blocks:
         raise ValueError(f"job {job.id} has {len(blocks)} blocks, the limit is {max_blocks}")
     min_chars = int(cfg.get("scan", "min_block_chars"))
+    threshold = float(cfg.get("scan", "alias_merge_threshold"))
     concepts_by_block = _concepts_by_block(output)
 
     result_blocks: list[dict[str, Any]] = []
@@ -65,6 +68,7 @@ def extract_output_hook(
             page_key,
             block,
             concepts_by_block.get(block.id, []),
+            threshold,
         )
         result_blocks.append({"blockId": block.id, "concepts": concepts})
     result: dict[str, Any] = {"areaId": area_id, "topicId": topic_id, "blocks": result_blocks}
@@ -82,13 +86,15 @@ def _block_concepts(
     page_key: str | None,
     block: _Block,
     worker_concepts: list[dict[str, Any]],
+    threshold: float,
 ) -> list[dict[str, Any]]:
     """Resolve one block's worker concepts. When the worker gave none, reuse the concepts remembered
     for the same block hash. An empty answer never overwrites the memory: it is kept for later scans."""
     concepts = [
         item
         for item in (
-            _resolve_concept(conn, user_id, topic_id, concept) for concept in worker_concepts
+            _resolve_concept(conn, user_id, topic_id, concept, threshold)
+            for concept in worker_concepts
         )
         if item is not None
     ]
@@ -109,11 +115,13 @@ def _remembered_concepts(
     page_key: str,
     block_hash: str,
 ) -> list[dict[str, Any]]:
-    """Rebuild the output concepts of the concept ids remembered for this block. Ignored ones are left out,
-    and so are concepts outside `topic_id`: the page may have moved to another topic since.
+    """Rebuild the output concepts of the concept ids remembered for this block. A remembered id is
+    mapped to its canonical concept first. Ignored ones are left out, and so are concepts outside
+    `topic_id`: the page may have moved to another topic since.
     `state` stays None: a remembered concept already has its id, so the owner is not asked again."""
     concepts: list[dict[str, Any]] = []
-    for concept_id in block_concepts(conn, user_id, page_key, block_hash):
+    for remembered_id in block_concepts(conn, user_id, page_key, block_hash):
+        concept_id = canonical_of(conn, user_id, remembered_id)
         if concept_topic_id(conn, concept_id) != topic_id or is_ignored(conn, user_id, concept_id):
             continue
         label = concept_label(conn, concept_id)
@@ -125,6 +133,7 @@ def _remembered_concepts(
                 "definition": "",
                 "state": None,
                 "candidates": [],
+                "alsoKnownAs": _also_known_as(conn, user_id, concept_id),
             }
         )
     return concepts
@@ -185,8 +194,10 @@ def _resolve_concept(
     user_id: int,
     topic_id: int,
     concept: dict[str, Any],
+    threshold: float,
 ) -> dict[str, Any] | None:
-    """Resolve one worker concept. Returns None when the owner ignores the concept."""
+    """Resolve one worker concept. Returns None when the owner ignores the concept. A concept the
+    worker says is the same as another one is merged into it, and the canonical concept is returned."""
     candidates = concept.get("candidates") or None
     item = resolve_item(
         conn,
@@ -199,7 +210,41 @@ def _resolve_concept(
     )
     if item.concept_id is not None and is_ignored(conn, user_id, item.concept_id):
         return None
+    if item.concept_id is not None:
+        merge_id = maybe_merge(
+            conn, user_id, topic_id, item.concept_id, concept.get("same_as"), threshold
+        )
+        if merge_id is not None:
+            item = _canonical_item(conn, user_id, item)
     return _item_json(conn, user_id, item)
+
+
+def _canonical_item(
+    conn: psycopg.Connection[Any], user_id: int, item: ResolvedItem
+) -> ResolvedItem:
+    """Return `item` moved to the canonical concept of its id: label, definition and state come from there."""
+    if item.concept_id is None:
+        return item
+    canonical_id = canonical_of(conn, user_id, item.concept_id)
+    return replace(
+        item,
+        concept_id=canonical_id,
+        label=concept_label(conn, canonical_id),
+        definition=concept_definition(conn, canonical_id),
+        state=effective_state(conn, user_id, canonical_id),
+    )
+
+
+def _also_known_as(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int | None
+) -> list[dict[str, Any]]:
+    """Return the active merges into `concept_id` as {mergeId, label}; empty when there is no concept."""
+    if concept_id is None:
+        return []
+    return [
+        {"mergeId": merge_id, "label": label}
+        for merge_id, label in active_merges_of(conn, user_id, concept_id)
+    ]
 
 
 def _item_json(conn: psycopg.Connection[Any], user_id: int, item: ResolvedItem) -> dict[str, Any]:
@@ -216,4 +261,5 @@ def _item_json(conn: psycopg.Connection[Any], user_id: int, item: ResolvedItem) 
         "definition": item.definition,
         "state": item.state,
         "candidates": options,
+        "alsoKnownAs": _also_known_as(conn, user_id, item.concept_id),
     }

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
 from kata_core.storage.concept_aliases import add_concept_alias, list_concept_aliases
+from kata_core.storage.concept_merges import undo_merge
 from kata_core.storage.concepts import (
     clear_concept_mark,
     concept_visible,
@@ -93,7 +94,9 @@ def create_concept_route(body: ConceptIn, ctx: Caller, conn: Conn) -> ConceptOut
         with conn.transaction():
             concept_id = create_concept(conn, body.topic_id, body.label, ctx.user_id)
     except UniqueViolation as exc:
-        raise HTTPException(status_code=409, detail="concept label already exists in this topic") from exc
+        raise HTTPException(
+            status_code=409, detail="concept label already exists in this topic"
+        ) from exc
     return ConceptOut(id=concept_id, topic_id=body.topic_id, label=body.label, definition="")
 
 
@@ -113,6 +116,16 @@ def list_concept_marks_route(ctx: Caller, conn: Conn) -> list[ConceptMarkOut]:
             conn, ctx.user_id
         )
     ]
+
+
+@router.post("/merges/{merge_id}/undo", status_code=204)
+def undo_concept_merge_route(merge_id: int, ctx: Caller, conn: Conn) -> Response:
+    """Undo a merge the caller recorded. 204 again on repeat. 404 when the merge is not the caller's or does not exist."""
+    try:
+        undo_merge(conn, ctx.user_id, merge_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="merge not found") from exc
+    return Response(status_code=204)
 
 
 @router.put("/{concept_id}/mark", response_model=ConceptMarkOut)

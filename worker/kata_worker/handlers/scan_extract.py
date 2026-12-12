@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from typing import TYPE_CHECKING, Any
 
 from kata_worker.chunk import request_bytes
@@ -32,10 +33,15 @@ SCAN_SYSTEM_PROMPT = (
     "name it with the canonical concept name, not with the word. "
     "A concept name is a short noun phrase of at most 4 words, never a sentence or a definition. "
     "Fill candidates only when the word could mean several concepts; otherwise use an empty list. "
+    'Optionally add "same_as": {"name": <known concept name>, "confidence": <number 0 to 1>} '
+    "when the word clearly names a known concept under another name; omit same_as when unsure. "
     "Do not wrap the JSON in a code fence."
 )
 
 log = logging.getLogger(__name__)
+
+# Same limit as MAX_NAME_CHARS in core/kata_core/scan/auto_merge.py; worker must not import core.
+MAX_NAME_CHARS = 200
 
 
 def _text_list(value: object, what: str) -> None:
@@ -43,10 +49,26 @@ def _text_list(value: object, what: str) -> None:
         raise TypeError(f"{what} is not a list of text")
 
 
+def _is_valid_same_as(value: object) -> bool:
+    """True when `same_as` is absent or null, or an object with a text name of 1..MAX_NAME_CHARS and a confidence in 0..1."""
+    if value is None:
+        return True
+    if not isinstance(value, dict):
+        return False
+    name = value.get("name")
+    if not isinstance(name, str) or not 1 <= len(name) <= MAX_NAME_CHARS:
+        return False
+    confidence = value.get("confidence")
+    if isinstance(confidence, bool) or not isinstance(confidence, int | float):
+        return False
+    return not math.isnan(confidence) and 0 <= confidence <= 1
+
+
 def parse_extraction(reply: str) -> list[dict[str, Any]]:
     """Read the model reply: one JSON object whose `blocks` list holds the concepts of each block.
 
-    Every field is checked for its type; a bad shape raises TypeError and nothing is dropped silently.
+    Every field is checked for its type; a bad shape raises TypeError. A bad `same_as` hint is an optional
+    extra: it is removed from its concept and the concept keeps its other fields.
     `json.loads` raises ValueError on text that is not JSON. A code fence around the reply is dropped first.
     """
     data = json.loads(strip_fence(reply))
@@ -65,6 +87,9 @@ def parse_extraction(reply: str) -> list[dict[str, Any]]:
                 if not isinstance(concept.get(key), str):
                     raise TypeError(f"a concept in the reply lacks a text {key}")
             _text_list(concept.get("candidates"), "a concept's candidates")
+            if not _is_valid_same_as(concept.get("same_as")):
+                log.warning("dropped a bad same_as hint of concept %s", concept["word"])
+                del concept["same_as"]
     return blocks
 
 

@@ -713,6 +713,24 @@ describe("CoreClient scan calls", () => {
     expect(calls[0].body).toEqual({ topic_id: 7, word: "sum", from_concept_id: 40, to_concept_id: 41 });
   });
 
+  it("undoConceptMerge posts to /concepts/merges/{id}/undo with the merge id in the path", async () => {
+    const { fn, calls } = fakeFetch(200, {});
+    const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl: fn });
+    await client.undoConceptMerge(12);
+    expect(calls[0].method).toBe("POST");
+    expect(calls[0].url).toBe(`${BASE}/concepts/merges/12/undo`);
+  });
+
+  it("a scan concept item without alsoKnownAs parses: its fields come through and alsoKnownAs stays unset", async () => {
+    const concept = { word: "sum", conceptId: 40, label: "sum", definition: "", state: "known", candidates: [] };
+    const { fn } = fakeFetch(200, { status: "done", output: { blocks: [{ blockId: 3, concepts: [concept] }] } });
+    const client = new CoreClient({ baseUrl: BASE, auth: fakeAuth(["t"]), timeoutMs: 1000, fetchImpl: fn });
+    const out = (await client.jobStatus(9)).output as { blocks: { concepts: Record<string, unknown>[] }[] };
+    const item = out.blocks[0].concepts[0];
+    expect(item).toEqual(concept);
+    expect("alsoKnownAs" in item).toBe(false);
+  });
+
   it("topicOverview gets /scan/overview for the topic and maps the counts and concepts", async () => {
     const { fn, calls } = fakeFetch(200, {
       topic_id: 7,

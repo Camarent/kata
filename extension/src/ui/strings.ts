@@ -153,6 +153,8 @@ export const TEXT_HL_HOVER_MENU = [
   "Networking > TCP",
   "Delete",
   "Ignore from now on",
+  "Also known as:",
+  "Undo",
 ] as const;
 
 /** Named hover-menu strings: read these by key, not by TEXT_HL_HOVER_MENU position. Each value is one TEXT_HL_HOVER_MENU entry. */
@@ -161,6 +163,8 @@ export const HL_HOVER_MENU_TEXT = {
   noMeaning: TEXT_HL_HOVER_MENU[5],
   notThisMeaning: TEXT_HL_HOVER_MENU[4],
   addToList: TEXT_HL_HOVER_MENU[3],
+  alsoKnownAs: TEXT_HL_HOVER_MENU[12],
+  undoMerge: TEXT_HL_HOVER_MENU[13],
 } as const;
 
 export const TEXT_HL_WHICH_ONE = [

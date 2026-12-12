@@ -15,8 +15,9 @@ from typing import Any
 
 import psycopg
 
-from kata_core.storage.concept_aliases import add_concept_alias, resolve_concept
-from kata_core.storage.concepts import concept_mark_states, create_concept, set_concept_definition
+from kata_core.storage.concept_aliases import add_concept_alias, resolve_concept_raw
+from kata_core.storage.concept_merges import canonical_of, effective_state
+from kata_core.storage.concepts import create_concept, set_concept_definition
 from kata_core.storage.page_scan import get_choice
 from kata_core.storage.taxonomy import topic_visible
 
@@ -69,9 +70,13 @@ def resolve_item(
     if candidates is not None and len(candidates) >= MIN_CANDIDATES:
         options: list[tuple[int, str]] = []
         for option in candidates:
-            option_id = resolve_concept(conn, user_id, topic_id, option)
+            option_id = resolve_concept_raw(conn, user_id, topic_id, option)
+            if option_id is not None:
+                option_id = canonical_of(conn, user_id, option_id)
             if option_id is None:
                 option_id = _same_name_concept(conn, user_id, topic_id, option)
+                if option_id is not None:
+                    option_id = canonical_of(conn, user_id, option_id)
             if option_id is None:
                 option_id = create_concept(conn, topic_id, option, owner_user_id=user_id)
             options.append((option_id, option))
@@ -79,22 +84,25 @@ def resolve_item(
             word=word, concept_id=None, label=word, definition="", state=None, candidates=options
         )
 
-    hit = resolve_concept(conn, user_id, topic_id, word)
-    if hit is not None:
-        return _item(conn, user_id, word, hit, definition)
+    raw = resolve_concept_raw(conn, user_id, topic_id, word)
+    if raw is not None:
+        hit = canonical_of(conn, user_id, raw)
+        return _item(conn, user_id, word, hit, definition, state_from=raw)
 
-    hit = resolve_concept(conn, user_id, topic_id, label_name)
-    if hit is not None:
+    raw = resolve_concept_raw(conn, user_id, topic_id, label_name)
+    if raw is not None:
+        hit = canonical_of(conn, user_id, raw)
         if word.lower() != _label(conn, hit).lower():
             try:
                 add_concept_alias(conn, hit, word, owner_user_id=user_id)
             except ValueError:
                 pass  # the alias is already there
-        return _item(conn, user_id, word, hit, definition)
+        return _item(conn, user_id, word, hit, definition, state_from=raw)
 
-    hit = _same_name_concept(conn, user_id, topic_id, label_name)
-    if hit is not None:
-        return _item(conn, user_id, word, hit, definition)
+    same_raw = _same_name_concept(conn, user_id, topic_id, label_name)
+    if same_raw is not None:
+        same = canonical_of(conn, user_id, same_raw)
+        return _item(conn, user_id, word, same, definition, state_from=same_raw)
 
     new_id = create_concept(conn, topic_id, label_name, owner_user_id=user_id)
     return _item(conn, user_id, word, new_id, definition)
@@ -150,9 +158,16 @@ def _label(conn: psycopg.Connection[Any], concept_id: int) -> str:
 
 
 def _item(
-    conn: psycopg.Connection[Any], user_id: int, word: str, concept_id: int, definition: str
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    word: str,
+    concept_id: int,
+    definition: str,
+    state_from: int | None = None,
 ) -> ResolvedItem:
-    """Build the result for one concept. A definition is set only on a private concept that has none."""
+    """Build the result for one concept. A definition is set only on a private concept that has none.
+    The state is read through `state_from` (the raw matched id) when given, so a merged word still
+    falls back to the merged concept's mark; `concept_id` stays the canonical one."""
     row = conn.execute(
         "SELECT label, definition, owner_user_id FROM concepts WHERE id = %s", (concept_id,)
     ).fetchone()
@@ -162,7 +177,7 @@ def _item(
     if definition and stored == "" and owner is not None and int(owner) == user_id:
         set_concept_definition(conn, user_id, concept_id, definition)
         stored = definition
-    state = concept_mark_states(conn, user_id, [concept_id]).get(concept_id)
+    state = effective_state(conn, user_id, concept_id if state_from is None else state_from)
     return ResolvedItem(
         word=word,
         concept_id=concept_id,
