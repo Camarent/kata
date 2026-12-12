@@ -2,6 +2,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PANEL_CSS } from "../src/ui/panelCss";
+import { COURSE_CSS } from "../src/ui/panel/courseCss";
+import { EM_CSS } from "../src/ui/panel/emCss";
+import { HEADER_CSS } from "../src/ui/panel/headerCss";
+import { REVIEW_CSS } from "../src/ui/panel/reviewCss";
+import { SCAN_FRAME_CSS } from "../src/ui/panel/scanFrameCss";
+import { SCAN_ROWS_CSS } from "../src/ui/panel/scanRowsCss";
+import { SETTINGS_CSS } from "../src/ui/panel/settingsCss";
+import { TRACKS_CSS } from "../src/ui/panel/tracksCss";
 import { OVERLAY_CSS } from "../src/ui/overlayCss";
 import { CARD_RULES_CSS, PAGE_RULES_CSS } from "../src/ui/cardCss";
 import { TOKENS_CSS } from "../src/ui/tokens";
@@ -181,6 +189,20 @@ describe("shared design tokens", () => {
 describe("panel and card stylesheets", () => {
   it("narrows the track create inputs to 20rem, the reference form width", () => {
     expect(PANEL_CSS).toContain(".track-create input { max-width: 20rem; }");
+  });
+
+  it("wires each per-screen panel stylesheet into PANEL_CSS, in full", () => {
+    const sources = {
+      HEADER_CSS,
+      SCAN_FRAME_CSS,
+      SCAN_ROWS_CSS,
+      REVIEW_CSS,
+      SETTINGS_CSS,
+      TRACKS_CSS,
+      COURSE_CSS,
+      EM_CSS,
+    };
+    for (const [name, source] of Object.entries(sources)) expect(PANEL_CSS, name).toContain(source);
   });
 
   it("export the prototype class rules without the dev bar or sample page", () => {
