@@ -5,6 +5,45 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.21] - 2026-12-12
+
+### Added
+
+- add panel trackGoals batch and addGoalSource messages
+- batch track goals route GET /v1/tracks/goals
+- offline queue opens from the connection detail
+- exam screens separate proposal state, wrap radios and score in labels, button borders
+
+### Fixed
+
+- offline-queue built cell names registry shot; counts 38/17
+- guard source reload and drop stray source-add test
+- open the Models page before the local model status check in browser test
+- mount review/scan-rows/settings css in panelCss, drop mounted knip baseline entries
+- refresh review tab snapshot for labelled search field
+- failed scan keeps error banner when no scan state
+- settings danger buttons, appearance hierarchy, no Server down chip on sign-in
+- review search has a visible label, state-marked filters, bordered topic cards
+- wire per-screen css into the panel, align merged tests
+- header Settings and exam switch share header size
+- tracks card draws Progress only when the track has a value
+- course-generate labelled exam and title, course-detail action row wraps
+- scan tab passes topics to the summary segment, trim unrelated reformat
+- courses tab uses the shared SortControl
+- rewrite sign-out note comment to state singular/plural contract
+- drop unpinned wa-input rule, dedupe quizPinsNear roots
+- hover menu sits HL_MENU_GAP_PX below its word, marked as word anchor
+- exam unreadable notice takes the theme class, no inline style
+- block menu moves below the section quiz pin
+- overlay host takes the plugin theme too
+
+### Changed
+
+- name the batch goals route and the stage fixtures in the docs
+- fix page-size claim and history wording in extension.md/tests.md
+- recheck em-* rows against wrong-view reference
+- move BackButton to its own panel module
+
 ## [0.4.20] - 2026-12-12
 
 ### Added
