@@ -12,13 +12,15 @@ import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
 import type { PanelHandlers, PanelTab, SettingsPageHandlers } from "./types";
 import type { ConceptAlias, ExamResult, IgnoredConcept, Joke, JokeSource, SummaryReply } from "./coreClientTypes";
-import type { MarkOutcome } from "./offlineQueue";
+import { OfflineQueue, type MarkOutcome, type QueuedMark } from "./offlineQueue";
+import type { QueuedMarkView } from "./ui/panel/offlineQueue";
 import type { ExamModeWiring } from "./sidepanelExamMode";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { SortKey, SortOrder } from "./ui/sortControl";
-import { CoreHttpError } from "./coreClient";
+import { CoreClient, CoreHttpError } from "./coreClient";
+import { REQUEST_TIMEOUT_MS } from "./config";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { userMessage } from "./ui/userMessage";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
@@ -81,6 +83,11 @@ export function clearPanelSession(state: PanelState): void {
   state.settingsPage = null;
   state.tab = "scan";
   state.status = { kind: "idle" };
+}
+
+/** One queue row: a queued mark keeps no name, so its kind and id label it; it is not synced yet. */
+function queuedMarkView(mark: QueuedMark): QueuedMarkView {
+  return { label: `${mark.kind} ${mark.id}`, state: mark.state, time: "", synced: false };
 }
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
@@ -201,6 +208,21 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         await reloadTracks();
         return;
       }
+      draw();
+    },
+
+    /** Loads the unsynced marks and opens the Not synced marks screen. */
+    async onShowQueue() {
+      const session = state.session;
+      if (session === null) return;
+      const client = new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: fetch });
+      const marks = await new OfflineQueue(api.storage.local, client).pending();
+      state.queue = marks.map(queuedMarkView);
+      draw();
+    },
+
+    onCloseQueue() {
+      state.queue = null;
       draw();
     },
 
