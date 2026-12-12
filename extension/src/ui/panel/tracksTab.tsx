@@ -75,7 +75,7 @@ function TrackList({ rows, onOpen }: { rows: TrackRowView[]; onOpen: (trackId: n
           <wa-card>
             <span class="name">{row.name}</span>
             {row.goalLine !== undefined && <p class="path goal-line">{row.goalLine}</p>}
-            <span class="progress">{`${PROGRESS}: ${row.progress}`}</span>
+            {row.progress !== "" && <span class="progress">{`${PROGRESS}: ${row.progress}`}</span>}
             {row.progressPercent !== null && (
               <div class="bar" role="img" aria-label={row.progress}>
                 <i style={`width: ${row.progressPercent}%`} />
