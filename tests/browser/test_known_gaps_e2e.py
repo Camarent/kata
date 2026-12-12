@@ -163,7 +163,7 @@ def test_course_preview(browser_name: str, driver: Any) -> None:
         _click(driver, "section.courses-tab li button")
         _waiter(wait, driver, "section.course-detail li.course-concept")
         assert _text(driver, "section.course-detail h3") == COURSE_TITLE
-        assert _present(driver, "section.course-detail li.course-concept span.sg.known")
+        assert _present(driver, "section.course-detail li.course-concept wa-badge.sg.known")
         widths = driver.execute_script(
             "return [...document.querySelectorAll('section.course-detail li.course-concept i')]"
             ".map((bar) => bar.style.width)"
