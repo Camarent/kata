@@ -82,6 +82,20 @@ describe("scan results screen", () => {
     expect(root.querySelector(".loading")?.textContent).toBe(TEXT_SCAN_RESULTS[28]);
   });
 
+  it("ready list sorts by name A to Z, then Z to A from the sort buttons", async () => {
+    root.append(renderScanResults({ status: "ready", rows: ROWS }, handlers()));
+    const firstRow = (): string | undefined => root.querySelector(".rows li")?.textContent ?? undefined;
+    expect(firstRow()).toContain("TCP handshake");
+    expect(root.querySelector(".sort-up")?.getAttribute("aria-pressed")).toBe("false");
+    expect(root.querySelector(".sort-up")?.textContent).toBe("A to Z");
+    expect(root.querySelector(".sort-down")?.textContent).toBe("Z to A");
+    (root.querySelector(".sort-up") as HTMLElement).click();
+    await vi.waitFor(() => expect(firstRow()).toContain("Subnet mask"));
+    (root.querySelector(".sort-down") as HTMLElement).click();
+    await vi.waitFor(() => expect(firstRow()).toContain("Transmission control protocol"));
+    expect(root.querySelector(".sort-down")?.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("error shows the scan failure text in the error banner", () => {
     root.append(renderScanResults({ status: "error", rows: [] }, handlers()));
     const banner = root.querySelector(".banner.err");

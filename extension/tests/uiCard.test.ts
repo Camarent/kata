@@ -263,7 +263,21 @@ describe("floating card, scan screen", () => {
     onScanAgain: vi.fn(),
     onStop: vi.fn(),
     onBack: vi.fn(),
+    onCollapse: vi.fn(),
   };
+
+  it("shows the Scan page title in the header and the close mark calls Collapse", () => {
+    const onCollapse = vi.fn();
+    const card = renderCardScan(
+      { status: { kind: "done", counts: { new: 1, learning: 0, known: 0 } }, focusOn: false },
+      { ...actions, onCollapse },
+    );
+    expect(card.querySelector(".card-head .card-title")?.textContent).toBe(TEXT_CARD_SCAN[9]);
+    const close = card.querySelector<HTMLButtonElement>(".card-head .x");
+    expect(close?.getAttribute("aria-label")).toBe(TEXT_CARD_SCAN[10]);
+    close?.click();
+    expect(onCollapse).toHaveBeenCalledTimes(1);
+  });
 
   it("while scanning shows the scanning text, Stop and no Scan again", () => {
     const card = renderCardScan(
@@ -272,6 +286,7 @@ describe("floating card, scan screen", () => {
     );
     expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[0]]);
     expect(buttonLabels(card)).toEqual([
+      "×",
       TEXT_CARD_SCAN[4],
       PIN_TEXT.stop,
       TEXT_CARD_SCAN[6],
@@ -329,6 +344,7 @@ describe("floating card, scan screen", () => {
     );
     expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[1]]);
     expect(buttonLabels(card)).toEqual([
+      "×",
       TEXT_CARD_SCAN[4],
       TEXT_CARD_SCAN[5],
       TEXT_CARD_SCAN[6],

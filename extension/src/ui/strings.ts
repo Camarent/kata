@@ -112,6 +112,8 @@ export const TEXT_CARD_SCAN = [
   "Back",
   "Focus mode is on. Results show only in the panel.",
   "Server down. Scan is off.",
+  "Scan page",
+  "Collapse card",
 ] as const;
 
 export const TEXT_CARD_SUMMARY = [

@@ -315,6 +315,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     reportPage: () => focus.reportPage(),
     draw: screen.draw,
     showMain: screen.showMain,
+    onCollapse: options.onCollapse,
     setJoke: screen.setJoke,
     paint: screen.paint,
     onOpenPanel: options.onOpenPanel ?? ((): void => undefined),

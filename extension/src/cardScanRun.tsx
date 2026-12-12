@@ -20,6 +20,7 @@ export interface ScanRunDeps {
   reportPage(): void;
   draw(card: ComponentChild, scan?: boolean): void;
   showMain(): void;
+  onCollapse?(): void;
   setJoke(joke: ComponentChild): void;
   paint(): void;
   onOpenPanel(): void;
@@ -65,6 +66,7 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
         // Stop takes the same path as the host's cancelScan.
         onStop: () => cancelScan(),
         onBack: deps.showMain,
+        onCollapse: deps.onCollapse ?? deps.showMain,
       }}
     />
   );

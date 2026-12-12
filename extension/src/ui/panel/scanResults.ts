@@ -6,6 +6,22 @@ import { renderStateMenu } from "../stateMenu";
 import { INLINE_PENDING_COPY, TEXT_SCAN_RESULTS } from "../strings";
 import { groupBySubject, type SubjectGroup } from "./subjectGroups";
 
+/** Sort control of the ready list: the label, the sort key and the two directions (inventory strings). */
+const SORT_BY = TEXT_SCAN_RESULTS[2];
+const SORT_KEY = TEXT_SCAN_RESULTS[3];
+const SORT_UP = TEXT_SCAN_RESULTS[7];
+const SORT_DOWN = TEXT_SCAN_RESULTS[8];
+
+/** Sort direction of the ready list; `page` keeps the scan's own order. */
+type SortOrder = "page" | "up" | "down";
+
+/** Rows by label, A to Z or Z to A. `page` returns the rows as given. Sorts a copy; the input is not changed. */
+function sortRows(rows: ScanResultRow[], order: SortOrder): ScanResultRow[] {
+  if (order === "page") return rows;
+  const sorted = [...rows].sort((a, b) => a.label.localeCompare(b.label));
+  return order === "down" ? sorted.reverse() : sorted;
+}
+
 const [
   TITLE,
   SCAN_PAGE,
@@ -218,6 +234,7 @@ export function ScanResultsView({
   failedCount,
   handlers,
 }: ScanResultsProps & { handlers: PanelHandlers }): JSX.Element {
+  const [order, setOrder] = useState<SortOrder>("page");
   let body: JSX.Element;
   if (status === "empty") {
     body = h("p", { class: "empty" }, EMPTY);
@@ -235,8 +252,29 @@ export function ScanResultsView({
   } else {
     body = h(
       "div",
-      { class: "groups" },
-      groupBySubject(rows).map((group) => h(SubjectGroupView, { key: group.subject, group, handlers })),
+      { class: "sorted" },
+      h(
+        "div",
+        { class: "sort" },
+        h("span", { class: "sort-label" }, SORT_BY, " ", SORT_KEY),
+        h(
+          "button",
+          { type: "button", class: "btn sort-up", "aria-pressed": String(order === "up"), onClick: () => setOrder("up") },
+          SORT_UP,
+        ),
+        h(
+          "button",
+          { type: "button", class: "btn sort-down", "aria-pressed": String(order === "down"), onClick: () => setOrder("down") },
+          SORT_DOWN,
+        ),
+      ),
+      h(
+        "div",
+        { class: "groups" },
+        groupBySubject(sortRows(rows, order)).map((group) =>
+          h(SubjectGroupView, { key: group.subject, group, handlers }),
+        ),
+      ),
     );
   }
   const count = failedCount ?? 0;
