@@ -16,11 +16,12 @@ from kata_core.config import process_config
 from kata_core.jobs.queue import Job, enqueue
 from kata_core.jobs.runner import Handler, OutputHook
 from kata_core.journal.store import write_entry
-from kata_core.trainer import publish
+from kata_core.trainer import publish, unpublish
 from kata_core.trainer.store import add_files, get_course, set_status
 
 COURSE_GENERATE_KIND = "course.generate"
 COURSE_PUBLISH_KIND = publish.KIND
+COURSE_UNPUBLISH_KIND = unpublish.KIND
 COURSE_FAILED_KIND = "course.failed"
 MAX_PROMPT_CHARS = 2000
 MAX_ANSWER_CHARS = 2000
@@ -123,5 +124,8 @@ def _generate_payload(job: Job) -> tuple[int, set[int]]:
     return course_id, ids
 
 
-HANDLERS: dict[str, Handler] = {COURSE_PUBLISH_KIND: publish.handle}
+HANDLERS: dict[str, Handler] = {
+    COURSE_PUBLISH_KIND: publish.handle,
+    COURSE_UNPUBLISH_KIND: unpublish.handle,
+}
 OUTPUT_HOOKS: dict[str, OutputHook] = {COURSE_GENERATE_KIND: generate_output_hook}
