@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from typing import TYPE_CHECKING, Any
 
 from kata_worker.chunk import request_bytes
@@ -32,6 +33,8 @@ SCAN_SYSTEM_PROMPT = (
     "name it with the canonical concept name, not with the word. "
     "A concept name is a short noun phrase of at most 4 words, never a sentence or a definition. "
     "Fill candidates only when the word could mean several concepts; otherwise use an empty list. "
+    'Optionally add "same_as": {"name": <known concept name>, "confidence": <number 0 to 1>} '
+    "when the word clearly names a known concept under another name; omit same_as when unsure. "
     "Do not wrap the JSON in a code fence."
 )
 
@@ -41,6 +44,21 @@ log = logging.getLogger(__name__)
 def _text_list(value: object, what: str) -> None:
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         raise TypeError(f"{what} is not a list of text")
+
+
+def _check_same_as(value: object) -> None:
+    """`same_as` is absent or null, or an object with a text name and a confidence number in 0..1."""
+    if value is None:
+        return
+    if not isinstance(value, dict):
+        raise TypeError("a concept's same_as is not an object")
+    if not isinstance(value.get("name"), str):
+        raise TypeError("a concept's same_as lacks a text name")
+    confidence = value.get("confidence")
+    if isinstance(confidence, bool) or not isinstance(confidence, int | float):
+        raise TypeError("a concept's same_as confidence is not a number")
+    if math.isnan(confidence) or not 0 <= confidence <= 1:
+        raise TypeError(f"a concept's same_as confidence {confidence} is outside 0..1")
 
 
 def parse_extraction(reply: str) -> list[dict[str, Any]]:
@@ -65,6 +83,7 @@ def parse_extraction(reply: str) -> list[dict[str, Any]]:
                 if not isinstance(concept.get(key), str):
                     raise TypeError(f"a concept in the reply lacks a text {key}")
             _text_list(concept.get("candidates"), "a concept's candidates")
+            _check_same_as(concept.get("same_as"))
     return blocks
 
 

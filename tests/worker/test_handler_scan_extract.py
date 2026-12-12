@@ -98,6 +98,57 @@ def test_success_posts_blocks_with_engine_and_sends_scan_prompt() -> None:
     assert local.calls == [(scan_handler.SCAN_SYSTEM_PROMPT, PAYLOAD)]
 
 
+def _reply_with_same_as(same_as: object, *, present: bool = True) -> str:
+    concept = _concept()
+    if present:
+        concept["same_as"] = same_as
+    return json.dumps({"blocks": [{"id": 1, "concepts": [concept]}]})
+
+
+def test_concept_without_same_as_still_parses() -> None:
+    blocks = scan_handler.parse_extraction(_reply_with_same_as(None, present=False))
+
+    assert blocks[0]["concepts"][0]["name"] == "Three-way handshake"
+
+
+def test_same_as_null_parses() -> None:
+    blocks = scan_handler.parse_extraction(_reply_with_same_as(None))
+
+    assert blocks[0]["concepts"][0]["same_as"] is None
+
+
+@pytest.mark.parametrize("confidence", [0, 0.5, 1, 1.0], ids=["zero", "half", "one-int", "one"])
+def test_same_as_with_confidence_in_range_parses(confidence: float) -> None:
+    same_as = {"name": "Three-way handshake", "confidence": confidence}
+
+    blocks = scan_handler.parse_extraction(_reply_with_same_as(same_as))
+
+    assert blocks[0]["concepts"][0]["same_as"] == same_as
+
+
+@pytest.mark.parametrize(
+    "same_as",
+    [
+        pytest.param("Three-way handshake", id="not-an-object"),
+        pytest.param({"name": 3, "confidence": 0.9}, id="name-not-text"),
+        pytest.param({"confidence": 0.9}, id="name-missing"),
+        pytest.param({"name": "Three-way handshake", "confidence": True}, id="confidence-bool"),
+        pytest.param({"name": "Three-way handshake", "confidence": "0.9"}, id="confidence-text"),
+        pytest.param({"name": "Three-way handshake"}, id="confidence-missing"),
+        pytest.param(
+            {"name": "Three-way handshake", "confidence": float("nan")}, id="confidence-nan"
+        ),
+        pytest.param({"name": "Three-way handshake", "confidence": 1.5}, id="confidence-above-one"),
+        pytest.param(
+            {"name": "Three-way handshake", "confidence": -0.1}, id="confidence-below-zero"
+        ),
+    ],
+)
+def test_bad_same_as_raises_type_error(same_as: object) -> None:
+    with pytest.raises(TypeError):
+        scan_handler.parse_extraction(_reply_with_same_as(same_as))
+
+
 def test_scan_prompt_states_the_short_concept_name_rule() -> None:
     assert (
         "A concept name is a short noun phrase of at most 4 words, "
