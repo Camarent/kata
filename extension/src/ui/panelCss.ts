@@ -68,6 +68,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .panel-head wa-switch.exam-mode-switch { font-size: var(--font-size-xs); }
 /* Sign-in and signed-out screens: one box only (the wa-button draws its own), no border on the form or the block. */
 .signin, .signed-out { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 0; }
+/* The label must take the form width: with align-items:flex-start it shrink-wraps to the wa-input's intrinsic width. */
+.signin label { width: 100%; }
 .connind { font: inherit; font-size: var(--font-size-xs); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; padding: var(--space-0-5) var(--space-2); min-height: 36px; min-width: 36px; cursor: pointer; color: var(--color-text); display: inline-flex; align-items: center; gap: var(--space-1); }
 .tabs { display: flex; border-bottom: 1px solid var(--color-border); }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
