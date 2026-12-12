@@ -845,3 +845,23 @@ Core: a signal with a sentinel question goes through the lane, and every text, v
 ## Server stops calling models; the add-on makes every model call
 
 The core makes no model call and holds no model key. The worker's `[targets]` table sends each task class to `local` or `cloud`, and both targets are answered by the owner's add-on over the relay ([worker/kata_worker/providers/client.py](../worker/kata_worker/providers/client.py), [worker/kata_worker/providers/router.py](../worker/kata_worker/providers/router.py)). The add-on holds the cloud key and picks the model; the request names no model, provider or URL. Reason: a key on the server would sit where the server and its logs can read it. The relay still passes the request text through the core, so the core holds the text while the add-on answers, never the key. Compat window: the core still accepts the legacy raw `answer` field of a relay result, so an add-on on an older build keeps working; phase 4 removes that field. Limit: a user without an add-on gets `relay_offline` at once, and no job runs on the server instead.
+
+## Course concept start select is shown disabled
+
+The per-concept start select of the course detail is drawn disabled. Reason: the course preview the panel reads has no `start_rung` field, so the choice would have nothing to save. The field is in the core course job payload; it is listed as needs backend and waits for the core to expose it in the preview.
+
+## Start exam opens the course page
+
+The Start exam button of the course detail opens the course page, and the exam runs there. Reason: the course preview has no `exam` flag, and the core has no route that starts an exam run from the panel. The button stays a link to the page until the core exposes the flag; the field is listed as needs backend.
+
+## Track goal sources have no Last viewed field
+
+The track goal sources show no Last viewed field. Reason: the core goal sources route in the track goals code does not return `last_viewed`. The field is listed as needs backend and waits for the core route to return it.
+
+## Exam mode switch sits in the panel header
+
+The exam mode switch is in the panel header, next to the Focus mode button and the Settings button, so that the flag is always one click away. Reason: exam mode is a session state of the whole panel, not of one screen. The switch reads and writes the one stored flag (`ExamModeFlag`).
+
+## Needs-backend field names are reported, not faked
+
+A UI row that needs a core field the API does not return stays recorded as needs backend, with the field name. Current names: `start_rung` (course concept start), `exam` (course flag), `last_viewed` (goal sources), `kind` (ignored concept type tag), `jokeSource` (jokes source choice). Reason: a faked field would show data the core does not hold. The closing report lists each name.
