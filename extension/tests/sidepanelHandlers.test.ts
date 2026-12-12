@@ -115,6 +115,32 @@ describe("onSortCourses", () => {
   });
 });
 
+describe("onShowQueue", () => {
+  it("is exposed on the panel handlers and leaves the queue unset when no session is open", async () => {
+    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+    const draw = vi.fn();
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+
+    expect(typeof handlers.onShowQueue).toBe("function");
+    await handlers.onShowQueue?.();
+
+    expect(state.queue ?? null).toBeNull();
+    expect(draw).not.toHaveBeenCalled();
+  });
+});
+
 describe("onFocusToggle", () => {
   const HOUR_MS = 3_600_000;
 
