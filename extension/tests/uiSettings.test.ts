@@ -50,6 +50,15 @@ function buttonNamed(root: HTMLElement, text: string): HTMLElement {
   return found;
 }
 
+/** The button whose accessible name (aria-label) is label; icon-only buttons have no text. */
+function buttonLabelled(root: HTMLElement, label: string): HTMLElement {
+  const found = [
+    ...root.querySelectorAll<HTMLElement>("button, wa-button"),
+  ].find((b) => b.getAttribute("aria-label") === label);
+  if (found === undefined) throw new Error(`no button labelled "${label}"`);
+  return found;
+}
+
 /** Visible text of the whole screen, one entry per element that has text of its own. */
 function allText(root: HTMLElement): string {
   return root.textContent ?? "";
@@ -230,6 +239,22 @@ describe("settings sites", () => {
     expect(onRemove).toHaveBeenCalledWith("example.org");
   });
 
+  it("shows one row per site, each with its own Remove button", () => {
+    const onRemove = vi.fn();
+    const screen = renderSettingsSites(
+      { sites: ["a.example", "b.example"], error: null },
+      { onRemove, onAdd: vi.fn() },
+    );
+    expect(screen.querySelectorAll("li.site-row")).toHaveLength(2);
+    expect(screen.querySelectorAll("wa-button.remove-site")).toHaveLength(2);
+    buttonNamed(
+      screen.querySelectorAll("li.site-row")[1] as HTMLElement,
+      TEXT_SETTINGS_SITES[2],
+    ).click();
+    expect(onRemove).toHaveBeenCalledOnce();
+    expect(onRemove).toHaveBeenCalledWith("b.example");
+  });
+
   it("adds the current site through its Add this site button", () => {
     const onAdd = vi.fn();
     const screen = renderSettingsSites(
@@ -328,7 +353,7 @@ describe("ignored list", () => {
     const row = { conceptId: 4, label: "decimals", kind: "word" as const };
     const screen = renderIgnoredList({ rows: [row] }, { onRestore, onUndo });
     expect(allText(screen)).toContain(TEXT_IGNORED_LIST[6]);
-    buttonNamed(screen, TEXT_IGNORED_LIST[3]).click();
+    buttonLabelled(screen, TEXT_IGNORED_LIST[3]).click();
     expect(onRestore).toHaveBeenCalledWith(4);
 
     const after = renderIgnoredList(
@@ -355,6 +380,40 @@ describe("ignored list", () => {
     restore.click();
     expect(onRestore).toHaveBeenCalledTimes(1);
     expect(onRestore).toHaveBeenCalledWith(9);
+  });
+
+  it("shows the type tag of each row: Topic or Word", () => {
+    const screen = renderIgnoredList(
+      {
+        rows: [
+          { conceptId: 4, label: "decimals", kind: "word" },
+          { conceptId: 9, label: "fractions", kind: "topic" },
+        ],
+      },
+      { onRestore: vi.fn(), onUndo: vi.fn() },
+    );
+    const tags = [...screen.querySelectorAll(".ignored-row .kind")].map(
+      (node) => node.textContent,
+    );
+    expect(tags).toEqual([TEXT_IGNORED_LIST[6], TEXT_IGNORED_LIST[5]]);
+  });
+
+  it("gives every row a Restore icon button named Restore that restores that row", () => {
+    const onRestore = vi.fn();
+    const screen = renderIgnoredList(
+      {
+        rows: [
+          { conceptId: 4, label: "decimals", kind: "word" },
+          { conceptId: 9, label: "fractions", kind: "topic" },
+        ],
+      },
+      { onRestore, onUndo: vi.fn() },
+    );
+    expect(
+      screen.querySelectorAll("li.ignored-row wa-button.restore"),
+    ).toHaveLength(2);
+    buttonLabelled(screen, TEXT_IGNORED_LIST[3]).click();
+    expect(onRestore).toHaveBeenCalledWith(4);
   });
 
   it("reaches the core client: Restore unignores, Undo ignores again", async () => {
@@ -392,7 +451,7 @@ describe("ignored list", () => {
       { rows: [row] },
       { onRestore, onUndo: vi.fn() },
     );
-    buttonNamed(screen, TEXT_IGNORED_LIST[3]).click();
+    buttonLabelled(screen, TEXT_IGNORED_LIST[3]).click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(onRestore).toHaveBeenCalledWith(4);
     expect(allText(screen)).toContain("decimals");
@@ -409,7 +468,7 @@ describe("ignored list", () => {
       { rows: [row] },
       ignoredClientHandlers(client, vi.fn()),
     );
-    buttonNamed(screen, TEXT_IGNORED_LIST[3]).click();
+    buttonLabelled(screen, TEXT_IGNORED_LIST[3]).click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(client.unignoreConcept).toHaveBeenCalledWith(4);
     expect(allText(screen)).toContain(TEXT_IGNORED_LIST[8]);

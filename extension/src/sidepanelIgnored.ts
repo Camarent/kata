@@ -12,6 +12,7 @@ export type PanelSend = <T>(message: PanelMessage) => Promise<T>;
  */
 export async function loadIgnored(state: PanelState, send: PanelSend): Promise<void> {
   const list = await send<IgnoredConcept[]>({ type: "panel:ignored" });
+  // needs backend: kind (IgnoredConcept has no type field; the row's type tag stays hidden until it arrives)
   state.ignored = list.map((concept): IgnoredRowView => ({ conceptId: concept.concept_id, label: concept.label }));
 }
 
