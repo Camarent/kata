@@ -5,6 +5,18 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.22] - 2026-12-12
+
+### Added
+
+- course delete upstream call moves to course.unpublish job
+
+### Changed
+
+- course delete queues upstream unpublish job
+- regenerate openapi.json after worker-audit merge
+- audit blocking user waits, list move and keep rows
+
 ## [0.4.21] - 2026-12-12
 
 ### Added
