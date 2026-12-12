@@ -35,6 +35,8 @@ SCHEMA_TABLES = {
     "concepts",
     "concept_marks",
     "concept_aliases",
+    "concept_merges",
+    "concept_merge_rejected",
     "concept_ignored",
     "concept_views",
     "page_classifications",
