@@ -1,10 +1,12 @@
 import { h, type ComponentChild } from "preact";
+import { useState } from "preact/hooks";
 import type { CoreClient } from "../../coreClient";
 import type { ScanConceptItem } from "../../coreClientTypes";
 import type { ReviewState } from "../../messages";
 import { createPopover } from "../popover";
 import { renderStateMenu } from "../stateMenu";
 import { HL_HOVER_MENU_TEXT, REVIEW_TEXT } from "../strings";
+import { userMessage } from "../userMessage";
 import { ACTION_ICON_PATH, type ConceptActionOptions, iconButton, renderConceptActions } from "./blockMenu";
 import { createShadowHost } from "./shadowHost";
 import { renderWhichOne } from "./whichOne";
@@ -27,6 +29,8 @@ interface HlMenuBodyProps {
   conceptActions: HTMLElement | null;
   /** Opens the "Which one?" list; absent when the word has no candidate meaning. */
   onNotThisMeaning?: (() => void) | undefined;
+  /** Undoes one earlier merge of this word; rejects when the core refuses it. */
+  onUndoMerge: (mergeId: number) => Promise<void>;
 }
 
 /** A span that holds an element which keeps its own DOM and events. */
@@ -35,14 +39,46 @@ function slot(element: HTMLElement | null): ComponentChild {
   return h("span", { className: "slot", ref: (node: HTMLElement | null) => node?.replaceChildren(element) });
 }
 
-/** Concept menu body as a Preact component: concept name and state chip, definition, review row. */
+/** Concept menu body as a Preact component: concept name and state chip, definition, also-known-as line, review row. */
 function HlMenuBody(props: HlMenuBodyProps): ComponentChild {
   const { item, offline, onNotThisMeaning } = props;
+  // Labels the user undid in this menu. Read against item.alsoKnownAs, so a new item shows its own labels.
+  const [undone, setUndone] = useState<number[]>([]);
+  const [undoNote, setUndoNote] = useState("");
+  const merges = (item.alsoKnownAs ?? []).filter((merge) => !undone.includes(merge.mergeId));
+  const undo = (mergeId: number): void => {
+    setUndoNote("");
+    new Promise<void>((resolve) => resolve(props.onUndoMerge(mergeId))).then(
+      () => setUndone((ids) => [...ids, mergeId]),
+      (err: unknown) => setUndoNote(userMessage(err)),
+    );
+  };
   return h(
     "div",
     { className: "hl-hover-menu" },
     h("div", { className: "concept-line" }, h("h2", { className: "concept" }, item.label), slot(props.chip)),
     item.definition !== "" && h("p", { className: "definition" }, item.definition),
+    merges.length > 0 &&
+      h(
+        "p",
+        { className: "note", "data-role": "also-known-as" },
+        HL_HOVER_MENU_TEXT.alsoKnownAs,
+        merges.map((merge) =>
+          h(
+            "span",
+            { key: merge.mergeId },
+            " ",
+            merge.label,
+            " ",
+            h(
+              "button",
+              { type: "button", "data-role": "also-known-undo", onClick: () => undo(merge.mergeId) },
+              HL_HOVER_MENU_TEXT.undoMerge,
+            ),
+          ),
+        ),
+        h("span", { className: "note" }, undoNote),
+      ),
     h(
       "div",
       { className: "review-row" },
@@ -84,7 +120,7 @@ export interface HlMenuOptions {
   word: string;
   item: ScanConceptItem;
   offline: boolean;
-  client: Pick<CoreClient, "chooseConcept" | "reassignConcept">;
+  client: Pick<CoreClient, "chooseConcept" | "reassignConcept" | "undoConceptMerge">;
   /** Sets the concept state chosen with the New / Learning / Known buttons. */
   onState: (state: ReviewState) => void | Promise<void>;
   /** Fills `panel` with the list picker; `done` brings the menu back. No button when absent. */
@@ -154,6 +190,7 @@ export function renderHlMenu(opts: HlMenuOptions, showPanel: (content: HTMLEleme
       conceptActions:
         conceptActions === undefined ? null : renderConceptActions(document, { ...conceptActions, icons: true }),
       onNotThisMeaning,
+      onUndoMerge: (mergeId) => opts.client.undoConceptMerge(mergeId),
     }),
   );
   return overlay.host;
