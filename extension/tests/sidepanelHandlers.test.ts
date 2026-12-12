@@ -407,7 +407,7 @@ function trackPanel(replies: Record<string, FakeReply>) {
       endInFlight: () => false,
     } as unknown as ExamModeWiring,
   });
-  return { sendMessage, state, handlers };
+  return { sendMessage, state, draw, handlers };
 }
 
 /** A track as the core sends it (`TrackOut`). */
@@ -591,6 +591,23 @@ describe("track goals", () => {
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:goalSources", trackId: 1, goalId: 7 });
     expect(state.trackViews?.[1]?.sources).toEqual([{ label: "Chapter 1", added: "2026-02-03" }]);
     expect(state.trackSourcesError).toBeUndefined();
+  });
+
+  it("opening a detail draws the detail before its sources request goes out", async () => {
+    const { sendMessage, draw, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+      "panel:goalSources": { ok: true, data: [] },
+    });
+    await handlers.onTab("tracks");
+    draw.mockClear();
+    sendMessage.mockClear();
+
+    handlers.onOpenTrack?.(1);
+
+    expect(draw.mock.invocationCallOrder[0]).toBeLessThan(sendMessage.mock.invocationCallOrder[0] ?? Infinity);
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:goalSources", trackId: 1, goalId: 7 });
+    await vi.waitFor(() => expect(draw.mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 
   it("returning to the Tracks tab with a detail open keeps that track's sources", async () => {
