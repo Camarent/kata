@@ -57,14 +57,18 @@ function SettingsConnectionView({
       </wa-button>
       <wa-button
         type="button"
-        class="btn disconnect"
+        class="btn disconnect danger"
+        variant="danger"
+        appearance="outlined"
         onClick={() => void handlers.onDisconnect()}
       >
         {INLINE_PENDING_COPY.disconnect}
       </wa-button>
       <wa-button
         type="button"
-        class="btn sign-out"
+        class="btn sign-out danger"
+        variant="danger"
+        appearance="outlined"
         onClick={() => handlers.onSignOut()}
       >
         {SIGN_OUT}
@@ -122,7 +126,7 @@ function SignOutConfirmView({
       {props.failed && <p class="error">{SO_FAILED}</p>}
       <wa-button
         type="button"
-        class="btn confirm-sign-out"
+        class="btn confirm-sign-out danger"
         variant="danger"
         appearance="outlined"
         onClick={() => void confirm()}
