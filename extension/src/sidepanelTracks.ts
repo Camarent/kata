@@ -99,6 +99,8 @@ function compareMissingLast<T>(a: T | undefined, b: T | undefined, compare: (x: 
 /**
  * Loads the Tracks tab from the panel:tracks reply, then each track's first goal (panel:goals); a refused
  * goals call leaves that track without a goal. A refused list shows the could-not-load state.
+ * Bound: goals are read only for the tracks of the one page panel:tracks returns, never for the whole track history.
+ * Cost: one core GET per track per reload, run in parallel, so a page of N tracks costs N goal reads.
  * The caller passes the panel state, its message sender and its redraw.
  */
 export async function loadTrackList(

@@ -3,7 +3,10 @@ import { CoreOfflineError, CoreTimeoutError } from "../src/coreClient";
 import { renderTrackCreate } from "../src/ui/panel/trackCreate";
 import { renderTrackDetail, type TrackDetailView } from "../src/ui/panel/trackDetail";
 import { renderTracksTab, type TrackRowView } from "../src/ui/panel/tracksTab";
-import { sortTrackRows } from "../src/sidepanelTracks";
+import type { Goal, Track } from "../src/coreClientTypes";
+import type { PanelMessage } from "../src/messages";
+import type { PanelState } from "../src/sidepanelState";
+import { loadTrackList, sortTrackRows } from "../src/sidepanelTracks";
 import { failureMessage } from "../src/ui/failureMessages";
 
 const UNREACHABLE = "Server not reachable.";
@@ -468,5 +471,67 @@ describe("sortTrackRows", () => {
     const copy = [...sortRows];
     sortTrackRows(sortRows, "name", "inverse");
     expect(sortRows).toEqual(copy);
+  });
+});
+
+describe("loadTrackList goal reads", () => {
+  function trackOf(id: number): Track {
+    return {
+      id,
+      name: `Track ${id}`,
+      deadline: "2026-06-01",
+      priority: id,
+      status: "active",
+      items: [],
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    };
+  }
+
+  function goalOf(trackId: number): Goal {
+    return {
+      id: trackId * 10,
+      track_id: trackId,
+      name: `Goal ${trackId}`,
+      deadline: null,
+      created_at: "2026-01-01T00:00:00Z",
+      known: 1,
+      total: 2,
+      progress: 0.5,
+      velocity_per_day: 0,
+      pace: "ok",
+      projected_finish: null,
+    };
+  }
+
+  it("reads one goals list per track; a refused goals call leaves only that track without a goal", async () => {
+    const goalCalls: number[] = [];
+    const send = vi.fn(async <T>(message: PanelMessage): Promise<T> => {
+      if (message.type === "panel:tracks") {
+        return {
+          items: [trackOf(1), trackOf(2), trackOf(3)],
+          next_before_id: null,
+        } as T;
+      }
+      if (message.type === "panel:goals") {
+        goalCalls.push(message.trackId);
+        if (message.trackId === 2) throw new CoreOfflineError("refused");
+        return [goalOf(message.trackId)] as T;
+      }
+      throw new Error(`unexpected ${message.type}`);
+    });
+    const state = {
+      tracks: undefined,
+      trackViews: undefined,
+      trackGoalIds: undefined,
+    } as unknown as PanelState;
+    const draw = vi.fn();
+    await loadTrackList(state, send, draw);
+    expect(goalCalls.sort()).toEqual([1, 2, 3]);
+    expect(state.trackGoalIds).toEqual({ 1: 10, 3: 30 });
+    expect(state.trackViews?.[2]?.goal).toBe("");
+    expect(state.trackViews?.[1]?.goal).toBe("Goal 1");
+    expect(state.trackViews?.[3]?.goal).toBe("Goal 3");
+    expect(state.tracks?.state).toBe("ready");
   });
 });
