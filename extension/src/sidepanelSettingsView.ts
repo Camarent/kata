@@ -6,13 +6,15 @@ import { statusText } from "./ui/panel/statusText";
 import { drawScreen } from "./ui/panel/screens";
 import { renderCloudKeySettings } from "./ui/panel/CloudKeyForm";
 import {
-  renderSettingsAllowlist,
   renderSettingsAppearance,
-  renderSettingsConnection,
   renderSettingsJokes,
   renderSettingsSites,
-  renderSignOutConfirm,
 } from "./ui/panel/settingsPages";
+import { renderSettingsAllowlist } from "./ui/panel/settingsAllowlist";
+import {
+  renderSettingsConnection,
+  renderSignOutConfirm,
+} from "./ui/panel/settingsAccount";
 import {
   renderLocalModel,
   renderLocalModelSettings,

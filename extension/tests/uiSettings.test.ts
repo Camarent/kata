@@ -15,13 +15,15 @@ import {
   renderSettingsHome,
 } from "../src/ui/panel/settingsHome";
 import {
-  renderSettingsAllowlist,
   renderSettingsAppearance,
-  renderSettingsConnection,
   renderSettingsJokes,
   renderSettingsSites,
-  renderSignOutConfirm,
 } from "../src/ui/panel/settingsPages";
+import { renderSettingsAllowlist } from "../src/ui/panel/settingsAllowlist";
+import {
+  renderSettingsConnection,
+  renderSignOutConfirm,
+} from "../src/ui/panel/settingsAccount";
 import {
   TEXT_IGNORED_LIST,
   JOKE_SOURCE_OPTIONS,

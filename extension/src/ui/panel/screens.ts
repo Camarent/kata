@@ -31,13 +31,15 @@ import { renderQuizEnd } from "./quizEnd";
 import { renderQuizRun } from "./quizRun";
 import { renderSettingsHome } from "./settingsHome";
 import {
-  renderSettingsAllowlist,
   renderSettingsAppearance,
-  renderSettingsConnection,
   renderSettingsJokes,
   renderSettingsSites,
-  renderSignOutConfirm,
 } from "./settingsPages";
+import { renderSettingsAllowlist } from "./settingsAllowlist";
+import {
+  renderSettingsConnection,
+  renderSignOutConfirm,
+} from "./settingsAccount";
 import { renderSourceAdd } from "./sourceAdd";
 import { renderSourceConfirm } from "./sourceConfirm";
 import { renderTrackCreate } from "./trackCreate";
