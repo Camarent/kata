@@ -5,6 +5,30 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.23] - 2026-12-12
+
+### Added
+
+- alsoKnownAs type and undoConceptMerge wiring, base formatting kept
+- add POST merges undo route with owner-scoped 404
+- add concept_merges storage module with merge, undo and effective state
+- accept and validate same_as in scan extraction reply
+- add concept_merges and concept_merge_rejected tables
+
+### Fixed
+
+- merged item takes the canonical concept's definition
+- drop a bad optional same_as hint instead of failing the job
+- pin also-known-as and undo strings in hover-menu inventory
+- also-known-as line inline in hover menu, existing classes
+- follow merges in same-name fallback of resolve_item; revert stray re-wrap
+- list concept_merges tables in SCHEMA_TABLES
+
+### Changed
+
+- document concept merges, auto-merge scan hook, migration 0031 and the undo route in core module doc
+- add scan.alias_merge_threshold row
+
 ## [0.4.22] - 2026-12-12
 
 ### Added
