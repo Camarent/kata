@@ -480,7 +480,7 @@ describe("renderPanel", () => {
       status: { kind: "idle" },
     };
     renderPanel(root, state, handlers());
-    expect(root.querySelectorAll("li.rrow")).toHaveLength(3);
+    expect(root.querySelectorAll(".groups li.rrow")).toHaveLength(3);
     expect(root.querySelector("section.group")).toBeNull();
   });
 
@@ -641,14 +641,14 @@ describe("renderPanel", () => {
       handlers(),
     );
     expect(root.querySelector("p.empty")).toBeNull();
-    expect(root.querySelectorAll("li.rrow")).toHaveLength(1);
+    expect(root.querySelectorAll(".groups li.rrow")).toHaveLength(1);
   });
 
   it("the scan screen lists both scan rows by label", () => {
     const rows = [row(1, "c", "pan", false), row(2, "c", "whisk", true)];
     renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
     const labels = [
-      ...root.querySelectorAll("section.scan-results li.rrow span.nm"),
+      ...root.querySelectorAll("section.scan-results .groups li.rrow span.nm"),
     ].map((node) => node.textContent);
     expect(labels).toEqual(["pan", "whisk"]);
   });
@@ -660,7 +660,7 @@ describe("renderPanel", () => {
     ];
     renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
     const labels = [
-      ...root.querySelectorAll("section.scan-results li.rrow span.nm"),
+      ...root.querySelectorAll("section.scan-results .groups li.rrow span.nm"),
     ].map((node) => node.textContent);
     expect(labels).toEqual(["pan"]);
     expect(root.querySelector("p.failed")?.textContent).toBe(
@@ -675,7 +675,7 @@ describe("renderPanel", () => {
     ];
     renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
     const labels = [
-      ...root.querySelectorAll("section.scan-results li.rrow span.nm"),
+      ...root.querySelectorAll("section.scan-results .groups li.rrow span.nm"),
     ].map((node) => node.textContent);
     expect(labels).toEqual(["pan"]);
     expect(
@@ -996,9 +996,9 @@ describe("renderPanel", () => {
     const progress = Array.from(root.querySelectorAll(".progress")).map(
       (el) => el.textContent ?? "",
     );
-    expect(progress).toHaveLength(2);
+    // A track with no progress value draws no Progress element.
+    expect(progress).toHaveLength(1);
     expect(progress[0]).toContain("50%");
-    expect(progress[1]).not.toContain("%");
     expect(root.textContent).toContain("Latin");
   });
 
@@ -1641,7 +1641,7 @@ describe("rowsFromScanResult", () => {
     const panel = document.createElement("div");
     renderPanel(panel, { session, rows, status: { kind: "idle" } }, handlers());
     const labels = [
-      ...panel.querySelectorAll("section.scan-results li.rrow span.nm"),
+      ...panel.querySelectorAll("section.scan-results .groups li.rrow span.nm"),
     ].map((node) => node.textContent);
     expect(labels).toEqual(["Algebra"]);
     expect(

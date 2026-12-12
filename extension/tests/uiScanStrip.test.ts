@@ -253,10 +253,10 @@ describe("scan strip", () => {
       blocks: [{ blockId: "b1", concepts: [{ name: "x", state: "new" }] }] as never,
     });
     renderPanel(root, state, handlers());
-    expect(root.querySelectorAll("section.scan-results ul.rows li")).toHaveLength(1);
+    expect(root.querySelectorAll("section.scan-results .groups ul.rows li")).toHaveLength(1);
     expect(root.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.scanning);
     applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "done", index: 1, total: 2, target: { topicId: 7, area: "math", topic: "Algebra" }, blocks: [{ blockId: "b2", concepts: [] }] as never });
     renderPanel(root, state, handlers());
-    expect(root.querySelectorAll("section.scan-results ul.rows li")).toHaveLength(2);
+    expect(root.querySelectorAll("section.scan-results .groups ul.rows li")).toHaveLength(2);
   });
 });

@@ -192,7 +192,7 @@ describe("sign-out confirm", () => {
       { unsynced: 1, failed: false },
       { onConfirm: vi.fn(), onCancel: vi.fn() },
     );
-    expect(allText(screen)).toContain("1 marks are not synced.");
+    expect(allText(screen)).toContain("1 mark is not synced.");
   });
 
   it("hides the unsynced note with no marks waiting and shows the failure", () => {

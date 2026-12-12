@@ -5,6 +5,11 @@
  */
 import { SHARED_RULES_CSS } from "./sharedCss";
 import { TOKENS_CSS } from "./tokens";
+import { COURSE_CSS } from "./panel/courseCss";
+import { EM_CSS } from "./panel/emCss";
+import { HEADER_CSS } from "./panel/headerCss";
+import { SCAN_FRAME_CSS } from "./panel/scanFrameCss";
+import { TRACKS_CSS } from "./panel/tracksCss";
 
 /** Panel shell, fields, tree, rows, review bars and banners; the shared base comes from sharedCss. */
 export const PANEL_RULES_CSS = `
@@ -143,6 +148,14 @@ export const STATUS_RULES_CSS = `
 .empty { color: var(--color-text-muted); text-align: center; padding: var(--space-3) 0; }
 `;
 
-/** Panel styles: tokens, the shared base, the status rules, then the panel rules. */
+/** Panel styles: tokens, the shared base, the status rules, the panel rules, then the per-screen rules. */
 export const PANEL_CSS =
-  TOKENS_CSS + SHARED_RULES_CSS + STATUS_RULES_CSS + PANEL_RULES_CSS;
+  TOKENS_CSS +
+  SHARED_RULES_CSS +
+  STATUS_RULES_CSS +
+  PANEL_RULES_CSS +
+  HEADER_CSS +
+  SCAN_FRAME_CSS +
+  TRACKS_CSS +
+  COURSE_CSS +
+  EM_CSS;
