@@ -48,6 +48,8 @@ EXPECTED_SCREENS = [
     "review",
     "card-scan",
     "card-summary",
+    "card-scan-done",
+    "card-summary-filled",
     "course-generate",
     "course-page",
     "quiz-run",
