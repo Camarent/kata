@@ -241,6 +241,24 @@ def test_same_as_merges_concept_and_output_names_the_canonical_one(
     assert [known["label"] for known in item["alsoKnownAs"]] == ["Cell division"]
 
 
+def test_merged_item_takes_the_canonical_definition(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-merge-definition")
+    area, topic = _shared_topic(conn)
+    target = _shared_concept(conn, topic, "Mitosis")
+    conn.execute(
+        "UPDATE concepts SET definition = %s WHERE id = %s",
+        ("Cell division into two daughter cells.", target),
+    )
+    create_concept(conn, topic, "Cell division", owner_user_id=alice)
+    concept = _concept("Cell division", "Cell division")
+    concept["same_as"] = {"name": "Mitosis", "confidence": 0.99}
+    worker = {"blocks": [{"id": 1, "concepts": [concept]}]}
+    output = _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
+    item = output["blocks"][0]["concepts"][0]
+    assert item["conceptId"] == target
+    assert item["definition"] == "Cell division into two daughter cells."
+
+
 def _run_payload(
     conn: psycopg.Connection[Any],
     user_id: int,

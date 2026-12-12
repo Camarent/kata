@@ -78,7 +78,9 @@ def set_concept_mark(
     )
 
 
-def concept_mark_source(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> tuple[str, str] | None:
+def concept_mark_source(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int
+) -> tuple[str, str] | None:
     """Return (state, source) of the mark of `user_id` on `concept_id`, or None when there is no mark."""
     row = conn.execute(
         "SELECT state, source FROM concept_marks WHERE user_id = %s AND concept_id = %s",
@@ -139,6 +141,15 @@ def concept_label(conn: psycopg.Connection[Any], concept_id: int) -> str:
     return str(row[0])
 
 
+def concept_definition(conn: psycopg.Connection[Any], concept_id: int) -> str:
+    """Definition of concept `concept_id`; empty when none is set.
+    Raises LookupError when the concept does not exist."""
+    row = conn.execute("SELECT definition FROM concepts WHERE id = %s", (concept_id,)).fetchone()
+    if row is None:
+        raise LookupError(f"concept {concept_id} does not exist")
+    return str(row[0])
+
+
 def _require_visible(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> None:
     """Raise LookupError when concept `concept_id` is not visible to `user_id`."""
     if not concept_visible(conn, user_id, concept_id):
@@ -151,7 +162,9 @@ def set_concept_definition(
     """Set the one-line definition of concept `concept_id`.
     Raises LookupError when the concept is not visible, PermissionError when it is shared (owner NULL)."""
     _require_visible(conn, user_id, concept_id)
-    owner_row = conn.execute("SELECT owner_user_id FROM concepts WHERE id = %s", (concept_id,)).fetchone()
+    owner_row = conn.execute(
+        "SELECT owner_user_id FROM concepts WHERE id = %s", (concept_id,)
+    ).fetchone()
     if owner_row is None or owner_row[0] is None:
         raise PermissionError(f"shared concept {concept_id} cannot be edited by user {user_id}")
     conn.execute("UPDATE concepts SET definition = %s WHERE id = %s", (definition, concept_id))
@@ -201,7 +214,9 @@ def delete_concept(conn: psycopg.Connection[Any], user_id: int, concept_id: int)
     """Hard-delete a concept owned by `user_id`. Its marks, aliases and ignore rows go with it (cascade).
     Raises LookupError when the concept is not visible, PermissionError when it is shared (owner NULL)."""
     _require_visible(conn, user_id, concept_id)
-    owner_row = conn.execute("SELECT owner_user_id FROM concepts WHERE id = %s", (concept_id,)).fetchone()
+    owner_row = conn.execute(
+        "SELECT owner_user_id FROM concepts WHERE id = %s", (concept_id,)
+    ).fetchone()
     if owner_row is None or owner_row[0] is None:
         raise PermissionError(f"shared concept {concept_id} cannot be deleted by user {user_id}")
     conn.execute("DELETE FROM concepts WHERE id = %s", (concept_id,))

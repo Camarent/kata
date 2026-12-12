@@ -21,7 +21,7 @@ from kata_core.scan.auto_merge import maybe_merge
 from kata_core.scan.resolve import ResolvedItem, is_ignored, resolve_item
 from kata_core.scan.teachable import teachable
 from kata_core.storage.concept_merges import active_merges_of, canonical_of, effective_state
-from kata_core.storage.concepts import concept_label, concept_topic_id
+from kata_core.storage.concepts import concept_definition, concept_label, concept_topic_id
 from kata_core.storage.scan_blocks import block_concepts, remember_block_concepts
 from kata_core.storage.taxonomy import topic_visible
 
@@ -222,7 +222,7 @@ def _resolve_concept(
 def _canonical_item(
     conn: psycopg.Connection[Any], user_id: int, item: ResolvedItem
 ) -> ResolvedItem:
-    """Return `item` moved to the canonical concept of its id: its label and state come from there."""
+    """Return `item` moved to the canonical concept of its id: label, definition and state come from there."""
     if item.concept_id is None:
         return item
     canonical_id = canonical_of(conn, user_id, item.concept_id)
@@ -230,6 +230,7 @@ def _canonical_item(
         item,
         concept_id=canonical_id,
         label=concept_label(conn, canonical_id),
+        definition=concept_definition(conn, canonical_id),
         state=effective_state(conn, user_id, canonical_id),
     )
 
