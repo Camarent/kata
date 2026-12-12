@@ -465,7 +465,7 @@ def test_interactive_token_cannot_enqueue_worker_only_kinds(
 ) -> None:
     """Worker-only kinds (quiz.generate, course.publish, ...) answer 403 and queue nothing for a user."""
     headers = _user_token(client, db, cfg, "ana")
-    for kind in ("quiz.generate", "course.publish", "syllabus.extract"):
+    for kind in ("quiz.generate", "course.publish", "course.unpublish", "syllabus.extract"):
         resp = client.post("/jobs", json={"kind": kind, "payload": "{}"}, headers=headers)
         assert resp.status_code == 403, kind
     assert (

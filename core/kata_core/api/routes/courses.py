@@ -7,10 +7,8 @@ Every route needs the `trainer` feature: when it is off the answer is 404 `featu
 from __future__ import annotations
 
 import json
-import logging
 from typing import Annotated, Any, NamedTuple
 
-import httpx
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
@@ -20,8 +18,8 @@ from kata_core.auth.service import UserContext
 from kata_core.config import MAX_COURSES_UNLIMITED, Config
 from kata_core.jobs.queue import enqueue
 from kata_core.knowledge.mastery import base_score
-from kata_core.learn.client import SECTION, LearnError, learn_client
-from kata_core.trainer import publish
+from kata_core.learn.client import SECTION
+from kata_core.trainer import publish, unpublish
 from kata_core.trainer.gaps import GapRuleError, select_gaps
 from kata_core.trainer.job_kinds import COURSE_GENERATE_KIND
 from kata_core.trainer.rungs import START_RUNG_MAX, START_RUNG_MIN, start_rung
@@ -53,7 +51,6 @@ PUBLISH_BUSY_STATES = (
     "building",
 )  # a course mid-publish cannot be regenerated: the publish reads the source the regenerate rewrites
 MISSING_STATE = "missing"  # a course concept no longer visible to the caller (deleted or foreign)
-log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/courses", dependencies=[Depends(require_feature("trainer"))])
 
@@ -443,24 +440,19 @@ def get_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> Cours
 def delete_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> Response:
     """Delete one course of the caller. 404 when it is missing or belongs to another user.
 
-    The local delete decides the status. With the learn integration on, the course is also
-    deleted upstream under the learn id stored at creation (a later `course_prefix` change does not
-    re-address it); an upstream failure is logged and does not fail the request.
+    The local delete decides the status. With the learn integration on, a `course.unpublish` job
+    deletes the course upstream under the learn id stored at creation (a later `course_prefix` change
+    does not re-address it); the job runs off the request, so its failure never fails the request.
     """
     course = get_course(conn, ctx.user_id, course_id)
     if course is None or not delete_course(conn, ctx.user_id, course_id):
         raise HTTPException(status_code=404, detail="course not found")
-    # A NULL learn_course_id predates the learn id column: no upstream id is known, nothing is sent.
+    # A NULL learn_course_id predates the learn id column: no upstream id is known, nothing is queued.
     if publish.enabled(cfg) and course.learn_course_id is not None:
-        _delete_upstream(cfg, course.learn_course_id)
+        enqueue(
+            conn,
+            ctx.user_id,
+            json.dumps({"learn_id": course.learn_course_id}),
+            kind=unpublish.KIND,
+        )
     return Response(status_code=204)
-
-
-def _delete_upstream(cfg: Config, learn_id: str) -> None:
-    """Delete the course by its stored learn id; log a failure (the error text has no token)."""
-    try:
-        with learn_client(cfg) as client:
-            client.delete_learn_course(learn_id)
-    # a malformed base_url raises InvalidURL
-    except (LearnError, httpx.HTTPError, httpx.InvalidURL) as exc:
-        log.warning("learn delete of course %s failed: %s", learn_id, exc)

@@ -11,7 +11,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from kata_core.config import Config
+from kata_core.jobs.queue import get_job
 from kata_core.learn import client as learn_client
+from kata_core.trainer import unpublish
 from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
@@ -472,16 +474,18 @@ class _FakeToken:
 
 def _learn_on(
     client: TestClient, cfg: Config, monkeypatch: pytest.MonkeyPatch, fake: _FakeLearn
-) -> None:
+) -> Config:
     """Turn the learn integration on against `fake`; the cfg change lives on this test's app only."""
     learn = {**cfg.sections["learn_api"], "base_url": "https://learn.test"}
-    client.app.state.cfg = Config(sections={**cfg.sections, "learn_api": learn})
+    learn_cfg = Config(sections={**cfg.sections, "learn_api": learn})
+    client.app.state.cfg = learn_cfg
     monkeypatch.setattr(
         learn_client.httpx,
         "Client",
         lambda *args, **kwargs: SimpleNamespace(request=fake.request, close=lambda: None),
     )
     monkeypatch.setattr(learn_client, "TokenSource", _FakeToken)
+    return learn_cfg
 
 
 def _learn_id(db: ScratchDatabase, course_id: object) -> str:
@@ -543,6 +547,31 @@ def test_ready_course_open_url_is_template_output(
     assert body["open_url"] == template.format(learn_course_id=_learn_id(db, course["id"]))
 
 
+def _run_queued_unpublish(
+    db: ScratchDatabase, learn_cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Run every queued `course.unpublish` job, with `learn_cfg` as the process config."""
+    monkeypatch.setattr(unpublish, "process_config", lambda: learn_cfg)
+    with db.connect() as conn:
+        queued = conn.execute(
+            "SELECT id, user_id FROM jobs WHERE kind = %s", (unpublish.KIND,)
+        ).fetchall()
+        for job_id, user_id in queued:
+            job = get_job(conn, job_id, user_id)
+            assert job is not None
+            unpublish.handle(conn, job)
+
+
+def _unpublish_job_count(db: ScratchDatabase) -> int:
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT count(*) FROM jobs WHERE kind = %s", (unpublish.KIND,)
+        ).fetchone()
+    assert row is not None
+    count: int = row[0]
+    return count
+
+
 def test_delete_calls_learn_and_removes_course(
     client: TestClient, db: ScratchDatabase, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -553,9 +582,12 @@ def test_delete_calls_learn_and_removes_course(
     )
     learn_id = _learn_id(db, course["id"])
     fake = _FakeLearn(status=200)
-    _learn_on(client, cfg, monkeypatch, fake)
+    learn_cfg = _learn_on(client, cfg, monkeypatch, fake)
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    assert fake.seen == []
+    assert _unpublish_job_count(db) == 1
+    _run_queued_unpublish(db, learn_cfg, monkeypatch)
     assert fake.seen == [("DELETE", f"https://learn.test/api/v1/courses/{learn_id}")]
     assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
 
@@ -569,9 +601,10 @@ def test_delete_survives_upstream_500(
         client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
     )
     fake = _FakeLearn(status=500)
-    _learn_on(client, cfg, monkeypatch, fake)
+    learn_cfg = _learn_on(client, cfg, monkeypatch, fake)
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    _run_queued_unpublish(db, learn_cfg, monkeypatch)
     assert [method for method, _ in fake.seen] == ["DELETE"]
     assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
 
@@ -585,9 +618,10 @@ def test_delete_survives_network_failure(
         client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
     )
     fake = _FakeLearn(exc=httpx.ConnectError("refused"))
-    _learn_on(client, cfg, monkeypatch, fake)
+    learn_cfg = _learn_on(client, cfg, monkeypatch, fake)
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    _run_queued_unpublish(db, learn_cfg, monkeypatch)
     assert [method for method, _ in fake.seen] == ["DELETE"]
     assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
 
@@ -601,10 +635,12 @@ def test_delete_survives_malformed_learn_base_url(
         client, ana, {"title": "lists", "concept_ids": [_concept(client, ana, topic, "lists")]}
     )
     learn = {**cfg.sections["learn_api"], "base_url": "http://[bad"}
-    client.app.state.cfg = Config(sections={**cfg.sections, "learn_api": learn})
+    bad_cfg = Config(sections={**cfg.sections, "learn_api": learn})
+    client.app.state.cfg = bad_cfg
     monkeypatch.setattr(learn_client, "TokenSource", _FakeToken)
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    _run_queued_unpublish(db, bad_cfg, monkeypatch)
     assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
 
 
@@ -625,9 +661,10 @@ def test_learn_id_and_delete_url_use_course_prefix(
     )
     assert _learn_id(db, course["id"]) == f"kata-{course['id']}"
     fake = _FakeLearn(status=200)
-    _learn_on(client, prefixed, monkeypatch, fake)
+    learn_cfg = _learn_on(client, prefixed, monkeypatch, fake)
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    _run_queued_unpublish(db, learn_cfg, monkeypatch)
     assert fake.seen == [("DELETE", f"https://learn.test/api/v1/courses/kata-{course['id']}")]
 
 
@@ -649,7 +686,7 @@ def test_delete_uses_stored_learn_id_after_course_prefix_change(
     assert _learn_id(db, course["id"]) == f"old-{course['id']}"
     fake = _FakeLearn(status=200)
     # the operator changes the prefix after the course was created
-    _learn_on(
+    learn_cfg = _learn_on(
         client,
         Config(
             sections={
@@ -662,6 +699,7 @@ def test_delete_uses_stored_learn_id_after_course_prefix_change(
     )
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    _run_queued_unpublish(db, learn_cfg, monkeypatch)
     assert fake.seen == [("DELETE", f"https://learn.test/api/v1/courses/old-{course['id']}")]
 
 
@@ -681,6 +719,7 @@ def test_delete_without_learn_base_url_makes_no_upstream_call(
     )
 
     assert client.delete(f"/v1/courses/{course['id']}", headers=ana).status_code == 204
+    assert _unpublish_job_count(db) == 0
     assert fake.seen == []
     assert client.get(f"/v1/courses/{course['id']}", headers=ana).status_code == 404
 

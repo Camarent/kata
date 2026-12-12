@@ -41,7 +41,11 @@ from kata_core.relay.service import RELAY_CLOUD_KIND, RELAY_KIND
 from kata_core.jobs.failure import FailureCode, ProviderOutcome
 from kata_core.storage.marks import is_known
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
-from kata_core.trainer.job_kinds import COURSE_GENERATE_KIND, COURSE_PUBLISH_KIND
+from kata_core.trainer.job_kinds import (
+    COURSE_GENERATE_KIND,
+    COURSE_PUBLISH_KIND,
+    COURSE_UNPUBLISH_KIND,
+)
 
 router = APIRouter(prefix="/jobs")
 
@@ -52,6 +56,7 @@ WORKER_ONLY_KINDS = frozenset(
     {
         COURSE_GENERATE_KIND,
         COURSE_PUBLISH_KIND,
+        COURSE_UNPUBLISH_KIND,
         QUIZ_FETCH_KIND,
         QUIZ_GENERATE_KIND,
         READER_EXTRACT_KIND,
