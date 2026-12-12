@@ -37,6 +37,12 @@ describe("quiz run", () => {
     expect(screen.querySelector(".quote")?.textContent).toBe("SYN starts the handshake.");
   });
 
+  it("ready with a question draws no status line, so the loading text is not the first thing shown", () => {
+    const screen = renderQuizRun({ state: "ready", question: QUESTION, index: 1, total: 5 }, ACTIONS);
+    expect(screen.querySelector(".status")).toBeNull();
+    expect(screen.querySelector(".question")?.textContent).toBe("What does SYN do?");
+  });
+
   it("offers Next before the last question and Finish on it", () => {
     const actions = { onNext: vi.fn(), onFinish: vi.fn(), onStop: vi.fn() };
     const screen = renderQuizRun({ state: "ready", question: QUESTION, index: 1, total: 5 }, actions);

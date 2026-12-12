@@ -68,9 +68,9 @@ function ExamResultBody({
           <li key={c.concept_id} class={c.correct ? "exam-row-known" : "exam-row-needs"}>
             {name(c.concept_id)}{" "}
             {c.correct ? (
-              <span class="sg known">{KNOWN}</span>
+              <wa-badge class="sg known">{KNOWN}</wa-badge>
             ) : (
-              <span class="sg learning">{NEEDS_PRACTICE}</span>
+              <wa-badge class="sg learning">{NEEDS_PRACTICE}</wa-badge>
             )}
             {openItems !== undefined && itemsCourse === true && !c.correct && (
               <wa-button

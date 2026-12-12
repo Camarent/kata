@@ -387,6 +387,15 @@ describe("panel shell screens, one test per inventory state", () => {
     expect(root.querySelector("nav.tabs wa-tab.tab-courses")?.getAttribute("aria-selected")).toBe("true");
   });
 
+  it("tab index: the tab bar lists scan, courses, tracks, review in that order", () => {
+    const root = document.createElement("div");
+    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "scan" }, handlers());
+    const order = [...root.querySelectorAll("nav.tabs wa-tab")].map((tab) =>
+      tab.className.split(" ").find((c) => c.startsWith("tab-")),
+    );
+    expect(order).toEqual(["tab-scan", "tab-courses", "tab-tracks", "tab-review"]);
+  });
+
   it("header: the Settings button opens the settings tab and is not a tab", () => {
     const root = document.createElement("div");
     const onTab = vi.fn();

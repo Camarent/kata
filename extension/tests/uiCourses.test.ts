@@ -431,7 +431,7 @@ describe("course page concepts through the panel handlers", () => {
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:courseConcepts", courseId: 7 });
     root.append(renderCoursesView(state, handlers()));
     expect(textsOf(root, "li span.label")).toEqual(["Vectors", "Matrices"]);
-    expect(textsOf(root, "li span.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
+    expect(textsOf(root, "li wa-badge.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
     expect(textsOf(root, "p.course-progress")).toEqual(["1 of 2 known"]);
   });
 
@@ -568,7 +568,7 @@ describe("course page, one test per inventory state", () => {
     root.append(renderCoursePage({ title: "Linear algebra", concepts: TWO_CONCEPTS, loadFailed: false, onBack }));
     expect(textsOf(root, "h3")).toEqual([TEXT_COURSE_PAGE[0]]);
     expect(textsOf(root, "li span.label")).toEqual(["Vectors", "Matrices"]);
-    expect(textsOf(root, "li span.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
+    expect(textsOf(root, "li wa-badge.sg")).toEqual([REVIEW_TEXT.known, REVIEW_TEXT.new]);
     buttonNamed(root, TEXT_COURSE_PAGE[2]).click();
     expect(onBack).toHaveBeenCalledTimes(1);
   });
@@ -578,6 +578,14 @@ describe("course page, one test per inventory state", () => {
     expect(textsOf(root, "p.course-progress")).toEqual(["1 of 2 known"]);
     const bar = root.querySelector<HTMLProgressElement>("progress.course-bar");
     expect([bar?.value, bar?.max]).toEqual([1, 2]);
+  });
+
+  it("draws each concept row with its state chip class, one row per concept", () => {
+    root.append(renderCoursePage({ title: "Linear algebra", concepts: TWO_CONCEPTS, loadFailed: false, onBack: vi.fn() }));
+    expect(root.querySelectorAll("li.course-concept")).toHaveLength(TWO_CONCEPTS.length);
+    expect(Array.from(root.querySelectorAll("li.course-concept > wa-badge.sg"), (chip) => chip.getAttribute("class"))).toEqual(
+      TWO_CONCEPTS.map((concept) => `sg ${concept.state}`),
+    );
   });
 
   it("uses a section with no nested main and no h1", () => {

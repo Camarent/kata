@@ -101,13 +101,24 @@ describe("exam result, one test per inventory state", () => {
 
   it("loaded: each row carries a state chip, Known for right answers and Needs practice for wrong ones", () => {
     const box = renderExamResult({ result: RESULT }, RESULT_HANDLERS());
-    expect([...box.querySelectorAll(".exam-row-known .sg")].map((chip) => chip.textContent)).toEqual([
+    // wa-badge, not span: the chip tint and border come from variables only wa-badge reads.
+    expect([...box.querySelectorAll(".exam-row-known wa-badge.sg.known")].map((chip) => chip.textContent)).toEqual([
       TEXT_EXAM_RESULT[1],
       TEXT_EXAM_RESULT[1],
     ]);
-    expect([...box.querySelectorAll(".exam-row-needs .sg")].map((chip) => chip.textContent)).toEqual([
+    expect([...box.querySelectorAll(".exam-row-needs wa-badge.sg.learning")].map((chip) => chip.textContent)).toEqual([
       TEXT_EXAM_RESULT[2],
     ]);
+  });
+
+  it("loaded: on a wrong row the Needs practice chip comes before Open course items, as in the reference", () => {
+    const box = renderExamResult({ result: RESULT, itemsCourse: true }, RESULT_HANDLERS());
+    const row = box.querySelector(".exam-row-needs");
+    const chip = row?.querySelector(".sg");
+    const button = row?.querySelector(".exam-open-items");
+    expect(chip).toBeTruthy();
+    expect(button).toBeTruthy();
+    expect(chip && button ? chip.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING : 0).toBeTruthy();
   });
 
   it("loaded: all wrong answers still draw the note and one row per concept", () => {
