@@ -12,7 +12,6 @@ from contextlib import contextmanager
 from typing import Any
 
 import pytest
-from selenium.webdriver.support.ui import WebDriverWait
 
 from browser.panel_page import (
     PANEL_WAIT_SECONDS,
@@ -157,6 +156,8 @@ def _click(driver: Any, css: str) -> None:
 @contextmanager
 def _scan_results(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
     """Signed-in panel with a finished scan from the lesson tab; yields once a result row is drawn."""
+    from selenium.webdriver.support.ui import WebDriverWait
+
     received: list[str] = []
     driver.get(f"{page_server}{LESSON_PATH}")
     driver.switch_to.new_window("tab")
