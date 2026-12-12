@@ -412,6 +412,71 @@ describe("examResult onOpenItems", () => {
   });
 });
 
+describe("track list goals and source add", () => {
+  it("loading the Tracks tab for 3 tracks sends one panel:trackGoals and no panel:goals", async () => {
+    const threeTracks = { items: [track(1, "Rust"), track(2, "Go"), track(3, "Zig")], next_before_id: null };
+    const { sendMessage, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: threeTracks },
+      "panel:trackGoals": { ok: true, data: { 1: [goal()], 2: [], 3: [] } },
+    });
+
+    await handlers.onTab("tracks");
+
+    const types = sendMessage.mock.calls.map(([message]) => message.type);
+    expect(types.filter((type) => type === "panel:trackGoals")).toHaveLength(1);
+    expect(types).not.toContain("panel:goals");
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:trackGoals", trackIds: [1, 2, 3] });
+  });
+
+  it("source add with pasted text sends it to the track's first goal, then reloads the sources", async () => {
+    const { sendMessage, state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
+      "panel:addGoalSource": { ok: true, data: {} },
+      "panel:goalSources": { ok: true, data: [] },
+    });
+    await handlers.onTab("tracks");
+    state.trackScreen = { kind: "source-add", trackId: 1 };
+
+    handlers.sourceAdd?.onAddSource("hello world");
+
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:goalSources", trackId: 1, goalId: 7 }),
+    );
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "panel:addGoalSource",
+      trackId: 1,
+      goalId: 7,
+      input: { kind: "text", label: "hello world", body: "hello world" },
+    });
+  });
+
+  it("a refused source add sets the failed status and keeps the add-source screen", async () => {
+    const { state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
+      "panel:addGoalSource": { ok: false, error: "gone" },
+    });
+    await handlers.onTab("tracks");
+    state.trackScreen = { kind: "source-add", trackId: 1 };
+
+    handlers.sourceAdd?.onAddSource("hello world");
+
+    await vi.waitFor(() => expect(state.sourceAddStatus).toBe("failed"));
+    expect(state.trackScreen).toEqual({ kind: "source-add", trackId: 1 });
+  });
+
+  it("a track without a goal id sends nothing and sets the failed status", async () => {
+    const { sendMessage, state, handlers } = trackPanel({});
+    state.trackScreen = { kind: "source-add", trackId: 1 };
+
+    handlers.sourceAdd?.onAddSource("hello world");
+
+    expect(state.sourceAddStatus).toBe("failed");
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+});
+
 /** A reply the panel fake gives for one message type. */
 type FakeReply = { ok: true; data?: unknown } | { ok: false; error: string };
 
