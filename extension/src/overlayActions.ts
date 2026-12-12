@@ -1,6 +1,7 @@
 import { REVIEW_TEXT } from "./ui/strings";
 import type { LastActionStore } from "./ui/undo";
 import type { PanelMessage, PanelReply, ReviewState, RuntimeLike } from "./messages";
+import { QUIZ_PIN_GAP_PX } from "./ui/overlay/quizPin";
 
 /** Sends one panel message through the background; returns the reply data, throws the background's error when it failed. */
 export async function panelData(runtime: RuntimeLike, message: PanelMessage): Promise<unknown> {
@@ -46,11 +47,32 @@ export function commitConceptAction(runtime: RuntimeLike, conceptId: number, act
   sendPanel(runtime, message).catch(() => undefined);
 }
 
-/** Places the menu under its block, in page coordinates. */
+/** Class of the section quiz pin card (quizPin.tsx). */
+const QUIZ_PIN_CLASS = "kata-quiz-pin";
+
+function intersects(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/**
+ * Places the menu under its block, in page coordinates. When the menu would cover a section quiz
+ * pin in the same overlay root, the menu moves below that pin; the pin stays where it is.
+ */
 export function placeBelow(menu: HTMLElement, block: HTMLElement): void {
   const rect = block.getBoundingClientRect();
   const view = block.ownerDocument.defaultView;
+  const scrollY = view?.scrollY ?? 0;
   menu.style.position = "absolute";
-  menu.style.top = `${rect.bottom + (view?.scrollY ?? 0)}px`;
+  menu.style.top = `${rect.bottom + scrollY}px`;
   menu.style.left = `${rect.left + (view?.scrollX ?? 0)}px`;
+  const root = menu.getRootNode();
+  if (!(root instanceof Document || root instanceof DocumentFragment)) return;
+  const menuRect = menu.getBoundingClientRect();
+  for (const pin of root.querySelectorAll<HTMLElement>(`.${QUIZ_PIN_CLASS}`)) {
+    const pinRect = pin.getBoundingClientRect();
+    if (intersects(menuRect, pinRect)) {
+      menu.style.top = `${pinRect.bottom + QUIZ_PIN_GAP_PX + scrollY}px`;
+      return;
+    }
+  }
 }

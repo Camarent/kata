@@ -9,6 +9,7 @@ import {
 } from "../src/ui/overlay/blockMenu";
 import { mountCardHost } from "../src/cardHost";
 import { mountFloatingUi } from "../src/content";
+import { placeBelow } from "../src/overlayActions";
 import type { StorageChangeSource } from "../src/examMode";
 import { SETTINGS_KEYS } from "../src/settingsStore";
 import type { StorageArea } from "../src/tokenStore";
@@ -206,6 +207,40 @@ describe("floating UI theme", () => {
     } finally {
       ui.dispose();
     }
+  });
+});
+
+describe("float placement under a block", () => {
+  // A block, its section quiz pin and a menu in one shadow root; the rects are stubbed (jsdom has no layout).
+  const rectOf = (top: number, bottom: number): DOMRect =>
+    ({ top, bottom, left: 0, right: 200, width: 200, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  const setup = (pinRect: DOMRect): { block: HTMLElement; menu: HTMLElement; host: HTMLElement } => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = host.attachShadow({ mode: "open" });
+    const block = document.createElement("p");
+    block.getBoundingClientRect = () => rectOf(50, 100);
+    const pin = document.createElement("div");
+    pin.className = "kata-quiz-pin";
+    pin.getBoundingClientRect = () => pinRect;
+    const menu = document.createElement("div");
+    menu.getBoundingClientRect = () => rectOf(110, 300);
+    root.append(block, pin, menu);
+    return { block, menu, host };
+  };
+
+  it("moves the menu below a quiz pin it would cover: top is the pin bottom plus 8", () => {
+    const { block, menu, host } = setup(rectOf(120, 150));
+    placeBelow(menu, block);
+    expect(menu.style.top).toBe("158px");
+    host.remove();
+  });
+
+  it("leaves the menu under its block when no quiz pin is covered", () => {
+    const { block, menu, host } = setup(rectOf(500, 540));
+    placeBelow(menu, block);
+    expect(menu.style.top).toBe("100px");
+    host.remove();
   });
 });
 
