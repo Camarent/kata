@@ -15,6 +15,7 @@ import type {
   GoalSource,
   MiniQuestion,
   PointIn,
+  SourceIn,
   Track,
   TrackIn,
   TrackPage,
@@ -66,6 +67,22 @@ export function listGoalSources(client: CoreClient, trackId: number, goalId: num
     "GET",
     `/v1/tracks/${encodeURIComponent(trackId)}/goals/${encodeURIComponent(goalId)}/sources`,
   );
+}
+
+/** `POST /v1/tracks/{id}/goals/{goal_id}/sources`: add a text source to a goal; replies the new source. */
+export function addGoalSource(client: CoreClient, trackId: number, goalId: number, input: SourceIn): Promise<GoalSource> {
+  return client.request<GoalSource>(
+    "POST",
+    `/v1/tracks/${encodeURIComponent(trackId)}/goals/${encodeURIComponent(goalId)}/sources`,
+    input,
+  );
+}
+
+/** `GET /v1/tracks/goals?track_ids=1,2`: the goals of many tracks in one request, keyed by track id. Other tracks are omitted. */
+export async function listGoalsBatch(client: CoreClient, trackIds: number[]): Promise<Record<number, Goal[]>> {
+  const query = new URLSearchParams({ track_ids: trackIds.join(",") });
+  const res = await client.request<{ goals: Record<number, Goal[]> }>("GET", `/v1/tracks/goals?${query.toString()}`);
+  return res.goals;
 }
 
 /** `POST /v1/tracks/{id}/goals/{goal_id}/list`: make a list from the goal's missing concepts. */
