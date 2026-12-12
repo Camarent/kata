@@ -70,11 +70,16 @@ DEFAULT_SOURCES: tuple[Source, ...] = (
 _DEFAULT_TIER_BY_HOST: dict[str, Tier] = {source.host: source.tier for source in DEFAULT_SOURCES}
 
 
-def classify(url: str) -> Tier | None:
-    """Return the tier of `url`, or None when it is not an allowed source.
+def default_tier(host: str) -> Tier | None:
+    """Return the default tier of `host`, or None when it is not a default source host."""
+    return _DEFAULT_TIER_BY_HOST.get(host)
 
-    A default host keeps its default tier. Anything else, a non-https scheme, userinfo, or a port
-    other than 443, is None.
+
+def url_host(url: str) -> str | None:
+    """Return the host of `url` when it is an https URL on port 443 with no userinfo, else None.
+
+    The host is lowercased by urlsplit. A non-https scheme, userinfo, another port or an
+    unparseable URL is None.
     """
     try:
         parts = urlsplit(url)
@@ -87,10 +92,19 @@ def classify(url: str) -> Tier | None:
         return None
     if port is not None and port != HTTPS_PORT:
         return None
-    host = parts.hostname
-    if not host:
+    return parts.hostname or None
+
+
+def classify(url: str) -> Tier | None:
+    """Return the tier of `url`, or None when it is not an allowed source.
+
+    A default host keeps its default tier. Anything else, a non-https scheme, userinfo, or a port
+    other than 443, is None.
+    """
+    host = url_host(url)
+    if host is None:
         return None
-    return _DEFAULT_TIER_BY_HOST.get(host)
+    return default_tier(host)
 
 
 def exams_allowed(tier: Tier | None) -> bool:
