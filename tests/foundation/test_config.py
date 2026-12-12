@@ -120,6 +120,7 @@ def test_example_has_required_sections() -> None:
     assert set(data["scan"]) == {
         "classify_pass_bar",
         "max_candidates",
+        "alias_merge_threshold",
         "min_block_chars",
         "max_blocks_per_job",
     }

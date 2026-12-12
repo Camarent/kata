@@ -65,13 +65,17 @@ def _fresh_process_config() -> Iterator[None]:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def no_leaked_test_databases(cfg: Config) -> Iterator[None]:
+def no_leaked_test_databases() -> Iterator[None]:
     """After the whole session, no test database this run created may remain on the server.
 
     Other test runs sharing the server create their own databases; only this run's names count.
+    Config and Postgres load only when this run actually created a database, so tests that
+    never touch the database (config-only) run without KATA_CONFIG or a server.
     """
     yield
-    existing = set(list_test_databases(cfg))
+    if not CREATED_DB_NAMES:
+        return
+    existing = set(list_test_databases(load_config()))
     leaked = sorted(name for name in CREATED_DB_NAMES if name in existing)
     assert not leaked, f"test databases left behind: {leaked}"
 

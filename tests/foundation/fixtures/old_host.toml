@@ -351,6 +351,8 @@ max_text_bytes = 262144
 classify_pass_bar = 0.8
 # Cap on the candidate concepts offered for one block.
 max_candidates = 5
+# Minimum confidence (0..1) for the scan to merge two concept aliases; a merge needs confidence at or above it. When unsure, do not merge.
+alias_merge_threshold = 0.95
 # Blocks shorter than this many characters are skipped by the scan.
 min_block_chars = 40
 # Cap on the blocks one scan job may process.

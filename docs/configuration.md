@@ -67,6 +67,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `jobs.runner_poll_seconds` | 5 | `KATA_JOBS_RUNNER_POLL_SECONDS` |
 | `jobs.max_output_bytes` | 262144 | `KATA_JOBS_MAX_OUTPUT_BYTES` |
 | `scan.classify_pass_bar` | 0.8 | `KATA_SCAN_CLASSIFY_PASS_BAR` |
+| `scan.alias_merge_threshold` | 0.95 | `KATA_SCAN_ALIAS_MERGE_THRESHOLD` |
 | `scan.max_candidates` | 5 | `KATA_SCAN_MAX_CANDIDATES` |
 | `scan.min_block_chars` | 40 | `KATA_SCAN_MIN_BLOCK_CHARS` |
 | `scan.max_blocks_per_job` | 40 | `KATA_SCAN_MAX_BLOCKS_PER_JOB` |
