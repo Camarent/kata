@@ -13,9 +13,10 @@ from kata_core.config import Config
 from kata_core.jobs.queue import Job, claim_next, enqueue, get_job
 from kata_core.jobs.runner import Registry, run_output_hook
 from kata_core.scan import extract
+from kata_core.scan.auto_merge import maybe_merge
 from kata_core.scan.extract import extract_output_hook
 from kata_core.scan.job_kinds import OUTPUT_HOOKS, SCAN_EXTRACT_KIND
-from kata_core.storage.concepts import ignore_concept
+from kata_core.storage.concepts import create_concept, ignore_concept
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from support.scratch_db import ScratchDatabase
 
@@ -35,7 +36,15 @@ def _scan_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         extract,
         "load_config",
-        lambda: Config({"scan": {"min_block_chars": 40, "max_blocks_per_job": 3}}),
+        lambda: Config(
+            {
+                "scan": {
+                    "min_block_chars": 40,
+                    "max_blocks_per_job": 3,
+                    "alias_merge_threshold": 0.95,
+                }
+            }
+        ),
     )
 
 
@@ -211,7 +220,25 @@ def test_stored_output_is_the_rewritten_result(conn: psycopg.Connection[Any]) ->
         "definition",
         "state",
         "candidates",
+        "alsoKnownAs",
     }
+
+
+def test_same_as_merges_concept_and_output_names_the_canonical_one(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-merge")
+    area, topic = _shared_topic(conn)
+    target = _shared_concept(conn, topic, "Mitosis")
+    create_concept(conn, topic, "Cell division", owner_user_id=alice)
+    concept = _concept("Cell division", "Cell division")
+    concept["same_as"] = {"name": "Mitosis", "confidence": 0.99}
+    worker = {"blocks": [{"id": 1, "concepts": [concept]}]}
+    output = _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
+    item = output["blocks"][0]["concepts"][0]
+    assert item["conceptId"] == target
+    assert item["label"] == "Mitosis"
+    assert [known["label"] for known in item["alsoKnownAs"]] == ["Cell division"]
 
 
 def _run_payload(
@@ -250,6 +277,28 @@ def test_remembered_concepts_reused_when_worker_returns_none(conn: psycopg.Conne
     concepts = second["blocks"][0]["concepts"]
     assert [item["conceptId"] for item in concepts] == [mitosis]
     assert concepts[0]["label"] == "Mitosis"
+
+
+def test_remembered_concept_merged_later_comes_back_canonical(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-remember-merge")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    cell = create_concept(conn, topic, "Cell division", owner_user_id=alice)
+    payload = _hashed_payload(area, topic, "hash-remember-merge")
+    _run_payload(
+        conn,
+        alice,
+        payload,
+        {"blocks": [{"id": 1, "concepts": [_concept("Cell division", "Cell division")]}]},
+    )
+    assert maybe_merge(conn, alice, topic, cell, {"name": "Mitosis", "confidence": 0.99}, 0.95)
+
+    second = _run_payload(conn, alice, payload, {"blocks": [{"id": 1, "concepts": []}]})
+    concepts = second["blocks"][0]["concepts"]
+    assert [item["conceptId"] for item in concepts] == [mitosis]
+    assert [known["label"] for known in concepts[0]["alsoKnownAs"]] == ["Cell division"]
 
 
 def test_block_without_hash_reuses_nothing(conn: psycopg.Connection[Any]) -> None:
