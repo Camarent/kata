@@ -27,6 +27,7 @@ def fetch_handler(conn: psycopg.Connection[Any], job: Job) -> None:
     cfg = process_config()
     source_id, text = service.fetch_source(
         conn,
+        job.user_id,
         url,
         max_bytes=cfg.get("quiz", "max_fetch_bytes"),
     )

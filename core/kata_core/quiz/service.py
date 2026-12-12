@@ -16,36 +16,55 @@ from urllib.parse import urlsplit
 import psycopg
 
 from kata_core.jobs.queue import Job
-from kata_core.quiz.allowlist import DEFAULT_SOURCES, Tier, classify
+from kata_core.quiz.allowlist import DEFAULT_SOURCES, HTTPS_SCHEME
 from kata_core.quiz.fetch import fetch_text
 from kata_core.quiz.questions import QuizShapeError, build_prompt, parse_questions
 from kata_core.storage.quiz import put_questions, put_source
+from kata_core.storage.quiz_sources import allowed_tier, row_licence
 
 # Seconds before one quiz source fetch is abandoned. Not configurable: the fetch has no secrets.
 FETCH_TIMEOUT_SECONDS = 10.0
+# Quiz sources are fetched over https only, whatever the fetch module allows by default.
+QUIZ_SCHEMES = frozenset({HTTPS_SCHEME})
+LICENCE_NOT_RECORDED = "licence not recorded, link only"
 
 
-def licence_for(url: str, tier: Tier) -> str:
-    """The licence to record for `url`: its default source's licence."""
+def licence_for(conn: psycopg.Connection[Any], user_id: int, url: str) -> str:
+    """The licence to record for `url`, never empty.
+
+    A default source host gets its default source's licence. Any other host gets the licence on
+    `user_id`'s row for it, or `LICENCE_NOT_RECORDED` when that row has none.
+    """
     host = _host(url)
     for source in DEFAULT_SOURCES:
         if source.host == host:
             return f"{source.licence_name} ({source.licence_url})"
-    raise ValueError(f"no licence recorded for tier {tier} source {host}")
+    licence_name, licence_url = row_licence(conn, user_id, host)
+    if not licence_name:
+        return LICENCE_NOT_RECORDED
+    return f"{licence_name} ({licence_url})" if licence_url else licence_name
 
 
-def fetch_source(conn: psycopg.Connection[Any], url: str, *, max_bytes: int) -> tuple[int, str]:
-    """Check `url`, fetch its text, store the source. Return `(source_id, text)`.
+def fetch_source(
+    conn: psycopg.Connection[Any], user_id: int, url: str, *, max_bytes: int
+) -> tuple[int, str]:
+    """Check `url` against `user_id`'s trusted sources, fetch its text, store the source.
 
-    Raises ValueError before any fetch when the URL is not on the allowlist. Fetch errors
-    (`QuizFetchError`) propagate, so the job fails with nothing stored.
+    Return `(source_id, text)`. Raises ValueError before any fetch when the URL is not a trusted
+    source of this user. Fetch errors (`QuizFetchError`) propagate, so the job fails with nothing
+    stored.
     """
-    tier = classify(url)
+    tier = allowed_tier(conn, user_id, url)
     if tier is None:
-        raise ValueError("quiz source is not on the allowlist")
-    text = fetch_text(url, max_bytes=max_bytes, timeout_seconds=FETCH_TIMEOUT_SECONDS)
+        raise ValueError("quiz source is not on the trusted allowlist for this user")
+    text = fetch_text(
+        url,
+        max_bytes=max_bytes,
+        timeout_seconds=FETCH_TIMEOUT_SECONDS,
+        allowed_schemes=QUIZ_SCHEMES,
+    )
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    source_id = put_source(conn, url, int(tier), licence_for(url, tier), None, digest)
+    source_id = put_source(conn, url, int(tier), licence_for(conn, user_id, url), None, digest)
     return source_id, text
 
 
