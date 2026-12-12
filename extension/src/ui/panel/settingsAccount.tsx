@@ -6,7 +6,7 @@ import {
   SIGNOUT_UNSYNCED_ONE,
   INLINE_PENDING_COPY,
 } from "../strings";
-import { BackButton } from "./settingsPages";
+import { BackButton } from "./backButton";
 
 const [
   C_TITLE,
