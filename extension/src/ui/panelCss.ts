@@ -9,6 +9,9 @@ import { COURSE_CSS } from "./panel/courseCss";
 import { EM_CSS } from "./panel/emCss";
 import { HEADER_CSS } from "./panel/headerCss";
 import { SCAN_FRAME_CSS } from "./panel/scanFrameCss";
+import { SCAN_ROWS_CSS } from "./panel/scanRowsCss";
+import { REVIEW_CSS } from "./panel/reviewCss";
+import { SETTINGS_CSS } from "./panel/settingsCss";
 import { TRACKS_CSS } from "./panel/tracksCss";
 
 /** Panel shell, fields, tree, rows, review bars and banners; the shared base comes from sharedCss. */
@@ -156,6 +159,9 @@ export const PANEL_CSS =
   PANEL_RULES_CSS +
   HEADER_CSS +
   SCAN_FRAME_CSS +
+  SCAN_ROWS_CSS +
+  REVIEW_CSS +
+  SETTINGS_CSS +
   TRACKS_CSS +
   COURSE_CSS +
   EM_CSS;
