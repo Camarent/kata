@@ -28,6 +28,14 @@ function menuOptions(
   item: ScanConceptItem,
 ): HlMenuOptions {
   const { conceptId } = item;
+  // Kept out of the literal below: the menu takes only the calls it makes, so an extra call is no excess property.
+  const client = {
+    chooseConcept: (topic: number, word: string, conceptId: number) =>
+      sendPanel(runtime, { type: "panel:chooseConcept", topicId: topic, word, conceptId }),
+    reassignConcept: (topic: number, word: string, fromConceptId: number, toConceptId: number) =>
+      sendPanel(runtime, { type: "panel:reassignConcept", topicId: topic, word, fromConceptId, toConceptId }),
+    undoConceptMerge: (mergeId: number) => sendPanel(runtime, { type: "panel:undoConceptMerge", mergeId }),
+  };
   return {
     // A word without a concept has nothing to add, delete or ignore.
     ...(conceptId === null
@@ -44,12 +52,7 @@ function menuOptions(
     word: item.word,
     item,
     offline: false,
-    client: {
-      chooseConcept: (topic, word, conceptId) =>
-        sendPanel(runtime, { type: "panel:chooseConcept", topicId: topic, word, conceptId }),
-      reassignConcept: (topic, word, fromConceptId, toConceptId) =>
-        sendPanel(runtime, { type: "panel:reassignConcept", topicId: topic, word, fromConceptId, toConceptId }),
-    },
+    client,
     onState: (state) => {
       // A word without a concept has no mark to set.
       if (item.conceptId === null) return;

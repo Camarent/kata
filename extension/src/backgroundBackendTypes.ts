@@ -34,6 +34,8 @@ export interface Backend {
   chooseConcept(topicId: number, word: string, conceptId: number): Promise<void>;
   /** Moves a written word from one concept to another and teaches the alias. */
   reassignConcept(topicId: number, word: string, fromConceptId: number, toConceptId: number): Promise<void>;
+  /** Undoes one concept merge by its merge id. */
+  undoConceptMerge(mergeId: number): Promise<void>;
   /** Concept counts and concept list of one topic. */
   topicOverview(topicId: number): Promise<TopicOverview>;
   /** A watched page changed in the DOM: restarts the rescan debounce for that tab. */

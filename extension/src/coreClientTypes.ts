@@ -55,6 +55,8 @@ export interface ScanConceptItem {
   definition: string;
   state: ConceptMark["state"];
   candidates: ScanConceptCandidate[];
+  /** Earlier merges that taught this word's alias; absent on replies from a core that predates merges. */
+  alsoKnownAs?: { mergeId: number; label: string }[];
 }
 
 /**

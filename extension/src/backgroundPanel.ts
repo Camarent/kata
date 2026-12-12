@@ -95,6 +95,10 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     await backend.reassignConcept(message.topicId, message.word, message.fromConceptId, message.toConceptId);
     return { ok: true };
   },
+  "panel:undoConceptMerge": async (backend, message) => {
+    await backend.undoConceptMerge(message.mergeId);
+    return { ok: true };
+  },
   "panel:topicOverview": async (backend, message) => ({ ok: true, data: await backend.topicOverview(message.topicId) }),
   "panel:known": async (backend, message) => ({ ok: true, data: await backend.markKnown(message.topicId) }),
   "panel:review": async (backend, message) => ({ ok: true, data: await backend.review(message.choice) }),

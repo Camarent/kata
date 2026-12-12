@@ -217,6 +217,11 @@ export class CoreClient {
     });
   }
 
+  /** Undo one concept merge by its merge id (`POST /concepts/merges/{id}/undo`). */
+  async undoConceptMerge(mergeId: number): Promise<void> {
+    await this.request("POST", `/concepts/merges/${encodeURIComponent(mergeId)}/undo`);
+  }
+
   /** Concept counts and concept list of one topic. */
   topicOverview(topicId: number): Promise<TopicOverview> {
     return topicOverview(this, topicId);
