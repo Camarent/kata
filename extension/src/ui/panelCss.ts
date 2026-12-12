@@ -20,6 +20,7 @@ a { color: var(--color-accent); }
 .stack > * + * { margin-top: var(--space-2); }
 .course-card > span, .track-row .name, .track-row .progress { display: block; margin: 0 0 var(--space-1); }
 .course-card > .btn, .track-row .btn { margin-top: var(--space-1); }
+.track-create input { max-width: 20rem; }
 .course-list, .lists-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
 
 label { display: block; font-size: var(--font-size-small); color: var(--color-text-muted); margin: 0 0 var(--space-1); }

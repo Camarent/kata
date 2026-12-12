@@ -179,6 +179,10 @@ describe("shared design tokens", () => {
 });
 
 describe("panel and card stylesheets", () => {
+  it("narrows the track create inputs to 20rem, the reference form width", () => {
+    expect(PANEL_CSS).toContain(".track-create input { max-width: 20rem; }");
+  });
+
   it("export the prototype class rules without the dev bar or sample page", () => {
     const css = PANEL_CSS + OVERLAY_CSS + PAGE_RULES_CSS;
     for (const name of PROTOTYPE_CLASSES) {

@@ -31,6 +31,8 @@ export type TrackSortKey = SortKey;
 export interface TrackRowView {
   id: number;
   name: string;
+  /** The goal's name and deadline as one line; unset when the track has no goal. */
+  goalLine?: string;
   progress: string;
   /** Progress as a whole percentage for the bar; null when the track has no goal to measure. */
   progressPercent: number | null;
@@ -72,6 +74,7 @@ function TrackList({ rows, onOpen }: { rows: TrackRowView[]; onOpen: (trackId: n
         <li key={row.id} class="track-row">
           <wa-card>
             <span class="name">{row.name}</span>
+            {row.goalLine !== undefined && <p class="path goal-line">{row.goalLine}</p>}
             <span class="progress">{`${PROGRESS}: ${row.progress}`}</span>
             {row.progressPercent !== null && (
               <div class="bar" role="img" aria-label={row.progress}>

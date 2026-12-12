@@ -47,6 +47,14 @@ describe("source and exam screens, one test per inventory state", () => {
       expect(root.querySelector(".status")).toBeNull();
     });
 
+    it("idle: Paste text shows the paste box under the four options, and no box before it", async () => {
+      root.append(renderSourceAdd({ status: "idle" }, handlers()));
+      expect(root.querySelector("textarea.paste-text-input")).toBeNull();
+      buttonNamed(root, PASTE).click();
+      await vi.waitFor(() => expect(root.querySelector("textarea.paste-text-input")).not.toBeNull());
+      expect(root.querySelector("textarea.paste-text-input")?.getAttribute("aria-label")).toBe(PASTE);
+    });
+
     it("idle: each option and submit calls its own handler on click only", () => {
       const h = handlers();
       root.append(renderSourceAdd({ status: "idle" }, h));

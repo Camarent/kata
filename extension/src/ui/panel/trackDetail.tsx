@@ -1,6 +1,8 @@
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 import { mountPreactRoot } from "../jsx/mount";
 import { QUIZ_RUN_TEXT, SIGNIN_TEXT, TRACK_DETAIL_TEXT } from "../strings";
+import { SortControl, type SortOrder } from "../sortControl";
 import type { TrackScreenState } from "./tracksTab";
 
 // The sort labels of TRACK_DETAIL_TEXT are not used on this screen.
@@ -94,21 +96,36 @@ function TrackFacts({ track }: { track: TrackDetailView }): JSX.Element {
   );
 }
 
-/** Sources box: the heading, then the source list or the no-sources text. */
+/** Sources in added-date order: oldest first when direct, newest first when inverse. Dates are YYYY-MM-DD. */
+function sortSourcesByAdded(sources: readonly TrackSourceRow[], order: SortOrder): TrackSourceRow[] {
+  const oldestFirst = [...sources].sort((a, b) => a.added.localeCompare(b.added));
+  return order === "direct" ? oldestFirst : oldestFirst.reverse();
+}
+
+/** Sources box: the heading, the added-date sort control, then the source list or the no-sources text. */
 function Sources({ sources }: { sources: TrackSourceRow[] }): JSX.Element {
+  const [order, setOrder] = useState<SortOrder>("direct");
   return (
     <div class="sources">
       <h3>{SOURCES}</h3>
       {sources.length === 0 ? (
         <p class="empty">{NO_SOURCES}</p>
       ) : (
-        <ul>
-          {sources.map((source, index) => (
-            <li key={index}>
-              {source.label} <span class="added">{source.added}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <SortControl
+            sort="added"
+            order={order}
+            hidden={["name", "viewed", "relevance"]}
+            onChange={(_key, next) => setOrder(next)}
+          />
+          <ul>
+            {sortSourcesByAdded(sources, order).map((source, index) => (
+              <li key={index}>
+                {source.label} <span class="added">{source.added}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );

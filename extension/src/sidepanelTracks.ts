@@ -29,11 +29,17 @@ function goalVelocityText(goal: Goal | undefined): string {
   return goal === undefined ? "" : `${(goal.velocity_per_day * DAYS_PER_WEEK).toFixed(1)}${VELOCITY_WEEK_SUFFIX}`;
 }
 
-/** One track as the Tracks tab draws it: its first goal's progress and pace; no goal leaves the progress empty. */
+/** The card's goal line: the goal name, then ` - ` and its deadline when it has one. */
+function goalLineText(goal: Goal): string {
+  return goal.deadline === null ? goal.name : `${goal.name} - ${goal.deadline}`;
+}
+
+/** One track as the Tracks tab draws it: its first goal's line, progress and pace; no goal leaves them empty. */
 export function trackRowView(track: Track, goal?: Goal): TrackRowView {
   return {
     id: track.id,
     name: track.name,
+    ...(goal === undefined ? {} : { goalLine: goalLineText(goal) }),
     progress: goalProgressText(goal),
     progressPercent: goal === undefined ? null : Math.round(goal.progress * PERCENT),
     velocity: goalVelocityText(goal),

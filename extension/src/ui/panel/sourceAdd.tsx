@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 import { mountPreact } from "../jsx/mount";
 import "../jsx/webAwesomeTags";
 import { TEXT_SOURCE_ADD } from "../strings";
@@ -28,13 +29,22 @@ interface SourceAddScreenProps {
   readonly handlers: SourceAddHandlers;
 }
 
-/** Add-source screen body: the four source options, the status line for the read, and Add source and Cancel. */
+/** Add-source screen body: the four source options, the paste box once Paste text is chosen, the status line for the read, and Add source and Cancel. */
 function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
   const reading = props.status === "reading";
+  const [pasting, setPasting] = useState(false);
   return (
     <section class="source-add">
       <h2>{TITLE}</h2>
-      <wa-button class="btn paste-text" type="button" disabled={reading} onClick={() => handlers.onPasteText()}>
+      <wa-button
+        class="btn paste-text"
+        type="button"
+        disabled={reading}
+        onClick={() => {
+          setPasting(true);
+          handlers.onPasteText();
+        }}
+      >
         {PASTE}
       </wa-button>
       <wa-button class="btn choose-file" type="button" disabled={reading} onClick={() => handlers.onChooseFile()}>
@@ -46,6 +56,7 @@ function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
       <wa-button class="btn use-course" type="button" disabled={reading} onClick={() => handlers.onUseCourse()}>
         {USE_COURSE}
       </wa-button>
+      {pasting && <textarea class="paste-text-input" aria-label={PASTE} disabled={reading} />}
       {reading && <p class="status">{READING}</p>}
       {props.status === "failed" && <p class="status error">{FAILED}</p>}
       {props.status === "not-teaching" && <p class="status">{NOT_TEACHING}</p>}

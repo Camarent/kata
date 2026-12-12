@@ -280,6 +280,23 @@ describe("track create", () => {
 });
 
 describe("track detail", () => {
+  it("sources: the Added date sort control orders the list both ways; Last viewed is not offered", async () => {
+    const withSources = {
+      ...track,
+      sources: [
+        { label: "B", added: "2026-03-01" },
+        { label: "A", added: "2026-01-05" },
+      ],
+    };
+    const screen = renderTrackDetail({ state: "ready", track: withSources, serverDown: false }, detailHandlers());
+    const sourceRows = (): (string | undefined)[] =>
+      Array.from(screen.querySelectorAll(".sources li")).map((li) => li.textContent?.trim());
+    expect(Array.from(screen.querySelectorAll(".sources .sort-key")).map((b) => b.textContent)).toEqual(["Added date"]);
+    expect(sourceRows()).toEqual(["A 2026-01-05", "B 2026-03-01"]);
+    screen.querySelector<HTMLButtonElement>(".sources .sort-order")?.click();
+    await vi.waitFor(() => expect(sourceRows()).toEqual(["B 2026-03-01", "A 2026-01-05"]));
+  });
+
   it("ready: shows the name, goal, deadline, progress, velocity and sources", () => {
     const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, detailHandlers());
     expect(screen.querySelector(".name")?.textContent).toBe("Algebra");
@@ -533,5 +550,22 @@ describe("loadTrackList goal reads", () => {
     expect(state.trackViews?.[1]?.goal).toBe("Goal 1");
     expect(state.trackViews?.[3]?.goal).toBe("Goal 3");
     expect(state.tracks?.state).toBe("ready");
+  });
+
+  it("each card shows its goal name and deadline line; a track with no goal shows none", async () => {
+    const send = vi.fn(async <T>(message: PanelMessage): Promise<T> => {
+      if (message.type === "panel:tracks") {
+        return { items: [trackOf(1), trackOf(2), trackOf(3)], next_before_id: null } as T;
+      }
+      if (message.type !== "panel:goals") throw new Error(`unexpected ${message.type}`);
+      if (message.trackId === 1) return [{ ...goalOf(1), deadline: "2027-03-31" }] as T;
+      return (message.trackId === 2 ? [goalOf(2)] : []) as T;
+    });
+    const state = {} as unknown as PanelState;
+    await loadTrackList(state, send, vi.fn());
+    const screen = renderTracksTab({ state: "ready", rows: state.tracks?.rows ?? [], sort: "name" }, tabHandlers());
+    expect(
+      Array.from(screen.querySelectorAll(".track-row"), (row) => row.querySelector(".goal-line")?.textContent ?? null),
+    ).toEqual(["Goal 1 - 2027-03-31", "Goal 2", null]);
   });
 });
