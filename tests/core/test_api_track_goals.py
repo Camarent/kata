@@ -317,3 +317,54 @@ def test_list_sources_is_404_for_goal_of_another_track_or_user(
     assert other_track.status_code == 404
     assert other_track.json()["detail"] == "goal not found"
     assert other_user.status_code == 404
+
+
+def _batch_goals(client: TestClient, headers: dict[str, str], track_ids: str) -> Any:
+    return client.get("/v1/tracks/goals", params={"track_ids": track_ids}, headers=headers)
+
+
+def test_batch_goals_returns_goals_per_track(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    first = _track(client, headers)
+    second = _track(client, headers)
+    empty = _track(client, headers)
+    goal = _goal(client, headers, first)
+    other_goal = _goal(client, headers, second)
+
+    resp = _batch_goals(client, headers, f"{first},{second},{empty}")
+
+    assert resp.status_code == 200, resp.text
+    goals = resp.json()["goals"]
+    assert [g["id"] for g in goals[str(first)]] == [goal["id"]]
+    assert [g["id"] for g in goals[str(second)]] == [other_goal["id"]]
+    assert goals[str(empty)] == []
+
+
+def test_batch_goals_omits_other_users_track(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana = _token_for(client, db, cfg, "ana")
+    bob = _token_for(client, db, cfg, "bob")
+    mine = _track(client, ana)
+    theirs = _track(client, bob)
+    _goal(client, bob, theirs)
+
+    resp = _batch_goals(client, ana, f"{mine},{theirs}")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["goals"] == {str(mine): []}
+
+
+def test_batch_goals_rejects_more_than_50_ids_and_bad_ids(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    too_many = ",".join(str(i) for i in range(1, 52))
+
+    too_many_resp = _batch_goals(client, headers, too_many)
+    bad_resp = _batch_goals(client, headers, "1,x")
+
+    assert too_many_resp.status_code == 422
+    assert bad_resp.status_code == 422
