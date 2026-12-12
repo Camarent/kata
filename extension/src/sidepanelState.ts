@@ -14,6 +14,7 @@ import type { QueuedMarkView } from "./ui/panel/offlineQueue";
 import type { ScanStripChunk } from "./ui/panel/scanStrip";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
+import type { ListEditError } from "./ui/panel/listEdit";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
@@ -117,10 +118,6 @@ export interface PanelState {
   coursesSort?: SortKey;
   /** Sort direction of the courses list; unset means direct. */
   coursesOrder?: SortOrder;
-  /** Course limit of the server; the Courses tab shows "n of limit" when it is above 0. */
-  courseLimit?: number;
-  /** Courses counted against the limit; defaults to the number of listed courses. */
-  courseTotal?: number;
   /** Course the Courses tab opened: its course page replaces the list; null or unset shows the list. */
   coursePage?: CoursePageState | null;
   /** Course the Courses tab opened as the preview (course-detail screen); null or unset shows the tab or the course page. */
@@ -133,6 +130,8 @@ export interface PanelState {
   lists?: NamedList[];
   /** The list the Courses tab opened: its list-detail screen replaces the tab; null or unset shows the tab. */
   listScreen?: { name: string } | null;
+  /** New list screen (list-edit in create mode) the Courses tab opened; null or unset shows the tab. */
+  listCreate?: { name: string; error: ListEditError } | null;
   /** Server link and unsynced count; when set, the connection detail shows under the header. */
   link?: ConnectionDetailProps;
   /** Focus mode end time (epoch ms) as stored; null or unset means focus is off. */

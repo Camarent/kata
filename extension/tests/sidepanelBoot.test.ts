@@ -935,14 +935,14 @@ describe("bootPanel", () => {
     expect(root.querySelector("section.course-detail li")).toBeNull();
   });
 
-  it("the Courses tab shows n of limit from the course list", async () => {
+  it("the Courses tab draws no n of limit line", async () => {
     const { api } = courseChrome(() => ({ ok: true }));
     await bootPanel(mountPoint(), api);
     openTab("courses");
-    expect(root.querySelector("section.courses-tab p.course-limit")?.textContent).toBe("1 of 5");
+    expect(root.querySelector("section.courses-tab p.course-limit")).toBeNull();
   });
 
-  it("confirmed delete sends panel:deleteCourse, reloads the list and drops the course", async () => {
+  it("confirmed delete on the course preview sends panel:deleteCourse, reloads the list and drops the course", async () => {
     let listed: unknown = courseList;
     const { api, sendMessage } = courseChrome(
       (message) => {
@@ -953,29 +953,36 @@ describe("bootPanel", () => {
     );
     await bootPanel(mountPoint(), api);
     openTab("courses");
-    const remove = [...root.querySelectorAll<HTMLButtonElement>("section.courses-tab li button")].find(
+    root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.course-detail")).not.toBeNull());
+    const remove = [...root.querySelectorAll<HTMLButtonElement>("section.course-detail button")].find(
       (b) => b.textContent === TEXT_COURSES_TAB[25],
     )!;
     remove.click();
     clickHost(root.querySelector(".confirm-yes"));
-    await vi.waitFor(() => expect(root.querySelector("section.courses-tab li")).toBeNull());
+    await vi.waitFor(() => expect(root.querySelector("section.course-detail")).toBeNull());
+    expect(root.querySelector("section.courses-tab li")).toBeNull();
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:deleteCourse", courseId: 4 });
     expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:courses")).toHaveLength(2);
   });
 
-  it("a refused delete keeps the course listed and shows the delete-failed text", async () => {
-    const { api, sendMessage } = courseChrome(() => ({ ok: false, error: "delete refused" }));
+  it("a refused delete keeps the course preview and shows the delete-failed text on it", async () => {
+    const { api, sendMessage } = courseChrome((message) =>
+      message.type === "panel:deleteCourse" ? { ok: false, error: "delete refused" } : { ok: true },
+    );
     await bootPanel(mountPoint(), api);
     openTab("courses");
-    const remove = [...root.querySelectorAll<HTMLButtonElement>("section.courses-tab li button")].find(
+    root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.course-detail")).not.toBeNull());
+    const remove = [...root.querySelectorAll<HTMLButtonElement>("section.course-detail button")].find(
       (b) => b.textContent === TEXT_COURSES_TAB[25],
     )!;
     remove.click();
     root.querySelector<HTMLElement>(".confirm-yes")!.dispatchEvent(new MouseEvent("click"));
     await vi.waitFor(() =>
-      expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_COURSES_TAB[28]),
+      expect(root.querySelector("section.course-detail p.error")?.textContent).toBe(TEXT_COURSES_TAB[28]),
     );
-    expect(root.querySelector("section.courses-tab li span")?.textContent).toBe("Algebra");
+    expect(root.querySelector("section.course-detail h3")?.textContent).toBe("Algebra");
     expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:courses")).toHaveLength(1);
   });
 

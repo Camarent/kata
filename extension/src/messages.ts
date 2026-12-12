@@ -220,4 +220,5 @@ export type PanelMessage =
   | { type: "panel:nextJoke" }
   | { type: "panel:listJokeSources" }
   | { type: "panel:lists" }
+  | { type: "panel:createList"; name: string }
   | { type: "panel:addToList"; listName: string; conceptIds: number[] };

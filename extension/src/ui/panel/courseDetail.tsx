@@ -5,8 +5,16 @@ import type { PanelHandlers } from "../../types";
 import type { CourseSummary } from "../../coreClient";
 import { CoreOfflineError } from "../../coreClient";
 import type { CourseConcept } from "../../coreClientCourses";
+import { askConfirm } from "../confirm";
 import { mountPreactRoot } from "../jsx/mount";
-import { COURSE_DETAIL_TEXT, COURSE_GENERATE_TEXT, COURSE_REGENERATE_TEXT, COURSE_VERSION_LABEL, REVIEW_TEXT } from "../strings";
+import {
+  COURSE_DETAIL_TEXT,
+  COURSE_GENERATE_TEXT,
+  COURSE_REGENERATE_TEXT,
+  COURSE_VERSION_LABEL,
+  COURSES_TAB_TEXT,
+  REVIEW_TEXT,
+} from "../strings";
 
 const {
   preview: PREVIEW,
@@ -31,6 +39,10 @@ const {
   failed: REGEN_FAILED,
 } = COURSE_REGENERATE_TEXT;
 const SERVER_DOWN_LABEL = COURSE_GENERATE_TEXT.serverDown;
+const DELETE = COURSES_TAB_TEXT.deleteCourse;
+const DELETE_ASK = COURSES_TAB_TEXT.deleteAsk;
+const DELETE_YES = COURSES_TAB_TEXT.deleteYes;
+const DELETE_FAILED = COURSES_TAB_TEXT.deleteFailed;
 /** Mastery is a 0..1 fraction; the bar width and the Mastery label use percent and two decimals. */
 const PERCENT_SCALE = 100;
 const MASTERY_DECIMALS = 2;
@@ -44,15 +56,41 @@ interface CourseDetailProps {
   /** Unset while the concepts load; an empty list means the course has no concepts. */
   concepts?: CourseConcept[];
   loadFailed: boolean;
+  /** True when the core is down; Delete is then off. */
+  serverDown?: boolean;
   onBack: () => void;
   onRegenerate: () => void;
 }
 
 type CourseDetailViewProps = CourseDetailProps & { readonly handlers: PanelHandlers };
 
-/** Course preview markup: a wa-card with the title, version and start note, the concept rows, then the action buttons. */
+/**
+ * Asks before deleting: the confirm box opens inside the preview. A deleted course calls onDeleted (back to the
+ * Courses list); a failed delete shows the error line and keeps the preview.
+ */
+async function confirmDelete(
+  handlers: PanelHandlers,
+  anchor: HTMLElement,
+  courseId: number,
+  setError: (text: string) => void,
+  onDeleted: () => void,
+): Promise<void> {
+  setError("");
+  const ok = await askConfirm(anchor, { message: DELETE_ASK, confirmLabel: DELETE_YES });
+  if (!ok) return;
+  try {
+    await handlers.onDeleteCourse(courseId);
+  } catch {
+    setError(DELETE_FAILED);
+    return;
+  }
+  onDeleted();
+}
+
+/** Course preview markup: a wa-card with the title, version and start note, the concept rows, then the action buttons and Delete. */
 function CourseDetail(props: CourseDetailViewProps): JSX.Element {
   const { course, loadFailed, handlers } = props;
+  const [error, setError] = useState("");
   let body: JSX.Element | null = null;
   if (loadFailed) {
     body = <p class="error">{LOAD_FAILED}</p>;
@@ -102,6 +140,22 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
       <button type="button" class="btn" onClick={() => props.onBack()}>
         {BACK}
       </button>
+      <button
+        type="button"
+        class="btn"
+        disabled={props.serverDown === true}
+        onClick={(event) => {
+          const section = event.currentTarget.closest("section");
+          if (section) void confirmDelete(handlers, section, course.id, setError, props.onBack);
+        }}
+      >
+        {DELETE}
+      </button>
+      {error !== "" && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
     </section>
   );
 }
@@ -109,7 +163,8 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
 /**
  * Course preview: title, version, the learning-start note, one row per concept (label, state chip,
  * mastery bar, disabled start select), then Open course page and Start exam (both handlers.onOpenCourse),
- * Regenerate and Back. A failed load shows the could-not-load text in place of the rows.
+ * Regenerate, Back and Delete (confirmed, then handlers.onDeleteCourse; a deleted course goes back to the list).
+ * A failed load shows the could-not-load text in place of the rows.
  */
 export function renderCourseDetail(handlers: PanelHandlers, props: CourseDetailProps): HTMLElement {
   return mountPreactRoot(CourseDetail,{ ...props, handlers });

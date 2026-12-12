@@ -17,6 +17,7 @@ import {
   TEXT_COURSE_PAGE,
   TEXT_COURSE_REGENERATE,
   TEXT_COURSES_TAB,
+  TEXT_LIST_EDIT,
 } from "../src/ui/strings";
 import { failureMessage } from "../src/ui/failureMessages";
 
@@ -113,8 +114,20 @@ describe("courses tab, one test per inventory state", () => {
   });
 
   it("shows the empty text when there are no courses and no lists", () => {
-    root.append(renderCoursesTab(handlers(), { courses: [], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    root.append(renderCoursesTab(handlers(), { courses: [], loadFailed: false, serverDown: false, onGenerate: vi.fn(), lists: [] }));
     expect(textsOf(root, "p.empty")).toEqual([TEXT_COURSES_TAB[3], TEXT_COURSES_TAB[4]]);
+  });
+
+  it("draws no empty-lists line while the lists are not loaded", () => {
+    root.append(renderCoursesTab(handlers(), { courses: [course], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    expect(textsOf(root, "p.empty")).toEqual([]);
+  });
+
+  it("New list in the top row calls onNewList", () => {
+    const onNewList = vi.fn();
+    root.append(renderCoursesTab(handlers(), { courses: [course], loadFailed: false, serverDown: false, onGenerate: vi.fn(), onNewList }));
+    buttonNamed(root, TEXT_COURSES_TAB[7]).click();
+    expect(onNewList).toHaveBeenCalledTimes(1);
   });
 
   it("lists each named list in the Lists section with an Open list button that calls onOpenList", () => {
@@ -134,40 +147,48 @@ describe("courses tab, one test per inventory state", () => {
     );
     expect(root.querySelector("section.lists-section h3")?.textContent).toBe(TEXT_COURSES_TAB[1]);
     expect(textsOf(root, ".lists-list .list-card > span:first-child")).toEqual(["Week 1", "Week 2"]);
+    expect(textsOf(root, ".lists-list .list-count")).toEqual(["3", "0"]);
     buttonNamed(root, TEXT_COURSES_TAB[6]).click();
     expect(onOpenList).toHaveBeenCalledWith("Week 1");
+    expect(textsOf(root, "p.empty")).toEqual([TEXT_COURSES_TAB[3]]);
   });
 
-  it("deletes a course after confirm and calls onDeleteCourse", async () => {
+  it("deletes the course from its preview after confirm, then goes back to the list", async () => {
     const h = handlers();
-    root.append(renderCoursesTab(h, { courses: [course], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    const onBack = vi.fn();
+    root.append(renderCourseDetail(h, { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack, onRegenerate: vi.fn() }));
     buttonNamed(root, TEXT_COURSES_TAB[25]).click();
     const yes = root.querySelector<HTMLButtonElement>(".confirm-yes");
     if (yes === null) throw new Error("no confirm box");
     yes.click();
     await flush();
     expect(h.onDeleteCourse).toHaveBeenCalledWith(7);
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the course when the delete is cancelled", async () => {
+  it("keeps the course preview when the delete is cancelled", async () => {
     const h = handlers();
-    root.append(renderCoursesTab(h, { courses: [course], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    const onBack = vi.fn();
+    root.append(renderCourseDetail(h, { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack, onRegenerate: vi.fn() }));
     buttonNamed(root, TEXT_COURSES_TAB[25]).click();
     const no = root.querySelector<HTMLButtonElement>(".confirm-no");
     if (no === null) throw new Error("no confirm box");
     no.click();
     await flush();
     expect(h.onDeleteCourse).not.toHaveBeenCalled();
+    expect(onBack).not.toHaveBeenCalled();
     expect(root.querySelector(".confirm")).toBeNull();
   });
 
-  it("shows the could-not-delete text when the delete fails", async () => {
+  it("shows the could-not-delete text on the preview when the delete fails, and keeps the preview", async () => {
+    const onBack = vi.fn();
     const h = handlers({ onDeleteCourse: vi.fn(async () => { throw new Error("boom"); }) });
-    root.append(renderCoursesTab(h, { courses: [course], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    root.append(renderCourseDetail(h, { course, concepts: TWO_CONCEPTS, loadFailed: false, onBack, onRegenerate: vi.fn() }));
     buttonNamed(root, TEXT_COURSES_TAB[25]).click();
     root.querySelector<HTMLButtonElement>(".confirm-yes")?.click();
     await flush();
     expect(textsOf(root, "p.error")).toEqual([TEXT_COURSES_TAB[28]]);
+    expect(onBack).not.toHaveBeenCalled();
   });
 
   it("shows the could-not-load text in place of the list", () => {
@@ -189,9 +210,13 @@ describe("courses tab, one test per inventory state", () => {
     expect(onGenerate).toHaveBeenCalledTimes(1);
   });
 
-  it("disables Open course and Delete when the core is down", () => {
+  it("disables Open course when the core is down", () => {
     root.append(renderCoursesTab(handlers(), { courses: [course], loadFailed: false, serverDown: true, onGenerate: vi.fn() }));
     expect(buttonNamed(root, TEXT_COURSES_TAB[5]).disabled).toBe(true);
+  });
+
+  it("disables the preview Delete when the core is down", () => {
+    root.append(renderCourseDetail(handlers(), { course, concepts: TWO_CONCEPTS, loadFailed: false, serverDown: true, onBack: vi.fn(), onRegenerate: vi.fn() }));
     expect(buttonNamed(root, TEXT_COURSES_TAB[25]).disabled).toBe(true);
   });
 
@@ -609,6 +634,122 @@ describe("course page, one test per inventory state", () => {
     root.append(renderCoursePage({ title: "Linear algebra", concepts: [], loadFailed: true, onBack: vi.fn() }));
     expect(textsOf(root, "p.error")).toEqual([TEXT_COURSE_PAGE[3]]);
     expect(root.querySelector("ul")).toBeNull();
+  });
+});
+
+describe("new list screen through the panel handlers", () => {
+  let root: HTMLElement;
+  const linked = { id: 7, title: "Linear algebra", version: 2 };
+  const lists = [{ id: 1, name: "Week 1", item_count: 3 }];
+
+  /** Button with the given label among the wa-button hosts; fails the test when there is none. */
+  function waButton(label: string): HTMLElement {
+    const found = [...root.querySelectorAll<HTMLElement>("wa-button")].find((b) => b.textContent === label);
+    if (found === undefined) throw new Error(`no button "${label}"`);
+    return found;
+  }
+
+  /** Handlers wired to the real course handlers, with a sendMessage fake answering per message type. */
+  function wired(sendMessage: ReturnType<typeof vi.fn>, state: PanelState) {
+    const course = courseHandlers({ api: { runtime: { sendMessage } }, state, draw: vi.fn() });
+    return handlers({ onNewList: course.onNewList, onCloseListCreate: course.onCloseListCreate, onCreateList: course.onCreateList });
+  }
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("New list opens the list-edit screen with no error and sends no create call", () => {
+    const sendMessage = vi.fn(async (): Promise<PanelReply> => ({ ok: true, data: lists }));
+    const state: PanelState = { courses: [linked], lists };
+    root.append(renderCoursesView(state, wired(sendMessage, state)));
+    buttonNamed(root, TEXT_COURSES_TAB[7]).click();
+    root.replaceChildren();
+    root.append(renderCoursesView(state, wired(sendMessage, state)));
+    expect(root.querySelector("section.list-edit")).not.toBeNull();
+    expect(root.querySelector("p.error")).toBeNull();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("Save sends panel:createList with the trimmed name, reloads the lists and returns to the Courses tab", async () => {
+    const created = { id: 2, name: "Week 2", item_count: 0 };
+    const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> => {
+      if (message.type === "panel:createList") return { ok: true, data: created };
+      if (message.type === "panel:lists") return { ok: true, data: [...lists, created] };
+      return { ok: true };
+    });
+    const state: PanelState = { courses: [linked], lists };
+    const h = wired(sendMessage, state);
+    state.listCreate = { name: "", error: null };
+    root.append(renderCoursesView(state, h));
+    (root.querySelector("wa-input") as HTMLInputElement).value = "  Week 2  ";
+    waButton(TEXT_LIST_EDIT[1]).click();
+    await flush();
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:createList", name: "Week 2" });
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:lists" });
+    expect(state.listCreate).toBeNull();
+    expect(state.lists).toEqual([...lists, created]);
+    root.replaceChildren();
+    root.append(renderCoursesView(state, h));
+    expect(root.querySelector("section.courses-tab")).not.toBeNull();
+    expect(textsOf(root, ".lists-list .list-card > span:first-child")).toEqual(["Week 1", "Week 2"]);
+  });
+
+  it("a duplicate name (409) keeps the screen with the duplicate line", async () => {
+    const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> =>
+      message.type === "panel:createList"
+        ? { ok: false, error: "list name already taken", status: 409, code: "duplicate" }
+        : { ok: true, data: lists },
+    );
+    const state: PanelState = { courses: [linked], lists };
+    const h = wired(sendMessage, state);
+    state.listCreate = { name: "", error: null };
+    root.append(renderCoursesView(state, h));
+    (root.querySelector("wa-input") as HTMLInputElement).value = "Week 1";
+    waButton(TEXT_LIST_EDIT[1]).click();
+    await flush();
+    expect(state.listCreate).toEqual({ name: "Week 1", error: "duplicate" });
+    root.replaceChildren();
+    root.append(renderCoursesView(state, h));
+    expect(root.querySelector("section.list-edit")).not.toBeNull();
+    expect(root.querySelector("wa-input")?.getAttribute("value")).toBe("Week 1");
+    expect(textsOf(root, "p.error")).toEqual([TEXT_LIST_EDIT[4]]);
+  });
+
+  it("another refused save keeps the screen with the save-error line", async () => {
+    const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> =>
+      message.type === "panel:createList" ? { ok: false, error: "blank name", status: 422 } : { ok: true, data: lists },
+    );
+    const state: PanelState = { courses: [linked], lists };
+    const h = wired(sendMessage, state);
+    state.listCreate = { name: "", error: null };
+    root.append(renderCoursesView(state, h));
+    (root.querySelector("wa-input") as HTMLInputElement).value = "   ";
+    waButton(TEXT_LIST_EDIT[1]).click();
+    await flush();
+    expect(state.listCreate).toEqual({ name: "", error: "save" });
+    root.replaceChildren();
+    root.append(renderCoursesView(state, h));
+    expect(textsOf(root, "p.error")).toEqual([TEXT_LIST_EDIT[3]]);
+  });
+
+  it("Cancel returns to the Courses tab without a create call", () => {
+    const sendMessage = vi.fn(async (): Promise<PanelReply> => ({ ok: true, data: lists }));
+    const state: PanelState = { courses: [linked], lists };
+    const h = wired(sendMessage, state);
+    state.listCreate = { name: "", error: null };
+    root.append(renderCoursesView(state, h));
+    waButton(TEXT_LIST_EDIT[2]).click();
+    expect(state.listCreate).toBeNull();
+    expect(sendMessage).not.toHaveBeenCalled();
+    root.replaceChildren();
+    root.append(renderCoursesView(state, h));
+    expect(root.querySelector("section.courses-tab")).not.toBeNull();
   });
 });
 

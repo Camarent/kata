@@ -37,6 +37,7 @@ export type LibraryBackend = Pick<
   | "listConceptAliases"
   | "addConceptAlias"
   | "listNamedLists"
+  | "createNamedList"
   | "addToList"
   | "requestSummary"
   | "cachedSummary"
@@ -141,6 +142,10 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async listNamedLists() {
       return clientFor(await requireSession()).library.listNamedLists();
+    },
+
+    async createNamedList(name) {
+      return clientFor(await requireSession()).library.createNamedList(name);
     },
 
     async addToList(listName, conceptIds) {

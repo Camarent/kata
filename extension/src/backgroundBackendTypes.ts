@@ -111,6 +111,8 @@ export interface Backend {
   addConceptAlias(conceptId: number, alias: string): Promise<ConceptAlias>;
   /** The caller's named lists, for the list picker. */
   listNamedLists(): Promise<NamedList[]>;
+  /** Creates an empty named list; a refusal from the core rejects with CoreHttpError (409 duplicate, 422 blank). */
+  createNamedList(name: string): Promise<NamedList>;
   /** Adds concepts to the list called `listName`; returns how many were added. */
   addToList(listName: string, conceptIds: number[]): Promise<number>;
   /** Summary of a page: the cached one or a queued job id. */

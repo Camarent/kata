@@ -864,15 +864,13 @@ describe("renderPanel", () => {
     ...extra,
   });
 
-  it("draws one Open course and Delete button per ready course on the Courses tab", () => {
+  it("draws one Open course button per ready course on the Courses tab, and no Delete on the row", () => {
     renderPanel(root, coursesState(), handlers());
     const tab = root.querySelector("section.courses-tab")!;
     expect([...tab.querySelectorAll("li span:first-child")].map((s) => s.textContent)).toEqual(["Algebra", "Biology"]);
     expect([...tab.querySelectorAll("li button")].map((b) => b.textContent)).toEqual([
       TEXT_COURSES_TAB[5],
-      TEXT_COURSES_TAB[25],
       TEXT_COURSES_TAB[5],
-      TEXT_COURSES_TAB[25],
     ]);
   });
 
@@ -1037,27 +1035,6 @@ describe("renderPanel", () => {
     expect(h.onOpenCoursePreview).toHaveBeenCalledWith(9);
   });
 
-  it("Delete asks first, Cancel keeps the course and Confirm calls onDeleteCourse with its id", async () => {
-    const h = handlers();
-    renderPanel(root, coursesState(), h);
-    tabButton("Algebra", TEXT_COURSES_TAB[25]).click();
-    expect(h.onDeleteCourse).not.toHaveBeenCalled();
-    root.querySelector<HTMLElement>(".confirm-no")!.click();
-    await Promise.resolve();
-    expect(h.onDeleteCourse).not.toHaveBeenCalled();
-    tabButton("Algebra", TEXT_COURSES_TAB[25]).click();
-    root.querySelector<HTMLElement>(".confirm-yes")!.click();
-    await vi.waitFor(() => expect(h.onDeleteCourse).toHaveBeenCalledTimes(1));
-    expect(h.onDeleteCourse).toHaveBeenCalledWith(4);
-  });
-
-  it("shows the delete-failed text when onDeleteCourse rejects", async () => {
-    const h = handlers({ onDeleteCourse: vi.fn(async () => Promise.reject(new Error("delete refused"))) });
-    renderPanel(root, coursesState(), h);
-    tabButton("Biology", TEXT_COURSES_TAB[25]).click();
-    root.querySelector<HTMLElement>(".confirm-yes")!.click();
-    await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_COURSES_TAB[28]));
-  });
 });
 
 describe("rowsFromScanResult", () => {

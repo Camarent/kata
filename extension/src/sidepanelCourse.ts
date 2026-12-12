@@ -24,8 +24,6 @@ export async function loadPanelCourses(api: Pick<PanelChromeLike, "runtime">, st
   const list = reply.ok ? (reply.data as CourseList | undefined) : undefined;
   state.courses = list && Array.isArray(list.items) ? list.items : [];
   state.coursesFailed = !reply.ok;
-  state.courseLimit = list?.limit;
-  state.courseTotal = list?.total;
 }
 
 /**
@@ -85,6 +83,9 @@ export function courseHandlers(deps: {
   | "onDeleteCourse"
   | "onOpenList"
   | "onCloseList"
+  | "onNewList"
+  | "onCloseListCreate"
+  | "onCreateList"
 > {
   const { api, state, draw } = deps;
   const loadCourses = (): Promise<void> => loadPanelCourses(api, state);
@@ -137,6 +138,28 @@ export function courseHandlers(deps: {
     },
     onCloseList() {
       state.listScreen = null;
+      draw();
+    },
+    onNewList() {
+      state.listCreate = { name: "", error: null };
+      draw();
+    },
+    onCloseListCreate() {
+      state.listCreate = null;
+      draw();
+    },
+    async onCreateList(name: string) {
+      const reply = await api.runtime.sendMessage({ type: "panel:createList", name });
+      if (!reply.ok) {
+        // A duplicate name (409) gets its own line; any other refusal is the generic save error.
+        // The typed name stays in the field so a refused save does not wipe it.
+        state.listCreate = { name, error: reply.status === 409 ? "duplicate" : "save" };
+        draw();
+        return;
+      }
+      // The new list shows in the Lists section, so it is reloaded before the screen closes.
+      await loadPanelLists(api, state);
+      state.listCreate = null;
       draw();
     },
     async onCreateCourse(title: string) {

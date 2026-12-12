@@ -103,6 +103,12 @@ export interface PanelHandlers {
   onDeleteCourse: (courseId: number) => Promise<void>;
   /** Opens the generate-course screen from the Courses tab. */
   onOpenGenerate?: () => void;
+  /** Opens the New list screen from the Courses tab. */
+  onNewList?: () => void;
+  /** Leaves the New list screen without saving (Cancel). */
+  onCloseListCreate?: () => void;
+  /** New list screen Save: creates the named list (panel:createList); a refusal keeps the screen with its error. */
+  onCreateList?: (name: string) => Promise<void>;
   /** Leaves the generate-course screen (Cancel, or the course is queued). */
   onCloseGenerate?: () => void;
   onCreateCourse: (title: string) => Promise<void>;
