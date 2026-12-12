@@ -214,6 +214,9 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
     showMain,
     repaintMain,
     showPageChanged(): void {
+      // One card at a time: a scan or found-concepts card closes before the prompt shows. The main card
+      // stays (its exam button follows the flag while the prompt is open).
+      if (!mainShown) draw(null);
       prompt = (
         <PageChanged
           actions={{

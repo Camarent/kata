@@ -929,6 +929,21 @@ describe("card host anchor", () => {
       cards.dispose();
     }
   });
+
+  it("page changed closes the open scan card, so the prompt is the only card", () => {
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => new Promise<never>(() => undefined)) });
+    try {
+      cards.anchorTo(pinBox);
+      cards.scan();
+      expect(queryDeep(document, ".card-main")).toBeNull();
+      expect(queryDeep(document, ".card:not(.page-changed)")).not.toBeNull();
+      cards.pageChanged();
+      expect(queryDeep(document, ".page-changed")).not.toBeNull();
+      expect(queryDeep(document, ".card:not(.page-changed)")).toBeNull();
+    } finally {
+      cards.dispose();
+    }
+  });
 });
 
 describe("card host open", () => {
