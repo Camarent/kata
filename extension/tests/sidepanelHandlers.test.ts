@@ -62,24 +62,29 @@ describe("onOpenSettingsPage", () => {
     });
   }
 
-  it("leaves the allowlist page to the settings home, so the page handlers are not opened", async () => {
-    const open = vi.fn((_page: SettingsPage) => Promise.resolve());
-    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
-    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
-    const handlers = buildPanelHandlers({
-      api,
-      state,
-      tokens: {} as unknown as TokenStore,
-      draw: vi.fn(),
-      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
-      examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false } as unknown as ExamModeWiring,
-      settingsPages: settingsPageHandlers(open),
+  for (const page of ["models", "allowlist"] as const) {
+    it(`opens the ${page} page directly on the panel state, without the store page handlers`, async () => {
+      const open = vi.fn((_page: SettingsPage) => Promise.resolve());
+      const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+      const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+      const draw = vi.fn();
+      const handlers = buildPanelHandlers({
+        api,
+        state,
+        tokens: {} as unknown as TokenStore,
+        draw,
+        send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+        examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false } as unknown as ExamModeWiring,
+        settingsPages: settingsPageHandlers(open),
+      });
+
+      await handlers.onOpenSettingsPage?.(page);
+
+      expect(state.settingsPage).toBe(page);
+      expect(draw).toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
     });
-
-    await handlers.onOpenSettingsPage?.("allowlist");
-
-    expect(open).not.toHaveBeenCalled();
-  });
+  }
 });
 
 describe("onSortCourses", () => {

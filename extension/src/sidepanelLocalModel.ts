@@ -9,7 +9,7 @@ import type { ModelhostRequest } from "./messages";
 import type { ModelhostEngine } from "./coreClient";
 import { loadModelFallback } from "./engineStatus";
 import { el } from "./ui/dom";
-import { TEXT_SETTINGS_SECTIONS } from "./ui/panel/settingsHome";
+import { TEXT_MODELS_PAGE } from "./ui/panel/settingsHome";
 import {
   failureMessage,
   providerOutcomes,
@@ -35,8 +35,6 @@ import type {
   LocalModelView,
 } from "./ui/panel/LocalModelForm";
 import { userMessage } from "./ui/userMessage";
-
-const [, , , MODELS] = TEXT_SETTINGS_SECTIONS;
 
 // The section's markup, its view types and its text helpers live in the Preact component module; this module owns the handlers and re-exports them.
 export {
@@ -107,8 +105,8 @@ function renderModelFits(
 export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
   const section = el("section", undefined, "settings-section local-model");
   section.append(
-    el("h3", MODELS[0]),
-    el("p", MODELS[1], "settings-section-line"),
+    el("h3", TEXT_MODELS_PAGE.heading),
+    el("p", TEXT_MODELS_PAGE.line, "settings-section-line"),
   );
   const text = el("p", undefined, "modelhost-text");
   const models = el("div", undefined, "modelhost-models");

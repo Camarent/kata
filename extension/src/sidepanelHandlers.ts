@@ -270,7 +270,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         await openIgnoredPage(state, send, draw);
         return;
       }
-      // Allowlist has no backend yet, so it is not mounted and keeps the home.
+      // Models and Allowed sources read no settings store, so the panel opens them directly.
+      if (page === "models" || page === "allowlist") {
+        state.settingsPage = page;
+        draw();
+        return;
+      }
       if (page === "connection" || page === "sites" || page === "jokes" || page === "appearance") {
         await settingsPages?.open(page);
       }

@@ -6,17 +6,24 @@ import { statusText } from "./ui/panel/statusText";
 import { drawScreen } from "./ui/panel/screens";
 import { renderCloudKeySettings } from "./ui/panel/CloudKeyForm";
 import {
+  renderSettingsAllowlist,
   renderSettingsAppearance,
   renderSettingsConnection,
   renderSettingsJokes,
   renderSettingsSites,
   renderSignOutConfirm,
 } from "./ui/panel/settingsPages";
-import { renderLocalModel, renderLocalModelSettings } from "./sidepanelLocalModel";
+import {
+  renderLocalModel,
+  renderLocalModelSettings,
+} from "./sidepanelLocalModel";
 import { courseForConcepts } from "./sidepanelCourse";
 import { wrongConceptIds } from "./ui/panel/examResult";
 import type { PanelState, SettingsView } from "./sidepanelState";
-import { EXAM_MODE_TEXT } from "./ui/strings";
+import { EXAM_MODE_TEXT, TEXT_SETTINGS_SITES } from "./ui/strings";
+
+/** Back label of the Models page; the sites page uses the same word. */
+const [, , , MODELS_BACK] = TEXT_SETTINGS_SITES;
 
 /** Device label the connection page shows: the panel keeps no per-device name, so it names the browser. */
 const CONNECTION_DEVICE_LABEL = "This browser";
@@ -26,39 +33,76 @@ const JOKE_SOURCE_LABEL = "Core server";
 
 /** True for the exam mode error notices (core unreachable, idle end) that the panel shows under the exam switch. */
 export function isExamModeError(status: PanelState["status"]): boolean {
-  return status.kind === "notice" && (status.text === EXAM_MODE_TEXT.errorCore || status.text === EXAM_MODE_TEXT.errorIdle);
+  return (
+    status.kind === "notice" &&
+    (status.text === EXAM_MODE_TEXT.errorCore ||
+      status.text === EXAM_MODE_TEXT.errorIdle)
+  );
 }
 
 /**
  * A store-backed settings page (connection, sites, jokes, appearance) or the sign-out confirm; null when
  * the open page is not one of them, so the caller falls through to the home.
  */
-function settingsSubpage(state: PanelState, settings: SettingsView, handlers: SettingsPageHandlers): HTMLElement | null {
+function settingsSubpage(
+  state: PanelState,
+  settings: SettingsView,
+  handlers: SettingsPageHandlers,
+): HTMLElement | null {
   const onBack = () => handlers.onBack();
   switch (state.settingsPage) {
     case "connection": {
       if (state.signOutConfirm != null) {
         return renderSignOutConfirm(
-          { unsynced: state.link?.unsynced ?? 0, failed: state.signOutConfirm.failed },
-          { onConfirm: () => handlers.onSignOutConfirm(), onCancel: () => handlers.onSignOutCancel() },
+          {
+            unsynced: state.link?.unsynced ?? 0,
+            failed: state.signOutConfirm.failed,
+          },
+          {
+            onConfirm: () => handlers.onSignOutConfirm(),
+            onCancel: () => handlers.onSignOutCancel(),
+          },
         );
       }
       const view = renderSettingsConnection(
-        { baseUrl: state.session?.baseUrl ?? "", deviceLabel: CONNECTION_DEVICE_LABEL, serverUp: state.link?.serverUp !== false },
-        { onSignOut: () => handlers.onSignOutOpen(), onChangeServer: () => handlers.onChangeServer(), onDisconnect: () => handlers.onDisconnect(), onBack },
+        {
+          baseUrl: state.session?.baseUrl ?? "",
+          deviceLabel: CONNECTION_DEVICE_LABEL,
+          serverUp: state.link?.serverUp !== false,
+        },
+        {
+          onSignOut: () => handlers.onSignOutOpen(),
+          onChangeServer: () => handlers.onChangeServer(),
+          onDisconnect: () => handlers.onDisconnect(),
+          onBack,
+        },
       );
       // Notices and errors (e.g. a refused Disconnect) show on the page that holds the button.
       // Exam mode errors already show under the exam switch above the tabs, so they are not repeated here.
-      if ((state.status.kind === "notice" || state.status.kind === "error") && !isExamModeError(state.status)) {
+      if (
+        (state.status.kind === "notice" || state.status.kind === "error") &&
+        !isExamModeError(state.status)
+      ) {
         view.append(el("p", statusText(state.status), "status"));
       }
       return view;
     }
     case "sites":
-      return renderSettingsSites({ sites: settings.sites, error: state.sitesError ?? null }, { onRemove: (site) => void handlers.onRemoveSite(site), onAdd: () => void handlers.onAddSite(), onBack });
+      return renderSettingsSites(
+        { sites: settings.sites, error: state.sitesError ?? null },
+        {
+          onRemove: (site) => void handlers.onRemoveSite(site),
+          onAdd: () => void handlers.onAddSite(),
+          onBack,
+        },
+      );
     case "jokes":
       return renderSettingsJokes(
-        { enabled: settings.jokesEnabled, intervalHours: settings.jokeIntervalHours, source: JOKE_SOURCE_LABEL },
+        {
+          enabled: settings.jokesEnabled,
+          intervalHours: settings.jokeIntervalHours,
+          source: JOKE_SOURCE_LABEL,
+        },
         {
           onToggle: (enabled) => void handlers.onToggleJokes(enabled),
           onInterval: (hours) => void handlers.onJokeInterval(hours),
@@ -66,63 +110,129 @@ function settingsSubpage(state: PanelState, settings: SettingsView, handlers: Se
         },
       );
     case "appearance":
-      return renderSettingsAppearance({ theme: settings.theme }, { onTheme: (theme) => void handlers.onTheme(theme), onBack });
+      return renderSettingsAppearance(
+        { theme: settings.theme },
+        { onTheme: (theme) => void handlers.onTheme(theme), onBack },
+      );
     default:
       return null;
   }
 }
 
-/** Settings tab: the ignored list or cloud key page when open, else the settings home with the local model section in it. */
-export function renderSettingsView(state: PanelState, handlers: PanelHandlers): HTMLElement {
+/** Models page: the local model buttons, the settings form when wired, and Back to the settings home. */
+function modelsPage(state: PanelState, handlers: PanelHandlers): HTMLElement {
+  const page = el("div", undefined, "models-page");
+  page.append(renderLocalModel(handlers));
+  if (handlers.localModel !== undefined)
+    page.append(
+      renderLocalModelSettings(state.localModel, handlers.localModel),
+    );
+  const back = el("button", MODELS_BACK, "btn models-back");
+  back.type = "button";
+  back.addEventListener("click", () => handlers.settingsPages?.onBack());
+  page.append(back);
+  return page;
+}
+
+/** Settings tab: the Models page, the ignored list or cloud key page when open, else the settings home. */
+export function renderSettingsView(
+  state: PanelState,
+  handlers: PanelHandlers,
+): HTMLElement {
   const tab = el("div", undefined, "settings-tab");
+  if (state.settingsPage === "models") {
+    tab.append(modelsPage(state, handlers));
+    return tab;
+  }
   if (state.settingsPage === "ignored" && handlers.ignoredList !== undefined) {
-    tab.append(routeScreen("ignored-list", { rows: state.ignored ?? [] }, handlers.ignoredList));
+    tab.append(
+      routeScreen(
+        "ignored-list",
+        { rows: state.ignored ?? [] },
+        handlers.ignoredList,
+      ),
+    );
     return tab;
   }
   if (state.settingsPage === "cloudKey" && handlers.cloudKey !== undefined) {
     tab.append(renderCloudKeySettings(state.cloudKey, handlers.cloudKey));
     return tab;
   }
+  if (state.settingsPage === "allowlist") {
+    tab.append(
+      renderSettingsAllowlist(undefined, {
+        onBack: () => handlers.settingsPages?.onBack(),
+      }),
+    );
+    return tab;
+  }
   if (state.settings !== undefined && handlers.settingsPages !== undefined) {
-    const subpage = settingsSubpage(state, state.settings, handlers.settingsPages);
+    const subpage = settingsSubpage(
+      state,
+      state.settings,
+      handlers.settingsPages,
+    );
     if (subpage !== null) {
       tab.append(subpage);
       return tab;
     }
   }
   if (state.examScreen?.kind === "entry" && handlers.examEntry !== undefined) {
-    tab.append(routeScreen("exam-result-entry", { failed: state.examScreen.failed }, handlers.examEntry));
+    tab.append(
+      routeScreen(
+        "exam-result-entry",
+        { failed: state.examScreen.failed },
+        handlers.examEntry,
+      ),
+    );
     return tab;
   }
-  if (state.examScreen?.kind === "result" && handlers.examResult !== undefined) {
+  if (
+    state.examScreen?.kind === "result" &&
+    handlers.examResult !== undefined
+  ) {
     const { result, confirmFailed, openError } = state.examScreen;
-    const itemsCourse = courseForConcepts(state.courses, wrongConceptIds(result)) !== undefined;
+    const itemsCourse =
+      courseForConcepts(state.courses, wrongConceptIds(result)) !== undefined;
     tab.append(
       routeScreen(
         "exam-result",
-        { result, failed: confirmFailed === true, itemsCourse, ...(openError === undefined ? {} : { openError }) },
+        {
+          result,
+          failed: confirmFailed === true,
+          itemsCourse,
+          ...(openError === undefined ? {} : { openError }),
+        },
         handlers.examResult,
       ),
     );
     return tab;
   }
-  if (state.examScreen?.kind === "em-result" && handlers.examModeResult !== undefined) {
-    tab.append(drawScreen("em-result", state.examScreen.result, handlers.examModeResult));
+  if (
+    state.examScreen?.kind === "em-result" &&
+    handlers.examModeResult !== undefined
+  ) {
+    tab.append(
+      drawScreen("em-result", state.examScreen.result, handlers.examModeResult),
+    );
     return tab;
   }
-  if (state.examScreen?.kind === "em-proposals" && handlers.examModeProposals !== undefined) {
-    tab.append(drawScreen("em-proposals", state.examScreen.rows, handlers.examModeProposals));
+  if (
+    state.examScreen?.kind === "em-proposals" &&
+    handlers.examModeProposals !== undefined
+  ) {
+    tab.append(
+      drawScreen(
+        "em-proposals",
+        state.examScreen.rows,
+        handlers.examModeProposals,
+      ),
+    );
     return tab;
   }
   const open = (page: SettingsPage) => {
     void handlers.onOpenSettingsPage?.(page);
   };
-  const home = routeScreen("settings-home", undefined, { onOpen: open });
-  const models = renderLocalModel(handlers);
-  // The form goes inside the Models section, so its controls sit under that heading.
-  if (handlers.localModel !== undefined) models.append(renderLocalModelSettings(state.localModel, handlers.localModel));
-  // Models sits second, under Account and server: it goes inside the home, after its first section.
-  home.querySelector("section.settings-section")?.after(models);
-  tab.append(home);
+  tab.append(routeScreen("settings-home", undefined, { onOpen: open }));
   return tab;
 }
