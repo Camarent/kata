@@ -8,6 +8,7 @@ import type { TrackRowView, TrackScreenState, TrackSortKey, TracksTabProps } fro
 import type { SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
 import { sortRows } from "./ui/panel/sortRows";
+import { VELOCITY_WEEK_SUFFIX } from "./ui/strings";
 
 /** Scale of a progress fraction to a percentage. */
 const PERCENT = 100;
@@ -23,7 +24,7 @@ function goalProgressText(goal: Goal | undefined): string {
 
 /** Velocity text: concepts gained per week to one decimal (`0.4 / week`); empty without a goal. */
 function goalVelocityText(goal: Goal | undefined): string {
-  return goal === undefined ? "" : `${(goal.velocity_per_day * DAYS_PER_WEEK).toFixed(1)} / week`;
+  return goal === undefined ? "" : `${(goal.velocity_per_day * DAYS_PER_WEEK).toFixed(1)}${VELOCITY_WEEK_SUFFIX}`;
 }
 
 /** One track as the Tracks tab draws it: its first goal's progress and pace; no goal leaves the progress empty. */

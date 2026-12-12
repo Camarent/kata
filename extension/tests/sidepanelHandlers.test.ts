@@ -667,4 +667,20 @@ describe("track goals", () => {
       }),
     );
   });
+
+  it("a refused track detail Create list shows its message on the status line", async () => {
+    const { state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+      "panel:goalSources": { ok: true, data: [] },
+      "panel:createGoalList": { ok: false, error: "A list with this name exists." },
+    });
+    await handlers.onTab("tracks");
+    handlers.onOpenTrack?.(1);
+    await vi.waitFor(() => expect(state.trackViews?.[1]?.sources).toEqual([]));
+
+    handlers.trackDetail?.onCreateList();
+
+    await vi.waitFor(() => expect(state.status.kind).toBe("notice"));
+  });
 });

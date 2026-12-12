@@ -40,6 +40,7 @@ import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } f
 import { scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
 import { focusEndsAt, isFocusOn } from "./ui/card/focus";
+import { MISSING_LIST_PREFIX } from "./ui/strings";
 
 /** Everything the handlers read or change; bootPanel owns each of them. */
 export interface PanelHandlerDeps {
@@ -145,7 +146,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     const view = state.trackViews?.[trackId];
     if (goalId === undefined || view === undefined) return;
     try {
-      await send<GoalList>({ type: "panel:createGoalList", trackId, goalId, input: { name: `Missing: ${view.name}` } });
+      await handlers.onCreateGoalList?.(trackId, goalId, { name: `${MISSING_LIST_PREFIX}${view.name}` });
     } catch (err) {
       notice(userMessage(err));
     }

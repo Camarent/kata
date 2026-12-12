@@ -1038,6 +1038,12 @@ export const SORT_DIRECTION_LABEL = {
   inverse: "Inverse",
 } as const;
 
+/** Name prefix of the list that a track detail's Create list makes; the track name follows it. Not a TEXT_ table. */
+export const MISSING_LIST_PREFIX = "Missing: ";
+
+/** Unit after a velocity number on the track rows and detail: concepts gained per week. Not a TEXT_ table. */
+export const VELOCITY_WEEK_SUFFIX = " / week";
+
 export const TRACK_CREATE_TEXT = {
   title: TEXT_TRACK_CREATE[0],
   nameLabel: TEXT_TRACK_CREATE[1],
