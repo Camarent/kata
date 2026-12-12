@@ -69,6 +69,7 @@ SCHEMA_TABLES = {
     "track_goal_concept",
     "quiz_source",
     "quiz_question",
+    "quiz_allowed_source",
     "exam_result",
     "exam_result_concept",
     "page_summary",
