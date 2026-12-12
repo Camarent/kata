@@ -5,6 +5,49 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.20] - 2026-12-12
+
+### Added
+
+- card-scan header with Scan page title and close mark
+- compact exam switch in panel header, Scan results tab nowrap
+- sign-in header logo and real connection chip
+- goal list, goal sources and preview mastery on the panel client
+- goal sources list route
+- regenerate preview carries mastery per concept
+
+### Fixed
+
+- reject no-390 and no-dark cells where reference shots exist
+- wire the list picker New list button to a name form
+- show the goal and deadline line on track cards
+- style course preview state chips and pin lists/course gap fixes
+- one create-list sender, drop onCreateGoalList
+- page changed closes the open scan card, one card at a time
+- pin cross shows a close mark, pin count tests for 5, 6 and null
+- revert unrelated reformat in ignored list, keep restore icon
+- Allowed sources page opens with no store page loaded
+- Open course items sits on each wrong row; exam result tests cover error lines
+- refresh courses tab snapshot for the New list button
+- refused list save keeps the typed name in the New list field
+- course page clears course preview so Back returns to Courses list
+- name Create list as Missing: track, per prototype
+- clear trackCreated on new track; tighten progress test
+- restore base formatting in sort tests, update review snapshot
+- drive conn-detail shot to server-down child, fix signed-out wait and allowlist citation
+- collapse pin before the pin-collapsed shot and fix timeout handling
+- assert one shoot per plan size in proto list shots
+
+### Changed
+
+- split settings pages into allowlist and account modules
+- restore base test and sidepanel text, keep import edits only
+- sources GET row and regenerate preview mastery field
+- allowlist page is in the settings home
+- track screen handlers move to trackHandlers in sidepanelTracks
+- one create-list sender, Missing and week strings in strings.ts
+- add run_shots and check_unreachable scripts
+
 ## [0.4.19] - 2026-12-11
 
 ### Added
