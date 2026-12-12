@@ -1,24 +1,29 @@
 import type { HighlightResult } from "./highlight";
 import type { NamedList } from "./coreClientTypes";
-import type { PanelMessage, ReviewState, RuntimeLike } from "./messages";
+import type { PanelReply, ReviewState, RuntimeLike } from "./messages";
 import {
+  ACTION_ICON_PATH,
   type ConceptAction,
-  menuButton,
+  iconButton,
   blockBulkRow,
   blockMenuBody,
   renderBlockMenu,
   renderConceptActions,
   sharedReviewState,
+  showMixedChip,
   type OverlayState,
 } from "./ui/overlay/blockMenu";
-import { type ListPickerActions, renderListPicker } from "./ui/overlay/listPicker";
+import {
+  type ListNameError,
+  type ListPickerActions,
+  type PickerList,
+  renderListName,
+  renderListPicker,
+} from "./ui/overlay/listPicker";
 import { overlayRoot } from "./ui/overlay/shadowHost";
-import { BLOCK_MENU_TEXT } from "./ui/strings";
+import { BLOCK_MENU_TEXT, REVIEW_TEXT } from "./ui/strings";
 import type { LastActionStore } from "./ui/undo";
-import { panelData, placeBelow, sendPanel, setConcepts } from "./overlayActions";
-
-/** Delay after confirm, in milliseconds, before the block menu's Delete / Ignore is sent. */
-const CONCEPT_UNDO_WINDOW_MS = 3000;
+import { commitConceptAction, CONCEPT_UNDO_WINDOW_MS, panelData, placeBelow, setConcepts } from "./overlayActions";
 
 /**
  * Block state of the block menu, from the block's scan result: a block with no concepts is empty.
@@ -30,17 +35,16 @@ function blockState(result: HighlightResult): OverlayState {
 }
 
 /**
- * Swaps the block menu body for the list picker. The lists load from the background; a pick adds the
- * block's concepts to that list and closes the menu. Cancel closes the menu; New list is not shown.
+ * Swaps the content of `body` (a menu) for the list picker. The lists load from the background; a pick
+ * adds `conceptIds` to that list and calls `close`. Cancel calls `close`. New list opens the name form.
  */
-function openListPicker(
+export function openListPicker(
   doc: Document,
   runtime: RuntimeLike,
   body: HTMLElement,
   conceptIds: number[],
   close: () => void,
 ): void {
-  // No onNew: the New list button is hidden until list creation exists.
   const actions: ListPickerActions = {
     onPick: (listName) => {
       // A failed add shows the error state of the picker (the lists are not reloaded).
@@ -48,17 +52,37 @@ function openListPicker(
         body.replaceChildren(renderListPicker(doc, "error", [], actions));
       });
     },
+    onNew: () => openListName(doc, runtime, body, () => openListPicker(doc, runtime, body, conceptIds, close)),
     onCancel: close,
   };
   body.replaceChildren(renderListPicker(doc, "loading", [], actions));
-  const listsOf = async (): Promise<string[]> => {
+  const listsOf = async (): Promise<PickerList[]> => {
     const lists = (await panelData(runtime, { type: "panel:lists" })) as NamedList[];
-    return lists.map((list) => list.name);
+    return lists.map((list) => ({ name: list.name, count: list.item_count }));
   };
   void listsOf().then(
     (names) => body.replaceChildren(renderListPicker(doc, names.length > 0 ? "ready" : "empty", names, actions)),
     () => body.replaceChildren(renderListPicker(doc, "error", [], actions)),
   );
+}
+
+/** Swaps `body` for the new list form. `back` returns to the picker, after a save and on Cancel. */
+function openListName(doc: Document, runtime: RuntimeLike, body: HTMLElement, back: () => void): void {
+  let saving = false; // A second Save while the first runs would be refused as a duplicate.
+  const show = (error: ListNameError): void => {
+    const save = async (name: string): Promise<void> => {
+      if (saving) return;
+      saving = true;
+      const reply = (await runtime.sendMessage({ type: "panel:createList", name }).catch(() => undefined)) as
+        | PanelReply
+        | undefined;
+      saving = false;
+      if (reply?.ok === true) back();
+      else show(reply?.status === 409 ? "duplicate" : "save");
+    };
+    body.replaceChildren(renderListName(doc, error, { onSave: (name) => void save(name), onCancel: back }));
+  };
+  show(null);
 }
 
 /** The block menu: the bulk card, then one row per concept with its Delete / Ignore actions. */
@@ -72,54 +96,58 @@ function blockMenuCard(
   const state = blockState(result);
   const menu = renderBlockMenu(doc, state);
   const body = blockMenuBody(menu);
-  // The bulk row sets every linked concept of the block; it shows the state the concepts share, if any.
-  const conceptIds = (result.concepts ?? []).flatMap((item) => (item.conceptId === null ? [] : [item.conceptId]));
-  if (conceptIds.length > 0) {
-    // A press sends the state to every concept, then redraws the row so the pressed button follows it.
-    let bulk: HTMLElement | null = null;
-    const showBulk = (current: ReviewState | null): void => {
-      const next = blockBulkRow(
-        doc,
-        current,
-        (picked) => {
-          setConcepts(runtime, store, conceptIds, picked);
-          showBulk(picked);
-        },
-        state === "loading",
-      );
-      if (bulk) bulk.replaceWith(next);
-      else body.append(next);
-      bulk = next;
-    };
-    const known = conceptIds.flatMap((conceptId) => {
-      const state = store.stateOf(conceptId);
-      return state === undefined ? [] : [state];
-    });
-    showBulk(sharedReviewState(known));
-  }
-  for (const item of result.concepts ?? []) {
-    if (item.conceptId === null) continue;
-    const conceptId = item.conceptId;
+  const concepts = (result.concepts ?? []).flatMap((item) =>
+    item.conceptId === null ? [] : [{ ...item, conceptId: item.conceptId }],
+  );
+  if (concepts.length === 0) return menu;
+  const conceptIds = concepts.map((concept) => concept.conceptId);
+  const rows = concepts.map((concept) => {
+    const { conceptId } = concept;
     const row = doc.createElement("div");
     row.className = "concept-row";
     const label = doc.createElement("p");
     label.className = "menu-note";
-    label.textContent = item.label;
-    const onCommit = (action: ConceptAction): void => {
-      const message: PanelMessage =
-        action === "ignore" ? { type: "panel:ignoreConcept", conceptId } : { type: "panel:deleteConcept", conceptId };
-      sendPanel(runtime, message).catch(() => undefined);
-    };
+    label.textContent = concept.label;
+    const dot = doc.createElement("span");
+    dot.className = "status-dot";
+    dot.setAttribute("role", "img");
+    label.append(dot);
+    const onCommit = (action: ConceptAction): void => commitConceptAction(runtime, conceptId, action);
     row.append(label, renderConceptActions(doc, { windowMs: CONCEPT_UNDO_WINDOW_MS, onCommit }));
-    body.append(row);
-  }
+    return { row, dot, concept };
+  });
   // "Add all to list" adds every concept of the block to one list, picked in the list picker.
-  if (conceptIds.length > 0) {
-    const addAll = menuButton(doc, BLOCK_MENU_TEXT.addAll, "btn block-add-list", () =>
-      openListPicker(doc, runtime, body, conceptIds, close),
+  const addAll = iconButton(doc, BLOCK_MENU_TEXT.addAll, ACTION_ICON_PATH.addToList, "block-add-list", () =>
+    openListPicker(doc, runtime, body, conceptIds, close),
+  );
+  // The bulk row sets every linked concept of the block. A press sends the state to every concept, then
+  // redraws the row, the dots and the "Mixed" chip so they follow it.
+  let bulk: HTMLElement | null = null;
+  const showStates = (): void => {
+    const states = rows.map(({ dot, concept }) => {
+      const current: ReviewState = store.stateOf(concept.conceptId) ?? concept.state;
+      dot.dataset["state"] = current;
+      dot.title = REVIEW_TEXT[current];
+      dot.setAttribute("aria-label", REVIEW_TEXT[current]);
+      return current;
+    });
+    showMixedChip(body, states);
+    const next = blockBulkRow(
+      doc,
+      sharedReviewState(states),
+      (picked) => {
+        setConcepts(runtime, store, conceptIds, picked);
+        showStates();
+      },
+      state === "loading",
     );
-    body.append(addAll);
-  }
+    next.append(addAll);
+    if (bulk) bulk.replaceWith(next);
+    else body.append(next);
+    bulk = next;
+  };
+  showStates();
+  body.append(...rows.map(({ row }) => row));
   return menu;
 }
 

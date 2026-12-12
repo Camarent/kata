@@ -4,8 +4,15 @@
  */
 import { render, type JSX } from "preact";
 import type { ReviewState } from "../../messages";
-import { IMAGE_PIN_MENU_TEXT, REVIEW_TEXT } from "../strings";
-import { blockBulkRow, type OverlayState, overlayStatus, sharedReviewState } from "./blockMenu";
+import { IMAGE_PIN_MENU_TEXT, IMAGE_PIN_PENDING_COPY, REVIEW_TEXT } from "../strings";
+import {
+  ACTION_ICON_PATH,
+  blockBulkRow,
+  iconButton,
+  type OverlayState,
+  overlayStatus,
+  sharedReviewState,
+} from "./blockMenu";
 import { renderStateMenu } from "../stateMenu";
 import { overlayMount } from "./shadowHost";
 
@@ -20,10 +27,14 @@ export interface ImageConcept {
   readonly state: ReviewState;
 }
 
-/** Callbacks of the image menu: `onBulk` sets every concept of the image's block, `onConcept` one concept. */
+/**
+ * Callbacks of the image menu: `onBulk` sets every concept of the image's block, `onConcept` one concept,
+ * `onAddAll` adds them all to a list.
+ */
 export interface ImageMenuActions {
   onBulk(state: ReviewState): void;
   onConcept(conceptId: number, state: ReviewState): void;
+  onAddAll(): void;
 }
 
 /** The image pin menu card: heading, note, and the state line. The state rows are added by renderImageMenu. */
@@ -39,7 +50,8 @@ export function ImageMenu({ state }: { state: OverlayState }): JSX.Element {
 
 /**
  * Mounts the image pin menu into the page's overlay shadow root; returns the mount container. With concepts,
- * the menu adds the block's bulk row and one row per concept, each with the New, Learning, Known icon buttons.
+ * the menu adds the "All in this image" bulk row above the heading and one row per concept below it, each
+ * with the New, Learning, Known icon buttons.
  * An image without concepts is one block with no rows: only the state line shows.
  */
 export function renderImageMenu(
@@ -59,7 +71,16 @@ export function renderImageMenu(
     (next) => actions.onBulk(next),
     loading,
   );
-  card.append(bulk);
+  const all = doc.createElement("span");
+  all.className = "all-in-image";
+  all.textContent = IMAGE_PIN_PENDING_COPY.allInImage;
+  bulk.prepend(all);
+  bulk.append(
+    iconButton(doc, IMAGE_PIN_MENU_TEXT.addAll, ACTION_ICON_PATH.addToList, "block-add-list", () => actions.onAddAll()),
+  );
+  // With concepts, the heading names the list under the bulk row, not the whole card.
+  const heading = card.querySelector("h2");
+  card.append(bulk, ...(heading === null ? [] : [heading]));
   for (const concept of concepts) {
     const row = doc.createElement("div");
     row.className = "concept-row";

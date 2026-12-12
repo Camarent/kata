@@ -4,7 +4,8 @@ import type { ScanConceptItem } from "../../coreClientTypes";
 import type { ReviewState } from "../../messages";
 import { createPopover } from "../popover";
 import { renderStateMenu } from "../stateMenu";
-import { HL_HOVER_MENU_TEXT } from "../strings";
+import { HL_HOVER_MENU_TEXT, REVIEW_TEXT } from "../strings";
+import { ACTION_ICON_PATH, type ConceptActionOptions, iconButton, renderConceptActions } from "./blockMenu";
 import { createShadowHost } from "./shadowHost";
 import { renderWhichOne } from "./whichOne";
 import { overlayRoot } from "./shadowHost";
@@ -12,49 +13,65 @@ import { overlayRoot } from "./shadowHost";
 /** Id of the host element that carries the concept menu's shadow root. */
 const HL_MENU_HOST_ID = "kata-hl-menu-host";
 
-/** Props of the concept menu body: the state menu is a DOM element built by renderStateMenu. */
+/** Props of the concept menu body: the chip, state menu and action buttons are DOM elements. */
 interface HlMenuBodyProps {
   item: ScanConceptItem;
   offline: boolean;
+  chip: HTMLElement;
   stateMenu: HTMLElement;
+  /** The add-to-list button and the Delete / Ignore buttons; a null one is left out. */
+  addToList: HTMLElement | null;
+  conceptActions: HTMLElement | null;
   /** Opens the "Which one?" list; absent when the word has no candidate meaning. */
   onNotThisMeaning?: (() => void) | undefined;
 }
 
-/** Concept menu body as a Preact component: concept name, definition, state buttons, "Not this meaning". */
-function HlMenuBody({ item, offline, stateMenu, onNotThisMeaning }: HlMenuBodyProps): ComponentChild {
+/** A span that holds an element which keeps its own DOM and events. */
+function slot(element: HTMLElement | null): ComponentChild {
+  if (element === null) return null;
+  return h("span", { className: "slot", ref: (node: HTMLElement | null) => node?.replaceChildren(element) });
+}
+
+/** Concept menu body as a Preact component: concept name and state chip, definition, review row. */
+function HlMenuBody(props: HlMenuBodyProps): ComponentChild {
+  const { item, offline, onNotThisMeaning } = props;
   return h(
     "div",
     { className: "hl-hover-menu" },
-    h("h2", { className: "concept" }, item.label),
+    h("div", { className: "concept-line" }, h("h2", { className: "concept" }, item.label), slot(props.chip)),
     item.definition !== "" && h("p", { className: "definition" }, item.definition),
-    // The state menu keeps its own DOM and events; it is placed into this slot once.
-    h("div", { ref: (slot: HTMLElement | null) => slot?.replaceChildren(stateMenu) }),
-    offline && h("p", { className: "offline" }, HL_HOVER_MENU_TEXT.offline),
-    onNotThisMeaning === undefined
-      ? h("p", { className: "no-meaning" }, HL_HOVER_MENU_TEXT.noMeaning)
-      : // The icon button is drawn only with a definition; its name is in title and aria-label.
+    h(
+      "div",
+      { className: "review-row" },
+      slot(props.stateMenu),
+      slot(props.addToList),
+      // The icon button is drawn only with a definition; its name is in title and aria-label.
+      onNotThisMeaning !== undefined &&
         item.definition !== "" &&
+        h(
+          "button",
+          {
+            type: "button",
+            className: "not-this-meaning",
+            title: HL_HOVER_MENU_TEXT.notThisMeaning,
+            "aria-label": HL_HOVER_MENU_TEXT.notThisMeaning,
+            onClick: () => onNotThisMeaning(),
+          },
           h(
-            "button",
+            "svg",
             {
-              type: "button",
-              className: "not-this-meaning",
-              title: HL_HOVER_MENU_TEXT.notThisMeaning,
-              "aria-label": HL_HOVER_MENU_TEXT.notThisMeaning,
-              onClick: () => onNotThisMeaning(),
+              class: "not-this-meaning-icon",
+              viewBox: "0 0 24 24",
+              "aria-hidden": "true",
+              focusable: "false",
             },
-            h(
-              "svg",
-              {
-                class: "not-this-meaning-icon",
-                viewBox: "0 0 24 24",
-                "aria-hidden": "true",
-                focusable: "false",
-              },
-              h("path", { d: "M6 6l12 12M18 6L6 18" }),
-            ),
+            h("path", { d: "M6 8h12l-3-3M18 16H6l3 3" }),
           ),
+        ),
+      slot(props.conceptActions),
+    ),
+    offline && h("p", { className: "offline" }, HL_HOVER_MENU_TEXT.offline),
+    onNotThisMeaning === undefined && h("p", { className: "no-meaning" }, HL_HOVER_MENU_TEXT.noMeaning),
   );
 }
 
@@ -67,11 +84,16 @@ export interface HlMenuOptions {
   client: Pick<CoreClient, "chooseConcept" | "reassignConcept">;
   /** Sets the concept state chosen with the New / Learning / Known buttons. */
   onState: (state: ReviewState) => void | Promise<void>;
+  /** Fills `panel` with the list picker; `done` brings the menu back. No button when absent. */
+  onAddToList?: (panel: HTMLElement, done: () => void) => void;
+  /** Delete / Ignore of the concept, each confirmed first. No buttons when absent. */
+  conceptActions?: Omit<ConceptActionOptions, "icons">;
 }
 
 /**
- * Concept menu body: concept name, definition line, New / Learning / Known buttons and
- * "Not this meaning". `showPanel` swaps the body to another panel (the "Which one?" list).
+ * Concept menu body: concept name with its state chip, definition line, and the review row: New /
+ * Learning / Known, add to list, "Not this meaning", delete and ignore. `showPanel` swaps the body to
+ * another panel (the "Which one?" list or the list picker).
  */
 export function renderHlMenu(opts: HlMenuOptions, showPanel: (content: HTMLElement) => void): HTMLElement {
   const { item } = opts;
@@ -98,11 +120,36 @@ export function renderHlMenu(opts: HlMenuOptions, showPanel: (content: HTMLEleme
           );
         };
   const overlay = createShadowHost(document, HL_MENU_HOST_ID);
+  const chip = document.createElement("span");
+  chip.className = "state-chip";
+  const showState = (state: ReviewState): void => {
+    chip.dataset["state"] = state;
+    chip.textContent = REVIEW_TEXT[state];
+  };
+  showState(item.state);
+  // The chip follows a choice once it is accepted; a rejected one leaves it and reaches the state menu's note.
+  const choose = async (state: ReviewState): Promise<void> => {
+    await opts.onState(state);
+    showState(state);
+  };
+  const { onAddToList, conceptActions } = opts;
+  const addToList =
+    onAddToList === undefined
+      ? null
+      : iconButton(document, HL_HOVER_MENU_TEXT.addToList, ACTION_ICON_PATH.addToList, "concept-add-list", () => {
+          const panel = document.createElement("div");
+          showPanel(panel);
+          onAddToList(panel, () => showPanel(overlay.host));
+        });
   overlay.mount(
     h(HlMenuBody, {
       item,
       offline: opts.offline,
-      stateMenu: renderStateMenu(item.state, opts.onState),
+      chip,
+      stateMenu: renderStateMenu(item.state, choose),
+      addToList,
+      conceptActions:
+        conceptActions === undefined ? null : renderConceptActions(document, { ...conceptActions, icons: true }),
       onNotThisMeaning,
     }),
   );

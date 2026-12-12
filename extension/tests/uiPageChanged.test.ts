@@ -12,7 +12,9 @@ describe("page changed prompt", () => {
     expect(card.querySelector("h2")?.textContent).toBe(TEXT_PAGE_CHANGED[0]);
     expect(card.querySelector("p")?.textContent).toBe(TEXT_PAGE_CHANGED[2]);
     const labels = [...card.querySelectorAll("button")].map((b) => b.textContent);
-    expect(labels).toEqual([TEXT_PAGE_CHANGED[5], TEXT_PAGE_CHANGED[6]]);
+    expect(labels).toEqual(["×", TEXT_PAGE_CHANGED[5]]);
+    expect(card.querySelector("header .x")?.getAttribute("aria-label")).toBe(TEXT_PAGE_CHANGED[6]);
+    expect(card.querySelector(".page-changed-action")?.classList.contains("primary")).toBe(true);
   });
 
   it("the action button calls onAction and not onBack", () => {

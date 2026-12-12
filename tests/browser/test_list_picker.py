@@ -33,45 +33,53 @@ BLOCK_SELECTOR = "[data-kata-block]"
 ADD_ALL_SELECTOR = ".kata-block-menu .block-add-list"
 # The picker has its own shadow root (listPicker.ts), apart from the block menu's: no ancestor in the selector.
 PICKER_SELECTOR = ".list-picker"
-PICKER_BUTTON_SELECTOR = ".list-picker button"
+PICKER_ROW_SELECTOR = ".list-picker .list-row"
+PICKER_ADD_SELECTOR = ".list-picker .list-picker-add"
 CONCEPT_ID = 7
 LIST_ID = 1
 LIST_NAMES = ["Networking basics", "Reading"]
+# The stub's item counts, as the rows show them.
+LIST_ROWS = [f"{LIST_NAMES[0]} (2)", f"{LIST_NAMES[1]} (0)"]
 ADD_REQUEST = f"POST /v1/lists/{LIST_ID}/concepts"
 # The collapsed pin icon opens the main card (content.ts); the expanded mascot is inside .pinwrap.
 # deep_click_collapsed_icon clicks the first match that is not in .pinwrap.
 
 
 def _picker_texts(driver: Any) -> list[str]:
-    """Text of every list picker button, in the overlay shadow root.
+    """Text of every list picker row ("name (count)"), in the overlay shadow root.
 
-    The picker re-renders while the lists load, so a found button can go stale before its text is
-    read; a stale hit yields no texts and the caller's wait re-finds fresh buttons.
+    The picker re-renders while the lists load, so a found row can go stale before its text is
+    read; a stale hit yields no texts and the caller's wait re-finds fresh rows.
     """
     from selenium.common.exceptions import StaleElementReferenceException
 
     try:
         return [
             driver.execute_script("return arguments[0].textContent", el) or ""
-            for el in deep_find_all(driver, PICKER_BUTTON_SELECTOR)
+            for el in deep_find_all(driver, PICKER_ROW_SELECTOR)
         ]
     except StaleElementReferenceException:
         return []
 
 
-def _click_picker_button(driver: Any, name: str) -> bool:
-    """Click the picker button whose text is name; False when there is none.
+def _pick_list(driver: Any, row_text: str) -> bool:
+    """Choose the radio row whose text is row_text, then press Add; False while either is not ready.
 
-    The picker re-renders on every state change, so a button found here can go stale before the
-    click; a stale hit returns False and the caller's wait re-finds fresh buttons.
+    The picker re-renders on every state change, so an element found here can go stale before the
+    click; a stale hit returns False and the caller's wait re-finds fresh elements.
     """
     from selenium.common.exceptions import StaleElementReferenceException
 
     try:
-        for button in deep_find_all(driver, PICKER_BUTTON_SELECTOR):
-            if driver.execute_script("return arguments[0].textContent", button) == name:
-                driver.execute_script("arguments[0].click()", button)
-                return True
+        for row in deep_find_all(driver, PICKER_ROW_SELECTOR):
+            if driver.execute_script("return arguments[0].textContent", row) != row_text:
+                continue
+            driver.execute_script("arguments[0].querySelector('input').click()", row)
+            add = deep_find(driver, PICKER_ADD_SELECTOR)
+            if add is None or not add.is_enabled():
+                return False
+            driver.execute_script("arguments[0].click()", add)
+            return True
     except StaleElementReferenceException:
         return False
     return False
@@ -147,13 +155,13 @@ def test_list_picker_opens_from_block_menu_and_pick_sends_add(
         # The block menu and the picker live in the overlay shadow root, so they are found piercing it.
         wait.until(lambda d: deep_exists(d, ADD_ALL_SELECTOR))
 
-        # The button opens the picker; both lists from the stub show as buttons.
+        # The button opens the picker; both lists from the stub show as radio rows.
         wait.until(lambda d: deep_click(d, ADD_ALL_SELECTOR))
         wait.until(lambda d: deep_exists(d, PICKER_SELECTOR))
-        wait.until(lambda d: all(name in _picker_texts(d) for name in LIST_NAMES))
+        wait.until(lambda d: all(row in _picker_texts(d) for row in LIST_ROWS))
 
-        # Picking the first list sends the add to that list's id.
-        wait.until(lambda d: _click_picker_button(d, LIST_NAMES[0]))
+        # Picking the first list and pressing Add sends the add to that list's id.
+        wait.until(lambda d: _pick_list(d, LIST_ROWS[0]))
         wait.until(lambda _: ADD_REQUEST in received)
         assert ADD_REQUEST in received
         # The body carries the block's concept id.

@@ -160,6 +160,7 @@ export const HL_HOVER_MENU_TEXT = {
   offline: TEXT_HL_HOVER_MENU[6],
   noMeaning: TEXT_HL_HOVER_MENU[5],
   notThisMeaning: TEXT_HL_HOVER_MENU[4],
+  addToList: TEXT_HL_HOVER_MENU[3],
 } as const;
 
 export const TEXT_HL_WHICH_ONE = [
@@ -216,6 +217,15 @@ export const IMAGE_PIN_MENU_TEXT = {
   note: TEXT_IMAGE_PIN_MENU[2],
   header: TEXT_IMAGE_PIN_MENU[3],
   error: TEXT_IMAGE_PIN_MENU[10],
+  addAll: TEXT_IMAGE_PIN_MENU[6],
+} as const;
+
+/**
+ * Image-menu copy of the prototype that is not in the approved inventory yet (screen-inventory.json),
+ * kept apart from TEXT_IMAGE_PIN_MENU so the inventory guards stay exact.
+ */
+export const IMAGE_PIN_PENDING_COPY = {
+  allInImage: "All in this image",
 } as const;
 
 export const TEXT_INLINE_QUIZ_PIN = [
@@ -239,10 +249,16 @@ export const LIST_PICKER_TEXT = {
   title: TEXT_LIST_PICKER[0],
   prompt: TEXT_LIST_PICKER[1],
   noLists: TEXT_LIST_PICKER[2],
+  add: TEXT_LIST_PICKER[4],
   newList: TEXT_LIST_PICKER[3],
   cancel: TEXT_LIST_PICKER[5],
   loadFailed: TEXT_LIST_PICKER[6],
 } as const;
+
+/** List-picker row label: the list name with its concept count in parentheses, as in the prototype ("Networking basics (5)"). */
+export function listPickerRowLabel(name: string, count: number): string {
+  return `${name} (${count})`;
+}
 
 export const TEXT_SCAN_RESULTS = [
   "Scan results",

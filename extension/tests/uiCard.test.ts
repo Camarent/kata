@@ -6,6 +6,7 @@ import {
   TOP_GAPS_MAX,
 } from "../src/ui/card/cardMain";
 import type { ConceptScanResult } from "../src/conceptScan";
+import { CARD_RULES_CSS } from "../src/ui/cardCss";
 import {
   CardScan,
   type CardScanActions,
@@ -137,6 +138,10 @@ describe("floating card, main screen", () => {
     expect(head?.querySelector(".x")?.getAttribute("aria-label")).toBe(TEXT_CARD_MAIN[10]);
     head?.querySelector<HTMLButtonElement>(".x")?.click();
     expect(onCollapse).toHaveBeenCalledTimes(1);
+  });
+
+  it("the header mascot has a fixed small size in the card CSS", () => {
+    expect(CARD_RULES_CSS).toMatch(/\.card-head svg \{[^}]*width: 20px;[^}]*height: 20px;/);
   });
 
   it("lists up to TOP_GAPS_MAX top gaps as text, and no list when there are none", () => {
@@ -524,7 +529,8 @@ describe("joke cloud", () => {
     const onClose = vi.fn();
     const card = renderJokeCloud("Why did the packet cross the road?", onClose);
     expect(paragraphs(card)).toEqual(["Why did the packet cross the road?"]);
-    expect(buttonLabels(card)).toEqual([TEXT_JOKE_CLOUD[0]]);
+    expect(card.querySelector("button.x")?.getAttribute("aria-label")).toBe(TEXT_JOKE_CLOUD[0]);
+    expect(buttonLabels(card)).toEqual(["×"]);
     card.querySelector<HTMLButtonElement>(".x")?.click();
     expect(onClose).toHaveBeenCalledTimes(1);
   });

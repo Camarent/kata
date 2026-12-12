@@ -59,6 +59,35 @@ describe("renderHlMenu", () => {
     expect(queryDeep(root, ".definition")?.textContent).toBe("first step of the TCP handshake");
   });
 
+  it("shows the state chip and moves it to the chosen state", async () => {
+    const root = renderHlMenu(optsOf(), vi.fn());
+    expect(queryDeep(root, ".state-chip")?.textContent).toBe("New");
+    queryDeep<HTMLButtonElement>(root, "button.state-known")?.click();
+    await settle();
+    expect(queryDeep(root, ".state-chip")?.textContent).toBe("Known");
+  });
+
+  it("add to list opens a panel for the list picker, and done brings the menu back", () => {
+    const shown: HTMLElement[] = [];
+    let done: (() => void) | undefined;
+    const onAddToList = vi.fn((_panel: HTMLElement, back: () => void) => {
+      done = back;
+    });
+    const root = renderHlMenu(optsOf({ onAddToList }), (content) => shown.push(content));
+    queryDeep<HTMLButtonElement>(root, `.review-row button[aria-label="${TEXT_HL_HOVER_MENU[3]}"]`)?.click();
+    expect(onAddToList).toHaveBeenCalledWith(shown[0], expect.any(Function));
+    done?.();
+    expect(shown[1]).toBe(root);
+  });
+
+  it("has delete and ignore icon buttons only with concept actions", () => {
+    const names = (root: HTMLElement): (string | null)[] =>
+      [...queryAllDeep(root, ".review-row .concept-actions button")].map((b) => b.getAttribute("aria-label"));
+    expect(names(renderHlMenu(optsOf(), vi.fn()))).toEqual([]);
+    const withActions = renderHlMenu(optsOf({ conceptActions: { windowMs: 0, onCommit: vi.fn() } }), vi.fn());
+    expect(names(withActions)).toEqual(["Delete", "Ignore from now on"]);
+  });
+
   it("Not this meaning is an icon button with title and aria-label when a definition is present", () => {
     const root = renderHlMenu(optsOf(), vi.fn());
     const button = queryDeep<HTMLButtonElement>(root, ".not-this-meaning");

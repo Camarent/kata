@@ -21,13 +21,13 @@ export function PageChanged({ actions }: { actions: PageChangedActions }): JSX.E
     <div class="card page-changed">
       <header>
         <h2>{TITLE}</h2>
+        <button type="button" class="x" aria-label={BACK_LABEL} title={BACK_LABEL} onClick={() => actions.onBack()}>
+          ×
+        </button>
       </header>
       <p>{BODY}</p>
-      <button type="button" class="page-changed-action" onClick={() => actions.onAction()}>
+      <button type="button" class="btn primary page-changed-action" onClick={() => actions.onAction()}>
         {ACTION_LABEL}
-      </button>
-      <button type="button" class="x" onClick={() => actions.onBack()}>
-        {BACK_LABEL}
       </button>
     </div>
   );
