@@ -146,6 +146,8 @@ export interface PanelState {
   trackGoalIds?: Record<number, number> | undefined;
   /** Set when the sources of a track detail were refused; the detail then shows its could-not-load state. */
   trackSourcesError?: { trackId: number } | undefined;
+  /** Add-source send state: "reading" while a pasted source is in flight (submit disabled), "failed" when it was refused or the track has no goal. Cleared when the screen closes. */
+  sourceAddStatus?: "idle" | "reading" | "failed" | undefined;
   /** Track the create form saved before its goal was refused; a retry sends only the goal. Unset when no save is pending. */
   trackCreated?: { trackId: number } | undefined;
   /** Track screen the Tracks tab opened: one track's detail, or the create form; null or unset shows the list. */

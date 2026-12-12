@@ -40,6 +40,8 @@ interface ScanStripProps {
   onRetryScan?: () => void;
   /** Copyable details of the failed scan's job (code, provider outcomes); shown only on a failed scan. */
   failureDetails?: string;
+  /** The failed scan's error text; shown under the status line, before the Details disclosure. */
+  errorText?: string;
 }
 
 /** A Details disclosure with the copyable text: the code and the provider outcomes of a failure. */
@@ -101,6 +103,7 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   if (props.running) strip.append(button(PIN_TEXT.stop, props.onStop, "scan-stop"));
   if (failed && props.onRetryScan !== undefined) strip.append(button(PIN_TEXT.retry, props.onRetryScan, "scan-retry-scan"));
   wrap.append(strip);
+  if (failed && props.errorText !== undefined) wrap.append(el("p", props.errorText, "banner err"));
   if (failedChunks.length > 0) {
     const list = el("ul", undefined, "scan-failed");
     for (const chunk of failedChunks) {

@@ -1625,6 +1625,25 @@
         "title": "GoalOut",
         "type": "object"
       },
+      "GoalsBatchOut": {
+        "properties": {
+          "goals": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/GoalOut"
+              },
+              "type": "array"
+            },
+            "title": "Goals",
+            "type": "object"
+          }
+        },
+        "required": [
+          "goals"
+        ],
+        "title": "GoalsBatchOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -10266,6 +10285,62 @@
           }
         },
         "summary": "Create Track Route"
+      }
+    },
+    "/v1/tracks/goals": {
+      "get": {
+        "description": "The goals of each track the caller owns, with progress, velocity and pace. Other tracks are omitted.",
+        "operationId": "list_goals_batch_route_v1_tracks_goals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "track_ids",
+            "required": true,
+            "schema": {
+              "title": "Track Ids",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalsBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Goals Batch Route"
       }
     },
     "/v1/tracks/{track_id}": {

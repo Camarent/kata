@@ -81,12 +81,20 @@ function ExamEntryForm({ props, handlers }: { props: ExamEntryProps; handlers: E
       <h2>{TITLE}</h2>
       <label>{DATE}</label>
       <input type="date" name="date" ref={date} />
-      <label>{PASSED}</label>
-      <input type="radio" name="passed" value="passed" ref={passed} />
-      <label>{NOT_PASSED}</label>
-      <input type="radio" name="passed" value="not-passed" />
-      <label>{SCORE}</label>
-      <input type="text" name="score" ref={score} />
+      <div class="em-result-passfail">
+        <label>
+          <input type="radio" name="passed" value="passed" ref={passed} />
+          {PASSED}
+        </label>
+        <label>
+          <input type="radio" name="passed" value="not-passed" />
+          {NOT_PASSED}
+        </label>
+      </div>
+      <label>
+        {SCORE}
+        <input type="text" name="score" ref={score} />
+      </label>
       <p class="domains-label">{DOMAINS_LABEL}</p>
       <div class="domains" ref={domainsBox}>
         {Array.from({ length: rowCount }, (_, i) => (

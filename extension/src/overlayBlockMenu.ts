@@ -178,8 +178,9 @@ export function attachBlockMenu(
     menu = blockMenuCard(doc, runtime, store, result, close);
     menu.addEventListener("mouseleave", leave);
     menu.addEventListener("focusout", leave);
-    placeBelow(menu, block);
+    // Mounted first: placeBelow looks for the quiz pin in the menu's overlay root.
     overlayRoot(doc).shadow.append(menu);
+    placeBelow(menu, block);
   };
   block.addEventListener("mouseenter", open);
   block.addEventListener("focusin", open);

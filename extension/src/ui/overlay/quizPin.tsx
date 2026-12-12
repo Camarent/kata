@@ -42,7 +42,7 @@ export function QuizPin(props: QuizPinProps & { actions: QuizPinActions }): JSX.
 }
 
 /** Gap in CSS pixels between the following page text and the section quiz pin. */
-const QUIZ_PIN_GAP_PX = 8;
+export const QUIZ_PIN_GAP_PX = 8;
 
 /**
  * Places the section quiz pin in page coordinates below its block and below the block's next

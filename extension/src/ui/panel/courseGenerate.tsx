@@ -79,12 +79,15 @@ function CourseGenerate(props: CourseGenerateViewProps): JSX.Element {
       <p>{KNOWN_NOTE}</p>
       <p>{START_NOTE}</p>
       {/* The exam option is shown but disabled: the create request has no exam field yet. */}
-      <label>
+      <label class="course-exam">
         <input type="checkbox" disabled />
         {ADD_EXAM}
       </label>
       <p>{EXAM_NOTE}</p>
-      <input ref={titleInput} name="title" type="text" aria-label={HEADING} />
+      <label class="course-title">
+        {HEADING}
+        <input ref={titleInput} name="title" type="text" aria-label={HEADING} />
+      </label>
       <button type="submit" class="btn" disabled={props.serverDown || generating}>
         {generating ? GENERATING : SUBMIT}
       </button>

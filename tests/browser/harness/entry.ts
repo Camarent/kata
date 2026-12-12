@@ -12,8 +12,13 @@ import { mountPin } from "../../../extension/src/ui/card/pin";
 import { PinPositionStore } from "../../../extension/src/ui/card/pinPosition";
 import { createShadowHost } from "../../../extension/src/ui/overlay/shadowHost";
 import { attachHlHover } from "../../../extension/src/ui/overlay/hlMenu";
-import { renderConceptActions } from "../../../extension/src/ui/overlay/blockMenu";
+import { renderBlockMenu, renderConceptActions } from "../../../extension/src/ui/overlay/blockMenu";
 import { renderPageChanged } from "../../../extension/src/ui/overlay/pageChanged";
+import { placeQuizPin, renderQuizPin } from "../../../extension/src/ui/overlay/quizPin";
+import { showExamUnreadable } from "../../../extension/src/ui/overlay/examModeUnreadable";
+import { setOverlayTheme } from "../../../extension/src/ui/overlay/shadowHost";
+import { placeBelow } from "../../../extension/src/overlayActions";
+import type { Theme } from "../../../extension/src/settingsStore";
 
 const UNDO_WINDOW_MS = 3000;
 const STORAGE_KEY = "harness.storage";
@@ -86,6 +91,24 @@ if (new URLSearchParams(window.location.search).has("prompt")) {
     onAction: () => log.commits.push("rescan"),
     onBack: () => log.commits.push("back"),
   });
+}
+
+// The section overlays, mounted only when the page asks for them (?overlays=1) so the overlap test can
+// measure them together: the section quiz pin, the exam unreadable notice and a block menu placed under
+// the same block. ?theme=dark sets the plugin theme on the overlay hosts before they are made.
+const overlayParams = new URLSearchParams(window.location.search);
+if (overlayParams.has("overlays")) {
+  const themeParam = overlayParams.get("theme");
+  setOverlayTheme(document, themeParam === null ? undefined : (themeParam as Theme));
+  const block = document.createElement("p");
+  block.id = "overlay-block";
+  block.textContent = "A section of the lesson text that the overlays sit beside.";
+  (document.getElementById("lesson") as HTMLElement).append(block);
+  const pin = renderQuizPin(document, { newConceptCount: 2, focus: false, offline: false }, { onStart: () => undefined });
+  const pinCard = pin?.querySelector<HTMLElement>(".kata-quiz-pin");
+  if (pinCard) placeQuizPin(pinCard, block);
+  showExamUnreadable(document);
+  placeBelow(renderBlockMenu(document, "ready"), block);
 }
 
 // The content script mounts its own pin at the bottom right; start this one at the top left so they do not overlap.

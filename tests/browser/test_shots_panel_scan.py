@@ -204,6 +204,18 @@ def _settings(driver: Any, browser_name: str, page_server: str) -> Generator[Non
 
 
 @contextmanager
+def _settings_home(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
+    """The settings home only: the header Settings button, then wait for its rows. No subpage is opened."""
+    with stub_core({}) as core_base:
+        _open_signed_in(driver, browser_name, core_base)
+        driver.find_element("css selector", SETTINGS_TAB_SELECTOR).click()
+        _wait_until(
+            driver, "return !!document.querySelector('section.settings-home li.settings-row')"
+        )
+        yield
+
+
+@contextmanager
 def _local_model_ok(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
     with fake_local_model() as model_base, stub_core({}) as core_base:
         _open_signed_in(
@@ -278,6 +290,7 @@ SCREEN_SETUPS: dict[str, Callable[[Any, str, str], AbstractContextManager[None]]
     "scan-failed": _scan_failed,
     "results": _results,
     "settings": _settings,
+    "settings-home": _settings_home,
     "local-model-ok": _local_model_ok,
     "local-model-failed": _local_model_failed,
     "server-down": _server_down,

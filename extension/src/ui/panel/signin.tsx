@@ -11,7 +11,7 @@ import { isOfflineError, isTimeoutError, userMessage } from "../userMessage";
 
 const [HEADING, SERVER_LABEL, SUBMIT, SIGNING_IN, FAILED] = TEXT_SIGNIN;
 const [SIGNED_OUT, SIGN_IN_BUTTON, NEEDS_DEVICE] = TEXT_SIGNED_OUT;
-const [CONNECTED, SERVER_DOWN] = TEXT_CONN_DETAIL;
+const [CONNECTED] = TEXT_CONN_DETAIL;
 
 /**
  * Form copy for a rejected sign-in: the failure-table copy when the core is offline, times out or
@@ -44,8 +44,8 @@ interface SignedOutScreenProps {
 type SignInFormProps = SignInScreenProps & { handlers: PanelHandlers };
 
 /**
- * App header of the sign-in screens: the logo, the app name and the connection chip. The chip shows
- * Connected only when connected is true, else Server down.
+ * App header of the sign-in screens: the logo, the app name and, only when connected is true, the
+ * Connected chip. The sign-in screens draw no Server down chip: they show no connection state.
  */
 function AppHeader({ connected }: { connected: boolean }): JSX.Element {
   return (
@@ -54,7 +54,7 @@ function AppHeader({ connected }: { connected: boolean }): JSX.Element {
         <MascotIcon />
       </span>
       <span class="app-name">{TEXT_APP_NAME}</span>
-      <span class="connind">{connected ? CONNECTED : SERVER_DOWN}</span>
+      {connected && <span class="connind">{CONNECTED}</span>}
     </div>
   );
 }

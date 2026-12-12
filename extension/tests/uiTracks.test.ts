@@ -522,8 +522,8 @@ describe("loadTrackList goal reads", () => {
     };
   }
 
-  it("reads one goals list per track; a refused goals call leaves only that track without a goal", async () => {
-    const goalCalls: number[] = [];
+  it("reads the goals of all tracks in one batch; a refused batch leaves every track without a goal", async () => {
+    const goalCalls: number[][] = [];
     const send = vi.fn(async <T>(message: PanelMessage): Promise<T> => {
       if (message.type === "panel:tracks") {
         return {
@@ -531,10 +531,9 @@ describe("loadTrackList goal reads", () => {
           next_before_id: null,
         } as T;
       }
-      if (message.type === "panel:goals") {
-        goalCalls.push(message.trackId);
-        if (message.trackId === 2) throw new CoreOfflineError("refused");
-        return [goalOf(message.trackId)] as T;
+      if (message.type === "panel:trackGoals") {
+        goalCalls.push(message.trackIds);
+        throw new CoreOfflineError("refused");
       }
       throw new Error(`unexpected ${message.type}`);
     });
@@ -545,11 +544,11 @@ describe("loadTrackList goal reads", () => {
     } as unknown as PanelState;
     const draw = vi.fn();
     await loadTrackList(state, send, draw);
-    expect(goalCalls.sort()).toEqual([1, 2, 3]);
-    expect(state.trackGoalIds).toEqual({ 1: 10, 3: 30 });
+    expect(goalCalls).toEqual([[1, 2, 3]]);
+    expect(state.trackGoalIds).toEqual({});
     expect(state.trackViews?.[2]?.goal).toBe("");
-    expect(state.trackViews?.[1]?.goal).toBe("Goal 1");
-    expect(state.trackViews?.[3]?.goal).toBe("Goal 3");
+    expect(state.trackViews?.[1]?.goal).toBe("");
+    expect(state.trackViews?.[3]?.goal).toBe("");
     expect(state.tracks?.state).toBe("ready");
   });
 
@@ -558,9 +557,8 @@ describe("loadTrackList goal reads", () => {
       if (message.type === "panel:tracks") {
         return { items: [trackOf(1), trackOf(2), trackOf(3)], next_before_id: null } as T;
       }
-      if (message.type !== "panel:goals") throw new Error(`unexpected ${message.type}`);
-      if (message.trackId === 1) return [{ ...goalOf(1), deadline: "2027-03-31" }] as T;
-      return (message.trackId === 2 ? [goalOf(2)] : []) as T;
+      if (message.type !== "panel:trackGoals") throw new Error(`unexpected ${message.type}`);
+      return { 1: [{ ...goalOf(1), deadline: "2027-03-31" }], 2: [goalOf(2)], 3: [] } as T;
     });
     const state = {} as unknown as PanelState;
     await loadTrackList(state, send, vi.fn());

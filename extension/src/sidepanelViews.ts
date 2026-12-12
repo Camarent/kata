@@ -4,6 +4,7 @@ import { SCAN_RESULTS_TEXT } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
 import { routeScreen } from "./ui/panel/router";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
+import type { SummaryTopicView } from "./ui/panel/summaryPanel";
 import { renderScanStrip } from "./ui/panel/scanStrip";
 import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
 import type { PanelRow, PanelState, PanelStatus } from "./sidepanelState";
@@ -26,6 +27,18 @@ function scanResultRow(row: PanelRow, knownBlocks?: Set<string>): ScanResultRow 
     ...(topicId === undefined ? {} : { topicId }),
     ...(row.conceptId === undefined ? {} : { conceptId: row.conceptId }),
   };
+}
+
+/** Knowledge summary topics of the tagged rows: each topic with the number of its rows. Untagged rows add none. */
+function summaryTopics(rows: PanelRow[]): SummaryTopicView[] {
+  const byId = new Map<number, SummaryTopicView>();
+  for (const row of rows) {
+    if (row.topic === null) continue;
+    const entry = byId.get(row.topic.id);
+    if (entry === undefined) byId.set(row.topic.id, { name: row.topic.label, conceptCount: 1 });
+    else entry.conceptCount += 1;
+  }
+  return [...byId.values()];
 }
 
 /** Error class userMessage maps each scan failure reason from. */
@@ -59,39 +72,49 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   const failedCount = state.rows.length - rows.length;
   const empty = state.rows.length === 0 && state.status.kind === "idle";
   const failure = state.status.kind === "error" ? scanFailure(state.status) : null;
+  const failedScan = state.status.kind === "error" && state.status.reason === "failed";
+  // The strip shows a failed scan's error text only when the scan state exists; otherwise the banner keeps it.
+  const stripShowsError = failedScan && state.scan !== undefined;
   // Every block failed: no concept to list, so the screen shows the error banner.
   let status: ScanResultsStatus = empty ? "empty" : "ready";
   if (rows.length === 0 && failedCount > 0) status = "error";
   if (failure !== null) status = failure.status;
   // A running scan shows the loading bar until the first chunk finishes; finished chunks list their rows at once.
   if (scanning && rows.length === 0) status = "loading";
+  const topics = summaryTopics(rows);
   const screenProps = {
     status,
     rows: rows.map((row) => scanResultRow(row, state.knownBlocks)),
     failedCount,
-    ...(failure === null ? {} : { message: failure.message }),
+    // The Knowledge summary segment shows only when some row is tagged with a topic.
+    ...(topics.length === 0 ? {} : { topics }),
+    ...(failure === null || stripShowsError ? {} : { message: failure.message }),
   };
   const screen = routeScreen("scan-results", screenProps, handlers);
+  // A failed scan shows its error text in the strip, under the status line; the screen body keeps only the heading and Retry.
+  if (stripShowsError) screen.querySelector(".banner.err")?.remove();
   // A scan in flight or a server down disables the button; the boot script also ignores a second call.
   const serverDown = state.link?.serverUp === false;
   const scanButton = screen.querySelector<HTMLButtonElement>("button.scan-page");
   if (scanButton !== null) scanButton.disabled = scanning || serverDown;
   tab.append(screen);
   if (serverDown) tab.append(el("p", SCAN_RESULTS_TEXT.serverDown, "server-down"));
-  // The scan strip and its failed-chunk rows sit above the results while a scan has run.
+  // The scan strip and its failed-chunk rows sit above the results while a scan runs, below the heading after a failure.
   if (state.scan !== undefined) {
-    tab.prepend(
-      renderScanStrip({
-        running: state.scan.running,
-        stopped: state.scan.stopped === true,
-        failed: failure !== null,
-        chunks: state.scan.chunks,
-        onStop: () => void handlers.onScanStop?.(),
-        onRetryChunk: (chunkId) => void handlers.onScanRetryChunk?.(chunkId),
-        onRetryScan: () => void handlers.onScan(),
-        ...(failure?.details === undefined ? {} : { failureDetails: failure.details }),
-      }),
-    );
+    const strip = renderScanStrip({
+      running: state.scan.running,
+      stopped: state.scan.stopped === true,
+      failed: failure !== null,
+      chunks: state.scan.chunks,
+      onStop: () => void handlers.onScanStop?.(),
+      onRetryChunk: (chunkId) => void handlers.onScanRetryChunk?.(chunkId),
+      onRetryScan: () => void handlers.onScan(),
+      ...(failure?.details === undefined ? {} : { failureDetails: failure.details }),
+      ...(stripShowsError && failure !== null ? { errorText: failure.message } : {}),
+    });
+    // A failed scan's strip reads below the heading (status, error, Details); a running scan's strip sits above the results.
+    if (failure === null) tab.prepend(strip);
+    else tab.append(strip);
   }
   if (failure === null) tab.append(el("p", statusText(state.status), "status"));
   return tab;

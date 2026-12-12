@@ -2,8 +2,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PANEL_CSS } from "../src/ui/panelCss";
+import { COURSE_CSS } from "../src/ui/panel/courseCss";
+import { EM_CSS } from "../src/ui/panel/emCss";
+import { HEADER_CSS } from "../src/ui/panel/headerCss";
+import { REVIEW_CSS } from "../src/ui/panel/reviewCss";
+import { SCAN_FRAME_CSS } from "../src/ui/panel/scanFrameCss";
+import { SCAN_ROWS_CSS } from "../src/ui/panel/scanRowsCss";
+import { SETTINGS_CSS } from "../src/ui/panel/settingsCss";
+import { TRACKS_CSS } from "../src/ui/panel/tracksCss";
 import { OVERLAY_CSS } from "../src/ui/overlayCss";
-import { PAGE_RULES_CSS } from "../src/ui/cardCss";
+import { CARD_RULES_CSS, PAGE_RULES_CSS } from "../src/ui/cardCss";
 import { TOKENS_CSS } from "../src/ui/tokens";
 
 interface CssRule {
@@ -83,12 +91,12 @@ function selectorStylesClass(selector: string, name: string): boolean {
 /**
  * Classes the card and overlay sources write that have no rule of their own in OVERLAY_CSS. Each is a JS-only hook:
  * a button action name or the `primary` modifier (the button carries the shared `.btn` base and its rules), a modifier on a `.card`, or an element whose
- * writer sets its style inline (`kata-exam-unreadable`, `pin-exam-dot`). Content and container classes have their
+ * writer sets its style inline (`pin-exam-dot`). Content and container classes have their
  * own rules, so they are not listed here.
  */
 const JS_ONLY_CLASSES: readonly string[] = [
   "back", "cancel","concept-delete", "concept-ignore",
-  "kata-exam-unreadable", "list-picker-cancel", "pin-exam-dot", "list-picker-new", "open-in-panel", "open-panel", "page-changed",
+  "list-picker-cancel", "pin-exam-dot", "list-picker-new", "open-in-panel", "open-panel", "page-changed",
   "primary", "quiz", "scan", "scan-again", "show-in-panel", "stop", "summary", "turn-off", "turn-on",
 ];
 
@@ -183,6 +191,20 @@ describe("panel and card stylesheets", () => {
     expect(PANEL_CSS).toContain(".track-create input { max-width: 20rem; }");
   });
 
+  it("wires each per-screen panel stylesheet into PANEL_CSS, in full", () => {
+    const sources = {
+      HEADER_CSS,
+      SCAN_FRAME_CSS,
+      SCAN_ROWS_CSS,
+      REVIEW_CSS,
+      SETTINGS_CSS,
+      TRACKS_CSS,
+      COURSE_CSS,
+      EM_CSS,
+    };
+    for (const [name, source] of Object.entries(sources)) expect(PANEL_CSS, name).toContain(source);
+  });
+
   it("export the prototype class rules without the dev bar or sample page", () => {
     const css = PANEL_CSS + OVERLAY_CSS + PAGE_RULES_CSS;
     for (const name of PROTOTYPE_CLASSES) {
@@ -269,6 +291,28 @@ describe("panel and card stylesheets", () => {
     const select = RULES.find((r) => r.selectors.includes(".course-concept .start-select"));
     expect(select?.decls.get("max-width")).toBe("100%");
     expect(select?.decls.get("min-width")).toBe("0");
+  });
+
+  it("sets the host text colour so headings and labels in the shadow root are not near-black", () => {
+    const host = parseRules(CARD_RULES_CSS).find((r) => r.selectors.includes(":host"));
+    expect(host?.decls.get("color")).toBe("var(--color-text)");
+  });
+
+  it("places the joke close button absolutely with a 36px target, and the joke text at the mid size", () => {
+    const close = parseRules(CARD_RULES_CSS).find((r) => r.selectors.includes(".joke-cloud .x"));
+    expect(close?.decls.get("position")).toBe("absolute");
+    expect(close?.decls.get("min-height")).toBe("36px");
+    expect(close?.decls.get("min-width")).toBe("36px");
+    const joke = parseRules(CARD_RULES_CSS).find((r) => r.selectors.includes(".joke-cloud .joke"));
+    expect(joke?.decls.get("font-size")).toBe("var(--font-size-mid)");
+  });
+
+  it("draws the unreadable notice on the background token with no hex colour, and the popover caret for data-anchor word", () => {
+    const notice = parseRules(CARD_RULES_CSS).find((r) => r.selectors.includes(".kata-exam-unreadable"));
+    expect(notice?.decls.get("background")).toBe("var(--color-bg)");
+    for (const value of notice?.decls.values() ?? []) expect(value).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    const caret = parseRules(CARD_RULES_CSS).find((r) => r.selectors.includes('.kata-popover[data-anchor="word"]::before'));
+    expect(caret?.decls.get("background")).toBe("var(--color-bg)");
   });
 
   it("draws settings rows full width, left aligned, 36px tall, label in the text token on the panel background", () => {

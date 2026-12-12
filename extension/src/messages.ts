@@ -4,7 +4,7 @@ import type { HighlightResult } from "./highlight";
 import type { ServerSignIn } from "./backgroundBackend";
 import type { IdentityArea } from "./oidcAuth";
 import type { ModelhostEngine, ModelhostFailure, ModelhostFailureDetail, ModelhostOutput } from "./coreClient";
-import type { ConceptMark, GoalIn, GoalListIn, PointIn, ReviewSortChoice, TrackIn, TrackPatch } from "./coreClientTypes";
+import type { ConceptMark, GoalIn, GoalListIn, PointIn, ReviewSortChoice, SourceIn, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
 import type { StorageChangeSource } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
@@ -191,7 +191,9 @@ export type PanelMessage =
   | { type: "panel:deleteTrack"; trackId: number }
   | { type: "panel:goals"; trackId: number }
   | { type: "panel:createGoal"; trackId: number; input: GoalIn }
+  | { type: "panel:trackGoals"; trackIds: number[] }
   | { type: "panel:goalSources"; trackId: number; goalId: number }
+  | { type: "panel:addGoalSource"; trackId: number; goalId: number; input: SourceIn }
   | { type: "panel:createGoalList"; trackId: number; goalId: number; input: GoalListIn }
   | { type: "panel:addDecisionPoint"; trackId: number; input: PointIn }
   | { type: "panel:addQuizSource"; url: string }

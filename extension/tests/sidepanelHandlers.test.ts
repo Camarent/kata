@@ -115,6 +115,32 @@ describe("onSortCourses", () => {
   });
 });
 
+describe("onShowQueue", () => {
+  it("is exposed on the panel handlers and leaves the queue unset when no session is open", async () => {
+    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+    const draw = vi.fn();
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+
+    expect(typeof handlers.onShowQueue).toBe("function");
+    await handlers.onShowQueue?.();
+
+    expect(state.queue ?? null).toBeNull();
+    expect(draw).not.toHaveBeenCalled();
+  });
+});
+
 describe("onFocusToggle", () => {
   const HOUR_MS = 3_600_000;
 
@@ -445,12 +471,12 @@ describe("track goals", () => {
   it("the rows and the detail take progress, velocity and pace from the first goal", async () => {
     const { sendMessage, state, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: trackPage },
-      "panel:goals": { ok: true, data: [goal()] },
+      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
     });
 
     await handlers.onTab("tracks");
 
-    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:goals", trackId: 1 });
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:trackGoals", trackIds: [1] });
     expect(state.tracks?.rows[0]).toMatchObject({ progress: "50%", tooSlow: true });
     expect(state.trackViews?.[1]).toMatchObject({
       goal: "Rust basics",
@@ -465,7 +491,7 @@ describe("track goals", () => {
   it("a fast goal sets finishEarly and clears tooSlow", async () => {
     const { state, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: trackPage },
-      "panel:goals": { ok: true, data: [goal({ pace: "fast" })] },
+      "panel:trackGoals": { ok: true, data: { 1: [goal({ pace: "fast" })] } },
     });
 
     await handlers.onTab("tracks");
@@ -477,7 +503,7 @@ describe("track goals", () => {
   it("a refused goals call keeps the track in the list, with no goal", async () => {
     const { state, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: trackPage },
-      "panel:goals": { ok: false, error: "gone" },
+      "panel:trackGoals": { ok: false, error: "gone" },
     });
 
     await handlers.onTab("tracks");
@@ -581,7 +607,7 @@ describe("track goals", () => {
     };
     const { sendMessage, state, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: trackPage },
-      "panel:goals": { ok: true, data: [goal()] },
+      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
       "panel:goalSources": { ok: true, data: [source] },
     });
     await handlers.onTab("tracks");
@@ -597,7 +623,7 @@ describe("track goals", () => {
   it("opening a detail draws the detail before its sources request goes out", async () => {
     const { sendMessage, draw, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: trackPage },
-      "panel:goals": { ok: true, data: [goal()] },
+      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
       "panel:goalSources": { ok: true, data: [] },
     });
     await handlers.onTab("tracks");
@@ -622,7 +648,7 @@ describe("track goals", () => {
     };
     const { state, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: trackPage },
-      "panel:goals": { ok: true, data: [goal()] },
+      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
       "panel:goalSources": { ok: true, data: [source] },
     });
     await handlers.onTab("tracks");
@@ -638,7 +664,7 @@ describe("track goals", () => {
   it("a refused sources read marks the detail as failed instead of showing an empty list", async () => {
     const { state, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: trackPage },
-      "panel:goals": { ok: true, data: [goal()] },
+      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
       "panel:goalSources": { ok: false, error: "gone" },
     });
     await handlers.onTab("tracks");
@@ -652,7 +678,7 @@ describe("track goals", () => {
   it("a refused track detail Create list shows the refusal message on the status line", async () => {
     const { state, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: trackPage },
-      "panel:goals": { ok: true, data: [goal()] },
+      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
       "panel:goalSources": { ok: true, data: [] },
       "panel:createGoalList": { ok: false, error: "duplicate" },
     });
@@ -670,7 +696,7 @@ describe("track goals", () => {
   it("track detail Create list posts the track's first goal and track name to panel:createGoalList", async () => {
     const { state, sendMessage, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: trackPage },
-      "panel:goals": { ok: true, data: [goal()] },
+      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
       "panel:goalSources": { ok: true, data: [] },
       "panel:createGoalList": { ok: true, data: { id: 9 } },
     });
@@ -694,7 +720,7 @@ describe("track goals", () => {
   it("a refused track detail Create list shows its message on the status line", async () => {
     const { state, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: trackPage },
-      "panel:goals": { ok: true, data: [goal()] },
+      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
       "panel:goalSources": { ok: true, data: [] },
       "panel:createGoalList": { ok: false, error: "A list with this name exists." },
     });

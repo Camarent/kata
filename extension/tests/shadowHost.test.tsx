@@ -4,6 +4,7 @@ import {
   OVERLAY_HOST_ID,
   createShadowHost,
   overlayRoot,
+  setOverlayTheme,
   type ShadowHost,
 } from "../src/ui/overlay/shadowHost";
 import {
@@ -110,6 +111,26 @@ describe("overlayRoot", () => {
     expect(document.querySelectorAll(`#${OVERLAY_HOST_ID}`)).toHaveLength(1);
     expect(root.host).not.toBe(plain);
     expect(root.host.shadowRoot).not.toBeNull();
+  });
+});
+
+describe("setOverlayTheme", () => {
+  const CARD_ID = "kata-theme-card-test";
+  afterEach(() => {
+    setOverlayTheme(document, undefined);
+    document.getElementById(OVERLAY_HOST_ID)?.remove();
+    document.getElementById(CARD_ID)?.remove();
+  });
+
+  it("sets and removes data-theme on the overlay host made before and the one made after", () => {
+    const before = createShadowHost(document, CARD_ID);
+    setOverlayTheme(document, "dark");
+    const after = overlayRoot(document);
+    expect(before.host.getAttribute("data-theme")).toBe("dark");
+    expect(after.host.getAttribute("data-theme")).toBe("dark");
+    setOverlayTheme(document, undefined);
+    expect(before.host.hasAttribute("data-theme")).toBe(false);
+    expect(after.host.hasAttribute("data-theme")).toBe(false);
   });
 });
 

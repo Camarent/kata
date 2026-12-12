@@ -138,7 +138,11 @@ export function renderTracksView(
     state.trackScreen?.kind === "source-add" &&
     handlers.sourceAdd !== undefined
   ) {
-    return routeScreen("source-add", { status: "idle" }, handlers.sourceAdd);
+    return routeScreen(
+      "source-add",
+      { status: state.sourceAddStatus ?? "idle" },
+      handlers.sourceAdd,
+    );
   }
   if (state.trackScreen?.kind === "quiz" && handlers.quizRun !== undefined) {
     // No quiz questions are loaded yet, so the run shows its loading line.

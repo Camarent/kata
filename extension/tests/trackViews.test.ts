@@ -133,4 +133,26 @@ describe("renderTracksView", () => {
     expect(detailSection(root)?.getAttribute("data-state")).toBe("error");
     expect(root.querySelector(".error")).not.toBeNull();
   });
+
+  it("passes the add-source status through to the source-add screen", () => {
+    const sourceAdd = {
+      onPasteText: vi.fn(),
+      onChooseFile: vi.fn(),
+      onUsePage: vi.fn(),
+      onUseCourse: vi.fn(),
+      onAddSource: vi.fn(),
+      onCancel: vi.fn(),
+    };
+    const sourceAddState = (status?: "idle" | "failed") =>
+      makeState({
+        trackScreen: { kind: "source-add", trackId: 7 },
+        ...(status === undefined ? {} : { sourceAddStatus: status }),
+      });
+
+    const failed = renderTracksView(sourceAddState("failed"), { sourceAdd });
+    expect(failed.querySelector("section.source-add .status.error")).not.toBeNull();
+
+    const unset = renderTracksView(sourceAddState(), { sourceAdd });
+    expect(unset.querySelector("section.source-add .status.error")).toBeNull();
+  });
 });
