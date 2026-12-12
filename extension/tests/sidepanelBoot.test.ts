@@ -1224,7 +1224,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "85";
     clickHost(entry.querySelector("wa-button.save-result"));
     await vi.waitFor(() => expect(root.querySelector("section.exam-result")).not.toBeNull());
-    expect(root.querySelector("p.exam-score")?.textContent).toContain("85%");
+    expect(root.querySelector("p.exam-score")).toBeNull();
     const sent = sendMessage.mock.calls.map((c) => c[0]).find((m) => m.type === "panel:importExamResult") as {
       payload: string;
     };
@@ -1371,7 +1371,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "40";
     clickHost(entry.querySelector("wa-button.save-result"));
     await vi.waitFor(() => expect(root.querySelector("section.exam-result")).not.toBeNull());
-    expect(root.querySelector(".exam-needs")).not.toBeNull();
+    expect(root.querySelector(".exam-row-needs")).not.toBeNull();
     expect(root.querySelector("wa-button.exam-open-items")).toBeNull();
   });
 

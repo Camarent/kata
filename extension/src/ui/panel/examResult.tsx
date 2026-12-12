@@ -57,47 +57,33 @@ function ExamResultBody({
 }): JSX.Element {
   const name = (id: number) => names?.get(id) ?? `#${id}`;
   const right = result.concepts.filter((c) => c.correct);
-  const wrong = result.concepts.filter((c) => !c.correct);
   const pending = right.filter((c) => !c.confirmed).map((c) => c.concept_id);
-  const wrongIds = wrongConceptIds(result);
   const openItems = handlers.onOpenItems;
 
   return (
     <>
-      {right.length > 0 && (
-        <>
-          <h3 class="exam-known-heading">{KNOWN}</h3>
-          <p class="exam-known-explain">{EXPLAIN}</p>
-          <ul class="exam-known">
-            {right.map((c) => (
-              <li key={c.concept_id}>
-                {name(c.concept_id)} <span class="sg known">{KNOWN}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {wrong.length > 0 && (
-        <>
-          <h3 class="exam-needs-heading">{NEEDS_PRACTICE}</h3>
-          <ul class="exam-needs">
-            {wrong.map((c) => (
-              <li key={c.concept_id}>
-                {name(c.concept_id)} <span class="sg learning">{NEEDS_PRACTICE}</span>
-              </li>
-            ))}
-          </ul>
-          {openItems !== undefined && itemsCourse === true && (
-            <wa-button
-              class="btn exam-open-items"
-              type="button"
-              onClick={() => openItems(wrongIds)}
-            >
-              {OPEN_ITEMS}
-            </wa-button>
-          )}
-        </>
-      )}
+      <p class="exam-known-explain">{EXPLAIN}</p>
+      <ul class="exam-concepts">
+        {result.concepts.map((c) => (
+          <li key={c.concept_id} class={c.correct ? "exam-row-known" : "exam-row-needs"}>
+            {name(c.concept_id)}{" "}
+            {c.correct ? (
+              <span class="sg known">{KNOWN}</span>
+            ) : (
+              <span class="sg learning">{NEEDS_PRACTICE}</span>
+            )}
+            {openItems !== undefined && itemsCourse === true && !c.correct && (
+              <wa-button
+                class="btn exam-open-items"
+                type="button"
+                onClick={() => openItems([c.concept_id])}
+              >
+                {OPEN_ITEMS}
+              </wa-button>
+            )}
+          </li>
+        ))}
+      </ul>
       {openError !== undefined && (
         <p class="exam-open-error" role="alert">
           {openError}

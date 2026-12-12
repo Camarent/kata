@@ -18,9 +18,6 @@ import { wrongConceptIds } from "./ui/panel/examResult";
 import type { PanelState, SettingsView } from "./sidepanelState";
 import { EXAM_MODE_TEXT } from "./ui/strings";
 
-/** Panel-only exam text: the score line label of the exam result screen. */
-const EXAM_SCORE_LABEL = "Score:";
-
 /** Device label the connection page shows: the panel keeps no per-device name, so it names the browser. */
 const CONNECTION_DEVICE_LABEL = "This browser";
 
@@ -107,7 +104,6 @@ export function renderSettingsView(state: PanelState, handlers: PanelHandlers): 
         handlers.examResult,
       ),
     );
-    if (result.score !== null) tab.append(el("p", `${EXAM_SCORE_LABEL} ${Math.round(result.score * 100)}%`, "exam-score"));
     return tab;
   }
   if (state.examScreen?.kind === "em-result" && handlers.examModeResult !== undefined) {
