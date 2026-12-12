@@ -3,6 +3,7 @@ import { mountPreact } from "../jsx/mount";
 import {
   TEXT_SETTINGS_CONNECTION,
   TEXT_SIGNOUT_CONFIRM,
+  SIGNOUT_UNSYNCED_ONE,
   INLINE_PENDING_COPY,
 } from "../strings";
 import { BackButton } from "./settingsPages";
@@ -110,10 +111,12 @@ function SignOutConfirmView({
   return (
     <section class="signout-confirm">
       <h2>{SO_TITLE}</h2>
-      {/* The string names "3 marks are not synced."; the count is live (no singular copy is approved). */}
+      {/* Contract: exactly one mark uses SIGNOUT_UNSYNCED_ONE (singular); any other count uses the plural SO_UNSYNCED with the live count. */}
       {props.unsynced > 0 && (
         <p class="note">
-          {SO_UNSYNCED.replace(/^\d+/, String(props.unsynced))}
+          {props.unsynced === 1
+            ? SIGNOUT_UNSYNCED_ONE
+            : SO_UNSYNCED.replace(/^\d+/, String(props.unsynced))}
         </p>
       )}
       {props.failed && <p class="error">{SO_FAILED}</p>}

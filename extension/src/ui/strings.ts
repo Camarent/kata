@@ -364,6 +364,7 @@ export const REVIEW_TEXT = {
   noConcepts: TEXT_REVIEW[19],
   loadFailed: TEXT_REVIEW[20],
   search: TEXT_REVIEW[22],
+  searchLabel: TEXT_REVIEW[22],
   count: TEXT_REVIEW[23],
   onlyPage: TEXT_REVIEW[24],
   collapseAll: TEXT_REVIEW[25],
@@ -894,6 +895,10 @@ export const TEXT_SIGNOUT_CONFIRM = [
   "Cancel",
   "Could not sign out.",
 ] as const;
+
+/** Sign-out note for exactly one unsynced mark; other counts use the plural TEXT_SIGNOUT_CONFIRM[1]. */
+export const SIGNOUT_UNSYNCED_ONE =
+  "1 mark is not synced. It is lost if you sign out now.";
 
 export const TEXT_SETTINGS_SITES = [
   "Auto-scan sites",
