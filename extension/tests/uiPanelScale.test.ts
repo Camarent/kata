@@ -64,6 +64,10 @@ const ALLOWED_LITERALS: ReadonlyMap<string, string> = new Map([
     "the count tile numeral is 20 px; no type step matches and the tile size depends on it",
   ],
   [
+    "top: -6px",
+    "the popover caret straddles the popover top edge by half its 10 px square less the border; no spacing step matches",
+  ],
+  [
     "padding-left: 18px",
     "the top-gap list indent clears its bullet; no spacing step matches",
   ],
@@ -73,9 +77,10 @@ const ALLOWED_LITERALS: ReadonlyMap<string, string> = new Map([
 function looseValues(css: string, tokens: Set<string>): Set<string> {
   const loose = new Set<string>();
   for (const [property, value] of scaledDeclarations(css)) {
-    for (const part of value.split(/\s+/)) {
-      // A percentage places a box (top: 50%); it is not a size, so it is not on the length scale.
-      if (part === "0" || part.endsWith("%") || tokens.has(part)) continue;
+    // A var() reference is one operand, so calc(var(--a) + var(--b)) reads as its two tokens and not as fragments.
+    for (const part of value.match(/var\([^)]*\)|[^\s()+]+/g) ?? []) {
+      // A percentage places a box (top: 50%); it is not a size, so it is not on the length scale. calc is the operator, not a value.
+      if (part === "0" || part === "calc" || part.endsWith("%") || tokens.has(part)) continue;
       const literal = `${property}: ${part}`;
       if (!ALLOWED_LITERALS.has(literal)) loose.add(literal);
     }
