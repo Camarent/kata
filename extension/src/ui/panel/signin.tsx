@@ -3,13 +3,15 @@ import { useCallback, useRef, useState } from "preact/hooks";
 import { CoreAuthError } from "../../coreClientErrors";
 import { OidcSettingsError } from "../../oidcSettings";
 import type { PanelHandlers } from "../../types";
+import { MascotIcon } from "../card/mascot";
 import { mountPreact } from "../jsx/mount";
 import type { WaInput } from "../jsx/webAwesomeTags";
-import { TEXT_APP_NAME, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
+import { TEXT_APP_NAME, TEXT_CONN_DETAIL, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../strings";
 import { isOfflineError, isTimeoutError, userMessage } from "../userMessage";
 
 const [HEADING, SERVER_LABEL, SUBMIT, SIGNING_IN, FAILED] = TEXT_SIGNIN;
 const [SIGNED_OUT, SIGN_IN_BUTTON, NEEDS_DEVICE] = TEXT_SIGNED_OUT;
+const [CONNECTED, SERVER_DOWN] = TEXT_CONN_DETAIL;
 
 /**
  * Form copy for a rejected sign-in: the failure-table copy when the core is offline, times out or
@@ -24,10 +26,14 @@ export function signInFailureText(err: unknown): string {
   return FAILED;
 }
 
-/** Props of the sign-in screen: the URL to prefill and whether Cancel shows (change server). */
+/**
+ * Props of the sign-in screen: the URL to prefill, whether Cancel shows (change server), and whether the
+ * server is connected (a session exists and the link answers). The chip reads it; it is never fixed.
+ */
 interface SignInScreenProps {
   prefill: string;
   canCancel: boolean;
+  connected: boolean;
 }
 
 /** Props of the signed-out screen: the URL the sign-in form opens with. */
@@ -37,11 +43,18 @@ interface SignedOutScreenProps {
 
 type SignInFormProps = SignInScreenProps & { handlers: PanelHandlers };
 
-/** App header of the sign-in screens: the app name only, no connection chip, since no server is linked yet. */
-function AppHeader(): JSX.Element {
+/**
+ * App header of the sign-in screens: the logo, the app name and the connection chip. The chip shows
+ * Connected only when connected is true, else Server down.
+ */
+function AppHeader({ connected }: { connected: boolean }): JSX.Element {
   return (
     <div class="panel-head">
+      <span class="logo">
+        <MascotIcon />
+      </span>
       <span class="app-name">{TEXT_APP_NAME}</span>
+      <span class="connind">{connected ? CONNECTED : SERVER_DOWN}</span>
     </div>
   );
 }
@@ -50,7 +63,7 @@ function AppHeader(): JSX.Element {
  * Sign-in form: the server URL only. While onSignIn runs the form shows
  * "Signing in..." and the submit is disabled. A rejected sign-in shows the failure text from signInFailureText.
  */
-function SignInForm({ prefill, canCancel, handlers }: SignInFormProps): JSX.Element {
+function SignInForm({ prefill, canCancel, connected, handlers }: SignInFormProps): JSX.Element {
   const [message, setMessage] = useState("");
   const [signingIn, setSigningIn] = useState(false);
   const server = useRef<WaInput | null>(null);
@@ -85,7 +98,7 @@ function SignInForm({ prefill, canCancel, handlers }: SignInFormProps): JSX.Elem
 
   return (
     <div class="signin-screen">
-      <AppHeader />
+      <AppHeader connected={connected} />
       <form class="signin" onSubmit={(event) => void submit(event)}>
         <h2>{HEADING}</h2>
         <label>
@@ -114,10 +127,11 @@ function SignInForm({ prefill, canCancel, handlers }: SignInFormProps): JSX.Elem
  */
 function SignedOut({ prefill, handlers }: SignedOutScreenProps & { handlers: PanelHandlers }): JSX.Element {
   const [signingIn, setSigningIn] = useState(false);
-  if (signingIn) return <SignInForm prefill={prefill} canCancel={false} handlers={handlers} />;
+  // The signed-out screen only shows with no session, so the chip is never Connected here.
+  if (signingIn) return <SignInForm prefill={prefill} canCancel={false} connected={false} handlers={handlers} />;
   return (
     <div class="signed-out-screen">
-      <AppHeader />
+      <AppHeader connected={false} />
       <div class="signed-out">
         <p class="signed-out-text">{SIGNED_OUT}</p>
         <wa-button type="button" variant="brand" class="signed-out-sign-in" onClick={() => setSigningIn(true)}>
@@ -136,7 +150,12 @@ function SignedOut({ prefill, handlers }: SignedOutScreenProps & { handlers: Pan
  * missing or unsafe, else the could-not-sign-in text.
  */
 export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps): HTMLElement {
-  return mountPreact(SignInForm, { prefill: props.prefill, canCancel: props.canCancel, handlers });
+  return mountPreact(SignInForm, {
+    prefill: props.prefill,
+    canCancel: props.canCancel,
+    connected: props.connected,
+    handlers,
+  });
 }
 
 /**

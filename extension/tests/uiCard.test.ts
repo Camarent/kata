@@ -6,6 +6,7 @@ import {
   TOP_GAPS_MAX,
 } from "../src/ui/card/cardMain";
 import type { ConceptScanResult } from "../src/conceptScan";
+import { CARD_RULES_CSS } from "../src/ui/cardCss";
 import {
   CardScan,
   type CardScanActions,
@@ -139,6 +140,10 @@ describe("floating card, main screen", () => {
     expect(onCollapse).toHaveBeenCalledTimes(1);
   });
 
+  it("the header mascot has a fixed small size in the card CSS", () => {
+    expect(CARD_RULES_CSS).toMatch(/\.card-head svg \{[^}]*width: 20px;[^}]*height: 20px;/);
+  });
+
   it("lists up to TOP_GAPS_MAX top gaps as text, and no list when there are none", () => {
     const labels = ["Alpha", "Beta", "Gamma", "Delta"];
     const card = renderCardMain(
@@ -263,7 +268,21 @@ describe("floating card, scan screen", () => {
     onScanAgain: vi.fn(),
     onStop: vi.fn(),
     onBack: vi.fn(),
+    onCollapse: vi.fn(),
   };
+
+  it("shows the Scan page title in the header and the close mark calls Collapse", () => {
+    const onCollapse = vi.fn();
+    const card = renderCardScan(
+      { status: { kind: "done", counts: { new: 1, learning: 0, known: 0 } }, focusOn: false },
+      { ...actions, onCollapse },
+    );
+    expect(card.querySelector(".card-head .card-title")?.textContent).toBe(TEXT_CARD_SCAN[9]);
+    const close = card.querySelector<HTMLButtonElement>(".card-head .x");
+    expect(close?.getAttribute("aria-label")).toBe(TEXT_CARD_SCAN[10]);
+    close?.click();
+    expect(onCollapse).toHaveBeenCalledTimes(1);
+  });
 
   it("while scanning shows the scanning text, Stop and no Scan again", () => {
     const card = renderCardScan(
@@ -272,6 +291,7 @@ describe("floating card, scan screen", () => {
     );
     expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[0]]);
     expect(buttonLabels(card)).toEqual([
+      "×",
       TEXT_CARD_SCAN[4],
       PIN_TEXT.stop,
       TEXT_CARD_SCAN[6],
@@ -329,6 +349,7 @@ describe("floating card, scan screen", () => {
     );
     expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[1]]);
     expect(buttonLabels(card)).toEqual([
+      "×",
       TEXT_CARD_SCAN[4],
       TEXT_CARD_SCAN[5],
       TEXT_CARD_SCAN[6],
@@ -508,7 +529,8 @@ describe("joke cloud", () => {
     const onClose = vi.fn();
     const card = renderJokeCloud("Why did the packet cross the road?", onClose);
     expect(paragraphs(card)).toEqual(["Why did the packet cross the road?"]);
-    expect(buttonLabels(card)).toEqual([TEXT_JOKE_CLOUD[0]]);
+    expect(card.querySelector("button.x")?.getAttribute("aria-label")).toBe(TEXT_JOKE_CLOUD[0]);
+    expect(buttonLabels(card)).toEqual(["×"]);
     card.querySelector<HTMLButtonElement>(".x")?.click();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -925,6 +947,21 @@ describe("card host anchor", () => {
       cards.pageChanged();
       expect(boxOf(".page-changed")?.style.left).toBe("636px");
       expect(boxOf(".page-changed")?.style.top).toBe("492px");
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("page changed closes the open scan card, so the prompt is the only card", () => {
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => new Promise<never>(() => undefined)) });
+    try {
+      cards.anchorTo(pinBox);
+      cards.scan();
+      expect(queryDeep(document, ".card-main")).toBeNull();
+      expect(queryDeep(document, ".card:not(.page-changed)")).not.toBeNull();
+      cards.pageChanged();
+      expect(queryDeep(document, ".page-changed")).not.toBeNull();
+      expect(queryDeep(document, ".card:not(.page-changed)")).toBeNull();
     } finally {
       cards.dispose();
     }

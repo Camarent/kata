@@ -50,7 +50,7 @@ function CoursePage(props: CoursePageProps): JSX.Element {
           {concepts.map((concept) => (
             <li key={concept.id} class="course-concept">
               <span class="label">{concept.label}</span>
-              <span class={`sg ${concept.state}`}>{CHIP_TEXT[concept.state]}</span>
+              <wa-badge class={`sg ${concept.state}`}>{CHIP_TEXT[concept.state]}</wa-badge>
             </li>
           ))}
         </ul>

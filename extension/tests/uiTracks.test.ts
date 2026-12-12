@@ -3,14 +3,36 @@ import { CoreOfflineError, CoreTimeoutError } from "../src/coreClient";
 import { renderTrackCreate } from "../src/ui/panel/trackCreate";
 import { renderTrackDetail, type TrackDetailView } from "../src/ui/panel/trackDetail";
 import { renderTracksTab, type TrackRowView } from "../src/ui/panel/tracksTab";
-import { sortTrackRows } from "../src/sidepanelTracks";
+import type { Goal, Track } from "../src/coreClientTypes";
+import type { PanelMessage } from "../src/messages";
+import type { PanelState } from "../src/sidepanelState";
+import { sortTrackRows } from "../src/trackViews";
+import { loadTrackList } from "../src/trackSources";
 import { failureMessage } from "../src/ui/failureMessages";
 
 const UNREACHABLE = "Server not reachable.";
 
 const rows: TrackRowView[] = [
-  { id: 1, name: "Algebra", progress: "40%", tooSlow: true, added: "2026-01-02", priority: 2 },
-  { id: 2, name: "Biology", progress: "10%", tooSlow: false, added: "2026-03-04", priority: 1 },
+  {
+    id: 1,
+    name: "Algebra",
+    progress: "40%",
+    progressPercent: 40,
+    velocity: "2 concepts a week",
+    tooSlow: true,
+    added: "2026-01-02",
+    priority: 2,
+  },
+  {
+    id: 2,
+    name: "Biology",
+    progress: "10%",
+    progressPercent: 10,
+    velocity: "0.5 concepts a week",
+    tooSlow: false,
+    added: "2026-03-04",
+    priority: 1,
+  },
 ];
 
 const track: TrackDetailView = {
@@ -18,11 +40,12 @@ const track: TrackDetailView = {
   goal: "Solve quadratics",
   deadline: "2026-12-31",
   progress: "40%",
+  progressPercent: 40,
   velocity: "2 concepts a week",
   finishEarly: false,
   tooSlow: false,
   dropReason: null,
-  sources: ["Chapter 3"],
+  sources: [{ label: "Chapter 3", added: "2026-01-01" }],
 };
 
 function tabHandlers() {
@@ -30,7 +53,14 @@ function tabHandlers() {
 }
 
 function detailHandlers() {
-  return { onBack: vi.fn(), onAddSource: vi.fn(), onQuiz: vi.fn(), onExamEntry: vi.fn() };
+  return {
+    onBack: vi.fn(),
+    onAddSource: vi.fn(),
+    onCreateList: vi.fn(),
+    onQuiz: vi.fn(),
+    onGenerateCourse: vi.fn(),
+    onExamEntry: vi.fn(),
+  };
 }
 
 afterEach(() => {
@@ -48,18 +78,40 @@ describe("tracks tab", () => {
     expect(screen.querySelector(".track-row .progress")?.textContent).toBe("Progress: 40%");
     expect(screen.querySelectorAll(".too-slow")).toHaveLength(1);
     expect(screen.querySelector(".too-slow")?.textContent).toBe("Too slow for the deadline.");
-    const sort = screen.querySelector<HTMLSelectElement>(".sort select");
-    expect(sort?.value).toBe("name");
-    expect(Array.from(sort?.options ?? []).map((o) => o.textContent)).toEqual(["Name", "Added date", "Relevance"]);
+    expect(screen.querySelector("select")).toBeNull();
+    expect(screen.querySelector('.sort-key[aria-pressed="true"]')?.textContent).toBe("Name");
+    expect(Array.from(screen.querySelectorAll(".sort-control .sort-key")).map((b) => b.textContent)).toEqual([
+      "Name",
+      "Added date",
+      "Relevance",
+    ]);
+  });
+
+  it("ready: each card shows its progress bar and velocity; the too-slow banner only on the slow track", () => {
+    const screen = renderTracksTab({ state: "ready", rows, sort: "name" }, tabHandlers());
+    const [slow, onTime] = Array.from(screen.querySelectorAll<HTMLElement>(".track-row"));
+    expect(slow.querySelector(".bar i")?.getAttribute("style")).toBe("width: 40%;");
+    expect(slow.querySelector(".bar")?.getAttribute("aria-label")).toBe("40%");
+    expect(slow.querySelector(".velocity")?.textContent).toBe("Velocity: 2 concepts a week");
+    expect(slow.querySelector("p.banner.too-slow")?.textContent).toBe("Too slow for the deadline.");
+    expect(onTime.querySelector(".bar i")?.getAttribute("style")).toBe("width: 10%;");
+    expect(onTime.querySelector(".velocity")?.textContent).toBe("Velocity: 0.5 concepts a week");
+    expect(onTime.querySelector(".too-slow")).toBeNull();
+  });
+
+  it("ready: a track with no goal shows no bar, no velocity and no banner", () => {
+    const noGoal: TrackRowView = { id: 3, name: "Chemistry", progress: "", progressPercent: null, velocity: "", tooSlow: false };
+    const screen = renderTracksTab({ state: "ready", rows: [noGoal], sort: "name" }, tabHandlers());
+    expect(screen.querySelector(".track-row .bar")).toBeNull();
+    expect(screen.querySelector(".track-row .velocity")).toBeNull();
+    expect(screen.querySelector(".track-row .too-slow")).toBeNull();
   });
 
   it("ready: a sort key no row has is hidden; the direction toggle shows inverse when set", () => {
     const bare: TrackRowView[] = [{ id: 1, name: "Algebra", progress: "40%", tooSlow: false }];
     const screen = renderTracksTab({ state: "ready", rows: bare, sort: "name", order: "inverse" }, tabHandlers());
-    expect(Array.from(screen.querySelectorAll<HTMLOptionElement>(".sort select option")).map((o) => o.value)).toEqual([
-      "name",
-    ]);
-    expect(screen.querySelector(".sort-order")?.getAttribute("aria-pressed")).toBe("true");
+    expect(Array.from(screen.querySelectorAll(".sort-control .sort-key")).map((b) => b.textContent)).toEqual(["Name"]);
+    expect(screen.querySelector(".sort-order")?.getAttribute("data-order")).toBe("inverse");
   });
 
   it("ready: the direction toggle calls onSort with the same key and the other direction", () => {
@@ -79,14 +131,10 @@ describe("tracks tab", () => {
     expect(handlers.onNew).toHaveBeenCalledOnce();
   });
 
-  it("ready: changing the sort select calls onSort with the key", () => {
+  it("ready: clicking a sort key button calls onSort with the key", () => {
     const handlers = tabHandlers();
     const screen = renderTracksTab({ state: "ready", rows, sort: "name" }, handlers);
-    const sort = screen.querySelector<HTMLSelectElement>(".sort select");
-    if (sort) {
-      sort.value = "added";
-      sort.dispatchEvent(new Event("change"));
-    }
+    screen.querySelectorAll<HTMLButtonElement>(".sort-control .sort-key")[1]?.click();
     expect(handlers.onSort).toHaveBeenCalledWith("added", "direct");
   });
 
@@ -233,16 +281,72 @@ describe("track create", () => {
 });
 
 describe("track detail", () => {
+  it("sources: the Added date sort control orders the list both ways; Last viewed is not offered", async () => {
+    const withSources = {
+      ...track,
+      sources: [
+        { label: "B", added: "2026-03-01" },
+        { label: "A", added: "2026-01-05" },
+      ],
+    };
+    const screen = renderTrackDetail({ state: "ready", track: withSources, serverDown: false }, detailHandlers());
+    const sourceRows = (): (string | undefined)[] =>
+      Array.from(screen.querySelectorAll(".sources li")).map((li) => li.textContent?.trim());
+    expect(Array.from(screen.querySelectorAll(".sources .sort-key")).map((b) => b.textContent)).toEqual(["Added date"]);
+    expect(sourceRows()).toEqual(["A 2026-01-05", "B 2026-03-01"]);
+    screen.querySelector<HTMLButtonElement>(".sources .sort-order")?.click();
+    await vi.waitFor(() => expect(sourceRows()).toEqual(["B 2026-03-01", "A 2026-01-05"]));
+  });
+
   it("ready: shows the name, goal, deadline, progress, velocity and sources", () => {
     const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, detailHandlers());
     expect(screen.querySelector(".name")?.textContent).toBe("Algebra");
     expect(screen.querySelector(".goal")?.textContent).toBe("Goal: Solve quadratics");
     expect(screen.querySelector(".deadline")?.textContent).toBe("Deadline: 2026-12-31");
     expect(screen.querySelector(".progress")?.textContent).toBe("Progress: 40%");
+    expect(screen.querySelector(".bar i")?.getAttribute("style")).toBe("width: 40%;");
     expect(screen.querySelector(".velocity")?.textContent).toBe("Velocity: 2 concepts a week");
     expect(screen.querySelectorAll(".sources li")).toHaveLength(1);
+    expect(screen.querySelector(".sources li .added")?.textContent).toBe("2026-01-01");
+    expect(screen.querySelector(".too-slow")).toBeNull();
     expect(screen.querySelector(".finish-early")).toBeNull();
     expect(screen.querySelector(".drop-reason")).toBeNull();
+  });
+
+  it("ready: the action buttons are in the prototype order", () => {
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, detailHandlers());
+    expect(Array.from(screen.querySelectorAll(".actions button")).map((b) => b.textContent)).toEqual([
+      "Add source",
+      "Create list from missing concepts",
+      "Quiz this track",
+      "Generate course",
+      "Enter exam results",
+      "Back",
+    ]);
+  });
+
+  it("ready with an empty goal: the goal shows Not set yet. and the Create list button is disabled", () => {
+    const handlers = detailHandlers();
+    const screen = renderTrackDetail({ state: "ready", track: { ...track, goal: "", progressPercent: null, progress: "", velocity: "" }, serverDown: false }, handlers);
+    expect(screen.querySelector(".goal")?.textContent).toBe("Goal: Not set yet.");
+    expect(screen.querySelector(".bar")).toBeNull();
+    expect(screen.querySelector<HTMLButtonElement>(".create-list")?.disabled).toBe(true);
+  });
+
+  it("ready: Generate course and Create list call their handlers", () => {
+    const handlers = detailHandlers();
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, handlers);
+    screen.querySelector<HTMLButtonElement>(".generate-course")?.click();
+    screen.querySelector<HTMLButtonElement>(".create-list")?.click();
+    expect(handlers.onGenerateCourse).toHaveBeenCalledOnce();
+    expect(handlers.onCreateList).toHaveBeenCalledOnce();
+  });
+
+  it("ready: the too-slow banner shows only when the track is too slow", () => {
+    const slow = renderTrackDetail({ state: "ready", track: { ...track, tooSlow: true }, serverDown: false }, detailHandlers());
+    expect(slow.querySelector(".banner.too-slow")?.textContent).toBe("Too slow for the deadline.");
+    const fine = renderTrackDetail({ state: "ready", track, serverDown: false }, detailHandlers());
+    expect(fine.querySelector(".banner.too-slow")).toBeNull();
   });
 
   it("ready: shows the finish-early, too-slow and drop-reason notes when set", () => {
@@ -305,13 +409,20 @@ describe("track detail", () => {
     expect(handlers.onQuiz).toHaveBeenCalledOnce();
   });
 
-  it("Enter exam results calls its handler; the actions read Add source, Quiz, Enter exam results, Back", () => {
+  it("Enter exam results calls its handler; the actions read Add source, Create list, Quiz, Generate course, Enter exam results, Back", () => {
     const handlers = detailHandlers();
     const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, handlers);
     screen.querySelector<HTMLButtonElement>(".open-exam-entry")?.click();
     expect(handlers.onExamEntry).toHaveBeenCalledOnce();
     const labels = Array.from(screen.querySelectorAll<HTMLButtonElement>(".actions button")).map((b) => b.textContent);
-    expect(labels).toEqual(["Add source", "Quiz this track", "Enter exam results", "Back"]);
+    expect(labels).toEqual([
+      "Add source",
+      "Create list from missing concepts",
+      "Quiz this track",
+      "Generate course",
+      "Enter exam results",
+      "Back",
+    ]);
   });
 
   it("server up: Quiz is enabled and shows no server-down reason", () => {
@@ -378,5 +489,84 @@ describe("sortTrackRows", () => {
     const copy = [...sortRows];
     sortTrackRows(sortRows, "name", "inverse");
     expect(sortRows).toEqual(copy);
+  });
+});
+
+describe("loadTrackList goal reads", () => {
+  function trackOf(id: number): Track {
+    return {
+      id,
+      name: `Track ${id}`,
+      deadline: "2026-06-01",
+      priority: id,
+      status: "active",
+      items: [],
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    };
+  }
+
+  function goalOf(trackId: number): Goal {
+    return {
+      id: trackId * 10,
+      track_id: trackId,
+      name: `Goal ${trackId}`,
+      deadline: null,
+      created_at: "2026-01-01T00:00:00Z",
+      known: 1,
+      total: 2,
+      progress: 0.5,
+      velocity_per_day: 0,
+      pace: "ok",
+      projected_finish: null,
+    };
+  }
+
+  it("reads one goals list per track; a refused goals call leaves only that track without a goal", async () => {
+    const goalCalls: number[] = [];
+    const send = vi.fn(async <T>(message: PanelMessage): Promise<T> => {
+      if (message.type === "panel:tracks") {
+        return {
+          items: [trackOf(1), trackOf(2), trackOf(3)],
+          next_before_id: null,
+        } as T;
+      }
+      if (message.type === "panel:goals") {
+        goalCalls.push(message.trackId);
+        if (message.trackId === 2) throw new CoreOfflineError("refused");
+        return [goalOf(message.trackId)] as T;
+      }
+      throw new Error(`unexpected ${message.type}`);
+    });
+    const state = {
+      tracks: undefined,
+      trackViews: undefined,
+      trackGoalIds: undefined,
+    } as unknown as PanelState;
+    const draw = vi.fn();
+    await loadTrackList(state, send, draw);
+    expect(goalCalls.sort()).toEqual([1, 2, 3]);
+    expect(state.trackGoalIds).toEqual({ 1: 10, 3: 30 });
+    expect(state.trackViews?.[2]?.goal).toBe("");
+    expect(state.trackViews?.[1]?.goal).toBe("Goal 1");
+    expect(state.trackViews?.[3]?.goal).toBe("Goal 3");
+    expect(state.tracks?.state).toBe("ready");
+  });
+
+  it("each card shows its goal name and deadline line; a track with no goal shows none", async () => {
+    const send = vi.fn(async <T>(message: PanelMessage): Promise<T> => {
+      if (message.type === "panel:tracks") {
+        return { items: [trackOf(1), trackOf(2), trackOf(3)], next_before_id: null } as T;
+      }
+      if (message.type !== "panel:goals") throw new Error(`unexpected ${message.type}`);
+      if (message.trackId === 1) return [{ ...goalOf(1), deadline: "2027-03-31" }] as T;
+      return (message.trackId === 2 ? [goalOf(2)] : []) as T;
+    });
+    const state = {} as unknown as PanelState;
+    await loadTrackList(state, send, vi.fn());
+    const screen = renderTracksTab({ state: "ready", rows: state.tracks?.rows ?? [], sort: "name" }, tabHandlers());
+    expect(
+      Array.from(screen.querySelectorAll(".track-row"), (row) => row.querySelector(".goal-line")?.textContent ?? null),
+    ).toEqual(["Goal 1 - 2027-03-31", "Goal 2", null]);
   });
 });

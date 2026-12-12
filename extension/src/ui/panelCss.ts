@@ -20,6 +20,8 @@ a { color: var(--color-accent); }
 .stack > * + * { margin-top: var(--space-2); }
 .course-card > span, .track-row .name, .track-row .progress { display: block; margin: 0 0 var(--space-1); }
 .course-card > .btn, .track-row .btn { margin-top: var(--space-1); }
+.track-create input { max-width: 20rem; }
+.course-list, .lists-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
 
 label { display: block; font-size: var(--font-size-small); color: var(--color-text-muted); margin: 0 0 var(--space-1); }
 input[type=text], input[type=number], input[type=date], input[type=password], textarea, select {
@@ -43,7 +45,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .sg.new { --wa-color-fill-loud: var(--color-new-tint); --wa-color-border-loud: var(--color-new); }
 /* Course page: the known-of-total bar, and the primary Open course page button of the course detail. */
 .course-bar { display: block; width: 100%; height: 8px; margin: 0 0 var(--gap); }
-.course-concept { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+.course-concept { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap); }
+.course-concept .start-select { min-width: 0; max-width: 100%; }
 .course-detail .btn.primary { font-weight: 600; border-color: var(--color-accent); }
 .def { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .path { color: var(--color-text-muted); font-size: var(--font-size-small); }
@@ -52,6 +55,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .panel-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--color-border); background: var(--color-surface); flex-wrap: wrap; }
 .panel-head .title { flex: 1; font-weight: 600; display: flex; align-items: center; gap: var(--space-1-5); }
 .panel-head .app-name { flex: 1; font-size: var(--font-size-md); font-weight: 600; }
+.panel-head .logo { display: inline-flex; width: 22px; height: 22px; }
+.panel-head .logo svg { width: 100%; height: 100%; }
 /* wa-button draws its own box: the shared .btn box on the host would show as a second border and padding. */
 .settings-connection wa-button.change-server, .settings-connection wa-button.disconnect, .settings-row wa-button { border: 0; padding: 0; background: none; margin: 0 var(--space-2) var(--space-2) 0; }
 /* Settings rows: full-width navigation rows, label left aligned, at least 36px tall. */
@@ -59,12 +64,14 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .settings-row wa-button::part(base) { justify-content: flex-start; width: 100%; min-height: 36px; text-align: left; color: var(--color-text); }
 /* Header Settings button: its 36 px target, so the header stays one 48 px row. */
 .panel-head wa-button.open-settings::part(base) { min-height: 36px; font-size: var(--font-size-xs); }
+/* Header exam switch: one compact control in the header row, its label at the header text size. */
+.panel-head wa-switch.exam-mode-switch { font-size: var(--font-size-xs); }
 /* Sign-in and signed-out screens: one box only (the wa-button draws its own), no border on the form or the block. */
 .signin, .signed-out { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 0; }
 .connind { font: inherit; font-size: var(--font-size-xs); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; padding: var(--space-0-5) var(--space-2); min-height: 36px; min-width: 36px; cursor: pointer; color: var(--color-text); display: inline-flex; align-items: center; gap: var(--space-1); }
 .tabs { display: flex; border-bottom: 1px solid var(--color-border); }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
-.tabs wa-tab { flex: 1 1 0; min-width: 0; }
+.tabs wa-tab { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tabs wa-tab::part(base) { padding: var(--space-2) var(--space-1); font-size: var(--font-size-xs); width: 100%; justify-content: center; white-space: nowrap; text-align: center; }
 .tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: var(--space-2) 0; font-size: var(--font-size-small); }
 .tabs .tab[aria-pressed="true"], .tabs .tab[aria-selected="true"] { background: none; color: var(--color-text); border-bottom-color: var(--color-accent); font-weight: 600; }
@@ -104,6 +111,12 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .card-item.flash { border-color: var(--color-accent); box-shadow: 0 0 0 var(--flash-ring) var(--color-accent); }
 .bar { height: 8px; border-radius: 4px; background: var(--color-surface); border: 1px solid var(--color-border); overflow: hidden; min-width: 80px; }
 .bar > i { display: block; height: 100%; background: var(--color-known); }
+.sort-control { display: flex; gap: var(--space-1); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-2); }
+.sort-label { color: var(--color-text-muted); margin-right: var(--space-1); }
+.sort-key, .sort-order { min-height: 36px; min-width: 36px; padding: 0 var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); cursor: pointer; }
+.sort-key[aria-pressed="true"] { border-color: var(--color-accent); font-weight: 600; }
+.sort-order-icon { width: 16px; height: 16px; transition: transform 0.15s; }
+.sort-order[data-order="inverse"] .sort-order-icon { transform: rotate(180deg); }
 .choice { display: block; width: 100%; min-height: 36px; min-width: 36px; text-align: left; margin-bottom: var(--space-1-5); }
 .choice.right { border-color: var(--color-known); background: var(--color-known-tint); }
 .choice.wrong { border-color: var(--color-error); background: var(--color-error-bg); }

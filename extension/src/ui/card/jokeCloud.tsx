@@ -4,7 +4,6 @@
  */
 import type { JSX } from "preact";
 import { TEXT_JOKE_CLOUD } from "../strings";
-import { Btn } from "../jsx/Btn";
 
 const [CLOSE] = TEXT_JOKE_CLOUD;
 
@@ -13,7 +12,9 @@ export function JokeCloud({ text, onClose }: { text: string; onClose: () => void
   return (
     <div class="card joke-cloud">
       <p class="joke">{text}</p>
-      <Btn label={CLOSE} onClick={onClose} cls="x" />
+      <button type="button" class="x" aria-label={CLOSE} title={CLOSE} onClick={onClose}>
+        ×
+      </button>
     </div>
   );
 }

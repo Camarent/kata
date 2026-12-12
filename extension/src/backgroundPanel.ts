@@ -122,6 +122,11 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:createTrack": (backend, message) => refusable(() => backend.createTrack(message.input)),
   "panel:patchTrack": (backend, message) => refusable(() => backend.patchTrack(message.trackId, message.patch)),
   "panel:deleteTrack": (backend, message) => refusable(() => backend.deleteTrack(message.trackId)),
+  "panel:goals": (backend, message) => refusable(() => backend.goals(message.trackId)),
+  "panel:createGoal": (backend, message) => refusable(() => backend.createGoal(message.trackId, message.input)),
+  "panel:goalSources": (backend, message) => refusable(() => backend.goalSources(message.trackId, message.goalId)),
+  "panel:createGoalList": (backend, message) =>
+    refusable(() => backend.createGoalList(message.trackId, message.goalId, message.input)),
   "panel:addDecisionPoint": (backend, message) =>
     refusable(() => backend.addDecisionPoint(message.trackId, message.input)),
   "panel:addQuizSource": (backend, message) => refusable(() => backend.addQuizSource(message.url)),
@@ -154,6 +159,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:nextJoke": (backend) => refusable(() => backend.nextJoke()),
   "panel:listJokeSources": (backend) => refusable(() => backend.listJokeSources()),
   "panel:lists": (backend) => refusable(() => backend.listNamedLists()),
+  "panel:createList": (backend, message) => refusable(() => backend.createNamedList(message.name)),
   "panel:addToList": (backend, message) => refusable(() => backend.addToList(message.listName, message.conceptIds)),
 };
 

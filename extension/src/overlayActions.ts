@@ -36,6 +36,16 @@ export function setConcepts(
   }
 }
 
+/** Delay after confirm, in milliseconds, before a menu's Delete / Ignore is sent. */
+export const CONCEPT_UNDO_WINDOW_MS = 3000;
+
+/** Sends a confirmed Delete / Ignore of one concept. A failed send is dropped, as the other menu actions do. */
+export function commitConceptAction(runtime: RuntimeLike, conceptId: number, action: "delete" | "ignore"): void {
+  const message: PanelMessage =
+    action === "ignore" ? { type: "panel:ignoreConcept", conceptId } : { type: "panel:deleteConcept", conceptId };
+  sendPanel(runtime, message).catch(() => undefined);
+}
+
 /** Places the menu under its block, in page coordinates. */
 export function placeBelow(menu: HTMLElement, block: HTMLElement): void {
   const rect = block.getBoundingClientRect();

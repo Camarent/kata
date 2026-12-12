@@ -7,23 +7,36 @@ Screen list, sizes and schemes come from shot_screens.json; the stub routes are 
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 
-from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, panel_url
-from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
-from browser.stub_core import stub_core
-from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
+from browser.panel_page import panel_url
+from browser.signed_in import SEED_SCRIPT
+from tests.browser.proto_seed import (
+    CONCEPT_BY_ID,
+    COURSE_TITLE,
+    COURSE_VERSION,
+    IGNORED_CONCEPT_LABEL,
+    TRACK_DEADLINE,
+    TRACK_NAME,
+)
+from tests.browser.proto_shots import shoot_widths, signed_in_panel
+from tests.browser.shots import load_shot_plan
 
 PLAN = load_shot_plan()
 
 COURSE_ID = 4
 STUB_LIST = {
     "items": [
-        {"id": COURSE_ID, "title": "Algebra", "status": "ready", "version": 2, "concept_ids": []}
+        {
+            "id": COURSE_ID,
+            "title": COURSE_TITLE,
+            "status": "ready",
+            "version": COURSE_VERSION,
+            "concept_ids": [],
+        }
     ],
     "limit": 5,
     "total": 1,
@@ -33,8 +46,8 @@ STUB_TRACKS = {
     "items": [
         {
             "id": TRACK_ID,
-            "name": "Alpha",
-            "deadline": "2027-01-01",
+            "name": TRACK_NAME,
+            "deadline": TRACK_DEADLINE,
             "priority": 0,
             "status": "active",
             "items": [],
@@ -55,11 +68,11 @@ STUB_RESULT = {
 }
 # The course page's concepts come from the regenerate preview: carried and dropped concepts (as in test_panel_course).
 COURSE_PREVIEW = {
-    "carried": [{"id": 11, "label": "Vectors", "state": "known"}],
+    "carried": [{"id": 11, "label": CONCEPT_BY_ID["seq"].label, "state": "known", "mastery": 0.6}],
     "added": [],
     "dropped": [],
 }
-IGNORED_ROWS = [{"concept_id": 21, "label": "Vectors"}]
+IGNORED_ROWS = [{"concept_id": 21, "label": IGNORED_CONCEPT_LABEL}]
 # Storage key of the pending marks queue (extension/src/offlineQueue.ts QUEUE_KEY). One pending mark makes
 # the sign-out confirm show the unsynced note.
 QUEUE_KEY = "kata.markQueue"
@@ -87,10 +100,11 @@ def _open_courses(driver: Any, wait: Any) -> None:
 
 
 def _open_course_detail(driver: Any, wait: Any) -> None:
+    # The course row opens the preview (course-detail); the course page is behind its Open page button.
     _open_courses(driver, wait)
     _click(driver, "section.courses-tab li button")
-    _wait_present(wait, "section.course-page")
-    _wait_present(wait, "section.course-page li.course-concept")
+    _wait_present(wait, "section.course-detail")
+    _wait_present(wait, "section.course-detail li.course-concept")
 
 
 def _open_tracks(driver: Any, wait: Any) -> None:
@@ -172,10 +186,6 @@ def _close_new_windows(driver: Any, panel_window: str, opened_before: set[str]) 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
 @pytest.mark.parametrize("screen", SCREENS)
 def test_panel_learn_shots(browser_name: str, color_scheme: str, screen: str, driver: Any) -> None:
-    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    force_scheme(driver, browser_name, color_scheme)
-    open_panel(driver, browser_name)
-    received: list[str] = []
     routes: dict[str, Any] = {
         "/v1/tracks": STUB_TRACKS,
         "/exams/import": STUB_RESULT,
@@ -183,27 +193,24 @@ def test_panel_learn_shots(browser_name: str, color_scheme: str, screen: str, dr
         # The ignored list page opens only once its rows load (sidepanelIgnored openIgnoredPage).
         "/concepts/ignored": IGNORED_ROWS,
     }
-    with stub_core(routes, received) as base_url:
+    with signed_in_panel(driver, browser_name, color_scheme, routes) as (base_url, wait, _received):
         # The stub serves the same dict it was started with, so the course open_url can name the stub port now.
         course_url = f"{base_url}/c/{COURSE_ID}"
         routes["/v1/courses"] = {
             **STUB_LIST,
             "items": [{**STUB_LIST["items"][0], "open_url": course_url}],
         }
-        seed_session(driver, base_url)
         reply = driver.execute_async_script(SEED_SCRIPT, QUEUE_KEY, PENDING_MARKS)
         assert reply == {"ok": True}, reply
-        grant_host_permission(driver, base_url)
-        wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-        for width, height in PLAN.sizes:
-            set_viewport(driver, width, height)
+
+        def prepare() -> None:
             driver.get(panel_url(browser_name))
             _wait_present(wait, "nav.tabs")
             panel_window = driver.current_window_handle
             opened_before = set(driver.window_handles)
             _NAVIGATE[screen](driver, wait)
-            shot = shoot(driver, f"{screen}-{color_scheme}", browser_name, width)
-            # With the shots dir set, the PNG must exist; unset, shoot writes nothing and returns None.
-            shots_expected = bool(os.environ.get(SHOTS_DIR_ENV))
-            assert (shot is not None and shot.is_file()) == shots_expected
+            # Close the tabs the screen opened (Open course) and return to the panel, so the shot and the
+            # next size's viewport both act on the panel window.
             _close_new_windows(driver, panel_window, opened_before)
+
+        shoot_widths(driver, screen, color_scheme, browser_name, prepare)

@@ -42,6 +42,29 @@ export function menuButton(doc: Document, label: string, className: string, onCl
   return button;
 }
 
+/** Icon paths of the overlay action buttons (24 px grid, stroked). */
+export const ACTION_ICON_PATH = {
+  addToList: "M4 6h16M4 12h8M4 18h8M17 12v8M13 16h8",
+  delete: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+  ignore: "M3 3l18 18M10 6c6-1 10 6 10 6l-3 3M6 8c-2 2-3 4-3 4s3 6 9 6l3-1",
+} as const;
+
+/** An icon-only menuButton; `label` is its title and aria-label. */
+export function iconButton(doc: Document, label: string, path: string, className: string, onClick: () => void): HTMLButtonElement {
+  const button = menuButton(doc, "", `btn icon-button ${className}`, onClick);
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const line = doc.createElementNS("http://www.w3.org/2000/svg", "path");
+  line.setAttribute("d", path);
+  svg.append(line);
+  button.append(svg);
+  return button;
+}
+
 /** Paragraph with the status line of a non-ready state; empty when the state has none. */
 export function statusParagraph(doc: Document, text: string | null): HTMLElement {
   const p = doc.createElement("p");
@@ -66,7 +89,7 @@ const IGNORE_NOTE = REVIEW_TEXT.ignoreNote;
 /** Class of the block menu body: the card content, then the bulk row, concept rows or the list picker. */
 const BLOCK_MENU_BODY = "kata-block-body";
 
-/** Block menu card as a Preact component: heading, notes, state line. The bulk row is added by blockBulkRow. */
+/** Block menu card as a Preact component: heading, note, state line. The bulk row is added by blockBulkRow. */
 function BlockMenuCard({ state }: { state: OverlayState }): ComponentChild {
   return h(
     "div",
@@ -75,7 +98,6 @@ function BlockMenuCard({ state }: { state: OverlayState }): ComponentChild {
       "div",
       { className: BLOCK_MENU_BODY },
       h("h2", null, BLOCK_TITLE),
-      h("p", { className: "menu-note" }, BLOCK_MIXED),
       h("p", { className: "menu-note" }, BLOCK_NOT_IN_TEXT),
       h(
         "p",
@@ -116,6 +138,16 @@ export function blockBulkRow(
   return row;
 }
 
+/** Shows the "Mixed" chip under the block menu's heading while `states` differ, and removes it otherwise. */
+export function showMixedChip(body: HTMLElement, states: readonly ReviewState[]): void {
+  body.querySelector(".mixed-chip")?.remove();
+  if (states.length === 0 || sharedReviewState(states) !== null) return;
+  const chip = body.ownerDocument.createElement("span");
+  chip.className = "mixed-chip";
+  chip.textContent = BLOCK_MIXED;
+  body.querySelector("h2")?.after(chip);
+}
+
 /**
  * The body element of a block menu from renderBlockMenu, inside its shadow root. Concept rows and the
  * list picker are added here, so they take the overlay styles and replace the card content as a whole.
@@ -136,6 +168,8 @@ export interface ConceptActionOptions {
   clock?: Clock;
   /** Runs once the window has passed. */
   onCommit(action: ConceptAction): void;
+  /** Draws the buttons as icons, named by title and aria-label. Default: text buttons. */
+  icons?: boolean;
 }
 
 /**
@@ -159,9 +193,20 @@ export function renderConceptActions(doc: Document, options: ConceptActionOption
     pending = deferCommit(() => options.onCommit(action), options.windowMs, options.clock);
   };
 
+  const button = (action: ConceptAction, label: string, onClick: () => void): HTMLButtonElement => {
+    if (options.icons === true) {
+      const name = action === "delete" ? "concept-delete" : "concept-ignore";
+      return iconButton(doc, label, ACTION_ICON_PATH[action], name, onClick);
+    }
+    // One literal class per call: uiCss.test.ts reads the written classes from the source.
+    return action === "delete"
+      ? menuButton(doc, label, "btn concept-delete", onClick)
+      : menuButton(doc, label, "btn concept-ignore", onClick);
+  };
+
   row.append(
-    menuButton(doc, DELETE, "btn concept-delete", () => void request("delete", DELETE_NOTE, YES_DELETE)),
-    menuButton(doc, IGNORE, "btn concept-ignore", () => void request("ignore", IGNORE_NOTE, YES_IGNORE)),
+    button("delete", DELETE, () => void request("delete", DELETE_NOTE, YES_DELETE)),
+    button("ignore", IGNORE, () => void request("ignore", IGNORE_NOTE, YES_IGNORE)),
   );
   return box;
 }

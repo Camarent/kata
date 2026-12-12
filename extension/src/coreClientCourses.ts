@@ -19,11 +19,12 @@ export interface ProgressSaved {
   evidence_written: number;
 }
 
-/** One concept in a course's regenerate preview. `label` is empty and `state` is `missing` when the concept is no longer visible. */
+/** One concept in a course's regenerate preview. `label` is empty and `state` is `missing` when the concept is no longer visible. `mastery` is the caller's mastery of the concept. */
 export interface CourseConcept {
   id: number;
   label: string;
   state: "new" | "learning" | "known" | "missing";
+  mastery: number;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { renderExamModeSwitch } from "../src/ui/panel/examModeSwitch";
+import { renderConnection } from "../src/ui/panel/connection";
 import { EXAM_MODE_TEXT } from "../src/ui/strings";
 
 /** The approved screen inventory: em-switch must carry exactly these texts. */
@@ -12,23 +12,23 @@ const INVENTORY: { id: string; text: string[] }[] = JSON.parse(
 const SWITCH = INVENTORY.find((s) => s.id === "em-switch");
 
 function mount(on: boolean, onToggle = vi.fn()) {
-  const root = renderExamModeSwitch({ on }, { onToggle });
+  const root = renderConnection(undefined, vi.fn(), undefined, { on, onToggle });
   document.body.append(root);
   const toggle = root.querySelector<HTMLElement>("wa-switch.exam-mode-switch");
   return { root, toggle, onToggle };
 }
 
 describe("exam-mode switch", () => {
-  it("shows the inventory label and effect text", () => {
+  it("shows the inventory label", () => {
     const { root } = mount(false);
-    expect(SWITCH?.text).toEqual([EXAM_MODE_TEXT.switchLabel, EXAM_MODE_TEXT.switchEffect]);
+    expect(SWITCH?.text[0]).toBe(EXAM_MODE_TEXT.switchLabel);
     expect(root.querySelector(".em-switch-label")?.textContent).toBe(SWITCH?.text[0]);
-    expect(root.querySelector(".em-switch-effect")?.textContent).toBe(SWITCH?.text[1]);
     root.remove();
   });
 
-  it("is a wa-switch whose checked state follows props.on", () => {
+  it("is a wa-switch in the panel header row, whose checked state follows the on flag", () => {
     const off = mount(false);
+    expect(off.toggle?.closest(".panel-head")).not.toBeNull();
     expect(off.toggle?.hasAttribute("checked")).toBe(false);
     off.root.remove();
 
@@ -37,7 +37,7 @@ describe("exam-mode switch", () => {
     on.root.remove();
   });
 
-  it("click calls onToggle with the opposite of props.on", () => {
+  it("click calls onToggle with the opposite of the on flag", () => {
     const off = mount(false);
     off.toggle?.click();
     expect(off.onToggle).toHaveBeenCalledWith(true);

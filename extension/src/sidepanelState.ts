@@ -14,6 +14,7 @@ import type { QueuedMarkView } from "./ui/panel/offlineQueue";
 import type { ScanStripChunk } from "./ui/panel/scanStrip";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
+import type { ListEditError } from "./ui/panel/listEdit";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
@@ -25,6 +26,17 @@ export interface CoursePageState {
   /** Concepts of the course; unset until the load answers. */
   concepts?: CourseConcept[];
   /** True when the concepts could not be loaded: the page shows a plain line. */
+  conceptsFailed?: boolean;
+}
+
+/** The course preview the Courses tab opened: which course, and its concepts once loaded. */
+export interface CoursePreviewState {
+  courseId: number;
+  title: string;
+  version: number;
+  /** Concepts of the course; unset until the load answers. */
+  concepts?: CourseConcept[];
+  /** True when the concepts could not be loaded: the preview shows its could-not-load line. */
   conceptsFailed?: boolean;
 }
 
@@ -106,18 +118,20 @@ export interface PanelState {
   coursesSort?: SortKey;
   /** Sort direction of the courses list; unset means direct. */
   coursesOrder?: SortOrder;
-  /** Course limit of the server; the Courses tab shows "n of limit" when it is above 0. */
-  courseLimit?: number;
-  /** Courses counted against the limit; defaults to the number of listed courses. */
-  courseTotal?: number;
   /** Course the Courses tab opened: its course page replaces the list; null or unset shows the list. */
   coursePage?: CoursePageState | null;
+  /** Course the Courses tab opened as the preview (course-detail screen); null or unset shows the tab or the course page. */
+  coursePreview?: CoursePreviewState | null;
+  /** Regenerate screen open for the preview's course; it replaces the preview until Cancel or an accepted regenerate. */
+  courseRegenerate?: { courseId: number } | null;
   /** True while the generate-course screen is open; it replaces the Courses tab. */
   courseGenerate?: boolean;
   /** Named lists of the Courses tab Lists section; unset means still loading. */
   lists?: NamedList[];
   /** The list the Courses tab opened: its list-detail screen replaces the tab; null or unset shows the tab. */
   listScreen?: { name: string } | null;
+  /** New list screen (list-edit in create mode) the Courses tab opened; null or unset shows the tab. */
+  listCreate?: { name: string; error: ListEditError } | null;
   /** Server link and unsynced count; when set, the connection detail shows under the header. */
   link?: ConnectionDetailProps;
   /** Focus mode end time (epoch ms) as stored; null or unset means focus is off. */
@@ -128,6 +142,12 @@ export interface PanelState {
   tracks?: TracksTabProps;
   /** Loaded tracks by id for the detail screen; a track missing here shows the detail's loading state. */
   trackViews?: Record<number, TrackDetailView>;
+  /** First goal id per track, from the panel:goals replies; the detail reads its sources from this goal. */
+  trackGoalIds?: Record<number, number> | undefined;
+  /** Set when the sources of a track detail were refused; the detail then shows its could-not-load state. */
+  trackSourcesError?: { trackId: number } | undefined;
+  /** Track the create form saved before its goal was refused; a retry sends only the goal. Unset when no save is pending. */
+  trackCreated?: { trackId: number } | undefined;
   /** Track screen the Tracks tab opened: one track's detail, or the create form; null or unset shows the list. */
   trackScreen?: TrackScreen | null;
   /** Settings page drawn in place of the settings home; null or unset shows the home. */

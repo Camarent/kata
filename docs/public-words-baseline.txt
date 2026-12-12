@@ -5,3 +5,5 @@
 .gitignore	.work/	.work/
 # scripts/deploy/validate_stack.py holds a placeholder tailnet name, not a real host.
 scripts/deploy/validate_stack.py	.ts.net	"KATA_TAILNET_NAME": "validate.example.ts.net",
+# tests/scripts/check_unreachable.py names the pipeline work folder of the design audit once; the other check scripts import it.
+tests/scripts/check_unreachable.py	.work/	CONFORM_RELATIVE = ".work/design-conformance"

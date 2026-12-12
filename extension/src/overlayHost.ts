@@ -7,8 +7,8 @@ import type { ScanConceptItem } from "./coreClientTypes";
 import { placeQuizPin, renderQuizPin } from "./ui/overlay/quizPin";
 import type { PageState } from "./cardHost";
 import { createLastActionStore, type LastActionStore } from "./ui/undo";
-import { sendPanel, setConcepts } from "./overlayActions";
-import { attachBlockMenu } from "./overlayBlockMenu";
+import { commitConceptAction, CONCEPT_UNDO_WINDOW_MS, sendPanel, setConcepts } from "./overlayActions";
+import { attachBlockMenu, openListPicker } from "./overlayBlockMenu";
 
 export { attachImageMenus } from "./overlayImageMenu";
 
@@ -27,7 +27,19 @@ function menuOptions(
   topicId: number,
   item: ScanConceptItem,
 ): HlMenuOptions {
+  const { conceptId } = item;
   return {
+    // A word without a concept has nothing to add, delete or ignore.
+    ...(conceptId === null
+      ? {}
+      : {
+          onAddToList: (panel: HTMLElement, done: () => void) =>
+            openListPicker(panel.ownerDocument, runtime, panel, [conceptId], done),
+          conceptActions: {
+            windowMs: CONCEPT_UNDO_WINDOW_MS,
+            onCommit: (action: "delete" | "ignore") => commitConceptAction(runtime, conceptId, action),
+          },
+        }),
     topicId,
     word: item.word,
     item,

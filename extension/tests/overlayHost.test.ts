@@ -126,6 +126,67 @@ describe("overlay host", () => {
     expect(shadow.querySelector(".kata-block-body")?.children).toHaveLength(1);
   });
 
+  it("New list in the picker saves the typed name, shows a duplicate refusal, then returns to the picker", async () => {
+    const replies = [{ ok: false, error: "exists", status: 409 }, { ok: true }];
+    const runtime = runtimeFake();
+    runtime.sendMessage.mockImplementation(async (message: { type: string }) =>
+      message.type === "panel:createList" ? replies.shift() : { ok: true, data: [] },
+    );
+    const overlay = createOverlayHost(runtime);
+    const block = pageWithHighlight();
+    overlay.attach(document, [sectionResult()]);
+    block.dispatchEvent(new MouseEvent("mouseenter"));
+    deep<HTMLButtonElement>(".block-add-list")?.click();
+    await vi.waitFor(() => expect(deep<HTMLButtonElement>(".list-picker-new")?.disabled).toBe(false));
+    deep<HTMLButtonElement>(".list-picker-new")?.click();
+    const save = (): void => {
+      const field = deep<HTMLInputElement>(".list-name-input");
+      if (field) field.value = "  Reading  ";
+      deep<HTMLButtonElement>(".list-name-save")?.click();
+    };
+    save();
+    await vi.waitFor(() => expect(deep(".list-picker .menu-status")?.textContent).toBe("A list with this name exists."));
+    expect(runtime.sendMessage).toHaveBeenCalledWith({ type: "panel:createList", name: "Reading" });
+    save();
+    await vi.waitFor(() => expect(deep(".list-picker-new")).not.toBeNull());
+    expect(deep(".list-name-input")).toBeNull();
+    overlay.clear();
+  });
+
+  it("shows a status dot per block concept and the Mixed chip only while their states differ", () => {
+    const overlay = createOverlayHost(runtimeFake());
+    const block = pageWithHighlight();
+    overlay.attach(document, [sectionResult([item(), item({ conceptId: 8, label: "ACK", state: "learning" })])]);
+    block.dispatchEvent(new MouseEvent("mouseenter"));
+    const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
+    if (!shadow) throw new Error("block menu has no shadow root");
+    const dots = (): (string | null)[] => [...shadow.querySelectorAll(".status-dot")].map((d) => d.getAttribute("aria-label"));
+    expect(dots()).toEqual(["New", "Learning"]);
+    expect(shadow.querySelector(".mixed-chip")?.textContent).toBe("Mixed");
+    expect(shadow.querySelector(".block-bulk .block-add-list")?.getAttribute("aria-label")).toBe("Add all to list");
+    shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Known"]')?.click();
+    expect(dots()).toEqual(["Known", "Known"]);
+    expect(shadow.querySelector(".mixed-chip")).toBeNull();
+    overlay.clear();
+  });
+
+  it("the hover menu's review row deletes the word's concept after the confirm and the window", async () => {
+    vi.useFakeTimers();
+    try {
+      const runtime = runtimeFake();
+      const overlay = createOverlayHost(runtime);
+      pageWithHighlight();
+      overlay.attach(document, [sectionResult()]);
+      deep<HTMLButtonElement>(`${MENU} .review-row button[aria-label="Delete"]`)?.click();
+      deep<HTMLButtonElement>(`${MENU} .confirm-yes`)?.click();
+      await vi.runAllTimersAsync();
+      expect(runtime.sendMessage).toHaveBeenCalledWith({ type: "panel:deleteConcept", conceptId: 7 });
+      overlay.clear();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("sends one setConcept per concept when a bulk state button is pressed", () => {
     const runtime = runtimeFake();
     const overlay = createOverlayHost(runtime);

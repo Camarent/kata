@@ -11,13 +11,44 @@ from typing import Any
 
 import pytest
 
-from tests.browser import test_shots_float, test_shots_panel_learn, test_shots_panel_scan
+from tests.browser import (
+    test_shots_float,
+    test_shots_panel_learn,
+    test_shots_panel_scan,
+    test_shots_proto_account,
+    test_shots_proto_exam_mode,
+    test_shots_proto_float,
+    test_shots_proto_lists,
+    test_shots_proto_overlay,
+    test_shots_proto_scan,
+    test_shots_proto_study,
+    test_shots_proto_tracks,
+)
+from tests.browser.proto_shots import INVENTORY_ALIASES
 from tests.browser.shots import SHOT_PLAN_PATH, SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # IHDR follows the 8-byte signature and the 8-byte chunk length and type; width is its first 4 bytes.
 PNG_WIDTH_OFFSET = 16
 VIEWPORT_CASES = ((390, 844), (1280, 800))
+# The eight prototype shot files, each with SCREEN_SETUPS and UNREACHABLE.
+PROTO_MODULES = (
+    test_shots_proto_account,
+    test_shots_proto_exam_mode,
+    test_shots_proto_float,
+    test_shots_proto_lists,
+    test_shots_proto_overlay,
+    test_shots_proto_scan,
+    test_shots_proto_study,
+    test_shots_proto_tracks,
+)
+INVENTORY_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "extension"
+    / "tests"
+    / "fixtures"
+    / "screen-inventory.json"
+)
 
 
 class FakeDriver:
@@ -84,8 +115,41 @@ def test_every_panel_screen_in_plan_has_a_shot_setup() -> None:
         if screen not in test_shots_float.FLOAT_SCREENS
     ]
     covered = set(test_shots_panel_scan.SCREEN_SETUPS) | set(test_shots_panel_learn._NAVIGATE)
+    for module in PROTO_MODULES:
+        covered |= set(module.SCREEN_SETUPS)
     without_setup = [screen for screen in panel_screens if screen not in covered]
     assert without_setup == [], f"panel screens with no shot setup: {', '.join(without_setup)}"
+
+
+def test_shot_plan_screen_names_are_unique() -> None:
+    screens = load_shot_plan().screens
+    duplicates = sorted({screen for screen in screens if screens.count(screen) > 1})
+    assert duplicates == [], f"screens listed twice in shot_screens.json: {', '.join(duplicates)}"
+
+
+def test_every_proto_setup_id_is_in_shot_plan() -> None:
+    plan = set(load_shot_plan().screens)
+    missing = sorted(
+        screen for module in PROTO_MODULES for screen in module.SCREEN_SETUPS if screen not in plan
+    )
+    assert missing == [], f"proto setups missing from shot_screens.json: {', '.join(missing)}"
+
+
+def test_every_inventory_id_is_in_plan_or_unreachable_exactly_once() -> None:
+    # Each prototype screen id (after INVENTORY_ALIASES) is shot, or named unreachable with a reason, not both.
+    plan = set(load_shot_plan().screens)
+    unreachable: set[str] = set()
+    for module in PROTO_MODULES:
+        unreachable |= set(module.UNREACHABLE)
+    inventory = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
+    uncovered: list[str] = []
+    for entry in inventory:
+        screen = INVENTORY_ALIASES.get(entry["id"], entry["id"])
+        if (screen in plan) == (screen in unreachable):
+            uncovered.append(screen)
+    assert uncovered == [], (
+        f"inventory ids neither shot nor unreachable (or both): {', '.join(uncovered)}"
+    )
 
 
 def test_load_shot_plan_sizes_are_int_tuples_matching_json() -> None:

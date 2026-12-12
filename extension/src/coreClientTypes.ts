@@ -292,6 +292,49 @@ export interface TrackPatch {
   status?: string | null;
 }
 
+/** A goal on a track (`GoalOut`). `pace` is "slow", "ok", "fast" or "no_deadline". */
+export interface Goal {
+  id: number;
+  track_id: number;
+  name: string;
+  deadline: string | null;
+  created_at: string;
+  known: number;
+  total: number;
+  progress: number;
+  velocity_per_day: number;
+  pace: "slow" | "ok" | "fast" | "no_deadline";
+  projected_finish: string | null;
+}
+
+/** A text source added to a goal (`SourceOut`). */
+export interface GoalSource {
+  id: number;
+  goal_id: number;
+  kind: string;
+  label: string;
+  body: string;
+  added_at: string;
+}
+
+/** A list made from a goal's missing concepts (`GoalListOut`). */
+export interface GoalList {
+  id: number;
+  name: string;
+  item_count: number;
+}
+
+/** Body of `POST /v1/tracks/{id}/goals` (`GoalIn`). `deadline` is a date string or null. */
+export interface GoalIn {
+  name: string;
+  deadline?: string | null;
+}
+
+/** Body of `POST /v1/tracks/{id}/goals/{goal_id}/list` (`ListIn`). */
+export interface GoalListIn {
+  name: string;
+}
+
 /** Body of `POST /v1/tracks/{id}/decision-points` (`PointIn`). */
 export interface PointIn {
   after_position: number;

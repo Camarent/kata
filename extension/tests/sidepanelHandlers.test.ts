@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CourseLink, PanelMessage, ReviewRow } from "../src/messages";
-import type { MiniQuestion } from "../src/coreClientTypes";
+import type { Goal, GoalSource, MiniQuestion, Track } from "../src/coreClientTypes";
 import type { PanelState } from "../src/sidepanel";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
@@ -9,6 +9,7 @@ import type { SettingsPageHandlers } from "../src/types";
 import type { SettingsPage } from "../src/ui/panel/settingsHome";
 import type { TokenStore } from "../src/tokenStore";
 import { buildPanelHandlers, clearPanelSession, panelSend } from "../src/sidepanelHandlers";
+import { userMessage } from "../src/ui/userMessage";
 
 describe("clearPanelSession", () => {
   it("forgets the blocks marked known in the dropped session", () => {
@@ -62,24 +63,29 @@ describe("onOpenSettingsPage", () => {
     });
   }
 
-  it("leaves the allowlist page to the settings home, so the page handlers are not opened", async () => {
-    const open = vi.fn((_page: SettingsPage) => Promise.resolve());
-    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
-    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
-    const handlers = buildPanelHandlers({
-      api,
-      state,
-      tokens: {} as unknown as TokenStore,
-      draw: vi.fn(),
-      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
-      examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false } as unknown as ExamModeWiring,
-      settingsPages: settingsPageHandlers(open),
+  for (const page of ["models", "allowlist"] as const) {
+    it(`opens the ${page} page directly on the panel state, without the store page handlers`, async () => {
+      const open = vi.fn((_page: SettingsPage) => Promise.resolve());
+      const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+      const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+      const draw = vi.fn();
+      const handlers = buildPanelHandlers({
+        api,
+        state,
+        tokens: {} as unknown as TokenStore,
+        draw,
+        send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+        examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false } as unknown as ExamModeWiring,
+        settingsPages: settingsPageHandlers(open),
+      });
+
+      await handlers.onOpenSettingsPage?.(page);
+
+      expect(state.settingsPage).toBe(page);
+      expect(draw).toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
     });
-
-    await handlers.onOpenSettingsPage?.("allowlist");
-
-    expect(open).not.toHaveBeenCalled();
-  });
+  }
 });
 
 describe("onSortCourses", () => {
@@ -377,5 +383,327 @@ describe("examResult onOpenItems", () => {
     const { api, handlers } = examHarness([course(4, [1])]);
     handlers.examResult?.onOpenItems?.([3]);
     expect(api.runtime.sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+/** A reply the panel fake gives for one message type. */
+type FakeReply = { ok: true; data?: unknown } | { ok: false; error: string };
+
+/** Panel fake: each message type answers from `replies`; an unlisted type answers ok with no data. */
+function trackPanel(replies: Record<string, FakeReply>) {
+  const sendMessage = vi.fn((message: PanelMessage) => Promise.resolve(replies[message.type] ?? { ok: true as const }));
+  const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
+  const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+  const draw = vi.fn();
+  // The track handlers never read the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
+  const handlers = buildPanelHandlers({
+    api,
+    state,
+    tokens: {} as unknown as TokenStore,
+    draw,
+    send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+    examMode: {
+      handlers: {},
+      loadExamMode: () => Promise.resolve(),
+      endInFlight: () => false,
+    } as unknown as ExamModeWiring,
+  });
+  return { sendMessage, state, draw, handlers };
+}
+
+/** A track as the core sends it (`TrackOut`). */
+const track = (id: number, name: string): Track => ({
+  id,
+  name,
+  deadline: "2026-12-31",
+  priority: 1,
+  status: "active",
+  items: [],
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+});
+
+/** A goal as the core sends it (`GoalOut`): half known, 0.4 concepts a week, behind the deadline. */
+const goal = (overrides: Partial<Goal> = {}): Goal => ({
+  id: 7,
+  track_id: 1,
+  name: "Rust basics",
+  deadline: "2026-12-31",
+  created_at: "2026-01-01T00:00:00Z",
+  known: 2,
+  total: 4,
+  progress: 0.5,
+  velocity_per_day: 0.4 / 7,
+  pace: "slow",
+  projected_finish: null,
+  ...overrides,
+});
+
+const trackPage = { items: [track(1, "Rust")], next_before_id: null };
+
+describe("track goals", () => {
+  it("the rows and the detail take progress, velocity and pace from the first goal", async () => {
+    const { sendMessage, state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+    });
+
+    await handlers.onTab("tracks");
+
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:goals", trackId: 1 });
+    expect(state.tracks?.rows[0]).toMatchObject({ progress: "50%", tooSlow: true });
+    expect(state.trackViews?.[1]).toMatchObject({
+      goal: "Rust basics",
+      deadline: "2026-12-31",
+      progress: "50%",
+      velocity: "0.4 / week",
+      tooSlow: true,
+      finishEarly: false,
+    });
+  });
+
+  it("a fast goal sets finishEarly and clears tooSlow", async () => {
+    const { state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal({ pace: "fast" })] },
+    });
+
+    await handlers.onTab("tracks");
+
+    expect(state.tracks?.rows[0]?.tooSlow).toBe(false);
+    expect(state.trackViews?.[1]).toMatchObject({ finishEarly: true, tooSlow: false });
+  });
+
+  it("a refused goals call keeps the track in the list, with no goal", async () => {
+    const { state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: false, error: "gone" },
+    });
+
+    await handlers.onTab("tracks");
+
+    expect(state.tracks?.state).toBe("ready");
+    expect(state.tracks?.rows).toHaveLength(1);
+    expect(state.tracks?.rows[0]?.progress).toBe("");
+    expect(state.trackViews?.[1]).toMatchObject({ goal: "", progress: "", velocity: "" });
+  });
+
+  it("create posts a goal only when the form has a goal name or a deadline", async () => {
+    const { sendMessage, handlers } = trackPanel({
+      "panel:createTrack": { ok: true, data: track(3, "Rust") },
+    });
+    const { trackCreate } = handlers;
+    if (trackCreate === undefined) throw new Error("trackCreate is not built");
+
+    await trackCreate.onCreate({ name: "Rust", goal: "", deadline: "" });
+    expect(sendMessage.mock.calls.map(([message]) => message.type)).not.toContain("panel:createGoal");
+
+    await trackCreate.onCreate({ name: "Rust", goal: "Ownership", deadline: "2026-12-31" });
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "panel:createGoal",
+      trackId: 3,
+      input: { name: "Ownership", deadline: "2026-12-31" },
+    });
+  });
+
+  it("create with only a deadline names the goal after the track", async () => {
+    const { sendMessage, handlers } = trackPanel({
+      "panel:createTrack": { ok: true, data: track(3, "Rust") },
+    });
+    const { trackCreate } = handlers;
+    if (trackCreate === undefined) throw new Error("trackCreate is not built");
+
+    await trackCreate.onCreate({ name: "Rust", goal: "  ", deadline: "2026-12-31" });
+
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "panel:createGoal",
+      trackId: 3,
+      input: { name: "Rust", deadline: "2026-12-31" },
+    });
+  });
+
+  it("a refused goal call rejects the create, so the form shows its error line", async () => {
+    const { handlers } = trackPanel({
+      "panel:createTrack": { ok: true, data: track(3, "Rust") },
+      "panel:createGoal": { ok: false, error: "refused" },
+    });
+    const { trackCreate } = handlers;
+    if (trackCreate === undefined) throw new Error("trackCreate is not built");
+
+    await expect(trackCreate.onCreate({ name: "Rust", goal: "Ownership", deadline: "" })).rejects.toThrow("refused");
+  });
+
+  it("a retry after a refused goal sends only the goal, never a second track", async () => {
+    const replies: Record<string, FakeReply> = {
+      "panel:createTrack": { ok: true, data: track(3, "Rust") },
+      "panel:createGoal": { ok: false, error: "refused" },
+    };
+    const { sendMessage, handlers } = trackPanel(replies);
+    const { trackCreate } = handlers;
+    if (trackCreate === undefined) throw new Error("trackCreate is not built");
+    const input = { name: "Rust", goal: "Ownership", deadline: "" };
+
+    await expect(trackCreate.onCreate(input)).rejects.toThrow("refused");
+    replies["panel:createGoal"] = { ok: true, data: goal() };
+    sendMessage.mockClear();
+    await trackCreate.onCreate(input);
+
+    const types = sendMessage.mock.calls.map(([message]) => message.type);
+    expect(types).not.toContain("panel:createTrack");
+    expect(types).toContain("panel:createGoal");
+  });
+
+  it("a new track after a refused goal creates its own track", async () => {
+    const { sendMessage, handlers } = trackPanel({
+      "panel:createTrack": { ok: true, data: track(3, "Rust") },
+      "panel:createGoal": { ok: false, error: "refused" },
+    });
+    const { trackCreate } = handlers;
+    if (trackCreate === undefined) throw new Error("trackCreate is not built");
+
+    await expect(trackCreate.onCreate({ name: "A", goal: "G", deadline: "" })).rejects.toThrow("refused");
+    handlers.onNewTrack?.();
+    sendMessage.mockClear();
+    await expect(trackCreate.onCreate({ name: "B", goal: "G", deadline: "" })).rejects.toThrow("refused");
+
+    const types = sendMessage.mock.calls.map(([message]) => message.type);
+    expect(types).toContain("panel:createTrack");
+  });
+
+  it("opening a detail loads the first goal's sources as dated rows", async () => {
+    const source: GoalSource = {
+      id: 1,
+      goal_id: 7,
+      kind: "text",
+      label: "Chapter 1",
+      body: "",
+      added_at: "2026-02-03T10:00:00Z",
+    };
+    const { sendMessage, state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+      "panel:goalSources": { ok: true, data: [source] },
+    });
+    await handlers.onTab("tracks");
+
+    handlers.onOpenTrack?.(1);
+
+    await vi.waitFor(() => expect(state.trackViews?.[1]?.sources).toHaveLength(1));
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:goalSources", trackId: 1, goalId: 7 });
+    expect(state.trackViews?.[1]?.sources).toEqual([{ label: "Chapter 1", added: "2026-02-03" }]);
+    expect(state.trackSourcesError).toBeUndefined();
+  });
+
+  it("opening a detail draws the detail before its sources request goes out", async () => {
+    const { sendMessage, draw, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+      "panel:goalSources": { ok: true, data: [] },
+    });
+    await handlers.onTab("tracks");
+    draw.mockClear();
+    sendMessage.mockClear();
+
+    handlers.onOpenTrack?.(1);
+
+    expect(draw.mock.invocationCallOrder[0]).toBeLessThan(sendMessage.mock.invocationCallOrder[0] ?? Infinity);
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:goalSources", trackId: 1, goalId: 7 });
+    await vi.waitFor(() => expect(draw.mock.calls.length).toBeGreaterThanOrEqual(2));
+  });
+
+  it("returning to the Tracks tab with a detail open keeps that track's sources", async () => {
+    const source: GoalSource = {
+      id: 1,
+      goal_id: 7,
+      kind: "text",
+      label: "Chapter 1",
+      body: "",
+      added_at: "2026-02-03T10:00:00Z",
+    };
+    const { state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+      "panel:goalSources": { ok: true, data: [source] },
+    });
+    await handlers.onTab("tracks");
+    handlers.onOpenTrack?.(1);
+    await vi.waitFor(() => expect(state.trackViews?.[1]?.sources).toHaveLength(1));
+
+    await handlers.onTab("tracks");
+
+    expect(state.trackScreen).toEqual({ kind: "detail", trackId: 1 });
+    expect(state.trackViews?.[1]?.sources).toEqual([{ label: "Chapter 1", added: "2026-02-03" }]);
+  });
+
+  it("a refused sources read marks the detail as failed instead of showing an empty list", async () => {
+    const { state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+      "panel:goalSources": { ok: false, error: "gone" },
+    });
+    await handlers.onTab("tracks");
+
+    handlers.onOpenTrack?.(1);
+
+    await vi.waitFor(() => expect(state.trackSourcesError).toEqual({ trackId: 1 }));
+    expect(state.trackViews?.[1]?.sources).toEqual([]);
+  });
+
+  it("a refused track detail Create list shows the refusal message on the status line", async () => {
+    const { state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+      "panel:goalSources": { ok: true, data: [] },
+      "panel:createGoalList": { ok: false, error: "duplicate" },
+    });
+    await handlers.onTab("tracks");
+    handlers.onOpenTrack?.(1);
+    await vi.waitFor(() => expect(state.trackViews?.[1]?.sources).toEqual([]));
+
+    handlers.trackDetail?.onCreateList();
+
+    await vi.waitFor(() =>
+      expect(state.status).toEqual({ kind: "notice", text: userMessage(new Error("duplicate")) }),
+    );
+  });
+
+  it("track detail Create list posts the track's first goal and track name to panel:createGoalList", async () => {
+    const { state, sendMessage, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+      "panel:goalSources": { ok: true, data: [] },
+      "panel:createGoalList": { ok: true, data: { id: 9 } },
+    });
+    await handlers.onTab("tracks");
+    handlers.onOpenTrack?.(1);
+    await vi.waitFor(() => expect(state.trackViews?.[1]?.sources).toEqual([]));
+
+    handlers.trackDetail?.onCreateList();
+
+    const name = state.trackViews?.[1]?.name;
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith({
+        type: "panel:createGoalList",
+        trackId: 1,
+        goalId: goal().id,
+        input: { name: `Missing: ${name}` },
+      }),
+    );
+  });
+
+  it("a refused track detail Create list shows its message on the status line", async () => {
+    const { state, handlers } = trackPanel({
+      "panel:tracks": { ok: true, data: trackPage },
+      "panel:goals": { ok: true, data: [goal()] },
+      "panel:goalSources": { ok: true, data: [] },
+      "panel:createGoalList": { ok: false, error: "A list with this name exists." },
+    });
+    await handlers.onTab("tracks");
+    handlers.onOpenTrack?.(1);
+    await vi.waitFor(() => expect(state.trackViews?.[1]?.sources).toEqual([]));
+
+    handlers.trackDetail?.onCreateList();
+
+    await vi.waitFor(() => expect(state.status.kind).toBe("notice"));
   });
 });

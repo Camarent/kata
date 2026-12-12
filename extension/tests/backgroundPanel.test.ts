@@ -7,6 +7,7 @@ import { createPublishBackend } from "../src/backgroundBackendPublish";
 import type { CoreClient } from "../src/coreClient";
 import type { RegeneratePreview } from "../src/coreClientCourses";
 import { handlePanelMessage, isPanelMessage } from "../src/backgroundPanel";
+import { CoreHttpError } from "../src/coreClientErrors";
 import type { ChromeLike, PanelMessage, ScanResponse } from "../src/messages";
 import { openFallbackPanel } from "../src/panelFallback";
 import { requestActiveSite, type SiteGrantApi } from "../src/sidepanelSettings";
@@ -481,14 +482,14 @@ describe("panel:courseConcepts", () => {
   it("replies with the carried concepts then the dropped ones, without missing entries and without added", async () => {
     const { backend, requested } = courseBackend({
       carried: [
-        { id: 1, label: "Routing", state: "new" },
-        { id: 2, label: "Ports", state: "learning" },
-        { id: 3, label: "", state: "missing" },
+        { id: 1, label: "Routing", state: "new", mastery: 0.1 },
+        { id: 2, label: "Ports", state: "learning", mastery: 0.5 },
+        { id: 3, label: "", state: "missing", mastery: 0 },
       ],
-      added: [{ id: 9, label: "Sockets", state: "new" }],
+      added: [{ id: 9, label: "Sockets", state: "new", mastery: 0.2 }],
       dropped: [
-        { id: 4, label: "Framing", state: "known" },
-        { id: 5, label: "", state: "missing" },
+        { id: 4, label: "Framing", state: "known", mastery: 0.9 },
+        { id: 5, label: "", state: "missing", mastery: 0 },
       ],
     });
     const reply = await handlePanelMessage(backend, { type: "panel:courseConcepts", courseId: 7 });
@@ -496,11 +497,55 @@ describe("panel:courseConcepts", () => {
     expect(reply).toEqual({
       ok: true,
       data: [
-        { id: 1, label: "Routing", state: "new" },
-        { id: 2, label: "Ports", state: "learning" },
-        { id: 4, label: "Framing", state: "known" },
+        { id: 1, label: "Routing", state: "new", mastery: 0.1 },
+        { id: 2, label: "Ports", state: "learning", mastery: 0.5 },
+        { id: 4, label: "Framing", state: "known", mastery: 0.9 },
       ],
     });
+  });
+});
+
+describe("panel goal messages", () => {
+  /** A backend that records each goal call and answers with `reply`; `fail` makes every goal call reject. */
+  function goalBackend(fail = false) {
+    const calls: { method: string; args: unknown[] }[] = [];
+    const answer = (method: string, args: unknown[]) => {
+      calls.push({ method, args });
+      return fail ? Promise.reject(new CoreHttpError(404, "track_not_found")) : Promise.resolve(method);
+    };
+    const backend = {
+      goals: (...args: unknown[]) => answer("goals", args),
+      createGoal: (...args: unknown[]) => answer("createGoal", args),
+      goalSources: (...args: unknown[]) => answer("goalSources", args),
+      createGoalList: (...args: unknown[]) => answer("createGoalList", args),
+    } as unknown as Backend;
+    return { backend, calls };
+  }
+
+  it("each goal message reaches its backend method with the ids and input from the message", async () => {
+    const { backend, calls } = goalBackend();
+    expect(await handlePanelMessage(backend, { type: "panel:goals", trackId: 4 })).toEqual({ ok: true, data: "goals" });
+    expect(await handlePanelMessage(backend, { type: "panel:createGoal", trackId: 4, input: { name: "Fractions", deadline: null } })).toEqual({ ok: true, data: "createGoal" });
+    expect(await handlePanelMessage(backend, { type: "panel:goalSources", trackId: 4, goalId: 21 })).toEqual({ ok: true, data: "goalSources" });
+    expect(await handlePanelMessage(backend, { type: "panel:createGoalList", trackId: 4, goalId: 21, input: { name: "Missing" } })).toEqual({ ok: true, data: "createGoalList" });
+    expect(calls).toEqual([
+      { method: "goals", args: [4] },
+      { method: "createGoal", args: [4, { name: "Fractions", deadline: null }] },
+      { method: "goalSources", args: [4, 21] },
+      { method: "createGoalList", args: [4, 21, { name: "Missing" }] },
+    ]);
+  });
+
+  it("a goal call the core refuses replies with the refusal, not a throw", async () => {
+    const { backend } = goalBackend(true);
+    const refusal = { ok: false, error: "core answered HTTP 404", status: 404, code: "track_not_found" };
+    expect(await handlePanelMessage(backend, { type: "panel:goals", trackId: 4 })).toEqual(refusal);
+    expect(await handlePanelMessage(backend, { type: "panel:goalSources", trackId: 4, goalId: 21 })).toEqual(refusal);
+  });
+
+  it("accepts the goal messages as panel messages", () => {
+    expect(isPanelMessage({ type: "panel:goals", trackId: 4 })).toBe(true);
+    expect(isPanelMessage({ type: "panel:createGoalList", trackId: 4, goalId: 21, input: { name: "x" } })).toBe(true);
   });
 });
 

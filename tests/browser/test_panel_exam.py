@@ -72,6 +72,5 @@ def test_panel_exam_result_screen(browser_name: str, driver: Any) -> None:
         wait.until(present("section.exam-entry"))
         driver.execute_script(FILL_ENTRY)
         wait.until(present("section.exam-result"))
-        score = driver.execute_script("return document.querySelector('p.exam-score').textContent")
-        assert "85%" in score
+        assert driver.execute_script("return document.querySelector('p.exam-score')") is None
     assert "POST /exams/import" in received

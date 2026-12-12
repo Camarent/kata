@@ -214,7 +214,7 @@ describe("block menu", () => {
     const menu = renderBlockMenu(document, "ready");
     expect(queryDeep(menu, "h2")?.textContent).toBe(TEXT_BLOCK_MENU[5]);
     const notes = [...queryAllDeep(menu, ".menu-note")].map((p) => p.textContent);
-    expect(notes).toEqual([TEXT_BLOCK_MENU[4], TEXT_BLOCK_MENU[6]]);
+    expect(notes).toEqual([TEXT_BLOCK_MENU[6]]);
     expect(statusText(menu)).toBe("");
     expect(queryDeep(menu, ".block-bulk")).toBeNull();
   });
@@ -270,7 +270,7 @@ describe("shared review state", () => {
 });
 
 describe("image pin menu", () => {
-  const actions = (): ImageMenuActions => ({ onBulk: vi.fn(), onConcept: vi.fn() });
+  const actions = (): ImageMenuActions => ({ onBulk: vi.fn(), onConcept: vi.fn(), onAddAll: vi.fn() });
 
   it("renders the inventory heading and note, and no state rows without concepts", () => {
     const menu = renderImageMenu(document, "empty", [], actions());
@@ -307,6 +307,18 @@ describe("image pin menu", () => {
     expect(queryAllDeep(menu, ".state-button")).toHaveLength(9);
   });
 
+  it("with concepts, shows the All in this image row with add to list above the list heading", () => {
+    const callbacks = actions();
+    const concepts = [{ conceptId: 4, label: "SYN", state: "new" }] as const;
+    const menu = renderImageMenu(document, "ready", concepts, callbacks);
+    const card = queryDeep(menu, ".kata-image-pin-menu");
+    const order = [...(card?.children ?? [])].map((child) => child.className || child.tagName);
+    expect(order.slice(-3)).toEqual(["block-bulk", "H2", "concept-row"]);
+    expect(queryDeep(menu, ".all-in-image")?.textContent).toBe("All in this image");
+    queryDeep<HTMLButtonElement>(menu, `button[aria-label="${TEXT_IMAGE_PIN_MENU[6]}"]`)?.click();
+    expect(callbacks.onAddAll).toHaveBeenCalledOnce();
+  });
+
   it("a concept's state button passes its concept id and state to onConcept", () => {
     const callbacks = actions();
     const concepts = [{ conceptId: 4, label: "SYN", state: "new" }] as const;
@@ -317,20 +329,41 @@ describe("image pin menu", () => {
 });
 
 describe("list picker", () => {
-  const lists = ["Networking basics", "Algebra"];
+  const lists = [
+    { name: "Networking basics", count: 5 },
+    { name: "Algebra", count: 2 },
+  ];
 
-  it("renders the lists, New list and Cancel on the ready state", () => {
+  it("renders the lists as radio rows with counts, then Add, New list and Cancel on the ready state", () => {
     const card = renderListPicker(document, "ready", lists, { onPick: vi.fn(), onNew: vi.fn(), onCancel: vi.fn() });
     expect(queryDeep(card, "h2")?.textContent).toBe(TEXT_LIST_PICKER[0]);
     expect(queryDeep(card, "p")?.textContent).toBe(TEXT_LIST_PICKER[1]);
-    expect(buttonLabels(card)).toEqual([...lists, TEXT_LIST_PICKER[3], TEXT_LIST_PICKER[5]]);
+    const rows = [...queryAllDeep(card, "label.list-row")].map((label) => label.textContent);
+    expect(rows).toEqual(["Networking basics (5)", "Algebra (2)"]);
+    expect(queryAllDeep<HTMLInputElement>(card, "input[type=radio]").length).toBe(2);
+    expect(buttonLabels(card)).toEqual([TEXT_LIST_PICKER[4], TEXT_LIST_PICKER[3], TEXT_LIST_PICKER[5]]);
     expect(statusText(card)).toBe("");
   });
 
-  it("empty state shows the no-lists line and only New list and Cancel", () => {
+  it("Add stays off until a list is chosen, then confirms that list", async () => {
+    const onPick = vi.fn();
+    const card = renderListPicker(document, "ready", lists, { onPick, onCancel: vi.fn() });
+    const add = queryDeep<HTMLButtonElement>(card, ".list-picker-add");
+    expect(add?.disabled).toBe(true);
+    const radios = queryAllDeep<HTMLInputElement>(card, "input[type=radio]");
+    radios[1].click();
+    await flush();
+    expect(queryDeep<HTMLButtonElement>(card, ".list-picker-add")?.disabled).toBe(false);
+    add?.click();
+    add?.click();
+    expect(onPick).toHaveBeenCalledWith("Algebra");
+  });
+
+  it("empty state shows the no-lists line and no list rows", () => {
     const card = renderListPicker(document, "empty", lists, { onPick: vi.fn(), onNew: vi.fn(), onCancel: vi.fn() });
     expect(statusText(card)).toBe(TEXT_LIST_PICKER[2]);
-    expect(buttonLabels(card)).toEqual([TEXT_LIST_PICKER[3], TEXT_LIST_PICKER[5]]);
+    expect(queryAllDeep(card, "label.list-row").length).toBe(0);
+    expect(buttonLabels(card)).toEqual([TEXT_LIST_PICKER[4], TEXT_LIST_PICKER[3], TEXT_LIST_PICKER[5]]);
   });
 
   it("error state shows the load failure line", () => {
@@ -345,21 +378,23 @@ describe("list picker", () => {
 
   it("loading disables New list and shows no lists", () => {
     const card = renderListPicker(document, "loading", lists, { onPick: vi.fn(), onNew: vi.fn(), onCancel: vi.fn() });
-    expect(buttonLabels(card)).toEqual([TEXT_LIST_PICKER[3], TEXT_LIST_PICKER[5]]);
+    expect(buttonLabels(card)).toEqual([TEXT_LIST_PICKER[4], TEXT_LIST_PICKER[3], TEXT_LIST_PICKER[5]]);
     expect(queryDeep<HTMLButtonElement>(card, ".list-picker-new")?.disabled).toBe(true);
     expect(statusText(card)).toBe("");
   });
 
   it("hides New list when no onNew is wired, keeping the picks and Cancel", () => {
     const card = renderListPicker(document, "ready", lists, { onPick: vi.fn(), onCancel: vi.fn() });
-    expect(buttonLabels(card)).toEqual([...lists, TEXT_LIST_PICKER[5]]);
+    expect(buttonLabels(card)).toEqual([TEXT_LIST_PICKER[4], TEXT_LIST_PICKER[5]]);
     expect(queryDeep(card, ".list-picker-new")).toBeNull();
   });
 
-  it("buttons call onPick, onNew and onCancel", () => {
+  it("buttons call onPick (through Add), onNew and onCancel", async () => {
     const actions = { onPick: vi.fn(), onNew: vi.fn(), onCancel: vi.fn() };
     const card = renderListPicker(document, "ready", lists, actions);
-    [...queryAllDeep(card, "button")][1].click();
+    queryAllDeep<HTMLInputElement>(card, "input[type=radio]")[1].click();
+    await flush();
+    queryDeep<HTMLButtonElement>(card, ".list-picker-add")?.click();
     queryDeep<HTMLButtonElement>(card, ".list-picker-new")?.click();
     queryDeep<HTMLButtonElement>(card, ".list-picker-cancel")?.click();
     expect(actions.onPick).toHaveBeenCalledWith("Algebra");

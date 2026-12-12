@@ -23,8 +23,8 @@ const [OPEN_COLLAPSED_LABEL] = TEXT_PIN_COLLAPSED;
 const GRIP_GLYPH = "⠿";
 /** Undo glyph: an anticlockwise arrow. The button's title and aria-label carry the label. */
 const UNDO_GLYPH = "↶";
-/** Collapse glyph; the label is on the button as aria-label and title. */
-const COLLAPSE_GLYPH = "−";
+/** Close glyph of the bar's cross; the label is on the button as aria-label and title. */
+const COLLAPSE_GLYPH = "✕";
 /** Exam-mode dot: a small filled circle at the pin's corner, shown only while exam mode is on. */
 const EXAM_DOT_STYLE =
   "position:absolute;top:0;right:0;width:8px;height:8px;border-radius:50%;background:#d33;pointer-events:none;";

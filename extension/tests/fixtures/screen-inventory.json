@@ -454,12 +454,18 @@
         "label": "Back",
         "action": "return",
         "target": "card-main"
+      },
+      {
+        "label": "Collapse card",
+        "action": "collapse the card to the small pin icon; Esc does the same (D57d)",
+        "target": "none"
       }
     ],
     "exits": [
       "scan-results",
       "card-main",
-      "page-changed"
+      "page-changed",
+      "pin-collapsed"
     ],
     "states": [
       "empty",
@@ -484,7 +490,9 @@
       "Scan again",
       "Back",
       "Focus mode is on. Results show only in the panel.",
-      "Server down. Scan is off."
+      "Server down. Scan is off.",
+      "Scan page",
+      "Collapse card"
     ]
   },
   {

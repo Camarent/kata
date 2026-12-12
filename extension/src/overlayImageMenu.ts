@@ -3,6 +3,7 @@ import { type ImageMenuActions, renderImageMenu, renderImagePin, type ImageConce
 import { IMAGE_PIN_MENU_TEXT } from "./ui/strings";
 import { createLastActionStore, type LastActionStore } from "./ui/undo";
 import { placeBelow, setConcepts } from "./overlayActions";
+import { openListPicker } from "./overlayBlockMenu";
 
 /**
  * Image pin: a small pin button shown over a page image while the pointer is on the image; hovering
@@ -31,6 +32,11 @@ function attachImageMenu(
     // Image concepts need a vision model (D33): no image has concepts yet, so the menu shows its empty state.
     const concepts: ImageConcept[] = [];
     const actions: ImageMenuActions = {
+      onAddAll: () => {
+        const card = menu?.firstElementChild;
+        if (!(card instanceof HTMLElement)) return;
+        openListPicker(doc, runtime, card, concepts.map((concept) => concept.conceptId), closeMenu);
+      },
       onBulk: (state) => setConcepts(runtime, store, concepts.map((concept) => concept.conceptId), state),
       onConcept: (conceptId, state) => {
         // Only a concept the menu lists is set.

@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { mountPreactRoot } from "../jsx/mount";
-import { SIGNIN_TEXT, TRACKS_TAB_TEXT } from "../strings";
+import { SIGNIN_TEXT, TRACK_DETAIL_TEXT, TRACKS_TAB_TEXT } from "../strings";
 import { SortControl, type SortKey, type SortOrder } from "../sortControl";
 
 const {
@@ -12,6 +12,8 @@ const {
   tooSlow: TOO_SLOW,
   loadFailed: LOAD_FAILED,
 } = TRACKS_TAB_TEXT;
+// The velocity label is the detail screen's; the tracks tab card reuses it rather than adding a key.
+const { velocity: VELOCITY } = TRACK_DETAIL_TEXT;
 const UNREACHABLE = SIGNIN_TEXT.unreachable;
 
 /** What the tracks tab shows: a list, or one of the states from the inventory. */
@@ -21,14 +23,20 @@ export type TrackScreenState = "ready" | "empty" | "loading" | "error" | "offlin
 export type TrackSortKey = SortKey;
 
 /**
- * One row of the tracks tab: name, progress text and whether the pace is too slow. `added` (the core
- * created_at) and `priority` (the core priority) are set only when the core row carries them; a sort key
- * whose field no row has is hidden.
+ * One row of the tracks tab: name, progress text and bar, velocity text and whether the pace is too slow.
+ * `progressPercent` is null when the track has no goal to measure. `added` (the core created_at) and
+ * `priority` (the core priority) are set only when the core row carries them; a sort key whose field no
+ * row has is hidden.
  */
 export interface TrackRowView {
   id: number;
   name: string;
+  /** The goal's name and deadline as one line; unset when the track has no goal. */
+  goalLine?: string;
   progress: string;
+  /** Progress as a whole percentage for the bar; null when the track has no goal to measure. */
+  progressPercent: number | null;
+  velocity: string;
   tooSlow: boolean;
   added?: string;
   priority?: number;
@@ -58,7 +66,7 @@ function hiddenTrackSortKeys(rows: TrackRowView[]): SortKey[] {
   return hidden;
 }
 
-/** Track list: one row per track, each a wa-card with its progress and an optional too-slow badge. */
+/** Track list: one row per track, each a wa-card with its progress bar, velocity and an optional too-slow banner. */
 function TrackList({ rows, onOpen }: { rows: TrackRowView[]; onOpen: (trackId: number) => void }): JSX.Element {
   return (
     <ul class="track-list">
@@ -66,11 +74,18 @@ function TrackList({ rows, onOpen }: { rows: TrackRowView[]; onOpen: (trackId: n
         <li key={row.id} class="track-row">
           <wa-card>
             <span class="name">{row.name}</span>
+            {row.goalLine !== undefined && <p class="path goal-line">{row.goalLine}</p>}
             <span class="progress">{`${PROGRESS}: ${row.progress}`}</span>
+            {row.progressPercent !== null && (
+              <div class="bar" role="img" aria-label={row.progress}>
+                <i style={`width: ${row.progressPercent}%`} />
+              </div>
+            )}
+            {row.velocity !== "" && <p class="velocity">{`${VELOCITY}: ${row.velocity}`}</p>}
             <button type="button" class="btn open-track" onClick={() => onOpen(row.id)}>
               {OPEN}
             </button>
-            {row.tooSlow && <wa-badge class="too-slow">{TOO_SLOW}</wa-badge>}
+            {row.tooSlow && <p class="banner warn too-slow">{TOO_SLOW}</p>}
           </wa-card>
         </li>
       ))}

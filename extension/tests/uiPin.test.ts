@@ -544,6 +544,30 @@ describe("mountPin mascot, count and alert", () => {
     expect(mascot(pin)?.classList.contains("alert")).toBe(false);
   });
 
+  it("shows the new count for 5 and 6 new concepts, with the alert", async () => {
+    const pin = await mount();
+    pin.setPage({ newCount: 5, focusOn: false, serverDown: false });
+    expect(countText(pin)).toBe("5 new");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(true);
+    pin.setPage({ newCount: 6, focusOn: false, serverDown: false });
+    expect(countText(pin)).toBe("6 new");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(true);
+  });
+
+  it("shows the plain name, not a count, while newCount is null", async () => {
+    const pin = await mount();
+    pin.setPage({ newCount: 5, focusOn: false, serverDown: false });
+    pin.setPage({ newCount: null, focusOn: false, serverDown: false });
+    expect(countText(pin)).toBe("kata");
+    expect(mascot(pin)?.classList.contains("alert")).toBe(false);
+  });
+
+  it("draws the cross as a close mark, not a minus sign", async () => {
+    const pin = await mount();
+    const close = pin.element.querySelector<HTMLButtonElement>('.pinwrap button[aria-label="Collapse pin"]');
+    expect(close?.textContent).toBe("✕");
+  });
+
   it("shows focus mode with no alert, even with many new concepts", async () => {
     const pin = await mount();
     pin.setPage({ newCount: 9, focusOn: true, serverDown: false });

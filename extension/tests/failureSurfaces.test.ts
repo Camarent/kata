@@ -39,6 +39,7 @@ function generateHandlers(onCreateCourse: PanelHandlers["onCreateCourse"]): Pane
     onSetConcept: vi.fn(async () => {}),
     onCloseReview: vi.fn(),
     onOpenCourse: vi.fn(async () => {}),
+    onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
     onCreateCourse,
     onRegenerateCourse: vi.fn(async () => {}),

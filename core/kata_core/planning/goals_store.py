@@ -102,6 +102,17 @@ def list_goals(conn: psycopg.Connection[Any], user_id: int, track_id: int) -> li
     return [_goal(row) for row in rows]
 
 
+def list_sources(conn: psycopg.Connection[Any], user_id: int, goal_id: int) -> list[GoalSource]:
+    """Return the sources of a goal of `user_id`, newest first. Empty when foreign or missing."""
+    rows = conn.execute(
+        "SELECT s.id, s.goal_id, s.kind, s.label, s.body, s.added_at "
+        "FROM track_goal_source s JOIN track_goal g ON g.id = s.goal_id JOIN track t ON t.id = g.track_id "
+        "WHERE s.goal_id = %s AND t.user_id = %s ORDER BY s.id DESC",
+        (goal_id, user_id),
+    ).fetchall()
+    return [_source(row) for row in rows]
+
+
 def delete_goal(conn: psycopg.Connection[Any], user_id: int, goal_id: int) -> bool:
     """Delete the goal of `user_id` (sources and concept links cascade). False when missing or foreign."""
     with conn.transaction():

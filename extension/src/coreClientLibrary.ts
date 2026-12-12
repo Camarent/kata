@@ -17,6 +17,7 @@ export interface LibraryApi {
   listConceptAliases(conceptId: number): Promise<ConceptAlias[]>;
   addConceptAlias(conceptId: number, alias: string): Promise<ConceptAlias>;
   listNamedLists(): Promise<NamedList[]>;
+  createNamedList(name: string): Promise<NamedList>;
   addConceptsToList(listId: number, conceptIds: number[]): Promise<number>;
   requestSummary(url: string, text: string): Promise<SummaryReply>;
   cachedSummary(url: string, textSha256: string): Promise<string | null>;
@@ -65,6 +66,11 @@ export function libraryApi(client: CoreClient): LibraryApi {
     /** The caller's named lists in name order (`GET /v1/lists`). */
     listNamedLists() {
       return client.request<NamedList[]>("GET", "/v1/lists");
+    },
+
+    /** Creates an empty named list (`POST /v1/lists`); throws CoreHttpError 409 on a duplicate name, 422 on blank. */
+    createNamedList(name) {
+      return client.request<NamedList>("POST", "/v1/lists", { name });
     },
 
     /** Adds concepts to one list (`POST /v1/lists/{id}/concepts`); returns how many were added. */

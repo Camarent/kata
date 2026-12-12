@@ -179,6 +179,10 @@ describe("shared design tokens", () => {
 });
 
 describe("panel and card stylesheets", () => {
+  it("narrows the track create inputs to 20rem, the reference form width", () => {
+    expect(PANEL_CSS).toContain(".track-create input { max-width: 20rem; }");
+  });
+
   it("export the prototype class rules without the dev bar or sample page", () => {
     const css = PANEL_CSS + OVERLAY_CSS + PAGE_RULES_CSS;
     for (const name of PROTOTYPE_CLASSES) {
@@ -250,6 +254,21 @@ describe("panel and card stylesheets", () => {
         expect(contrast(a ?? "", b ?? ""), `${theme} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+
+  it("draws the course rows and the named lists without a list bullet", () => {
+    for (const selector of [".course-list", ".lists-list"]) {
+      const rule = RULES.find((r) => r.selectors.includes(selector) && r.decls.has("list-style"));
+      expect(rule?.decls.get("list-style"), selector).toBe("none");
+    }
+  });
+
+  it("lets a course preview concept row wrap, with the start select inside the row at 390", () => {
+    const row = RULES.find((r) => r.selectors.includes(".course-concept"));
+    expect(row?.decls.get("flex-wrap")).toBe("wrap");
+    const select = RULES.find((r) => r.selectors.includes(".course-concept .start-select"));
+    expect(select?.decls.get("max-width")).toBe("100%");
+    expect(select?.decls.get("min-width")).toBe("0");
   });
 
   it("draws settings rows full width, left aligned, 36px tall, label in the text token on the panel background", () => {

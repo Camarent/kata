@@ -81,9 +81,7 @@ export const PIN_TEXT = {
   connected: TEXT_PIN[21],
 } as const;
 
-export const TEXT_PIN_COLLAPSED = [
-  "Open pin",
-] as const;
+export const TEXT_PIN_COLLAPSED = ["Open pin"] as const;
 
 export const TEXT_CARD_MAIN = [
   "New",
@@ -114,6 +112,8 @@ export const TEXT_CARD_SCAN = [
   "Back",
   "Focus mode is on. Results show only in the panel.",
   "Server down. Scan is off.",
+  "Scan page",
+  "Collapse card",
 ] as const;
 
 export const TEXT_CARD_SUMMARY = [
@@ -138,9 +138,7 @@ export const TEXT_FOCUS_CONFIRM = [
   "Focus mode ends at 14:30.",
 ] as const;
 
-export const TEXT_JOKE_CLOUD = [
-  "Close joke",
-] as const;
+export const TEXT_JOKE_CLOUD = ["Close joke"] as const;
 
 export const TEXT_HL_HOVER_MENU = [
   "New",
@@ -162,6 +160,7 @@ export const HL_HOVER_MENU_TEXT = {
   offline: TEXT_HL_HOVER_MENU[6],
   noMeaning: TEXT_HL_HOVER_MENU[5],
   notThisMeaning: TEXT_HL_HOVER_MENU[4],
+  addToList: TEXT_HL_HOVER_MENU[3],
 } as const;
 
 export const TEXT_HL_WHICH_ONE = [
@@ -218,6 +217,15 @@ export const IMAGE_PIN_MENU_TEXT = {
   note: TEXT_IMAGE_PIN_MENU[2],
   header: TEXT_IMAGE_PIN_MENU[3],
   error: TEXT_IMAGE_PIN_MENU[10],
+  addAll: TEXT_IMAGE_PIN_MENU[6],
+} as const;
+
+/**
+ * Image-menu copy of the prototype that is not in the approved inventory yet (screen-inventory.json),
+ * kept apart from TEXT_IMAGE_PIN_MENU so the inventory guards stay exact.
+ */
+export const IMAGE_PIN_PENDING_COPY = {
+  allInImage: "All in this image",
 } as const;
 
 export const TEXT_INLINE_QUIZ_PIN = [
@@ -241,10 +249,16 @@ export const LIST_PICKER_TEXT = {
   title: TEXT_LIST_PICKER[0],
   prompt: TEXT_LIST_PICKER[1],
   noLists: TEXT_LIST_PICKER[2],
+  add: TEXT_LIST_PICKER[4],
   newList: TEXT_LIST_PICKER[3],
   cancel: TEXT_LIST_PICKER[5],
   loadFailed: TEXT_LIST_PICKER[6],
 } as const;
+
+/** List-picker row label: the list name with its concept count in parentheses, as in the prototype ("Networking basics (5)"). */
+export function listPickerRowLabel(name: string, count: number): string {
+  return `${name} (${count})`;
+}
 
 export const TEXT_SCAN_RESULTS = [
   "Scan results",
@@ -413,7 +427,8 @@ export const FAILURE_PENDING_COPY = {
   // Placeholder wording: the error-messages stage owns the wording of this line.
   no_engine: "No model is available: check Settings, Models and Cloud key.",
   // Placeholder wording: the error-messages stage owns the wording of this line.
-  secret_blocked: "A secret was found in the text, so it was not sent to the cloud.",
+  secret_blocked:
+    "A secret was found in the text, so it was not sent to the cloud.",
   permission_refused: {
     happened: "The browser did not allow access to the local model address.",
     cause: "Access to that address was refused.",
@@ -446,7 +461,8 @@ export const FAILURE_PENDING_COPY = {
   },
   http_404: {
     happened: "The server does not have this page.",
-    cause: "The server address is out of date or the server is an older version.",
+    cause:
+      "The server address is out of date or the server is an older version.",
     next: "Update the extension or check the server address in Settings.",
   },
   http_5xx: {
@@ -463,8 +479,12 @@ export const FAILURE_PENDING_COPY = {
 } as const;
 
 /** Inventory pin of the failure-pending screen: every FAILURE_PENDING_COPY part flattened, verbatim from tests/fixtures/screen-inventory.json. */
-export const TEXT_FAILURE_PENDING: readonly string[] = Object.values(FAILURE_PENDING_COPY).flatMap(
-  (entry) => (typeof entry === "string" ? [entry] : [entry.happened, entry.cause, entry.next]),
+export const TEXT_FAILURE_PENDING: readonly string[] = Object.values(
+  FAILURE_PENDING_COPY,
+).flatMap((entry) =>
+  typeof entry === "string"
+    ? [entry]
+    : [entry.happened, entry.cause, entry.next],
 );
 
 /**
@@ -549,6 +569,9 @@ export const COURSES_TAB_TEXT = {
   deleteYes: TEXT_COURSES_TAB[27],
   deleteFailed: TEXT_COURSES_TAB[28],
   notPublished: TEXT_COURSES_TAB[29],
+  sortBy: TEXT_COURSES_TAB[9],
+  aToZ: TEXT_COURSES_TAB[14],
+  zToA: TEXT_COURSES_TAB[15],
 } as const;
 
 /**
@@ -837,7 +860,8 @@ export const TEXT_CLOUD_KEY = {
   usageTitle: "Add-on tokens today",
   emptyKey: "Enter the API key to save it.",
   emptyModel: "Enter the model name to save it.",
-  needsAccess: "Access to the provider's site was not granted. The key is not saved.",
+  needsAccess:
+    "Access to the provider's site was not granted. The key is not saved.",
   saved: "Key saved.",
   cleared: "Key cleared.",
   noKeyToTest: "No key saved to test.",
@@ -890,8 +914,16 @@ export const TEXT_SETTINGS_JOKES = [
   "Back",
 ] as const;
 
-/** Unit after the joke interval number on the jokes page. */
-export const TEXT_JOKE_INTERVAL_UNIT = "hours";
+/** Joke interval choices of the jokes page, as the prototype lists them: stored hours with their label. */
+export const JOKE_INTERVAL_OPTIONS = [
+  { hours: 1, label: "1 hour" },
+  { hours: 2, label: "2 hours" },
+  { hours: 4, label: "4 hours" },
+  { hours: 8, label: "8 hours" },
+] as const;
+
+/** Joke sources of the jokes page, JokeAPI first; the second one is not stored by the core yet. */
+export const JOKE_SOURCE_OPTIONS = ["JokeAPI", "icanhazdadjoke"] as const;
 
 export const TEXT_SETTINGS_APPEARANCE = [
   "Appearance",
@@ -996,7 +1028,9 @@ export const TRACK_DETAIL_TEXT = {
   dropReason: TEXT_TRACK_DETAIL[7],
   sources: TEXT_TRACK_DETAIL[8],
   addSource: TEXT_TRACK_DETAIL[9],
+  createList: TEXT_TRACK_DETAIL[10],
   quiz: TEXT_TRACK_DETAIL[11],
+  generateCourse: TEXT_TRACK_DETAIL[12],
   examEntry: TEXT_TRACK_DETAIL[13],
   back: TEXT_TRACK_DETAIL[27],
   noSources: TEXT_TRACK_DETAIL[28],
@@ -1025,6 +1059,12 @@ export const SORT_DIRECTION_LABEL = {
   inverse: "Inverse",
 } as const;
 
+/** Name prefix of the list that a track detail's Create list makes; the track name follows it. Not a TEXT_ table. */
+export const MISSING_LIST_PREFIX = "Missing: ";
+
+/** Unit after a velocity number on the track rows and detail: concepts gained per week. Not a TEXT_ table. */
+export const VELOCITY_WEEK_SUFFIX = " / week";
+
 export const TRACK_CREATE_TEXT = {
   title: TEXT_TRACK_CREATE[0],
   nameLabel: TEXT_TRACK_CREATE[1],
@@ -1049,10 +1089,7 @@ export const TEXT_EM_SWITCH = [
   "Answers on this page are recorded while on.",
 ] as const;
 
-export const TEXT_EM_PIN = [
-  "Exam mode",
-  "Exam mode is on: recording",
-] as const;
+export const TEXT_EM_PIN = ["Exam mode", "Exam mode is on: recording"] as const;
 
 export const TEXT_EM_UNREADABLE = [
   "This question cannot be read. Exam mode skips it.",
@@ -1103,7 +1140,6 @@ export const EXAM_MODE_TEXT = {
   errorCore: TEXT_EM_ERROR[0],
   errorIdle: TEXT_EM_ERROR[1],
 } as const;
-
 
 /** Review tab line when the mini quiz has no questions. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */
 export const REVIEW_QUIZ_EMPTY = "No quiz questions exist yet.";

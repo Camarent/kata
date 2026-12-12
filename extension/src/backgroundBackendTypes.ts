@@ -3,7 +3,7 @@ import type { ReviewSortChoice } from "./coreClientTypes";
 import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSignalIn, ExamModeSignalOutcome } from "./coreClientExamMode";
 import type { ExamSessionReply } from "./examMode";
 import type { AddonModelUsage } from "./coreClientUsage";
-import type { DecisionPoint, ExamResult, ConceptAlias, IgnoredConcept, Joke, JokeSource, MiniQuestion, NamedList, PointIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
+import type { DecisionPoint, ExamResult, ConceptAlias, Goal, GoalIn, GoalList, GoalListIn, GoalSource, IgnoredConcept, Joke, JokeSource, MiniQuestion, NamedList, PointIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
 import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import type { FlushResult, MarkOutcome } from "./offlineQueue";
 import type { ProgressBridge } from "./progressBridge";
@@ -68,6 +68,11 @@ export interface Backend {
   createTrack(input: TrackIn): Promise<Track>;
   patchTrack(trackId: number, patch: TrackPatch): Promise<Track>;
   deleteTrack(trackId: number): Promise<void>;
+  /** The goals of a track, with progress and pace. */
+  goals(trackId: number): Promise<Goal[]>;
+  createGoal(trackId: number, input: GoalIn): Promise<Goal>;
+  goalSources(trackId: number, goalId: number): Promise<GoalSource[]>;
+  createGoalList(trackId: number, goalId: number, input: GoalListIn): Promise<GoalList>;
   addDecisionPoint(trackId: number, input: PointIn): Promise<DecisionPoint>;
   /** Queues a quiz source from a URL; returns the job id. */
   addQuizSource(url: string): Promise<number>;
@@ -106,6 +111,8 @@ export interface Backend {
   addConceptAlias(conceptId: number, alias: string): Promise<ConceptAlias>;
   /** The caller's named lists, for the list picker. */
   listNamedLists(): Promise<NamedList[]>;
+  /** Creates an empty named list; a refusal from the core rejects with CoreHttpError (409 duplicate, 422 blank). */
+  createNamedList(name: string): Promise<NamedList>;
   /** Adds concepts to the list called `listName`; returns how many were added. */
   addToList(listName: string, conceptIds: number[]): Promise<number>;
   /** Summary of a page: the cached one or a queued job id. */

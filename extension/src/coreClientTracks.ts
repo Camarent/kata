@@ -8,6 +8,11 @@ import type {
   DecisionPoint,
   EnqueueResponse,
   ExamResult,
+  Goal,
+  GoalIn,
+  GoalList,
+  GoalListIn,
+  GoalSource,
   MiniQuestion,
   PointIn,
   Track,
@@ -43,6 +48,33 @@ export function patchTrack(client: CoreClient, trackId: number, patch: TrackPatc
 /** `DELETE /v1/tracks/{id}`: remove a track. */
 export async function deleteTrack(client: CoreClient, trackId: number): Promise<void> {
   await client.request("DELETE", `/v1/tracks/${encodeURIComponent(trackId)}`);
+}
+
+/** `GET /v1/tracks/{id}/goals`: the goals of a track, with progress and pace. */
+export function listGoals(client: CoreClient, trackId: number): Promise<Goal[]> {
+  return client.request<Goal[]>("GET", `/v1/tracks/${encodeURIComponent(trackId)}/goals`);
+}
+
+/** `POST /v1/tracks/{id}/goals`: create a goal on a track; `deadline` is a date string or null. */
+export function createGoal(client: CoreClient, trackId: number, input: GoalIn): Promise<Goal> {
+  return client.request<Goal>("POST", `/v1/tracks/${encodeURIComponent(trackId)}/goals`, input);
+}
+
+/** `GET /v1/tracks/{id}/goals/{goal_id}/sources`: the text sources of a goal. */
+export function listGoalSources(client: CoreClient, trackId: number, goalId: number): Promise<GoalSource[]> {
+  return client.request<GoalSource[]>(
+    "GET",
+    `/v1/tracks/${encodeURIComponent(trackId)}/goals/${encodeURIComponent(goalId)}/sources`,
+  );
+}
+
+/** `POST /v1/tracks/{id}/goals/{goal_id}/list`: make a list from the goal's missing concepts. */
+export function createGoalList(client: CoreClient, trackId: number, goalId: number, input: GoalListIn): Promise<GoalList> {
+  return client.request<GoalList>(
+    "POST",
+    `/v1/tracks/${encodeURIComponent(trackId)}/goals/${encodeURIComponent(goalId)}/list`,
+    input,
+  );
 }
 
 /** `POST /v1/tracks/{id}/decision-points`: add a decision point after a plan position. */

@@ -1,0 +1,222 @@
+"""Prototype shots of the exam mode screens: switch, result, proposals, error, pin dot and unreadable notice.
+
+Each screen id of the extension inventory (extension/tests/fixtures/screen-inventory.json) has one setup that
+drives the built extension through its real controls: the exam mode switch in the side panel, a content page
+of the stub site, and the stub core. No DOM is injected: the unreadable question is a static stub page
+(tests/browser/pages/exam_unreadable.html). Set KATA_BROWSER_SHOTS_DIR to write the PNGs (see browser/shots.py).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+
+from browser.panel_page import deep_exists, panel_url
+from browser.signed_in import seed_session
+from tests.browser.proto_seed import CONCEPT_BY_ID
+from tests.browser.proto_shots import shoot_widths, signed_in_panel
+from tests.browser.shots import load_shot_plan
+
+PLAN = load_shot_plan()
+
+SAMPLE_PATH = "/hover.html"
+SESSION_ID = 1
+# A port nothing listens on: the core call fails at the network, not with an HTTP status (errorCore path).
+DEAD_CORE_URL = "http://127.0.0.1:1"
+SWITCH_SELECTOR = "wa-switch.exam-mode-switch"
+PIN_DOT_SELECTOR = ".pin-exam-dot"
+UNREADABLE_SELECTOR = "#kata-exam-unreadable"
+# Static stub page with two unlabelled radio choices: the reader cannot read it (examModeReader unreadable).
+UNREADABLE_PAGE_PATH = "/exam_unreadable.html"
+RESULT_HEADING_SELECTOR = "h2.em-result-title"
+PASSED_RADIO_SELECTOR = 'input[name="passed"][value="passed"]'
+SAVE_RESULT_SELECTOR = "button.em-result-save"
+PROPOSALS_SELECTOR = "section.em-proposals"
+START_REQUEST = "POST /exam-mode/sessions"
+END_REQUEST = f"POST /exam-mode/sessions/{SESSION_ID}/end"
+ERROR_CORE_TEXT = "Kata core is not reachable. Exam mode is off."
+TEXT_SCRIPT = "return document.body.innerText.includes(arguments[0])"
+PROPOSAL_CONCEPT_ID = 11
+STUB_PROPOSALS = [
+    {
+        "key": "seq",
+        "concept_id": PROPOSAL_CONCEPT_ID,
+        "topic_id": None,
+        "name": CONCEPT_BY_ID["seq"].label,
+        "decision": None,
+    }
+]
+
+
+def _session(ended: bool) -> dict[str, Any]:
+    # Timestamps follow the clock: the extension ends a session idle past idle_timeout_seconds.
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {
+        "id": SESSION_ID,
+        "site_host": "127.0.0.1",
+        "started_at": now,
+        "last_activity_at": now,
+        "ended_at": now if ended else None,
+        "end_reason": "user" if ended else None,
+        "result_date": None,
+        "passed": None,
+        "score": None,
+        "picked_topic_ids": [],
+        "idle_timeout_seconds": 600,
+    }
+
+
+def _stub_routes() -> dict[str, Any]:
+    return {
+        "/exam-mode/sessions": _session(ended=False),
+        f"/exam-mode/sessions/{SESSION_ID}/signals": {
+            "position": 1,
+            "status": "recorded",
+            "recorded": True,
+        },
+        f"/exam-mode/sessions/{SESSION_ID}/end": _session(ended=True),
+        f"/exam-mode/sessions/{SESSION_ID}/result": _session(ended=True),
+        f"/exam-mode/sessions/{SESSION_ID}/proposals": STUB_PROPOSALS,
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class ShotContext:
+    """What a setup drives: the panel and the stub-site page, the stub core's URL, and its received requests."""
+
+    driver: Any
+    browser_name: str
+    wait: Any
+    base_url: str
+    page_server: str
+    page_url: str
+    received: list[str]
+
+
+def _wait_text(ctx: ShotContext, text: str) -> None:
+    ctx.wait.until(lambda d: d.execute_script(TEXT_SCRIPT, text))
+
+
+def _wait_present(ctx: ShotContext, selector: str) -> None:
+    ctx.wait.until(
+        lambda d: d.execute_script("return !!document.querySelector(arguments[0])", selector)
+    )
+
+
+def _open_panel(ctx: ShotContext) -> None:
+    ctx.driver.get(panel_url(ctx.browser_name))
+    _wait_present(ctx, SWITCH_SELECTOR)
+
+
+def _set_exam_mode(ctx: ShotContext, on: bool) -> None:
+    """Click the switch when it is in the other state, and wait for the core request the click sends."""
+    _open_panel(ctx)
+    is_on = ctx.driver.execute_script(
+        "const s = document.querySelector(arguments[0]); return s.checked === true || s.hasAttribute('checked');",
+        SWITCH_SELECTOR,
+    )
+    if bool(is_on) == on:
+        return
+    request, sent = (START_REQUEST, "start") if on else (END_REQUEST, "end")
+    before = ctx.received.count(request)
+    ctx.driver.execute_script("document.querySelector(arguments[0]).click()", SWITCH_SELECTOR)
+    ctx.wait.until(lambda _: ctx.received.count(request) > before, f"no exam mode {sent} request")
+
+
+def _setup_switch(ctx: ShotContext) -> None:
+    _open_panel(ctx)
+
+
+def _setup_pin(ctx: ShotContext) -> None:
+    _set_exam_mode(ctx, on=True)
+    ctx.driver.get(ctx.page_url)
+    ctx.wait.until(lambda d: deep_exists(d, PIN_DOT_SELECTOR))
+
+
+def _setup_result(ctx: ShotContext) -> None:
+    _set_exam_mode(ctx, on=True)
+    _set_exam_mode(ctx, on=False)
+    _wait_present(ctx, RESULT_HEADING_SELECTOR)
+
+
+def _setup_proposals(ctx: ShotContext) -> None:
+    _setup_result(ctx)
+    ctx.driver.execute_script("document.querySelector(arguments[0]).click()", PASSED_RADIO_SELECTOR)
+    ctx.driver.execute_script("document.querySelector(arguments[0]).click()", SAVE_RESULT_SELECTOR)
+    _wait_present(ctx, PROPOSALS_SELECTOR)
+
+
+def _setup_error(ctx: ShotContext) -> None:
+    # Seed the panel with a core nobody listens on, so starting exam mode fails at the network.
+    seed_session(ctx.driver, DEAD_CORE_URL)
+    _open_panel(ctx)
+    ctx.driver.execute_script("document.querySelector(arguments[0]).click()", SWITCH_SELECTOR)
+    _wait_text(ctx, ERROR_CORE_TEXT)
+
+
+def _setup_unreadable(ctx: ShotContext) -> None:
+    _set_exam_mode(ctx, on=True)
+    ctx.driver.get(f"{ctx.page_server}{UNREADABLE_PAGE_PATH}")
+    ctx.wait.until(lambda d: deep_exists(d, UNREADABLE_SELECTOR))
+
+
+# One setup per exam screen id; each runs before every size of the shot plan.
+SCREEN_SETUPS: dict[str, Callable[[ShotContext], None]] = {
+    "em-switch": _setup_switch,
+    "em-pin": _setup_pin,
+    "em-result": _setup_result,
+    "em-proposals": _setup_proposals,
+    "em-error": _setup_error,
+    "em-unreadable": _setup_unreadable,
+}
+# The six exam screen ids of the inventory. A screen goes in UNREACHABLE only after its caller chain was traced.
+GROUP_IDS = frozenset(
+    {"em-switch", "em-result", "em-proposals", "em-error", "em-pin", "em-unreadable"}
+)
+UNREACHABLE: dict[str, str] = {}
+
+
+def test_group_ids_are_covered() -> None:
+    reached = set(SCREEN_SETUPS)
+    unreachable = set(UNREACHABLE)
+    assert not reached & unreachable, (
+        f"both reached and unreachable: {sorted(reached & unreachable)}"
+    )
+    assert reached | unreachable == GROUP_IDS, (
+        f"missing: {sorted(GROUP_IDS - reached - unreachable)}; extra: {sorted(reached - GROUP_IDS)}"
+    )
+
+
+@pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
+@pytest.mark.parametrize("screen", sorted(SCREEN_SETUPS))
+def test_proto_exam_mode_shot(
+    browser_name: str, color_scheme: str, screen: str, driver: Any, page_server: str
+) -> None:
+    with signed_in_panel(driver, browser_name, color_scheme, _stub_routes()) as (
+        base_url,
+        wait,
+        received,
+    ):
+        ctx = ShotContext(
+            driver,
+            browser_name,
+            wait,
+            base_url,
+            page_server,
+            f"{page_server}{SAMPLE_PATH}",
+            received,
+        )
+
+        prepared: list[str] = []
+
+        def prepare() -> None:
+            SCREEN_SETUPS[screen](ctx)
+            prepared.append(screen)
+
+        shoot_widths(driver, screen, color_scheme, browser_name, prepare)
+        # One setup run per size of the shot plan: the screen was brought up at every width.
+        assert prepared == [screen] * len(PLAN.sizes), f"{screen}: setup ran {len(prepared)} times"

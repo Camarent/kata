@@ -51,6 +51,28 @@ export function ignoredClientHandlers(
   };
 }
 
+/**
+ * Restore icon: a counter-clockwise arrow drawn as SVG, so no visible text is added. The button's title
+ * and aria-label carry the name.
+ */
+function restoreIcon(): JSX.Element {
+  return h(
+    "svg",
+    {
+      class: "icon restore-icon",
+      viewBox: "0 0 24 24",
+      width: 16,
+      height: 16,
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": 2,
+      "aria-hidden": "true",
+    },
+    h("path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }),
+    h("path", { d: "M3 3v5h5" }),
+  );
+}
+
 /** One ignored concept on the list: its id, its label and its kind when the core tells it. */
 export interface IgnoredRowView {
   conceptId: number;
@@ -122,8 +144,14 @@ function IgnoredListView({
                 row.kind !== undefined ? h("span", { class: "kind" }, row.kind === "topic" ? TOPIC : WORD) : null,
                 h(
                   "wa-button",
-                  { class: "btn restore", type: "button", onClick: () => void restore(row.conceptId) },
-                  RESTORE,
+                  {
+                    class: "btn restore",
+                    type: "button",
+                    "aria-label": RESTORE,
+                    title: RESTORE,
+                    onClick: () => void restore(row.conceptId),
+                  },
+                  restoreIcon(),
                 ),
               ),
             ),

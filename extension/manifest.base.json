@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "kata",
-  "version": "0.4.19",
+  "version": "0.4.20",
   "permissions": ["storage", "activeTab", "scripting", "permissions", "identity"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*", "http://[::1]/*"],
   "optional_host_permissions": ["https://*/*", "http://*/*", "https://api.anthropic.com/*"],

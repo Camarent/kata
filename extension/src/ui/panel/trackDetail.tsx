@@ -1,6 +1,8 @@
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 import { mountPreactRoot } from "../jsx/mount";
 import { QUIZ_RUN_TEXT, SIGNIN_TEXT, TRACK_DETAIL_TEXT } from "../strings";
+import { SortControl, type SortOrder } from "../sortControl";
 import type { TrackScreenState } from "./tracksTab";
 
 // The sort labels of TRACK_DETAIL_TEXT are not used on this screen.
@@ -15,7 +17,9 @@ const {
   dropReason: DROP_REASON,
   sources: SOURCES,
   addSource: ADD_SOURCE,
+  createList: CREATE_LIST,
   quiz: QUIZ,
+  generateCourse: GENERATE_COURSE,
   examEntry: EXAM_ENTRY,
   back: BACK,
   noSources: NO_SOURCES,
@@ -36,12 +40,20 @@ export interface TrackDetailView {
   goal: string;
   deadline: string;
   progress: string;
+  /** Progress as a whole percentage for the bar; null when the track has no goal to measure. */
+  progressPercent: number | null;
   velocity: string;
   finishEarly: boolean;
   tooSlow: boolean;
   /** Why progress dropped after a source was added; null when it did not drop. */
   dropReason: string | null;
-  sources: string[];
+  sources: TrackSourceRow[];
+}
+
+/** One source of the track's first goal: its label and the date it was added (YYYY-MM-DD). */
+export interface TrackSourceRow {
+  label: string;
+  added: string;
 }
 
 /** Props of the detail screen: its state and the track (ready only). */
@@ -56,11 +68,14 @@ interface TrackDetailProps {
 export interface TrackDetailHandlers {
   onBack: () => void;
   onAddSource: () => void;
+  /** Create list from missing concepts: makes one list on the track's goal; the button is disabled without a goal. */
+  onCreateList: () => void;
   onQuiz: () => void;
+  onGenerateCourse: () => void;
   onExamEntry: () => void;
 }
 
-/** The track's facts in one wa-card: name, goal, deadline, progress, velocity and the notes. */
+/** The track's facts in one wa-card: name, goal, deadline, progress bar, velocity and the notes. */
 function TrackFacts({ track }: { track: TrackDetailView }): JSX.Element {
   return (
     <wa-card>
@@ -68,27 +83,49 @@ function TrackFacts({ track }: { track: TrackDetailView }): JSX.Element {
       <p class="goal">{`${GOAL_LABEL}: ${factValue(track.goal)}`}</p>
       <p class="deadline">{`${DEADLINE_LABEL}: ${track.deadline}`}</p>
       <p class="progress">{`${PROGRESS_LABEL}: ${factValue(track.progress)}`}</p>
+      {track.progressPercent !== null && (
+        <div class="bar" role="img" aria-label={track.progress}>
+          <i style={`width: ${track.progressPercent}%`} />
+        </div>
+      )}
       <p class="velocity">{`${VELOCITY_LABEL}: ${factValue(track.velocity)}`}</p>
       {track.finishEarly && <p class="finish-early">{FINISH_EARLY}</p>}
-      {track.tooSlow && <wa-badge class="too-slow">{TOO_SLOW}</wa-badge>}
-      {track.dropReason !== null && <p class="drop-reason">{DROP_REASON}</p>}
+      {track.tooSlow && <p class="banner warn too-slow">{TOO_SLOW}</p>}
+      {track.dropReason !== null && <p class="banner warn drop-reason">{DROP_REASON}</p>}
     </wa-card>
   );
 }
 
-/** Sources box: the heading, then the source list or the no-sources text. */
-function Sources({ sources }: { sources: string[] }): JSX.Element {
+/** Sources in added-date order: oldest first when direct, newest first when inverse. Dates are YYYY-MM-DD. */
+function sortSourcesByAdded(sources: readonly TrackSourceRow[], order: SortOrder): TrackSourceRow[] {
+  const oldestFirst = [...sources].sort((a, b) => a.added.localeCompare(b.added));
+  return order === "direct" ? oldestFirst : oldestFirst.reverse();
+}
+
+/** Sources box: the heading, the added-date sort control, then the source list or the no-sources text. */
+function Sources({ sources }: { sources: TrackSourceRow[] }): JSX.Element {
+  const [order, setOrder] = useState<SortOrder>("direct");
   return (
     <div class="sources">
       <h3>{SOURCES}</h3>
       {sources.length === 0 ? (
         <p class="empty">{NO_SOURCES}</p>
       ) : (
-        <ul>
-          {sources.map((source, index) => (
-            <li key={index}>{source}</li>
-          ))}
-        </ul>
+        <>
+          <SortControl
+            sort="added"
+            order={order}
+            hidden={["name", "viewed", "relevance"]}
+            onChange={(_key, next) => setOrder(next)}
+          />
+          <ul>
+            {sortSourcesByAdded(sources, order).map((source, index) => (
+              <li key={index}>
+                {source.label} <span class="added">{source.added}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );
@@ -120,8 +157,19 @@ function TrackDetail({ state, track, serverDown, handlers }: TrackDetailViewProp
         <button type="button" class="btn add-source" onClick={() => handlers.onAddSource()}>
           {ADD_SOURCE}
         </button>
+        <button
+          type="button"
+          class="btn create-list"
+          disabled={track !== null && track.progressPercent === null}
+          onClick={() => handlers.onCreateList()}
+        >
+          {CREATE_LIST}
+        </button>
         <button type="button" class="btn quiz" disabled={serverDown} onClick={() => handlers.onQuiz()}>
           {QUIZ}
+        </button>
+        <button type="button" class="btn generate-course" onClick={() => handlers.onGenerateCourse()}>
+          {GENERATE_COURSE}
         </button>
         <button type="button" class="btn open-exam-entry" onClick={() => handlers.onExamEntry()}>
           {EXAM_ENTRY}

@@ -1,0 +1,106 @@
+import type { PanelMessage } from "./messages";
+import type { PanelState } from "./sidepanelState";
+import type { Goal, GoalSource, TrackPage } from "./coreClientTypes";
+import { trackDetailView, trackRowView, sortTrackRows } from "./trackViews";
+
+/** Length of the date part of an ISO timestamp (`YYYY-MM-DD`). */
+const ISO_DATE_LENGTH = 10;
+
+/** The first goal of a track; undefined when the goals call is refused or the track has none. */
+async function firstGoal(
+  send: <T>(message: PanelMessage) => Promise<T>,
+  trackId: number,
+): Promise<Goal | undefined> {
+  try {
+    const goals = await send<Goal[]>({ type: "panel:goals", trackId });
+    return goals[0];
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Loads the Tracks tab from the panel:tracks reply, then each track's first goal (panel:goals); a refused
+ * goals call leaves that track without a goal. A refused list shows the could-not-load state.
+ * Bound: goals are read only for the tracks of the one page panel:tracks returns, never for the whole track history.
+ * Cost: one core GET per track per reload, run in parallel, so a page of N tracks costs N goal reads.
+ * The caller passes the panel state, its message sender and its redraw.
+ */
+export async function loadTrackList(
+  state: PanelState,
+  send: <T>(message: PanelMessage) => Promise<T>,
+  draw: () => void,
+): Promise<void> {
+  const sort = state.tracks?.sort ?? "name";
+  const order = state.tracks?.order ?? "direct";
+  state.tracks = { state: "loading", rows: [], sort, order };
+  draw();
+  try {
+    const page = await send<TrackPage>({ type: "panel:tracks" });
+    const goals = await Promise.all(
+      page.items.map((track) => firstGoal(send, track.id)),
+    );
+    const withGoal = page.items.map((track, index) => ({
+      track,
+      goal: goals[index],
+    }));
+    const rows = withGoal.map(({ track, goal }) => trackRowView(track, goal));
+    state.trackViews = Object.fromEntries(
+      withGoal.map(({ track, goal }) => [
+        track.id,
+        trackDetailView(track, goal),
+      ]),
+    );
+    state.trackGoalIds = Object.fromEntries(
+      withGoal.flatMap(({ track, goal }) =>
+        goal === undefined ? [] : [[track.id, goal.id]],
+      ),
+    );
+    state.trackSourcesError = undefined;
+    state.tracks = {
+      state: rows.length === 0 ? "empty" : "ready",
+      rows: sortTrackRows(rows, sort, order),
+      sort,
+      order,
+    };
+  } catch {
+    state.tracks = { state: "error", rows: [], sort, order };
+  }
+  draw();
+}
+
+/**
+ * Loads the sources of a track's first goal (panel:goalSources) into its detail view as dated rows.
+ * A refused read sets trackSourcesError, so the detail shows its could-not-load state, not an empty list.
+ */
+export async function loadTrackSources(
+  state: PanelState,
+  send: <T>(message: PanelMessage) => Promise<T>,
+  draw: () => void,
+  trackId: number,
+): Promise<void> {
+  const goalId = state.trackGoalIds?.[trackId];
+  if (goalId === undefined || state.trackViews?.[trackId] === undefined) return;
+  try {
+    const sources = await send<GoalSource[]>({
+      type: "panel:goalSources",
+      trackId,
+      goalId,
+    });
+    // The added date is the date part of the ISO timestamp added_at.
+    const rows = sources.map((source) => ({
+      label: source.label,
+      added: source.added_at.slice(0, ISO_DATE_LENGTH),
+    }));
+    // Read the view after the await: a list reload during the fetch must not be overwritten with its old data.
+    const view = state.trackViews?.[trackId];
+    if (view === undefined) return;
+    state.trackViews = {
+      ...state.trackViews,
+      [trackId]: { ...view, sources: rows },
+    };
+  } catch {
+    state.trackSourcesError = { trackId };
+  }
+  draw();
+}

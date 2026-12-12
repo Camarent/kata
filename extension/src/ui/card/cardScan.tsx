@@ -1,6 +1,6 @@
 /**
- * Floating card, scan screen: the result of scanning the page. Results show only in the
- * panel while focus mode is on. Text comes from TEXT_CARD_SCAN.
+ * Floating card, scan screen: header with the title and the close mark; the result of scanning
+ * the page. Results show only in the panel while focus mode is on. Text comes from TEXT_CARD_SCAN.
  */
 import { PIN_TEXT, TEXT_CARD_SCAN } from "../strings";
 import type { JSX } from "preact";
@@ -17,6 +17,8 @@ const [
   BACK,
   FOCUS_ON,
   SERVER_DOWN,
+  TITLE,
+  COLLAPSE,
 ] = TEXT_CARD_SCAN;
 
 /** Progress of the running scan: the chunk number (1-based) of its total, and the provider and model that run it. */
@@ -48,6 +50,8 @@ export interface CardScanActions {
   /** Stops the running scan: the same path as the card host's cancelScan. */
   onStop(): void;
   onBack(): void;
+  /** Closes the card: the same path as the main card's close mark. */
+  onCollapse(): void;
 }
 
 /** The found-concepts line: the approved inventory text with its example numbers swapped for the counts. */
@@ -96,6 +100,12 @@ export function CardScan({ state, actions }: { state: CardScanState; actions: Ca
   const model = state.status.kind === "scanning" ? scanModelText(state.status.progress) : null;
   return (
     <div class="card card-scan">
+      <div class="card-head">
+        <span class="card-title">{TITLE}</span>
+        <button type="button" class="x" aria-label={COLLAPSE} onClick={() => actions.onCollapse()}>
+          ×
+        </button>
+      </div>
       <p class={`status ${state.status.kind}`}>{statusText(state.status)}</p>
       {model !== null && <p class="scan-model">{model}</p>}
       {state.focusOn && <p class="focus-note">{FOCUS_ON}</p>}

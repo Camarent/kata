@@ -11,30 +11,19 @@ import type { PanelState } from "./sidepanelState";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
 import type { PanelHandlers, PanelTab, SettingsPageHandlers } from "./types";
-import type {
-  ConceptAlias,
-  DecisionPoint,
-  ExamResult,
-  IgnoredConcept,
-  Joke,
-  JokeSource,
-  SummaryReply,
-  Track,
-  TrackPage,
-} from "./coreClientTypes";
+import type { ConceptAlias, ExamResult, IgnoredConcept, Joke, JokeSource, SummaryReply } from "./coreClientTypes";
 import type { MarkOutcome } from "./offlineQueue";
-import { showExamScreen, type ExamModeWiring } from "./sidepanelExamMode";
+import type { ExamModeWiring } from "./sidepanelExamMode";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
-import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import { CoreHttpError } from "./coreClient";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { userMessage } from "./ui/userMessage";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
 import { signInHandlers } from "./sidepanelSignIn";
-import { loadTrackList, sortTrackRows, trackCreateHandlers, trackScreenNav } from "./sidepanelTracks";
+import { trackHandlers } from "./sidepanelTracks";
 import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
@@ -78,11 +67,17 @@ export function clearPanelSession(state: PanelState): void {
   state.courses = [];
   state.coursesFailed = false;
   state.coursePage = null;
+  state.coursePreview = null;
+  state.courseRegenerate = null;
   state.courseGenerate = false;
   state.lists = undefined;
   state.listScreen = null;
+  state.listCreate = null;
   state.tracks = undefined;
   state.trackViews = undefined;
+  state.trackGoalIds = undefined;
+  state.trackSourcesError = undefined;
+  state.trackCreated = undefined;
   state.settingsPage = null;
   state.tab = "scan";
   state.status = { kind: "idle" };
@@ -107,12 +102,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     }
   };
 
-  /** Tracks for the Tracks tab from the panel:tracks reply; a refused list shows the could-not-load state. */
-  const loadTracks = (): Promise<void> => loadTrackList(state, send, draw);
-
   /** Loads the review rows for a sort choice; true when the panel:review reply was ok. */
   const fetchReview = async (choice: ReviewSortChoice): Promise<boolean> => {
-    const reply = await api.runtime.sendMessage({ type: "panel:review", choice });
+    const reply = await api.runtime.sendMessage({
+      type: "panel:review",
+      choice,
+    });
     if (!reply.ok) {
       state.status = { kind: "error", reason: "failed" };
       return false;
@@ -122,25 +117,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     return true;
   };
 
-  const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(state, draw);
-
-  /** Opens the exam result entry form from the track detail screen. */
-  function openExamEntry(): void {
-    // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
-    // Review state is cleared too: from the Review tab it would otherwise keep the Review screen up.
-    showExamScreen(state, { kind: "entry", failed: false });
-    draw();
-  }
-
-  /** Finish or Stop: a Review quiz run closes back to the Review tab; otherwise the track detail is shown again. */
-  const closeQuizRun = (): void => {
-    if (state.reviewQuiz != null) {
-      state.reviewQuiz = null;
-      draw();
-      return;
-    }
-    backToDetail();
-  };
+  const { reloadTracks, ...trackScreens } = trackHandlers({
+    state,
+    send,
+    draw,
+    openCourseGenerate: () => courses.onOpenGenerate?.(),
+  });
 
   /** Back from the ignored list page to the settings home. */
   const backToSettings = (): void => {
@@ -188,7 +170,10 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     ...scanHandlers({ api, state, draw }),
 
     async onKnown(topicId: number, blockId?: string): Promise<MarkOutcome> {
-      const reply = await api.runtime.sendMessage({ type: "panel:known", topicId });
+      const reply = await api.runtime.sendMessage({
+        type: "panel:known",
+        topicId,
+      });
       if (!reply.ok) throw new Error(reply.error);
       // Remember the marked block: a re-scan of the same page reports it new again, the mark stays.
       if (blockId !== undefined) state.knownBlocks = new Set(state.knownBlocks).add(blockId);
@@ -213,15 +198,9 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       state.settingsPage = null;
       state.examScreen = null;
       if (tab === "tracks") {
-        await loadTracks();
+        await reloadTracks();
         return;
       }
-      draw();
-    },
-
-    onSortTracks(sort: TrackSortKey, order: SortOrder) {
-      if (state.tracks === undefined) return;
-      state.tracks = { ...state.tracks, sort, order, rows: sortTrackRows(state.tracks.rows, sort, order) };
       draw();
     },
 
@@ -240,13 +219,16 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         await openIgnoredPage(state, send, draw);
         return;
       }
-      // Allowlist has no backend yet, so it is not mounted and keeps the home.
+      // Models and Allowed sources read no settings store, so the panel opens them directly.
+      if (page === "models" || page === "allowlist") {
+        state.settingsPage = page;
+        draw();
+        return;
+      }
       if (page === "connection" || page === "sites" || page === "jokes" || page === "appearance") {
         await settingsPages?.open(page);
       }
     },
-
-    onOpenExamEntry: openExamEntry,
 
     examEntry: {
       async onSave(input) {
@@ -264,7 +246,10 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
           score: percent / 100,
           concepts: [],
         });
-        const result = await send<ExamResult>({ type: "panel:importExamResult", payload });
+        const result = await send<ExamResult>({
+          type: "panel:importExamResult",
+          payload,
+        });
         state.examScreen = { kind: "result", result };
         draw();
       },
@@ -304,24 +289,19 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         const shown = state.examScreen;
         if (shown?.kind !== "result") return;
         // A refused confirm keeps the result screen with an error line; Done can be pressed again.
-        void send<ExamResult>({ type: "panel:confirmExamResult", resultId: shown.result.id, conceptIds }).then(
-          closeExam,
-          () => {
-            state.examScreen = { kind: "result", result: shown.result, confirmFailed: true };
-            draw();
-          },
-        );
+        void send<ExamResult>({
+          type: "panel:confirmExamResult",
+          resultId: shown.result.id,
+          conceptIds,
+        }).then(closeExam, () => {
+          state.examScreen = {
+            kind: "result",
+            result: shown.result,
+            confirmFailed: true,
+          };
+          draw();
+        });
       },
-    },
-
-    onOpenTrack(trackId: number) {
-      state.trackScreen = { kind: "detail", trackId };
-      draw();
-    },
-
-    onNewTrack() {
-      state.trackScreen = { kind: "create" };
-      draw();
     },
 
     async onReview() {
@@ -343,7 +323,9 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
       let next: NonNullable<PanelState["reviewQuiz"]>;
       try {
-        const questions = await send<MiniQuestion[]>({ type: "panel:miniQuiz" });
+        const questions = await send<MiniQuestion[]>({
+          type: "panel:miniQuiz",
+        });
         next =
           questions.length === 0
             ? { status: "empty", questions: [], index: 0 }
@@ -357,7 +339,11 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     async onSetConcept(conceptId: number, conceptState: ReviewState) {
-      const reply = await api.runtime.sendMessage({ type: "panel:setConcept", conceptId, state: conceptState });
+      const reply = await api.runtime.sendMessage({
+        type: "panel:setConcept",
+        conceptId,
+        state: conceptState,
+      });
       if (!reply.ok) throw new Error(reply.error);
     },
 
@@ -370,57 +356,28 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     ...courses,
 
     async onModelhost(request: ModelhostRequest) {
-      const reply = await api.runtime.sendMessage({ type: "panel:modelhost", request });
+      const reply = await api.runtime.sendMessage({
+        type: "panel:modelhost",
+        request,
+      });
       if (!reply.ok) throw new Error(reply.error);
       return reply.data as ModelhostResult;
     },
 
-    onLoadTracks: (opts) => send<TrackPage>({ type: "panel:tracks", limit: opts?.limit, beforeId: opts?.beforeId }),
-    onGetTrack: (trackId) => send<Track>({ type: "panel:getTrack", trackId }),
-    onCreateTrack: (input) => send<Track>({ type: "panel:createTrack", input }),
-    onPatchTrack: (trackId, patch) => send<Track>({ type: "panel:patchTrack", trackId, patch }),
-    onDeleteTrack: (trackId) => send<void>({ type: "panel:deleteTrack", trackId }),
-    onAddDecisionPoint: (trackId, input) => send<DecisionPoint>({ type: "panel:addDecisionPoint", trackId, input }),
     onAddQuizSource: (url) => send<number>({ type: "panel:addQuizSource", url }),
     onImportExamResult: (payload) => send<ExamResult>({ type: "panel:importExamResult", payload }),
     onConfirmExamResult: (resultId, conceptIds) =>
-      send<ExamResult>({ type: "panel:confirmExamResult", resultId, conceptIds }),
+      send<ExamResult>({
+        type: "panel:confirmExamResult",
+        resultId,
+        conceptIds,
+      }),
     onDismissExamResult: (resultId) => send<ExamResult>({ type: "panel:dismissExamResult", resultId }),
     onLoadIgnored: () => send<IgnoredConcept[]>({ type: "panel:ignored" }),
     onIgnoreConcept: (conceptId) => send<void>({ type: "panel:ignoreConcept", conceptId }),
     onUnignoreConcept: (conceptId) => send<void>({ type: "panel:unignoreConcept", conceptId }),
-    ignoredList: ignoredClientHandlers(
-      ignoredClient(send),
-      () => refreshIgnored(state, send, draw),
-      backToSettings,
-    ),
-    trackDetail: {
-      onBack: backFromTrack,
-      onAddSource: () => openFromDetail("source-add"),
-      onQuiz: () => openFromDetail("quiz"),
-      onExamEntry: openExamEntry,
-    },
-    sourceAdd: {
-      // Paste, file, page, course and the submit are not wired yet: the screen only routes here.
-      onPasteText: () => {},
-      onChooseFile: () => {},
-      onUsePage: () => {},
-      onUseCourse: () => {},
-      onAddSource: () => {},
-      onCancel: backToDetail,
-    },
-    quizRun: {
-      // Next moves through a Review quiz run; the track quiz run has no questions yet, so Next does nothing there.
-      onNext: () => {
-        const run = state.reviewQuiz;
-        if (run == null || run.index + 1 >= run.questions.length) return;
-        state.reviewQuiz = { ...run, index: run.index + 1 };
-        draw();
-      },
-      onFinish: closeQuizRun,
-      onStop: closeQuizRun,
-    },
-    trackCreate: trackCreateHandlers({ state, send, loadTracks, onCancel: backFromTrack }),
+    ignoredList: ignoredClientHandlers(ignoredClient(send), () => refreshIgnored(state, send, draw), backToSettings),
+    ...trackScreens,
     onListConceptAliases: (conceptId) => send<ConceptAlias[]>({ type: "panel:listConceptAliases", conceptId }),
     onAddConceptAlias: (conceptId, alias) => send<ConceptAlias>({ type: "panel:addConceptAlias", conceptId, alias }),
     onMarkConceptViewed: (conceptId) => send<void>({ type: "panel:markConceptViewed", conceptId }),

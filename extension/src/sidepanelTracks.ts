@@ -1,93 +1,37 @@
 import type { PanelMessage } from "./messages";
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
-import type { Track, TrackPage } from "./coreClientTypes";
-import type { TrackDetailView } from "./ui/panel/trackDetail";
+import type {
+  DecisionPoint,
+  Goal,
+  GoalList,
+  Track,
+  TrackPage,
+} from "./coreClientTypes";
+import { showExamScreen } from "./sidepanelExamMode";
+import { userMessage } from "./ui/userMessage";
 import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
-import type { TrackRowView, TrackSortKey, TracksTabProps } from "./ui/panel/tracksTab";
+import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortOrder } from "./ui/sortControl";
-import { routeScreen } from "./ui/panel/router";
-import { sortRows } from "./ui/panel/sortRows";
-
-/** One track as the Tracks tab draws it. The core sends no progress or pace, so the status stands in for progress. */
-export function trackRowView(track: Track): TrackRowView {
-  return { id: track.id, name: track.name, progress: track.status, tooSlow: false, added: track.created_at, priority: track.priority };
-}
-
-/**
- * One track as the detail screen draws it. The core Track has no goal, progress, velocity or pace flags,
- * so those take neutral empty values (open work is not tracked in code); the items stand in for the sources.
- */
-export function trackDetailView(track: Track): TrackDetailView {
-  return {
-    name: track.name,
-    goal: "",
-    deadline: track.deadline,
-    progress: "",
-    velocity: "",
-    finishEarly: false,
-    tooSlow: false,
-    dropReason: null,
-    sources: track.items.map((item) => item.label),
-  };
-}
-
-/**
- * Rows in the order the sort key asks for, direct or inverse. Name sorts by text, added by the core
- * created_at, relevance by the core priority; viewed has no field and keeps the core order.
- * Rows missing the key's field keep their place at the end of the direct order.
- */
-export function sortTrackRows(rows: TrackRowView[], sort: TrackSortKey, order: SortOrder = "direct"): TrackRowView[] {
-  return sortRows(rows, trackComparator(sort), order);
-}
-
-/** Comparator for one sort key; a missing field sorts after every present one. */
-function trackComparator(sort: TrackSortKey): (a: TrackRowView, b: TrackRowView) => number {
-  if (sort === "name") return (a, b) => a.name.localeCompare(b.name);
-  if (sort === "added") return (a, b) => compareMissingLast(a.added, b.added, (x, y) => x.localeCompare(y));
-  if (sort === "relevance") return (a, b) => compareMissingLast(a.priority, b.priority, (x, y) => x - y);
-  return () => 0;
-}
-
-/** Compares two optional values; an undefined value sorts after a defined one. */
-function compareMissingLast<T>(a: T | undefined, b: T | undefined, compare: (x: T, y: T) => number): number {
-  if (a === undefined || b === undefined) return (a === undefined ? 1 : 0) - (b === undefined ? 1 : 0);
-  return compare(a, b);
-}
-
-/**
- * Loads the Tracks tab from the panel:tracks reply; a refused list shows the could-not-load state.
- * The caller passes the panel state, its message sender and its redraw.
- */
-export async function loadTrackList(
-  state: PanelState,
-  send: <T>(message: PanelMessage) => Promise<T>,
-  draw: () => void,
-): Promise<void> {
-  const sort = state.tracks?.sort ?? "name";
-  const order = state.tracks?.order ?? "direct";
-  state.tracks = { state: "loading", rows: [], sort, order };
-  draw();
-  try {
-    const page = await send<TrackPage>({ type: "panel:tracks" });
-    const rows = page.items.map(trackRowView);
-    state.trackViews = Object.fromEntries(page.items.map((track) => [track.id, trackDetailView(track)]));
-    state.tracks = { state: rows.length === 0 ? "empty" : "ready", rows: sortTrackRows(rows, sort, order), sort, order };
-  } catch {
-    state.tracks = { state: "error", rows: [], sort, order };
-  }
-  draw();
-}
+import { MISSING_LIST_PREFIX } from "./ui/strings";
+import { sortTrackRows } from "./trackViews";
+import { loadTrackList, loadTrackSources } from "./trackSources";
 
 /** Steps between the track screens: back to the list, open add-source or quiz from the detail, back to the detail. */
 export function trackScreenNav(
   state: PanelState,
   draw: () => void,
-): { backFromTrack: () => void; openFromDetail: (kind: "source-add" | "quiz") => void; backToDetail: () => void } {
+): {
+  backFromTrack: () => void;
+  openFromDetail: (kind: "source-add" | "quiz") => void;
+  backToDetail: () => void;
+} {
   /** Track the detail, add-source or quiz screen belongs to; undefined when no such screen is open. */
   const shownTrackId = (): number | undefined => {
     const screen = state.trackScreen;
-    return screen === undefined || screen === null || screen.kind === "create" ? undefined : screen.trackId;
+    return screen === undefined || screen === null || screen.kind === "create"
+      ? undefined
+      : screen.trackId;
   };
   return {
     backFromTrack: () => {
@@ -102,7 +46,8 @@ export function trackScreenNav(
     },
     backToDetail: () => {
       const trackId = shownTrackId();
-      state.trackScreen = trackId === undefined ? null : { kind: "detail", trackId };
+      state.trackScreen =
+        trackId === undefined ? null : { kind: "detail", trackId };
       draw();
     },
   };
@@ -116,42 +61,219 @@ export interface TrackCreateDeps {
   onCancel: () => void;
 }
 
-/** Create-track form handlers: save sends the name and deadline, then the list reloads; cancel goes back. */
-export function trackCreateHandlers(deps: TrackCreateDeps): TrackCreateHandlers {
+/**
+ * Create-track form handlers: save sends the track, then its goal when the form has a goal name or a deadline,
+ * then the list reloads; cancel goes back. A refused call rejects, so the form shows its error line and stays open.
+ */
+export function trackCreateHandlers(
+  deps: TrackCreateDeps,
+): TrackCreateHandlers {
   return {
-    // A refused save rejects: the form shows its error line and stays open. The core takes only a name and deadline.
+    // The core takes only a name and deadline for a track; a goal takes its own name (the track name when none is typed).
     async onCreate(input) {
-      await deps.send<Track>({ type: "panel:createTrack", input: { name: input.name, deadline: input.deadline } });
+      const trackId =
+        deps.state.trackCreated?.trackId ??
+        (
+          await deps.send<Track>({
+            type: "panel:createTrack",
+            input: { name: input.name, deadline: input.deadline },
+          })
+        ).id;
+      deps.state.trackCreated = { trackId };
+      const goalName = input.goal.trim();
+      if (goalName !== "" || input.deadline !== "") {
+        await deps.send<Goal>({
+          type: "panel:createGoal",
+          trackId,
+          input: {
+            name: goalName === "" ? input.name : goalName,
+            deadline: input.deadline === "" ? null : input.deadline,
+          },
+        });
+      }
+      deps.state.trackCreated = undefined;
       deps.state.trackScreen = null;
       await deps.loadTracks();
     },
-    onCancel: deps.onCancel,
+    onCancel() {
+      deps.state.trackCreated = undefined;
+      deps.onCancel();
+    },
   };
 }
 
-/** Tracks tab: the state the panel holds (loading until the panel:tracks reply arrives), with its rows. */
-export function renderTracksView(state: PanelState, handlers: PanelHandlers): HTMLElement {
-  if (state.trackScreen?.kind === "detail" && handlers.trackDetail !== undefined) {
-    const track = state.trackViews?.[state.trackScreen.trackId] ?? null;
-    const serverDown = state.link?.serverUp === false;
-    const props = track === null ? { state: "loading" as const, track, serverDown } : { state: "ready" as const, track, serverDown };
-    return routeScreen("track-detail", props, handlers.trackDetail);
-  }
-  if (state.trackScreen?.kind === "source-add" && handlers.sourceAdd !== undefined) {
-    return routeScreen("source-add", { status: "idle" }, handlers.sourceAdd);
-  }
-  if (state.trackScreen?.kind === "quiz" && handlers.quizRun !== undefined) {
-    // No quiz questions are loaded yet, so the run shows its loading line.
-    return routeScreen("quiz-run", { state: "loading", index: 0, total: 0 }, handlers.quizRun);
-  }
-  if (state.trackScreen?.kind === "create" && handlers.trackCreate !== undefined) {
-    return routeScreen("track-create", { state: "form" }, handlers.trackCreate);
-  }
-  const props: TracksTabProps = state.tracks ?? { state: "loading", rows: [], sort: "name" };
-  const actions = {
-    onOpen: (trackId: number) => handlers.onOpenTrack?.(trackId),
-    onNew: () => handlers.onNewTrack?.(),
-    onSort: (sort: TrackSortKey, order: SortOrder) => handlers.onSortTracks?.(sort, order),
+/** What the track screen handlers need from the panel: its state, message sender, redraw and the course generate step. */
+export interface TrackHandlerDeps {
+  state: PanelState;
+  send: <T>(message: PanelMessage) => Promise<T>;
+  draw: () => void;
+  openCourseGenerate: () => void;
+}
+
+/** The track screen handlers (quiz run included) and the Tracks tab reload. */
+export type TrackHandlers = Pick<
+  PanelHandlers,
+  | "trackDetail"
+  | "sourceAdd"
+  | "trackCreate"
+  | "quizRun"
+  | "onLoadTracks"
+  | "onGetTrack"
+  | "onCreateTrack"
+  | "onPatchTrack"
+  | "onDeleteTrack"
+  | "onAddDecisionPoint"
+  | "onOpenExamEntry"
+> & {
+  onOpenTrack: (trackId: number) => void;
+  onNewTrack: () => void;
+  onSortTracks: (sort: TrackSortKey, order: SortOrder) => void;
+  reloadTracks: () => Promise<void>;
+};
+
+/**
+ * Track screen handlers: open a track, new track, sort, the detail (sources, goal list, quiz, course, exam
+ * entry), add-source and the create form. Each handler changes the panel state, then redraws.
+ */
+export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
+  const { state, send, draw, openCourseGenerate } = deps;
+  const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(
+    state,
+    draw,
+  );
+
+  /** Reloads the Tracks list; an open detail reloads its own sources, since the list reload drops them. */
+  const reloadTracks = async (): Promise<void> => {
+    await loadTrackList(state, send, draw);
+    const screen = state.trackScreen;
+    if (screen?.kind === "detail")
+      await loadTrackSources(state, send, draw, screen.trackId);
   };
-  return routeScreen("tracks-tab", props, actions);
+
+  /**
+   * Create list from missing concepts: one list on the detail's track goal (panel:createGoalList). The list
+   * is named with the prototype's "Missing: " prefix followed by the track name. A track with no goal has
+   * nothing to list; its button is disabled. A refused call (for example a duplicate name) shows its message
+   * on the status line.
+   */
+  async function createListFromDetail(): Promise<void> {
+    const screen = state.trackScreen;
+    if (screen == null || screen.kind === "create") return;
+    const { trackId } = screen;
+    const goalId = state.trackGoalIds?.[trackId];
+    const view = state.trackViews?.[trackId];
+    if (goalId === undefined || view === undefined) return;
+    try {
+      await send<GoalList>({
+        type: "panel:createGoalList",
+        trackId,
+        goalId,
+        input: { name: `${MISSING_LIST_PREFIX}${view.name}` },
+      });
+    } catch (err) {
+      state.status = { kind: "notice", text: userMessage(err) };
+      draw();
+    }
+  }
+
+  /** Opens the exam result entry form from the track detail screen. */
+  function openExamEntry(): void {
+    // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
+    // Review state is cleared too: from the Review tab it would otherwise keep the Review screen up.
+    showExamScreen(state, { kind: "entry", failed: false });
+    draw();
+  }
+
+  /** Finish or Stop: a Review quiz run closes back to the Review tab; otherwise the track detail is shown again. */
+  const closeQuizRun = (): void => {
+    if (state.reviewQuiz != null) {
+      state.reviewQuiz = null;
+      draw();
+      return;
+    }
+    backToDetail();
+  };
+
+  return {
+    onOpenTrack(trackId: number) {
+      state.trackScreen = { kind: "detail", trackId };
+      state.trackSourcesError = undefined;
+      draw();
+      void loadTrackSources(state, send, draw, trackId);
+    },
+
+    onNewTrack() {
+      state.trackScreen = { kind: "create" };
+      state.trackCreated = undefined;
+      draw();
+    },
+
+    onSortTracks(sort: TrackSortKey, order: SortOrder) {
+      if (state.tracks === undefined) return;
+      state.tracks = {
+        ...state.tracks,
+        sort,
+        order,
+        rows: sortTrackRows(state.tracks.rows, sort, order),
+      };
+      draw();
+    },
+
+    trackDetail: {
+      onBack: backFromTrack,
+      onAddSource: () => openFromDetail("source-add"),
+      onCreateList: () => {
+        void createListFromDetail();
+      },
+      onQuiz: () => openFromDetail("quiz"),
+      onGenerateCourse: () => {
+        state.trackScreen = null;
+        state.tab = "courses";
+        openCourseGenerate();
+      },
+      onExamEntry: openExamEntry,
+    },
+    sourceAdd: {
+      // Paste, file, page, course and the submit are not wired yet: the screen only routes here.
+      onPasteText: () => {},
+      onChooseFile: () => {},
+      onUsePage: () => {},
+      onUseCourse: () => {},
+      onAddSource: () => {},
+      onCancel: backToDetail,
+    },
+    trackCreate: trackCreateHandlers({
+      state,
+      send,
+      loadTracks: reloadTracks,
+      onCancel: backFromTrack,
+    }),
+    onLoadTracks: (opts) =>
+      send<TrackPage>({
+        type: "panel:tracks",
+        limit: opts?.limit,
+        beforeId: opts?.beforeId,
+      }),
+    onGetTrack: (trackId) => send<Track>({ type: "panel:getTrack", trackId }),
+    onCreateTrack: (input) => send<Track>({ type: "panel:createTrack", input }),
+    onPatchTrack: (trackId, patch) =>
+      send<Track>({ type: "panel:patchTrack", trackId, patch }),
+    onDeleteTrack: (trackId) =>
+      send<void>({ type: "panel:deleteTrack", trackId }),
+    onAddDecisionPoint: (trackId, input) =>
+      send<DecisionPoint>({ type: "panel:addDecisionPoint", trackId, input }),
+    onOpenExamEntry: openExamEntry,
+    quizRun: {
+      // Next moves through a Review quiz run; the track quiz run has no questions yet, so Next does nothing there.
+      onNext: () => {
+        const run = state.reviewQuiz;
+        if (run == null || run.index + 1 >= run.questions.length) return;
+        state.reviewQuiz = { ...run, index: run.index + 1 };
+        draw();
+      },
+      onFinish: closeQuizRun,
+      onStop: closeQuizRun,
+    },
+    reloadTracks,
+  };
 }

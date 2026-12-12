@@ -83,6 +83,22 @@ function looseValues(css: string, tokens: Set<string>): Set<string> {
   return loose;
 }
 
+/** The declaration block of the first rule whose selector is exactly `selector` in the CSS text. */
+function ruleBody(css: string, selector: string): string {
+  const start = css.indexOf(`${selector} {`);
+  if (start < 0) return "";
+  return css.slice(start, css.indexOf("}", start));
+}
+
+describe("tab labels at 390 px", () => {
+  it("the tab host keeps its label on one line: white-space nowrap with overflow ellipsis", () => {
+    // jsdom has no layout, so the check reads the rule text: the label must not wrap onto a second line.
+    const body = ruleBody(PANEL_RULES_CSS, ".tabs wa-tab");
+    expect(body).toMatch(/white-space:\s*nowrap/);
+    expect(body).toMatch(/text-overflow:\s*ellipsis/);
+  });
+});
+
 describe("panel and card type and spacing scale", () => {
   it("test_panel_css_only_uses_scale: every font-size, margin, padding and gap is a named token or 0", () => {
     const tokens = definedTokenReferences(TOKENS_CSS);
