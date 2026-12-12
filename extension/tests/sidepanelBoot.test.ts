@@ -779,7 +779,7 @@ describe("bootPanel", () => {
         }),
       );
       retry.click();
-      await vi.waitFor(() => expect(root.querySelectorAll("li.rrow")).toHaveLength(1));
+      await vi.waitFor(() => expect(root.querySelectorAll(".groups li.rrow")).toHaveLength(1));
       expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanRetryChunk", chunkId: 3 });
       // The retried chunk is done in the strip: no failed-chunk row and no Retry button stays.
       expect(root.querySelectorAll("button.scan-retry")).toHaveLength(0);

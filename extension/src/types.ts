@@ -123,7 +123,7 @@ export interface PanelHandlers {
   /** Retry now on the connection detail and the queue screen; the button is hidden without it. */
   onRetry?: () => Promise<void>;
   /** Show unsynced marks on the connection detail; the button is hidden without it. */
-  onShowQueue?: () => void;
+  onShowQueue?: () => Promise<void>;
   /** Back on the Not synced marks screen; the button is hidden without it. */
   onCloseQueue?: () => void;
   /** Tracks, exam results and ignored concepts: each sends one panel message and returns the reply data. */

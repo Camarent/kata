@@ -20,6 +20,8 @@ import {
   renderSettingsSites,
 } from "../src/ui/panel/settingsPages";
 import { renderSettingsAllowlist } from "../src/ui/panel/settingsAllowlist";
+import { BackButton } from "../src/ui/panel/backButton";
+import { mountPreact } from "../src/ui/jsx/mount";
 import {
   renderSettingsConnection,
   renderSignOutConfirm,
@@ -192,7 +194,7 @@ describe("sign-out confirm", () => {
       { unsynced: 1, failed: false },
       { onConfirm: vi.fn(), onCancel: vi.fn() },
     );
-    expect(allText(screen)).toContain("1 marks are not synced.");
+    expect(allText(screen)).toContain("1 mark is not synced.");
   });
 
   it("hides the unsynced note with no marks waiting and shows the failure", () => {
@@ -388,6 +390,18 @@ describe("settings allowed sources", () => {
       screen.querySelector(".make-tier1, .remove-domain, form"),
     ).toBeNull();
     buttonNamed(screen, TEXT_SETTINGS_ALLOWLIST[9]).click();
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+});
+
+describe("back button", () => {
+  it("renders nothing without a handler and calls onBack once on click", () => {
+    const none = mountPreact(BackButton, { label: "Back", onBack: undefined });
+    expect(none.querySelector("button, wa-button")).toBeNull();
+
+    const onBack = vi.fn();
+    const screen = mountPreact(BackButton, { label: "Back", onBack });
+    buttonNamed(screen, "Back").click();
     expect(onBack).toHaveBeenCalledOnce();
   });
 });

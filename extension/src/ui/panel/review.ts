@@ -15,7 +15,7 @@ import {
   type ReviewSortChoice,
 } from "../../coreClientTypes";
 
-const SEARCH_LABEL = REVIEW_TEXT.search;
+const SEARCH_LABEL = REVIEW_TEXT.searchLabel;
 const COUNT_LABEL = REVIEW_TEXT.count;
 const ONLY_PAGE_LABEL = REVIEW_TEXT.onlyPage;
 const QUIZ_LABEL = REVIEW_TEXT.quiz;
@@ -224,16 +224,19 @@ function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.
     h(
       "div",
       { class: "review-toolbar" },
-      h("input", {
-        type: "search",
-        class: "review-search",
-        placeholder: SEARCH_LABEL,
-        "aria-label": SEARCH_LABEL,
-        onInput: (event: Event) => {
-          setPinned(new Set());
-          setQuery((event.currentTarget as HTMLInputElement).value);
-        },
-      }),
+      h(
+        "label",
+        { class: "review-search-field" },
+        h("span", { class: "review-search-label" }, SEARCH_LABEL),
+        h("input", {
+          type: "search",
+          class: "review-search",
+          onInput: (event: Event) => {
+            setPinned(new Set());
+            setQuery((event.currentTarget as HTMLInputElement).value);
+          },
+        }),
+      ),
       h("div", { class: "review-sort", ref: attachSort }),
       h(
         "button",

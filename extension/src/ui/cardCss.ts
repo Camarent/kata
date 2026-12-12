@@ -7,8 +7,9 @@
  */
 
 export const CARD_RULES_CSS = `
+:host { color: var(--color-text); }
 .kata-float { position: absolute; z-index: var(--z-float); right: 20px; bottom: 20px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.4; }
-.pinwrap { display: flex; align-items: center; gap: var(--space-2); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 28px; padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-1); box-shadow: var(--shadow); }
+.pinwrap { display: flex; align-items: center; gap: var(--space-2); color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 28px; padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-1); box-shadow: var(--shadow); }
 .pinbtn { min-height: 36px; min-width: 36px; background: none; border: 0; padding: var(--space-0-5); border-radius: 50%; cursor: pointer; color: var(--color-text); display: flex; }
 .pinbtn svg { width: 36px; height: 36px; }
 .pinbtn.alert svg { animation: wiggle 1.6s ease-in-out infinite; }
@@ -24,7 +25,7 @@ export const CARD_RULES_CSS = `
 .drag { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; cursor: grab; touch-action: none; color: var(--color-text-muted); background: none; border: 0; padding: 0; font-size: var(--font-size-mid); }
 .pinhandle { display: flex; align-items: center; gap: var(--space-2); }
 .pincount { font-size: var(--font-size-small); font-weight: 600; }
-.card { width: min(300px, calc(100vw - 40px)); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 10px; box-shadow: var(--shadow); padding: var(--space-3); }
+.card { width: min(300px, calc(100vw - 40px)); color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 10px; box-shadow: var(--shadow); padding: var(--space-3); }
 .card header { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
 .card header h2 { flex: 1; margin: 0; font-size: var(--font-size-md); }
 .x { min-height: 36px; min-width: 36px; padding: 0 var(--space-2); background: none; border: 0; color: var(--color-text-muted); cursor: pointer; font: inherit; }
@@ -43,7 +44,7 @@ export const CARD_RULES_CSS = `
 .cloud::after { content: ""; position: absolute; bottom: -8px; right: 30px; width: 14px; height: 14px; background: var(--color-bg); border-right: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); transform: rotate(45deg); }
 .cloud .x { position: absolute; top: var(--space-1); right: var(--space-1); min-height: 36px; min-width: 36px; padding: 0 var(--space-1-5); }
 
-.kata-popover { position: fixed; z-index: var(--z-menu); display: flex; flex-direction: column; gap: var(--gap); width: min(260px, calc(100% - 16px)); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: var(--shadow); padding: var(--gap-lg); font-size: var(--font-size-mid); }
+.kata-popover { position: fixed; z-index: var(--z-menu); display: flex; flex-direction: column; gap: var(--gap); width: min(260px, calc(100% - 16px)); color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: var(--shadow); padding: var(--gap-lg); font-size: var(--font-size-mid); }
 .kata-popover[hidden] { display: none; }
 /* The float menu opens above its pill: the float sits at the bottom edge, so a fixed popover below it falls off screen. */
 /* Viewport-edge flips of the cards are set by the card host's anchorTo: below the pin when no room above, left-aligned when no room left. */
@@ -79,6 +80,12 @@ export const CARD_RULES_CSS = `
 .quiz-pin-count { font-size: var(--font-size-small); font-weight: 600; }
 .not-this-meaning, .candidate, .page-changed-action { font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-1-5) var(--space-3); min-height: 36px; min-width: 36px; cursor: pointer; }
 .kata-image-pin { position: absolute; min-height: 36px; min-width: 36px; }
+.kata-float > .joke-cloud { margin-top: var(--space-3); }
+.joke-cloud { position: relative; padding-right: var(--space-icon-inset); }
+.joke-cloud .joke { font-size: var(--font-size-mid); color: var(--color-text); }
+.joke-cloud .x { position: absolute; top: var(--space-1); right: var(--space-1); min-height: 36px; min-width: 36px; }
+.kata-exam-unreadable { position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(var(--touch-min) + var(--space-icon-inset) + var(--space-4)); z-index: var(--z-menu); background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); font-size: var(--font-size-mid); box-shadow: var(--shadow); }
+.kata-popover[data-anchor="word"]::before { content: ""; position: absolute; left: var(--space-3); top: -6px; width: 10px; height: 10px; background: var(--color-bg); border-left: 1px solid var(--color-border); border-top: 1px solid var(--color-border); transform: rotate(45deg); }
 `;
 
 /**

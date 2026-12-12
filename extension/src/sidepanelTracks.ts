@@ -17,6 +17,9 @@ import { MISSING_LIST_PREFIX } from "./ui/strings";
 import { sortTrackRows } from "./trackViews";
 import { loadTrackList, loadTrackSources } from "./trackSources";
 
+/** Longest source label sent: NAME_LIMIT of the core goals route module. */
+const SOURCE_LABEL_LIMIT = 200;
+
 /** Steps between the track screens: back to the list, open add-source or quiz from the detail, back to the detail. */
 export function trackScreenNav(
   state: PanelState,
@@ -36,6 +39,7 @@ export function trackScreenNav(
   return {
     backFromTrack: () => {
       state.trackScreen = null;
+      state.sourceAddStatus = undefined;
       draw();
     },
     openFromDetail: (kind) => {
@@ -48,6 +52,7 @@ export function trackScreenNav(
       const trackId = shownTrackId();
       state.trackScreen =
         trackId === undefined ? null : { kind: "detail", trackId };
+      state.sourceAddStatus = undefined;
       draw();
     },
   };
@@ -176,6 +181,57 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     }
   }
 
+  /**
+   * Adds the pasted text to the open track's first goal (panel:addGoalSource). The label is the first
+   * non-empty line cut to the core NAME_LIMIT. A track with no goal has no route to send to: it is the
+   * empty-state decision, so the screen shows its failed line and sends nothing. A refused send keeps the
+   * screen open with the failed line; on success the sources reload and the detail is shown again.
+   */
+  async function addSourceFromScreen(text: string): Promise<void> {
+    const screen = state.trackScreen;
+    if (screen == null || screen.kind !== "source-add") return;
+    // A send already in flight: a second submit sends nothing, so a double click adds one source.
+    if (state.sourceAddStatus === "reading") return;
+    const { trackId } = screen;
+    const goalId = state.trackGoalIds?.[trackId];
+    if (goalId === undefined) {
+      state.sourceAddStatus = "failed";
+      draw();
+      return;
+    }
+    const firstLine =
+      text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
+    state.sourceAddStatus = "reading";
+    draw();
+    try {
+      await send({
+        type: "panel:addGoalSource",
+        trackId,
+        goalId,
+        input: {
+          kind: "text",
+          // The core counts characters, not UTF-16 units: slicing by code point keeps a surrogate pair whole.
+          label: Array.from(firstLine).slice(0, SOURCE_LABEL_LIMIT).join(""),
+          body: text,
+        },
+      });
+    } catch {
+      // Only the screen that sent may show the failure: the user may have left it during the send.
+      if (state.trackScreen === screen) {
+        state.sourceAddStatus = "failed";
+        draw();
+      }
+      return;
+    }
+    // Left during the send: the close already cleared the status, and the sources reload on next open.
+    if (state.trackScreen !== screen) return;
+    // Status stays "reading" through the reload, so a second submit cannot add a duplicate source.
+    await loadTrackSources(state, send, draw, trackId);
+    // Left during the reload: do not force the detail screen over the one the user opened.
+    if (state.trackScreen !== screen) return;
+    backToDetail();
+  }
+
   /** Opens the exam result entry form from the track detail screen. */
   function openExamEntry(): void {
     // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
@@ -234,12 +290,14 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       onExamEntry: openExamEntry,
     },
     sourceAdd: {
-      // Paste, file, page, course and the submit are not wired yet: the screen only routes here.
+      // Choose file, page and course are not wired yet: the screen only routes here. Paste text reveals the box.
       onPasteText: () => {},
       onChooseFile: () => {},
       onUsePage: () => {},
       onUseCourse: () => {},
-      onAddSource: () => {},
+      onAddSource: (text) => {
+        void addSourceFromScreen(text);
+      },
       onCancel: backToDetail,
     },
     trackCreate: trackCreateHandlers({

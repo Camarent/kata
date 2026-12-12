@@ -92,7 +92,7 @@ function ConnectionDetailView({ serverUp, unsynced, handlers }: ConnectionDetail
         </wa-button>
       )}
       {unsynced > 0 && handlers.onShowQueue !== undefined && (
-        <wa-button type="button" class="btn show-queue" onClick={() => handlers.onShowQueue?.()}>
+        <wa-button type="button" class="btn show-queue" onClick={() => void handlers.onShowQueue?.()}>
           {SHOW_UNSYNCED}
         </wa-button>
       )}

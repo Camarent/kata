@@ -6,24 +6,36 @@ import { trackDetailView, trackRowView, sortTrackRows } from "./trackViews";
 /** Length of the date part of an ISO timestamp (`YYYY-MM-DD`). */
 const ISO_DATE_LENGTH = 10;
 
-/** The first goal of a track; undefined when the goals call is refused or the track has none. */
-async function firstGoal(
+/**
+ * The first goal of each track, read in one panel:trackGoals request. A track absent from the reply or with an
+ * empty goal list has no entry; a refused request leaves every track without one.
+ */
+async function firstGoals(
   send: <T>(message: PanelMessage) => Promise<T>,
-  trackId: number,
-): Promise<Goal | undefined> {
+  trackIds: number[],
+): Promise<Record<number, Goal>> {
+  if (trackIds.length === 0) return {};
   try {
-    const goals = await send<Goal[]>({ type: "panel:goals", trackId });
-    return goals[0];
+    const byTrack = await send<Record<number, Goal[]>>({
+      type: "panel:trackGoals",
+      trackIds,
+    });
+    const firsts: Record<number, Goal> = {};
+    for (const trackId of trackIds) {
+      const first = byTrack[trackId]?.[0];
+      if (first !== undefined) firsts[trackId] = first;
+    }
+    return firsts;
   } catch {
-    return undefined;
+    return {};
   }
 }
 
 /**
- * Loads the Tracks tab from the panel:tracks reply, then each track's first goal (panel:goals); a refused
- * goals call leaves that track without a goal. A refused list shows the could-not-load state.
+ * Loads the Tracks tab from the panel:tracks reply, then the first goal of every track in one panel:trackGoals
+ * request; a refused goals call leaves every track without a goal. A refused list shows the could-not-load state.
  * Bound: goals are read only for the tracks of the one page panel:tracks returns, never for the whole track history.
- * Cost: one core GET per track per reload, run in parallel, so a page of N tracks costs N goal reads.
+ * Cost: two core GETs per reload (the track list and one batch goals read), whatever the page size.
  * The caller passes the panel state, its message sender and its redraw.
  */
 export async function loadTrackList(
@@ -37,12 +49,13 @@ export async function loadTrackList(
   draw();
   try {
     const page = await send<TrackPage>({ type: "panel:tracks" });
-    const goals = await Promise.all(
-      page.items.map((track) => firstGoal(send, track.id)),
+    const goalByTrack = await firstGoals(
+      send,
+      page.items.map((track) => track.id),
     );
-    const withGoal = page.items.map((track, index) => ({
+    const withGoal = page.items.map((track) => ({
       track,
-      goal: goals[index],
+      goal: goalByTrack[track.id],
     }));
     const rows = withGoal.map(({ track, goal }) => trackRowView(track, goal));
     state.trackViews = Object.fromEntries(

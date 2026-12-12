@@ -28,6 +28,11 @@ import {
 } from "../src/ui/card/focus";
 import { JokeCloud } from "../src/ui/card/jokeCloud";
 import { mountCardHost, newConceptLabels } from "../src/cardHost";
+import {
+  OVERLAY_HOST_ID,
+  overlayRoot,
+  setOverlayTheme,
+} from "../src/ui/overlay/shadowHost";
 import { toggleExamMode } from "../src/examModeContent";
 import { h, renderCard } from "./helpers/preact";
 import { queryDeep } from "./helpers/shadow";
@@ -561,6 +566,26 @@ vi.mock("../src/examModeContent", () => ({
   }),
   toggleExamMode: vi.fn(),
 }));
+
+describe("card host theme", () => {
+  const runtime = { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) };
+  afterEach(() => {
+    setOverlayTheme(document, undefined);
+    document.getElementById("kata-card-host")?.remove();
+    document.getElementById(OVERLAY_HOST_ID)?.remove();
+  });
+
+  it("theme dark sets data-theme on the card host and on the overlay host", () => {
+    const cards = mountCardHost(document, runtime as never, { theme: "dark" });
+    try {
+      const overlay = overlayRoot(document);
+      expect(document.getElementById("kata-card-host")?.getAttribute("data-theme")).toBe("dark");
+      expect(overlay.host.getAttribute("data-theme")).toBe("dark");
+    } finally {
+      cards.dispose();
+    }
+  });
+});
 
 describe("card host Escape", () => {
   const runtime = { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) };

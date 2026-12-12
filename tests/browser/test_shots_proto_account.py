@@ -43,6 +43,15 @@ const done = arguments[arguments.length - 1];
 chrome.storage.local.remove(arguments[0])
   .then(() => done({ ok: true }), (err) => done({ error: String(err) }));
 """
+SET_STORAGE_SCRIPT = """
+const done = arguments[arguments.length - 1];
+chrome.storage.local.set({ [arguments[0]]: arguments[1] })
+  .then(() => done({ ok: true }), (err) => done({ error: String(err) }));
+"""
+# The offline queue's storage key (extension/src/offlineQueue.ts QUEUE_KEY) and one queued topic mark.
+QUEUE_KEY = "kata.markQueue"
+QUEUED_MARK = {"kind": "topic", "id": 1, "state": "known"}
+CONN_SHOW_QUEUE_SELECTOR = ".conn-detail .show-queue"
 # The ids the prototype inventory lists for the account screens (extension/src/ui/panel/screens.ts SCREENS).
 GROUP_IDS = frozenset(
     {"signed-out", "conn-detail", "offline-queue", "settings-connection", "settings-allowlist"}
@@ -107,18 +116,30 @@ def _settings_connection(driver: Any, wait: Any, browser_name: str, received: li
     _open_settings_page(driver, wait, "connection", "section.settings-connection")
 
 
+def _offline_queue(driver: Any, wait: Any, browser_name: str, received: list[str]) -> None:
+    """Connection detail with one queued mark: its show-queue button opens the offline-queue section.
+
+    The queue lives in chrome.storage.local (OfflineQueue reads QUEUE_KEY), so the mark is written first and the
+    panel reloads to read it. The show-queue button draws only when the unsynced count is above zero.
+    """
+    reply = driver.execute_async_script(SET_STORAGE_SCRIPT, QUEUE_KEY, [QUEUED_MARK])
+    assert reply == {"ok": True}, reply
+    driver.get(panel_url(browser_name))
+    _wait_present(wait, "nav.tabs")
+    _wait_present(wait, CONN_SHOW_QUEUE_SELECTOR)
+    _click(driver, CONN_SHOW_QUEUE_SELECTOR)
+    _wait_present(wait, "section.offline-queue")
+
+
 # One setup per reachable id: it runs after the panel loads signed in, and returns once the screen's own element shows.
 SCREEN_SETUPS: dict[str, Callable[[Any, Any, str, list[str]], None]] = {
     "signed-out": _signed_out,
     "conn-detail": _conn_detail,
+    "offline-queue": _offline_queue,
     "settings-connection": _settings_connection,
 }
 # An id with no setup: the reason names the missing route or handler, traced from the screen's caller chain.
 UNREACHABLE: dict[str, str] = {
-    # The traced chain: sidepanel drawPanel draws the queue only when state.queue is set, and nothing in the
-    # extension sets it. The only opener, the connection detail's show-queue button, needs handlers.onShowQueue,
-    # which no panel handler builds, so the button never draws.
-    "offline-queue": "no route: PanelState.queue is never set and no handler sets onShowQueue, so the queue never opens",
     # The settings home lists an allowlist row, but sidepanelSettingsView settingsSubpage switches only on
     # connection, sites, jokes and appearance (default null): the allowlist page never opens.
     "settings-allowlist": (

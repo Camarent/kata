@@ -24,7 +24,7 @@ interface SummaryPanelProps {
 }
 
 /** Topic list of the ready state: name, concept count and, when onAddTopic is set, the Add-topic wa-button. */
-function SummaryTopics({
+export function SummaryTopics({
   topics,
   onAddTopic,
 }: {

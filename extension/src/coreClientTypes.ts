@@ -317,6 +317,14 @@ export interface GoalSource {
   added_at: string;
 }
 
+/** Body of `POST /v1/tracks/{id}/goals/{goal_id}/sources` (`SourceIn`). `concept_ids` links the source to concepts. */
+export interface SourceIn {
+  kind: "text" | "file" | "page";
+  label: string;
+  body: string;
+  concept_ids?: number[];
+}
+
 /** A list made from a goal's missing concepts (`GoalListOut`). */
 export interface GoalList {
   id: number;

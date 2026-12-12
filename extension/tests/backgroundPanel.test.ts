@@ -516,7 +516,9 @@ describe("panel goal messages", () => {
     const backend = {
       goals: (...args: unknown[]) => answer("goals", args),
       createGoal: (...args: unknown[]) => answer("createGoal", args),
+      trackGoals: (...args: unknown[]) => answer("trackGoals", args),
       goalSources: (...args: unknown[]) => answer("goalSources", args),
+      addGoalSource: (...args: unknown[]) => answer("addGoalSource", args),
       createGoalList: (...args: unknown[]) => answer("createGoalList", args),
     } as unknown as Backend;
     return { backend, calls };
@@ -528,11 +530,15 @@ describe("panel goal messages", () => {
     expect(await handlePanelMessage(backend, { type: "panel:createGoal", trackId: 4, input: { name: "Fractions", deadline: null } })).toEqual({ ok: true, data: "createGoal" });
     expect(await handlePanelMessage(backend, { type: "panel:goalSources", trackId: 4, goalId: 21 })).toEqual({ ok: true, data: "goalSources" });
     expect(await handlePanelMessage(backend, { type: "panel:createGoalList", trackId: 4, goalId: 21, input: { name: "Missing" } })).toEqual({ ok: true, data: "createGoalList" });
+    expect(await handlePanelMessage(backend, { type: "panel:trackGoals", trackIds: [4, 5] })).toEqual({ ok: true, data: "trackGoals" });
+    expect(await handlePanelMessage(backend, { type: "panel:addGoalSource", trackId: 4, goalId: 21, input: { kind: "text", label: "Notes", body: "x" } })).toEqual({ ok: true, data: "addGoalSource" });
     expect(calls).toEqual([
       { method: "goals", args: [4] },
       { method: "createGoal", args: [4, { name: "Fractions", deadline: null }] },
       { method: "goalSources", args: [4, 21] },
       { method: "createGoalList", args: [4, 21, { name: "Missing" }] },
+      { method: "trackGoals", args: [[4, 5]] },
+      { method: "addGoalSource", args: [4, 21, { kind: "text", label: "Notes", body: "x" }] },
     ]);
   });
 
@@ -541,11 +547,15 @@ describe("panel goal messages", () => {
     const refusal = { ok: false, error: "core answered HTTP 404", status: 404, code: "track_not_found" };
     expect(await handlePanelMessage(backend, { type: "panel:goals", trackId: 4 })).toEqual(refusal);
     expect(await handlePanelMessage(backend, { type: "panel:goalSources", trackId: 4, goalId: 21 })).toEqual(refusal);
+    expect(await handlePanelMessage(backend, { type: "panel:trackGoals", trackIds: [4] })).toEqual(refusal);
+    expect(await handlePanelMessage(backend, { type: "panel:addGoalSource", trackId: 4, goalId: 21, input: { kind: "text", label: "Notes", body: "x" } })).toEqual(refusal);
   });
 
   it("accepts the goal messages as panel messages", () => {
     expect(isPanelMessage({ type: "panel:goals", trackId: 4 })).toBe(true);
     expect(isPanelMessage({ type: "panel:createGoalList", trackId: 4, goalId: 21, input: { name: "x" } })).toBe(true);
+    expect(isPanelMessage({ type: "panel:trackGoals", trackIds: [4, 5] })).toBe(true);
+    expect(isPanelMessage({ type: "panel:addGoalSource", trackId: 4, goalId: 21, input: { kind: "text", label: "x", body: "y" } })).toBe(true);
   });
 });
 

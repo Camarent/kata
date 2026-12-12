@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { mountPreact } from "../jsx/mount";
 import { TEXT_SETTINGS_ALLOWLIST } from "../strings";
-import { BackButton } from "./settingsPages";
+import { BackButton } from "./backButton";
 
 const [L_TITLE, , , , , , , , FREE_NOTE, L_BACK] = TEXT_SETTINGS_ALLOWLIST;
 

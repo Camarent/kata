@@ -132,7 +132,7 @@ def _known_history(marks: list[tuple[int, str | None, datetime | None]]) -> list
     return history
 
 
-def _goal_out(conn: Conn, user_id: int, goal: Goal, window_days: int) -> GoalOut:
+def goal_out(conn: Conn, user_id: int, goal: Goal, window_days: int) -> GoalOut:
     marks = goal_marks(conn, user_id, goal.id)
     total = len(marks)
     known = sum(1 for _, state, _ in marks if state == KNOWN)
@@ -171,7 +171,7 @@ def create_goal_route(track_id: Ident, body: GoalIn, ctx: Caller, conn: Conn, cf
     goal = create_goal(conn, ctx.user_id, track_id, body.name, body.deadline)
     if goal is None:
         raise _track_not_found()
-    return _goal_out(conn, ctx.user_id, goal, int(cfg.get("planning", "velocity_window_days")))
+    return goal_out(conn, ctx.user_id, goal, int(cfg.get("planning", "velocity_window_days")))
 
 
 @router.get("", response_model=list[GoalOut])
@@ -181,7 +181,7 @@ def list_goals_route(track_id: Ident, ctx: Caller, conn: Conn, cfg: Cfg) -> list
         raise _track_not_found()
     window_days = int(cfg.get("planning", "velocity_window_days"))
     return [
-        _goal_out(conn, ctx.user_id, goal, window_days)
+        goal_out(conn, ctx.user_id, goal, window_days)
         for goal in list_goals(conn, ctx.user_id, track_id)
     ]
 

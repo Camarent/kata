@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { mountPreact } from "../jsx/mount";
+import { BackButton } from "./backButton";
 import {
   TEXT_SETTINGS_APPEARANCE,
   JOKE_INTERVAL_OPTIONS,
@@ -14,22 +15,6 @@ const [J_TITLE, J_SHOW, J_ONCE, , J_SOURCE, J_NOTE, J_BACK] =
   TEXT_SETTINGS_JOKES;
 const [A_TITLE, A_THEME, A_LIGHT, A_DARK, A_SYSTEM, A_BACK] =
   TEXT_SETTINGS_APPEARANCE;
-/** Back button, shown only when the caller gives a handler. */
-export function BackButton({
-  label,
-  onBack,
-}: {
-  label: string;
-  onBack: (() => void) | undefined;
-}): JSX.Element | null {
-  if (onBack === undefined) return null;
-  return (
-    <wa-button type="button" class="btn back" onClick={() => onBack()}>
-      {label}
-    </wa-button>
-  );
-}
-
 type SitesHandlers = {
   onRemove: (site: string) => void;
   onAdd: () => void;

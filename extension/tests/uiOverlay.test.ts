@@ -1,5 +1,5 @@
 import { queryAllDeep, queryDeep } from "./helpers/shadow";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   blockBulkRow,
   type ConceptAction,
@@ -9,6 +9,9 @@ import {
 } from "../src/ui/overlay/blockMenu";
 import { mountCardHost } from "../src/cardHost";
 import { mountFloatingUi } from "../src/content";
+import { placeBelow } from "../src/overlayActions";
+import { hideExamUnreadable, showExamUnreadable } from "../src/ui/overlay/examModeUnreadable";
+import { OVERLAY_HOST_ID } from "../src/ui/overlay/shadowHost";
 import type { StorageChangeSource } from "../src/examMode";
 import { SETTINGS_KEYS } from "../src/settingsStore";
 import type { StorageArea } from "../src/tokenStore";
@@ -206,6 +209,40 @@ describe("floating UI theme", () => {
     } finally {
       ui.dispose();
     }
+  });
+});
+
+describe("float placement under a block", () => {
+  // A block, its section quiz pin and a menu in one shadow root; the rects are stubbed (jsdom has no layout).
+  const rectOf = (top: number, bottom: number): DOMRect =>
+    ({ top, bottom, left: 0, right: 200, width: 200, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  const setup = (pinRect: DOMRect): { block: HTMLElement; menu: HTMLElement; host: HTMLElement } => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = host.attachShadow({ mode: "open" });
+    const block = document.createElement("p");
+    block.getBoundingClientRect = () => rectOf(50, 100);
+    const pin = document.createElement("div");
+    pin.className = "kata-quiz-pin";
+    pin.getBoundingClientRect = () => pinRect;
+    const menu = document.createElement("div");
+    menu.getBoundingClientRect = () => rectOf(110, 300);
+    root.append(block, pin, menu);
+    return { block, menu, host };
+  };
+
+  it("moves the menu below a quiz pin it would cover: top is the pin bottom plus 8", () => {
+    const { block, menu, host } = setup(rectOf(120, 150));
+    placeBelow(menu, block);
+    expect(menu.style.top).toBe("158px");
+    host.remove();
+  });
+
+  it("leaves the menu under its block when no quiz pin is covered", () => {
+    const { block, menu, host } = setup(rectOf(500, 540));
+    placeBelow(menu, block);
+    expect(menu.style.top).toBe("100px");
+    host.remove();
   });
 });
 
@@ -439,5 +476,27 @@ describe("concept Delete and Ignore", () => {
     expect(queryDeep(box, ".concept-undo")).toBeNull();
     expect(clock.pendingCount()).toBe(0);
     expect(onCommit).not.toHaveBeenCalled();
+  });
+});
+
+describe("exam unreadable notice", () => {
+  afterEach(() => {
+    hideExamUnreadable(document);
+    document.getElementById(OVERLAY_HOST_ID)?.remove();
+  });
+
+  it("renders the theme class with no inline style, and a second show adds no second notice", () => {
+    showExamUnreadable(document);
+    showExamUnreadable(document);
+    const notices = queryAllDeep(document, "#kata-exam-unreadable");
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.classList.contains("kata-exam-unreadable")).toBe(true);
+    expect(notices[0]?.style.cssText).toBe("");
+  });
+
+  it("hide removes the notice", () => {
+    showExamUnreadable(document);
+    hideExamUnreadable(document);
+    expect(queryDeep(document, "#kata-exam-unreadable")).toBeNull();
   });
 });

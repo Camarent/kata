@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GoalSource } from "../src/coreClientTypes";
+import { CoreOfflineError } from "../src/coreClient";
+import type { Goal, GoalSource, Track } from "../src/coreClientTypes";
 import type { PanelMessage } from "../src/messages";
 import type { PanelState } from "../src/sidepanelState";
 import type { TrackDetailView } from "../src/ui/panel/trackDetail";
-import { loadTrackSources } from "../src/trackSources";
+import { loadTrackList, loadTrackSources } from "../src/trackSources";
 
 type Send = <T>(message: PanelMessage) => Promise<T>;
 
@@ -124,5 +125,94 @@ describe("loadTrackSources", () => {
     expect(state.trackViews).toBe(before);
     expect(state.trackSourcesError).toBeUndefined();
     expect(draw).not.toHaveBeenCalled();
+  });
+});
+
+function trackOf(id: number): Track {
+  return {
+    id,
+    name: `Track ${id}`,
+    deadline: "2026-06-01",
+    priority: id,
+    status: "active",
+    items: [],
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+}
+
+function goalOf(trackId: number): Goal {
+  return {
+    id: trackId * 10,
+    track_id: trackId,
+    name: `Goal ${trackId}`,
+    deadline: null,
+    created_at: "2026-01-01T00:00:00Z",
+    known: 1,
+    total: 2,
+    progress: 0.5,
+    velocity_per_day: 0,
+    pace: "ok",
+    projected_finish: null,
+  };
+}
+
+function emptyListState(): PanelState {
+  return { session: null, rows: [], status: { kind: "idle" } } as unknown as PanelState;
+}
+
+describe("loadTrackList one goals request", () => {
+  it("sends one trackGoals request for three tracks and no per-track goals request", async () => {
+    const calls: PanelMessage[] = [];
+    const send: Send = async <T>(message: PanelMessage): Promise<T> => {
+      calls.push(message);
+      if (message.type === "panel:tracks") {
+        return { items: [trackOf(1), trackOf(2), trackOf(3)], next_before_id: null } as T;
+      }
+      if (message.type === "panel:trackGoals") {
+        // Track 2 has no goal: its list is empty.
+        return { 1: [goalOf(1)], 2: [], 3: [goalOf(3)] } as T;
+      }
+      throw new Error(`unexpected ${message.type}`);
+    };
+    const state = emptyListState();
+
+    await loadTrackList(state, send, vi.fn());
+
+    const batch = calls.filter((call) => call.type === "panel:trackGoals");
+    expect(batch).toEqual([{ type: "panel:trackGoals", trackIds: [1, 2, 3] }]);
+    expect(calls.filter((call) => call.type === "panel:goals")).toEqual([]);
+    expect(state.trackGoalIds).toEqual({ 1: 10, 3: 30 });
+    expect(state.trackViews?.[1]?.goal).toBe("Goal 1");
+    expect(state.trackViews?.[2]?.goal).toBe("");
+    expect(state.tracks?.state).toBe("ready");
+  });
+
+  it("leaves every track without a goal and still shows the list when the goals request is refused", async () => {
+    const send: Send = async <T>(message: PanelMessage): Promise<T> => {
+      if (message.type === "panel:tracks") {
+        return { items: [trackOf(1), trackOf(2)], next_before_id: null } as T;
+      }
+      throw new CoreOfflineError("refused");
+    };
+    const state = emptyListState();
+
+    await loadTrackList(state, send, vi.fn());
+
+    expect(state.trackGoalIds).toEqual({});
+    expect(state.trackViews?.[1]?.goal).toBe("");
+    expect(state.trackViews?.[2]?.goal).toBe("");
+    expect(state.tracks?.state).toBe("ready");
+  });
+
+  it("shows the could-not-load state when the track list is refused", async () => {
+    const send: Send = async <T>(_message: PanelMessage): Promise<T> => {
+      throw new CoreOfflineError("refused");
+    };
+    const state = emptyListState();
+
+    await loadTrackList(state, send, vi.fn());
+
+    expect(state.tracks?.state).toBe("error");
   });
 });

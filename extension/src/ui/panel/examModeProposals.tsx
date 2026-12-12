@@ -20,8 +20,8 @@ type ProposalRowProps = ExamModeProposalsHandlers & { row: ExamModeProposalRow }
 function ProposalRow({ row, onConfirm, onDismiss }: ProposalRowProps): JSX.Element {
   return (
     <li class="em-proposal">
-      <span class="em-prop-name">{row.name}</span>
-      <span class="em-prop-needs-practice">{EXAM_MODE_TEXT.propNeedsPractice}</span>
+      <span class="em-prop-name">{row.name}</span>{" "}
+      <span class="state em-prop-needs-practice">{EXAM_MODE_TEXT.propNeedsPractice}</span>
       {row.decision === null ? (
         <>
           <wa-button class="em-prop-confirm" onClick={() => onConfirm(row.key)}>

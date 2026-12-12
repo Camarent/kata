@@ -1,6 +1,8 @@
 import { REVIEW_TEXT } from "./ui/strings";
 import type { LastActionStore } from "./ui/undo";
 import type { PanelMessage, PanelReply, ReviewState, RuntimeLike } from "./messages";
+import { QUIZ_PIN_GAP_PX } from "./ui/overlay/quizPin";
+import { OVERLAY_HOST_ID } from "./ui/overlay/shadowHost";
 
 /** Sends one panel message through the background; returns the reply data, throws the background's error when it failed. */
 export async function panelData(runtime: RuntimeLike, message: PanelMessage): Promise<unknown> {
@@ -46,11 +48,43 @@ export function commitConceptAction(runtime: RuntimeLike, conceptId: number, act
   sendPanel(runtime, message).catch(() => undefined);
 }
 
-/** Places the menu under its block, in page coordinates. */
+/** Class of the section quiz pin card (quizPin.tsx). */
+const QUIZ_PIN_CLASS = "kata-quiz-pin";
+
+function intersects(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/**
+ * The section quiz pins a menu can cover: those in the menu's own root, and those in the page's
+ * overlay shadow root, where renderQuizPin mounts them while the menu host sits in the page body.
+ */
+function quizPinsNear(menu: HTMLElement): HTMLElement[] {
+  const roots: ParentNode[] = [];
+  const own = menu.getRootNode();
+  if (own instanceof Document || own instanceof DocumentFragment) roots.push(own);
+  const overlay = menu.ownerDocument.getElementById(OVERLAY_HOST_ID)?.shadowRoot;
+  if (overlay && overlay !== own) roots.push(overlay);
+  return roots.flatMap((root) => [...root.querySelectorAll<HTMLElement>(`.${QUIZ_PIN_CLASS}`)]);
+}
+
+/**
+ * Places the menu under its block, in page coordinates. When the menu would cover a section quiz
+ * pin in the same overlay root, the menu moves below that pin; the pin stays where it is.
+ */
 export function placeBelow(menu: HTMLElement, block: HTMLElement): void {
   const rect = block.getBoundingClientRect();
   const view = block.ownerDocument.defaultView;
+  const scrollY = view?.scrollY ?? 0;
   menu.style.position = "absolute";
-  menu.style.top = `${rect.bottom + (view?.scrollY ?? 0)}px`;
+  menu.style.top = `${rect.bottom + scrollY}px`;
   menu.style.left = `${rect.left + (view?.scrollX ?? 0)}px`;
+  const menuRect = menu.getBoundingClientRect();
+  for (const pin of quizPinsNear(menu)) {
+    const pinRect = pin.getBoundingClientRect();
+    if (intersects(menuRect, pinRect)) {
+      menu.style.top = `${pinRect.bottom + QUIZ_PIN_GAP_PX + scrollY}px`;
+      return;
+    }
+  }
 }

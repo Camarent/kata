@@ -8,12 +8,14 @@ Set KATA_BROWSER_SHOTS_DIR to write the PNGs (see browser/shots.py); unset, the 
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 
 from browser.panel_page import panel_url
+from browser.stub_core import NO_CONTENT
 from tests.browser.proto_seed import (
     CONCEPT_BY_ID,
     COURSE_TITLE,
@@ -26,8 +28,10 @@ from tests.browser.shots import load_shot_plan
 
 PLAN = load_shot_plan()
 
-# The four study screens of the inventory.
-GROUP_IDS: frozenset[str] = frozenset({"quiz-run", "quiz-end", "course-page", "exam-run"})
+# The four study screens of the inventory, plus quiz-run-loading (the quiz run while its questions load).
+GROUP_IDS: frozenset[str] = frozenset(
+    {"quiz-run", "quiz-run-loading", "quiz-end", "course-page", "exam-run"}
+)
 
 COURSE_ID = 4
 STUB_COURSES = {
@@ -85,6 +89,26 @@ def _open_quiz_run(driver: Any, wait: Any) -> None:
     _wait_present(wait, "section.quiz-run wa-button.stop")
 
 
+# The quiz run asks the core for its questions on GET /quiz/mini. The stub holds that answer on QUIZ_GATE,
+# so the quiz-run-loading setup can see the loading line; the gate opens after the shots, releasing the request.
+QUIZ_MINI_PATH = "/quiz/mini"
+QUIZ_GATE = threading.Event()
+QUIZ_GATE_TIMEOUT_SECONDS = 30
+LOADING_LINE_SELECTOR = "section.quiz-run p.status"
+
+
+def _gated_quiz_mini() -> Any:
+    """The stub's /quiz/mini answer: hold until the test opens QUIZ_GATE, then answer 204 (no questions)."""
+    QUIZ_GATE.wait(QUIZ_GATE_TIMEOUT_SECONDS)
+    return NO_CONTENT
+
+
+def _open_quiz_run_loading(driver: Any, wait: Any) -> None:
+    """Quiz run with the question request held: the run shows its one loading status line."""
+    _open_quiz_run(driver, wait)
+    _wait_present(wait, LOADING_LINE_SELECTOR)
+
+
 def _open_course_page(driver: Any, wait: Any) -> None:
     """Courses tab, the course row opens the preview, its Open page button shows the course page."""
     _click(driver, "nav.tabs wa-tab.tab-courses")
@@ -98,6 +122,7 @@ def _open_course_page(driver: Any, wait: Any) -> None:
 
 SCREEN_SETUPS: dict[str, Callable[[Any, Any], None]] = {
     "quiz-run": _open_quiz_run,
+    "quiz-run-loading": _open_quiz_run_loading,
     "course-page": _open_course_page,
 }
 
@@ -123,12 +148,19 @@ def test_group_ids_are_covered() -> None:
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
 @pytest.mark.parametrize("screen", SCREENS)
-def test_proto_study_shot(browser_name: str, color_scheme: str, screen: str, driver: Any) -> None:
+def test_proto_study_shot(
+    browser_name: str, color_scheme: str, screen: str, driver: Any, request: pytest.FixtureRequest
+) -> None:
     routes: dict[str, Any] = {
         "/v1/tracks": STUB_TRACKS,
         "/v1/courses": STUB_COURSES,
         f"/v1/courses/{COURSE_ID}/regenerate-preview": COURSE_PREVIEW,
     }
+    if screen == "quiz-run-loading":
+        # Held until the finalizer sets the gate, so no request thread outlives the test.
+        QUIZ_GATE.clear()
+        request.addfinalizer(QUIZ_GATE.set)
+        routes[QUIZ_MINI_PATH] = _gated_quiz_mini
     with signed_in_panel(driver, browser_name, color_scheme, routes) as (base_url, wait, _received):
         # The course row opens only with an open_url (as in the learn shots), so the stub names its own port now.
         routes["/v1/courses"] = {

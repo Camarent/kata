@@ -32,7 +32,17 @@ LESSON_PATH = "/lesson.html"
 FLOAT_PATH = "/float.html"
 # Ids from the screen inventory (extension/tests/fixtures/screen-inventory.json) that this file shoots or
 # lists as unreachable: every one is in exactly one of SCREEN_SETUPS and UNREACHABLE.
-GROUP_IDS = frozenset({"scan-results", "summary-panel", "review", "card-scan", "card-summary"})
+GROUP_IDS = frozenset(
+    {
+        "scan-results",
+        "summary-panel",
+        "review",
+        "card-scan",
+        "card-summary",
+        "card-scan-done",
+        "card-summary-filled",
+    }
+)
 
 TABS_SELECTOR = "nav.tabs"
 REVIEW_TAB_SELECTOR = "nav.tabs wa-tab.tab-review"
@@ -65,7 +75,10 @@ CARD_MAIN_SELECTOR = ".card-main"
 CARD_SCAN_BUTTON_SELECTOR = ".card-main .scan"
 CARD_SUMMARY_BUTTON_SELECTOR = ".card-main .summary"
 CARD_SCAN_SELECTOR = ".card-scan .status.scanning"
+CARD_SCAN_DONE_SELECTOR = ".card-scan .status.done"
+CARD_SCAN_BACK_SELECTOR = ".card-scan .back"
 CARD_SUMMARY_SELECTOR = ".card-summary"
+CARD_SUMMARY_TEXT_SELECTOR = ".card-summary .page-text"
 
 # The sample concept and topic of the scan: a stub core answers the chunk index as the block id.
 SAMPLE_CONCEPT = CONCEPT_BY_ID["syn"]
@@ -99,6 +112,11 @@ DONE_ROUTES: dict[str, Any] = {
             ]
         },
     },
+}
+# The card's summary request (POST /summary) answers with the page summary text: the filled summary screen.
+SUMMARY_ROUTES: dict[str, Any] = {
+    **DONE_ROUTES,
+    "/summary": {"summary": "A short summary of the sample page."},
 }
 RUNNING_ROUTES: dict[str, Any] = {"/jobs": {"id": 1}, "/jobs/1": {"status": "running"}}
 # The review tab loads the concept marks (one sample concept), checks them against the lesson and orders them
@@ -218,6 +236,24 @@ def _card_scan(driver: Any, browser_name: str, page_server: str) -> Generator[No
 
 
 @contextmanager
+def _scanned_card(
+    driver: Any, browser_name: str, page_server: str, routes: dict[str, Any]
+) -> Generator[None]:
+    """The floating card after a finished scan: the status reads done."""
+    with _float_card(driver, browser_name, page_server, routes):
+        _click(driver, CARD_SCAN_BUTTON_SELECTOR)
+        _wait_for(driver, CARD_SCAN_DONE_SELECTOR)
+        yield
+
+
+@contextmanager
+def _card_scan_done(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
+    """The floating card after a finished scan: the status reads done."""
+    with _scanned_card(driver, browser_name, page_server, DONE_ROUTES):
+        yield
+
+
+@contextmanager
 def _card_summary(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
     """The floating card's summary screen, opened from the card's summary button."""
     with _float_card(driver, browser_name, page_server, DONE_ROUTES):
@@ -226,12 +262,25 @@ def _card_summary(driver: Any, browser_name: str, page_server: str) -> Generator
         yield
 
 
+@contextmanager
+def _card_summary_filled(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
+    """The floating card's summary screen with the topics of a finished scan."""
+    with _scanned_card(driver, browser_name, page_server, SUMMARY_ROUTES):
+        _click(driver, CARD_SCAN_BACK_SELECTOR)
+        _wait_for(driver, CARD_MAIN_SELECTOR)
+        _click(driver, CARD_SUMMARY_BUTTON_SELECTOR)
+        _wait_for(driver, CARD_SUMMARY_TEXT_SELECTOR)
+        yield
+
+
 # One setup per reachable inventory id. A setup yields once its screen is drawn in the real extension.
 SCREEN_SETUPS: dict[str, Any] = {
     "scan-results": _scan_results,
     "review": _review,
     "card-scan": _card_scan,
+    "card-scan-done": _card_scan_done,
     "card-summary": _card_summary,
+    "card-summary-filled": _card_summary_filled,
 }
 # Inventory ids the built extension cannot reach, with the caller chain traced. The reason names the gap.
 UNREACHABLE: dict[str, str] = {

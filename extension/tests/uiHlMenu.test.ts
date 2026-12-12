@@ -287,6 +287,27 @@ describe("attachHlHover", () => {
     expect(host.className).toBe(classBefore);
   });
 
+  it("the popover sits HL_MENU_GAP_PX below the word and is marked as anchored to the word", () => {
+    const host = hostWord();
+    vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
+      top: 100,
+      bottom: 120,
+      left: 40,
+      right: 80,
+      width: 40,
+      height: 20,
+      x: 40,
+      y: 100,
+      toJSON: () => ({}),
+    });
+    cleanups.push(attachHlHover(host, optsOf()));
+    host.dispatchEvent(new MouseEvent("mouseenter"));
+    const popover = queryDeep<HTMLElement>(document, ".kata-popover");
+    expect(popover?.style.top).toBe(`${120 + 6}px`);
+    expect(popover?.style.left).toBe("40px");
+    expect(popover?.getAttribute("data-anchor")).toBe("word");
+  });
+
   it("focus leaving the word and the menu closes the popover", () => {
     const host = hostWord();
     cleanups.push(attachHlHover(host, optsOf()));

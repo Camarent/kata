@@ -92,24 +92,26 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
         <p>{START_NOTE}</p>
       </wa-card>
       {body}
-      <button
-        type="button"
-        class="btn primary"
-        disabled={loadFailed}
-        onClick={() => void handlers.onOpenCourse(course.id)}
-      >
-        {OPEN_PAGE}
-      </button>
-      <button type="button" class="btn" disabled={loadFailed} onClick={() => props.onRegenerate()}>
-        {REGENERATE}
-      </button>
-      {/* Start exam opens the course page (handlers.onOpenCourse); the exam runs there. */}
-      <button type="button" class="btn" onClick={() => void handlers.onOpenCourse(course.id)}>
-        {START_EXAM}
-      </button>
-      <button type="button" class="btn" onClick={() => props.onBack()}>
-        {BACK}
-      </button>
+      <div class="course-actions">
+        <button
+          type="button"
+          class="btn primary"
+          disabled={loadFailed}
+          onClick={() => void handlers.onOpenCourse(course.id)}
+        >
+          {OPEN_PAGE}
+        </button>
+        <button type="button" class="btn" disabled={loadFailed} onClick={() => props.onRegenerate()}>
+          {REGENERATE}
+        </button>
+        {/* Start exam opens the course page (handlers.onOpenCourse); the exam runs there. */}
+        <button type="button" class="btn" onClick={() => void handlers.onOpenCourse(course.id)}>
+          {START_EXAM}
+        </button>
+        <button type="button" class="btn" onClick={() => props.onBack()}>
+          {BACK}
+        </button>
+      </div>
     </section>
   );
 }

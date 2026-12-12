@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CoreClient } from "../src/coreClient";
 import { jobStatus, setKnown } from "../src/coreClientMarks";
 import { regenerateCourse } from "../src/coreClientCourses";
-import { getTrack } from "../src/coreClientTracks";
+import { addGoalSource, getTrack } from "../src/coreClientTracks";
 import { getSession } from "../src/coreClientExamMode";
 import { libraryApi } from "../src/coreClientLibrary";
 
@@ -31,6 +31,7 @@ describe("core client path encoding", () => {
     ["setKnown", (c: CoreClient) => setKnown(c, hostile), `/marks/${ENCODED}`],
     ["regenerateCourse", (c: CoreClient) => regenerateCourse(c, hostile), `/v1/courses/${ENCODED}/regenerate`],
     ["getTrack", (c: CoreClient) => getTrack(c, hostile), `/v1/tracks/${ENCODED}`],
+    ["addGoalSource", (c: CoreClient) => addGoalSource(c, hostile, hostile, { kind: "text", label: "x", body: "" }), `/v1/tracks/${ENCODED}/goals/${ENCODED}/sources`],
     ["getSession", (c: CoreClient) => getSession(c, hostile), `/exam-mode/sessions/${ENCODED}`],
     ["listConceptAliases", (c: CoreClient) => libraryApi(c).listConceptAliases(hostile), `/concepts/${ENCODED}/aliases`],
     ["addConceptsToList", (c: CoreClient) => libraryApi(c).addConceptsToList(hostile, []), `/v1/lists/${ENCODED}/concepts`],

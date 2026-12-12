@@ -68,8 +68,29 @@ describe("source and exam screens, one test per inventory state", () => {
       expect(h.onChooseFile).toHaveBeenCalledTimes(1);
       expect(h.onUsePage).toHaveBeenCalledTimes(1);
       expect(h.onUseCourse).toHaveBeenCalledTimes(1);
-      expect(h.onAddSource).toHaveBeenCalledTimes(1);
+      // No text typed: submit sends nothing.
+      expect(h.onAddSource).not.toHaveBeenCalled();
       expect(h.onCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("paste text: submit with blank text does not call onAddSource; typed text reaches it", async () => {
+      const h = handlers();
+      root.append(renderSourceAdd({ status: "idle" }, h));
+      buttonNamed(root, PASTE).click();
+      // Preact renders the paste box after the click; let that render run.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const box = root.querySelector<HTMLTextAreaElement>("textarea.paste-text-input");
+      if (box === null) throw new Error("no paste box");
+      box.value = "   ";
+      box.dispatchEvent(new Event("input"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      buttonNamed(root, SUBMIT).click();
+      expect(h.onAddSource).not.toHaveBeenCalled();
+      box.value = "Chapter 1 text";
+      box.dispatchEvent(new Event("input"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      buttonNamed(root, SUBMIT).click();
+      expect(h.onAddSource).toHaveBeenCalledWith("Chapter 1 text");
     });
 
     it("reading: shows Reading the source... and disables the options and submit", () => {

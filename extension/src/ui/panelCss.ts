@@ -5,6 +5,14 @@
  */
 import { SHARED_RULES_CSS } from "./sharedCss";
 import { TOKENS_CSS } from "./tokens";
+import { COURSE_CSS } from "./panel/courseCss";
+import { EM_CSS } from "./panel/emCss";
+import { HEADER_CSS } from "./panel/headerCss";
+import { SCAN_FRAME_CSS } from "./panel/scanFrameCss";
+import { SCAN_ROWS_CSS } from "./panel/scanRowsCss";
+import { REVIEW_CSS } from "./panel/reviewCss";
+import { SETTINGS_CSS } from "./panel/settingsCss";
+import { TRACKS_CSS } from "./panel/tracksCss";
 
 /** Panel shell, fields, tree, rows, review bars and banners; the shared base comes from sharedCss. */
 export const PANEL_RULES_CSS = `
@@ -68,6 +76,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .panel-head wa-switch.exam-mode-switch { font-size: var(--font-size-xs); }
 /* Sign-in and signed-out screens: one box only (the wa-button draws its own), no border on the form or the block. */
 .signin, .signed-out { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 0; }
+/* The label must take the form width: with align-items:flex-start it shrink-wraps to the wa-input's intrinsic width. */
+.signin label { width: 100%; }
 .connind { font: inherit; font-size: var(--font-size-xs); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; padding: var(--space-0-5) var(--space-2); min-height: 36px; min-width: 36px; cursor: pointer; color: var(--color-text); display: inline-flex; align-items: center; gap: var(--space-1); }
 .tabs { display: flex; border-bottom: 1px solid var(--color-border); }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
@@ -141,6 +151,17 @@ export const STATUS_RULES_CSS = `
 .empty { color: var(--color-text-muted); text-align: center; padding: var(--space-3) 0; }
 `;
 
-/** Panel styles: tokens, the shared base, the status rules, then the panel rules. */
+/** Panel styles: tokens, the shared base, the status rules, the panel rules, then the per-screen rules. */
 export const PANEL_CSS =
-  TOKENS_CSS + SHARED_RULES_CSS + STATUS_RULES_CSS + PANEL_RULES_CSS;
+  TOKENS_CSS +
+  SHARED_RULES_CSS +
+  STATUS_RULES_CSS +
+  PANEL_RULES_CSS +
+  HEADER_CSS +
+  SCAN_FRAME_CSS +
+  SCAN_ROWS_CSS +
+  REVIEW_CSS +
+  SETTINGS_CSS +
+  TRACKS_CSS +
+  COURSE_CSS +
+  EM_CSS;

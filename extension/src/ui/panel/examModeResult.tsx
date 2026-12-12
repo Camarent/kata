@@ -104,17 +104,25 @@ function ExamModeResult({
         </>
       )}
 
-      <label>{EXAM_MODE_TEXT.resultScore}</label>
-      <input type="text" name="score" value={score} />
+      <label>
+        {EXAM_MODE_TEXT.resultScore}
+        <input type="text" name="score" value={score} />
+      </label>
 
       <label>{EXAM_MODE_TEXT.resultDate}</label>
       <input type="date" name="result_date" value={resultDate} />
 
       <p class="em-result-passfail-label">{EXAM_MODE_TEXT.resultPassfail}</p>
-      <label>{EXAM_MODE_TEXT.resultPassed}</label>
-      <input type="radio" name="passed" value="passed" checked={passed === true} onChange={decided} />
-      <label>{EXAM_MODE_TEXT.resultNotPassed}</label>
-      <input type="radio" name="passed" value="not-passed" checked={passed === false} onChange={decided} />
+      <div class="em-result-passfail">
+        <label>
+          <input type="radio" name="passed" value="passed" checked={passed === true} onChange={decided} />
+          {EXAM_MODE_TEXT.resultPassed}
+        </label>
+        <label>
+          <input type="radio" name="passed" value="not-passed" checked={passed === false} onChange={decided} />
+          {EXAM_MODE_TEXT.resultNotPassed}
+        </label>
+      </div>
 
       <button ref={save} type="button" class="btn em-result-save" disabled={passed === null} onClick={() => void submit()}>
         {EXAM_MODE_TEXT.resultSave}

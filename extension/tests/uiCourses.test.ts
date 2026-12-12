@@ -737,25 +737,21 @@ describe("courses tab sort", () => {
   ];
   const titles = (root: HTMLElement) => Array.from(root.querySelectorAll(".course-card > span:first-child")).map((n) => n.textContent);
 
-  it("offers the A to Z and Z to A directions in a Sort by select and lists the courses by title", () => {
+  it("draws the shared sort control with the name key and lists the courses by title", () => {
     const root = document.createElement("div");
     document.body.append(root);
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
-    const select = root.querySelector<HTMLSelectElement>(".selwrap select");
-    expect(Array.from(select?.options ?? [], (o) => o.textContent)).toEqual(["A to Z", "Z to A"]);
-    expect(select?.value).toBe("direct");
+    expect(root.querySelector("select")).toBeNull();
+    expect(root.querySelector(".sort-control .sort-order")?.getAttribute("data-order")).toBe("direct");
     expect(titles(root)).toEqual(["Linear algebra", "Zoology"]);
   });
 
-  it("reports a change of the select to onSort with the name key and the chosen direction", () => {
+  it("reports a click on the direction button to onSort with the name key and the toggled direction", () => {
     const onSort = vi.fn();
     const root = document.createElement("div");
     document.body.append(root);
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), onSort }));
-    const select = root.querySelector<HTMLSelectElement>(".selwrap select");
-    if (select === null) throw new Error("no sort select");
-    select.value = "inverse";
-    select.dispatchEvent(new Event("change"));
+    root.querySelector<HTMLButtonElement>(".sort-control .sort-order")?.click();
     expect(onSort).toHaveBeenCalledWith("name", "inverse");
   });
 
@@ -764,7 +760,7 @@ describe("courses tab sort", () => {
     document.body.append(inverse);
     inverse.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), order: "inverse" }));
     expect(titles(inverse)).toEqual(["Zoology", "Linear algebra"]);
-    expect(inverse.querySelector<HTMLSelectElement>(".selwrap select")?.value).toBe("inverse");
+    expect(inverse.querySelector(".sort-control .sort-order")?.getAttribute("data-order")).toBe("inverse");
   });
 
   it("a redraw with the stored order keeps it", () => {
@@ -773,6 +769,6 @@ describe("courses tab sort", () => {
     document.body.append(redraw);
     redraw.append(renderCoursesTab(handlers(), props));
     expect(titles(redraw)).toEqual(["Zoology", "Linear algebra"]);
-    expect(redraw.querySelector<HTMLSelectElement>(".selwrap select")?.value).toBe("inverse");
+    expect(redraw.querySelector(".sort-control .sort-order")?.getAttribute("data-order")).toBe("inverse");
   });
 });

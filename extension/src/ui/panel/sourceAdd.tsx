@@ -20,7 +20,8 @@ export interface SourceAddHandlers {
   onChooseFile: () => void;
   onUsePage: () => void;
   onUseCourse: () => void;
-  onAddSource: () => void;
+  /** Submits the pasted text; never called with empty or blank text. */
+  onAddSource: (text: string) => void;
   onCancel: () => void;
 }
 
@@ -33,6 +34,7 @@ interface SourceAddScreenProps {
 function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
   const reading = props.status === "reading";
   const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState("");
   return (
     <section class="source-add">
       <h2>{TITLE}</h2>
@@ -56,11 +58,21 @@ function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
       <wa-button class="btn use-course" type="button" disabled={reading} onClick={() => handlers.onUseCourse()}>
         {USE_COURSE}
       </wa-button>
-      {pasting && <textarea class="paste-text-input" aria-label={PASTE} disabled={reading} />}
+      {pasting && (
+        <textarea
+          class="paste-text-input"
+          aria-label={PASTE}
+          disabled={reading}
+          value={text}
+          onInput={(event) => setText(event.currentTarget.value)}
+        />
+      )}
       {reading && <p class="status">{READING}</p>}
       {props.status === "failed" && <p class="status error">{FAILED}</p>}
       {props.status === "not-teaching" && <p class="status">{NOT_TEACHING}</p>}
-      <wa-button class="btn add-source" type="button" disabled={reading} onClick={() => handlers.onAddSource()}>
+      <wa-button class="btn add-source" type="button" disabled={reading} onClick={() => {
+          if (text.trim() !== "") handlers.onAddSource(text);
+        }}>
         {SUBMIT}
       </wa-button>
       <wa-button class="btn cancel" type="button" onClick={() => handlers.onCancel()}>

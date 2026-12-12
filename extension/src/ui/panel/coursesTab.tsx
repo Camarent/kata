@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
 import type { CourseSummary } from "../../coreClient";
-import type { SortKey, SortOrder } from "../sortControl";
+import { SortControl, type SortKey, type SortOrder } from "../sortControl";
 import { mountPreactRoot } from "../jsx/mount";
 import { COURSE_VERSION_LABEL, COURSES_TAB_TEXT } from "../strings";
 import type { CourseLink } from "../../messages";
@@ -21,14 +21,8 @@ const GENERATE = COURSES_TAB_TEXT.generate;
 const LOAD_FAILED = COURSES_TAB_TEXT.loadFailed;
 const SERVER_DOWN = COURSES_TAB_TEXT.serverDown;
 const NEW_LIST = COURSES_TAB_TEXT.newList;
-const SORT_BY = COURSES_TAB_TEXT.sortBy;
-const A_TO_Z = COURSES_TAB_TEXT.aToZ;
-const Z_TO_A = COURSES_TAB_TEXT.zToA;
-/** The courses sort select offers the two directions of the name sort, as the reference shows. */
-const COURSE_ORDER_OPTIONS: ReadonlyArray<readonly [SortOrder, string]> = [
-  ["direct", A_TO_Z],
-  ["inverse", Z_TO_A],
-];
+/** The courses sort control offers the name key only, as the reference shows; the other keys are hidden. */
+const COURSE_HIDDEN_KEYS: readonly SortKey[] = ["added", "viewed", "relevance"];
 
 /** Opens a course's preview; a refused open shows its error text on the error line and turns the button on again. */
 async function openCourse(
@@ -126,22 +120,12 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
   } else {
     body = (
       <>
-        <label class="selwrap">
-          {SORT_BY}
-          <select
-            value={order}
-            onChange={(event) => {
-              const next = COURSE_ORDER_OPTIONS.find(([value]) => value === event.currentTarget.value)?.[0];
-              if (next !== undefined) props.onSort?.("name", next);
-            }}
-          >
-            {COURSE_ORDER_OPTIONS.map(([value, text]) => (
-              <option key={value} value={value}>
-                {text}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SortControl
+          sort="name"
+          order={order}
+          hidden={COURSE_HIDDEN_KEYS}
+          onChange={(sort, next) => props.onSort?.(sort, next)}
+        />
         <ul class="course-list">
           {sortCourses(props.courses, order).map((course) => (
             <li key={course.id}>

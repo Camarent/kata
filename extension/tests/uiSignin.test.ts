@@ -54,11 +54,11 @@ describe("sign-in form", () => {
     await vi.waitFor(() => expect(onSignIn).toHaveBeenCalledWith({ baseUrl: "https://kata.example.org" }));
   });
 
-  it("shows the header with the logo, the app name and the Server down chip when not connected", () => {
+  it("shows the header with the logo and the app name, and no Server down chip when not connected", () => {
     const screen = renderSignIn(handlers(), { prefill: "", canCancel: false, connected: false });
     expect(screen.querySelector(".panel-head .logo svg")).not.toBeNull();
     expect(screen.querySelector(".panel-head .app-name")?.textContent).toBe(TEXT_APP_NAME);
-    expect(screen.querySelector(".panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
+    expect(screen.querySelector(".panel-head .connind")).toBeNull();
   });
 
   it("shows the Connected chip only when connected is true", () => {

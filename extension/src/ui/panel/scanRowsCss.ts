@@ -1,0 +1,11 @@
+/**
+ * Scan-results row styles: the "I know this" control stays on its item row at the 390 px panel width,
+ * and the row actions take the quiet button style so the concept name reads first. Colours come from
+ * the theme tokens (tokens.ts), so the rows follow dark and light the same way the frame does. The
+ * css hub joins this string into the panel stylesheet.
+ */
+
+export const SCAN_ROWS_CSS = `
+.scan-results .rrow { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); }
+.scan-results .rrow .btn { background: transparent; border-color: transparent; color: var(--color-text); font-weight: 400; box-shadow: none; }
+`;
