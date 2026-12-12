@@ -21,6 +21,8 @@ LOOPBACK = "127.0.0.1"
 LOCAL_MODEL_KEY = "kata.localModel"
 TABS_SELECTOR = "nav.tabs"
 SETTINGS_TAB_SELECTOR = ".panel-head wa-button.open-settings"
+# The local model fields live on the Models page, opened from its settings home button (settingsHome.tsx).
+MODELS_BUTTON_SELECTOR = "section.settings-home wa-button.open-models"
 ADDRESS_SELECTOR = ".local-model-address"
 STATUS_SELECTOR = ".local-model-status"
 CHECK_SELECTOR = ".local-model-check"
@@ -66,6 +68,10 @@ def _open_settings_with_closed_model(
         driver, PANEL_WAIT_SECONDS, ignored_exceptions=(stale,)
     )
     clicker.until(lambda d: d.find_element("css selector", SETTINGS_TAB_SELECTOR).click() or True)
+    wait.until(
+        lambda d: d.execute_script(f"return !!document.querySelector('{MODELS_BUTTON_SELECTOR}')")
+    )
+    clicker.until(lambda d: d.find_element("css selector", MODELS_BUTTON_SELECTOR).click() or True)
     wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{ADDRESS_SELECTOR}')"))
 
 
