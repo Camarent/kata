@@ -4,7 +4,7 @@ import type { SettingsPageHandlers } from "../src/types";
 import { button } from "../src/ui/dom";
 import { routeScreen } from "../src/ui/panel/router";
 import { SCREENS } from "../src/ui/panel/screens";
-import { INLINE_PENDING_COPY, PIN_TEXT, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
+import { EXAM_MODE_TEXT, INLINE_PENDING_COPY, PIN_TEXT, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
 import { renderScanStrip } from "../src/ui/panel/scanStrip";
 import { OidcSettingsError } from "../src/oidcSettings";
 import { failureMessage } from "../src/ui/failureMessages";
@@ -240,6 +240,28 @@ describe("panel shell screens, one test per inventory state", () => {
       expect(root.querySelector("div.panel-head wa-button.focus-toggle")?.getAttribute("aria-pressed")).toBe("false");
       renderPanel(root, connected({ serverUp: true, unsynced: 0 }), { ...handlers(), onFocusToggle: vi.fn() });
       expect(root.querySelector("div.panel-head wa-button.focus-toggle")?.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("exam mode switch: sits in the header row, not above the tab bar, and a click calls onExamModeToggle", () => {
+      const onExamModeToggle = vi.fn();
+      renderPanel(root, { ...connected({ serverUp: true, unsynced: 0 }), examMode: false }, { ...handlers(), onExamModeToggle });
+      const toggle = root.querySelector<HTMLElement>("wa-switch.exam-mode-switch");
+      expect(toggle?.closest("div.panel-head")).not.toBeNull();
+      expect(toggle?.hasAttribute("checked")).toBe(false);
+      toggle?.click();
+      expect(onExamModeToggle).toHaveBeenCalledWith(true);
+    });
+
+    it("exam mode switch: the helper line shows only while exam mode is on", () => {
+      renderPanel(root, { ...connected({ serverUp: true, unsynced: 0 }), examMode: false }, { ...handlers(), onExamModeToggle: vi.fn() });
+      expect(root.querySelector("p.em-switch-effect")).toBeNull();
+      renderPanel(root, { ...connected({ serverUp: true, unsynced: 0 }), examMode: true }, { ...handlers(), onExamModeToggle: vi.fn() });
+      expect(root.querySelector("p.em-switch-effect")?.textContent).toBe(EXAM_MODE_TEXT.switchEffect);
+    });
+
+    it("exam mode switch: no switch is drawn when the panel has no exam toggle handler", () => {
+      renderPanel(root, connected({ serverUp: true, unsynced: 0 }), handlers());
+      expect(root.querySelector("wa-switch.exam-mode-switch")).toBeNull();
     });
 
     it("connected: shows Connected with no retry button", () => {

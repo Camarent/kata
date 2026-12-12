@@ -61,12 +61,14 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .settings-row wa-button::part(base) { justify-content: flex-start; width: 100%; min-height: 36px; text-align: left; color: var(--color-text); }
 /* Header Settings button: its 36 px target, so the header stays one 48 px row. */
 .panel-head wa-button.open-settings::part(base) { min-height: 36px; font-size: var(--font-size-xs); }
+/* Header exam switch: one compact control in the header row, its label at the header text size. */
+.panel-head wa-switch.exam-mode-switch { font-size: var(--font-size-xs); }
 /* Sign-in and signed-out screens: one box only (the wa-button draws its own), no border on the form or the block. */
 .signin, .signed-out { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 0; }
 .connind { font: inherit; font-size: var(--font-size-xs); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; padding: var(--space-0-5) var(--space-2); min-height: 36px; min-width: 36px; cursor: pointer; color: var(--color-text); display: inline-flex; align-items: center; gap: var(--space-1); }
 .tabs { display: flex; border-bottom: 1px solid var(--color-border); }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
-.tabs wa-tab { flex: 1 1 0; min-width: 0; }
+.tabs wa-tab { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tabs wa-tab::part(base) { padding: var(--space-2) var(--space-1); font-size: var(--font-size-xs); width: 100%; justify-content: center; white-space: nowrap; text-align: center; }
 .tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: var(--space-2) 0; font-size: var(--font-size-small); }
 .tabs .tab[aria-pressed="true"], .tabs .tab[aria-selected="true"] { background: none; color: var(--color-text); border-bottom-color: var(--color-accent); font-weight: 600; }

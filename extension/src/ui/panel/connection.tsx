@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
 import { INLINE_PENDING_COPY, SCAN_RESULTS_TEXT, TEXT_APP_NAME, TEXT_CONN_DETAIL, TEXT_FOCUS_CONFIRM } from "../strings";
+import { ExamModeSwitch } from "./examModeSwitch";
 
 const [CONNECTED, SERVER_DOWN, RETRY_NOW, SHOW_UNSYNCED, SCAN_OFF] = TEXT_CONN_DETAIL;
 
@@ -24,15 +25,23 @@ export interface FocusToggle {
   onToggle: () => void;
 }
 
-/** Header block: the app name, the one connection status once the link state is known, the Focus mode button and the Settings button. */
+/** Exam mode of the header: whether it is on, and the toggle that switches it. */
+export interface ExamToggle {
+  on: boolean;
+  onToggle: (next: boolean) => void;
+}
+
+/** Header block: the app name, the one connection status once the link state is known, the Focus mode button, the exam mode switch and the Settings button. */
 function ConnectionHead({
   link,
   onSettings,
   focus,
+  exam,
 }: {
   link: ConnectionDetailProps | undefined;
   onSettings: () => void;
   focus: FocusToggle | undefined;
+  exam: ExamToggle | undefined;
 }): JSX.Element {
   return (
     <div class="panel-head connection">
@@ -48,6 +57,7 @@ function ConnectionHead({
           {TEXT_FOCUS_CONFIRM[0]}
         </wa-button>
       )}
+      {exam !== undefined && <ExamModeSwitch on={exam.on} onToggle={exam.onToggle} />}
       <wa-button type="button" class="open-settings" onClick={() => onSettings()}>
         {SCAN_RESULTS_TEXT.settings}
       </wa-button>
@@ -57,15 +67,16 @@ function ConnectionHead({
 
 /**
  * Compact panel header: the app name, the connection indicator (once the link state is known), the Focus mode
- * button (when focus is given) and the Settings button. The server URL, Change server and Disconnect live on
- * the Settings connection page.
+ * button (when focus is given), the exam mode switch (when exam is given) and the Settings button. The server URL,
+ * Change server and Disconnect live on the Settings connection page.
  */
 export function renderConnection(
   link: ConnectionDetailProps | undefined,
   onSettings: () => void,
   focus?: FocusToggle,
+  exam?: ExamToggle,
 ): HTMLElement {
-  return mountPreact(ConnectionHead, { link, onSettings, focus });
+  return mountPreact(ConnectionHead, { link, onSettings, focus, exam });
 }
 
 type ConnectionDetailViewProps = ConnectionDetailProps & { handlers: PanelHandlers };

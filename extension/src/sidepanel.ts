@@ -2,11 +2,10 @@ import { DEFAULT_REVIEW_SORT } from "./coreClientTypes";
 import { el } from "./ui/dom";
 import { renderConnection } from "./ui/panel/connection";
 import { isFocusOn } from "./ui/card/focus";
-import { renderExamModeSwitch } from "./ui/panel/examModeSwitch";
 import { routeScreen } from "./ui/panel/router";
 import { TabBar } from "./ui/panel/TabBar";
 import { mountPreact } from "./ui/jsx/mount";
-import type { PanelHandlers, PanelTab } from "./types";
+import { EXAM_MODE_TEXT } from "./ui/strings";import type { PanelHandlers, PanelTab } from "./types";
 import type { PanelState } from "./sidepanelState";
 import { restoreInputs, snapshotInputs } from "./sidepanelInputs";
 import { renderCoursesView } from "./sidepanelCoursesView";
@@ -32,15 +31,13 @@ function currentTab(state: PanelState): PanelTab {
 }
 
 /**
- * Exam mode switch and its error line. They sit in the panel above the tab bar, not in Settings: the design
- * puts exam mode on the panel, and Settings holds no exam control. The exam result entry button is on the track detail.
+ * Exam mode helper line and error line, under the header. The switch itself is in the header row (renderConnection);
+ * the helper line shows only while exam mode is on, the error line only when exam mode has an error.
+ * Settings holds no exam control. The exam result entry button is on the track detail.
  */
-function drawExamControls(root: HTMLElement, state: PanelState, handlers: PanelHandlers): void {
-  const onExamModeToggle = handlers.onExamModeToggle;
-  if (onExamModeToggle !== undefined) {
-    root.append(renderExamModeSwitch({ on: state.examMode === true }, { onToggle: onExamModeToggle }));
-  }
-  // Exam mode errors (core unreachable, idle end) show under the switch.
+function drawExamControls(root: HTMLElement, state: PanelState): void {
+  if (state.examMode === true) root.append(el("p", EXAM_MODE_TEXT.switchEffect, "em-switch-effect"));
+  // Exam mode errors (core unreachable, idle end) show under the header.
   const status = state.status;
   if (isExamModeError(status)) root.append(el("p", statusText(status), "status"));
 }
@@ -79,9 +76,11 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
     on: isFocusOn(state.focusEnds ?? null, Date.now),
     onToggle: () => void handlers.onFocusToggle?.(),
   };
-  root.append(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle));
+  const onExamModeToggle = handlers.onExamModeToggle;
+  const examToggle = onExamModeToggle === undefined ? undefined : { on: state.examMode === true, onToggle: onExamModeToggle };
+  root.append(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle, examToggle));
   if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
-  drawExamControls(root, state, handlers);
+  drawExamControls(root, state);
   root.append(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));
   if (tab === "review") {
     const serverDown = state.link?.serverUp === false;
