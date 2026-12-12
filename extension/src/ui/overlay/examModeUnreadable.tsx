@@ -11,24 +11,10 @@ import { OVERLAY_HOST_ID, overlayMount, overlayRoot } from "./shadowHost";
 /** Element id of the notice; one notice per page. */
 const NOTICE_ID = "kata-exam-unreadable";
 
-/** The notice box, fixed at the bottom-left of the page. */
+/** The notice box; its placement and colours come from the cardCss rule for kata-exam-unreadable. */
 export function ExamUnreadable(): JSX.Element {
   return (
-    <div
-      id={NOTICE_ID}
-      class="kata-exam-unreadable"
-      role="status"
-      style={{
-        position: "fixed",
-        bottom: "16px",
-        left: "16px",
-        zIndex: 2147483647,
-        padding: "8px 12px",
-        background: "#fff",
-        border: "1px solid #888",
-        font: "14px sans-serif",
-      }}
-    >
+    <div id={NOTICE_ID} class="kata-exam-unreadable" role="status">
       {EXAM_MODE_TEXT.unreadableText}
     </div>
   );
