@@ -4066,6 +4066,55 @@
         "summary": "List Concept Marks Route"
       }
     },
+    "/concepts/merges/{merge_id}/undo": {
+      "post": {
+        "description": "Undo a merge the caller recorded. 204 again on repeat. 404 when the merge is not the caller's or does not exist.",
+        "operationId": "undo_concept_merge_route_concepts_merges__merge_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "merge_id",
+            "required": true,
+            "schema": {
+              "title": "Merge Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Concept Merge Route"
+      }
+    },
     "/concepts/sorted": {
       "get": {
         "description": "Visible concepts the caller does not ignore, sorted by `sort` in `order`. A bad sort or order gives 422.",
