@@ -13,6 +13,9 @@ import { overlayRoot } from "./shadowHost";
 /** Id of the host element that carries the concept menu's shadow root. */
 const HL_MENU_HOST_ID = "kata-hl-menu-host";
 
+/** Vertical gap in px between the bottom of the marked word and the top of its hover menu. */
+const HL_MENU_GAP_PX = 6;
+
 /** Props of the concept menu body: the chip, state menu and action buttons are DOM elements. */
 interface HlMenuBodyProps {
   item: ScanConceptItem;
@@ -175,8 +178,9 @@ export function attachHlHover(host: HTMLElement, opts: HlMenuOptions): () => voi
     const rect = host.getBoundingClientRect();
     const win = doc.defaultView;
     popover.element.style.position = "absolute";
-    popover.element.style.top = `${rect.bottom + (win?.scrollY ?? 0)}px`;
+    popover.element.style.top = `${rect.bottom + HL_MENU_GAP_PX + (win?.scrollY ?? 0)}px`;
     popover.element.style.left = `${rect.left + (win?.scrollX ?? 0)}px`;
+    popover.element.setAttribute("data-anchor", "word");
     popover.open();
   };
   // Moving the pointer from the word into the menu keeps it open.
