@@ -8,8 +8,9 @@ concept to Learning (D19); it never sets Known (D40) and a wrong answer changes 
 from __future__ import annotations
 
 import json
-from typing import Annotated
+from typing import Annotated, Any
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -18,14 +19,25 @@ from kata_core.api.routes.jobs import EnqueueResponse
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.jobs.queue import enqueue
-from kata_core.quiz.allowlist import classify
+from kata_core.quiz.allowlist import url_host
 from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND
 from kata_core.storage.concepts import concept_mark_states, concept_visible, set_concept_mark
 from kata_core.storage.quiz import MINI_QUIZ_MAX, get_question, list_mini_questions
+from kata_core.storage.quiz_sources import (
+    PENDING,
+    REMOVED,
+    TRUSTED,
+    allowed_tier,
+    ensure_seeded,
+    list_source_rows,
+    request_pending,
+    set_source_status,
+)
 
 NEW_STATE = "new"
 LEARNING_STATE = "learning"
 MAX_URL_CHARS = 2000
+MAX_PAGE_TEXT_CHARS = 200_000
 MAX_CHOICE_INDEX = 100
 
 router = APIRouter(prefix="/quiz")
@@ -36,6 +48,14 @@ Cfg = Annotated[Config, Depends(get_cfg)]
 
 class SourceIn(BaseModel):
     url: str = Field(min_length=1, max_length=MAX_URL_CHARS)
+    page_text: str | None = Field(default=None, max_length=MAX_PAGE_TEXT_CHARS)
+
+
+class AllowedSourceOut(BaseModel):
+    id: int
+    host: str
+    tier: int
+    status: str
 
 
 class QuestionOut(BaseModel):
@@ -58,12 +78,55 @@ class AnswerOut(BaseModel):
     state: str
 
 
+@router.get("/sources", response_model=list[AllowedSourceOut])
+def list_allowed_sources(ctx: Caller, conn: Conn) -> list[AllowedSourceOut]:
+    """The caller's trusted and pending hosts. Default hosts are seeded as trusted on the first call."""
+    ensure_seeded(conn, ctx.user_id)
+    return [
+        AllowedSourceOut(id=row_id, host=source.host, tier=int(source.tier), status=source.status)
+        for row_id, source in list_source_rows(conn, ctx.user_id)
+        if source.status in (TRUSTED, PENDING)
+    ]
+
+
+@router.post("/sources/{source_id}/trust", status_code=204)
+def trust_allowed_source(source_id: int, ctx: Caller, conn: Conn) -> None:
+    """Mark the caller's row `source_id` trusted. 404 when the row is not the caller's."""
+    _set_source_status_or_404(conn, ctx.user_id, source_id, TRUSTED)
+
+
+@router.post("/sources/{source_id}/revoke", status_code=204)
+def revoke_allowed_source(source_id: int, ctx: Caller, conn: Conn) -> None:
+    """Mark the caller's row `source_id` removed. 404 when the row is not the caller's."""
+    _set_source_status_or_404(conn, ctx.user_id, source_id, REMOVED)
+
+
+def _set_source_status_or_404(
+    conn: psycopg.Connection[Any], user_id: int, source_id: int, status: str
+) -> None:
+    if not set_source_status(conn, user_id, source_id, status):
+        raise HTTPException(status_code=404, detail="source not found")
+
+
 @router.post("/sources", status_code=202, response_model=EnqueueResponse)
 def request_source(body: SourceIn, ctx: Caller, conn: Conn) -> EnqueueResponse:
-    """Queue a fetch of an allowlisted source. 400 when the URL is not on the allowlist, before any fetch."""
-    if classify(body.url) is None:
+    """Queue a fetch of a source the caller trusts. An unknown host becomes a pending row and 400, before any fetch."""
+    host = url_host(body.url)
+    if host is None:
         raise HTTPException(status_code=400, detail="source is not on the allowlist")
-    job_id = enqueue(conn, ctx.user_id, json.dumps({"url": body.url}), kind=QUIZ_FETCH_KIND)
+    ensure_seeded(conn, ctx.user_id)
+    if allowed_tier(conn, ctx.user_id, body.url) is None:
+        request_pending(conn, ctx.user_id, host)
+        # The 400 rolls the request back, so commit the pending row first.
+        conn.commit()
+        raise HTTPException(
+            status_code=400,
+            detail="source is pending: the owner must trust it before a quiz uses it",
+        )
+    payload: dict[str, str] = {"url": body.url}
+    if body.page_text is not None:
+        payload["page_text"] = body.page_text
+    job_id = enqueue(conn, ctx.user_id, json.dumps(payload), kind=QUIZ_FETCH_KIND)
     return EnqueueResponse(id=job_id)
 
 

@@ -91,15 +91,34 @@ def remove_source(conn: psycopg.Connection[Any], user_id: int, host: str) -> Non
     )
 
 
-def list_sources(conn: psycopg.Connection[Any], user_id: int) -> list[AllowedSource]:
-    """Return every row of `user_id`, ordered by host."""
+def list_source_rows(
+    conn: psycopg.Connection[Any], user_id: int
+) -> list[tuple[int, AllowedSource]]:
+    """Return `(row id, source)` for every row of `user_id`, ordered by host. The routes address rows by id."""
     rows = conn.execute(
-        "SELECT host, tier, status FROM quiz_allowed_source WHERE user_id = %s ORDER BY host",
+        "SELECT id, host, tier, status FROM quiz_allowed_source WHERE user_id = %s ORDER BY host",
         (user_id,),
     ).fetchall()
     return [
-        AllowedSource(host=str(row[0]), tier=Tier(int(row[1])), status=str(row[2])) for row in rows
+        (int(row[0]), AllowedSource(host=str(row[1]), tier=Tier(int(row[2])), status=str(row[3])))
+        for row in rows
     ]
+
+
+def list_sources(conn: psycopg.Connection[Any], user_id: int) -> list[AllowedSource]:
+    """Return every row of `user_id`, ordered by host."""
+    return [source for _, source in list_source_rows(conn, user_id)]
+
+
+def set_source_status(
+    conn: psycopg.Connection[Any], user_id: int, source_id: int, status: str
+) -> bool:
+    """Set the status of row `source_id` when it belongs to `user_id`. False when no such row of the user."""
+    cursor = conn.execute(
+        "UPDATE quiz_allowed_source SET status = %s WHERE id = %s AND user_id = %s",
+        (status, source_id, user_id),
+    )
+    return cursor.rowcount == 1
 
 
 def allowed_tier(conn: psycopg.Connection[Any], user_id: int, url: str) -> Tier | None:

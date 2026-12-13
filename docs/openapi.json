@@ -133,6 +133,34 @@
         "title": "AliasOut",
         "type": "object"
       },
+      "AllowedSourceOut": {
+        "properties": {
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tier": {
+            "title": "Tier",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "host",
+          "tier",
+          "status"
+        ],
+        "title": "AllowedSourceOut",
+        "type": "object"
+      },
       "AnswerIn": {
         "properties": {
           "choice": {
@@ -3653,6 +3681,18 @@
       },
       "kata_core__api__routes__quiz__SourceIn": {
         "properties": {
+          "page_text": {
+            "anyOf": [
+              {
+                "maxLength": 200000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Text"
+          },
           "url": {
             "maxLength": 2000,
             "minLength": 1,
@@ -6883,8 +6923,57 @@
       }
     },
     "/quiz/sources": {
+      "get": {
+        "description": "The caller's trusted and pending hosts. Default hosts are seeded as trusted on the first call.",
+        "operationId": "list_allowed_sources_quiz_sources_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AllowedSourceOut"
+                  },
+                  "title": "Response List Allowed Sources Quiz Sources Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Allowed Sources"
+      },
       "post": {
-        "description": "Queue a fetch of an allowlisted source. 400 when the URL is not on the allowlist, before any fetch.",
+        "description": "Queue a fetch of a source the caller trusts. An unknown host becomes a pending row and 400, before any fetch.",
         "operationId": "request_source_quiz_sources_post",
         "parameters": [
           {
@@ -6937,6 +7026,104 @@
           }
         },
         "summary": "Request Source"
+      }
+    },
+    "/quiz/sources/{source_id}/revoke": {
+      "post": {
+        "description": "Mark the caller's row `source_id` removed. 404 when the row is not the caller's.",
+        "operationId": "revoke_allowed_source_quiz_sources__source_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Allowed Source"
+      }
+    },
+    "/quiz/sources/{source_id}/trust": {
+      "post": {
+        "description": "Mark the caller's row `source_id` trusted. 404 when the row is not the caller's.",
+        "operationId": "trust_allowed_source_quiz_sources__source_id__trust_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trust Allowed Source"
       }
     },
     "/reader/documents": {
