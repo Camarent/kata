@@ -50,6 +50,8 @@ export interface PanelRow {
   heading?: string;
   /** Concept the block's state icons set; absent when no concept of the block matched. */
   conceptId?: number;
+  /** Earlier merges into that concept, for the also-known-as line; absent when none. */
+  alsoKnownAs?: { mergeId: number; label: string }[];
 }
 
 /** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */

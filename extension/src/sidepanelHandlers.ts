@@ -458,6 +458,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     ...trackScreens,
     onListConceptAliases: (conceptId) => send<ConceptAlias[]>({ type: "panel:listConceptAliases", conceptId }),
     onAddConceptAlias: (conceptId, alias) => send<ConceptAlias>({ type: "panel:addConceptAlias", conceptId, alias }),
+    onUndoConceptMerge: (mergeId) => send<void>({ type: "panel:undoConceptMerge", mergeId }),
     onMarkConceptViewed: (conceptId) => send<void>({ type: "panel:markConceptViewed", conceptId }),
     onRequestSummary: (url, text) => send<SummaryReply>({ type: "panel:requestSummary", url, text }),
     onCachedSummary: (url, textSha256) => send<string | null>({ type: "panel:cachedSummary", url, textSha256 }),

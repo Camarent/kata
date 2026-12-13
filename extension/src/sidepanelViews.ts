@@ -26,6 +26,7 @@ function scanResultRow(row: PanelRow, knownBlocks?: Set<string>): ScanResultRow 
     blockId: row.blockId,
     ...(topicId === undefined ? {} : { topicId }),
     ...(row.conceptId === undefined ? {} : { conceptId: row.conceptId }),
+    ...(row.alsoKnownAs === undefined ? {} : { alsoKnownAs: row.alsoKnownAs }),
   };
 }
 

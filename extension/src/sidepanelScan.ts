@@ -64,12 +64,19 @@ function conceptIdOf(block: ChunkBlock): number | undefined {
   return block.concepts.find((concept) => concept.conceptId !== null)?.conceptId ?? undefined;
 }
 
+/** The earlier merges of the block's concept (its first matched concept); undefined when none matched. */
+function alsoKnownAsOf(block: ChunkBlock): PanelRow["alsoKnownAs"] {
+  return block.concepts.find((concept) => concept.conceptId !== null)?.alsoKnownAs;
+}
+
 /** One panel row for a scanned block under `topic`, carrying the block's heading and concept when it has them. */
 function rowOf(block: ChunkBlock, topic: PanelRow["topic"]): PanelRow {
   const heading = block.heading === undefined ? {} : { heading: block.heading };
   const conceptId = conceptIdOf(block);
   const concept = conceptId === undefined ? {} : { conceptId };
-  return { blockId: block.blockId, topic, known: knownOf(block), ...heading, ...concept };
+  const aliases = alsoKnownAsOf(block);
+  const alsoKnownAs = aliases === undefined ? {} : { alsoKnownAs: aliases };
+  return { blockId: block.blockId, topic, known: knownOf(block), ...heading, ...concept, ...alsoKnownAs };
 }
 
 /** Panel rows of one done chunk event (a retry's outcome), under the chunk's target topic. */
