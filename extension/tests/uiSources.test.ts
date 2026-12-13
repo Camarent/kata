@@ -93,11 +93,11 @@ describe("source and exam screens, one test per inventory state", () => {
       expect(h.onAddSource).toHaveBeenCalledWith("Chapter 1 text");
     });
 
-    it("reading: shows Reading the source... and disables the options and submit", () => {
+    it("reading: shows Reading the source... and keeps the options and submit enabled", () => {
       root.append(renderSourceAdd({ status: "reading" }, handlers()));
       expect(textsOf(root, ".status")).toEqual([READING]);
-      expect(buttonNamed(root, SUBMIT).hasAttribute("disabled")).toBe(true);
-      expect(buttonNamed(root, PASTE).hasAttribute("disabled")).toBe(true);
+      expect(buttonNamed(root, SUBMIT).hasAttribute("disabled")).toBe(false);
+      expect(buttonNamed(root, PASTE).hasAttribute("disabled")).toBe(false);
       expect(buttonNamed(root, CANCEL).hasAttribute("disabled")).toBe(false);
     });
 

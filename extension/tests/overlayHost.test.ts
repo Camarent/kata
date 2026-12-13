@@ -40,8 +40,10 @@ function pageWithHighlight(): HTMLElement {
   return block;
 }
 
-/** The highlight result of block b1 (topic 3) with `concepts`; default is one new concept. */
-function sectionResult(concepts: ScanConceptItem[] = [item()]): HighlightResult {
+/** The highlight result of block b1 (topic 3) with `concepts`; default is two new concepts (the pin minimum). */
+function sectionResult(
+  concepts: ScanConceptItem[] = [item(), item({ conceptId: 8, word: "ACK" })],
+): HighlightResult {
   return { blockId: "b1", topic: { id: 3, category: "net", label: "tcp" }, known: false, concepts };
 }
 

@@ -232,10 +232,15 @@ export const IMAGE_PIN_PENDING_COPY = {
   allInImage: "All in this image",
 } as const;
 
-export const TEXT_INLINE_QUIZ_PIN = [
-  "Quiz this section",
-  "5 questions",
-] as const;
+export const TEXT_INLINE_QUIZ_PIN = ["Quiz this section", "Up to 5 questions"] as const;
+
+/**
+ * Section quiz pin copy that is not in the approved inventory yet (screen-inventory.json), kept
+ * apart from TEXT_INLINE_QUIZ_PIN so the inventory guards stay exact.
+ */
+export const INLINE_QUIZ_PIN_PENDING_COPY = {
+  dismiss: "Dismiss",
+} as const;
 
 export const TEXT_LIST_PICKER = [
   "Add to list",
@@ -1152,6 +1157,9 @@ export const EXAM_MODE_TEXT = {
   errorCore: TEXT_EM_ERROR[0],
   errorIdle: TEXT_EM_ERROR[1],
 } as const;
+
+/** Exam-mode proposal row label before the concept's aliases. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */
+export const PROPOSAL_ALSO_KNOWN_AS = "Also known as:";
 
 /** Review tab line when the mini quiz has no questions. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */
 export const REVIEW_QUIZ_EMPTY = "No quiz questions exist yet.";

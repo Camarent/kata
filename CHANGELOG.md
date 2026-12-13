@@ -5,6 +5,36 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.25] - 2026-12-13
+
+### Added
+
+- exam proposals rows carry concept aliases
+
+### Fixed
+
+- one scan outcome rule so a failed chunk ends the scan failed
+- set real viewport width in controls browser test
+- jobs line shows Done for a quiz-source add the user left during its send
+- quiz pin needs two new concepts and reads up to 5 questions
+- also-known-as line uses the muted text token
+- keep Dismiss out of the inline quiz pin inventory text
+- quiz pin reads blocked storage safely and its no-dialog test checks the card
+- joke card header row, body text size, gap under scan card
+- tracks row shows Not set yet for empty progress
+- proposal row shows aliases, separator and wrapping action container
+- drop internal work path from ui-pass-2 inventory
+
+### Changed
+
+- one pinHidden rule for the section quiz pin
+- per-screen shot sub-table in closing report
+- describe jobs line, also-known-as undo and quiz pin dismissal
+- fix inventory symbols for rows 1, 2, 13, 14, 19
+- drop a home path from the UI review copy
+- drop work-folder paths from the UI review copy
+- keep the agent UI review report where job worktrees can read it
+
 ## [0.4.24] - 2026-12-13
 
 ### Added

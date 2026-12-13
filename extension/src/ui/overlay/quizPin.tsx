@@ -4,11 +4,22 @@
  * mode and when the section has no new concepts. Text comes from the approved strings.
  */
 import { render, type JSX } from "preact";
-import { QUIZ_RUN_TEXT, TEXT_INLINE_QUIZ_PIN } from "../strings";
+import {
+  INLINE_QUIZ_PIN_PENDING_COPY,
+  QUIZ_RUN_TEXT,
+  TEXT_INLINE_QUIZ_PIN,
+} from "../strings";
 import { overlayMount } from "./shadowHost";
 
 const [LABEL, COUNT] = TEXT_INLINE_QUIZ_PIN;
+const DISMISS = INLINE_QUIZ_PIN_PENDING_COPY.dismiss;
 const OFFLINE = QUIZ_RUN_TEXT.offline;
+/** Session storage prefix of the per-page dismissal record; the page URL follows it. */
+const DISMISSED_PREFIX = "kata.quizPin.dismissed:";
+/** Value stored under the dismissal key: the offer was closed on this page. */
+const DISMISSED_VALUE = "1";
+/** Fewest new concepts in a section that raise the pin; one new concept is too little to quiz. */
+export const QUIZ_PIN_MIN_NEW_CONCEPTS = 2;
 
 /** Inputs of the section quiz pin: the section's new concept count, focus mode and the core state. */
 export interface QuizPinProps {
@@ -25,20 +36,75 @@ export interface QuizPinActions {
 }
 
 /**
- * Section quiz pin card: "Quiz this section" with "5 questions", and the offline notice with the
- * button disabled. Renders nothing in focus mode, in exam mode (`blocked`) or with no new concepts.
+ * The one hide rule of the section quiz pin: true in exam mode (`blocked`), in focus mode, or with
+ * fewer new concepts than QUIZ_PIN_MIN_NEW_CONCEPTS.
  */
-export function QuizPin(props: QuizPinProps & { actions: QuizPinActions }): JSX.Element | null {
-  if (props.blocked || props.focus || props.newConceptCount <= 0) return null;
+function pinHidden(props: QuizPinProps): boolean {
+  return (
+    Boolean(props.blocked) ||
+    props.focus ||
+    props.newConceptCount < QUIZ_PIN_MIN_NEW_CONCEPTS
+  );
+}
+
+/**
+ * Section quiz pin card: "Quiz this section" with "Up to 5 questions", the offline notice with the
+ * button disabled, and a visible "Dismiss" that closes the offer without answering. Renders nothing
+ * when `pinHidden` holds.
+ */
+export function QuizPin(
+  props: QuizPinProps & { actions: QuizPinActions; onDismiss: () => void },
+): JSX.Element | null {
+  if (pinHidden(props)) return null;
   return (
     <div class="kata-quiz-pin">
-      <button type="button" class="btn" disabled={props.offline} onClick={() => props.actions.onStart()}>
+      <button
+        type="button"
+        class="btn"
+        disabled={props.offline}
+        onClick={() => props.actions.onStart()}
+      >
         {LABEL}
+      </button>
+      <button type="button" class="btn" onClick={() => props.onDismiss()}>
+        {DISMISS}
       </button>
       <p class="quiz-pin-count">{COUNT}</p>
       <p class="menu-status">{props.offline ? OFFLINE : ""}</p>
     </div>
   );
+}
+
+/** Dismissal record key of the page: a dismissed offer stays hidden for this page in this session. */
+function dismissalKey(doc: Document): string {
+  return `${DISMISSED_PREFIX}${doc.URL}`;
+}
+
+/**
+ * True when the user dismissed this page's quiz offer earlier in the session. Storage that the page
+ * blocks (access throws) counts as not dismissed, so the pin still renders and the overlay stays up.
+ */
+function isDismissed(doc: Document): boolean {
+  try {
+    return (
+      doc.defaultView?.sessionStorage.getItem(dismissalKey(doc)) ===
+      DISMISSED_VALUE
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Writes the per-page dismissal record; without a window there is no session to keep it in. Blocked
+ * storage is skipped: the offer then hides only for the current render, not for later ones.
+ */
+function recordDismissal(doc: Document): void {
+  try {
+    doc.defaultView?.sessionStorage.setItem(dismissalKey(doc), DISMISSED_VALUE);
+  } catch {
+    // Storage blocked by the page: nothing to record.
+  }
 }
 
 /** Gap in CSS pixels between the following page text and the section quiz pin. */
@@ -60,11 +126,23 @@ export function placeQuizPin(card: HTMLElement, block: HTMLElement): void {
 
 /**
  * Mounts the section quiz pin into the page's overlay shadow root; returns the mount container, or
- * null in focus mode, in exam mode (`blocked`) or with no new concepts.
+ * null in focus mode, in exam mode (`blocked`), with no new concepts, or when the user dismissed
+ * this page's offer earlier in the session. Dismiss empties the container and records the dismissal.
  */
-export function renderQuizPin(doc: Document, props: QuizPinProps, actions: QuizPinActions): HTMLElement | null {
-  if (props.blocked || props.focus || props.newConceptCount <= 0) return null;
+export function renderQuizPin(
+  doc: Document,
+  props: QuizPinProps,
+  actions: QuizPinActions,
+): HTMLElement | null {
+  if (pinHidden(props) || isDismissed(doc)) return null;
   const container = overlayMount(doc);
-  render(<QuizPin {...props} actions={actions} />, container);
+  const onDismiss = (): void => {
+    recordDismissal(doc);
+    render(null, container);
+  };
+  render(
+    <QuizPin {...props} actions={actions} onDismiss={onDismiss} />,
+    container,
+  );
   return container;
 }

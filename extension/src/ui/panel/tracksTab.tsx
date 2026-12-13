@@ -13,11 +13,12 @@ const {
   loadFailed: LOAD_FAILED,
 } = TRACKS_TAB_TEXT;
 // The velocity label is the detail screen's; the tracks tab card reuses it rather than adding a key.
-const { velocity: VELOCITY } = TRACK_DETAIL_TEXT;
+const { velocity: VELOCITY, notSet: NOT_SET } = TRACK_DETAIL_TEXT;
 const UNREACHABLE = SIGNIN_TEXT.unreachable;
 
 /** What the tracks tab shows: a list, or one of the states from the inventory. */
-export type TrackScreenState = "ready" | "empty" | "loading" | "error" | "offline";
+export type TrackScreenState =
+  "ready" | "empty" | "loading" | "error" | "offline";
 
 /** Sort keys the tab offers; the shared sort control holds the same keys. */
 export type TrackSortKey = SortKey;
@@ -67,22 +68,36 @@ function hiddenTrackSortKeys(rows: TrackRowView[]): SortKey[] {
 }
 
 /** Track list: one row per track, each a wa-card with its progress bar, velocity and an optional too-slow banner. */
-function TrackList({ rows, onOpen }: { rows: TrackRowView[]; onOpen: (trackId: number) => void }): JSX.Element {
+function TrackList({
+  rows,
+  onOpen,
+}: {
+  rows: TrackRowView[];
+  onOpen: (trackId: number) => void;
+}): JSX.Element {
   return (
     <ul class="track-list">
       {rows.map((row) => (
         <li key={row.id} class="track-row">
           <wa-card>
             <span class="name">{row.name}</span>
-            {row.goalLine !== undefined && <p class="path goal-line">{row.goalLine}</p>}
-            {row.progress !== "" && <span class="progress">{`${PROGRESS}: ${row.progress}`}</span>}
+            {row.goalLine !== undefined && (
+              <p class="path goal-line">{row.goalLine}</p>
+            )}
+            <span class="progress">{`${PROGRESS}: ${row.progress === "" ? NOT_SET : row.progress}`}</span>
             {row.progressPercent !== null && (
               <div class="bar" role="img" aria-label={row.progress}>
                 <i style={`width: ${row.progressPercent}%`} />
               </div>
             )}
-            {row.velocity !== "" && <p class="velocity">{`${VELOCITY}: ${row.velocity}`}</p>}
-            <button type="button" class="btn open-track" onClick={() => onOpen(row.id)}>
+            {row.velocity !== "" && (
+              <p class="velocity">{`${VELOCITY}: ${row.velocity}`}</p>
+            )}
+            <button
+              type="button"
+              class="btn open-track"
+              onClick={() => onOpen(row.id)}
+            >
               {OPEN}
             </button>
             {row.tooSlow && <p class="banner warn too-slow">{TOO_SLOW}</p>}
@@ -93,10 +108,18 @@ function TrackList({ rows, onOpen }: { rows: TrackRowView[]; onOpen: (trackId: n
   );
 }
 
-type TracksTabViewProps = TracksTabProps & { readonly handlers: TracksTabHandlers };
+type TracksTabViewProps = TracksTabProps & {
+  readonly handlers: TracksTabHandlers;
+};
 
 /** Tracks tab markup: the state message or the sort control and list, then the New track button. */
-function TracksTab({ state, rows, sort, order = "direct", handlers }: TracksTabViewProps): JSX.Element {
+function TracksTab({
+  state,
+  rows,
+  sort,
+  order = "direct",
+  handlers,
+}: TracksTabViewProps): JSX.Element {
   let body: JSX.Element;
   if (state === "error") {
     body = <p class="error">{LOAD_FAILED}</p>;
@@ -121,10 +144,18 @@ function TracksTab({ state, rows, sort, order = "direct", handlers }: TracksTabV
     body = <></>;
   }
   return (
-    <section class="tracks-tab" data-state={state} aria-busy={state === "loading" ? "true" : undefined}>
+    <section
+      class="tracks-tab"
+      data-state={state}
+      aria-busy={state === "loading" ? "true" : undefined}
+    >
       <h2>{TITLE}</h2>
       {body}
-      <button type="button" class="btn new-track" onClick={() => handlers.onNew()}>
+      <button
+        type="button"
+        class="btn new-track"
+        onClick={() => handlers.onNew()}
+      >
         {NEW_TRACK}
       </button>
     </section>
@@ -136,6 +167,9 @@ function TracksTab({ state, rows, sort, order = "direct", handlers }: TracksTabV
  * "Too slow for the deadline." note, the sort control, and the New track button. Error and offline
  * states show their message in place of the list.
  */
-export function renderTracksTab(props: TracksTabProps, handlers: TracksTabHandlers): HTMLElement {
-  return mountPreactRoot(TracksTab,{ ...props, handlers });
+export function renderTracksTab(
+  props: TracksTabProps,
+  handlers: TracksTabHandlers,
+): HTMLElement {
+  return mountPreactRoot(TracksTab, { ...props, handlers });
 }

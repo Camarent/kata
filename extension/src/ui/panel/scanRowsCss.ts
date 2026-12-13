@@ -8,4 +8,6 @@
 export const SCAN_ROWS_CSS = `
 .scan-results .rrow { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); }
 .scan-results .rrow .btn { background: transparent; border-color: transparent; color: var(--color-text); font-weight: 400; box-shadow: none; }
+.scan-results .rrow.has-aliases { flex-wrap: wrap; }
+.scan-results .rrow .also-known { flex: 0 0 100%; overflow-wrap: anywhere; color: var(--color-text-muted); font-size: 0.875rem; }
 `;

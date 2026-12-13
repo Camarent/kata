@@ -259,4 +259,44 @@ describe("scan strip", () => {
     renderPanel(root, state, handlers());
     expect(root.querySelectorAll("section.scan-results .groups ul.rows li")).toHaveLength(2);
   });
+
+  it("a failed scan renders the heading before the failed strip, and the strip carries the failure reason", () => {
+    const state: PanelState = {
+      session,
+      rows: [],
+      status: { kind: "error", reason: "failed", failure: { code: "relay_timeout", detail: [] } },
+      scan: { running: false, chunks: [chunk(0, "failed", { failedCode: "relay_timeout" })] },
+    };
+    renderPanel(root, state, handlers());
+    const heading = root.querySelector("section.scan-results h2");
+    const strip = root.querySelector(".scan-strip");
+    expect(heading).not.toBeNull();
+    expect(strip).not.toBeNull();
+    expect(heading!.compareDocumentPosition(strip!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(root.querySelector(".scan-strip-wrap .banner.err")?.textContent).toBe(failureMessage("relay_timeout").message);
+  });
+
+  it("the generic no-reason text shows for a failure with no stored code, and not for a known code", () => {
+    expect(failureMessage("relay_timeout").message).not.toContain(FAILURE_PENDING_COPY.unknown.cause);
+    expect(failureMessage("unknown").message).toContain(FAILURE_PENDING_COPY.unknown.cause);
+  });
+
+  it("running, failed and done states share one strip shape: state, chunk, then model", () => {
+    const shape = (strip: Element | null): string[] =>
+      Array.from(strip?.querySelectorAll(":scope > span") ?? []).map((span) => span.className);
+    const answered = { provider: "ollama", model: "qwen" };
+    const states: Array<{ props: Parameters<typeof renderScanStrip>[0] }> = [
+      { props: { running: true, chunks: [chunk(0, "done", answered), chunk(1, "running", { index: 1 })], onStop: vi.fn(), onRetryChunk: vi.fn() } },
+      { props: { running: false, chunks: [chunk(0, "done", answered)], onStop: vi.fn(), onRetryChunk: vi.fn() } },
+      { props: { running: false, failed: true, chunks: [chunk(0, "failed", { ...answered, failedCode: "relay_timeout" })], onStop: vi.fn(), onRetryChunk: vi.fn() } },
+    ];
+    for (const { props } of states) {
+      root.replaceChildren(renderScanStrip(props));
+      expect(shape(root.querySelector(".scan-strip")), props.running ? "running" : "done or failed").toEqual([
+        "scan-strip-state",
+        "scan-strip-chunk",
+        "scan-strip-model",
+      ]);
+    }
+  });
 });

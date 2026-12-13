@@ -196,12 +196,15 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     const goalId = state.trackGoalIds?.[trackId];
     if (goalId === undefined) {
       state.sourceAddStatus = "failed";
+      state.lastJob = { kind: "quiz-source", outcome: "failed" };
       draw();
       return;
     }
     const firstLine =
       text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
     state.sourceAddStatus = "reading";
+    // A new job replaces the last one's Done or Failed: the jobs line shows only the add in flight.
+    state.lastJob = null;
     draw();
     try {
       await send({
@@ -216,6 +219,8 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
         },
       });
     } catch {
+      // The add failed whatever screen is open: the jobs line shows it on every tab.
+      state.lastJob = { kind: "quiz-source", outcome: "failed" };
       // Only the screen that sent may show the failure: the user may have left it during the send.
       if (state.trackScreen === screen) {
         state.sourceAddStatus = "failed";
@@ -223,6 +228,8 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       }
       return;
     }
+    // The add ended ok: the jobs line shows it as done on every tab, even when the user left the screen.
+    state.lastJob = { kind: "quiz-source", outcome: "done" };
     // Left during the send: the close already cleared the status, and the sources reload on next open.
     if (state.trackScreen !== screen) return;
     // Status stays "reading" through the reload, so a second submit cannot add a duplicate source.

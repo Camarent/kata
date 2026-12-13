@@ -4,6 +4,7 @@ import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
 import { renderStateMenu } from "../stateMenu";
 import {
+  HL_HOVER_MENU_TEXT,
   INLINE_PENDING_COPY,
   TEXT_SCAN_RESULTS,
   TEXT_SUMMARY_PANEL,
@@ -82,6 +83,8 @@ export interface ScanResultRow {
   conceptId?: number;
   /** Page block id of the row; the "I know this" mark is keyed by it so it survives a re-scan. */
   blockId?: string;
+  /** Earlier merges into the row's concept; each shows as an alias with Undo. Unset or empty: no line. */
+  alsoKnownAs?: { mergeId: number; label: string }[];
 }
 
 const LONG_LABEL_WORDS = 6;
@@ -133,6 +136,7 @@ function ScanRow({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [chosen, setChosen] = useState<ScanResultState | null>(null);
+  const [undone, setUndone] = useState<number[]>([]);
   // A local pick belongs to the state the row had when it was made: a re-scan that changes the state drops it.
   const seenState = useRef(row.state);
   useEffect(() => {
@@ -171,8 +175,41 @@ function ScanRow({
       : h("span", { class: "state-icons", ref: attachStateMenu });
   // A known row with no local pick has no button; a New or Learning press on it brings the button back.
   // (The button itself is hidden whenever the computed state is known.)
+  // The alias line takes its own row after the controls; Undo drops that merge from the line in place.
+  const undoMerge = async (mergeId: number): Promise<void> => {
+    await handlers.onUndoConceptMerge?.(mergeId);
+    setUndone((done) => [...done, mergeId]);
+  };
+  const merges = (row.alsoKnownAs ?? []).filter((merge) => !undone.includes(merge.mergeId));
+  const aliasLine =
+    merges.length === 0
+      ? null
+      : h(
+          "span",
+          { class: "also-known" },
+          HL_HOVER_MENU_TEXT.alsoKnownAs,
+          merges.map((merge) =>
+            h(
+              "span",
+              { key: merge.mergeId, class: "alias" },
+              " ",
+              merge.label,
+              " ",
+              h(
+                "wa-button",
+                {
+                  class: "btn",
+                  type: "button",
+                  onClick: () => void undoMerge(merge.mergeId),
+                },
+                HL_HOVER_MENU_TEXT.undoMerge,
+              ),
+            ),
+          ),
+        );
+  const rowClass = aliasLine === null ? "rrow" : "rrow has-aliases";
   if (topicId === undefined || (row.state === "known" && chosen === null))
-    return h("li", { class: "rrow" }, label, badge, icons);
+    return h("li", { class: rowClass }, label, badge, icons, aliasLine);
   const markKnown = async (): Promise<void> => {
     setBusy(true);
     try {
@@ -205,12 +242,13 @@ function ScanRow({
         );
   return h(
     "li",
-    { class: "rrow" },
+    { class: rowClass },
     label,
     badge,
     icons,
     button,
     h("span", { class: "note" }, note),
+    aliasLine,
   );
 }
 

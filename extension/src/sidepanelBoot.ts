@@ -17,6 +17,7 @@ import { cloudKeyHandlers } from "./sidepanelCloudKey";
 import { requestActiveSite, settingsPageHandlers } from "./sidepanelSettings";
 import { SETTINGS_KEYS, SettingsStore, type Theme } from "./settingsStore";
 import type { AddonModelUsage } from "./coreClientUsage";
+import type { ConceptAlias } from "./coreClientTypes";
 import { PANEL_CSS } from "./ui/panelCss";
 import { loadWebAwesome, WEB_AWESOME_DIR } from "./ui/jsx/webAwesome";
 
@@ -91,6 +92,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     state,
     send,
     sendMessage: (message) => api.runtime.sendMessage(message),
+    listConceptAliases: (conceptId) => send<ConceptAlias[]>({ type: "panel:listConceptAliases", conceptId }),
     draw,
   });
   if (state.session !== null) {

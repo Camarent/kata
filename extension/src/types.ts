@@ -183,6 +183,8 @@ export interface PanelHandlers {
   /** Feed tabs: aliases, page summary, jokes and concept views; each sends one panel message. */
   onListConceptAliases?: (conceptId: number) => Promise<ConceptAlias[]>;
   onAddConceptAlias?: (conceptId: number, alias: string) => Promise<ConceptAlias>;
+  /** Scan results: Undo on an also-known-as line; sends the panel undoConceptMerge message. */
+  onUndoConceptMerge?: (mergeId: number) => Promise<void>;
   onMarkConceptViewed?: (conceptId: number) => Promise<void>;
   onRequestSummary?: (url: string, text: string) => Promise<SummaryReply>;
   onCachedSummary?: (url: string, textSha256: string) => Promise<string | null>;
