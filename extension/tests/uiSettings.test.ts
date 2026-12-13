@@ -30,6 +30,7 @@ import {
   TEXT_IGNORED_LIST,
   JOKE_SOURCE_OPTIONS,
   TEXT_PIN,
+  OFF_INVENTORY_SETTINGS_ALLOWLIST,
   TEXT_SETTINGS_ALLOWLIST,
   TEXT_SETTINGS_APPEARANCE,
   TEXT_SETTINGS_CONNECTION,
@@ -391,6 +392,52 @@ describe("settings allowed sources", () => {
     ).toBeNull();
     buttonNamed(screen, TEXT_SETTINGS_ALLOWLIST[9]).click();
     expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("draws trusted rows with tier label and Remove, and pending rows with Trust and Remove", () => {
+    const screen = renderSettingsAllowlist(
+      {
+        trusted: [{ id: 4, host: "wiki.example", tier: 1 }],
+        pending: [{ id: 9, host: "notes.example" }],
+      },
+      { onBack: vi.fn(), onRemove: vi.fn(), onTrust: vi.fn() },
+    );
+    expect(allText(screen)).toContain("wiki.example");
+    expect(allText(screen)).toContain(TEXT_SETTINGS_ALLOWLIST[1]);
+    expect(allText(screen)).toContain(OFF_INVENTORY_SETTINGS_ALLOWLIST[0]);
+    expect(allText(screen)).toContain("notes.example");
+    expect(allText(screen)).toContain(OFF_INVENTORY_SETTINGS_ALLOWLIST[1]);
+  });
+
+  it("passes the row id to Trust and Remove handlers", () => {
+    const onRemove = vi.fn();
+    const onTrust = vi.fn();
+    const screen = renderSettingsAllowlist(
+      {
+        trusted: [{ id: 4, host: "wiki.example", tier: 2 }],
+        pending: [{ id: 9, host: "notes.example" }],
+      },
+      { onRemove, onTrust },
+    );
+    buttonNamed(screen, OFF_INVENTORY_SETTINGS_ALLOWLIST[1]).click();
+    expect(onTrust).toHaveBeenCalledWith(9);
+    const removes = [...screen.querySelectorAll<HTMLElement>(".remove-domain")];
+    expect(removes).toHaveLength(2);
+    removes[0]?.click();
+    removes[1]?.click();
+    expect(onRemove.mock.calls).toEqual([[4], [9]]);
+  });
+
+  it("renders a host holding an HTML tag as text, not markup", () => {
+    const screen = renderSettingsAllowlist(
+      {
+        trusted: [{ id: 1, host: "<img src=x>bad.example", tier: 1 }],
+        pending: [],
+      },
+      { onRemove: vi.fn() },
+    );
+    expect(screen.querySelector("img")).toBeNull();
+    expect(allText(screen)).toContain("<img src=x>bad.example");
   });
 });
 
