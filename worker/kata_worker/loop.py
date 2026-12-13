@@ -14,8 +14,8 @@ from collections.abc import Mapping
 from kata_core.config import Config
 from kata_core.modelhost.spec import KINDS as MODELHOST_KINDS
 
-from kata_worker.core_client import CoreClient, CoreError
-from kata_worker.handlers import Handler, exam_mode_analyse, load_handlers
+from kata_worker.core_client import EXAM_KIND_PAGE, CoreClient, CoreError
+from kata_worker.handlers import Handler, exam_mode_analyse, exam_mode_extract, load_handlers
 from kata_worker.modelhost.section import MODELHOST_SECTION
 from kata_worker.providers.router import Router, build_router
 from kata_worker.user_context import current_job_user
@@ -60,7 +60,10 @@ def run_once(
         if item is None:
             return False
         with current_job_user(item.user_id), client.serving_exam(item.ticket):
-            exam_mode_analyse.handle_item(item, router, client)
+            if item.kind == EXAM_KIND_PAGE:
+                exam_mode_extract.handle_page(item, router, client)
+            else:
+                exam_mode_analyse.handle_item(item, router, client)
         return True
     job = client.next_job(tuple(sorted(handlers)))
     if job is None:

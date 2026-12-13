@@ -31,6 +31,9 @@ UNAUTHORIZED = 401
 # The `[worker]` section holds this client's id, scope, resource and secret keys.
 WORKER_SECTION = "worker"
 EXAM_ANALYSIS_PATH = "/exam-mode/analysis"
+# The lane item kinds the core sends: a signal is one question to analyse, a page is one page to read.
+EXAM_KIND_SIGNAL = "signal"
+EXAM_KIND_PAGE = "page"
 # The kind the core claims when a pull names no kind (D2): old workers keep getting `tag` jobs.
 DEFAULT_KIND = "tag"
 # The kind of relay calls the add-on answers; the default of the relay calls and presence methods.
@@ -73,6 +76,8 @@ class ExamAnalysisItem:
     picked: int | None
     # The question's owner; None when the core did not send one (an older core).
     user_id: int | None = None
+    # EXAM_KIND_SIGNAL when the core sent no kind (an older core): the item is then a question to analyse.
+    kind: str = EXAM_KIND_SIGNAL
 
 
 @dataclass(frozen=True)
@@ -345,6 +350,7 @@ class CoreClient:
                 choices=tuple(str(choice) for choice in choices),
                 picked=None if picked is None else int(picked),
                 user_id=None if owner is None else int(owner),
+                kind=str(data.get("kind", EXAM_KIND_SIGNAL)),
             )
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise CoreError(f"GET {path}: unreadable exam analysis body") from exc
@@ -355,6 +361,14 @@ class CoreClient:
         """Post the analysis of one leased exam question; the core checks its shape and stores it."""
         path = f"{EXAM_ANALYSIS_PATH}/{ticket}/output"
         body = {"topic": topic, "concepts": list(concepts), "outcome": outcome}
+        status, _ = self._call("POST", path, body)
+        if status != NO_CONTENT:
+            raise CoreError(f"POST {path} -> {status}")
+
+    def report_exam_page(self, ticket: int, questions: Sequence[Mapping[str, Any]]) -> None:
+        """Post the questions read from one leased exam page; the core checks its shape and turns them into signals."""
+        path = f"{EXAM_ANALYSIS_PATH}/{ticket}/output"
+        body = {"questions": [dict(question) for question in questions]}
         status, _ = self._call("POST", path, body)
         if status != NO_CONTENT:
             raise CoreError(f"POST {path} -> {status}")

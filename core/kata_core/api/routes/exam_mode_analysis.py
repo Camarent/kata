@@ -60,6 +60,8 @@ class NextOut(BaseModel):
     question: str
     choices: list[str]
     picked: int | None
+    # KIND_SIGNAL: one question to analyse; KIND_PAGE: one page the worker reads into questions.
+    kind: str
 
 
 class PageQuestion(BaseModel):
@@ -94,6 +96,7 @@ def next_item(ctx: NextCaller, conn: Conn, lane: Lane) -> NextOut | Response:
         question=item.text,
         choices=list(item.choices),
         picked=item.picked,
+        kind=item.kind,
     )
 
 

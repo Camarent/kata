@@ -2357,6 +2357,10 @@
             "title": "Choices",
             "type": "array"
           },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
           "picked": {
             "anyOf": [
               {
@@ -2396,7 +2400,8 @@
           "position",
           "question",
           "choices",
-          "picked"
+          "picked",
+          "kind"
         ],
         "title": "NextOut",
         "type": "object"

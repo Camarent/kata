@@ -8,6 +8,7 @@ import signal
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 from urllib.parse import parse_qsl, urlsplit
 
 import httpx
@@ -25,6 +26,7 @@ from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem, Job
 from kata_worker.handlers import course as course_handler
 from kata_worker.handlers import (
     exam_mode_analyse,
+    exam_mode_extract,
     load_handlers,
     modelhost_measure,
     modelhost_status,
@@ -430,6 +432,39 @@ def test_run_once_handles_lane_item_on_a_lane_pass(
 
     assert reported == [(5, "T", ["c"], "unsure")]
     assert not [r for r in fake_core.requests if r.path.startswith("/jobs/")]
+
+
+@pytest.mark.parametrize(
+    ("kind", "expected"),
+    [
+        pytest.param("page", "extract", id="page_item_goes_to_extract"),
+        pytest.param("signal", "analyse", id="signal_item_goes_to_analyse"),
+    ],
+)
+def test_lane_item_is_dispatched_by_its_kind(
+    fake_core: FakeCore,
+    core_token: str,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    expected: str,
+) -> None:
+    cfg = _config(fake_core.url)
+    item = ExamAnalysisItem(
+        ticket=6, session_id=2, position=0, question="q?", choices=(), picked=None, kind=kind
+    )
+    called: list[str] = []
+    monkeypatch.setattr(CoreClient, "next_exam_analysis", lambda self: item)
+    monkeypatch.setattr(
+        exam_mode_extract, "handle_page", lambda item, router, client: called.append("extract")
+    )
+    monkeypatch.setattr(
+        exam_mode_analyse, "handle_item", lambda item, router, client: called.append("analyse")
+    )
+    client = CoreClient(cfg, token_source=StaticToken(core_token))
+
+    assert run_once(client, cast(Router, object()), poll_lane=True) is True
+
+    assert called == [expected]
 
 
 def test_run_once_polls_the_lane_only_when_the_job_route_is_empty(
