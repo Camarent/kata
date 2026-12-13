@@ -96,6 +96,30 @@ def test_rejects_picked_outside_the_three_markers(tmp_path: Path) -> None:
         _load(path)
 
 
+def test_accepts_rule_with_group_by_name_or_scope(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path / "rules.json", [_rule(groupBy="name"), _rule(id="second", groupBy="scope")]
+    )
+    assert [r.groupBy for r in _load(path).rules] == ["name", "scope"]
+
+
+def test_rule_without_group_by_loads_with_none(tmp_path: Path) -> None:
+    path = _write(tmp_path / "rules.json", [_rule()])
+    assert _load(path).rules[0].groupBy is None
+
+
+def test_rejects_rule_with_unknown_group_by(tmp_path: Path) -> None:
+    path = _write(tmp_path / "rules.json", [_rule(groupBy="color")])
+    with pytest.raises(RulesError, match="groupBy must be one of"):
+        _load(path)
+
+
+def test_rejects_rule_with_an_unknown_extra_key(tmp_path: Path) -> None:
+    path = _write(tmp_path / "rules.json", [_rule(extra="x")])
+    with pytest.raises(RulesError, match="exactly the keys"):
+        _load(path)
+
+
 def test_accepts_selector_at_max_selector_chars(tmp_path: Path) -> None:
     path = _write(tmp_path / "rules.json", [_rule(option="a" * MAX_SELECTOR_CHARS)])
     assert len(_load(path).rules) == 1
@@ -117,12 +141,9 @@ def test_rejects_selector_with_angle_bracket_or_semicolon(tmp_path: Path, bad: s
 
 
 QUESTION_SELECTOR = "legend, label, h1, h2, h3, h4, h5, h6, [role='heading']"
-# The groups of findGroups in extension/src/examModeReader.ts, field by field.
-# Gaps the schema cannot express, so not required here:
-#   - the reader groups native radios by name and loose checkboxes or radios by document scope
-#     (the `?? doc` fallback); a rule container is a selector, so only the fieldset or form case is kept.
-#   - a native input inside a role container has no aria-checked, so `picked` reads null for it; the
-#     schema has one `picked` attribute per rule and cannot name the `checked` property there.
+# The groups of findGroups in extension/src/examModeReader.ts, field by field: each rule container
+# with its options, and for the native rules a groupBy split (radios by input name, checkboxes by
+# nearest fieldset or form) over the whole body.
 EXPECTED_SHIPPED = (
     Rule(
         id="role-radiogroup",
@@ -140,17 +161,19 @@ EXPECTED_SHIPPED = (
     ),
     Rule(
         id="native-radio",
-        container="fieldset, form",
+        container="body",
         option="input[type='radio']",
         question=QUESTION_SELECTOR,
         picked="checked",
+        groupBy="name",
     ),
     Rule(
         id="native-checkbox",
-        container="fieldset, form",
+        container="body",
         option="input[type='checkbox']",
         question=QUESTION_SELECTOR,
         picked="checked",
+        groupBy="scope",
     ),
 )
 
@@ -158,6 +181,15 @@ EXPECTED_SHIPPED = (
 def test_shipped_rules_are_the_reader_groups() -> None:
     rule_set = load_rules(SHIPPED_RULES_PATH, max_rules=50, max_selector_chars=300)
     assert rule_set.rules == EXPECTED_SHIPPED
+
+
+def test_extension_default_rules_match_the_shipped_file() -> None:
+    extension_path = (
+        Path(__file__).resolve().parents[2] / "extension" / "src" / "examModeRules.default.json"
+    )
+    shipped = json.loads(SHIPPED_RULES_PATH.read_text(encoding="utf-8"))
+    bundled = json.loads(extension_path.read_text(encoding="utf-8"))
+    assert bundled == shipped
 
 
 def _config(cfg: Config, rules_path: str) -> Config:

@@ -2,18 +2,34 @@
   "version": 1,
   "rules": [
     {
-      "id": "aria-radiogroup",
+      "id": "role-radiogroup",
       "container": "[role='radiogroup']",
-      "option": "input[type='radio'], input[type='checkbox'], [role='radio'], [role='checkbox']",
+      "option": "input[type='radio'], input[type='checkbox'], [role='radio'], [role='checkbox'], [role='option']",
       "question": "legend, label, h1, h2, h3, h4, h5, h6, [role='heading']",
       "picked": "aria-checked"
     },
     {
-      "id": "aria-listbox",
+      "id": "role-listbox",
       "container": "[role='listbox']",
-      "option": "input[type='radio'], input[type='checkbox'], [role='option']",
+      "option": "[role='option']",
       "question": "legend, label, h1, h2, h3, h4, h5, h6, [role='heading']",
       "picked": "aria-selected"
+    },
+    {
+      "id": "native-radio",
+      "container": "body",
+      "option": "input[type='radio']",
+      "question": "legend, label, h1, h2, h3, h4, h5, h6, [role='heading']",
+      "picked": "checked",
+      "groupBy": "name"
+    },
+    {
+      "id": "native-checkbox",
+      "container": "body",
+      "option": "input[type='checkbox']",
+      "question": "legend, label, h1, h2, h3, h4, h5, h6, [role='heading']",
+      "picked": "checked",
+      "groupBy": "scope"
     }
   ]
 }

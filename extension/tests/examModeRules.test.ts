@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_RULES, MAX_SELECTOR_CHARS, parseRules } from "../src/examModeRules";
 import defaultRulesFile from "../src/examModeRules.default.json";
-import { readExamQuestions } from "../src/examModeReader";
+import { DEFAULT_RULES, readExamQuestions } from "../src/examModeReader";
 
 function validRule(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -26,6 +26,17 @@ describe("parseRules", () => {
   it("drops a rule with an unknown picked kind and keeps a valid decoy", () => {
     const raw = { rules: [validRule({ id: "bad", picked: "data-checked" }), validRule({ id: "good" })] };
     expect(parseRules(raw).map((r) => r.id)).toEqual(["good"]);
+  });
+
+  it("keeps a valid groupBy, tolerates a null one and drops an unknown one", () => {
+    const raw = {
+      rules: [
+        validRule({ id: "by-name", groupBy: "name" }),
+        validRule({ id: "null-gb", groupBy: null }),
+        validRule({ id: "bad", groupBy: "color" }),
+      ],
+    };
+    expect(parseRules(raw)).toEqual([{ ...validRule({ id: "by-name" }), groupBy: "name" }, validRule({ id: "null-gb" })]);
   });
 
   it("drops a rule whose selector has an angle bracket or semicolon", () => {
@@ -87,11 +98,18 @@ describe("readExamQuestions with rules", () => {
       <h2>Second?</h2>
       <label><input type="radio" name="b"> Three</label>
       <label><input type="radio" name="b" checked> Four</label>`);
-    const rules = parseRules({ rules: [] });
-    expect(readExamQuestions(doc, rules)).toEqual([
+    expect(readExamQuestions(doc, DEFAULT_RULES)).toEqual([
       { kind: "read", question: "First?", choices: ["One", "Two"], picked: "One" },
       { kind: "read", question: "Second?", choices: ["Three", "Four"], picked: "Four" },
     ]);
+  });
+
+  it("reads nothing when the rule list is empty", () => {
+    const doc = docOf(`
+      <h2>First?</h2>
+      <label><input type="radio" name="a" checked> One</label>
+      <label><input type="radio" name="a"> Two</label>`);
+    expect(readExamQuestions(doc, [])).toEqual([]);
   });
 
   it("caps question and choice text at 4000 characters", () => {
@@ -100,7 +118,7 @@ describe("readExamQuestions with rules", () => {
       <h2>${long}</h2>
       <label><input type="radio" name="a"> ${long}</label>
       <label><input type="radio" name="a"> Two</label>`);
-    const [reading] = readExamQuestions(doc, []);
+    const [reading] = readExamQuestions(doc, DEFAULT_RULES);
     expect(reading).toMatchObject({ kind: "read" });
     if (reading?.kind !== "read") throw new Error("expected a read question");
     expect(reading.question).toHaveLength(4000);

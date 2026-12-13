@@ -2,8 +2,10 @@
 
 A rule names how the browser page shows one question: `container` finds the element that holds the
 choices, `option` finds each choice inside it, `question` finds the text before it, and `picked`
-names the attribute or property that marks the chosen choice. The extension reads the rules; this
-module only loads and checks them. Nothing here reads the clock or keeps state between calls.
+names the attribute or property that marks the chosen choice. A rule may also carry `groupBy`:
+`name` splits the options of each container into one group per input name, `scope` groups them by
+their nearest fieldset or form. The extension reads the rules; this module only loads and checks
+them. Nothing here reads the clock or keeps state between calls.
 """
 
 from __future__ import annotations
@@ -14,7 +16,9 @@ from pathlib import Path
 from typing import Any
 
 PICKED_MARKERS = ("checked", "aria-checked", "aria-selected")
+GROUP_BY_KINDS = ("name", "scope")
 RULE_KEYS = frozenset({"id", "container", "option", "question", "picked"})
+OPTIONAL_RULE_KEYS = frozenset({"groupBy"})
 SELECTOR_KEYS = ("container", "option", "question")
 FORBIDDEN_SELECTOR_CHARS = ("<", ">", ";")
 SHIPPED_RULES_PATH = Path(__file__).with_name("default_rules.json")
@@ -31,6 +35,7 @@ class Rule:
     option: str
     question: str
     picked: str
+    groupBy: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,8 +65,11 @@ def load_rules(path: Path, *, max_rules: int, max_selector_chars: int) -> RuleSe
 
 
 def _rule(item: Any, max_selector_chars: int) -> Rule:
-    if not isinstance(item, dict) or set(item) != RULE_KEYS:
-        raise RulesError(f"each rule must have exactly the keys {sorted(RULE_KEYS)}")
+    keys = set(item) if isinstance(item, dict) else set()
+    if not RULE_KEYS <= keys or keys - RULE_KEYS - OPTIONAL_RULE_KEYS:
+        raise RulesError(
+            f"each rule must have exactly the keys {sorted(RULE_KEYS | OPTIONAL_RULE_KEYS)}"
+        )
     for key in sorted(RULE_KEYS):
         if not isinstance(item[key], str) or item[key] == "":
             raise RulesError(f"rule field {key} must be a non-empty string")
@@ -69,7 +77,10 @@ def _rule(item: Any, max_selector_chars: int) -> Rule:
         _check_selector(item["id"], key, item[key], max_selector_chars)
     if item["picked"] not in PICKED_MARKERS:
         raise RulesError(f"rule {item['id']} picked must be one of {', '.join(PICKED_MARKERS)}")
-    return Rule(**{key: item[key] for key in sorted(RULE_KEYS)})
+    group_by = item.get("groupBy")
+    if group_by is not None and group_by not in GROUP_BY_KINDS:
+        raise RulesError(f"rule {item['id']} groupBy must be one of {', '.join(GROUP_BY_KINDS)}")
+    return Rule(**{key: item[key] for key in sorted(RULE_KEYS)}, groupBy=group_by)
 
 
 def _check_selector(rule_id: str, key: str, selector: str, max_selector_chars: int) -> None:

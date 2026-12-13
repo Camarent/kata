@@ -17,17 +17,19 @@
     },
     {
       "id": "native-radio",
-      "container": "fieldset, form",
+      "container": "body",
       "option": "input[type='radio']",
       "question": "legend, label, h1, h2, h3, h4, h5, h6, [role='heading']",
-      "picked": "checked"
+      "picked": "checked",
+      "groupBy": "name"
     },
     {
       "id": "native-checkbox",
-      "container": "fieldset, form",
+      "container": "body",
       "option": "input[type='checkbox']",
       "question": "legend, label, h1, h2, h3, h4, h5, h6, [role='heading']",
-      "picked": "checked"
+      "picked": "checked",
+      "groupBy": "scope"
     }
   ]
 }

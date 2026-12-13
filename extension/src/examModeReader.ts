@@ -1,4 +1,4 @@
-import { parseRules, type ExamRule, type PickedKind } from "./examModeRules";
+import { parseRules, type ExamRule, type GroupBy, type PickedKind } from "./examModeRules";
 import defaultRulesFile from "./examModeRules.default.json";
 
 /** One question read from the page: its text, its choices, and the choice picked (null when none). */
@@ -10,10 +10,6 @@ export type ExamQuestion =
 const MIN_CHOICES = 2;
 /** Longest question or choice text kept, in characters. */
 const TEXT_CAP = 4000;
-/** Elements that can carry the question text before a group of native choices. */
-const NATIVE_QUESTION_SELECTOR = "legend, label, h1, h2, h3, h4, h5, h6, [role='heading']";
-/** Native inputs that form a choice group. */
-const CHOICE_INPUT_SELECTOR = "input[type='radio'], input[type='checkbox']";
 /** Rules bundled with the extension; readExamQuestion reads with these. */
 export const DEFAULT_RULES: ExamRule[] = parseRules(defaultRulesFile);
 
@@ -48,53 +44,56 @@ function choiceOf(el: Element, picked: PickedKind): Choice {
   return { text: clean(el.getAttribute("aria-label") ?? el.textContent), picked: el.getAttribute(picked) === "true" };
 }
 
-/** Choice groups from one rule: each container matching the rule, with the options it holds. */
-function ruleGroups(doc: Document, rule: ExamRule): { containers: Element[]; groups: Group[] } {
-  const containers = Array.from(doc.querySelectorAll(rule.container));
-  const questions = Array.from(doc.querySelectorAll(rule.question));
-  const groups = containers.map((container): Group => {
-    const options = Array.from(container.querySelectorAll(rule.option));
-    return { anchor: container, controls: options, choices: options.map((el) => choiceOf(el, rule.picked)), questions };
-  });
-  return { containers, groups };
+/** Group key of one option under a groupBy rule: its input name, else the nearest fieldset or form. */
+function groupKey(el: Element, groupBy: GroupBy, scope: Element): unknown {
+  if (el instanceof HTMLInputElement && groupBy === "name" && el.name) return `name:${el.name}`;
+  if (el instanceof HTMLInputElement) return el.closest("fieldset, form") ?? scope;
+  return null;
 }
 
-/** Choice groups of native radios (by name) and checkboxes (by fieldset or form), outside every rule container. */
-function nativeGroups(doc: Document, ruleContainers: Element[]): Group[] {
+/** Choice groups from one rule: each container matching the rule, with the options it holds, split by groupBy when set. */
+function ruleGroups(doc: Document, rule: ExamRule, claimed: Set<Element>): Group[] {
+  const questions = Array.from(doc.querySelectorAll(rule.question));
   const groups: Group[] = [];
-  const byKey = new Map<unknown, HTMLInputElement[]>();
-  const questions = Array.from(doc.querySelectorAll(NATIVE_QUESTION_SELECTOR));
-  for (const input of Array.from(doc.querySelectorAll<HTMLInputElement>(CHOICE_INPUT_SELECTOR))) {
-    if (ruleContainers.some((c) => c.contains(input))) continue;
-    const key = input.type === "radio" && input.name
-      ? `radio:${input.name}`
-      : input.closest("fieldset, form") ?? doc;
-    const list = byKey.get(key) ?? [];
-    list.push(input);
-    byKey.set(key, list);
-  }
-  for (const inputs of byKey.values()) {
-    groups.push({ anchor: inputs[0], controls: inputs, choices: inputs.map((el) => choiceOf(el, "checked")), questions });
+  for (const container of Array.from(doc.querySelectorAll(rule.container))) {
+    const options = Array.from(container.querySelectorAll(rule.option)).filter((el) => !claimed.has(el));
+    options.forEach((el) => claimed.add(el));
+    if (!rule.groupBy) {
+      // Anchor on the first option, not the container: a question inside the container then comes before the group.
+      groups.push({
+        anchor: options[0] ?? container,
+        controls: options,
+        choices: options.map((el) => choiceOf(el, rule.picked)),
+        questions,
+      });
+      continue;
+    }
+    const byKey = new Map<unknown, Element[]>();
+    for (const el of options) {
+      const key = groupKey(el, rule.groupBy, container);
+      const list = byKey.get(key) ?? [];
+      list.push(el);
+      byKey.set(key, list);
+    }
+    for (const controls of byKey.values()) {
+      groups.push({ anchor: controls[0], controls, choices: controls.map((el) => choiceOf(el, rule.picked)), questions });
+    }
   }
   return groups;
 }
 
-/** Choice groups on the page from every rule that parses against it, then the native groups, in document order. */
+/** Choice groups on the page from every rule that parses against it, in document order; each option is claimed by the first rule that reads it. */
 function findGroups(doc: Document, rules: ExamRule[]): Group[] {
   const groups: Group[] = [];
-  const ruleContainers: Element[] = [];
+  const claimed = new Set<Element>();
   for (const rule of rules) {
-    let built: { containers: Element[]; groups: Group[] };
     try {
-      built = ruleGroups(doc, rule);
+      groups.push(...ruleGroups(doc, rule, claimed));
     } catch {
       // A selector the page engine rejects skips this rule only.
       continue;
     }
-    ruleContainers.push(...built.containers);
-    groups.push(...built.groups);
   }
-  groups.push(...nativeGroups(doc, ruleContainers));
   return groups.sort((a, b) => {
     const order = a.anchor.compareDocumentPosition(b.anchor);
     return order & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : order & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0;
@@ -130,8 +129,8 @@ function readingOf(group: Group): ExamQuestion {
 
 /**
  * Read every question on the page, in document order: each choice group with at least two choices
- * found by the rules (container, option, question and picked kind), plus native radio and checkbox
- * groups. A rule whose selector the page rejects is skipped. Pure: it reads the document and never changes it.
+ * found by the rules (container, option, question, picked kind and optional groupBy). A rule whose
+ * selector the page rejects is skipped. Pure: it reads the document and never changes it.
  */
 export function readExamQuestions(doc: Document, rules: ExamRule[]): ExamQuestion[] {
   return findGroups(doc, rules)
@@ -141,8 +140,7 @@ export function readExamQuestions(doc: Document, rules: ExamRule[]): ExamQuestio
 
 /**
  * Read the first exam question on the page with the bundled default rules: the nearest heading, legend
- * or label before a group of radio or checkbox inputs (or role radiogroup or listbox options) with at
- * least two choices. Pure: it reads the document and never changes it.
+ * or label before a choice group with at least two choices. Pure: it reads the document and never changes it.
  */
 export function readExamQuestion(doc: Document): ExamQuestion {
   return readExamQuestions(doc, DEFAULT_RULES)[0] ?? { kind: "unreadable" };
