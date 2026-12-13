@@ -4,10 +4,11 @@
  * mode and when the section has no new concepts. Text comes from the approved strings.
  */
 import { render, type JSX } from "preact";
-import { QUIZ_RUN_TEXT, TEXT_INLINE_QUIZ_PIN } from "../strings";
+import { INLINE_QUIZ_PIN_PENDING_COPY, QUIZ_RUN_TEXT, TEXT_INLINE_QUIZ_PIN } from "../strings";
 import { overlayMount } from "./shadowHost";
 
-const [LABEL, COUNT, DISMISS] = TEXT_INLINE_QUIZ_PIN;
+const [LABEL, COUNT] = TEXT_INLINE_QUIZ_PIN;
+const DISMISS = INLINE_QUIZ_PIN_PENDING_COPY.dismiss;
 const OFFLINE = QUIZ_RUN_TEXT.offline;
 /** Session storage prefix of the per-page dismissal record; the page URL follows it. */
 const DISMISSED_PREFIX = "kata.quizPin.dismissed:";

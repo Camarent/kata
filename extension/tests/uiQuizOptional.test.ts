@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TEXT_INLINE_QUIZ_PIN } from "../src/ui/strings";
+import { INLINE_QUIZ_PIN_PENDING_COPY, TEXT_INLINE_QUIZ_PIN } from "../src/ui/strings";
 import { renderQuizPin } from "../src/ui/overlay/quizPin";
 
 const PAGE_URL = "/section";
@@ -29,7 +29,7 @@ describe("quiz offer stays optional", () => {
   it("closes the pin on Dismiss without starting a quiz and records the dismissal", () => {
     const actions = { onStart: vi.fn() };
     const card = renderQuizPin(document, pinProps, actions);
-    buttonNamed(card, TEXT_INLINE_QUIZ_PIN[2])?.click();
+    buttonNamed(card, INLINE_QUIZ_PIN_PENDING_COPY.dismiss)?.click();
     expect(card?.querySelector(".kata-quiz-pin")).toBeNull();
     expect(actions.onStart).not.toHaveBeenCalled();
     expect(renderQuizPin(document, pinProps, actions)).toBeNull();
@@ -39,7 +39,7 @@ describe("quiz offer stays optional", () => {
     const actions = { onStart: vi.fn() };
     buttonNamed(
       renderQuizPin(document, pinProps, actions),
-      TEXT_INLINE_QUIZ_PIN[2],
+      INLINE_QUIZ_PIN_PENDING_COPY.dismiss,
     )?.click();
     expect(renderQuizPin(document, pinProps, actions)).toBeNull();
     expect(
@@ -50,7 +50,7 @@ describe("quiz offer stays optional", () => {
   it("still offers the quiz on another page after a dismissal", () => {
     buttonNamed(
       renderQuizPin(document, pinProps, { onStart: vi.fn() }),
-      TEXT_INLINE_QUIZ_PIN[2],
+      INLINE_QUIZ_PIN_PENDING_COPY.dismiss,
     )?.click();
     history.replaceState(null, "", OTHER_PAGE_URL);
     const card = renderQuizPin(document, pinProps, { onStart: vi.fn() });
@@ -68,7 +68,7 @@ describe("quiz offer stays optional", () => {
     try {
       const card = renderQuizPin(document, pinProps, { onStart: vi.fn() });
       expect(card?.querySelector(".kata-quiz-pin")).not.toBeNull();
-      buttonNamed(card, TEXT_INLINE_QUIZ_PIN[2])?.click();
+      buttonNamed(card, INLINE_QUIZ_PIN_PENDING_COPY.dismiss)?.click();
       expect(card?.querySelector(".kata-quiz-pin")).toBeNull();
     } finally {
       vi.restoreAllMocks();
