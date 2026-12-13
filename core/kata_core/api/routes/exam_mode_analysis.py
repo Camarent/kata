@@ -145,7 +145,7 @@ def post_output(
     if item.kind == KIND_IMPORT:
         return _import_output(conn, cfg, store, lane, item, body, now)
     if item.kind == KIND_PAGE:
-        return _page_output(conn, cfg, lane, item, body, now)
+        return _page_output(conn, cfg, store, lane, item, body, now)
     try:
         parsed = parse_analysis(body, cfg)
     except ExamAnalysisError:
@@ -200,24 +200,33 @@ def _import_output(
 
 
 def _page_output(
-    conn: Conn, cfg: Config, lane: AnalysisLane, item: LaneItem, body: Any, now: datetime
+    conn: Conn,
+    cfg: Config,
+    store: PreviewStore,
+    lane: AnalysisLane,
+    item: LaneItem,
+    body: Any,
+    now: datetime,
 ) -> Response:
     """Turn a page's questions into one pending signal and one analyse item each; the page item is done.
 
-    Each question takes a position below every signal of the session, so it never collides with a
-    client position. A question the lane refuses is marked failed. 422 when the reply has the wrong
-    shape or a question is over `max_question_chars`; the page item is dropped either way.
+    Each question takes position `floor - 1 - offset`, one below the last, where `floor` is the session's
+    `signal_position_floor`, so it never collides with a client position. A question the lane refuses is
+    marked failed. 422 when the reply has the wrong shape or a question is over `max_question_chars`;
+    the page item is completed either way, and nothing is queued.
     """
-    lane.complete(item.ticket)
     try:
         page = PageOutput.model_validate(body)
     except ValidationError:
+        lane.complete(item.ticket)
         return JSONResponse(status_code=422, content={"detail": "page reply has the wrong shape"})
     max_chars = int(cfg.get("exam_mode", "max_question_chars"))
     if any(len(question.question) > max_chars for question in page.questions):
+        lane.complete(item.ticket)
         return JSONResponse(
             status_code=422, content={"detail": f"question over {max_chars} characters"}
         )
+    lane.complete(item.ticket)
     lock_session(conn, item.user_id, item.session_id)
     floor = signal_position_floor(conn, item.session_id)
     queued: list[LaneItem] = []
@@ -240,30 +249,32 @@ def _page_output(
     for entry in queued:
         if not lane.put(entry, now.timestamp()):
             mark_dropped(conn, [entry])
-    mark_dropped(conn, lane.take_dropped())
+    _mark_dropped(conn, store, lane.take_dropped())
     return Response(status_code=204)
 
 
 @router.post(
     "/{ticket}/fail", status_code=204, responses={404: {"description": "ticket not leased"}}
 )
-def post_fail(ticket: int, ctx: FailCaller, conn: Conn, lane: Lane) -> Response:
+def post_fail(ticket: int, ctx: FailCaller, conn: Conn, store: ImportStore, lane: Lane) -> Response:
     """Give a leased question back. It is retried once; on the final drop its signal is marked failed."""
     now = _now()
     item = lane.leased_item(ticket, now.timestamp(), ctx.user_id)
-    mark_dropped(conn, lane.take_dropped())
+    _mark_dropped(conn, store, lane.take_dropped())
     if item is None:
         # Returned, not raised: the connection commits on success only, and the drops above must stick.
         return JSONResponse(status_code=404, content={"detail": "ticket not found"})
     lane.fail(ticket, now.timestamp())
-    mark_dropped(conn, lane.take_dropped())
+    _mark_dropped(conn, store, lane.take_dropped())
     return Response(status_code=204)
 
 
-def _leased_item(conn: Conn, lane: Lane, ticket: int, ctx: AuthContext) -> LaneItem | None:
+def _leased_item(
+    conn: Conn, store: ImportStore, lane: Lane, ticket: int, ctx: AuthContext
+) -> LaneItem | None:
     """The item leased under `ticket` for the caller, or None. Expired drops are marked failed first."""
     item = lane.leased_item(ticket, _now().timestamp(), ctx.user_id)
-    mark_dropped(conn, lane.take_dropped())
+    _mark_dropped(conn, store, lane.take_dropped())
     return item
 
 
@@ -278,10 +289,10 @@ def _ticket_not_found() -> JSONResponse:
     responses={404: {"description": "ticket not leased"}},
 )
 def read_exam_usage(
-    ticket: int, ctx: OutputCaller, conn: Conn, lane: Lane
+    ticket: int, ctx: OutputCaller, conn: Conn, store: ImportStore, lane: Lane
 ) -> UsageOut | JSONResponse:
     """The question owner's spend and call count for today (UTC), for a question the caller leased."""
-    item = _leased_item(conn, lane, ticket, ctx)
+    item = _leased_item(conn, store, lane, ticket, ctx)
     if item is None:
         return _ticket_not_found()
     today = _now().date()
@@ -293,10 +304,15 @@ def read_exam_usage(
     "/{ticket}/usage", status_code=204, responses={404: {"description": "ticket not leased"}}
 )
 def record_exam_usage(
-    ticket: int, body: JobUsageIn, ctx: OutputCaller, conn: Conn, lane: Lane
+    ticket: int,
+    body: JobUsageIn,
+    ctx: OutputCaller,
+    conn: Conn,
+    store: ImportStore,
+    lane: Lane,
 ) -> Response:
     """Add spend to the question owner's row for today (UTC), for a question the caller leased."""
-    item = _leased_item(conn, lane, ticket, ctx)
+    item = _leased_item(conn, store, lane, ticket, ctx)
     if item is None:
         return _ticket_not_found()
     add_usage(conn, item.user_id, _now().date(), body.micro_usd)

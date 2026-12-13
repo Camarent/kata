@@ -18,8 +18,16 @@ from kata_core.api.app import create_app
 from kata_core.api.deps import get_conn, get_validator
 from kata_core.api.routes import exam_mode as exam_routes
 from kata_core.api.routes import exam_mode_analysis as analysis_routes
+from kata_core.api.routes import exam_mode_import as import_routes
 from kata_core.config import Config
-from kata_core.exam_mode.lane import KIND_PAGE, AnalysisLane, LaneItem
+from kata_core.exam_mode.file_import import PreviewStore, store_from_config
+from kata_core.exam_mode.lane import (
+    DEFAULT_MAX_ATTEMPTS,
+    KIND_IMPORT,
+    KIND_PAGE,
+    AnalysisLane,
+    LaneItem,
+)
 from kata_core.storage.exam_mode import SignalRow, insert_signal, list_signals
 from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
@@ -45,7 +53,14 @@ def lane() -> AnalysisLane:
 
 
 @pytest.fixture
-def client(db: ScratchDatabase, cfg: Config, lane: AnalysisLane) -> Iterator[TestClient]:
+def preview_store(cfg: Config) -> PreviewStore:
+    return store_from_config(cfg)
+
+
+@pytest.fixture
+def client(
+    db: ScratchDatabase, cfg: Config, lane: AnalysisLane, preview_store: PreviewStore
+) -> Iterator[TestClient]:
     app = create_app(cfg)
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:
@@ -55,6 +70,7 @@ def client(db: ScratchDatabase, cfg: Config, lane: AnalysisLane) -> Iterator[Tes
     app.dependency_overrides[get_conn] = _test_conn
     app.dependency_overrides[get_validator] = FakeOidcValidator
     app.dependency_overrides[exam_routes.get_exam_lane] = lambda: lane
+    app.dependency_overrides[import_routes.get_preview_store] = lambda: preview_store
     with TestClient(app) as http:
         yield http
 
@@ -248,6 +264,60 @@ def test_page_question_over_max_question_chars_is_422_and_drops_the_page(
     with db.connect() as conn:
         assert list_signals(conn, session_id) == []
     assert lane.size() == 0
+
+
+def test_page_output_with_wrong_shape_is_422_and_drops_the_page(
+    client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    lane: AnalysisLane,
+    clock: dict[str, datetime],
+) -> None:
+    headers = _headers(client, db, cfg, "ana")
+    session_id = _start_session(client, headers)
+    _queue_page(client, headers, lane, session_id, "page text")
+    leased = _lease(client, headers)
+    resp = client.post(
+        f"/exam-mode/analysis/{leased['ticket']}/output",
+        json={"questions": "not a list"},
+        headers=headers,
+    )
+    assert resp.status_code == 422
+    with db.connect() as conn:
+        assert list_signals(conn, session_id) == []
+    assert lane.size() == 0
+
+
+def test_failed_import_ticket_is_discarded_once_the_lane_drops_it(
+    client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    lane: AnalysisLane,
+    preview_store: PreviewStore,
+    clock: dict[str, datetime],
+) -> None:
+    headers = _headers(client, db, cfg, "ana")
+    user_id: int = client.get("/auth/me", headers=headers).json()["user_id"]
+    ticket = exam_routes.next_ticket()
+    # The preview store reads the real clock (the import route's `_now` is not patched), so stamp it with that.
+    assert preview_store.put_pending(ticket, user_id, datetime.now(UTC).timestamp())
+    item = LaneItem(
+        ticket=ticket,
+        user_id=user_id,
+        session_id=0,
+        position=0,
+        text="exam file text",
+        choices=(),
+        kind=KIND_IMPORT,
+    )
+    assert lane.put(item, CLOCK["now"].timestamp())
+    for _ in range(DEFAULT_MAX_ATTEMPTS):
+        leased = client.get("/exam-mode/analysis/next?import_items=true", headers=headers)
+        assert leased.status_code == 200
+        resp = client.post(f"/exam-mode/analysis/{ticket}/fail", headers=headers)
+        assert resp.status_code == 204
+    assert lane.size() == 0
+    assert client.get(f"/exam-mode/import/{ticket}", headers=headers).status_code == 404
 
 
 def test_next_on_empty_lane_is_204(
