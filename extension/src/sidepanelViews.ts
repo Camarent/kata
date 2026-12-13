@@ -94,10 +94,10 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   const screen = routeScreen("scan-results", screenProps, handlers);
   // A failed scan shows its error text in the strip, under the status line; the screen body keeps only the heading and Retry.
   if (stripShowsError) screen.querySelector(".banner.err")?.remove();
-  // A scan in flight or a server down disables the button; the boot script also ignores a second call.
+  // A server down disables the button. A scan in flight does not: the jobs line shows it, and the boot script ignores a second call.
   const serverDown = state.link?.serverUp === false;
   const scanButton = screen.querySelector<HTMLButtonElement>("button.scan-page");
-  if (scanButton !== null) scanButton.disabled = scanning || serverDown;
+  if (scanButton !== null) scanButton.disabled = serverDown;
   tab.append(screen);
   if (serverDown) tab.append(el("p", SCAN_RESULTS_TEXT.serverDown, "server-down"));
   // The scan strip and its failed-chunk rows sit above the results while a scan runs, below the heading after a failure.

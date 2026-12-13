@@ -117,6 +117,10 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
   // A chunk event that leaves every chunk in a final state ends the scan: the strip then reads done.
   if (scanEnded(chunks.map((chunk) => chunk.state), message.total)) {
     state.scan = { ...state.scan, running: false };
+    state.lastJob = {
+      kind: "scan",
+      outcome: chunks.some((chunk) => chunk.state === "failed") ? "failed" : "done",
+    };
   }
   // A done chunk's rows show at once, replacing any earlier rows of the same blocks.
   if (message.state === "done") {
@@ -154,6 +158,14 @@ function applyResultChunks(state: PanelState, result: ConceptScanResult): void {
   state.scan = { ...scan, chunks };
 }
 
+/** Records the scan that just ended for the jobs line: done on an idle status, failed on any error. */
+function recordScanEnd(state: PanelState): void {
+  state.lastJob = {
+    kind: "scan",
+    outcome: state.status.kind === "idle" ? "done" : "failed",
+  };
+}
+
 /** The scan handlers of the Scan tab: chunk scan, its strip actions, all over the panel state. */
 export function scanHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
@@ -184,6 +196,8 @@ export function scanHandlers(deps: {
     async onScan() {
       // A scan already in flight: the second click sends nothing.
       if (state.status.kind === "scanning") return;
+      // A new job replaces the last one's Done or Failed: the jobs line shows only the job in flight.
+      state.lastJob = null;
       state.status = { kind: "scanning" };
       state.scan = { running: true, chunks: [] };
       // Rows of an earlier scan go: the loading bar shows until the first chunk rows arrive.
@@ -195,6 +209,7 @@ export function scanHandlers(deps: {
         state.status = { kind: "error", reason: "failed" };
       }
       if (state.scan !== undefined) state.scan.running = false;
+      recordScanEnd(state);
       draw();
     },
 

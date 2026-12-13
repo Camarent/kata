@@ -2,6 +2,7 @@ import { DEFAULT_REVIEW_SORT } from "./coreClientTypes";
 import { el } from "./ui/dom";
 import { renderConnection } from "./ui/panel/connection";
 import { isFocusOn } from "./ui/card/focus";
+import { renderJobsLine } from "./ui/panel/jobsLine";
 import { routeScreen } from "./ui/panel/router";
 import { TabBar } from "./ui/panel/TabBar";
 import { mountPreact } from "./ui/jsx/mount";
@@ -82,6 +83,9 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
   if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
   drawExamControls(root, state);
   root.append(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));
+  // The jobs line sits under the tab bar on every tab, so a running job stays visible and reachable.
+  const jobs = renderJobsLine(state, handlers);
+  if (jobs !== null) root.append(jobs);
   if (tab === "review") {
     const serverDown = state.link?.serverUp === false;
     if (state.reviewQuiz != null && handlers.quizRun !== undefined) {

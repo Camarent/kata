@@ -76,6 +76,12 @@ export type PanelStatus =
   | { kind: "error"; reason: "timeout" | "auth" | "failed"; failure?: ScanFailure }
   | { kind: "notice"; text: string };
 
+/** A background job that ended: the scan or the quiz-source add, and whether it finished ok. The jobs line reads it. */
+export interface JobEnd {
+  kind: "scan" | "quiz-source";
+  outcome: "done" | "failed";
+}
+
 /**
  * A track screen the Tracks tab opened: the detail of one track, the create form, or the add-source
  * and quiz screens the detail opened for that track.
@@ -104,6 +110,8 @@ export interface PanelState {
   status: PanelStatus;
   /** Chunk progress of the scan in flight or the last one; unset before the first scan. */
   scan?: ScanProgress;
+  /** The last background job that ended ok; the jobs line shows it on every tab until the next job starts. */
+  lastJob?: JobEnd | null;
   changing?: boolean;
   /** The server URL the owner typed in the last sign-in try; re-filled on failure. */
   pendingUrl?: string;
@@ -148,7 +156,7 @@ export interface PanelState {
   trackGoalIds?: Record<number, number> | undefined;
   /** Set when the sources of a track detail were refused; the detail then shows its could-not-load state. */
   trackSourcesError?: { trackId: number } | undefined;
-  /** Add-source send state: "reading" while a pasted source is in flight (submit disabled), "failed" when it was refused or the track has no goal. Cleared when the screen closes. */
+  /** Add-source send state: "reading" while a pasted source is in flight (a second submit is ignored), "failed" when it was refused or the track has no goal. Cleared when the screen closes. */
   sourceAddStatus?: "idle" | "reading" | "failed" | undefined;
   /** Track the create form saved before its goal was refused; a retry sends only the goal. Unset when no save is pending. */
   trackCreated?: { trackId: number } | undefined;

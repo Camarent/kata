@@ -816,7 +816,7 @@ describe("renderPanel", () => {
     expect(h.onScan).toHaveBeenCalledTimes(1);
   });
 
-  it("disables Scan page while a scan is in flight", () => {
+  it("keeps Scan page enabled while a scan is in flight: the jobs line shows the scan", () => {
     renderPanel(
       root,
       { session, rows: [], status: { kind: "scanning" } },
@@ -824,7 +824,7 @@ describe("renderPanel", () => {
     );
     expect(
       root.querySelector<HTMLButtonElement>("button.scan-page")?.disabled,
-    ).toBe(true);
+    ).toBe(false);
     expect(root.querySelector("p.status")?.textContent).toBe("scanning");
   });
 
