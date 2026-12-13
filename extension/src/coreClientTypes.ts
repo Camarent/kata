@@ -222,6 +222,13 @@ export interface NamedList {
   item_count: number;
 }
 
+/** One concept on a list (`GET /v1/lists/{id}/items`): its label and the topic it sits under. */
+export interface ListItem {
+  concept_id: number;
+  label: string;
+  topic_label: string;
+}
+
 /** One alias of a concept (`GET`/`POST /concepts/{id}/aliases`); `private` when the caller owns it. */
 export interface ConceptAlias {
   id: number;

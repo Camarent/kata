@@ -172,6 +172,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:listJokeSources": (backend) => refusable(() => backend.listJokeSources()),
   "panel:lists": (backend) => refusable(() => backend.listNamedLists()),
   "panel:createList": (backend, message) => refusable(() => backend.createNamedList(message.name)),
+  "panel:listItems": (backend, message) => refusable(() => backend.listListItems(message.listId)),
   "panel:addToList": (backend, message) => refusable(() => backend.addToList(message.listName, message.conceptIds)),
 };
 

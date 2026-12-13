@@ -4,7 +4,7 @@
  */
 
 import type { CoreClient } from "./coreClient";
-import type { ConceptAlias, IgnoredConcept, Joke, JokeSource, NamedList, SummaryReply } from "./coreClientTypes";
+import type { ConceptAlias, IgnoredConcept, Joke, JokeSource, ListItem, NamedList, SummaryReply } from "./coreClientTypes";
 import { CoreHttpError } from "./coreClientErrors";
 
 /** The library calls of one CoreClient. */
@@ -18,6 +18,7 @@ export interface LibraryApi {
   addConceptAlias(conceptId: number, alias: string): Promise<ConceptAlias>;
   listNamedLists(): Promise<NamedList[]>;
   createNamedList(name: string): Promise<NamedList>;
+  listListItems(listId: number): Promise<ListItem[]>;
   addConceptsToList(listId: number, conceptIds: number[]): Promise<number>;
   requestSummary(url: string, text: string): Promise<SummaryReply>;
   cachedSummary(url: string, textSha256: string): Promise<string | null>;
@@ -71,6 +72,12 @@ export function libraryApi(client: CoreClient): LibraryApi {
     /** Creates an empty named list (`POST /v1/lists`); throws CoreHttpError 409 on a duplicate name, 422 on blank. */
     createNamedList(name) {
       return client.request<NamedList>("POST", "/v1/lists", { name });
+    },
+
+    /** The visible concepts of one list in label order (`GET /v1/lists/{id}/items`). Throws CoreHttpError 404 when not owned. */
+    async listListItems(listId) {
+      const reply = await client.request<{ items: ListItem[] }>("GET", `/v1/lists/${encodeURIComponent(listId)}/items`);
+      return reply.items;
     },
 
     /** Adds concepts to one list (`POST /v1/lists/{id}/concepts`); returns how many were added. */
