@@ -18,10 +18,12 @@ from kata_core.quiz.fetch import QuizFetchError
 from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND, QUIZ_GENERATE_KIND
 from kata_core.quiz.questions import SOURCE_BEGIN, build_prompt
 from kata_core.storage.quiz_sources import (
+    REMOVED,
+    TRUSTED,
     ensure_seeded,
-    remove_source,
+    list_source_rows,
     request_pending,
-    trust_source,
+    set_source_status,
 )
 from support.scratch_db import ScratchDatabase
 
@@ -63,6 +65,15 @@ def _user(conn: psycopg.Connection[Any], name: str) -> int:
     user_id = int(row[0])
     ensure_seeded(conn, user_id)
     return user_id
+
+
+def _source_id(conn: psycopg.Connection[Any], user_id: int, host: str) -> int:
+    return next(row_id for row_id, source in list_source_rows(conn, user_id) if source.host == host)
+
+
+def _trust(conn: psycopg.Connection[Any], user_id: int, host: str) -> None:
+    request_pending(conn, user_id, host)
+    set_source_status(conn, user_id, _source_id(conn, user_id, host), TRUSTED)
 
 
 def _fake_fetch(monkeypatch: pytest.MonkeyPatch, text: str = SOURCE_TEXT) -> list[str]:
@@ -156,8 +167,8 @@ def test_host_not_trusted_for_this_user_is_refused_before_any_fetch(
     calls = _fake_fetch(monkeypatch)
     user_id = _user(conn, f"quiz-{change}-host")
     if change == "removed":
-        trust_source(conn, user_id, "notes.example.test")
-        remove_source(conn, user_id, "notes.example.test")
+        _trust(conn, user_id, "notes.example.test")
+        set_source_status(conn, user_id, _source_id(conn, user_id, "notes.example.test"), REMOVED)
     else:
         request_pending(conn, user_id, "notes.example.test")
     job = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": USER_URL}))
@@ -187,7 +198,7 @@ def test_trusted_added_host_is_stored_as_tier_two_with_no_licence_recorded(
 ) -> None:
     calls = _fake_fetch(monkeypatch)
     user_id = _user(conn, "quiz-added-host")
-    trust_source(conn, user_id, "notes.example.test")
+    _trust(conn, user_id, "notes.example.test")
     job = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": USER_URL}))
     job_kinds.fetch_handler(conn, job)
     assert calls == [USER_URL]

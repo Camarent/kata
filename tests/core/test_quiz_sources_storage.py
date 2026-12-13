@@ -9,16 +9,16 @@ import psycopg
 import pytest
 from kata_core.quiz.allowlist import Tier
 from kata_core.storage.quiz_sources import (
+    MAX_PENDING_SOURCES,
     PENDING,
     REMOVED,
     TRUSTED,
     AllowedSource,
     allowed_tier,
     ensure_seeded,
-    list_sources,
-    remove_source,
+    list_source_rows,
     request_pending,
-    trust_source,
+    set_source_status,
 )
 from support.scratch_db import ScratchDatabase
 
@@ -45,6 +45,19 @@ def user_id(conn: psycopg.Connection[Any]) -> int:
     return _insert_user(conn, "quiz-sources-user")
 
 
+def _sources(conn: psycopg.Connection[Any], user_id: int) -> list[AllowedSource]:
+    return [source for _, source in list_source_rows(conn, user_id)]
+
+
+def _id_of(conn: psycopg.Connection[Any], user_id: int, host: str) -> int:
+    return next(row_id for row_id, source in list_source_rows(conn, user_id) if source.host == host)
+
+
+def _trust(conn: psycopg.Connection[Any], user_id: int, host: str) -> None:
+    request_pending(conn, user_id, host)
+    set_source_status(conn, user_id, _id_of(conn, user_id, host), TRUSTED)
+
+
 def _status_of(conn: psycopg.Connection[Any], user_id: int, host: str) -> str | None:
     row = conn.execute(
         "SELECT status FROM quiz_allowed_source WHERE user_id = %s AND host = %s",
@@ -58,7 +71,7 @@ def test_ensure_seeded_adds_one_trusted_row_per_default_host(
 ) -> None:
     ensure_seeded(conn, user_id)
 
-    rows = {source.host: source for source in list_sources(conn, user_id)}
+    rows = {source.host: source for source in _sources(conn, user_id)}
     assert set(rows) == {
         "datatracker.ietf.org",
         "docs.python.org",
@@ -72,18 +85,18 @@ def test_ensure_seeded_adds_one_trusted_row_per_default_host(
 
 def test_ensure_seeded_twice_adds_no_rows(conn: psycopg.Connection[Any], user_id: int) -> None:
     ensure_seeded(conn, user_id)
-    count_after_first = len(list_sources(conn, user_id))
+    count_after_first = len(_sources(conn, user_id))
 
     ensure_seeded(conn, user_id)
 
-    assert len(list_sources(conn, user_id)) == count_after_first
+    assert len(_sources(conn, user_id)) == count_after_first
 
 
 def test_ensure_seeded_does_not_revive_a_removed_row(
     conn: psycopg.Connection[Any], user_id: int
 ) -> None:
     ensure_seeded(conn, user_id)
-    remove_source(conn, user_id, TIER_TWO_HOST)
+    set_source_status(conn, user_id, _id_of(conn, user_id, TIER_TWO_HOST), REMOVED)
 
     ensure_seeded(conn, user_id)
 
@@ -95,85 +108,80 @@ def test_request_pending_adds_a_tier_two_pending_row(
 ) -> None:
     request_pending(conn, user_id, USER_HOST)
 
-    assert list_sources(conn, user_id) == [
-        AllowedSource(host=USER_HOST, tier=Tier.TWO, status=PENDING)
-    ]
+    assert _sources(conn, user_id) == [AllowedSource(host=USER_HOST, tier=Tier.TWO, status=PENDING)]
 
 
 def test_request_pending_keeps_a_trusted_row_trusted(
     conn: psycopg.Connection[Any], user_id: int
 ) -> None:
-    trust_source(conn, user_id, USER_HOST)
+    _trust(conn, user_id, USER_HOST)
 
     request_pending(conn, user_id, USER_HOST)
 
     assert _status_of(conn, user_id, USER_HOST) == TRUSTED
 
 
-def test_trust_source_gives_a_user_host_tier_two(
+def test_request_pending_gives_a_default_host_its_tier_one(
     conn: psycopg.Connection[Any], user_id: int
 ) -> None:
-    trust_source(conn, user_id, USER_HOST)
+    request_pending(conn, user_id, TIER_ONE_HOST)
 
-    assert list_sources(conn, user_id) == [
-        AllowedSource(host=USER_HOST, tier=Tier.TWO, status=TRUSTED)
+    assert _sources(conn, user_id) == [
+        AllowedSource(host=TIER_ONE_HOST, tier=Tier.ONE, status=PENDING)
     ]
 
 
-def test_trust_source_keeps_tier_one_for_a_default_host(
+def test_request_pending_revives_a_removed_row_as_pending(
     conn: psycopg.Connection[Any], user_id: int
 ) -> None:
-    trust_source(conn, user_id, TIER_ONE_HOST)
+    request_pending(conn, user_id, USER_HOST)
+    set_source_status(conn, user_id, _id_of(conn, user_id, USER_HOST), REMOVED)
 
-    assert list_sources(conn, user_id) == [
-        AllowedSource(host=TIER_ONE_HOST, tier=Tier.ONE, status=TRUSTED)
-    ]
+    request_pending(conn, user_id, USER_HOST)
+
+    assert _status_of(conn, user_id, USER_HOST) == PENDING
 
 
-def test_trust_source_lowercases_a_mixed_case_host_so_allowed_tier_finds_it(
+def test_request_pending_lowercases_a_mixed_case_host_so_allowed_tier_finds_it(
     conn: psycopg.Connection[Any], user_id: int
 ) -> None:
-    trust_source(conn, user_id, "Example.ORG")
+    request_pending(conn, user_id, "Example.ORG")
+    set_source_status(conn, user_id, _id_of(conn, user_id, USER_HOST), TRUSTED)
 
-    assert list_sources(conn, user_id) == [
-        AllowedSource(host=USER_HOST, tier=Tier.TWO, status=TRUSTED)
-    ]
+    assert _sources(conn, user_id) == [AllowedSource(host=USER_HOST, tier=Tier.TWO, status=TRUSTED)]
     assert allowed_tier(conn, user_id, "https://example.org/x") == Tier.TWO
 
 
-def test_trust_source_revives_a_removed_row(conn: psycopg.Connection[Any], user_id: int) -> None:
-    trust_source(conn, user_id, USER_HOST)
-    remove_source(conn, user_id, USER_HOST)
+def test_set_source_status_marks_the_row_removed(
+    conn: psycopg.Connection[Any], user_id: int
+) -> None:
+    _trust(conn, user_id, USER_HOST)
 
-    trust_source(conn, user_id, USER_HOST)
-
-    assert _status_of(conn, user_id, USER_HOST) == TRUSTED
-
-
-def test_remove_source_marks_the_row_removed(conn: psycopg.Connection[Any], user_id: int) -> None:
-    trust_source(conn, user_id, USER_HOST)
-
-    remove_source(conn, user_id, USER_HOST)
+    assert set_source_status(conn, user_id, _id_of(conn, user_id, USER_HOST), REMOVED) is True
 
     assert _status_of(conn, user_id, USER_HOST) == REMOVED
 
 
-def test_remove_source_leaves_an_unknown_host_without_a_row(
-    conn: psycopg.Connection[Any], user_id: int
-) -> None:
-    remove_source(conn, user_id, USER_HOST)
-
-    assert list_sources(conn, user_id) == []
-
-
-def test_list_sources_returns_only_this_users_rows(
+def test_set_source_status_refuses_a_row_of_another_user(
     conn: psycopg.Connection[Any], user_id: int
 ) -> None:
     other_user_id = _insert_user(conn, "other-user")
-    trust_source(conn, user_id, USER_HOST)
-    trust_source(conn, other_user_id, "other.example")
+    _trust(conn, other_user_id, USER_HOST)
 
-    assert [source.host for source in list_sources(conn, user_id)] == [USER_HOST]
+    changed = set_source_status(conn, user_id, _id_of(conn, other_user_id, USER_HOST), REMOVED)
+
+    assert changed is False
+    assert _status_of(conn, other_user_id, USER_HOST) == TRUSTED
+
+
+def test_list_source_rows_returns_only_this_users_rows(
+    conn: psycopg.Connection[Any], user_id: int
+) -> None:
+    other_user_id = _insert_user(conn, "other-user")
+    _trust(conn, user_id, USER_HOST)
+    _trust(conn, other_user_id, "other.example")
+
+    assert [source.host for source in _sources(conn, user_id)] == [USER_HOST]
 
 
 def test_allowed_tier_returns_the_tier_of_a_trusted_host(
@@ -188,7 +196,7 @@ def test_allowed_tier_is_none_for_a_removed_host(
     conn: psycopg.Connection[Any], user_id: int
 ) -> None:
     ensure_seeded(conn, user_id)
-    remove_source(conn, user_id, TIER_ONE_HOST)
+    set_source_status(conn, user_id, _id_of(conn, user_id, TIER_ONE_HOST), REMOVED)
 
     assert allowed_tier(conn, user_id, TIER_ONE_URL) is None
 
@@ -205,7 +213,7 @@ def test_allowed_tier_is_none_for_another_users_trusted_host(
     conn: psycopg.Connection[Any], user_id: int
 ) -> None:
     other_user_id = _insert_user(conn, "other-user")
-    trust_source(conn, other_user_id, USER_HOST)
+    _trust(conn, other_user_id, USER_HOST)
 
     assert allowed_tier(conn, user_id, f"https://{USER_HOST}/page") is None
 
@@ -245,3 +253,29 @@ def test_allowed_tier_accepts_https_on_explicit_port_443(
     ensure_seeded(conn, user_id)
 
     assert allowed_tier(conn, user_id, "https://docs.python.org:443/3/") == Tier.ONE
+
+
+def test_request_pending_refuses_a_new_host_once_the_user_has_the_cap(
+    conn: psycopg.Connection[Any], user_id: int
+) -> None:
+    for index in range(MAX_PENDING_SOURCES):
+        request_pending(conn, user_id, f"host{index}.example.test")
+
+    request_pending(conn, user_id, "one-too-many.example.test")
+
+    hosts = [source.host for source in _sources(conn, user_id)]
+    assert len(hosts) == MAX_PENDING_SOURCES
+    assert "one-too-many.example.test" not in hosts
+
+
+def test_request_pending_still_updates_a_removed_row_once_the_user_has_the_cap(
+    conn: psycopg.Connection[Any], user_id: int
+) -> None:
+    request_pending(conn, user_id, USER_HOST)
+    set_source_status(conn, user_id, _id_of(conn, user_id, USER_HOST), REMOVED)
+    for index in range(MAX_PENDING_SOURCES):
+        request_pending(conn, user_id, f"host{index}.example.test")
+
+    request_pending(conn, user_id, USER_HOST)
+
+    assert _status_of(conn, user_id, USER_HOST) == PENDING

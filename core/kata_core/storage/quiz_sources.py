@@ -16,6 +16,7 @@ from kata_core.quiz.allowlist import DEFAULT_SOURCES, Tier, default_tier, url_ho
 TRUSTED = "trusted"
 PENDING = "pending"
 REMOVED = "removed"
+MAX_PENDING_SOURCES = 100
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,36 +59,31 @@ def ensure_seeded(conn: psycopg.Connection[Any], user_id: int) -> None:
         )
 
 
+def _has_room_for_pending(conn: psycopg.Connection[Any], user_id: int, host: str) -> bool:
+    """True when `host` already has a row, or `user_id` has fewer than MAX_PENDING_SOURCES pending rows."""
+    row = conn.execute(
+        "SELECT count(*) FILTER (WHERE status = %s), count(*) FILTER (WHERE host = %s) "
+        "FROM quiz_allowed_source WHERE user_id = %s",
+        (PENDING, host, user_id),
+    ).fetchone()
+    assert row is not None
+    pending_rows, same_host_rows = int(row[0]), int(row[1])
+    return same_host_rows > 0 or pending_rows < MAX_PENDING_SOURCES
+
+
 def request_pending(conn: psycopg.Connection[Any], user_id: int, host: str) -> None:
-    """Ask for `host` as a pending source. A trusted row stays trusted; a removed row becomes pending."""
+    """Ask for `host` as a pending source. A trusted row stays trusted; a removed row becomes pending.
+
+    A new host gets no row once the user has MAX_PENDING_SOURCES pending rows; an existing row is still updated.
+    """
     host = _host_key(host)
+    if not _has_room_for_pending(conn, user_id, host):
+        return
     conn.execute(
         "INSERT INTO quiz_allowed_source (user_id, host, tier, status) VALUES (%s, %s, %s, %s) "
         "ON CONFLICT (user_id, host) DO UPDATE SET status = EXCLUDED.status "
-        "WHERE quiz_allowed_source.status = 'removed'",
-        (user_id, host, int(_tier_for(host)), PENDING),
-    )
-
-
-def trust_source(conn: psycopg.Connection[Any], user_id: int, host: str) -> None:
-    """Mark `host` trusted for `user_id`, adding the row if needed.
-
-    The tier is the default tier of a default host, tier 2 for any other host.
-    """
-    host = _host_key(host)
-    conn.execute(
-        "INSERT INTO quiz_allowed_source (user_id, host, tier, status) VALUES (%s, %s, %s, %s) "
-        "ON CONFLICT (user_id, host) DO UPDATE SET status = EXCLUDED.status",
-        (user_id, host, int(_tier_for(host)), TRUSTED),
-    )
-
-
-def remove_source(conn: psycopg.Connection[Any], user_id: int, host: str) -> None:
-    """Mark the existing row for `host` removed. A host the user never had is left alone."""
-    host = _host_key(host)
-    conn.execute(
-        "UPDATE quiz_allowed_source SET status = %s WHERE user_id = %s AND host = %s",
-        (REMOVED, user_id, host),
+        "WHERE quiz_allowed_source.status = %s",
+        (user_id, host, int(_tier_for(host)), PENDING, REMOVED),
     )
 
 
@@ -103,11 +99,6 @@ def list_source_rows(
         (int(row[0]), AllowedSource(host=str(row[1]), tier=Tier(int(row[2])), status=str(row[3])))
         for row in rows
     ]
-
-
-def list_sources(conn: psycopg.Connection[Any], user_id: int) -> list[AllowedSource]:
-    """Return every row of `user_id`, ordered by host."""
-    return [source for _, source in list_source_rows(conn, user_id)]
 
 
 def set_source_status(
