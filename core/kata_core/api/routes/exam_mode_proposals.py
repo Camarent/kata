@@ -55,6 +55,7 @@ class ProposalOut(BaseModel):
     concept_id: int | None
     topic_id: int | None
     name: str | None
+    target: str
     decision: DecisionOut | None
 
 
@@ -92,6 +93,7 @@ def proposals(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> list[Propos
             concept_id=item.concept_id,
             topic_id=item.topic_id,
             name=item.name,
+            target=item.target,
             decision=_decision_out(item.decision),
         )
         for item in found
