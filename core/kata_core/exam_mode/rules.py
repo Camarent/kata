@@ -1,0 +1,79 @@
+"""Answer-detection rules for exam mode: a JSON list of selector rules, read and checked on every call.
+
+A rule names how the browser page shows one question: `container` finds the element that holds the
+choices, `option` finds each choice inside it, `question` finds the text before it, and `picked`
+names the attribute or property that marks the chosen choice. The extension reads the rules; this
+module only loads and checks them. Nothing here reads the clock or keeps state between calls.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+PICKED_MARKERS = ("checked", "aria-checked", "aria-selected")
+RULE_KEYS = frozenset({"id", "container", "option", "question", "picked"})
+SELECTOR_KEYS = ("container", "option", "question")
+FORBIDDEN_SELECTOR_CHARS = ("<", ">", ";")
+SHIPPED_RULES_PATH = Path(__file__).with_name("default_rules.json")
+
+
+class RulesError(ValueError):
+    """The rules file cannot be read or does not pass the checks. The message names the failed check."""
+
+
+@dataclass(frozen=True, slots=True)
+class Rule:
+    id: str
+    container: str
+    option: str
+    question: str
+    picked: str
+
+
+@dataclass(frozen=True, slots=True)
+class RuleSet:
+    version: int
+    rules: tuple[Rule, ...]
+
+
+def load_rules(path: Path, *, max_rules: int, max_selector_chars: int) -> RuleSet:
+    """Read and check the rules file at `path`. Raises RulesError on any failed check."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise RulesError(f"rules file cannot be read as JSON: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise RulesError("rules file must be a JSON object with version and rules")
+    version = raw.get("version")
+    if type(version) is not int:
+        raise RulesError("rules file version must be an integer")
+    items = raw.get("rules")
+    if not isinstance(items, list):
+        raise RulesError("rules file rules must be a list")
+    if len(items) > max_rules:
+        raise RulesError(f"rules file has {len(items)} rules, over max_rules {max_rules}")
+    rules = tuple(_rule(item, max_selector_chars) for item in items)
+    return RuleSet(version=version, rules=rules)
+
+
+def _rule(item: Any, max_selector_chars: int) -> Rule:
+    if not isinstance(item, dict) or set(item) != RULE_KEYS:
+        raise RulesError(f"each rule must have exactly the keys {sorted(RULE_KEYS)}")
+    for key in sorted(RULE_KEYS):
+        if not isinstance(item[key], str) or item[key] == "":
+            raise RulesError(f"rule field {key} must be a non-empty string")
+    for key in SELECTOR_KEYS:
+        _check_selector(item["id"], key, item[key], max_selector_chars)
+    if item["picked"] not in PICKED_MARKERS:
+        raise RulesError(f"rule {item['id']} picked must be one of {', '.join(PICKED_MARKERS)}")
+    return Rule(**{key: item[key] for key in sorted(RULE_KEYS)})
+
+
+def _check_selector(rule_id: str, key: str, selector: str, max_selector_chars: int) -> None:
+    if len(selector) > max_selector_chars:
+        raise RulesError(f"rule {rule_id} {key} is over max_selector_chars {max_selector_chars}")
+    if any(char in selector for char in FORBIDDEN_SELECTOR_CHARS):
+        raise RulesError(f"rule {rule_id} {key} has an angle bracket or semicolon")

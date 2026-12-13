@@ -335,3 +335,9 @@ lane_max_items = 200
 max_question_chars = 4000
 # Cap on the characters of one exam name.
 max_name_chars = 80
+# Path to the answer-detection rules file; empty uses the rules shipped with the core. Read on every request.
+rules_path = ""
+# Most rules the rules file may hold.
+max_rules = 50
+# Cap on the characters of one rule selector.
+max_selector_chars = 300

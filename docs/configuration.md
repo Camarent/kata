@@ -196,6 +196,9 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `exam_mode.lane_max_items` | 200 | `KATA_EXAM_MODE_LANE_MAX_ITEMS` |
 | `exam_mode.max_question_chars` | 4000 | `KATA_EXAM_MODE_MAX_QUESTION_CHARS` |
 | `exam_mode.max_name_chars` | 80 | `KATA_EXAM_MODE_MAX_NAME_CHARS` |
+| `exam_mode.rules_path` | "" | `KATA_EXAM_MODE_RULES_PATH` |
+| `exam_mode.max_rules` | 50 | `KATA_EXAM_MODE_MAX_RULES` |
+| `exam_mode.max_selector_chars` | 300 | `KATA_EXAM_MODE_MAX_SELECTOR_CHARS` |
 
 `relay.timeout_seconds` defaults to 90 in [config/kata.example.toml](../config/kata.example.toml). A relay caller waits this long for an answer before the cloud fallback starts. 90 covers a local model swap, which takes about 50 s. The add-on's `LOCAL_MODEL_TIMEOUT_MS` must stay above this value, or the add-on gives up before the relay does.
 

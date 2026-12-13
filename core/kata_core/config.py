@@ -38,6 +38,14 @@ TARGETS_SECTION = "targets"
 TARGET_VALUES = frozenset({"local", "cloud"})
 # A section a host file may leave out (or leave partly out): its missing keys take the example value.
 OPTIONAL_SECTIONS = frozenset({TARGETS_SECTION})
+# Single keys a host file may leave out (a host file written before the key existed): each takes its example value.
+OPTIONAL_KEYS = frozenset(
+    {
+        ("exam_mode", "rules_path"),
+        ("exam_mode", "max_rules"),
+        ("exam_mode", "max_selector_chars"),
+    }
+)
 
 
 class ConfigError(Exception):
@@ -139,9 +147,12 @@ def _section_values(
     """The checked values of one section: each key from the file, its env override applied."""
     values: dict[str, Any] = {}
     for field in keys:
-        if field not in given:
+        if field in given:
+            value = given[field]
+        elif (section, field) in OPTIONAL_KEYS:
+            value = keys[field]
+        else:
             raise ConfigError(f"missing key {section}.{field} in {file_arg}")
-        value = given[field]
         env_name = f"{ENV_PREFIX}_{section}_{field}".upper()
         if section == TEMPERATURE_SECTION:
             value = _temperature_value(field, value, env, env_name, file_arg)

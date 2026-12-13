@@ -8,9 +8,11 @@ else: it is never logged and never returned. The route reads the clock once per 
 from __future__ import annotations
 
 import itertools
+import logging
 from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
-from typing import Annotated
+from pathlib import Path
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
@@ -20,6 +22,7 @@ from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.exam_mode.lane import AnalysisLane, LaneItem, get_lane
+from kata_core.exam_mode.rules import SHIPPED_RULES_PATH, RulesError, load_rules
 from kata_core.exam_mode.sessions import close_by_user, read_session, start_session
 from kata_core.storage.exam_mode import (
     DEFAULT_SCORE_CAP,
@@ -31,6 +34,7 @@ from kata_core.storage.exam_mode import (
 )
 
 router = APIRouter(prefix="/exam-mode")
+logger = logging.getLogger(__name__)
 
 STATUS_PENDING = "pending"
 STATUS_FAILED = "failed"
@@ -136,6 +140,30 @@ def get_one(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> SessionOut:
     if row is None:
         raise HTTPException(status_code=404, detail="session not found")
     return _session_out(row, timeout)
+
+
+def _rules_path(cfg: Config) -> Path:
+    """The configured rules file, or the shipped one when `rules_path` is empty."""
+    configured = str(cfg.get("exam_mode", "rules_path"))
+    return Path(configured) if configured else SHIPPED_RULES_PATH
+
+
+@router.get("/rules", dependencies=[Depends(current_user)])
+def get_rules(cfg: Cfg) -> dict[str, Any]:
+    """The answer-detection rules the extension reads. The file is read on every request.
+
+    503 when the rules file cannot be read or fails its checks. The body does not name the file.
+    """
+    try:
+        rule_set = load_rules(
+            _rules_path(cfg),
+            max_rules=int(cfg.get("exam_mode", "max_rules")),
+            max_selector_chars=int(cfg.get("exam_mode", "max_selector_chars")),
+        )
+    except RulesError as exc:
+        logger.warning("exam rules unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail="exam rules unavailable") from exc
+    return {"version": rule_set.version, "rules": [asdict(rule) for rule in rule_set.rules]}
 
 
 @router.post("/sessions/{session_id}/end", response_model=SessionOut)
