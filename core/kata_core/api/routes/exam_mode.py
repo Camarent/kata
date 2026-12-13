@@ -2,7 +2,7 @@
 
 The user id always comes from `current_user`. A question's text goes to the analysis lane and nowhere
 else: it is never logged and never returned. The route reads the clock once per request, through
-`_now`, as core/kata_core/api/routes/jokes.py reads it through `datetime.now(UTC)`.
+`request_time`, as core/kata_core/api/routes/jokes.py reads it through `datetime.now(UTC)`.
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def get_exam_lane(cfg: Cfg) -> AnalysisLane:
 Lane = Annotated[AnalysisLane, Depends(get_exam_lane)]
 
 
-def _now() -> datetime:
+def request_time() -> datetime:
     """The request's clock reading. Tests patch this to run on a controlled clock."""
     return datetime.now(UTC)
 
@@ -141,7 +141,7 @@ def start(ctx: Caller, conn: Conn, cfg: Cfg, body: StartIn | None = None) -> Ses
     """The user's open session, or a new one. An open session that has gone idle ends first."""
     timeout = _idle_timeout(cfg)
     site_host = "" if body is None else body.site_host
-    row = start_session(conn, ctx.user_id, site_host, timeout, _now())
+    row = start_session(conn, ctx.user_id, site_host, timeout, request_time())
     return _session_out(row, timeout)
 
 
@@ -149,7 +149,7 @@ def start(ctx: Caller, conn: Conn, cfg: Cfg, body: StartIn | None = None) -> Ses
 def get_one(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> SessionOut:
     """One of the user's sessions. 404 for another user's id or an unknown id."""
     timeout = _idle_timeout(cfg)
-    row = read_session(conn, ctx.user_id, session_id, timeout, _now())
+    row = read_session(conn, ctx.user_id, session_id, timeout, request_time())
     if row is None:
         raise HTTPException(status_code=404, detail="session not found")
     return _session_out(row, timeout)
@@ -183,7 +183,7 @@ def get_rules(cfg: Cfg) -> dict[str, Any]:
 def end(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> SessionOut:
     """End the session by the user's button. Idempotent: a session already ended returns 200 unchanged."""
     timeout = _idle_timeout(cfg)
-    row = close_by_user(conn, ctx.user_id, session_id, timeout, _now())
+    row = close_by_user(conn, ctx.user_id, session_id, timeout, request_time())
     if row is None:
         raise HTTPException(status_code=404, detail="session not found")
     return _session_out(row, timeout)
@@ -193,7 +193,7 @@ def end(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> SessionOut:
 def post_result(session_id: int, body: ResultIn, ctx: Caller, conn: Conn, cfg: Cfg) -> SessionOut:
     """Store the exam result on the session. 422 when the score is over the cap."""
     timeout = _idle_timeout(cfg)
-    row = read_session(conn, ctx.user_id, session_id, timeout, _now())
+    row = read_session(conn, ctx.user_id, session_id, timeout, request_time())
     if row is None:
         raise HTTPException(status_code=404, detail="session not found")
     save_result(conn, row.id, body.result_date, body.passed, body.score, body.picked_topic_ids)
@@ -216,7 +216,7 @@ def post_signal(
     409 when the session has ended. 422 when the question is over `max_question_chars`. The row is
     `failed` and the answer 503 when the lane is full. The question text is never logged or returned.
     """
-    now = _now()
+    now = request_time()
     row = read_session(conn, ctx.user_id, session_id, _idle_timeout(cfg), now)
     if row is None:
         raise HTTPException(status_code=404, detail="session not found")
@@ -270,7 +270,7 @@ def post_page(
     and nothing enters the lane, when `[targets] exam_analyse` is "cloud". The lane holds the text in
     RAM only and writes no row for it. 503 when the lane is full. The text is never logged or returned.
     """
-    now = _now()
+    now = request_time()
     row = read_session(conn, ctx.user_id, session_id, _idle_timeout(cfg), now)
     if row is None:
         raise HTTPException(status_code=404, detail="session not found")

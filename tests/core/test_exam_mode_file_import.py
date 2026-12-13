@@ -1,6 +1,6 @@
 """Exam file import: the text is queued, the preview is kept in RAM and matched read-only, and only confirm writes.
 
-Against a real migrated Postgres. The clock is controlled: the import route's `_now` is patched, so no test
+Against a real migrated Postgres. The clock is controlled: the import route's `request_time` is patched, so no test
 sleeps. The lane and the preview store are dependencies, overridden per test. No test logs the sentinel text.
 """
 
@@ -93,8 +93,8 @@ def _output(question_count: int = 3) -> dict[str, Any]:
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> dict[str, datetime]:
     now = {"now": T0}
-    monkeypatch.setattr(import_routes, "_now", lambda: now["now"])
-    monkeypatch.setattr(exam_routes, "_now", lambda: now["now"])
+    monkeypatch.setattr(import_routes, "request_time", lambda: now["now"])
+    monkeypatch.setattr(exam_routes, "request_time", lambda: now["now"])
     return now
 
 

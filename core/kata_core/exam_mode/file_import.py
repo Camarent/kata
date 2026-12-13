@@ -15,14 +15,15 @@ import psycopg
 
 from kata_core.config import Config
 from kata_core.exam_mode.matching import Analysis, match_analysis
-from kata_core.exam_mode.proposals import ANALYSED, RIGHT_OUTCOME, SessionOpenError
+from kata_core.exam_mode.errors import SessionOpenError
+from kata_core.exam_mode.proposals import ANALYSED, RIGHT_OUTCOME
 from kata_core.exam_mode.sessions import END_REASON_BUTTON
 from kata_core.storage.exam_mode import (
-    _open_session_id,
     end_session,
     insert_signal,
     mark_signal,
     open_session,
+    open_session_id,
 )
 
 PREVIEW_PENDING = "pending"
@@ -249,7 +250,7 @@ def confirm_preview(
     Refuses with SessionOpenError when the user already has an open exam session. Only the kept
     positions get a signal row; each carries the matched concept ids and proposed names from the preview.
     """
-    if _open_session_id(conn, user_id) is not None:
+    if open_session_id(conn, user_id) is not None:
         raise SessionOpenError("an exam session is open")
     session_id = open_session(conn, user_id, IMPORT_SITE_HOST, now)
     for position in positions:

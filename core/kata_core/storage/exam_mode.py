@@ -56,7 +56,7 @@ _SESSION_COLUMNS = (
 )
 
 
-def _open_session_id(conn: psycopg.Connection[Any], user_id: int) -> int | None:
+def open_session_id(conn: psycopg.Connection[Any], user_id: int) -> int | None:
     row = conn.execute(
         "SELECT id FROM exam_mode_session WHERE user_id = %s AND ended_at IS NULL",
         (user_id,),
@@ -66,7 +66,7 @@ def _open_session_id(conn: psycopg.Connection[Any], user_id: int) -> int | None:
 
 def open_session(conn: psycopg.Connection[Any], user_id: int, site_host: str, now: datetime) -> int:
     """Id of the user's open session: the existing one, or a new one started at `now`."""
-    existing = _open_session_id(conn, user_id)
+    existing = open_session_id(conn, user_id)
     if existing is not None:
         return existing
     row = conn.execute(
@@ -78,7 +78,7 @@ def open_session(conn: psycopg.Connection[Any], user_id: int, site_host: str, no
     if row is not None:
         return int(row[0])
     # A concurrent request opened the session between the read and the insert: use its row.
-    opened = _open_session_id(conn, user_id)
+    opened = open_session_id(conn, user_id)
     assert opened is not None
     return opened
 

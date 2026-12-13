@@ -15,8 +15,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from kata_core.api.deps import Conn
-from kata_core.api.routes.exam_mode import _TICKETS, Caller, Cfg, Lane, _now
+from kata_core.api.routes.exam_mode import Caller, Cfg, Lane, next_ticket, request_time
 from kata_core.config import Config
+from kata_core.exam_mode.errors import SessionOpenError
 from kata_core.exam_mode.file_import import (
     PREVIEW_EXPIRED,
     PREVIEW_PENDING,
@@ -27,7 +28,6 @@ from kata_core.exam_mode.file_import import (
     store_from_config,
 )
 from kata_core.exam_mode.lane import KIND_IMPORT, LaneItem
-from kata_core.exam_mode.proposals import SessionOpenError
 
 router = APIRouter(prefix="/exam-mode")
 
@@ -89,8 +89,8 @@ async def post_import(
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=422, detail="file is not UTF-8 text") from exc
 
-    now = _now()
-    ticket = next(_TICKETS)
+    now = request_time()
+    ticket = next_ticket()
     if not store.put_pending(ticket, ctx.user_id, now.timestamp()):
         return JSONResponse(status_code=503, content={"detail": "preview store full"})
     item = LaneItem(
@@ -111,7 +111,7 @@ async def post_import(
 @router.get("/import/{ticket}")
 def get_import(ticket: int, ctx: Caller, store: Store) -> JSONResponse:
     """The preview for `ticket`: 202 while pending, 200 when ready, 410 after its TTL, 404 for another user."""
-    entry = store.get(ticket, ctx.user_id, _now().timestamp())
+    entry = store.get(ticket, ctx.user_id, request_time().timestamp())
     if entry is None:
         raise HTTPException(status_code=404, detail="import not found")
     if entry.state == PREVIEW_PENDING:
@@ -137,7 +137,7 @@ def confirm_import(
     """
     # Held across the session_id check, the write and the mark, so a concurrent repeat confirm sees the id.
     with _CONFIRM_LOCK:
-        entry = store.get(ticket, ctx.user_id, _now().timestamp())
+        entry = store.get(ticket, ctx.user_id, request_time().timestamp())
         if entry is None:
             raise HTTPException(status_code=404, detail="import not found")
         if entry.state == PREVIEW_EXPIRED:
@@ -148,7 +148,9 @@ def confirm_import(
             return JSONResponse(status_code=200, content={"session_id": entry.session_id})
         _check_positions(cfg, body.positions, len(entry.preview["questions"]))
         try:
-            session_id = confirm_preview(conn, ctx.user_id, entry.preview, body.positions, _now())
+            session_id = confirm_preview(
+                conn, ctx.user_id, entry.preview, body.positions, request_time()
+            )
         except SessionOpenError:
             return JSONResponse(status_code=409, content={"detail": "an exam session is open"})
         # Committed here, before the mark: get_conn commits only after the handler returns, so a failed

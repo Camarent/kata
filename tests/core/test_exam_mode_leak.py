@@ -44,7 +44,7 @@ MAX_ROUNDS = 5
 
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> dict[str, datetime]:
-    monkeypatch.setattr(exam_routes, "_now", lambda: CLOCK["now"])
+    monkeypatch.setattr(exam_routes, "request_time", lambda: CLOCK["now"])
     monkeypatch.setattr(analysis_routes, "_now", lambda: CLOCK["now"])
     CLOCK["now"] = T0
     return CLOCK

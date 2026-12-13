@@ -18,6 +18,7 @@ from typing import Any
 
 import psycopg
 
+from kata_core.exam_mode.errors import SessionOpenError
 from kata_core.storage.concept_aliases import resolve_concept
 from kata_core.storage.concepts import concept_visible, create_concept, set_concept_mark
 from kata_core.storage.exam_mode import (
@@ -46,10 +47,6 @@ class ProposalError(ValueError):
 
 class SessionNotFoundError(LookupError):
     """The session does not exist or belongs to another user."""
-
-
-class SessionOpenError(RuntimeError):
-    """The session is still open; its proposals are not shown until it ends."""
 
 
 @dataclass(frozen=True)
