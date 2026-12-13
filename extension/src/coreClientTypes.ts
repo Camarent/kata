@@ -369,6 +369,14 @@ export interface EnqueueResponse {
   id: number;
 }
 
+/** One row of `GET /quiz/sources`: a host the caller trusts or has requested (status "trusted" or "pending"). */
+export interface AllowedSource {
+  id: number;
+  host: string;
+  tier: number;
+  status: string;
+}
+
 /** One item of `GET /quiz/mini` (no answer index): the question, its choices and the source link. */
 export interface MiniQuestion {
   id: number;
