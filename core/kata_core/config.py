@@ -44,6 +44,7 @@ OPTIONAL_KEYS = frozenset(
         ("exam_mode", "rules_path"),
         ("exam_mode", "max_rules"),
         ("exam_mode", "max_selector_chars"),
+        ("exam_mode", "max_page_chars"),
     }
 )
 

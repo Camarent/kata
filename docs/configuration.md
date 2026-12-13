@@ -195,6 +195,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `exam_mode.analysis_lease_seconds` | 120 | `KATA_EXAM_MODE_ANALYSIS_LEASE_SECONDS` |
 | `exam_mode.lane_max_items` | 200 | `KATA_EXAM_MODE_LANE_MAX_ITEMS` |
 | `exam_mode.max_question_chars` | 4000 | `KATA_EXAM_MODE_MAX_QUESTION_CHARS` |
+| `exam_mode.max_page_chars` | 20000 | `KATA_EXAM_MODE_MAX_PAGE_CHARS` |
 | `exam_mode.max_name_chars` | 80 | `KATA_EXAM_MODE_MAX_NAME_CHARS` |
 | `exam_mode.rules_path` | "" | `KATA_EXAM_MODE_RULES_PATH` |
 | `exam_mode.max_rules` | 50 | `KATA_EXAM_MODE_MAX_RULES` |

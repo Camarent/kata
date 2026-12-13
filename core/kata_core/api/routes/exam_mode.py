@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
-from kata_core.exam_mode.lane import AnalysisLane, LaneItem, get_lane
+from kata_core.exam_mode.lane import KIND_PAGE, KIND_SIGNAL, AnalysisLane, LaneItem, get_lane
 from kata_core.exam_mode.rules import SHIPPED_RULES_PATH, RulesError, load_rules
 from kata_core.exam_mode.sessions import close_by_user, read_session, start_session
 from kata_core.storage.exam_mode import (
@@ -38,6 +38,8 @@ logger = logging.getLogger(__name__)
 
 STATUS_PENDING = "pending"
 STATUS_FAILED = "failed"
+# The `[targets] exam_analyse` value that sends the analysis to the cloud, not the client's model.
+TARGET_CLOUD = "cloud"
 
 # Request size bounds: a request over one of these is 422 before any row is written.
 MAX_SITE_HOST_CHARS = 253  # the longest DNS name
@@ -65,8 +67,10 @@ def _now() -> datetime:
 
 
 def mark_dropped(conn: Conn, items: list[LaneItem]) -> None:
-    """Set each dropped item's signal to `failed` with no analysis columns. Called after a lane op."""
+    """Set each dropped signal's row to `failed` with no analysis columns. Page items have no row. Called after a lane op."""
     for item in items:
+        if item.kind != KIND_SIGNAL:
+            continue
         mark_signal(
             conn,
             session_id=item.session_id,
@@ -99,6 +103,10 @@ class SignalIn(BaseModel):
         max_length=MAX_CHOICES
     )
     picked: int | None = None
+
+
+class PageIn(BaseModel):
+    text: str
 
 
 class SessionOut(BaseModel):
@@ -245,3 +253,42 @@ def post_signal(
     return JSONResponse(
         status_code=202, content={"position": body.position, "status": STATUS_PENDING}
     )
+
+
+@router.post("/sessions/{session_id}/pages")
+def post_page(
+    session_id: int, body: PageIn, ctx: Caller, conn: Conn, cfg: Cfg, lane: Lane
+) -> JSONResponse:
+    """Queue one page of text that no rule read, for the model fallback. 202 with `queued` true or false.
+
+    409 when the session has ended. 413 when the text is over `max_page_chars`. `queued` is false,
+    and nothing enters the lane, when `[targets] exam_analyse` is "cloud". The lane holds the text in
+    RAM only and writes no row for it. 503 when the lane is full. The text is never logged or returned.
+    """
+    now = _now()
+    row = read_session(conn, ctx.user_id, session_id, _idle_timeout(cfg), now)
+    if row is None:
+        raise HTTPException(status_code=404, detail="session not found")
+    if row.ended_at is not None:
+        return JSONResponse(status_code=409, content={"detail": "session ended"})
+    max_chars = int(cfg.get("exam_mode", "max_page_chars"))
+    if len(body.text) > max_chars:
+        raise HTTPException(status_code=413, detail=f"page over {max_chars} characters")
+    if str(cfg.get("targets", "exam_analyse")) == TARGET_CLOUD:
+        return JSONResponse(status_code=202, content={"status": STATUS_PENDING, "queued": False})
+
+    touch_activity(conn, row.id, now)
+    item = LaneItem(
+        ticket=next(_TICKETS),
+        user_id=ctx.user_id,
+        session_id=row.id,
+        position=0,
+        text=body.text,
+        choices=(),
+        kind=KIND_PAGE,
+    )
+    accepted = lane.put(item, now.timestamp())
+    mark_dropped(conn, lane.take_dropped())
+    if not accepted:
+        return JSONResponse(status_code=503, content={"detail": "analysis lane full"})
+    return JSONResponse(status_code=202, content={"status": STATUS_PENDING, "queued": True})

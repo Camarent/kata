@@ -14,6 +14,9 @@ from dataclasses import dataclass, field
 from kata_core.config import Config
 
 DEFAULT_MAX_ATTEMPTS = 2
+# A captured question (has a position and a signal row) or a page of text no rule read (no position).
+KIND_SIGNAL = "signal"
+KIND_PAGE = "page"
 
 
 @dataclass
@@ -27,6 +30,8 @@ class LaneItem:
     picked: int | None = None
     attempts: int = 0
     leased_until: float | None = field(default=None)
+    # A page item has no signal row: `position` is 0 and is not used for it.
+    kind: str = KIND_SIGNAL
 
 
 class AnalysisLane:

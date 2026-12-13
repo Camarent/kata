@@ -416,3 +416,93 @@ def test_signal_with_lane_full_is_503_and_row_failed(
     with db.connect() as conn:
         rows = list_signals(conn, sid)
     assert [(row.position, row.status) for row in rows] == [(1, "pending"), (2, "failed")]
+
+
+def _page(
+    client: TestClient, headers: dict[str, str], session_id: int, text: str = QUESTION
+) -> Any:
+    return client.post(
+        f"/exam-mode/sessions/{session_id}/pages", json={"text": text}, headers=headers
+    )
+
+
+@pytest.fixture
+def cloud_client(db: ScratchDatabase, cfg: Config, lane: AnalysisLane) -> Iterator[TestClient]:
+    yield from _client(db, _config(cfg, "cloud-only"), lane)
+
+
+def test_page_is_queued_as_a_page_item_with_text_only_in_the_lane(
+    local_client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    clock: dict[str, datetime],
+    lane: AnalysisLane,
+) -> None:
+    headers = _headers(local_client, db, cfg, "ana")
+    sid = _start(local_client, headers)["id"]
+    resp = _page(local_client, headers, sid)
+    assert resp.status_code == 202
+    assert resp.json()["queued"] is True
+    assert QUESTION not in resp.text
+    item = lane.lease(T0.timestamp())
+    assert item is not None
+    assert item.kind == "page"
+    assert item.text == QUESTION
+    assert item.session_id == sid
+
+
+def test_page_over_max_chars_is_413(
+    local_client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    clock: dict[str, datetime],
+    lane: AnalysisLane,
+) -> None:
+    headers = _headers(local_client, db, cfg, "ana")
+    sid = _start(local_client, headers)["id"]
+    too_long = "p" * (int(cfg.get("exam_mode", "max_page_chars")) + 1)
+    assert _page(local_client, headers, sid, text=too_long).status_code == 413
+    assert lane.size() == 0
+
+
+def test_page_on_ended_session_is_409(
+    local_client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    clock: dict[str, datetime],
+    lane: AnalysisLane,
+) -> None:
+    headers = _headers(local_client, db, cfg, "ana")
+    sid = _start(local_client, headers)["id"]
+    assert local_client.post(f"/exam-mode/sessions/{sid}/end", headers=headers).status_code == 200
+    assert _page(local_client, headers, sid).status_code == 409
+    assert lane.size() == 0
+
+
+def test_page_with_cloud_target_is_202_and_queues_nothing(
+    cloud_client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    clock: dict[str, datetime],
+    lane: AnalysisLane,
+) -> None:
+    headers = _headers(cloud_client, db, cfg, "ana")
+    sid = _start(cloud_client, headers)["id"]
+    resp = _page(cloud_client, headers, sid)
+    assert resp.status_code == 202
+    assert resp.json()["queued"] is False
+    assert lane.size() == 0
+
+
+def test_page_with_lane_full_is_503(
+    tiny_client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    clock: dict[str, datetime],
+) -> None:
+    headers = _headers(tiny_client, db, cfg, "ana")
+    sid = _start(tiny_client, headers)["id"]
+    assert _page(tiny_client, headers, sid).status_code == 202
+    resp = _page(tiny_client, headers, sid)
+    assert resp.status_code == 503
+    assert QUESTION not in resp.text
