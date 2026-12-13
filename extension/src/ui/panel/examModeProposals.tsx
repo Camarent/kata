@@ -1,12 +1,16 @@
 import type { JSX } from "preact";
 import { mountPreact } from "../jsx/mount";
-import { EXAM_MODE_TEXT } from "../strings";
+import { EXAM_MODE_TEXT, PROPOSAL_ALSO_KNOWN_AS } from "../strings";
 
-/** One exam-mode proposal row: its key, its concept name, the state a confirm sets and the decision already taken, if any. */
+/**
+ * One exam-mode proposal row: its key, its concept name, the state a confirm sets, the concept's aliases
+ * (optional; shown as an also-known-as line when non-empty) and the decision already taken, if any.
+ */
 export interface ExamModeProposalRow {
   key: string;
   name: string;
   target: "known" | "learning";
+  aliases?: readonly string[];
   decision: "confirmed" | "dismissed" | null;
 }
 
@@ -21,24 +25,32 @@ type ProposalRowProps = ExamModeProposalsHandlers & { row: ExamModeProposalRow }
 function ProposalRow({ row, onConfirm, onDismiss }: ProposalRowProps): JSX.Element {
   return (
     <li class="em-proposal">
-      <span class="em-prop-name">{row.name}</span>{" "}
-      <span class={`state em-prop-${row.target}`}>
-        {row.target === "known" ? EXAM_MODE_TEXT.propKnown : EXAM_MODE_TEXT.propNeedsPractice}
-      </span>
-      {row.decision === null ? (
-        <>
-          <wa-button class="em-prop-confirm" onClick={() => onConfirm(row.key)}>
-            {EXAM_MODE_TEXT.propConfirm}
-          </wa-button>
-          <wa-button class="em-prop-dismiss" onClick={() => onDismiss(row.key)}>
-            {EXAM_MODE_TEXT.propDismiss}
-          </wa-button>
-        </>
+      <span class="em-prop-name">{row.name}</span>
+      {row.aliases !== undefined && row.aliases.length > 0 ? (
+        <span class="em-prop-aka">{`${PROPOSAL_ALSO_KNOWN_AS} ${row.aliases.join(", ")}`}</span>
+      ) : null}
+      <span class="em-prop-sep" aria-hidden="true">·</span>
+      {row.target === "known" ? (
+        <span class="state em-prop-known">{EXAM_MODE_TEXT.propKnown}</span>
       ) : (
-        <span class={`em-prop-decision em-prop-${row.decision}`}>
-          {row.decision === "confirmed" ? EXAM_MODE_TEXT.propConfirm : EXAM_MODE_TEXT.propDismiss}
-        </span>
+        <span class="state em-prop-needs-practice">{EXAM_MODE_TEXT.propNeedsPractice}</span>
       )}
+      <span class="em-prop-actions">
+        {row.decision === null ? (
+          <>
+            <wa-button class="em-prop-confirm" onClick={() => onConfirm(row.key)}>
+              {EXAM_MODE_TEXT.propConfirm}
+            </wa-button>
+            <wa-button class="em-prop-dismiss" onClick={() => onDismiss(row.key)}>
+              {EXAM_MODE_TEXT.propDismiss}
+            </wa-button>
+          </>
+        ) : (
+          <span class={`em-prop-decision em-prop-${row.decision}`}>
+            {row.decision === "confirmed" ? EXAM_MODE_TEXT.propConfirm : EXAM_MODE_TEXT.propDismiss}
+          </span>
+        )}
+      </span>
     </li>
   );
 }

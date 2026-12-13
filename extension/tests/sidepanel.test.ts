@@ -816,7 +816,7 @@ describe("renderPanel", () => {
     expect(h.onScan).toHaveBeenCalledTimes(1);
   });
 
-  it("disables Scan page while a scan is in flight", () => {
+  it("keeps Scan page enabled while a scan is in flight: the jobs line shows the scan", () => {
     renderPanel(
       root,
       { session, rows: [], status: { kind: "scanning" } },
@@ -824,7 +824,7 @@ describe("renderPanel", () => {
     );
     expect(
       root.querySelector<HTMLButtonElement>("button.scan-page")?.disabled,
-    ).toBe(true);
+    ).toBe(false);
     expect(root.querySelector("p.status")?.textContent).toBe("scanning");
   });
 
@@ -996,9 +996,10 @@ describe("renderPanel", () => {
     const progress = Array.from(root.querySelectorAll(".progress")).map(
       (el) => el.textContent ?? "",
     );
-    // A track with no progress value draws no Progress element.
-    expect(progress).toHaveLength(1);
+    // A track with no progress value shows Not set yet in its Progress element.
+    expect(progress).toHaveLength(2);
     expect(progress[0]).toContain("50%");
+    expect(progress[1]).toBe("Progress: Not set yet.");
     expect(root.textContent).toContain("Latin");
   });
 

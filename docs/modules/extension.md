@@ -191,6 +191,13 @@ Separate from the dojo course exam above. Exam mode records the owner's answers 
 - Shot harness for the browser screens: `tests/browser/shots.py` (`shoot`, one PNG per screen, written only when `KATA_BROWSER_SHOTS_DIR` is set), the screen list in `tests/browser/shot_screens.json` (the plan `shots.py` reads), and the prototype sample data in `tests/browser/proto_seed.py`, which the shot files import instead of writing their own.
 - Closing rule for the UI gaps: the UI is not finished unless every row of the closing report is Confirmed. Rows still marked Minor, Major, Superseded or needs backend keep the UI open.
 
+## Job status line, also-known-as line and quiz pin
+
+- Jobs line: `renderJobsLine` ([extension/src/ui/panel/jobsLine.ts](../../extension/src/ui/panel/jobsLine.ts)) draws one status line on every panel tab: the job name (the scan, or the quiz-source add), its state (running, done or failed) and an Open link (`jobs-open`) that switches to the job's tab. `currentJob` picks the job in this order: a running scan or quiz-source add, a failed scan, a failed quiz-source add, then the last job that ended ok. No line is drawn when none of these exists.
+- Also-known-as line: `HlMenuBody` ([extension/src/ui/overlay/hlMenu.ts](../../extension/src/ui/overlay/hlMenu.ts)) shows the labels merged into the concept (`alsoKnownAs`), each with an Undo button (`also-known-undo`). Undo calls the menu's `onUndoMerge`, which reaches the core's concept-merge undo; a label the user undid is hidden in that menu only, and a refused undo shows its error text on the line.
+- Quiz pin: `QuizPin` ([extension/src/ui/overlay/quizPin.tsx](../../extension/src/ui/overlay/quizPin.tsx)) offers a section quiz only when the section has at least `QUIZ_PIN_MIN_NEW_CONCEPTS` (two) new concepts. It draws nothing in focus mode or while exam mode blocks it.
+- Quiz dismissal: the Dismiss button calls `recordDismissal`, which stores a per-page record in session storage under `dismissalKey` (prefix `kata.quizPin.dismissed:`, followed by the page URL). `isDismissed` reads that record, so a dismissed offer stays hidden on that page for the browser session. When the page blocks storage, the offer is not recorded and shows again on the next render.
+
 ## Allowed sources page
 
 Settings, Allowed sources (`allowlist`, [extension/src/ui/panel/settingsAllowlist.tsx](../../extension/src/ui/panel/settingsAllowlist.tsx)) lists the trusted and pending hosts that quiz questions may draw on. It is one page of the Settings home like the Models page.

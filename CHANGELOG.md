@@ -9,6 +9,7 @@ Entries are grouped by component: core, worker, extension, trainer, deploy.
 
 ### Added
 
+- exam proposals rows carry concept aliases
 - page route queues model fallback text with max_page_chars cap
 - fetch and store rules at start, send every question read
 - proposal rows show Known or Needs practice target
@@ -27,6 +28,17 @@ Entries are grouped by component: core, worker, extension, trainer, deploy.
 - regenerate docs/openapi.json to match exam-mode routes
 - regenerate docs/openapi.json after exam-mode merge
 - catch deep-nesting in rules load, drop unused RULES_VERSION, name picked gap
+- one scan outcome rule so a failed chunk ends the scan failed
+- set real viewport width in controls browser test
+- jobs line shows Done for a quiz-source add the user left during its send
+- quiz pin needs two new concepts and reads up to 5 questions
+- also-known-as line uses the muted text token
+- keep Dismiss out of the inline quiz pin inventory text
+- quiz pin reads blocked storage safely and its no-dialog test checks the card
+- joke card header row, body text size, gap under scan card
+- tracks row shows Not set yet for empty progress
+- proposal row shows aliases, separator and wrapping action container
+- drop internal work path from ui-pass-2 inventory
 
 ### Changed
 
@@ -35,6 +47,10 @@ Entries are grouped by component: core, worker, extension, trainer, deploy.
 - ruff format recorder browser tests
 - record rules, fallback, import and their routes
 - drop PARTIAL status from gap report
+- one pinHidden rule for the section quiz pin
+- per-screen shot sub-table in closing report
+- describe jobs line, also-known-as undo and quiz pin dismissal
+- fix inventory symbols for rows 1, 2, 13, 14, 19
 - drop a home path from the UI review copy
 - drop work-folder paths from the UI review copy
 - keep the agent UI review report where job worktrees can read it

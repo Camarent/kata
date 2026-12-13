@@ -41,7 +41,6 @@ function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
       <wa-button
         class="btn paste-text"
         type="button"
-        disabled={reading}
         onClick={() => {
           setPasting(true);
           handlers.onPasteText();
@@ -49,20 +48,19 @@ function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
       >
         {PASTE}
       </wa-button>
-      <wa-button class="btn choose-file" type="button" disabled={reading} onClick={() => handlers.onChooseFile()}>
+      <wa-button class="btn choose-file" type="button" onClick={() => handlers.onChooseFile()}>
         {CHOOSE_FILE}
       </wa-button>
-      <wa-button class="btn use-page" type="button" disabled={reading} onClick={() => handlers.onUsePage()}>
+      <wa-button class="btn use-page" type="button" onClick={() => handlers.onUsePage()}>
         {USE_PAGE}
       </wa-button>
-      <wa-button class="btn use-course" type="button" disabled={reading} onClick={() => handlers.onUseCourse()}>
+      <wa-button class="btn use-course" type="button" onClick={() => handlers.onUseCourse()}>
         {USE_COURSE}
       </wa-button>
       {pasting && (
         <textarea
           class="paste-text-input"
           aria-label={PASTE}
-          disabled={reading}
           value={text}
           onInput={(event) => setText(event.currentTarget.value)}
         />
@@ -70,7 +68,7 @@ function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
       {reading && <p class="status">{READING}</p>}
       {props.status === "failed" && <p class="status error">{FAILED}</p>}
       {props.status === "not-teaching" && <p class="status">{NOT_TEACHING}</p>}
-      <wa-button class="btn add-source" type="button" disabled={reading} onClick={() => {
+      <wa-button class="btn add-source" type="button" onClick={() => {
           if (text.trim() !== "") handlers.onAddSource(text);
         }}>
         {SUBMIT}
@@ -85,7 +83,7 @@ function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
 /**
  * Add-source screen: the four ways to give a source (Paste text, Choose file, Use current page,
  * Use a course), the Add source submit and Cancel. While a read runs the screen shows "Reading the
- * source..." and the submit is disabled. A failed read shows "Could not read this source.", and a
+ * source..." and every control stays enabled; a second submit is ignored. A failed read shows "Could not read this source.", and a
  * source with no teaching content shows "Nothing here looks like teaching content.".
  */
 export function renderSourceAdd(props: SourceAddProps, handlers: SourceAddHandlers): HTMLElement {

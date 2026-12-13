@@ -10,6 +10,7 @@ import type {
 import type { ExamImportConfirmProps } from "./ui/panel/examImportConfirm";
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
+import type { ConceptAlias } from "./coreClientTypes";
 import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
 import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import { EXAM_MODE_TEXT } from "./ui/strings";
@@ -54,16 +55,6 @@ function decisionOf(decision: string | undefined): "confirmed" | "dismissed" | n
 /** Only a known target counts as known; anything else is shown as Needs practice. */
 function targetOf(target: string): "known" | "learning" {
   return target === "known" ? "known" : "learning";
-}
-
-/** A core proposal as a row of the proposals screen. */
-function proposalRow(proposal: ExamModeProposal): ExamModeProposalRow {
-  return {
-    key: proposal.key,
-    name: proposal.name ?? "",
-    target: targetOf(proposal.target),
-    decision: decisionOf(proposal.decision?.decision),
-  };
 }
 
 /** Largest exam file the panel sends, in bytes (1 MB). The core also caps the text; this stops the send first. */
@@ -122,12 +113,39 @@ function readyView(preview: ExamImportPreview): ReadyImport {
   };
 }
 
-/** What the exam-mode wiring needs from the panel boot: the state, the panel message senders and the redraw. */
+/** What the exam-mode wiring needs from the panel boot: the state, the panel message senders, the alias lookup and the redraw. */
 export interface ExamModeDeps {
   state: PanelState;
   send: <T>(message: PanelMessage) => Promise<T>;
   sendMessage: (message: PanelMessage) => Promise<PanelReply>;
+  listConceptAliases: (conceptId: number) => Promise<ConceptAlias[]>;
   draw: () => void;
+}
+
+/** A concept's alias texts; a failed lookup gives none, so the row still shows. */
+async function aliasTexts(
+  listConceptAliases: ExamModeDeps["listConceptAliases"],
+  conceptId: number,
+): Promise<string[]> {
+  try {
+    return (await listConceptAliases(conceptId)).map((alias) => alias.alias);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A core proposal as a row of the proposals screen. Only an open row looks up its aliases: a decided row
+ * keeps its decision and needs none.
+ */
+async function proposalRow(
+  proposal: ExamModeProposal,
+  listConceptAliases: ExamModeDeps["listConceptAliases"],
+): Promise<ExamModeProposalRow> {
+  const decision = decisionOf(proposal.decision?.decision);
+  const row = { key: proposal.key, name: proposal.name ?? "", target: targetOf(proposal.target), decision };
+  if (decision !== null || proposal.concept_id === null) return row;
+  return { ...row, aliases: await aliasTexts(listConceptAliases, proposal.concept_id) };
 }
 
 /** The exam-mode part of the panel: its handlers, the state re-read, and the end-in-flight flag. */
@@ -141,7 +159,7 @@ export interface ExamModeWiring {
 
 /** Builds the exam-mode handlers and the state re-read over the panel boot context. */
 export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
-  const { state, send, sendMessage, draw } = deps;
+  const { state, send, sendMessage, listConceptAliases, draw } = deps;
   /** True while the user's end of exam mode is sent and re-read (see onExamModeToggle). */
   let examEndInFlight = false;
   /**
@@ -168,7 +186,8 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
   const showExamModeProposals = async (): Promise<void> => {
     try {
       const proposals = await send<ExamModeProposal[]>({ type: "panel:examMode:proposals" });
-      state.examScreen = { kind: "em-proposals", rows: proposals.map(proposalRow) };
+      const rows = await Promise.all(proposals.map((proposal) => proposalRow(proposal, listConceptAliases)));
+      state.examScreen = { kind: "em-proposals", rows };
     } catch {
       state.examScreen = null;
     }

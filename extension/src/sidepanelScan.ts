@@ -1,7 +1,7 @@
 import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import { scanEnded, type PanelReply, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers } from "./types";
-import type { PanelRow, PanelState, ScanFailure } from "./sidepanelState";
+import type { JobEnd, PanelRow, PanelState, ScanFailure } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import { providerOutcomes } from "./ui/failureMessages";
 
@@ -64,12 +64,19 @@ function conceptIdOf(block: ChunkBlock): number | undefined {
   return block.concepts.find((concept) => concept.conceptId !== null)?.conceptId ?? undefined;
 }
 
+/** The earlier merges of the block's concept (its first matched concept); undefined when none matched. */
+function alsoKnownAsOf(block: ChunkBlock): PanelRow["alsoKnownAs"] {
+  return block.concepts.find((concept) => concept.conceptId !== null)?.alsoKnownAs;
+}
+
 /** One panel row for a scanned block under `topic`, carrying the block's heading and concept when it has them. */
 function rowOf(block: ChunkBlock, topic: PanelRow["topic"]): PanelRow {
   const heading = block.heading === undefined ? {} : { heading: block.heading };
   const conceptId = conceptIdOf(block);
   const concept = conceptId === undefined ? {} : { conceptId };
-  return { blockId: block.blockId, topic, known: knownOf(block), ...heading, ...concept };
+  const aliases = alsoKnownAsOf(block);
+  const alsoKnownAs = aliases === undefined ? {} : { alsoKnownAs: aliases };
+  return { blockId: block.blockId, topic, known: knownOf(block), ...heading, ...concept, ...alsoKnownAs };
 }
 
 /** Panel rows of one done chunk event (a retry's outcome), under the chunk's target topic. */
@@ -110,6 +117,7 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
   // A chunk event that leaves every chunk in a final state ends the scan: the strip then reads done.
   if (scanEnded(chunks.map((chunk) => chunk.state), message.total)) {
     state.scan = { ...state.scan, running: false };
+    state.lastJob = { kind: "scan", outcome: scanOutcome(state) };
   }
   // A done chunk's rows show at once, replacing any earlier rows of the same blocks.
   if (message.state === "done") {
@@ -147,6 +155,17 @@ function applyResultChunks(state: PanelState, result: ConceptScanResult): void {
   state.scan = { ...scan, chunks };
 }
 
+/** Outcome of the scan that just ended: failed on an error status or any failed chunk, else done. */
+function scanOutcome(state: PanelState): JobEnd["outcome"] {
+  const failedChunk = state.scan?.chunks.some((chunk) => chunk.state === "failed") ?? false;
+  return state.status.kind === "error" || failedChunk ? "failed" : "done";
+}
+
+/** Records the scan that just ended for the jobs line. */
+function recordScanEnd(state: PanelState): void {
+  state.lastJob = { kind: "scan", outcome: scanOutcome(state) };
+}
+
 /** The scan handlers of the Scan tab: chunk scan, its strip actions, all over the panel state. */
 export function scanHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
@@ -177,6 +196,8 @@ export function scanHandlers(deps: {
     async onScan() {
       // A scan already in flight: the second click sends nothing.
       if (state.status.kind === "scanning") return;
+      // A new job replaces the last one's Done or Failed: the jobs line shows only the job in flight.
+      state.lastJob = null;
       state.status = { kind: "scanning" };
       state.scan = { running: true, chunks: [] };
       // Rows of an earlier scan go: the loading bar shows until the first chunk rows arrive.
@@ -188,6 +209,7 @@ export function scanHandlers(deps: {
         state.status = { kind: "error", reason: "failed" };
       }
       if (state.scan !== undefined) state.scan.running = false;
+      recordScanEnd(state);
       draw();
     },
 

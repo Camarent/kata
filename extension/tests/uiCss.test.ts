@@ -24,7 +24,10 @@ function parseRules(css: string): CssRule[] {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
   const rules: CssRule[] = [];
   for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selectors = m[1].split(",").map((s) => s.trim()).filter((s) => s.length > 0);
+    const selectors = m[1]
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
     const decls = new Map<string, string>();
     for (const part of m[2].split(";")) {
       const colon = part.indexOf(":");
@@ -37,14 +40,19 @@ function parseRules(css: string): CssRule[] {
 }
 
 const OVERLAY_RULES = parseRules(OVERLAY_CSS);
-const RULES = [...parseRules(PANEL_CSS), ...OVERLAY_RULES, ...parseRules(PAGE_RULES_CSS)];
+const RULES = [
+  ...parseRules(PANEL_CSS),
+  ...OVERLAY_RULES,
+  ...parseRules(PAGE_RULES_CSS),
+];
 
 /** Source folders are resolved from this test file, so the test does not depend on the working directory. */
 const CARD_DIR = join(__dirname, "../src/ui/card");
 const OVERLAY_DIR = join(__dirname, "../src/ui/overlay");
 
 /** Selectors that are controls: a rule naming one may not set a min size below 36px. */
-const INTERACTIVE = /\.(btn|tab|connind|pinbtn|drag|x|choice|thead|rname|kata-image-pin)(?![\w-])|(^|[\s>+~])(input|select|textarea)(?![\w-])/;
+const INTERACTIVE =
+  /\.(btn|tab|connind|pinbtn|drag|x|choice|thead|rname|kata-image-pin)(?![\w-])|(^|[\s>+~])(input|select|textarea)(?![\w-])/;
 
 /** The compound a selector styles: `.thead .tn` styles `.tn`, `.rrow .rname` styles `.rname`. */
 function lastCompound(selector: string): string {
@@ -55,17 +63,32 @@ function lastCompound(selector: string): string {
 const SIZE_PROPS = ["width", "height", "min-width", "min-height"];
 
 /** Bare control selectors that must carry a 36px minimum height and width. */
-const REQUIRED_TARGETS = [".btn", ".tab", ".connind", ".pinbtn", ".drag", ".x", ".choice", ".thead", ".rrow .rname", ".kata-image-pin"];
+const REQUIRED_TARGETS = [
+  ".btn",
+  ".tab",
+  ".connind",
+  ".pinbtn",
+  ".drag",
+  ".x",
+  ".choice",
+  ".thead",
+  ".rrow .rname",
+  ".kata-image-pin",
+];
 
 /** Class names of the approved prototype stylesheet, minus the dev bar, drawer and sample page. */
-const PROTOTYPE_CLASSES = ("alert badge banner bar bicon block btn card card-item check chev choice cloud cnt confirm connind count counts danger def dot down drag err field fig flash hl ib ibgroup ibrow ico indent known learning ln mc mcs mixed muted new nm note ok on open panel-head path pinbtn pincount pinwrap primary right rname row rows rrow rvsearch s-known s-learning s-new seg sel selwrap sg shell sico small space st-known st-learning st-mixed st-new stack sync tab tabs tag thead title tn tnode topic tree up warn wrong x").split(" ").filter((n) => n !== "shell");
+const PROTOTYPE_CLASSES =
+  "alert badge banner bar bicon block btn card card-item check chev choice cloud cnt confirm connind count counts danger def dot down drag err field fig flash hl ib ibgroup ibrow ico indent known learning ln mc mcs mixed muted new nm note ok on open panel-head path pinbtn pincount pinwrap primary right rname row rows rrow rvsearch s-known s-learning s-new seg sel selwrap sg shell sico small space st-known st-learning st-mixed st-new stack sync tab tabs tag thead title tn tnode topic tree up warn wrong x"
+    .split(" ")
+    .filter((n) => n !== "shell");
 
 /**
  * The class argument of `el(tag, text, "classes")`, `button(label, onClick, "classes")`,
  * `menuButton(doc, label, "classes")`, a `.className = "classes"` assignment a Preact `className: "classes"` prop or `class="classes"` attribute, a `.classList.add("classes")`
  * or `.setAttribute("class", "classes")` call. Quoted or template text, one literal per call.
  */
-const CLASS_ARG = /\b(?:el|button|menuButton)\(\s*(?:[^,\n;]*,\s*){2}(?:"([^"\n]*)"|`([^`\n]*)`)|(?:\.(?:className\s*=|classList\.(?:add|toggle)\(|setAttribute\(\s*"class",)|\bclassName:)\s*(?:"([^"\n]*)"|`([^`\n]*)`)|\b(?:class|cls)=(?:"([^"\n]*)"|\{`([^`\n]*)`\})/g;
+const CLASS_ARG =
+  /\b(?:el|button|menuButton)\(\s*(?:[^,\n;]*,\s*){2}(?:"([^"\n]*)"|`([^`\n]*)`)|(?:\.(?:className\s*=|classList\.(?:add|toggle)\(|setAttribute\(\s*"class",)|\bclassName:)\s*(?:"([^"\n]*)"|`([^`\n]*)`)|\b(?:class|cls)=(?:"([^"\n]*)"|\{`([^`\n]*)`\})/g;
 
 /** Class names the card and overlay sources write. Dynamic parts (`${kind}`) are not visible here. */
 function classesWrittenIn(dir: string): Set<string> {
@@ -95,9 +118,25 @@ function selectorStylesClass(selector: string, name: string): boolean {
  * own rules, so they are not listed here.
  */
 const JS_ONLY_CLASSES: readonly string[] = [
-  "back", "cancel","concept-delete", "concept-ignore",
-  "list-picker-cancel", "pin-exam-dot", "list-picker-new", "open-in-panel", "open-panel", "page-changed",
-  "primary", "quiz", "scan", "scan-again", "show-in-panel", "stop", "summary", "turn-off", "turn-on",
+  "back",
+  "cancel",
+  "concept-delete",
+  "concept-ignore",
+  "list-picker-cancel",
+  "pin-exam-dot",
+  "list-picker-new",
+  "open-in-panel",
+  "open-panel",
+  "page-changed",
+  "primary",
+  "quiz",
+  "scan",
+  "scan-again",
+  "show-in-panel",
+  "stop",
+  "summary",
+  "turn-off",
+  "turn-on",
 ];
 
 /**
@@ -105,16 +144,22 @@ const JS_ONLY_CLASSES: readonly string[] = [
  * OVERLAY_CSS: its children carry the styling. They are kept apart from JS_ONLY_CLASSES so the unstyled-class check
  * still flags every other class that lacks a rule.
  */
-const ROOT_CLASSES: readonly string[] = ["kata-block-menu", "kata-image-pin-menu", "kata-quiz-pin"];
+const ROOT_CLASSES: readonly string[] = [
+  "kata-block-menu",
+  "kata-image-pin-menu",
+  "kata-quiz-pin",
+];
 
 /** Properties a hover rule may not change, because the layout would shift. */
-const LAYOUT_PROPS = /^(width|height|min-width|min-height|max-width|max-height|margin(-[a-z]+)?|border|border-width|border-(top|right|bottom|left)(-width)?)$/;
+const LAYOUT_PROPS =
+  /^(width|height|min-width|min-height|max-width|max-height|margin(-[a-z]+)?|border|border-width|border-(top|right|bottom|left)(-width)?)$/;
 
 /** Highlight spans, their topic classes and the block wrapper: none may add a border, margin or padding, so the text does not move. */
 const HIGHLIGHT_SELECTOR = /\.(hl|kata-known|kata-new|block)(?![\w-])/;
 
 /** Box properties that would change the size or position of a highlighted word. */
-const BOX_PROPS = /^(border|border-width|border-(top|right|bottom|left)(-width)?|margin(-[a-z]+)?|padding(-[a-z]+)?)$/;
+const BOX_PROPS =
+  /^(border|border-width|border-(top|right|bottom|left)(-width)?|margin(-[a-z]+)?|padding(-[a-z]+)?)$/;
 
 /** Colour token pairs (text or icon colour, background) that must reach 4.5:1. */
 const PAIRS: Array<[string, string]> = [
@@ -145,7 +190,8 @@ function tokensOf(selector: string): Map<string, string> {
   if (!rule) throw new Error(`no rule for ${selector}`);
   const out = new Map<string, string>();
   for (const [name, value] of rule.decls) {
-    if (name.startsWith("--color-") && /^#[0-9a-fA-F]{6}$/.test(value)) out.set(name, value);
+    if (name.startsWith("--color-") && /^#[0-9a-fA-F]{6}$/.test(value))
+      out.set(name, value);
   }
   return out;
 }
@@ -156,7 +202,11 @@ function channel(hex: string, at: number): number {
 }
 
 function luminance(hex: string): number {
-  return 0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
+  return (
+    0.2126 * channel(hex, 1) +
+    0.7152 * channel(hex, 3) +
+    0.0722 * channel(hex, 5)
+  );
 }
 
 function contrast(a: string, b: string): number {
@@ -165,23 +215,39 @@ function contrast(a: string, b: string): number {
 }
 
 /** Stylesheet sources that must read tokens from tokens.ts and never define one of their own. */
-const TOKEN_CONSUMER_SOURCES = ["panelCss.ts", "cardCss.ts"].map((file) => join(__dirname, "../src/ui", file));
+const TOKEN_CONSUMER_SOURCES = ["panelCss.ts", "cardCss.ts"].map((file) =>
+  join(__dirname, "../src/ui", file),
+);
 
 describe("shared design tokens", () => {
   it("defines every token group, the z-index vars and the Web Awesome theme mapping in TOKENS_CSS", () => {
-    const groups = [/--color-bg:/, /--color-accent:/, /--color-error-bg:/, /--space-1:/, /--radius:/, /--font-size:/, /--z-float:/, /--z-card:/, /--z-menu:/, /--wa-color-surface-default:/, /--wa-focus-ring-color:/];
+    const groups = [
+      /--color-bg:/,
+      /--color-accent:/,
+      /--color-error-bg:/,
+      /--space-1:/,
+      /--radius:/,
+      /--font-size:/,
+      /--z-float:/,
+      /--z-card:/,
+      /--z-menu:/,
+      /--wa-color-surface-default:/,
+      /--wa-focus-ring-color:/,
+    ];
     for (const group of groups) expect(TOKENS_CSS, group.source).toMatch(group);
   });
 
   it("gives the panel and the overlay one TOKENS_CSS, the overlay with :host in place of :root", () => {
     expect(PANEL_CSS.startsWith(TOKENS_CSS), "PANEL_CSS").toBe(true);
     expect(OVERLAY_CSS, "OVERLAY_CSS").not.toContain(":root");
-    expect(OVERLAY_CSS, "OVERLAY_CSS").toContain(":host([data-theme=\"dark\"])");
+    expect(OVERLAY_CSS, "OVERLAY_CSS").toContain(':host([data-theme="dark"])');
   });
 
   it("keeps every colour token defined in tokens.ts, not in a stylesheet that imports it", () => {
     for (const source of TOKEN_CONSUMER_SOURCES) {
-      expect(readFileSync(source, "utf-8"), source).not.toMatch(/--(color|space|radius|z)-[a-z0-9-]*\s*:/);
+      expect(readFileSync(source, "utf-8"), source).not.toMatch(
+        /--(color|space|radius|z)-[a-z0-9-]*\s*:/,
+      );
     }
   });
 });
@@ -202,7 +268,8 @@ describe("panel and card stylesheets", () => {
       COURSE_CSS,
       EM_CSS,
     };
-    for (const [name, source] of Object.entries(sources)) expect(PANEL_CSS, name).toContain(source);
+    for (const [name, source] of Object.entries(sources))
+      expect(PANEL_CSS, name).toContain(source);
   });
 
   it("export the prototype class rules without the dev bar or sample page", () => {
@@ -215,12 +282,19 @@ describe("panel and card stylesheets", () => {
 
   it("gives every class the card and overlay sources write a rule in OVERLAY_CSS, unless it is listed as JS-only", () => {
     // Each folder must yield classes, so a scanner regression cannot pass by finding nothing.
-    const perFolder = [CARD_DIR, OVERLAY_DIR].map((dir) => classesWrittenIn(dir));
+    const perFolder = [CARD_DIR, OVERLAY_DIR].map((dir) =>
+      classesWrittenIn(dir),
+    );
     for (const found of perFolder) expect(found.size).toBeGreaterThan(0);
     const written = new Set(perFolder.flatMap((found) => [...found]));
     const unstyled = [...written]
       .filter((name) => !ROOT_CLASSES.includes(name))
-      .filter((name) => !OVERLAY_RULES.some((r) => r.selectors.some((s) => selectorStylesClass(s, name))))
+      .filter(
+        (name) =>
+          !OVERLAY_RULES.some((r) =>
+            r.selectors.some((s) => selectorStylesClass(s, name)),
+          ),
+      )
       .sort();
     expect(unstyled).toEqual([...JS_ONLY_CLASSES].sort());
   });
@@ -228,20 +302,33 @@ describe("panel and card stylesheets", () => {
   it("sets 36px minimum height and width on every interactive control", () => {
     for (const target of REQUIRED_TARGETS) {
       // A target matches bare or as the last compound of a descendant selector.
-      const rule = RULES.find((r) => r.decls.has("min-height") && r.selectors.some((s) => s === target || s.endsWith(` ${target}`)));
+      const rule = RULES.find(
+        (r) =>
+          r.decls.has("min-height") &&
+          r.selectors.some((s) => s === target || s.endsWith(` ${target}`)),
+      );
       expect(rule, target).toBeDefined();
       expect(rule?.decls.get("min-height"), target).toBe("36px");
       expect(rule?.decls.get("min-width"), target).toBe("36px");
     }
     for (const rule of RULES) {
-      if (!rule.selectors.some((s) => INTERACTIVE.test(lastCompound(s)))) continue;
+      if (!rule.selectors.some((s) => INTERACTIVE.test(lastCompound(s))))
+        continue;
       // A rule that sets no size (colour, hover or state rules) inherits the base size.
       if (!SIZE_PROPS.some((prop) => rule.decls.has(prop))) continue;
       for (const prop of ["min-height", "min-width"]) {
         const value = rule.decls.get(prop);
-        expect(value, `${prop} missing in ${rule.selectors.join(", ")}`).toBeDefined();
-        expect(value, `${prop} in ${rule.selectors.join(", ")}`).toMatch(/^(\d+)px$/);
-        expect(parseInt(value, 10), `${prop} in ${rule.selectors.join(", ")}`).toBeGreaterThanOrEqual(36);
+        expect(
+          value,
+          `${prop} missing in ${rule.selectors.join(", ")}`,
+        ).toBeDefined();
+        expect(value, `${prop} in ${rule.selectors.join(", ")}`).toMatch(
+          /^(\d+)px$/,
+        );
+        expect(
+          parseInt(value, 10),
+          `${prop} in ${rule.selectors.join(", ")}`,
+        ).toBeGreaterThanOrEqual(36);
       }
     }
   });
@@ -266,21 +353,30 @@ describe("panel and card stylesheets", () => {
 
   it("reaches 4.5:1 for every text and background token pair in light and dark", () => {
     // The system-dark tokens sit in the prefers-color-scheme block, not in :root[data-theme="dark"].
-    for (const theme of [":root", ':root:not([data-theme="light"])', ':root[data-theme="dark"]']) {
+    for (const theme of [
+      ":root",
+      ':root:not([data-theme="light"])',
+      ':root[data-theme="dark"]',
+    ]) {
       const tokens = tokensOf(theme);
       for (const [fg, bg] of PAIRS) {
         const a = tokens.get(`--${fg}`);
         const b = tokens.get(`--${bg}`);
         expect(a, `${theme} --${fg}`).toBeDefined();
         expect(b, `${theme} --${bg}`).toBeDefined();
-        expect(contrast(a ?? "", b ?? ""), `${theme} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrast(a ?? "", b ?? ""),
+          `${theme} ${fg} on ${bg}`,
+        ).toBeGreaterThanOrEqual(4.5);
       }
     }
   });
 
   it("draws the course rows and the named lists without a list bullet", () => {
     for (const selector of [".course-list", ".lists-list"]) {
-      const rule = RULES.find((r) => r.selectors.includes(selector) && r.decls.has("list-style"));
+      const rule = RULES.find(
+        (r) => r.selectors.includes(selector) && r.decls.has("list-style"),
+      );
       expect(rule?.decls.get("list-style"), selector).toBe("none");
     }
   });
@@ -288,50 +384,75 @@ describe("panel and card stylesheets", () => {
   it("lets a course preview concept row wrap, with the start select inside the row at 390", () => {
     const row = RULES.find((r) => r.selectors.includes(".course-concept"));
     expect(row?.decls.get("flex-wrap")).toBe("wrap");
-    const select = RULES.find((r) => r.selectors.includes(".course-concept .start-select"));
+    const select = RULES.find((r) =>
+      r.selectors.includes(".course-concept .start-select"),
+    );
     expect(select?.decls.get("max-width")).toBe("100%");
     expect(select?.decls.get("min-width")).toBe("0");
   });
 
   it("sets the host text colour so headings and labels in the shadow root are not near-black", () => {
-    const host = parseRules(CARD_RULES_CSS).find((r) => r.selectors.includes(":host"));
+    const host = parseRules(CARD_RULES_CSS).find((r) =>
+      r.selectors.includes(":host"),
+    );
     expect(host?.decls.get("color")).toBe("var(--color-text)");
   });
 
-  it("places the joke close button absolutely with a 36px target, and the joke text at the mid size", () => {
-    const close = parseRules(CARD_RULES_CSS).find((r) => r.selectors.includes(".joke-cloud .x"));
-    expect(close?.decls.get("position")).toBe("absolute");
+  it("keeps the joke close button inline in the header row with a 36px target, and the joke text at the card text size", () => {
+    const close = parseRules(CARD_RULES_CSS).find((r) =>
+      r.selectors.includes(".joke-cloud .x"),
+    );
+    expect(close?.decls.get("position")).toBeUndefined();
     expect(close?.decls.get("min-height")).toBe("36px");
     expect(close?.decls.get("min-width")).toBe("36px");
-    const joke = parseRules(CARD_RULES_CSS).find((r) => r.selectors.includes(".joke-cloud .joke"));
-    expect(joke?.decls.get("font-size")).toBe("var(--font-size-mid)");
+    const joke = parseRules(CARD_RULES_CSS).find((r) =>
+      r.selectors.includes(".joke-cloud .joke"),
+    );
+    expect(joke?.decls.get("font-size")).toBe("var(--font-size)");
   });
 
   it("draws the unreadable notice on the background token with no hex colour, and the popover caret for data-anchor word", () => {
-    const notice = parseRules(CARD_RULES_CSS).find((r) => r.selectors.includes(".kata-exam-unreadable"));
+    const notice = parseRules(CARD_RULES_CSS).find((r) =>
+      r.selectors.includes(".kata-exam-unreadable"),
+    );
     expect(notice?.decls.get("background")).toBe("var(--color-bg)");
-    for (const value of notice?.decls.values() ?? []) expect(value).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    const caret = parseRules(CARD_RULES_CSS).find((r) => r.selectors.includes('.kata-popover[data-anchor="word"]::before'));
+    for (const value of notice?.decls.values() ?? [])
+      expect(value).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    const caret = parseRules(CARD_RULES_CSS).find((r) =>
+      r.selectors.includes('.kata-popover[data-anchor="word"]::before'),
+    );
     expect(caret?.decls.get("background")).toBe("var(--color-bg)");
   });
 
   it("draws settings rows full width, left aligned, 36px tall, label in the text token on the panel background", () => {
-    const row = RULES.find((r) => r.selectors.includes(".settings-row wa-button") && r.decls.has("width"));
+    const row = RULES.find(
+      (r) =>
+        r.selectors.includes(".settings-row wa-button") && r.decls.has("width"),
+    );
     expect(row?.decls.get("width")).toBe("100%");
-    const label = RULES.find((r) => r.selectors.includes(".settings-row wa-button::part(base)"));
+    const label = RULES.find((r) =>
+      r.selectors.includes(".settings-row wa-button::part(base)"),
+    );
     expect(label?.decls.get("width")).toBe("100%");
     expect(label?.decls.get("justify-content")).toBe("flex-start");
     expect(label?.decls.get("text-align")).toBe("left");
     expect(label?.decls.get("min-height")).toBe("36px");
     expect(label?.decls.get("color")).toBe("var(--color-text)");
     // The row has no fill of its own, so its label sits on the panel body (--color-surface) in each theme.
-    for (const theme of [":root", ':root:not([data-theme="light"])', ':root[data-theme="dark"]']) {
+    for (const theme of [
+      ":root",
+      ':root:not([data-theme="light"])',
+      ':root[data-theme="dark"]',
+    ]) {
       const tokens = tokensOf(theme);
       const fg = tokens.get("--color-text") ?? "";
       const bg = tokens.get("--color-surface") ?? "";
       expect(fg, `${theme} --color-text`).not.toBe("");
       expect(bg, `${theme} --color-surface`).not.toBe("");
-      expect(contrast(fg, bg), `${theme} settings row label on --color-surface`).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrast(fg, bg),
+        `${theme} settings row label on --color-surface`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 });
