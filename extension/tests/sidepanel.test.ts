@@ -996,9 +996,10 @@ describe("renderPanel", () => {
     const progress = Array.from(root.querySelectorAll(".progress")).map(
       (el) => el.textContent ?? "",
     );
-    // A track with no progress value draws no Progress element.
-    expect(progress).toHaveLength(1);
+    // A track with no progress value shows Not set yet in its Progress element.
+    expect(progress).toHaveLength(2);
     expect(progress[0]).toContain("50%");
+    expect(progress[1]).toBe("Progress: Not set yet.");
     expect(root.textContent).toContain("Latin");
   });
 

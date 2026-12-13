@@ -12,7 +12,7 @@ function tabHandlers() {
 }
 
 describe("tracks tab line", () => {
-  it("a track without a progress value draws no Progress label", () => {
+  it("a track without a progress value shows Not set yet, never a bare Progress label", () => {
     const noProgress: TrackRowView = {
       id: 3,
       name: "Chemistry",
@@ -28,10 +28,10 @@ describe("tracks tab line", () => {
     expect(screen.querySelector(".track-row .name")?.textContent).toBe(
       "Chemistry",
     );
-    expect(screen.querySelector(".track-row .progress")).toBeNull();
-    expect(screen.querySelector(".track-row")?.textContent).not.toContain(
-      "Progress",
+    expect(screen.querySelector(".track-row .progress")?.textContent).toBe(
+      "Progress: Not set yet.",
     );
+    expect(screen.querySelector(".track-row .bar")).toBeNull();
   });
 
   it("a track with a progress value shows the label and the value", () => {
