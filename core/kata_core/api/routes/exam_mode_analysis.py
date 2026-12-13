@@ -9,6 +9,7 @@ logged.
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -49,8 +50,11 @@ from kata_core.storage.exam_mode import (
 from kata_core.storage.usage import add_usage, get_usage
 
 router = APIRouter(prefix="/exam-mode/analysis")
+logger = logging.getLogger(__name__)
 
 STATUS_ANALYSED = "analysed"
+# The 422 detail for a bad import output. The parse error text stays in the server log, never in the reply.
+IMPORT_OUTPUT_INVALID = "import output is not valid"
 OUTCOME_UNKNOWN = "unknown"
 # The most questions one page reply may carry. A longer reply is 422 and the page is dropped.
 MAX_PAGE_QUESTIONS = 50
@@ -191,7 +195,8 @@ def _import_output(
     except ImportFileError as exc:
         lane.complete(item.ticket)
         store.discard(item.ticket)
-        return JSONResponse(status_code=422, content={"detail": str(exc)})
+        logger.warning("import output rejected for ticket %s: %s", item.ticket, exc)
+        return JSONResponse(status_code=422, content={"detail": IMPORT_OUTPUT_INVALID})
     except Exception:
         store.discard(item.ticket)
         raise

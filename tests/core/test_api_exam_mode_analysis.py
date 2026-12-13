@@ -320,6 +320,40 @@ def test_failed_import_ticket_is_discarded_once_the_lane_drops_it(
     assert client.get(f"/exam-mode/import/{ticket}", headers=headers).status_code == 404
 
 
+def test_bad_import_output_422_detail_is_generic_and_ticket_is_discarded(
+    client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    lane: AnalysisLane,
+    preview_store: PreviewStore,
+    clock: dict[str, datetime],
+) -> None:
+    headers = _headers(client, db, cfg, "ana")
+    user_id: int = client.get("/auth/me", headers=headers).json()["user_id"]
+    ticket = exam_routes.next_ticket()
+    assert preview_store.put_pending(ticket, user_id, datetime.now(UTC).timestamp())
+    item = LaneItem(
+        ticket=ticket,
+        user_id=user_id,
+        session_id=0,
+        position=0,
+        text="exam file text",
+        choices=(),
+        kind=KIND_IMPORT,
+    )
+    assert lane.put(item, CLOCK["now"].timestamp())
+    leased = client.get("/exam-mode/analysis/next?import_items=true", headers=headers)
+    assert leased.status_code == 200
+    resp = client.post(
+        f"/exam-mode/analysis/{ticket}/output", json={"questions": []}, headers=headers
+    )
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "import output is not valid"
+    assert "must be" not in resp.json()["detail"]
+    assert client.get(f"/exam-mode/import/{ticket}", headers=headers).status_code == 404
+    assert lane.size() == 0
+
+
 def test_next_on_empty_lane_is_204(
     client: TestClient, db: ScratchDatabase, cfg: Config, clock: dict[str, datetime]
 ) -> None:
