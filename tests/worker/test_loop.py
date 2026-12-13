@@ -27,6 +27,7 @@ from kata_worker.handlers import course as course_handler
 from kata_worker.handlers import (
     exam_mode_analyse,
     exam_mode_extract,
+    exam_mode_import,
     load_handlers,
     modelhost_measure,
     modelhost_status,
@@ -197,9 +198,11 @@ def test_lane_pass_when_idle_makes_one_request(
 
     assert run_once(client, router, poll_lane=True) is False
 
-    # the lane route is absent on the fake core (404 counts as empty), and the job route is not polled
-    assert [(r.method, urlsplit(r.path).path) for r in fake_core.requests] == [
-        ("GET", "/exam-mode/analysis/next")
+    # the question lane and the import lane are both absent on the fake core (404 counts as empty),
+    # so the lane pass polls both once and the job route is not polled
+    assert [(r.method, r.path) for r in fake_core.requests] == [
+        ("GET", "/exam-mode/analysis/next"),
+        ("GET", "/exam-mode/analysis/next?import_items=true"),
     ]
     assert fake_model.requests == []
 
@@ -439,6 +442,7 @@ def test_run_once_handles_lane_item_on_a_lane_pass(
     [
         pytest.param("page", "extract", id="page_item_goes_to_extract"),
         pytest.param("signal", "analyse", id="signal_item_goes_to_analyse"),
+        pytest.param("import", "import", id="import_item_goes_to_import"),
     ],
 )
 def test_lane_item_is_dispatched_by_its_kind(
@@ -459,6 +463,9 @@ def test_lane_item_is_dispatched_by_its_kind(
     )
     monkeypatch.setattr(
         exam_mode_analyse, "handle_item", lambda item, router, client: called.append("analyse")
+    )
+    monkeypatch.setattr(
+        exam_mode_import, "handle_import", lambda item, router, client: called.append("import")
     )
     client = CoreClient(cfg, token_source=StaticToken(core_token))
 

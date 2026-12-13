@@ -31,9 +31,12 @@ UNAUTHORIZED = 401
 # The `[worker]` section holds this client's id, scope, resource and secret keys.
 WORKER_SECTION = "worker"
 EXAM_ANALYSIS_PATH = "/exam-mode/analysis"
+# The query that asks the analysis lane for exam file import items instead of analysis items.
+EXAM_IMPORT_QUERY = "?import_items=true"
 # The lane item kinds the core sends: a signal is one question to analyse, a page is one page to read.
 EXAM_KIND_SIGNAL = "signal"
 EXAM_KIND_PAGE = "page"
+EXAM_KIND_IMPORT = "import"
 # The kind the core claims when a pull names no kind (D2): old workers keep getting `tag` jobs.
 DEFAULT_KIND = "tag"
 # The kind of relay calls the add-on answers; the default of the relay calls and presence methods.
@@ -329,7 +332,14 @@ class CoreClient:
 
     def next_exam_analysis(self) -> ExamAnalysisItem | None:
         """Lease the oldest queued exam question; None when the lane is empty (204) or has no route (404)."""
-        path = f"{EXAM_ANALYSIS_PATH}/next"
+        return self._lease_exam_item("")
+
+    def next_exam_import(self) -> ExamAnalysisItem | None:
+        """Lease the oldest queued exam file import; None when the lane has none (204) or has no route (404)."""
+        return self._lease_exam_item(EXAM_IMPORT_QUERY)
+
+    def _lease_exam_item(self, query: str) -> ExamAnalysisItem | None:
+        path = f"{EXAM_ANALYSIS_PATH}/next{query}"
         status, raw = self._call("GET", path)
         if status in (NO_CONTENT, NOT_FOUND):
             return None
@@ -370,6 +380,13 @@ class CoreClient:
         path = f"{EXAM_ANALYSIS_PATH}/{ticket}/output"
         body = {"questions": [dict(question) for question in questions]}
         status, _ = self._call("POST", path, body)
+        if status != NO_CONTENT:
+            raise CoreError(f"POST {path} -> {status}")
+
+    def report_exam_import(self, ticket: int, preview: Mapping[str, Any]) -> None:
+        """Post the preview read from one leased exam file; the core checks its shape and holds it for the owner."""
+        path = f"{EXAM_ANALYSIS_PATH}/{ticket}/output"
+        status, _ = self._call("POST", path, dict(preview))
         if status != NO_CONTENT:
             raise CoreError(f"POST {path} -> {status}")
 
