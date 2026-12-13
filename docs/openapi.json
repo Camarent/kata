@@ -6855,7 +6855,7 @@
     },
     "/quiz/mini": {
       "get": {
-        "description": "Up to `mini_quiz_size` cached questions (at most 5). No answer index, with the source link, tier and licence.",
+        "description": "Up to `mini_quiz_size` cached questions (at most 5) from the caller's trusted sources. No answer index, with the source link, tier and licence.",
         "operationId": "get_mini_quiz_quiz_mini_get",
         "parameters": [
           {
