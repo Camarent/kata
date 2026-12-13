@@ -58,7 +58,9 @@ def test_install_writes_both_units_with_repo_path(tmp_path: Path, monkeypatch):
     for name in UNIT_NAMES:
         assert (units / name).is_file()
     service = (units / "kata-auto-deploy.service").read_text(encoding="utf-8")
-    assert f'ExecStart="{REPO_ROOT}/scripts/dev/deploy-web.sh" --auto' in service
+    assert f"WorkingDirectory={REPO_ROOT}" in service
+    assert f"/usr/bin/bash {REPO_ROOT}/scripts/dev/deploy-web.sh --auto" in service
+    assert "EnvironmentFile=%h/.config/secrets.env" in service
     assert "@REPO_DIR@" not in service
 
 
