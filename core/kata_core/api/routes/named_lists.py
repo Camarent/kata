@@ -65,9 +65,7 @@ class CourseFromListIn(BaseModel):
 
 
 def _out(concept_list: ConceptList) -> ListOut:
-    return ListOut(
-        id=concept_list.id, name=concept_list.name, item_count=len(concept_list.concept_ids)
-    )
+    return ListOut(id=concept_list.id, name=concept_list.name, item_count=len(concept_list.concept_ids))
 
 
 def _not_found_list() -> HTTPException:
@@ -155,9 +153,7 @@ def add_concepts_route(list_id: int, body: ConceptIdsIn, ctx: Caller, conn: Conn
         raise _not_found_list()
     for concept_id in body.concept_ids:
         if not concept_visible(conn, ctx.user_id, concept_id):
-            raise HTTPException(
-                status_code=422, detail=f"concept {concept_id} is unknown or not visible"
-            )
+            raise HTTPException(status_code=422, detail=f"concept {concept_id} is unknown or not visible")
     return AddedOut(added=add_concepts(conn, ctx.user_id, list_id, body.concept_ids))
 
 
@@ -191,9 +187,7 @@ def course_from_list_route(
         raise HTTPException(status_code=422, detail="list has no concepts")
     for concept_id in concept_list.concept_ids:
         if not concept_visible(conn, ctx.user_id, concept_id):
-            raise HTTPException(
-                status_code=422, detail=f"concept {concept_id} is unknown or not visible"
-            )
+            raise HTTPException(status_code=422, detail=f"concept {concept_id} is unknown or not visible")
     course, job_id = queue_course(
         conn, ctx.user_id, body.title, concept_list.concept_ids, body.learning_rung, cfg
     )
