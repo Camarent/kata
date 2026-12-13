@@ -92,3 +92,19 @@ def test_url_without_a_readable_host_is_not_served(db: ScratchDatabase) -> None:
     user_id = _user(db)
     _seed_source(db, "docs.python.org/3/library/json.html", 1, "a" * 64, "t1-", 2)
     assert _questions(db, user_id, 5) == []
+
+
+def test_trusted_host_with_query_or_fragment_is_served(db: ScratchDatabase) -> None:
+    user_id = _user(db)
+    _trust(db, user_id, "example.org")
+    _seed_source(db, "https://example.org?x=1", 1, "a" * 64, "q-", 1)
+    _seed_source(db, "https://example.org/page#frag", 1, "b" * 64, "f-", 1)
+    assert _questions(db, user_id, 5) == ["q-0?", "f-0?"]
+
+
+def test_decoy_host_and_http_url_are_not_served(db: ScratchDatabase) -> None:
+    user_id = _user(db)
+    _trust(db, user_id, "example.org")
+    _seed_source(db, "https://evil-example.org.example/page", 1, "a" * 64, "d1-", 1)
+    _seed_source(db, "http://example.org/page", 1, "b" * 64, "d2-", 1)
+    assert _questions(db, user_id, 5) == []

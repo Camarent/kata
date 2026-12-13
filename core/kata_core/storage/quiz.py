@@ -12,6 +12,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from kata_core.quiz.allowlist import url_host
 from kata_core.storage.quiz_sources import TRUSTED
 
 MINI_QUIZ_MAX = 5
@@ -102,25 +103,32 @@ def list_mini_questions(
     The answer index is left out: the client never sees it. Capped at MINI_QUIZ_MAX like `list_questions`.
     """
     capped = max(0, min(limit, MINI_QUIZ_MAX))
-    rows = conn.execute(
-        "SELECT q.id, q.question, q.choices, s.url, s.tier, s.licence FROM quiz_question q "
+    # The SQL only pre-filters by substring; url_host is the one parser that decides the host.
+    cursor = conn.execute(
+        "SELECT q.id, q.question, q.choices, s.url, s.tier, s.licence, a.host FROM quiz_question q "
         "JOIN quiz_source s ON s.id = q.source_id "
         "JOIN quiz_allowed_source a ON a.user_id = %s AND a.status = %s "
-        "AND a.host = lower(split_part(split_part(s.url, '://', 2), '/', 1)) "
-        "ORDER BY s.tier, q.id LIMIT %s",
-        (user_id, TRUSTED, capped),
-    ).fetchall()
-    return [
-        {
-            "id": int(row[0]),
-            "question": row[1],
-            "choices": list(row[2]),
-            "source_url": row[3],
-            "tier": int(row[4]),
-            "licence": row[5],
-        }
-        for row in rows
-    ]
+        "AND position(a.host in lower(s.url)) > 0 "
+        "ORDER BY s.tier, q.id",
+        (user_id, TRUSTED),
+    )
+    served: list[dict[str, Any]] = []
+    for row in cursor:
+        if len(served) >= capped:
+            break
+        if url_host(row[3]) != row[6]:
+            continue
+        served.append(
+            {
+                "id": int(row[0]),
+                "question": row[1],
+                "choices": list(row[2]),
+                "source_url": row[3],
+                "tier": int(row[4]),
+                "licence": row[5],
+            }
+        )
+    return served
 
 
 def get_question(conn: psycopg.Connection[Any], question_id: int) -> dict[str, Any] | None:
