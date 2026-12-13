@@ -117,6 +117,35 @@ def list_all(conn: psycopg.Connection[Any], user_id: int) -> list[ConceptList]:
     return _with_items(conn, rows)
 
 
+@dataclass(frozen=True)
+class ListItem:
+    concept_id: int
+    label: str
+    topic_label: str
+
+
+def list_items(conn: psycopg.Connection[Any], user_id: int, list_id: int) -> list[ListItem] | None:
+    """Return the items of this user's list in label order, or None when the user does not own the list.
+
+    Only concepts the user can see are returned, with the visibility rule of `list_visible_concepts`:
+    shared or own concept under a shared or own topic, and not ignored by the user.
+    """
+    if not owns_list(conn, user_id, list_id):
+        return None
+    rows = conn.execute(
+        "SELECT c.id, c.label, t.label FROM concept_list_item i "
+        "JOIN concepts c ON c.id = i.concept_id "
+        "JOIN topics t ON t.id = c.topic_id "
+        "WHERE i.list_id = %s "
+        "AND (c.owner_user_id IS NULL OR c.owner_user_id = %s) "
+        "AND (t.owner_user_id IS NULL OR t.owner_user_id = %s) "
+        "AND NOT EXISTS (SELECT 1 FROM concept_ignored g WHERE g.user_id = %s AND g.concept_id = c.id) "
+        "ORDER BY c.label, c.id",
+        (list_id, user_id, user_id, user_id),
+    ).fetchall()
+    return [ListItem(int(cid), str(label), str(topic_label)) for cid, label, topic_label in rows]
+
+
 def add_concepts(
     conn: psycopg.Connection[Any],
     user_id: int,

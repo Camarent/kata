@@ -144,6 +144,16 @@ export function renderTracksView(
       handlers.sourceAdd,
     );
   }
+  if (
+    state.trackScreen?.kind === "source-confirm" &&
+    handlers.sourceConfirm !== undefined
+  ) {
+    return routeScreen(
+      "source-confirm-tree",
+      { tree: state.trackScreen.tree, failed: state.trackScreen.failed },
+      handlers.sourceConfirm,
+    );
+  }
   if (state.trackScreen?.kind === "quiz" && handlers.quizRun !== undefined) {
     // No quiz questions are loaded yet, so the run shows its loading line.
     return routeScreen(

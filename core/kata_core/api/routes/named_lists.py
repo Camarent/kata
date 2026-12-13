@@ -25,6 +25,7 @@ from kata_core.lists.store import (
     create_list,
     delete_list,
     list_all,
+    list_items,
     lists_of_concept,
     owns_list,
     remove_concept,
@@ -95,6 +96,30 @@ def lists_of_concept_route(concept_id: int, ctx: Caller, conn: Conn) -> list[Lis
     if not concept_visible(conn, ctx.user_id, concept_id):
         raise HTTPException(status_code=404, detail="concept not found")
     return [_out(concept_list) for concept_list in lists_of_concept(conn, ctx.user_id, concept_id)]
+
+
+class ListItemOut(BaseModel):
+    concept_id: int
+    label: str
+    topic_label: str
+
+
+class ListItemsOut(BaseModel):
+    items: list[ListItemOut]
+
+
+@router.get("/{list_id}/items", response_model=ListItemsOut)
+def get_list_items_route(list_id: int, ctx: Caller, conn: Conn) -> ListItemsOut:
+    """The visible concepts of the caller's list in label order, with their topic label. 404 when not owned."""
+    items = list_items(conn, ctx.user_id, list_id)
+    if items is None:
+        raise _not_found_list()
+    return ListItemsOut(
+        items=[
+            ListItemOut(concept_id=i.concept_id, label=i.label, topic_label=i.topic_label)
+            for i in items
+        ]
+    )
 
 
 @router.patch("/{list_id}", response_model=ListOut)

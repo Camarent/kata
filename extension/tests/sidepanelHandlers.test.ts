@@ -8,7 +8,7 @@ import { SETTINGS_KEYS } from "../src/settingsStore";
 import type { SettingsPageHandlers } from "../src/types";
 import type { SettingsPage } from "../src/ui/panel/settingsHome";
 import type { TokenStore } from "../src/tokenStore";
-import { buildPanelHandlers, clearPanelSession, panelSend } from "../src/sidepanelHandlers";
+import { buildPanelHandlers, clearPanelSession, panelSend, type PanelHandlerDeps } from "../src/sidepanelHandlers";
 import { userMessage } from "../src/ui/userMessage";
 
 describe("clearPanelSession", () => {
@@ -594,11 +594,13 @@ describe("track list goals and source add", () => {
       "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
       "panel:addGoalSource": { ok: true, data: {} },
       "panel:goalSources": { ok: true, data: [] },
-    });
+    }, () => Promise.resolve([{ id: 4, label: "Ownership", topic: "Memory", area: "Rust" }]));
     await handlers.onTab("tracks");
     state.trackScreen = { kind: "source-add", trackId: 1 };
 
     handlers.sourceAdd?.onAddSource("hello world");
+    await vi.waitFor(() => expect(state.trackScreen?.kind).toBe("source-confirm"));
+    handlers.sourceConfirm?.onAddToTrack();
 
     await vi.waitFor(() =>
       expect(sendMessage).toHaveBeenCalledWith({ type: "panel:goalSources", trackId: 1, goalId: 7 }),
@@ -607,23 +609,24 @@ describe("track list goals and source add", () => {
       type: "panel:addGoalSource",
       trackId: 1,
       goalId: 7,
-      input: { kind: "text", label: "hello world", body: "hello world" },
+      input: { kind: "text", label: "hello world", body: "hello world", concept_ids: [4] },
     });
   });
 
-  it("a refused source add sets the failed status and keeps the add-source screen", async () => {
+  it("a refused source add keeps the confirm screen with its failed line", async () => {
     const { state, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: trackPage },
       "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
       "panel:addGoalSource": { ok: false, error: "gone" },
-    });
+    }, () => Promise.resolve([{ id: 4, label: "Ownership", topic: "Memory", area: "Rust" }]));
     await handlers.onTab("tracks");
     state.trackScreen = { kind: "source-add", trackId: 1 };
 
     handlers.sourceAdd?.onAddSource("hello world");
+    await vi.waitFor(() => expect(state.trackScreen?.kind).toBe("source-confirm"));
+    handlers.sourceConfirm?.onAddToTrack();
 
-    await vi.waitFor(() => expect(state.sourceAddStatus).toBe("failed"));
-    expect(state.trackScreen).toEqual({ kind: "source-add", trackId: 1 });
+    await vi.waitFor(() => expect(state.trackScreen).toMatchObject({ kind: "source-confirm", failed: true }));
   });
 
   it("a track without a goal id sends nothing and sets the failed status", async () => {
@@ -641,7 +644,7 @@ describe("track list goals and source add", () => {
 type FakeReply = { ok: true; data?: unknown } | { ok: false; error: string };
 
 /** Panel fake: each message type answers from `replies`; an unlisted type answers ok with no data. */
-function trackPanel(replies: Record<string, FakeReply>) {
+function trackPanel(replies: Record<string, FakeReply>, readSource?: PanelHandlerDeps["readSource"]) {
   const sendMessage = vi.fn((message: PanelMessage) => Promise.resolve(replies[message.type] ?? { ok: true as const }));
   const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
   const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
@@ -658,6 +661,7 @@ function trackPanel(replies: Record<string, FakeReply>) {
       loadExamMode: () => Promise.resolve(),
       endInFlight: () => false,
     } as unknown as ExamModeWiring,
+    readSource,
   });
   return { sendMessage, state, draw, handlers };
 }

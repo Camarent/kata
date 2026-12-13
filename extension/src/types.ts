@@ -30,6 +30,7 @@ import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackDetailHandlers } from "./ui/panel/trackDetail";
 import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
 import type { SourceAddHandlers } from "./ui/panel/sourceAdd";
+import type { SourceConfirmHandlers } from "./ui/panel/sourceConfirm";
 import type { QuizRunActions } from "./ui/panel/quizRun";
 
 /** A readable block of page text, optionally bound to its DOM element. */
@@ -153,6 +154,8 @@ export interface PanelHandlers {
   trackCreate?: TrackCreateHandlers;
   /** Add-source screen the track detail opened: its submit and cancel; the panel draws it over the detail. */
   sourceAdd?: SourceAddHandlers;
+  /** Confirm-new-topics screen the add-source submit opened: remove rows, Add to track and cancel. */
+  sourceConfirm?: SourceConfirmHandlers;
   /** Quiz run screen the track detail opened: stop and finish return to the detail. */
   quizRun?: QuizRunActions;
   /** Tracks tab: the user changed the sort key; the panel re-sorts the rows it holds. */

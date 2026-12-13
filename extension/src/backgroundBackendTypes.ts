@@ -11,7 +11,7 @@ import type {
 } from "./coreClientExamMode";
 import type { ExamSessionReply } from "./examMode";
 import type { AddonModelUsage } from "./coreClientUsage";
-import type { DecisionPoint, ExamResult, ConceptAlias, Goal, GoalIn, GoalList, GoalListIn, GoalSource, IgnoredConcept, Joke, JokeSource, MiniQuestion, NamedList, PointIn, SourceIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
+import type { DecisionPoint, ExamResult, ConceptAlias, Goal, GoalIn, GoalList, GoalListIn, GoalSource, IgnoredConcept, Joke, JokeSource, ListItem, MiniQuestion, NamedList, PointIn, SourceIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
 import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import type { FlushResult, MarkOutcome } from "./offlineQueue";
 import type { ProgressBridge } from "./progressBridge";
@@ -134,6 +134,8 @@ export interface Backend {
   listNamedLists(): Promise<NamedList[]>;
   /** Creates an empty named list; a refusal from the core rejects with CoreHttpError (409 duplicate, 422 blank). */
   createNamedList(name: string): Promise<NamedList>;
+  /** The visible concepts of one list in label order; a refusal from the core rejects with CoreHttpError (404 not owned). */
+  listListItems(listId: number): Promise<ListItem[]>;
   /** Adds concepts to the list called `listName`; returns how many were added. */
   addToList(listName: string, conceptIds: number[]): Promise<number>;
   /** Summary of a page: the cached one or a queued job id. */

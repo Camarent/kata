@@ -4,6 +4,7 @@ import { renderExamProposals } from "../src/ui/panel/examProposals";
 import { renderSourceAdd, type SourceAddHandlers } from "../src/ui/panel/sourceAdd";
 import { renderSourceConfirm } from "../src/ui/panel/sourceConfirm";
 import { TEXT_EXAM_RESULT_ENTRY, TEXT_EXAM_RESULT_PROPOSALS, TEXT_SOURCE_ADD, TEXT_SOURCE_CONFIRM_TREE } from "../src/ui/strings";
+import { buildTree } from "../src/trackTree";
 
 /** Button with the given visible text inside root; fails the test when there is none. */
 function buttonNamed(root: HTMLElement, text: string): HTMLElement {
@@ -115,19 +116,32 @@ describe("source and exam screens, one test per inventory state", () => {
   describe("confirm new topics", () => {
     const [TITLE, NOTE, REMOVE, ADD, CANCEL, FAILED] = TEXT_SOURCE_CONFIRM_TREE;
 
-    it("lists each proposed topic with Remove, the note, Add to track and Cancel", () => {
-      root.append(renderSourceConfirm({ topics: ["Ratios", "Rates"], failed: false }, { onRemove: vi.fn(), onAddToTrack: vi.fn(), onCancel: vi.fn() }));
+    // Maths > Fractions > Ratios, Rates; Science > Other > Mixing.
+    const tree = buildTree([
+      { id: 1, label: "Ratios", topic: "Fractions", area: "Maths" },
+      { id: 2, label: "Rates", topic: "Fractions", area: "Maths" },
+      { id: 3, label: "Mixing", topic: "Other", area: "Science" },
+    ]);
+    const handlersOf = () => ({ onRemove: vi.fn(), onAddToTrack: vi.fn(), onCancel: vi.fn() });
+
+    it("nested render: every area, topic and concept row in tree order, then the note, Add to track and Cancel", () => {
+      root.append(renderSourceConfirm({ tree, failed: false }, handlersOf()));
       expect(textsOf(root, "h2")).toEqual([TITLE]);
-      expect(textsOf(root, ".label")).toEqual(["Ratios", "Rates"]);
-      expect(textsOf(root, "wa-button")).toEqual([REMOVE, REMOVE, ADD, CANCEL]);
+      expect(textsOf(root, ".label")).toEqual(["Maths", "Fractions", "Ratios", "Rates", "Science", "Other", "Mixing"]);
+      expect(textsOf(root, "wa-button")).toEqual([REMOVE, REMOVE, REMOVE, REMOVE, REMOVE, REMOVE, REMOVE, ADD, CANCEL]);
       expect(textsOf(root, ".note")).toEqual([NOTE]);
     });
 
-    it("Remove calls onRemove with that topic's index; Add to track and Cancel call their handlers", () => {
-      const h = { onRemove: vi.fn(), onAddToTrack: vi.fn(), onCancel: vi.fn() };
-      root.append(renderSourceConfirm({ topics: ["Ratios", "Rates"], failed: false }, h));
-      root.querySelectorAll<HTMLButtonElement>(".remove")[1].click();
-      expect(h.onRemove).toHaveBeenCalledWith(1);
+    it("Remove on each row calls onRemove with that row's path; Add to track and Cancel call their handlers", () => {
+      const h = handlersOf();
+      root.append(renderSourceConfirm({ tree, failed: false }, h));
+      const removes = root.querySelectorAll<HTMLButtonElement>(".remove");
+      removes[1].click();
+      expect(h.onRemove).toHaveBeenLastCalledWith({ level: "topic", area: "Maths", topic: "Fractions" });
+      removes[0].click();
+      expect(h.onRemove).toHaveBeenLastCalledWith({ level: "area", area: "Maths" });
+      removes[3].click();
+      expect(h.onRemove).toHaveBeenLastCalledWith({ level: "concept", area: "Maths", topic: "Fractions", conceptId: 2 });
       expect(h.onAddToTrack).not.toHaveBeenCalled();
       buttonNamed(root, ADD).click();
       buttonNamed(root, CANCEL).click();
@@ -135,16 +149,28 @@ describe("source and exam screens, one test per inventory state", () => {
       expect(h.onCancel).toHaveBeenCalledTimes(1);
     });
 
-    it("no topics left: Add to track is disabled", () => {
-      root.append(renderSourceConfirm({ topics: [], failed: false }, { onRemove: vi.fn(), onAddToTrack: vi.fn(), onCancel: vi.fn() }));
+    it("no concept left: Add to track is disabled", () => {
+      root.append(renderSourceConfirm({ tree: [], failed: false }, handlersOf()));
       expect(buttonNamed(root, ADD).hasAttribute("disabled")).toBe(true);
     });
 
-    it("failed: shows Could not read this source. and no topic list", () => {
-      root.append(renderSourceConfirm({ topics: ["Ratios"], failed: true }, { onRemove: vi.fn(), onAddToTrack: vi.fn(), onCancel: vi.fn() }));
+    it("concepts left: Add to track is enabled", () => {
+      root.append(renderSourceConfirm({ tree, failed: false }, handlersOf()));
+      expect(buttonNamed(root, ADD).hasAttribute("disabled")).toBe(false);
+    });
+
+    it("failed: shows Could not read this source. and no tree, Add to track disabled", () => {
+      root.append(renderSourceConfirm({ tree, failed: true }, handlersOf()));
       expect(textsOf(root, ".error")).toEqual([FAILED]);
-      expect(root.querySelector("ul")).toBeNull();
+      expect(root.querySelector("ul.tree")).toBeNull();
       expect(buttonNamed(root, ADD).hasAttribute("disabled")).toBe(true);
+    });
+
+    it("a label holding a script tag renders as text, not markup", () => {
+      const hostile = buildTree([{ id: 4, label: "<script>alert(1)</script>", topic: "T", area: "A" }]);
+      root.append(renderSourceConfirm({ tree: hostile, failed: false }, handlersOf()));
+      expect(root.querySelector("script")).toBeNull();
+      expect(textsOf(root, ".concept .label")).toEqual(["<script>alert(1)</script>"]);
     });
   });
 

@@ -15,6 +15,13 @@ import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortOrder } from "./ui/sortControl";
 import { MISSING_LIST_PREFIX } from "./ui/strings";
 import { sortTrackRows } from "./trackViews";
+import {
+  buildTree,
+  removeNode,
+  selectedConceptIds,
+  type TrackTreeInput,
+  type TrackTreePath,
+} from "./trackTree";
 import { loadTrackList, loadTrackSources } from "./trackSources";
 
 /** Longest source label sent: NAME_LIMIT of the core goals route module. */
@@ -113,6 +120,11 @@ export interface TrackHandlerDeps {
   send: <T>(message: PanelMessage) => Promise<T>;
   draw: () => void;
   openCourseGenerate: () => void;
+  /**
+   * Reads a source's concepts as area, topic and concept rows for the confirm screen. No core route reads
+   * a source yet, so the default returns no rows: the tree is empty and Add to track stays disabled.
+   */
+  readSource?: (text: string) => Promise<readonly TrackTreeInput[]>;
 }
 
 /** The track screen handlers (quiz run included) and the Tracks tab reload. */
@@ -120,6 +132,7 @@ export type TrackHandlers = Pick<
   PanelHandlers,
   | "trackDetail"
   | "sourceAdd"
+  | "sourceConfirm"
   | "trackCreate"
   | "quizRun"
   | "onLoadTracks"
@@ -142,6 +155,7 @@ export type TrackHandlers = Pick<
  */
 export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
   const { state, send, draw, openCourseGenerate } = deps;
+  const readSource = deps.readSource ?? (async () => []);
   const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(
     state,
     draw,
@@ -182,24 +196,68 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
   }
 
   /**
-   * Adds the pasted text to the open track's first goal (panel:addGoalSource). The label is the first
-   * non-empty line cut to the core NAME_LIMIT. A track with no goal has no route to send to: it is the
-   * empty-state decision, so the screen shows its failed line and sends nothing. A refused send keeps the
-   * screen open with the failed line; on success the sources reload and the detail is shown again.
+   * Add-source submit: reads the pasted text into a concept tree and shows the confirm screen. Nothing is
+   * sent to the track here. A track with no goal has no route to send to: it is the empty-state decision,
+   * so the screen shows its failed line and sends nothing. A failed read shows the confirm screen's failed line.
    */
-  async function addSourceFromScreen(text: string): Promise<void> {
+  async function openSourceConfirm(text: string): Promise<void> {
     const screen = state.trackScreen;
     if (screen == null || screen.kind !== "source-add") return;
-    // A send already in flight: a second submit sends nothing, so a double click adds one source.
+    // A read already in flight: a second submit reads nothing.
     if (state.sourceAddStatus === "reading") return;
     const { trackId } = screen;
-    const goalId = state.trackGoalIds?.[trackId];
-    if (goalId === undefined) {
+    if (state.trackGoalIds?.[trackId] === undefined) {
       state.sourceAddStatus = "failed";
       state.lastJob = { kind: "quiz-source", outcome: "failed" };
       draw();
       return;
     }
+    state.sourceAddStatus = "reading";
+    draw();
+    let tree: ReturnType<typeof buildTree> = [];
+    let failed = false;
+    try {
+      tree = buildTree(await readSource(text));
+    } catch {
+      failed = true;
+    }
+    // Left during the read: do not force the confirm screen over the one the user opened.
+    if (state.trackScreen !== screen) return;
+    state.sourceAddStatus = undefined;
+    state.trackScreen = { kind: "source-confirm", trackId, text, tree, failed };
+    draw();
+  }
+
+  /** Remove on the confirm screen: drops one area, topic or concept from the tree; sends nothing. */
+  function removeFromConfirm(path: TrackTreePath): void {
+    const screen = state.trackScreen;
+    if (screen == null || screen.kind !== "source-confirm") return;
+    state.trackScreen = { ...screen, tree: removeNode(screen.tree, path) };
+    draw();
+  }
+
+  /** Cancel on the confirm screen: back to the add-source screen with nothing sent. */
+  function cancelConfirm(): void {
+    const screen = state.trackScreen;
+    if (screen == null || screen.kind !== "source-confirm") return;
+    state.trackScreen = { kind: "source-add", trackId: screen.trackId };
+    draw();
+  }
+
+  /**
+   * Add to track on the confirm screen: the only place that sends panel:addGoalSource, with the concept ids
+   * left in the tree. The label is the first non-empty line cut to the core NAME_LIMIT. A refused send keeps
+   * the confirm screen open with the failed line; on success the sources reload and the detail is shown again.
+   */
+  async function addSourceFromConfirm(): Promise<void> {
+    const screen = state.trackScreen;
+    if (screen == null || screen.kind !== "source-confirm") return;
+    // A send already in flight: a second click sends nothing, so a double click adds one source.
+    if (state.sourceAddStatus === "reading") return;
+    const { trackId, text } = screen;
+    const goalId = state.trackGoalIds?.[trackId];
+    const conceptIds = selectedConceptIds(screen.tree);
+    if (goalId === undefined || conceptIds.length === 0) return;
     const firstLine =
       text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
     state.sourceAddStatus = "reading";
@@ -216,6 +274,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
           // The core counts characters, not UTF-16 units: slicing by code point keeps a surrogate pair whole.
           label: Array.from(firstLine).slice(0, SOURCE_LABEL_LIMIT).join(""),
           body: text,
+          concept_ids: [...conceptIds],
         },
       });
     } catch {
@@ -223,7 +282,8 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       state.lastJob = { kind: "quiz-source", outcome: "failed" };
       // Only the screen that sent may show the failure: the user may have left it during the send.
       if (state.trackScreen === screen) {
-        state.sourceAddStatus = "failed";
+        state.sourceAddStatus = undefined;
+        state.trackScreen = { ...screen, failed: true };
         draw();
       }
       return;
@@ -303,9 +363,16 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       onUsePage: () => {},
       onUseCourse: () => {},
       onAddSource: (text) => {
-        void addSourceFromScreen(text);
+        void openSourceConfirm(text);
       },
       onCancel: backToDetail,
+    },
+    sourceConfirm: {
+      onRemove: removeFromConfirm,
+      onAddToTrack: () => {
+        void addSourceFromConfirm();
+      },
+      onCancel: cancelConfirm,
     },
     trackCreate: trackCreateHandlers({
       state,

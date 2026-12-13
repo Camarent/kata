@@ -26,6 +26,7 @@ import { userMessage } from "./ui/userMessage";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
 import { signInHandlers } from "./sidepanelSignIn";
 import { trackHandlers } from "./sidepanelTracks";
+import type { TrackTreeInput } from "./trackTree";
 import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { listAllowedSources, removeAllowedSource, trustAllowedSource } from "./coreClientTracks";
 import { scanHandlers } from "./sidepanelScan";
@@ -45,6 +46,8 @@ export interface PanelHandlerDeps {
   settingsPages?: SettingsPageHandlers;
   /** Re-runs the server link probe at once (the connection detail's Retry now). */
   onRetry?: () => Promise<void>;
+  /** Reads a pasted source into track tree rows; unset means no source read route (an empty tree). */
+  readSource?: (text: string) => Promise<readonly TrackTreeInput[]>;
 }
 
 /** Sends one panel message and returns its data; a core refusal keeps its status and code. */
@@ -131,6 +134,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     send,
     draw,
     openCourseGenerate: () => courses.onOpenGenerate?.(),
+    readSource: deps.readSource,
   });
 
   /** A client for the open session, or null when signed out. */

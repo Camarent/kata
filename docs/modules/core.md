@@ -25,6 +25,7 @@ HTTP routes are listed in [docs/api.md](../api.md) (Routes table). Code entry po
 - [core/kata_core/lesson_check/checker.py](../../core/kata_core/lesson_check/checker.py) `ConceptCheck`, `check_lesson(conn, retriever, cfg, user_id, concept_ids)`, `_check_one` (the rule order below).
 - [core/kata_core/api/routes/marks.py](../../core/kata_core/api/routes/marks.py) `GET /marks`, `PUT /marks/{topic_id}`, `DELETE /marks/{topic_id}`.
 - [core/kata_core/api/routes/topics.py](../../core/kata_core/api/routes/topics.py) `GET /topics`, `POST /topics`, `POST /topics/{id}/aliases`.
+- [core/kata_core/api/routes/named_lists.py](../../core/kata_core/api/routes/named_lists.py) router `/v1/lists`: `GET /v1/lists/{list_id}/items` (`get_list_items_route`) returns the visible concepts of the caller's list in label order, each with its topic label. Ownership check: `list_items(conn, user_id, list_id)` returns None for a list the caller does not own, and the route answers 404 then, so no other user's items leak.
 - [core/kata_core/auth/service.py](../../core/kata_core/auth/service.py) `AuthContext`, `UserContext` (the request's resolved identity).
 - [core/kata_core/auth/admin.py](../../core/kata_core/auth/admin.py) `build_parser`, `run`, `main`; CLI `python3 -m kata_core.auth.admin create-user NAME`.
 - [core/kata_core/api/routes/usage.py](../../core/kata_core/api/routes/usage.py) `POST /usage` (`record_usage`, 204), `GET /usage` (`read_usage`, returns `UsageOut`); request model `UsageIn` .

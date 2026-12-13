@@ -5,8 +5,8 @@ import { TEXT_LIST_DETAIL } from "../strings";
 
 const [TITLE, DRAFT_NOTE, RENAME, DELETE, REMOVE, ADD_TOPIC, GENERATE, BACK, EMPTY, ERROR] = TEXT_LIST_DETAIL;
 
-/** Data state of the list: ready shows the concepts; empty and error show one status line. */
-export type ListDetailState = "ready" | "empty" | "error";
+/** Data state of the list: ready shows the concepts; loading shows no rows and no line; empty and error show one status line. */
+export type ListDetailState = "loading" | "ready" | "empty" | "error";
 
 /** Props of the list-detail screen: the list name, its state and its concept labels in order. */
 interface ListDetailProps {
@@ -34,6 +34,7 @@ interface ListDetailScreenProps {
 function ListBody({ props, actions }: ListDetailScreenProps): JSX.Element {
   if (props.state === "error") return <p class="status">{ERROR}</p>;
   if (props.state === "empty") return <p class="empty">{EMPTY}</p>;
+  if (props.state === "loading") return <></>;
   return (
     <ul class="concepts">
       {props.concepts.map((label, index) => (
