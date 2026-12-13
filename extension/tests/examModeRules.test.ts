@@ -1,7 +1,32 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { MAX_RULES, MAX_SELECTOR_CHARS, parseRules } from "../src/examModeRules";
 import defaultRulesFile from "../src/examModeRules.default.json";
 import { DEFAULT_RULES, readExamQuestions } from "../src/examModeReader";
+
+const CORE_RULES_RELATIVE = join("core", "kata_core", "exam_mode", "default_rules.json");
+
+// Walk up from this test file until the core rules file is found.
+function findCoreRulesFile(): string {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  for (;;) {
+    const candidate = join(dir, CORE_RULES_RELATIVE);
+    if (existsSync(candidate)) return candidate;
+    const parent = dirname(dir);
+    if (parent === dir) throw new Error(`core rules file ${CORE_RULES_RELATIVE} not found above the test file`);
+    dir = parent;
+  }
+}
+
+// Returns the `rules` array of a parsed rules file; throws when the shape is wrong.
+function rulesArrayOf(raw: unknown): unknown[] {
+  if (typeof raw !== "object" || raw === null || !("rules" in raw) || !Array.isArray(raw.rules)) {
+    throw new Error("rules file has no rules array");
+  }
+  return raw.rules;
+}
 
 function validRule(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -73,6 +98,13 @@ describe("parseRules", () => {
 
   it("parses the bundled default rules to a non-empty list", () => {
     expect(parseRules(defaultRulesFile).length).toBeGreaterThan(0);
+  });
+
+  it("default rules match core", () => {
+    const extensionPath = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "examModeRules.default.json");
+    const coreRules = rulesArrayOf(JSON.parse(readFileSync(findCoreRulesFile(), "utf8")));
+    const extensionRules = rulesArrayOf(JSON.parse(readFileSync(extensionPath, "utf8")));
+    expect(extensionRules).toEqual(coreRules);
   });
 });
 
