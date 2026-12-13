@@ -1,3 +1,4 @@
+import type { AllowedSource } from "./coreClientTypes";
 import type { PanelHandlers, SettingsPageHandlers } from "./types";
 import { el } from "./ui/dom";
 import type { SettingsPage } from "./ui/panel/settingsHome";
@@ -10,7 +11,7 @@ import {
   renderSettingsJokes,
   renderSettingsSites,
 } from "./ui/panel/settingsPages";
-import { renderSettingsAllowlist } from "./ui/panel/settingsAllowlist";
+import { renderSettingsAllowlist, type AllowlistProps } from "./ui/panel/settingsAllowlist";
 import {
   renderSettingsConnection,
   renderSignOutConfirm,
@@ -132,6 +133,20 @@ function modelsPage(state: PanelState, handlers: PanelHandlers): HTMLElement {
   return page;
 }
 
+/** Allowed sources page rows: trusted and pending sources split by status; undefined while the list loads. */
+function allowlistProps(sources: readonly AllowedSource[] | null | undefined): AllowlistProps | undefined {
+  if (sources === undefined || sources === null) return undefined;
+  return {
+    // Only tier 2 is drawn as tier 2; every other tier reads as tier 1.
+    trusted: sources
+      .filter((source) => source.status === "trusted")
+      .map((source) => ({ id: source.id, host: source.host, tier: source.tier === 2 ? 2 : 1 })),
+    pending: sources
+      .filter((source) => source.status === "pending")
+      .map((source) => ({ id: source.id, host: source.host })),
+  };
+}
+
 /** Settings tab: the Models page, the ignored list or cloud key page when open, else the settings home. */
 export function renderSettingsView(
   state: PanelState,
@@ -158,8 +173,14 @@ export function renderSettingsView(
   }
   if (state.settingsPage === "allowlist") {
     tab.append(
-      renderSettingsAllowlist(undefined, {
+      renderSettingsAllowlist(allowlistProps(state.allowlist), {
         onBack: () => handlers.settingsPages?.onBack(),
+        onTrust: (sourceId) => {
+          void handlers.onTrustSource?.(sourceId);
+        },
+        onRemove: (sourceId) => {
+          void handlers.onRemoveSource?.(sourceId);
+        },
       }),
     );
     return tab;

@@ -27,6 +27,7 @@ import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnor
 import { signInHandlers } from "./sidepanelSignIn";
 import { trackHandlers } from "./sidepanelTracks";
 import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
+import { listAllowedSources, removeAllowedSource, trustAllowedSource } from "./coreClientTracks";
 import { scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
 import { focusEndsAt, isFocusOn } from "./ui/card/focus";
@@ -82,6 +83,7 @@ export function clearPanelSession(state: PanelState): void {
   state.trackCreated = undefined;
   state.settingsPage = null;
   state.tab = "scan";
+  state.allowlist = undefined;
   state.status = { kind: "idle" };
 }
 
@@ -130,6 +132,50 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     draw,
     openCourseGenerate: () => courses.onOpenGenerate?.(),
   });
+
+  /** A client for the open session, or null when signed out. */
+  const allowlistClient = (): CoreClient | null => {
+    const session = state.session;
+    if (session === null) return null;
+    return new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: fetch });
+  };
+
+  /** Loads the allowed sources into the state and redraws. A failed list keeps the last one and shows the failed status. */
+  const loadAllowlist = async (): Promise<void> => {
+    const client = allowlistClient();
+    if (client === null) {
+      state.status = { kind: "error", reason: "failed" };
+      draw();
+      return;
+    }
+    try {
+      state.allowlist = await listAllowedSources(client);
+    } catch {
+      state.status = { kind: "error", reason: "failed" };
+    }
+    draw();
+  };
+
+  /** Sends one trust or remove call, then reloads the list. A failed call keeps the last list and shows the failed status. */
+  const changeAllowedSource = async (
+    change: (client: CoreClient, sourceId: number) => Promise<void>,
+    sourceId: number,
+  ): Promise<void> => {
+    const client = allowlistClient();
+    if (client === null) {
+      state.status = { kind: "error", reason: "failed" };
+      draw();
+      return;
+    }
+    try {
+      await change(client, sourceId);
+    } catch {
+      state.status = { kind: "error", reason: "failed" };
+      draw();
+      return;
+    }
+    await loadAllowlist();
+  };
 
   /** Back from the ignored list page to the settings home. */
   const backToSettings = (): void => {
@@ -226,6 +272,14 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
+    onTrustSource(sourceId: number) {
+      return changeAllowedSource(trustAllowedSource, sourceId);
+    },
+
+    onRemoveSource(sourceId: number) {
+      return changeAllowedSource(removeAllowedSource, sourceId);
+    },
+
     onSortCourses(sort: SortKey, order: SortOrder) {
       state.coursesSort = sort;
       state.coursesOrder = order;
@@ -245,6 +299,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       if (page === "models" || page === "allowlist") {
         state.settingsPage = page;
         draw();
+        if (page === "allowlist") await loadAllowlist();
         return;
       }
       if (page === "connection" || page === "sites" || page === "jokes" || page === "appearance") {

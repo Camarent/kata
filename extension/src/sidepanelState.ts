@@ -1,7 +1,7 @@
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { ScanTopic } from "./scanSession";
-import type { ExamResult, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
+import type { AllowedSource, ExamResult, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
 import type { CloudKeyView } from "./ui/panel/CloudKeyForm";
@@ -154,6 +154,8 @@ export interface PanelState {
   trackScreen?: TrackScreen | null;
   /** Settings page drawn in place of the settings home; null or unset shows the home. */
   settingsPage?: SettingsPage | null;
+  /** Allowed sources (trusted and pending) the Allowed sources page lists; unset means still loading. */
+  allowlist?: AllowedSource[] | null;
   /** Reason the last "Add this site" was refused; shown on the sites page until the next try. */
   sitesError?: string | null;
   /** Exam screen the Settings tab opened: the entry form (failed after a refused save) or a stored result. */
