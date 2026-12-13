@@ -2466,27 +2466,6 @@
         "title": "OutputRequest",
         "type": "object"
       },
-      "PageIn": {
-        "properties": {
-          "text": {
-            "minLength": 1,
-            "title": "Text",
-            "type": "string"
-          },
-          "url": {
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "url",
-          "text"
-        ],
-        "title": "PageIn",
-        "type": "object"
-      },
       "PlacedOut": {
         "properties": {
           "minutes": {
@@ -3613,6 +3592,19 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "kata_core__api__routes__exam_mode__PageIn": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "PageIn",
+        "type": "object"
+      },
       "kata_core__api__routes__exam_mode_proposals__ConfirmIn": {
         "properties": {
           "key": {
@@ -3731,6 +3723,27 @@
           "counts"
         ],
         "title": "TopicOut",
+        "type": "object"
+      },
+      "kata_core__api__routes__summary__PageIn": {
+        "properties": {
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "text"
+        ],
+        "title": "PageIn",
         "type": "object"
       },
       "kata_core__api__routes__topics__TopicOut": {
@@ -5237,6 +5250,70 @@
           }
         },
         "summary": "End"
+      }
+    },
+    "/exam-mode/sessions/{session_id}/pages": {
+      "post": {
+        "description": "Queue one page of text that no rule read, for the model fallback. 202 with `queued` true or false.\n\n409 when the session has ended. 413 when the text is over `max_page_chars`. `queued` is false,\nand nothing enters the lane, when `[targets] exam_analyse` is \"cloud\". The lane holds the text in\nRAM only and writes no row for it. 503 when the lane is full. The text is never logged or returned.",
+        "operationId": "post_page_exam_mode_sessions__session_id__pages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__exam_mode__PageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Page"
       }
     },
     "/exam-mode/sessions/{session_id}/proposals": {
@@ -8086,7 +8163,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PageIn"
+                "$ref": "#/components/schemas/kata_core__api__routes__summary__PageIn"
               }
             }
           },
