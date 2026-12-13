@@ -2668,6 +2668,10 @@
             ],
             "title": "Name"
           },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
           "topic_id": {
             "anyOf": [
               {
@@ -2685,6 +2689,7 @@
           "concept_id",
           "topic_id",
           "name",
+          "target",
           "decision"
         ],
         "title": "ProposalOut",
@@ -5007,6 +5012,55 @@
           }
         },
         "summary": "Record Exam Usage"
+      }
+    },
+    "/exam-mode/rules": {
+      "get": {
+        "description": "The answer-detection rules the extension reads. The file is read on every request.\n\n503 when the rules file cannot be read or fails its checks. The body does not name the file.",
+        "operationId": "get_rules_exam_mode_rules_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Rules Exam Mode Rules Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Rules"
       }
     },
     "/exam-mode/sessions": {
