@@ -235,6 +235,7 @@ export const IMAGE_PIN_PENDING_COPY = {
 export const TEXT_INLINE_QUIZ_PIN = [
   "Quiz this section",
   "5 questions",
+  "Dismiss",
 ] as const;
 
 export const TEXT_LIST_PICKER = [
