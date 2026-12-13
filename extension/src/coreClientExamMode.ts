@@ -81,6 +81,11 @@ export function getSession(client: CoreClient, sessionId: number): Promise<ExamM
   return client.request<ExamModeSession>("GET", `/exam-mode/sessions/${encodeURIComponent(sessionId)}`);
 }
 
+/** `GET /exam-mode/rules`: the answer-detection rules file as the core serves it (untrusted, parse before use). */
+export function getRules(client: CoreClient): Promise<unknown> {
+  return client.request<unknown>("GET", "/exam-mode/rules");
+}
+
 /** `POST /exam-mode/sessions/{id}/end`: end the session by the user's button. Idempotent. */
 export function endSession(client: CoreClient, sessionId: number): Promise<ExamModeSession> {
   return client.request<ExamModeSession>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/end`);

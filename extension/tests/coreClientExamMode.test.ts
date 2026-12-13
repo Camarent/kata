@@ -4,6 +4,7 @@ import {
   confirmProposal,
   dismissProposal,
   endSession,
+  getRules,
   getSession,
   listProposals,
   postSignal,
@@ -78,6 +79,14 @@ describe("exam mode session calls", () => {
     const { fn, calls } = fakeFetch(200, SESSION);
     await getSession(clientWith(fn), 7);
     expect(calls).toEqual([{ url: `${BASE}/exam-mode/sessions/7`, method: "GET", body: undefined }]);
+  });
+
+  it("getRules GETs the rules route and returns the body as sent", async () => {
+    const rulesFile = { version: 1, rules: [] };
+    const { fn, calls } = fakeFetch(200, rulesFile);
+    const body = await getRules(clientWith(fn));
+    expect(calls).toEqual([{ url: `${BASE}/exam-mode/rules`, method: "GET", body: undefined }]);
+    expect(body).toEqual(rulesFile);
   });
 
   it("endSession POSTs to the end path", async () => {

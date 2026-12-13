@@ -15,7 +15,7 @@ const NATIVE_QUESTION_SELECTOR = "legend, label, h1, h2, h3, h4, h5, h6, [role='
 /** Native inputs that form a choice group. */
 const CHOICE_INPUT_SELECTOR = "input[type='radio'], input[type='checkbox']";
 /** Rules bundled with the extension; readExamQuestion reads with these. */
-const DEFAULT_RULES = parseRules(defaultRulesFile);
+export const DEFAULT_RULES: ExamRule[] = parseRules(defaultRulesFile);
 
 interface Choice {
   text: string;

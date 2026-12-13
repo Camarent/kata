@@ -1,5 +1,73 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXAM_MODE_KEY } from "../src/examMode";
+import { rulesFromStorage, watchExamQuestion } from "../src/content";
+import type { ExamReadingMessage } from "../src/messages";
+import { DEFAULT_RULES, readExamQuestions } from "../src/examModeReader";
+import type { ExamRule } from "../src/examModeRules";
+
+/** A stored rule that matches no element of the test pages: it proves the stored list is the one used. */
+const STORED_RULE: ExamRule = { id: "stored", container: ".stored-group", option: ".stored-option", question: "h2", picked: "checked" };
+
+const TWO_QUESTIONS = `
+  <h2>What does TS stand for?</h2>
+  <label><input type="radio" name="q1" checked> TypeScript</label>
+  <label><input type="radio" name="q1"> Typed Script</label>
+  <h2>What does JS stand for?</h2>
+  <label><input type="radio" name="q2"> JavaScript</label>
+  <label><input type="radio" name="q2" checked> Java Source</label>`;
+
+describe("content exam rules and per-position readings", () => {
+  let stop: (() => void) | undefined;
+  let sent: ExamReadingMessage[];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sent = [];
+    document.body.innerHTML = TWO_QUESTIONS;
+  });
+  afterEach(() => {
+    stop?.();
+    stop = undefined;
+    vi.useRealTimers();
+    document.body.innerHTML = "";
+  });
+
+  function changePage(html: string): void {
+    document.body.innerHTML = html;
+    document.body.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(1000);
+  }
+
+  it("sends every question on the page, each at its own position", () => {
+    stop = watchExamQuestion(document, { isOn: () => true, sessionId: () => "7" }, (m) => sent.push(m), (page) =>
+      readExamQuestions(page, DEFAULT_RULES),
+    );
+    document.body.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(1000);
+    expect(sent.map((m) => [m.position, m.question])).toEqual([
+      [1, "What does TS stand for?"],
+      [2, "What does JS stand for?"],
+    ]);
+  });
+
+  it("re-sends only the position whose reading changed", () => {
+    stop = watchExamQuestion(document, { isOn: () => true, sessionId: () => "7" }, (m) => sent.push(m), (page) =>
+      readExamQuestions(page, DEFAULT_RULES),
+    );
+    changePage(TWO_QUESTIONS);
+    changePage(TWO_QUESTIONS.replace("Java Source", "Java Bean"));
+    expect(sent.map((m) => m.position)).toEqual([1, 2, 2]);
+    expect(sent[2]?.choices).toEqual(["JavaScript", "Java Bean"]);
+  });
+
+  it("stored rules replace the bundled default list; an empty or malformed store falls back to it", () => {
+    expect(rulesFromStorage([STORED_RULE])).toEqual([STORED_RULE]);
+    expect(rulesFromStorage(undefined)).toEqual(DEFAULT_RULES);
+    expect(rulesFromStorage([])).toEqual(DEFAULT_RULES);
+    expect(rulesFromStorage("not a list")).toEqual(DEFAULT_RULES);
+  });
+});
+
 
 type Listener = (changes: Record<string, { newValue?: unknown }>) => void;
 

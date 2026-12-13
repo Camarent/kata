@@ -5,7 +5,6 @@ import { ExamModeFlag, type ExamSessionReply } from "../src/examMode";
 import { watchExamQuestion } from "../src/content";
 import type { ExamReadingMessage } from "../src/messages";
 import type { StorageArea } from "../src/tokenStore";
-import { readExamQuestion } from "../src/examModeReader";
 
 const T0 = 1_700_000_000_000;
 const SENTINEL_QUESTION = "SENTINEL-QUESTION-7f3a";
@@ -121,7 +120,7 @@ describe("exam mode leak: question text stays out of storage and the console", (
     stop = watchExamQuestion(document, contentFlag, (m) => {
       sentToBackground.push(m);
       listener(m, {}, () => undefined);
-    }, readExamQuestion);
+    });
     document.body.dispatchEvent(new Event("change", { bubbles: true }));
     vi.advanceTimersByTime(1000);
     await drain();

@@ -10,6 +10,8 @@ export interface ExamRule {
   picked: PickedKind;
 }
 
+/** Key in extension storage holding the rule list the background wrote at exam start. */
+export const EXAM_RULES_KEY = "examModeRules";
 /** Most rules kept from one rules file; the rest are dropped. */
 export const MAX_RULES = 50;
 /** Longest selector a rule may carry. */

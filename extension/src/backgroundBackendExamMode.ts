@@ -3,9 +3,22 @@ import { CoreHttpError, type CoreClient } from "./coreClient";
 import * as examApi from "./coreClientExamMode";
 import type { ExamModeSession } from "./coreClientExamMode";
 import type { ExamModeFlag, ExamSessionReply } from "./examMode";
+import { DEFAULT_RULES } from "./examModeReader";
+import { EXAM_RULES_KEY, parseRules, type ExamRule } from "./examModeRules";
+import type { StorageArea } from "./tokenStore";
 
 /** HTTP status the core answers when a session is already ended. */
 const HTTP_CONFLICT = 409;
+
+/** The core's rules for this page, or the bundled default when the fetch fails or the list is empty. */
+async function fetchRules(client: CoreClient): Promise<ExamRule[]> {
+  try {
+    const rules = parseRules(await examApi.getRules(client));
+    return rules.length > 0 ? rules : DEFAULT_RULES;
+  } catch {
+    return DEFAULT_RULES;
+  }
+}
 
 /** The exam-mode flag value of a core session; times become epoch milliseconds. */
 function examReplyOf(session: ExamModeSession): ExamSessionReply {
@@ -21,6 +34,8 @@ function examReplyOf(session: ExamModeSession): ExamSessionReply {
 export interface ExamModeDeps {
   examClient(): Promise<CoreClient>;
   examFlag: ExamModeFlag;
+  /** Extension storage: exam start writes the rule list here under EXAM_RULES_KEY. */
+  storage: StorageArea;
   /** A rescan armed before an exam must not fire into the core during it. */
   stopRescan(): void;
 }
@@ -39,7 +54,7 @@ export type ExamModeBackend = Pick<
 >;
 
 /** Builds the exam-mode methods; the last session id lives here, shared by the calls below. */
-export function createExamModeBackend({ examClient, examFlag, stopRescan }: ExamModeDeps): ExamModeBackend {
+export function createExamModeBackend({ examClient, examFlag, storage, stopRescan }: ExamModeDeps): ExamModeBackend {
   // The session this backend started or ended last: result and proposal calls still need its id after end.
   let lastExamSessionId: number | null = null;
   /** Id of the exam session: the flagged one, else the last one this backend ended; null when none. */
@@ -65,9 +80,11 @@ export function createExamModeBackend({ examClient, examFlag, stopRescan }: Exam
 
   return {
     async examModeStart(siteHost) {
-      const session = await examApi.startSession(await examClient(), siteHost);
+      const client = await examClient();
+      const session = await examApi.startSession(client, siteHost);
       lastExamSessionId = session.id;
       await examFlag.set(examReplyOf(session));
+      await storage.set({ [EXAM_RULES_KEY]: await fetchRules(client) });
       stopRescan();
     },
 
