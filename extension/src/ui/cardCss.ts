@@ -80,10 +80,10 @@ export const CARD_RULES_CSS = `
 .quiz-pin-count { font-size: var(--font-size-small); font-weight: 600; }
 .not-this-meaning, .candidate, .page-changed-action { font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-1-5) var(--space-3); min-height: 36px; min-width: 36px; cursor: pointer; }
 .kata-image-pin { position: absolute; min-height: 36px; min-width: 36px; }
-.kata-float > .joke-cloud { margin-top: var(--space-3); }
-.joke-cloud { position: relative; padding-right: var(--space-icon-inset); }
-.joke-cloud .joke { font-size: var(--font-size-mid); color: var(--color-text); }
-.joke-cloud .x { position: absolute; top: var(--space-1); right: var(--space-1); min-height: 36px; min-width: 36px; }
+.kata-float > .joke-cloud { margin-top: var(--space-4); }
+.joke-head { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; }
+.joke-cloud .joke { flex: 1; min-width: 0; margin: 0; font-size: var(--font-size); color: var(--color-text); }
+.joke-cloud .x { flex: none; min-height: 36px; min-width: 36px; }
 .kata-exam-unreadable { position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(var(--touch-min) + var(--space-icon-inset) + var(--space-4)); z-index: var(--z-menu); background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); font-size: var(--font-size-mid); box-shadow: var(--shadow); }
 .kata-popover[data-anchor="word"]::before { content: ""; position: absolute; left: var(--space-3); top: -6px; width: 10px; height: 10px; background: var(--color-bg); border-left: 1px solid var(--color-border); border-top: 1px solid var(--color-border); transform: rotate(45deg); }
 `;
