@@ -5,6 +5,29 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.27] - 2026-12-13
+
+### Added
+
+- confirm tree before concepts join a track
+- render area, topic, concept tree with remove in confirm screen
+- list items call, backend method and panel message
+- track tree model with removal for confirm
+
+### Fixed
+
+- type removeFromConfirm path as TrackTreePath
+- jobs-line tests send from the confirm screen
+- list detail loading state, drop unlabeled items, test missing list
+- baseline src/trackTree.ts in knip-baseline.txt (unmounted until task-7 wires the tree screen)
+- regenerate docs/openapi.json after track-tree merge
+
+### Changed
+
+- revert unrelated re-wrapping in named_lists routes
+- fix add-source flow and track tree section
+- inventory of track tree and list items
+
 ## [0.4.25] - 2026-12-13
 
 ### Added
