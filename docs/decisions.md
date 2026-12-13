@@ -869,3 +869,21 @@ The exam mode switch is in the panel header, next to the Focus mode button and t
 ## Needs-backend field names are reported, not faked
 
 A UI row that needs a core field the API does not return stays recorded as needs backend, with the field name. Current names: `start_rung` (course concept start), `exam` (course flag), `last_viewed` (goal sources), `kind` (ignored concept type tag), `jokeSource` (jokes source choice). Reason: a faked field would show data the core does not hold. The closing report lists each name.
+
+## Exam mode rules are data, served by core
+
+The answer-detection rules (which page elements are the question, its choices and the picked choice) are a JSON list in a file. Core reads that file on each `GET /exam-mode/rules` call. The shipped file is `core/kata_core/exam_mode/default_rules.json`; the owner points `[exam_mode] rules_path` at another file. The extension fetches the list at exam start, stores it under `examModeRules`, and reads with it. It keeps a bundled copy of the defaults for when the fetch fails. Reason: the owner can fix a rule when a site changes its markup, without a new extension release. Core checks the list on load (at most `max_rules` rules, selectors at most `max_selector_chars` characters, no markup or statement separators). A bad file answers 503, and the body does not name the file.
+
+Limit: the bundled copy in the extension changes only in a release, not when the core file changes.
+
+## Exam mode model fallback passes page text through the memory lane
+
+Page text that no rule read goes to the model through `POST /exam-mode/sessions/{session_id}/pages`. The route queues it in the in-memory analysis lane and writes no row; the worker reads it as an analysis item. Reason: a table row for page text would store exam content. The text is never logged and never returned. When `[targets] exam_analyse` is "cloud", the route answers `queued` false and nothing enters the lane. A core restart drops the queued text.
+
+Limit: page text is capped by `max_page_chars`; a longer page answers 413.
+
+## Exam file import: preview in RAM, saved only on confirm
+
+The owner imports an exam file as text. `POST /exam-mode/import` queues the text in the analysis lane and returns a ticket. The worker turns the text into questions, and core holds that preview in the RAM `PreviewStore`. `GET /exam-mode/import/{ticket}` returns the preview until its TTL (`preview_ttl_seconds`) runs out. Only `POST /exam-mode/import/{ticket}/confirm` writes, with the positions the owner kept, as a finished session. Reason: nothing is stored before the owner has read the preview, and the preview leaves RAM when it expires. A repeat confirm returns the same `session_id`.
+
+Limit: an open exam session blocks confirm (409), so the owner ends the running session first.
