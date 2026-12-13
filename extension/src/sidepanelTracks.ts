@@ -15,7 +15,13 @@ import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortOrder } from "./ui/sortControl";
 import { MISSING_LIST_PREFIX } from "./ui/strings";
 import { sortTrackRows } from "./trackViews";
-import { buildTree, removeNode, selectedConceptIds, type TrackTreeInput } from "./trackTree";
+import {
+  buildTree,
+  removeNode,
+  selectedConceptIds,
+  type TrackTreeInput,
+  type TrackTreePath,
+} from "./trackTree";
 import { loadTrackList, loadTrackSources } from "./trackSources";
 
 /** Longest source label sent: NAME_LIMIT of the core goals route module. */
@@ -223,7 +229,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
   }
 
   /** Remove on the confirm screen: drops one area, topic or concept from the tree; sends nothing. */
-  function removeFromConfirm(path: Parameters<typeof removeNode>[1]): void {
+  function removeFromConfirm(path: TrackTreePath): void {
     const screen = state.trackScreen;
     if (screen == null || screen.kind !== "source-confirm") return;
     state.trackScreen = { ...screen, tree: removeNode(screen.tree, path) };
