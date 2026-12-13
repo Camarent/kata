@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "aria-radiogroup",
+      "container": "[role='radiogroup']",
+      "option": "input[type='radio'], input[type='checkbox'], [role='radio'], [role='checkbox']",
+      "question": "legend, label, h1, h2, h3, h4, h5, h6, [role='heading']",
+      "picked": "aria-checked"
+    },
+    {
+      "id": "aria-listbox",
+      "container": "[role='listbox']",
+      "option": "input[type='radio'], input[type='checkbox'], [role='option']",
+      "question": "legend, label, h1, h2, h3, h4, h5, h6, [role='heading']",
+      "picked": "aria-selected"
+    }
+  ]
+}
