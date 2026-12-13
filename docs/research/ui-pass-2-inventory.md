@@ -2,7 +2,7 @@
 
 Scope: what the extension already shows for background jobs, quizzes and concept aliases, and the status of the 21 findings of the agent UI review of 2026-12-12 (`docs/research/ui-review-2026-12-12.md`). Read-only: no code change. Symbols are named, not cited by line.
 
-Status rule: a finding is "fixed" only when a closing row or the proving symbol shows the fix. Otherwise it is "open", and the row names the symbol or the closing row that shows the reported state. Evidence read: the ui-gaps-3 closing report (`closing-report.md`, git-ignored, read in the main checkout's `.work/design-conformance/`), and the 390 fixture `tests/fixtures/ui-gaps-3/closing-report-update.md`. The fixture covers 390 cells only; the closing report holds the screen rows.
+Status rule: a finding is "fixed" only when a closing row or the proving symbol shows the fix. Otherwise it is "open", and the row names the symbol or the closing row that shows the reported state. Evidence read: the ui-gaps-3 closing report (`closing-report.md`, git-ignored, read in the main checkout's design-conformance work folder), and the 390 fixture `tests/fixtures/ui-gaps-3/closing-report-update.md`. The fixture covers 390 cells only; the closing report holds the screen rows.
 
 ## C1: review findings
 
