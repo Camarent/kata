@@ -3351,7 +3351,8 @@
     "terms": [],
     "text": [
       "Exam mode",
-      "Answers on this page are recorded while on."
+      "Answers on this page are recorded while on.",
+      "Import exam"
     ]
   },
   {
@@ -3422,6 +3423,33 @@
       "Dismiss",
       "Needs practice",
       "Known"
+    ]
+  },
+  {
+    "id": "em-import",
+    "surface": "exam-mode-panel",
+    "title": "Exam import",
+    "journeys": [],
+    "root": false,
+    "data": [],
+    "controls": [],
+    "exits": [],
+    "states": [],
+    "terms": [],
+    "text": [
+      "Choose file",
+      "Only text files (.txt, .md) can be imported.",
+      "The file is over 1 MB.",
+      "Reading the file...",
+      "Import exam questions",
+      "Keep",
+      "Right",
+      "Wrong",
+      "New concepts",
+      "Updated concepts",
+      "Confirm import",
+      "Cancel",
+      "The file could not be read."
     ]
   },
   {

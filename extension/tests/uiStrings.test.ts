@@ -45,8 +45,8 @@ const BANNED: { pattern: RegExp; why: string }[] = [
 
 describe("ui strings pinned to the screen inventory", () => {
   it("exports one const per inventory screen id", () => {
-    expect(screens).toHaveLength(55);
-    expect(Object.keys(table)).toHaveLength(55);
+    expect(screens).toHaveLength(56);
+    expect(Object.keys(table)).toHaveLength(56);
     for (const screen of screens) {
       expect(table).toHaveProperty([constName(screen.id)]);
     }

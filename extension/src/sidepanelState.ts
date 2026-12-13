@@ -6,6 +6,7 @@ import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
 import type { CloudKeyView } from "./ui/panel/CloudKeyForm";
 import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
+import type { ExamImportConfirmProps } from "./ui/panel/examImportConfirm";
 import type { ProviderOutcome } from "./ui/failureMessages";
 import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import type { IgnoredRowView } from "./ui/panel/ignoredList";
@@ -164,6 +165,7 @@ export interface PanelState {
     | { kind: "result"; result: ExamResult; confirmFailed?: boolean; openError?: string }
     | { kind: "em-result"; result: ExamModeResultProps }
     | { kind: "em-proposals"; rows: ExamModeProposalRow[] }
+    | { kind: "em-import"; view: ExamImportConfirmProps }
     | null;
   /** Block ids the user marked "I know this" this session; their rows stay known across a re-scan. */
   knownBlocks?: Set<string>;

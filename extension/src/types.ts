@@ -20,6 +20,7 @@ import type { ExamEntryHandlers } from "./ui/panel/examEntry";
 import type { ExamResultHandlers } from "./ui/panel/examResult";
 import type { ExamModeResultHandlers } from "./ui/panel/examModeResult";
 import type { ExamModeProposalsHandlers } from "./ui/panel/examModeProposals";
+import type { ExamImportConfirmHandlers } from "./ui/panel/examImportConfirm";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
@@ -174,6 +175,10 @@ export interface PanelHandlers {
   examModeResult?: ExamModeResultHandlers;
   /** Exam mode proposals screen (after a saved result): Confirm and Dismiss per row. */
   examModeProposals?: ExamModeProposalsHandlers;
+  /** Exam file import screen: choose a file, untick questions and concepts, then Confirm or Cancel. */
+  examModeImport?: ExamImportConfirmHandlers;
+  /** Exam-mode panel: the user chose Import exam; the import screen opens with its file chooser. */
+  onOpenExamImport?: () => void;
   /** Settings tab: the user chose Enter exam result. */
   onOpenExamEntry?: () => void;
   /** Settings home: the user opened one settings page; the panel draws it when it has a screen for it. */

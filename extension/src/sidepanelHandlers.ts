@@ -198,6 +198,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     settingsPages,
     ...(onRetry === undefined ? {} : { onRetry }),
     ...examMode.handlers,
+    onOpenExamImport: examMode.openImport,
     ...signInHandlers({
       api,
       state,

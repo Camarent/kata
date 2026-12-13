@@ -220,6 +220,9 @@ export type PanelMessage =
   | { type: "panel:examMode:proposals" }
   | { type: "panel:examMode:confirm"; key: string; topicId?: number }
   | { type: "panel:examMode:dismiss"; key: string }
+  | { type: "panel:examMode:importStart"; text: string }
+  | { type: "panel:examMode:importPreview"; ticket: number }
+  | { type: "panel:examMode:importConfirm"; ticket: number; positions: number[] }
   | { type: "panel:ignored" }
   | { type: "panel:cloudUsage" }
   | { type: "panel:ignoreConcept"; conceptId: number }

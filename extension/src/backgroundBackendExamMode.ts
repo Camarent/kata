@@ -52,6 +52,9 @@ export type ExamModeBackend = Pick<
   | "examModeDismiss"
   | "examModeSignal"
   | "examModePage"
+  | "examModeImportStart"
+  | "examModeImportPreview"
+  | "examModeImportConfirm"
 >;
 
 /** Builds the exam-mode methods; the last session id lives here, shared by the calls below. */
@@ -135,6 +138,18 @@ export function createExamModeBackend({ examClient, examFlag, storage, stopResca
 
     async examModePage(sessionId, text) {
       return examApi.postPage(await examClient(), sessionId, text);
+    },
+
+    async examModeImportStart(text) {
+      return examApi.postImport(await examClient(), text);
+    },
+
+    async examModeImportPreview(ticket) {
+      return examApi.getImport(await examClient(), ticket);
+    },
+
+    async examModeImportConfirm(ticket, positions) {
+      return examApi.confirmImport(await examClient(), ticket, positions);
     },
   };
 }
