@@ -153,7 +153,9 @@ def save_result(
     )
 
 
-def insert_signal(conn: psycopg.Connection[Any], session_id: int, position: int, status: str) -> bool:
+def insert_signal(
+    conn: psycopg.Connection[Any], session_id: int, position: int, status: str
+) -> bool:
     """Add a captured question at `position`. False when that position already has a row."""
     cursor = conn.execute(
         "INSERT INTO exam_mode_signal (session_id, position, status) VALUES (%s, %s, %s) "
@@ -161,6 +163,14 @@ def insert_signal(conn: psycopg.Connection[Any], session_id: int, position: int,
         (session_id, position, status),
     )
     return cursor.rowcount == 1
+
+
+def signal_position_floor(conn: psycopg.Connection[Any], session_id: int) -> int:
+    """The lowest position of the session's signals, or 0 when it has none. Never above 0."""
+    row = conn.execute(
+        "SELECT LEAST(MIN(position), 0) FROM exam_mode_signal WHERE session_id = %s", (session_id,)
+    ).fetchone()
+    return int(row[0]) if row is not None else 0
 
 
 def mark_signal(

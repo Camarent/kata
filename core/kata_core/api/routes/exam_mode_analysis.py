@@ -14,23 +14,37 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from kata_core.api.deps import Conn, get_cfg, machine_or_user
-from kata_core.api.routes.exam_mode import Lane, mark_dropped
+from kata_core.api.routes.exam_mode import (
+    MAX_CHOICE_CHARS,
+    MAX_CHOICES,
+    STATUS_PENDING,
+    Lane,
+    mark_dropped,
+    next_ticket,
+)
 from kata_core.api.routes.job_usage import JobUsageIn
 from kata_core.api.routes.usage import UsageOut
 from kata_core.auth.service import AuthContext
 from kata_core.config import Config
-from kata_core.exam_mode.lane import LaneItem
+from kata_core.exam_mode.lane import KIND_PAGE, AnalysisLane, LaneItem
 from kata_core.exam_mode.matching import ExamAnalysisError, match_analysis, parse_analysis
-from kata_core.storage.exam_mode import mark_signal
+from kata_core.storage.exam_mode import (
+    insert_signal,
+    lock_session,
+    mark_signal,
+    signal_position_floor,
+)
 from kata_core.storage.usage import add_usage, get_usage
 
 router = APIRouter(prefix="/exam-mode/analysis")
 
 STATUS_ANALYSED = "analysed"
 OUTCOME_UNKNOWN = "unknown"
+# The most questions one page reply may carry. A longer reply is 422 and the page is dropped.
+MAX_PAGE_QUESTIONS = 50
 
 NextCaller = Annotated[AuthContext, Depends(machine_or_user("exam.analysis.next"))]
 OutputCaller = Annotated[AuthContext, Depends(machine_or_user("exam.analysis.output"))]
@@ -46,6 +60,18 @@ class NextOut(BaseModel):
     question: str
     choices: list[str]
     picked: int | None
+
+
+class PageQuestion(BaseModel):
+    question: str
+    choices: list[Annotated[str, StringConstraints(max_length=MAX_CHOICE_CHARS)]] = Field(
+        max_length=MAX_CHOICES
+    )
+    picked: int | None = None
+
+
+class PageOutput(BaseModel):
+    questions: list[PageQuestion] = Field(max_length=MAX_PAGE_QUESTIONS)
 
 
 def _now() -> datetime:
@@ -84,6 +110,8 @@ def post_output(
     if item is None:
         # Returned, not raised: the connection commits on success only, and the drops above must stick.
         return JSONResponse(status_code=404, content={"detail": "ticket not found"})
+    if item.kind == KIND_PAGE:
+        return _page_output(conn, cfg, lane, item, body, now)
     try:
         parsed = parse_analysis(body, cfg)
     except ExamAnalysisError:
@@ -107,6 +135,51 @@ def post_output(
         analysed_at=now,
     )
     lane.complete(ticket)
+    return Response(status_code=204)
+
+
+def _page_output(
+    conn: Conn, cfg: Config, lane: AnalysisLane, item: LaneItem, body: Any, now: datetime
+) -> Response:
+    """Turn a page's questions into one pending signal and one analyse item each; the page item is done.
+
+    Each question takes a position below every signal of the session, so it never collides with a
+    client position. A question the lane refuses is marked failed. 422 when the reply has the wrong
+    shape or a question is over `max_question_chars`; the page item is dropped either way.
+    """
+    lane.complete(item.ticket)
+    try:
+        page = PageOutput.model_validate(body)
+    except ValidationError:
+        return JSONResponse(status_code=422, content={"detail": "page reply has the wrong shape"})
+    max_chars = int(cfg.get("exam_mode", "max_question_chars"))
+    if any(len(question.question) > max_chars for question in page.questions):
+        return JSONResponse(
+            status_code=422, content={"detail": f"question over {max_chars} characters"}
+        )
+    lock_session(conn, item.user_id, item.session_id)
+    floor = signal_position_floor(conn, item.session_id)
+    queued: list[LaneItem] = []
+    for offset, question in enumerate(page.questions):
+        position = floor - 1 - offset
+        if not insert_signal(conn, item.session_id, position, STATUS_PENDING):
+            # The session row lock makes this unreachable; a silent skip would lose a capture.
+            raise RuntimeError(f"signal position {position} taken under the session lock")
+        queued.append(
+            LaneItem(
+                ticket=next_ticket(),
+                user_id=item.user_id,
+                session_id=item.session_id,
+                position=position,
+                text=question.question,
+                choices=tuple(question.choices),
+                picked=question.picked,
+            )
+        )
+    for entry in queued:
+        if not lane.put(entry, now.timestamp()):
+            mark_dropped(conn, [entry])
+    mark_dropped(conn, lane.take_dropped())
     return Response(status_code=204)
 
 
@@ -139,7 +212,9 @@ def _ticket_not_found() -> JSONResponse:
 
 
 @router.get(
-    "/{ticket}/usage", response_model=UsageOut, responses={404: {"description": "ticket not leased"}}
+    "/{ticket}/usage",
+    response_model=UsageOut,
+    responses={404: {"description": "ticket not leased"}},
 )
 def read_exam_usage(
     ticket: int, ctx: OutputCaller, conn: Conn, lane: Lane

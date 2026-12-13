@@ -23,7 +23,7 @@ from kata_core.api.deps import get_conn, get_validator
 from kata_core.api.routes import exam_mode as exam_routes
 from kata_core.api.routes import exam_mode_analysis as analysis_routes
 from kata_core.config import Config
-from kata_core.exam_mode.lane import AnalysisLane
+from kata_core.exam_mode.lane import KIND_PAGE, AnalysisLane, LaneItem
 from kata_core.storage.exam_mode import list_signals
 from kata_core.storage.users import create_user
 from psycopg import sql
@@ -181,6 +181,40 @@ def test_sentinel_reaches_no_column_no_log_and_no_response(
     assert lane_empty
     assert lane.size() == 0
 
+    # A page whose text holds the sentinel: leased, answered with a clean question, then dropped.
+    user_id: int = client.get("/auth/me", headers=headers).json()["user_id"]
+    page = LaneItem(
+        ticket=exam_routes.next_ticket(),
+        user_id=user_id,
+        session_id=session_id,
+        position=0,
+        text=f"page with {SENTINEL}",
+        choices=(),
+        kind=KIND_PAGE,
+    )
+    assert lane.put(page, CLOCK["now"].timestamp())
+    page_leased = client.get("/exam-mode/analysis/next", headers=headers)
+    assert page_leased.status_code == 200
+    page_answered = client.post(
+        f"/exam-mode/analysis/{page_leased.json()['ticket']}/output",
+        json={"questions": [{"question": "What is a closure?", "choices": [], "picked": None}]},
+        headers=headers,
+    )
+    assert page_answered.status_code == 204
+    bodies.append(page_answered.text)
+    assert lane.size() == 1
+    clean = client.get("/exam-mode/analysis/next", headers=headers)
+    assert clean.status_code == 200
+    assert clean.json()["question"] == "What is a closure?"
+    cleaned = client.post(
+        f"/exam-mode/analysis/{clean.json()['ticket']}/output",
+        json={"topic": "Decorators", "concepts": [], "outcome": "unsure"},
+        headers=headers,
+    )
+    assert cleaned.status_code == 204
+    bodies.append(cleaned.text)
+    assert lane.size() == 0
+
     for resp in (
         client.get(f"/exam-mode/sessions/{session_id}", headers=headers),
         client.post(f"/exam-mode/sessions/{session_id}/end", headers=headers),
@@ -191,7 +225,7 @@ def test_sentinel_reaches_no_column_no_log_and_no_response(
     with db.connect() as conn:
         statuses = [(row.position, row.status) for row in list_signals(conn, session_id)]
         hits, scanned = _scan(conn, SENTINEL)
-    assert statuses == [(1, "analysed"), (2, "failed")]
+    assert statuses == [(-1, "analysed"), (1, "analysed"), (2, "failed")]
     assert scanned > 0
     assert hits == []
     assert SENTINEL not in caplog.text

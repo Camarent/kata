@@ -53,6 +53,11 @@ Cfg = Annotated[Config, Depends(get_cfg)]
 _TICKETS = itertools.count(1)
 
 
+def next_ticket() -> int:
+    """A ticket for a new lane item. One counter for every route that queues items."""
+    return next(_TICKETS)
+
+
 def get_exam_lane(cfg: Cfg) -> AnalysisLane:
     """The process analysis lane. A dependency, so tests override it."""
     return get_lane(cfg)
@@ -226,7 +231,7 @@ def post_signal(
     touch_activity(conn, row.id, now)
 
     item = LaneItem(
-        ticket=next(_TICKETS),
+        ticket=next_ticket(),
         user_id=ctx.user_id,
         session_id=row.id,
         position=body.position,
@@ -279,7 +284,7 @@ def post_page(
 
     touch_activity(conn, row.id, now)
     item = LaneItem(
-        ticket=next(_TICKETS),
+        ticket=next_ticket(),
         user_id=ctx.user_id,
         session_id=row.id,
         position=0,
