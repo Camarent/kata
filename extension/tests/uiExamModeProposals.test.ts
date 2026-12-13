@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { renderExamModeProposals, type ExamModeProposalRow } from "../src/ui/panel/examModeProposals";
 import { SCREENS } from "../src/ui/panel/screens";
-import { EXAM_MODE_TEXT, TEXT_EM_PROPOSALS } from "../src/ui/strings";
+import { EXAM_MODE_TEXT, PROPOSAL_ALSO_KNOWN_AS, TEXT_EM_PROPOSALS } from "../src/ui/strings";
+import { EM_CSS } from "../src/ui/panel/emCss";
 
 /** The approved screen inventory: em-proposals must carry exactly these texts. */
 const INVENTORY: { id: string; text: string[] }[] = JSON.parse(
@@ -80,5 +81,39 @@ describe("exam mode proposals screen", () => {
   it("open rows keep their buttons next to a decided row", () => {
     const box = renderExamModeProposals(ROWS, handlers());
     expect(box.querySelectorAll("wa-button")).toHaveLength(4);
+  });
+
+  it("shows the aliases line only when the row has aliases", () => {
+    const box = renderExamModeProposals(
+      [
+        { key: "concept:5", name: "NAT", aliases: ["network address translation"], decision: null },
+        { key: "concept:6", name: "MTU", aliases: [], decision: null },
+      ],
+      handlers(),
+    );
+    expect(rowFor(box, "NAT").querySelector(".em-prop-aka")?.textContent).toBe(
+      `${PROPOSAL_ALSO_KNOWN_AS} network address translation`,
+    );
+    expect(rowFor(box, "MTU").querySelector(".em-prop-aka")).toBeNull();
+  });
+
+  it("puts the state label in its own element after a visible separator element", () => {
+    const box = renderExamModeProposals(ROWS, handlers());
+    const row = rowFor(box, "TCP handshake");
+    const sep = row.querySelector(".em-prop-sep");
+    const state = row.querySelector(".em-prop-needs-practice");
+    expect(sep).not.toBeNull();
+    expect(state).not.toBeNull();
+    expect(sep).not.toBe(state);
+    expect(sep?.nextElementSibling).toBe(state);
+  });
+
+  it("wraps Confirm and Dismiss in an actions container with a wrapping flex rule", () => {
+    const box = renderExamModeProposals(ROWS, handlers());
+    const row = rowFor(box, "TCP handshake");
+    const actions = row.querySelector(".em-prop-actions");
+    expect(actions?.querySelector(".em-prop-confirm")).not.toBeNull();
+    expect(actions?.querySelector(".em-prop-dismiss")).not.toBeNull();
+    expect(EM_CSS).toMatch(/\.em-proposal \.em-prop-actions \{[^}]*flex-wrap: wrap;/);
   });
 });

@@ -44,10 +44,11 @@ describe("exam mode proposals screen", () => {
     expect(state?.parentElement).toBe(name?.parentElement);
   });
 
-  it("separates the name from the state with a space, never one text run", () => {
+  it("separates the name from the state with a separator element, never one text run", () => {
     const row = renderExamModeProposals(ROWS, handlers()).querySelector<HTMLElement>(".em-proposal");
-    expect(row?.textContent?.startsWith(`TCP handshake `)).toBe(true);
-    expect(row?.textContent).toContain(` ${EXAM_MODE_TEXT.propNeedsPractice}`);
+    expect(row?.querySelector(".em-prop-name")?.textContent).toBe("TCP handshake");
+    expect(row?.querySelector(".em-prop-sep")?.textContent).toBe("·");
+    expect(row?.querySelector(".em-prop-needs-practice")?.textContent).toBe(EXAM_MODE_TEXT.propNeedsPractice);
   });
 });
 

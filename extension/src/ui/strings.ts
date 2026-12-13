@@ -1153,5 +1153,8 @@ export const EXAM_MODE_TEXT = {
   errorIdle: TEXT_EM_ERROR[1],
 } as const;
 
+/** Exam-mode proposal row label before the concept's aliases. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */
+export const PROPOSAL_ALSO_KNOWN_AS = "Also known as:";
+
 /** Review tab line when the mini quiz has no questions. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */
 export const REVIEW_QUIZ_EMPTY = "No quiz questions exist yet.";
