@@ -68,9 +68,13 @@ def fetch_source(
     return source_id, text
 
 
-def generate_payload(source_id: int, text: str) -> str:
-    """The `quiz.generate` job payload: the source id, its fetched text and the marked model prompt."""
-    return json.dumps({"source_id": source_id, "text": text, "prompt": build_prompt(text)})
+def generate_payload(source_id: int, text: str, context: str = "") -> str:
+    """The `quiz.generate` job payload: source id, fetched text, context and the marked model prompt.
+
+    An empty `context` adds no context block to the prompt.
+    """
+    prompt = build_prompt(text, context)
+    return json.dumps({"source_id": source_id, "text": text, "context": context, "prompt": prompt})
 
 
 def generate_payload_fields(job: Job) -> tuple[int, str]:
