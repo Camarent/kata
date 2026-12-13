@@ -8,7 +8,8 @@ import { failClosedFlag, gateBackend } from "./examModeGate";
 import { TokenStore } from "./tokenStore";
 import { handlePanelMessage, isPanelMessage } from "./backgroundPanel";
 import type { ProgressDoc } from "./coreClient";
-import type { ChromeLike, ExamReadingMessage, PageMutatedMessage, PanelReply } from "./messages";
+import type { ChromeLike, ExamPageTextMessage, ExamReadingMessage, PageMutatedMessage, PanelReply } from "./messages";
+import { createPageTextLimiter, PAGE_TEXT_MAX_CHARS } from "./examModePageText";
 import { createExamModeQueue, type ExamModeQueue, type ExamModeSend } from "./examModeQueue";
 import type { ProgressBridge } from "./progressBridge";
 import { type RelayLoop, startLocalRelay } from "./relayLoop";
@@ -44,6 +45,13 @@ function isExamReadingMessage(message: unknown): message is ExamReadingMessage {
     Array.isArray(m.choices) &&
     (m.picked === null || typeof m.picked === "number")
   );
+}
+
+/** True when `message` is the content script's page text for the model fallback, within the size cap. */
+function isExamPageTextMessage(message: unknown): message is ExamPageTextMessage {
+  if (typeof message !== "object" || message === null) return false;
+  const m = message as { type?: unknown; text?: unknown };
+  return m.type === "examMode:pageText" && typeof m.text === "string" && m.text.length <= PAGE_TEXT_MAX_CHARS;
 }
 
 /** The exam flag the readings belong to, and the clock the idle timeout is read against (injected for tests). */
@@ -108,6 +116,7 @@ function isBridgeMessage(message: unknown): message is BridgeMessage {
 export function wireBackground(api: ChromeLike, backend: Backend, exam?: ExamReadingSource): void {
   const now = exam?.now ?? Date.now;
   const readings = exam ? createReadingQueue(backend, exam, now) : undefined;
+  const pageTextLimiter = createPageTextLimiter(now);
   api.action.onClicked.addListener((tab) => {
     if (tab.windowId === undefined) return;
     openPanel(api, tab.windowId).catch((err: unknown) => console.error(err));
@@ -133,6 +142,16 @@ export function wireBackground(api: ChromeLike, backend: Backend, exam?: ExamRea
       // Fire and forget: no reply. A reading arriving with exam mode off or without a session is dropped.
       if (exam && readings && exam.flag.isOn(now()) && exam.flag.current() !== null) {
         readings.enqueue({ position: message.position, question: message.question, choices: message.choices, picked: message.picked });
+      }
+      return false;
+    }
+    if (isExamPageTextMessage(message)) {
+      // Fire and forget, one send per page url per interval. Posted only with exam mode on and a session;
+      // the text is never stored or logged here. A refused send (503, 413, 409) is not retried.
+      const url = (sender as { tab?: { url?: string } }).tab?.url;
+      const session = exam?.flag.current() ?? null;
+      if (exam && url !== undefined && exam.flag.isOn(now()) && session !== null && pageTextLimiter.allow(url)) {
+        backend.examModePage(Number(session.sessionId), message.text).catch((err: unknown) => console.error(err));
       }
       return false;
     }

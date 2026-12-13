@@ -50,6 +50,41 @@ describe("content exam rules and per-position readings", () => {
     ]);
   });
 
+  it("sends the page text when no rule reads a question, and nothing when one does", () => {
+    const pages: string[] = [];
+    stop = watchExamQuestion(
+      document,
+      { isOn: () => true, sessionId: () => "7" },
+      (m) => sent.push(m),
+      (page) => readExamQuestions(page, DEFAULT_RULES),
+      (text) => pages.push(text),
+    );
+    document.body.innerHTML = "<p>Plain article text with no question.</p>";
+    document.body.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(1000);
+    expect(pages).toEqual(["Plain article text with no question."]);
+    expect(sent).toEqual([]);
+    document.body.innerHTML = TWO_QUESTIONS;
+    document.body.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(1000);
+    expect(pages).toHaveLength(1);
+  });
+
+  it("sends no page text while exam mode is off", () => {
+    const pages: string[] = [];
+    stop = watchExamQuestion(
+      document,
+      { isOn: () => false, sessionId: () => null },
+      (m) => sent.push(m),
+      (page) => readExamQuestions(page, DEFAULT_RULES),
+      (text) => pages.push(text),
+    );
+    document.body.innerHTML = "<p>Plain article text.</p>";
+    document.body.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(1000);
+    expect(pages).toEqual([]);
+  });
+
   it("re-sends only the position whose reading changed", () => {
     stop = watchExamQuestion(document, { isOn: () => true, sessionId: () => "7" }, (m) => sent.push(m), (page) =>
       readExamQuestions(page, DEFAULT_RULES),

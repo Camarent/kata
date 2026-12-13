@@ -11,6 +11,7 @@ import { ExamModeFlag, type StorageChangeSource } from "./examMode";
 import { contentGate, failClosedFlag } from "./examModeGate";
 import { DEFAULT_RULES, readExamQuestions, type ExamQuestion } from "./examModeReader";
 import { EXAM_RULES_KEY, parseRules, type ExamRule } from "./examModeRules";
+import { createPageTextLimiter, pageTextOf } from "./examModePageText";
 import { hideExamUnreadable, showExamUnreadable } from "./ui/overlay/examModeUnreadable";
 import { createLastActionStore, type LastActionStore, undoMessages } from "./ui/undo";
 import { TEXT_FOCUS_CONFIRM } from "./ui/strings";
@@ -105,10 +106,13 @@ export function watchExamQuestion(
   flag: ExamWatchFlag,
   send: (message: ExamReadingMessage) => void,
   read: (doc: Document) => ExamQuestion[] = (page) => readExamQuestions(page, DEFAULT_RULES),
+  sendPage: (text: string) => void = () => undefined,
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let session: string | null = null;
   let sentKeys = new Map<number, string>();
+  // Checked before the page text is built: a page that stays unreadable does not walk its body on every change.
+  const pageTextLimit = createPageTextLimiter(Date.now);
 
   const readNow = (): void => {
     if (!flag.isOn()) {
@@ -125,6 +129,8 @@ export function watchExamQuestion(
     );
     if (readable.length === 0) {
       showExamUnreadable(doc);
+      // No rule read the page: its visible text goes to the model fallback, at most once per interval per url.
+      if (pageTextLimit.allow(doc.URL)) sendPage(pageTextOf(doc));
       return;
     }
     hideExamUnreadable(doc);
@@ -412,6 +418,7 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
     { isOn: () => flag.isOn(), sessionId: () => rawFlag.current()?.sessionId ?? null },
     (message) => void chrome.runtime.sendMessage(message).catch(() => undefined),
     (page) => readExamQuestions(page, examRules),
+    (text) => void chrome.runtime.sendMessage({ type: "examMode:pageText", text }).catch(() => undefined),
   );
   // A failed mount is already cleaned up; the page works without the floating UI.
   mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate, lastAction, chrome.storage.onChanged)

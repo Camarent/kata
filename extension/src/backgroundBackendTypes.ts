@@ -100,6 +100,8 @@ export interface Backend {
   examModeDismiss(key: string): Promise<ExamModeProposalDecision>;
   /** Posts one captured question to the exam session `sessionId`; the status only is read back. */
   examModeSignal(sessionId: number, signal: ExamModeSignalIn): Promise<ExamModeSignalOutcome>;
+  /** Posts one page text (no rule read it) to the exam session `sessionId`; the status only is read back. */
+  examModePage(sessionId: number, text: string): Promise<{ status: number }>;
   /** Concepts the caller ignores, for the ignored list. */
   ignored(): Promise<IgnoredConcept[]>;
   /** Today's add-on token rows per model, for the cloud key page. */

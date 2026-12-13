@@ -108,6 +108,24 @@ export function postSignal(
   return client.requestStatus<ExamModeSignalReply>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/signals`, signal);
 }
 
+/** Reply body of a page call: 202 `{status, queued}`; `queued` is false when the analysis goes to the cloud. */
+export interface ExamModePageReply {
+  status?: string;
+  queued?: boolean;
+}
+
+/**
+ * `POST /exam-mode/sessions/{id}/pages`: queue one page text for the model fallback. Returns the status
+ * (202 queued, 409 ended, 413 over the cap, 503 lane full) instead of throwing on it. Sent once, never retried.
+ */
+export function postPage(
+  client: CoreClient,
+  sessionId: number,
+  text: string,
+): Promise<{ status: number; body?: ExamModePageReply }> {
+  return client.requestStatus<ExamModePageReply>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/pages`, { text });
+}
+
 /** `GET /exam-mode/sessions/{id}/proposals`: the topic proposals of a closed session. */
 export function listProposals(client: CoreClient, sessionId: number): Promise<ExamModeProposal[]> {
   return client.request<ExamModeProposal[]>("GET", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/proposals`);
