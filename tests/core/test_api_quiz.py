@@ -15,11 +15,19 @@ from kata_core.api.deps import get_conn, get_validator
 from kata_core.config import Config
 from kata_core.storage.concepts import set_concept_mark
 from kata_core.storage.quiz import put_questions, put_source
+from kata_core.storage.quiz_sources import (
+    TRUSTED,
+    ensure_seeded,
+    list_source_rows,
+    request_pending,
+    set_source_status,
+)
 from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
 ALLOWED_URL = "https://docs.python.org/3/library/json.html"
+TIER_2_URL = "https://example.org/secondary/json.html"
 LICENCE = "Python Software Foundation License (https://docs.python.org/3/license.html)"
 
 
@@ -33,6 +41,23 @@ def _user_id(db: ScratchDatabase, name: str) -> int:
         row = conn.execute("SELECT id FROM users WHERE name = %s", (name,)).fetchone()
     assert row is not None
     return int(row[0])
+
+
+def _seed_defaults(db: ScratchDatabase, name: str) -> None:
+    """Trust the default sources for user `name`, as the first /quiz/sources call does."""
+    with db.connect() as conn:
+        ensure_seeded(conn, _user_id(db, name))
+
+
+def _trust(db: ScratchDatabase, name: str, host: str) -> None:
+    """Ask for `host` as a pending source for user `name`, then mark it trusted, as the owner does."""
+    user_id = _user_id(db, name)
+    with db.connect() as conn:
+        request_pending(conn, user_id, host)
+        row_id = next(
+            row_id for row_id, source in list_source_rows(conn, user_id) if source.host == host
+        )
+        set_source_status(conn, user_id, row_id, TRUSTED)
 
 
 def _topic(client: TestClient, headers: dict[str, str]) -> int:
@@ -154,6 +179,7 @@ def test_mini_quiz_has_links_and_no_answer_index(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
     a = _token_for(client, db, cfg, "ana")
+    _seed_defaults(db, "ana")
     _seed_question(db)
     resp = client.get("/quiz/mini", headers=a)
     assert resp.status_code == 200
@@ -168,8 +194,43 @@ def test_mini_quiz_has_links_and_no_answer_index(
     assert "answer_index" not in item
 
 
+def test_revoked_host_questions_leave_the_mini_quiz(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    _seed_question(db)
+    sources = client.get("/quiz/sources", headers=a).json()
+    docs_id = next(item["id"] for item in sources if item["host"] == "docs.python.org")
+    assert len(client.get("/quiz/mini", headers=a).json()) == 1
+    resp = client.post(f"/quiz/sources/{docs_id}/revoke", headers=a)
+    assert resp.status_code == 204
+    assert client.get("/quiz/mini", headers=a).json() == []
+
+
+def test_tier_2_host_only_its_truster_is_served(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    b = _token_for(client, db, cfg, "bob")
+    _seed_defaults(db, "ana")
+    _seed_defaults(db, "bob")
+    _trust(db, "ana", "example.org")
+    with db.connect() as conn:
+        source_id = put_source(conn, TIER_2_URL, 2, LICENCE, None, "c" * 64)
+        put_questions(
+            conn,
+            source_id,
+            [{"question": "Tier two?", "choices": ["x", "y"], "answer_index": 0, "quote": "q"}],
+        )
+    assert [item["question"] for item in client.get("/quiz/mini", headers=a).json()] == [
+        "Tier two?"
+    ]
+    assert client.get("/quiz/mini", headers=b).json() == []
+
+
 def test_mini_quiz_caps_at_five(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
     a = _token_for(client, db, cfg, "ana")
+    _seed_defaults(db, "ana")
     with db.connect() as conn:
         source_id = put_source(conn, ALLOWED_URL, 1, LICENCE, None, "b" * 64)
         put_questions(

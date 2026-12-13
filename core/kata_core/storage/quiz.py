@@ -12,6 +12,8 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from kata_core.storage.quiz_sources import TRUSTED
+
 MINI_QUIZ_MAX = 5
 
 
@@ -89,9 +91,13 @@ def list_questions(conn: psycopg.Connection[Any], limit: int) -> list[dict[str, 
     ]
 
 
-def list_mini_questions(conn: psycopg.Connection[Any], limit: int) -> list[dict[str, Any]]:
-    """Return up to `limit` cached questions with their source link, tier and licence.
+def list_mini_questions(
+    conn: psycopg.Connection[Any], user_id: int, limit: int
+) -> list[dict[str, Any]]:
+    """Return up to `limit` cached questions `user_id` may see, with their source link, tier and licence.
 
+    A question is served only when its source host is a trusted row of `user_id`; a source URL
+    whose host cannot be read matches no row and is not served.
     Tier 1 questions come first; higher tiers (tier 2 first) only fill the gap below the limit.
     The answer index is left out: the client never sees it. Capped at MINI_QUIZ_MAX like `list_questions`.
     """
@@ -99,8 +105,10 @@ def list_mini_questions(conn: psycopg.Connection[Any], limit: int) -> list[dict[
     rows = conn.execute(
         "SELECT q.id, q.question, q.choices, s.url, s.tier, s.licence FROM quiz_question q "
         "JOIN quiz_source s ON s.id = q.source_id "
+        "JOIN quiz_allowed_source a ON a.user_id = %s AND a.status = %s "
+        "AND a.host = lower(split_part(split_part(s.url, '://', 2), '/', 1)) "
         "ORDER BY s.tier, q.id LIMIT %s",
-        (capped,),
+        (user_id, TRUSTED, capped),
     ).fetchall()
     return [
         {

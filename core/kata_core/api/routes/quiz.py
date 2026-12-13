@@ -132,14 +132,14 @@ def request_source(body: SourceIn, ctx: Caller, conn: Conn) -> EnqueueResponse:
 
 @router.get("/mini", response_model=list[QuestionOut])
 def get_mini_quiz(
-    _caller: Caller,
+    ctx: Caller,
     conn: Conn,
     cfg: Cfg,
     limit: Annotated[int | None, Query(ge=1, le=MINI_QUIZ_MAX)] = None,
 ) -> list[QuestionOut]:
-    """Up to `mini_quiz_size` cached questions (at most 5). No answer index, with the source link, tier and licence."""
+    """Up to `mini_quiz_size` cached questions (at most 5) from the caller's trusted sources. No answer index, with the source link, tier and licence."""
     size = limit if limit is not None else cfg.get("quiz", "mini_quiz_size")
-    return [QuestionOut(**row) for row in list_mini_questions(conn, size)]
+    return [QuestionOut(**row) for row in list_mini_questions(conn, ctx.user_id, size)]
 
 
 @router.post("/answer", response_model=AnswerOut)
