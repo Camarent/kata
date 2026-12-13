@@ -5,6 +5,33 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.24] - 2026-12-13
+
+### Added
+
+- allowed-source list, trust and revoke by row id; unknown host becomes pending
+- ground questions on min quote length, stem overlap and context block
+- add quiz_allowed_source table migration 0032
+
+### Fixed
+
+- page mini-quiz SQL with LIMIT, wrap docstrings
+- serve mini questions by the one url_host parser
+- serve mini quiz only from the caller's trusted sources
+- drop allowed sources on sign-out, revert re-wrap churn
+- keep Pending and Trust out of the inventory text array
+- move mini-quiz doc onto MiniQuestion
+- raise TypeError for non-string page_text
+- lowercase host in allowed-source mutators so allowed_tier finds mixed-case hosts
+- list quiz_allowed_source in provision schema test
+- list_mini_questions fills tier 1 first, tier 2 only for the gap
+
+### Changed
+
+- regenerate openapi.json for mini quiz trusted-sources description
+- drop unused list_sources from quiz_sources storage
+- allowlist defaults seeded as data, removable in Settings
+
 ## [0.4.23] - 2026-12-12
 
 ### Added
