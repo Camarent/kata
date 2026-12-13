@@ -1,8 +1,8 @@
 import type { CourseLink, CourseList } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
-import type { NamedList } from "./coreClientTypes";
+import type { ListItem, NamedList } from "./coreClientTypes";
 import type { PanelHandlers } from "./types";
-import type { CoursePageState, CoursePreviewState, PanelState } from "./sidepanelState";
+import type { CoursePageState, CoursePreviewState, ListScreenState, PanelState } from "./sidepanelState";
 import { CoreHttpError } from "./coreClient";
 import type { PanelChromeLike } from "./sidepanelBoot";
 
@@ -60,6 +60,35 @@ async function loadConcepts(
     if (!isCurrent()) return;
     holder.concepts = [];
     holder.conceptsFailed = true;
+  }
+  draw();
+}
+
+/**
+ * Loads the concepts of a list into `screen` (the list-detail screen). The screen may be closed while the
+ * request runs, so only the screen that asked takes the answer; a refused or rejected request marks it as failed.
+ */
+async function loadListItems(
+  api: Pick<PanelChromeLike, "runtime">,
+  screen: ListScreenState,
+  isCurrent: () => boolean,
+  listId: number,
+  draw: () => void,
+): Promise<void> {
+  try {
+    const reply = await api.runtime.sendMessage({ type: "panel:listItems", listId });
+    if (!isCurrent()) return;
+    const items: unknown = reply.ok ? reply.data : undefined;
+    // Entries without a string label are dropped: a blank row is never drawn.
+    screen.items = Array.isArray(items)
+      ? (items as ListItem[]).filter((item) => typeof item?.label === "string")
+      : [];
+    screen.itemsFailed = !reply.ok;
+  } catch {
+    // The background did not answer (reloaded or unreachable): the screen shows the could-not-load line.
+    if (!isCurrent()) return;
+    screen.items = [];
+    screen.itemsFailed = true;
   }
   draw();
 }
@@ -133,9 +162,19 @@ export function courseHandlers(deps: {
       state.courseRegenerate = null;
       draw();
     },
-    onOpenList(listName: string) {
-      state.listScreen = { name: listName };
+    async onOpenList(listName: string) {
+      const list = state.lists?.find((listed) => listed.name === listName);
+      const screen: ListScreenState = { name: listName };
+      state.listScreen = screen;
       draw();
+      // A list missing from the Lists section has no id to ask for: its screen shows the could-not-load line.
+      if (list === undefined) {
+        screen.items = [];
+        screen.itemsFailed = true;
+        draw();
+        return;
+      }
+      await loadListItems(api, screen, () => state.listScreen === screen, list.id, draw);
     },
     onCloseList() {
       state.listScreen = null;

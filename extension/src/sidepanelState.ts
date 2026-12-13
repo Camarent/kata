@@ -1,7 +1,7 @@
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { ScanTopic } from "./scanSession";
-import type { AllowedSource, ExamResult, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
+import type { AllowedSource, ExamResult, ListItem, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
 import type { CloudKeyView } from "./ui/panel/CloudKeyForm";
@@ -39,6 +39,15 @@ export interface CoursePreviewState {
   concepts?: CourseConcept[];
   /** True when the concepts could not be loaded: the preview shows its could-not-load line. */
   conceptsFailed?: boolean;
+}
+
+/** The list-detail screen the Courses tab opened: its name, and its concepts once loaded. */
+export interface ListScreenState {
+  name: string;
+  /** Concepts of the list in order; unset until the load answers. */
+  items?: ListItem[];
+  /** True when the items could not be loaded: the detail shows its could-not-load line. */
+  itemsFailed?: boolean;
 }
 
 /** One scanned block: its topic when tagged, and whether the user already knows it. */
@@ -140,7 +149,7 @@ export interface PanelState {
   /** Named lists of the Courses tab Lists section; unset means still loading. */
   lists?: NamedList[];
   /** The list the Courses tab opened: its list-detail screen replaces the tab; null or unset shows the tab. */
-  listScreen?: { name: string } | null;
+  listScreen?: ListScreenState | null;
   /** New list screen (list-edit in create mode) the Courses tab opened; null or unset shows the tab. */
   listCreate?: { name: string; error: ListEditError } | null;
   /** Server link and unsynced count; when set, the connection detail shows under the header. */

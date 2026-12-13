@@ -1,5 +1,6 @@
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
+import type { ListDetailState } from "./ui/panel/listDetail";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
 
@@ -65,14 +66,20 @@ export function renderCoursesView(state: PanelState, handlers: PanelHandlers): H
     );
   }
   if (state.listScreen) {
-    // No list-items read exists in the core client yet, so concepts never load: a list with items
-    // shows the could-not-load line, an empty list shows the empty line. Never "ready" with no rows.
-    const { name } = state.listScreen;
-    const itemCount = state.lists?.find((list) => list.name === name)?.item_count;
-    const listState = itemCount === 0 ? ("empty" as const) : ("error" as const);
+    // Unset items while the list loads: "loading" shows no rows, no empty line, and keeps Generate course off.
+    const screen = state.listScreen;
+    const items = screen.items ?? [];
+    const listState: ListDetailState =
+      screen.itemsFailed === true
+        ? "error"
+        : screen.items === undefined
+          ? "loading"
+          : items.length === 0
+            ? "empty"
+            : "ready";
     return routeScreen(
       "list-detail",
-      { name, state: listState, concepts: [] },
+      { name: screen.name, state: listState, concepts: items.map((item) => item.label) },
       { onBack: () => handlers.onCloseList?.() },
     );
   }
