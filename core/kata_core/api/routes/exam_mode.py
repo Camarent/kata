@@ -168,8 +168,10 @@ def get_rules(cfg: Cfg) -> dict[str, Any]:
     503 when the rules file cannot be read or fails its checks. The body does not name the file.
     """
     try:
+        rules_path = _rules_path(cfg)
         rule_set = load_rules(
-            _rules_path(cfg),
+            rules_path,
+            allowed_root=rules_path.parent,
             max_rules=int(cfg.get("exam_mode", "max_rules")),
             max_selector_chars=int(cfg.get("exam_mode", "max_selector_chars")),
         )

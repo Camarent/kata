@@ -11,6 +11,7 @@ them. Nothing here reads the clock or keeps state between calls.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ OPTIONAL_RULE_KEYS = frozenset({"groupBy"})
 SELECTOR_KEYS = ("container", "option", "question")
 FORBIDDEN_SELECTOR_CHARS = ("<", ">", ";")
 SHIPPED_RULES_PATH = Path(__file__).with_name("default_rules.json")
+RULES_SUFFIX = ".json"
 
 
 class RulesError(ValueError):
@@ -44,10 +46,22 @@ class RuleSet:
     rules: tuple[Rule, ...]
 
 
-def load_rules(path: Path, *, max_rules: int, max_selector_chars: int) -> RuleSet:
-    """Read and check the rules file at `path`. Raises RulesError on any failed check."""
+def load_rules(
+    path: Path, *, allowed_root: Path, max_rules: int, max_selector_chars: int
+) -> RuleSet:
+    """Read and check the rules file at `path`. Raises RulesError on any failed check.
+
+    The real path (symlinks and `..` resolved) must be inside the real `allowed_root` and end in
+    `.json`. Both checks run before the file is read.
+    """
+    real_path = os.path.realpath(path)
+    # join with "" adds one trailing separator, and none when the root already ends in one
+    if not real_path.startswith(os.path.join(os.path.realpath(allowed_root), "")):
+        raise RulesError("rules file is outside the allowed folder")
+    if not real_path.endswith(RULES_SUFFIX):
+        raise RulesError("rules file must be a .json file")
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(Path(real_path).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise RulesError(f"rules file cannot be read as JSON: {exc}") from exc
     if not isinstance(raw, dict):

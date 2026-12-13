@@ -40,13 +40,77 @@ def _write(path: Path, rules: list[Any], version: Any = 1) -> Path:
 
 
 def _load(path: Path) -> RuleSet:
-    return load_rules(path, max_rules=MAX_RULES, max_selector_chars=MAX_SELECTOR_CHARS)
+    return load_rules(
+        path, allowed_root=path.parent, max_rules=MAX_RULES, max_selector_chars=MAX_SELECTOR_CHARS
+    )
 
 
 def test_valid_rules_file_loads(tmp_path: Path) -> None:
     path = _write(tmp_path / "rules.json", [_rule()])
     rule_set = _load(path)
     assert rule_set.version == 1
+    assert [r.id for r in rule_set.rules] == ["role-radiogroup"]
+
+
+def test_rejects_path_with_dotdot_that_leaves_allowed_root(tmp_path: Path) -> None:
+    allowed = tmp_path / "rules"
+    allowed.mkdir()
+    _write(tmp_path / "outside.json", [_rule()])
+    path = allowed / ".." / "outside.json"
+    with pytest.raises(RulesError, match="outside the allowed folder"):
+        load_rules(
+            path, allowed_root=allowed, max_rules=MAX_RULES, max_selector_chars=MAX_SELECTOR_CHARS
+        )
+
+
+def test_rejects_sibling_folder_that_shares_the_root_prefix(tmp_path: Path) -> None:
+    allowed = tmp_path / "rules"
+    allowed.mkdir()
+    sibling = tmp_path / "rules-other"
+    sibling.mkdir()
+    path = _write(sibling / "rules.json", [_rule()])
+    with pytest.raises(RulesError, match="outside the allowed folder"):
+        load_rules(
+            path, allowed_root=allowed, max_rules=MAX_RULES, max_selector_chars=MAX_SELECTOR_CHARS
+        )
+
+
+def test_rejects_symlink_in_allowed_root_pointing_outside(tmp_path: Path) -> None:
+    allowed = tmp_path / "rules"
+    allowed.mkdir()
+    target = _write(tmp_path / "outside.json", [_rule()])
+    link = allowed / "rules.json"
+    link.symlink_to(target)
+    with pytest.raises(RulesError, match="outside the allowed folder"):
+        load_rules(
+            link, allowed_root=allowed, max_rules=MAX_RULES, max_selector_chars=MAX_SELECTOR_CHARS
+        )
+
+
+def test_rejects_file_name_that_is_not_json(tmp_path: Path) -> None:
+    path = _write(tmp_path / "rules.txt", [_rule()])
+    with pytest.raises(RulesError, match="must be a .json file"):
+        _load(path)
+
+
+def test_normal_file_inside_allowed_root_loads(tmp_path: Path) -> None:
+    allowed = tmp_path / "rules"
+    allowed.mkdir()
+    path = _write(allowed / "rules.json", [_rule()])
+    rule_set = load_rules(
+        path, allowed_root=allowed, max_rules=MAX_RULES, max_selector_chars=MAX_SELECTOR_CHARS
+    )
+    assert [r.id for r in rule_set.rules] == ["role-radiogroup"]
+
+
+def test_file_loads_when_allowed_root_is_the_filesystem_root(tmp_path: Path) -> None:
+    path = _write(tmp_path / "rules.json", [_rule()])
+    rule_set = load_rules(
+        path,
+        allowed_root=Path(path.anchor),
+        max_rules=MAX_RULES,
+        max_selector_chars=MAX_SELECTOR_CHARS,
+    )
     assert [r.id for r in rule_set.rules] == ["role-radiogroup"]
 
 
@@ -179,7 +243,12 @@ EXPECTED_SHIPPED = (
 
 
 def test_shipped_rules_are_the_reader_groups() -> None:
-    rule_set = load_rules(SHIPPED_RULES_PATH, max_rules=50, max_selector_chars=300)
+    rule_set = load_rules(
+        SHIPPED_RULES_PATH,
+        allowed_root=SHIPPED_RULES_PATH.parent,
+        max_rules=50,
+        max_selector_chars=300,
+    )
     assert rule_set.rules == EXPECTED_SHIPPED
 
 
