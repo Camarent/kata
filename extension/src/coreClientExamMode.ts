@@ -27,6 +27,8 @@ export interface ExamModeProposal {
   concept_id: number | null;
   topic_id: number | null;
   name: string | null;
+  /** The state a confirm marks the concept with: `known` for a right answer, `learning` for a weak one. */
+  target: string;
   decision: ExamModeProposalDecision | null;
 }
 

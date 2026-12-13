@@ -44,9 +44,19 @@ function decisionOf(decision: string | undefined): "confirmed" | "dismissed" | n
   return decision === "confirmed" || decision === "dismissed" ? decision : null;
 }
 
+/** Only a known target counts as known; anything else is shown as Needs practice. */
+function targetOf(target: string): "known" | "learning" {
+  return target === "known" ? "known" : "learning";
+}
+
 /** A core proposal as a row of the proposals screen. */
 function proposalRow(proposal: ExamModeProposal): ExamModeProposalRow {
-  return { key: proposal.key, name: proposal.name ?? "", decision: decisionOf(proposal.decision?.decision) };
+  return {
+    key: proposal.key,
+    name: proposal.name ?? "",
+    target: targetOf(proposal.target),
+    decision: decisionOf(proposal.decision?.decision),
+  };
 }
 
 /** What the exam-mode wiring needs from the panel boot: the state, the panel message senders and the redraw. */

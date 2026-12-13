@@ -13,10 +13,10 @@ const INVENTORY: { id: string; text: string[] }[] = JSON.parse(
 const PROPOSALS = INVENTORY.find((s) => s.id === "em-proposals");
 
 const ROWS: ExamModeProposalRow[] = [
-  { key: "concept:1", name: "TCP handshake", decision: null },
-  { key: "concept:2", name: "DNS caching", decision: null },
-  { key: "concept:3", name: "Subnetting", decision: "confirmed" },
-  { key: "concept:4", name: "ARP", decision: "dismissed" },
+  { key: "concept:1", name: "TCP handshake", target: "learning", decision: null },
+  { key: "concept:2", name: "DNS caching", target: "learning", decision: null },
+  { key: "concept:3", name: "Subnetting", target: "learning", decision: "confirmed" },
+  { key: "concept:4", name: "ARP", target: "learning", decision: "dismissed" },
 ];
 
 function handlers() {
@@ -37,15 +37,45 @@ describe("exam mode proposals screen", () => {
     expect(EXAM_MODE_TEXT.propConfirm).toBe(PROPOSALS?.text[0]);
     expect(EXAM_MODE_TEXT.propDismiss).toBe(PROPOSALS?.text[1]);
     expect(EXAM_MODE_TEXT.propNeedsPractice).toBe(PROPOSALS?.text[2]);
+    expect(EXAM_MODE_TEXT.propKnown).toBe(PROPOSALS?.text[3]);
     expect(typeof SCREENS["em-proposals"]).toBe("function");
   });
 
   it("shows each name with the Needs practice label and the Confirm and Dismiss buttons", () => {
     const box = renderExamModeProposals(ROWS, handlers());
     const row = rowFor(box, "TCP handshake");
-    expect(row.querySelector(".em-prop-needs-practice")?.textContent).toBe(PROPOSALS?.text[2]);
+    expect(row.querySelector(".state")?.textContent).toBe(PROPOSALS?.text[2]);
     expect(row.querySelector(".em-prop-confirm")?.textContent).toBe(PROPOSALS?.text[0]);
     expect(row.querySelector(".em-prop-dismiss")?.textContent).toBe(PROPOSALS?.text[1]);
+  });
+
+  it("a Known row shows the Known label and still offers Confirm and Dismiss", () => {
+    const box = renderExamModeProposals([{ key: "concept:5", name: "Gateways", target: "known", decision: null }], handlers());
+    const row = rowFor(box, "Gateways");
+    expect(row.querySelector(".state")?.textContent).toBe(PROPOSALS?.text[3]);
+    expect(row.querySelector(".em-prop-confirm")).not.toBeNull();
+    expect(row.querySelector(".em-prop-dismiss")).not.toBeNull();
+  });
+
+  it("confirm on a Known row sends its key, then the row shows the stored decision", () => {
+    const h = handlers();
+    const box = renderExamModeProposals([{ key: "concept:5", name: "Gateways", target: "known", decision: null }], h);
+    rowFor(box, "Gateways").querySelector<HTMLButtonElement>(".em-prop-confirm")?.click();
+    expect(h.onConfirm).toHaveBeenCalledWith("concept:5");
+    const decided = renderExamModeProposals(
+      [{ key: "concept:5", name: "Gateways", target: "known", decision: "confirmed" }],
+      h,
+    );
+    const after = rowFor(decided, "Gateways");
+    expect(after.querySelector("wa-button")).toBeNull();
+    expect(after.querySelector(".em-prop-decision")?.textContent).toBe(PROPOSALS?.text[0]);
+  });
+
+  it("sets concept names as text, so an image tag with onerror adds no element", () => {
+    const hostile = '<img src="x" onerror="window.__pwned = true">';
+    const box = renderExamModeProposals([{ key: "concept:6", name: hostile, target: "learning", decision: null }], handlers());
+    expect(box.querySelector("img")).toBeNull();
+    expect(rowFor(box, hostile).querySelector(".em-prop-name")?.textContent).toBe(hostile);
   });
 
   it("confirm calls onConfirm once with the row key and nothing else", () => {

@@ -2,10 +2,11 @@ import type { JSX } from "preact";
 import { mountPreact } from "../jsx/mount";
 import { EXAM_MODE_TEXT } from "../strings";
 
-/** One exam-mode proposal row: its key, its concept name and the decision already taken, if any. */
+/** One exam-mode proposal row: its key, its concept name, the state a confirm sets and the decision already taken, if any. */
 export interface ExamModeProposalRow {
   key: string;
   name: string;
+  target: "known" | "learning";
   decision: "confirmed" | "dismissed" | null;
 }
 
@@ -21,7 +22,9 @@ function ProposalRow({ row, onConfirm, onDismiss }: ProposalRowProps): JSX.Eleme
   return (
     <li class="em-proposal">
       <span class="em-prop-name">{row.name}</span>{" "}
-      <span class="state em-prop-needs-practice">{EXAM_MODE_TEXT.propNeedsPractice}</span>
+      <span class={`state em-prop-${row.target}`}>
+        {row.target === "known" ? EXAM_MODE_TEXT.propKnown : EXAM_MODE_TEXT.propNeedsPractice}
+      </span>
       {row.decision === null ? (
         <>
           <wa-button class="em-prop-confirm" onClick={() => onConfirm(row.key)}>
@@ -53,8 +56,8 @@ function ExamModeProposals({ rows, onConfirm, onDismiss }: ExamModeProposalsHand
 }
 
 /**
- * Exam-mode proposals: one row per proposal with its name and the Needs practice label, then
- * Confirm and Dismiss. A row with a decision shows the decision and no buttons; core treats a
+ * Exam-mode proposals: one row per proposal with its name and its target label (Known or Needs
+ * practice), then Confirm and Dismiss. A row with a decision shows the decision and no buttons; core treats a
  * repeat call as a no-op, so a decided row is never sent again from here.
  */
 export function renderExamModeProposals(rows: ExamModeProposalRow[], handlers: ExamModeProposalsHandlers): HTMLElement {

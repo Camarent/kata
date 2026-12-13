@@ -1121,6 +1121,7 @@ export const TEXT_EM_PROPOSALS = [
   "Confirm",
   "Dismiss",
   "Needs practice",
+  "Known",
 ] as const;
 
 export const TEXT_EM_ERROR = [
@@ -1149,6 +1150,7 @@ export const EXAM_MODE_TEXT = {
   propConfirm: TEXT_EM_PROPOSALS[0],
   propDismiss: TEXT_EM_PROPOSALS[1],
   propNeedsPractice: TEXT_EM_PROPOSALS[2],
+  propKnown: TEXT_EM_PROPOSALS[3],
   errorCore: TEXT_EM_ERROR[0],
   errorIdle: TEXT_EM_ERROR[1],
 } as const;
