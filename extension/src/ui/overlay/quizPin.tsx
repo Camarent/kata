@@ -4,7 +4,11 @@
  * mode and when the section has no new concepts. Text comes from the approved strings.
  */
 import { render, type JSX } from "preact";
-import { INLINE_QUIZ_PIN_PENDING_COPY, QUIZ_RUN_TEXT, TEXT_INLINE_QUIZ_PIN } from "../strings";
+import {
+  INLINE_QUIZ_PIN_PENDING_COPY,
+  QUIZ_RUN_TEXT,
+  TEXT_INLINE_QUIZ_PIN,
+} from "../strings";
 import { overlayMount } from "./shadowHost";
 
 const [LABEL, COUNT] = TEXT_INLINE_QUIZ_PIN;
@@ -32,14 +36,26 @@ export interface QuizPinActions {
 }
 
 /**
+ * The one hide rule of the section quiz pin: true in exam mode (`blocked`), in focus mode, or with
+ * fewer new concepts than QUIZ_PIN_MIN_NEW_CONCEPTS.
+ */
+function pinHidden(props: QuizPinProps): boolean {
+  return (
+    Boolean(props.blocked) ||
+    props.focus ||
+    props.newConceptCount < QUIZ_PIN_MIN_NEW_CONCEPTS
+  );
+}
+
+/**
  * Section quiz pin card: "Quiz this section" with "Up to 5 questions", the offline notice with the
  * button disabled, and a visible "Dismiss" that closes the offer without answering. Renders nothing
- * in focus mode, in exam mode (`blocked`) or with no new concepts.
+ * when `pinHidden` holds.
  */
 export function QuizPin(
   props: QuizPinProps & { actions: QuizPinActions; onDismiss: () => void },
 ): JSX.Element | null {
-  if (props.blocked || props.focus || props.newConceptCount < QUIZ_PIN_MIN_NEW_CONCEPTS) return null;
+  if (pinHidden(props)) return null;
   return (
     <div class="kata-quiz-pin">
       <button
@@ -118,13 +134,7 @@ export function renderQuizPin(
   props: QuizPinProps,
   actions: QuizPinActions,
 ): HTMLElement | null {
-  if (
-    props.blocked ||
-    props.focus ||
-    props.newConceptCount < QUIZ_PIN_MIN_NEW_CONCEPTS ||
-    isDismissed(doc)
-  )
-    return null;
+  if (pinHidden(props) || isDismissed(doc)) return null;
   const container = overlayMount(doc);
   const onDismiss = (): void => {
     recordDismissal(doc);
