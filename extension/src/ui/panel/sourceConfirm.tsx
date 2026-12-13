@@ -7,13 +7,13 @@ import { selectedConceptIds, type TrackTree, type TrackTreePath } from "../../tr
 const [TITLE, NOTE, REMOVE, ADD, CANCEL, FAILED] = TEXT_SOURCE_CONFIRM_TREE;
 
 /** Props of the confirm-new-topics screen: the area > topic > concept tree and whether the read failed. */
-interface SourceConfirmProps {
+export interface SourceConfirmProps {
   tree: TrackTree;
   failed: boolean;
 }
 
 /** Actions of the confirm-new-topics screen; each runs only on a click. */
-interface SourceConfirmHandlers {
+export interface SourceConfirmHandlers {
   onRemove: (path: TrackTreePath) => void;
   onAddToTrack: () => void;
   onCancel: () => void;

@@ -19,6 +19,7 @@ import type { ListEditError } from "./ui/panel/listEdit";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
+import type { TrackTree } from "./trackTree";
 
 /** The course page the Courses tab opened: its title and version, and its concepts once loaded. */
 export interface CoursePageState {
@@ -100,6 +101,15 @@ export type TrackScreen =
   | { kind: "detail"; trackId: number }
   | { kind: "create" }
   | { kind: "source-add"; trackId: number }
+  | {
+      kind: "source-confirm";
+      trackId: number;
+      /** The pasted text; sent as the source body only when Add to track is clicked. */
+      text: string;
+      /** Concepts the read found, minus the ones the user removed. */
+      tree: TrackTree;
+      failed: boolean;
+    }
   | { kind: "quiz"; trackId: number };
 
 /** Review tab Quiz me run: its status, the mini quiz questions loaded and the index of the shown one. */
