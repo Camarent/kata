@@ -137,7 +137,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   const allowlistClient = (): CoreClient | null => {
     const session = state.session;
     if (session === null) return null;
-    return new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: fetch });
+    // Wrapped: the transport calls fetchImpl as a method, and a bare window fetch throws "Illegal invocation" then.
+    return new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
   };
 
   /** Loads the allowed sources into the state and redraws. A failed list keeps the last one and shows the failed status. */
@@ -261,7 +262,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     async onShowQueue() {
       const session = state.session;
       if (session === null) return;
-      const client = new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: fetch });
+      const client = new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
       const marks = await new OfflineQueue(api.storage.local, client).pending();
       state.queue = marks.map(queuedMarkView);
       draw();
