@@ -2017,6 +2017,45 @@
         "title": "ListIn",
         "type": "object"
       },
+      "ListItemOut": {
+        "properties": {
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "topic_label": {
+            "title": "Topic Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept_id",
+          "label",
+          "topic_label"
+        ],
+        "title": "ListItemOut",
+        "type": "object"
+      },
+      "ListItemsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ListItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ListItemsOut",
+        "type": "object"
+      },
       "ListNameIn": {
         "properties": {
           "name": {
@@ -9943,6 +9982,62 @@
           }
         },
         "summary": "Course From List Route"
+      }
+    },
+    "/v1/lists/{list_id}/items": {
+      "get": {
+        "description": "The visible concepts of the caller's list in label order, with their topic label. 404 when not owned.",
+        "operationId": "get_list_items_route_v1_lists__list_id__items_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "title": "List Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListItemsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get List Items Route"
       }
     },
     "/v1/lists/{list_id}/topics/{topic_id}": {
