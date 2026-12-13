@@ -10,8 +10,27 @@ import { trackHandlers } from "../src/sidepanelTracks";
 import { JOBS_LINE_TEXT } from "../src/ui/panel/jobsLine";
 import { SCAN_RESULTS_TEXT } from "../src/ui/strings";
 import type { PanelTab } from "../src/types";
+import type { TrackTreeInput } from "../src/trackTree";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
+
+/** A source that reads as one concept, so the confirm screen has a concept to add. */
+const ONE_CONCEPT: TrackTreeInput[] = [
+  { id: 1, label: "Ownership", topic: "Memory", area: "Rust" },
+];
+const readOneConcept = () => Promise.resolve(ONE_CONCEPT);
+
+/** Submits the add-source text and presses Add to track on the confirm screen that opens. */
+async function submitAndConfirm(
+  track: ReturnType<typeof trackHandlers>,
+  state: PanelState,
+): Promise<void> {
+  track.sourceAdd?.onAddSource("some text");
+  await vi.waitFor(() =>
+    expect(state.trackScreen?.kind).toBe("source-confirm"),
+  );
+  track.sourceConfirm?.onAddToTrack();
+}
 
 /** Every control the panel draws that a job could disable: plain buttons, Web Awesome buttons and tabs. */
 const CONTROL_SELECTOR = "button, wa-button, wa-tab";
@@ -218,8 +237,9 @@ describe("background jobs line", () => {
         }),
       draw: () => {},
       openCourseGenerate: () => {},
+      readSource: readOneConcept,
     });
-    track.sourceAdd?.onAddSource("some text");
+    await submitAndConfirm(track, state);
     // Closing the screen clears its status; the send still runs.
     state.trackScreen = null;
     state.sourceAddStatus = undefined;
@@ -257,8 +277,9 @@ describe("background jobs line", () => {
       },
       draw: () => {},
       openCourseGenerate: () => {},
+      readSource: readOneConcept,
     });
-    track.sourceAdd?.onAddSource("some text");
+    await submitAndConfirm(track, state);
     // Closing the screen clears its status; the send still runs.
     state.trackScreen = null;
     state.sourceAddStatus = undefined;
@@ -287,8 +308,9 @@ describe("background jobs line", () => {
       send: async () => ({ ok: true, data: [] }) as never,
       draw: () => {},
       openCourseGenerate: () => {},
+      readSource: readOneConcept,
     });
-    track.sourceAdd?.onAddSource("some text");
+    await submitAndConfirm(track, state);
     // The add and its reload finish in microtasks; a macrotask turn lets both settle.
     await new Promise((resolve) => setTimeout(resolve, 0));
     renderPanel(root, state, handlers());
