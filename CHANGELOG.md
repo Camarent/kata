@@ -5,6 +5,40 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.25] - 2026-12-13
+
+### Added
+
+- page route queues model fallback text with max_page_chars cap
+- fetch and store rules at start, send every question read
+- proposal rows show Known or Needs practice target
+- right answers propose a concept as Known
+- rule-driven reader reads every question on the page
+
+### Fixed
+
+- discard import tickets on fail path; validate page output before completing
+- express native groups as rule groupBy, drop the hard-coded path
+- drop a stale import start, key choices by index
+- regenerate docs/openapi.json after wave 4 merge
+- dropped imports free their preview, pending tickets expire
+- page output locks the session and raises on a position conflict
+- limit page text in content, prune limiter, pin page refusals
+- regenerate docs/openapi.json to match exam-mode routes
+- regenerate docs/openapi.json after exam-mode merge
+- catch deep-nesting in rules load, drop unused RULES_VERSION, name picked gap
+
+### Changed
+
+- document negative signal position rule of the worker lane
+- public names across exam-mode modules, no private cross-imports
+- ruff format recorder browser tests
+- record rules, fallback, import and their routes
+- drop PARTIAL status from gap report
+- drop a home path from the UI review copy
+- drop work-folder paths from the UI review copy
+- keep the agent UI review report where job worktrees can read it
+
 ## [0.4.24] - 2026-12-13
 
 ### Added
