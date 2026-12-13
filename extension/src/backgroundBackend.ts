@@ -155,7 +155,7 @@ export function createBackend(
   };
 
   return {
-    ...createExamModeBackend({ examClient, examFlag, stopRescan: () => scanner.stopRescan() }),
+    ...createExamModeBackend({ examClient, examFlag, storage: area, stopRescan: () => scanner.stopRescan() }),
     ...createSignInBackend({
       api,
       tokens,

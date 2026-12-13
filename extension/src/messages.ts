@@ -34,6 +34,15 @@ export interface ExamReadingMessage {
   picked: number | null;
 }
 
+/**
+ * Sent by the page to the background when no answer-detection rule read a question on it, while exam
+ * mode is on. Fire and forget. `text` is the capped visible page text (examModePageText).
+ */
+export interface ExamPageTextMessage {
+  type: "examMode:pageText";
+  text: string;
+}
+
 /** Answer to `scan`: the page blocks, id and text only (no DOM references). */
 export interface ScanResponse {
   blocks: { id: string; text: string; heading?: string }[];
@@ -44,7 +53,9 @@ export interface RuntimeLike {
   onMessage: {
     addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void): void;
   };
-  sendMessage(message: PageMutatedMessage | ExamReadingMessage | PanelMessage | ScanProgressMessage): Promise<unknown>;
+  sendMessage(
+    message: PageMutatedMessage | ExamReadingMessage | ExamPageTextMessage | PanelMessage | ScanProgressMessage,
+  ): Promise<unknown>;
   /** chrome.runtime.getURL: the URL of an extension page. Optional in tests that never open one. */
   getURL?(path: string): string;
 }
@@ -209,6 +220,9 @@ export type PanelMessage =
   | { type: "panel:examMode:proposals" }
   | { type: "panel:examMode:confirm"; key: string; topicId?: number }
   | { type: "panel:examMode:dismiss"; key: string }
+  | { type: "panel:examMode:importStart"; text: string }
+  | { type: "panel:examMode:importPreview"; ticket: number }
+  | { type: "panel:examMode:importConfirm"; ticket: number; positions: number[] }
   | { type: "panel:ignored" }
   | { type: "panel:cloudUsage" }
   | { type: "panel:ignoreConcept"; conceptId: number }

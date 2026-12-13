@@ -9,7 +9,9 @@ import { PinPositionStore } from "./ui/card/pinPosition";
 import type { ContentMessage, ExamReadingMessage, RuntimeLike, ScanResponse } from "./messages";
 import { ExamModeFlag, type StorageChangeSource } from "./examMode";
 import { contentGate, failClosedFlag } from "./examModeGate";
-import { readExamQuestion, type ExamQuestion } from "./examModeReader";
+import { DEFAULT_RULES, readExamQuestions, type ExamQuestion } from "./examModeReader";
+import { EXAM_RULES_KEY, parseRules, type ExamRule } from "./examModeRules";
+import { createPageTextLimiter, pageTextOf } from "./examModePageText";
 import { hideExamUnreadable, showExamUnreadable } from "./ui/overlay/examModeUnreadable";
 import { createLastActionStore, type LastActionStore, undoMessages } from "./ui/undo";
 import { TEXT_FOCUS_CONFIRM } from "./ui/strings";
@@ -86,21 +88,31 @@ export interface ExamWatchFlag {
   sessionId(): string | null;
 }
 
+/** Rules from the value stored under EXAM_RULES_KEY; the bundled default when none are stored or none pass the checks. */
+export function rulesFromStorage(value: unknown): ExamRule[] {
+  const rules = parseRules({ rules: value });
+  return rules.length > 0 ? rules : DEFAULT_RULES;
+}
+
 /**
- * Watches `doc` for question changes while exam mode is on and reports each new reading through
- * `send`, which must not block. Position counts readings within one session. An identical repeated
- * reading is not re-sent; an unreadable page shows the notice and sends nothing. Returns the stop function.
+ * Watches `doc` for question changes while exam mode is on and reports every question `read` finds
+ * through `send`, which must not block. A question's position is its 1-based index in the list `read`
+ * returns, so it holds across reads. A reading is re-sent only when it differs from the one last sent
+ * for its position in this session. A page with no readable question shows the notice and sends nothing.
+ * Returns the stop function.
  */
 export function watchExamQuestion(
   doc: Document,
   flag: ExamWatchFlag,
   send: (message: ExamReadingMessage) => void,
-  read: (doc: Document) => ExamQuestion = readExamQuestion,
+  read: (doc: Document) => ExamQuestion[] = (page) => readExamQuestions(page, DEFAULT_RULES),
+  sendPage: (text: string) => void = () => undefined,
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let session: string | null = null;
-  let position = 0;
-  let lastKey: string | null = null;
+  let sentKeys = new Map<number, string>();
+  // Checked before the page text is built: a page that stays unreadable does not walk its body on every change.
+  const pageTextLimit = createPageTextLimiter(Date.now);
 
   const readNow = (): void => {
     if (!flag.isOn()) {
@@ -110,21 +122,25 @@ export function watchExamQuestion(
     const id = flag.sessionId();
     if (id !== session) {
       session = id;
-      position = 0;
-      lastKey = null;
+      sentKeys = new Map();
     }
-    const reading = read(doc);
-    if (reading.kind === "unreadable") {
+    const readable = read(doc).flatMap((reading, index) =>
+      reading.kind === "read" ? [{ position: index + 1, reading }] : [],
+    );
+    if (readable.length === 0) {
       showExamUnreadable(doc);
+      // No rule read the page: its visible text goes to the model fallback, at most once per interval per url.
+      if (pageTextLimit.allow(doc.URL)) sendPage(pageTextOf(doc));
       return;
     }
     hideExamUnreadable(doc);
-    const key = JSON.stringify([reading.question, reading.choices, reading.picked]);
-    if (key === lastKey) return;
-    lastKey = key;
-    position += 1;
-    const picked = reading.picked === null ? null : reading.choices.indexOf(reading.picked);
-    send({ type: "examMode:reading", position, question: reading.question, choices: reading.choices, picked });
+    for (const { position, reading } of readable) {
+      const key = JSON.stringify([reading.question, reading.choices, reading.picked]);
+      if (sentKeys.get(position) === key) continue;
+      sentKeys.set(position, key);
+      const picked = reading.picked === null ? null : reading.choices.indexOf(reading.picked);
+      send({ type: "examMode:reading", position, question: reading.question, choices: reading.choices, picked });
+    }
   };
   const schedule = (): void => {
     clearTimeout(timer);
@@ -384,11 +400,25 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
     },
   };
   registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate, lastAction);
+  // The rules the background stored at exam start; the bundled default until storage has them.
+  let examRules: ExamRule[] = DEFAULT_RULES;
+  chrome.storage.local
+    .get(EXAM_RULES_KEY)
+    .then((items) => {
+      examRules = rulesFromStorage(items[EXAM_RULES_KEY]);
+    })
+    .catch(() => undefined);
+  chrome.storage.onChanged.addListener((changed) => {
+    const change = changed[EXAM_RULES_KEY];
+    if (change !== undefined) examRules = rulesFromStorage(change.newValue);
+  });
   // Readings are fire and forget: the content side never waits for the background to answer.
   watchExamQuestion(
     document,
     { isOn: () => flag.isOn(), sessionId: () => rawFlag.current()?.sessionId ?? null },
     (message) => void chrome.runtime.sendMessage(message).catch(() => undefined),
+    (page) => readExamQuestions(page, examRules),
+    (text) => void chrome.runtime.sendMessage({ type: "examMode:pageText", text }).catch(() => undefined),
   );
   // A failed mount is already cleaned up; the page works without the floating UI.
   mountFloatingUi(document, chrome.storage.local, chrome.runtime, gate, lastAction, chrome.storage.onChanged)

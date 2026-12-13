@@ -14,8 +14,20 @@ from collections.abc import Mapping
 from kata_core.config import Config
 from kata_core.modelhost.spec import KINDS as MODELHOST_KINDS
 
-from kata_worker.core_client import CoreClient, CoreError
-from kata_worker.handlers import Handler, exam_mode_analyse, load_handlers
+from kata_worker.core_client import (
+    EXAM_KIND_IMPORT,
+    EXAM_KIND_PAGE,
+    CoreClient,
+    CoreError,
+    ExamAnalysisItem,
+)
+from kata_worker.handlers import (
+    Handler,
+    exam_mode_analyse,
+    exam_mode_extract,
+    exam_mode_import,
+    load_handlers,
+)
 from kata_worker.modelhost.section import MODELHOST_SECTION
 from kata_worker.providers.router import Router, build_router
 from kata_worker.user_context import current_job_user
@@ -38,6 +50,14 @@ def claimable_handlers(cfg: Config) -> Mapping[str, Handler]:
     return {kind: handle for kind, handle in HANDLERS.items() if kind not in MODELHOST_KINDS}
 
 
+def _lease_lane_item(client: CoreClient) -> ExamAnalysisItem | None:
+    """The question lane first; the file import lane only when the question lane is empty."""
+    item = client.next_exam_analysis()
+    if item is None:
+        item = client.next_exam_import()
+    return item
+
+
 def run_once(
     client: CoreClient,
     router: Router,
@@ -51,7 +71,7 @@ def run_once(
     """
     if poll_lane:
         try:
-            item = client.next_exam_analysis()
+            item = _lease_lane_item(client)
         except (CoreError, OSError, http.client.HTTPException) as exc:
             # A broken lane route must not starve the job path: log it and report the pass idle,
             # so run_forever polls the job route next.
@@ -60,7 +80,12 @@ def run_once(
         if item is None:
             return False
         with current_job_user(item.user_id), client.serving_exam(item.ticket):
-            exam_mode_analyse.handle_item(item, router, client)
+            if item.kind == EXAM_KIND_IMPORT:
+                exam_mode_import.handle_import(item, router, client)
+            elif item.kind == EXAM_KIND_PAGE:
+                exam_mode_extract.handle_page(item, router, client)
+            else:
+                exam_mode_analyse.handle_item(item, router, client)
         return True
     job = client.next_job(tuple(sorted(handlers)))
     if job is None:

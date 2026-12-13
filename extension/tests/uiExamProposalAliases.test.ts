@@ -55,6 +55,7 @@ describe("exam mode proposals carry concept aliases", () => {
     expect(rows[0]).toEqual({
       key: "concept:1",
       name: "TCP handshake",
+      target: "learning",
       decision: null,
       aliases: ["three-way handshake"],
     });

@@ -27,6 +27,25 @@ def test_fifo_order() -> None:
     assert lane.lease(now=0.0) is None
 
 
+def test_page_item_keeps_its_kind_and_shares_the_lane() -> None:
+    lane = AnalysisLane(max_items=1, lease_seconds=LEASE)
+    page = LaneItem(
+        ticket=1,
+        user_id=1,
+        session_id=7,
+        position=0,
+        text="page",
+        choices=(),
+        kind=lane_mod.KIND_PAGE,
+    )
+    assert lane.put(page, now=0.0)
+    assert lane.put(_item(2), now=0.0) is False
+    leased = lane.lease(now=0.0)
+    assert leased is not None
+    assert leased.kind == lane_mod.KIND_PAGE
+    assert _item(3).kind == lane_mod.KIND_SIGNAL
+
+
 def test_full_lane_refuses_put() -> None:
     lane = AnalysisLane(max_items=2, lease_seconds=LEASE)
     assert lane.put(_item(1), now=0.0)

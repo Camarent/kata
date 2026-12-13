@@ -3,9 +3,9 @@ import { wireBackground, type ChromeLike } from "../src/background";
 import type { Backend } from "../src/backgroundBackend";
 import { ExamModeFlag, type ExamSessionReply } from "../src/examMode";
 import { watchExamQuestion } from "../src/content";
+import { PAGE_TEXT_MIN_INTERVAL_MS } from "../src/examModePageText";
 import type { ExamReadingMessage } from "../src/messages";
 import type { StorageArea } from "../src/tokenStore";
-import { readExamQuestion } from "../src/examModeReader";
 
 const T0 = 1_700_000_000_000;
 const SENTINEL_QUESTION = "SENTINEL-QUESTION-7f3a";
@@ -18,6 +18,8 @@ const READABLE_PAGE = `
   <h2>${SENTINEL_QUESTION}</h2>
   <label><input type="radio" name="q1" checked> ${SENTINEL_CHOICE}</label>
   <label><input type="radio" name="q1"> ${SENTINEL_OTHER}</label>`;
+const SENTINEL_PAGE = "SENTINEL-PAGE-2e8d";
+const SENTINEL_PASSWORD = "SENTINEL-PASSWORD-5a6c";
 
 /** One write seen by the recording storage fakes: which area, which key, which value. */
 interface Write {
@@ -121,7 +123,7 @@ describe("exam mode leak: question text stays out of storage and the console", (
     stop = watchExamQuestion(document, contentFlag, (m) => {
       sentToBackground.push(m);
       listener(m, {}, () => undefined);
-    }, readExamQuestion);
+    });
     document.body.dispatchEvent(new Event("change", { bubbles: true }));
     vi.advanceTimersByTime(1000);
     await drain();
@@ -151,5 +153,113 @@ describe("exam mode leak: question text stays out of storage and the console", (
         expect(JSON.stringify(call)).not.toContain("SENTINEL");
       }
     }
+  });
+
+  it("page text reaches only the request body of the page send; storage and console never see it", async () => {
+    document.body.innerHTML = `<p>${SENTINEL_PAGE}</p><input type="password" value="${SENTINEL_PASSWORD}">`;
+    const areas = recordingAreas(writes);
+    const storage = { local: areas.local, session: areas.session, sync: areas.sync, onChanged: { addListener: () => undefined } };
+    const flag = new ExamModeFlag(storage.local, storage.onChanged);
+    await flag.set({ sessionId: "7", startedAt: T0, lastActivityAt: T0, idleTimeoutSeconds: 3 * 3600 });
+
+    const pageBodies: string[] = [];
+    const examModePage = vi.fn(async (_sessionId: number, text: string) => {
+      pageBodies.push(text);
+      return { status: 202 };
+    });
+    const backend = { examModePage } as unknown as Backend;
+    const api = {
+      action: { onClicked: { addListener: () => undefined } },
+      tabs: { onUpdated: { addListener: () => undefined } },
+      storage,
+      runtime: {
+        onMessage: {
+          addListener: (fn: typeof listener) => {
+            listener = fn;
+          },
+        },
+      },
+    } as unknown as ChromeLike;
+    wireBackground(api, backend, { flag, now: () => T0 });
+
+    const contentFlag = { isOn: () => flag.isOn(T0), sessionId: () => "7" };
+    stop = watchExamQuestion(
+      document,
+      contentFlag,
+      () => undefined,
+      undefined,
+      (text) => listener({ type: "examMode:pageText", text }, { tab: { url: "https://exam.test/page" } }, () => undefined),
+    );
+    document.body.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(1000);
+    await drain();
+
+    expect(examModePage).toHaveBeenCalledTimes(1);
+    expect(pageBodies[0]).toContain(SENTINEL_PAGE);
+    expect(pageBodies[0]).not.toContain(SENTINEL_PASSWORD);
+    for (const write of writes) {
+      expect(JSON.stringify(write)).not.toContain("SENTINEL");
+    }
+    for (const spy of consoleSpies) {
+      for (const call of spy.mock.calls) {
+        expect(JSON.stringify(call)).not.toContain("SENTINEL");
+      }
+    }
+  });
+
+  it.each([503, 413])("a page send answered %i is not retried", async (status) => {
+    document.body.innerHTML = `<p>${SENTINEL_PAGE}</p>`;
+    const areas = recordingAreas(writes);
+    const storage = { local: areas.local, session: areas.session, sync: areas.sync, onChanged: { addListener: () => undefined } };
+    const flag = new ExamModeFlag(storage.local, storage.onChanged);
+    await flag.set({ sessionId: "7", startedAt: T0, lastActivityAt: T0, idleTimeoutSeconds: 3 * 3600 });
+
+    const examModePage = vi.fn(async (_sessionId: number, _text: string) => ({ status }));
+    const backend = { examModePage } as unknown as Backend;
+    const api = {
+      action: { onClicked: { addListener: () => undefined } },
+      tabs: { onUpdated: { addListener: () => undefined } },
+      storage,
+      runtime: {
+        onMessage: {
+          addListener: (fn: typeof listener) => {
+            listener = fn;
+          },
+        },
+      },
+    } as unknown as ChromeLike;
+    wireBackground(api, backend, { flag, now: () => T0 });
+
+    const contentFlag = { isOn: () => flag.isOn(T0), sessionId: () => "7" };
+    stop = watchExamQuestion(
+      document,
+      contentFlag,
+      () => undefined,
+      undefined,
+      (text) => listener({ type: "examMode:pageText", text }, { tab: { url: "https://exam.test/refused" } }, () => undefined),
+    );
+    document.body.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(1000);
+    await drain();
+
+    expect(examModePage).toHaveBeenCalledTimes(1);
+  });
+
+  it("the content side builds and sends page text at most once per interval for one page", async () => {
+    document.body.innerHTML = `<p>${SENTINEL_PAGE}</p>`;
+    const sendPage = vi.fn((_text: string) => undefined);
+    const contentFlag = { isOn: () => true, sessionId: () => "7" };
+    stop = watchExamQuestion(document, contentFlag, () => undefined, undefined, sendPage);
+
+    document.body.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(1000);
+    document.body.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(1000);
+    expect(sendPage).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(PAGE_TEXT_MIN_INTERVAL_MS);
+    document.body.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(1000);
+    expect(sendPage).toHaveBeenCalledTimes(2);
   });
 });

@@ -249,6 +249,10 @@ export function renderSettingsView(
     );
     return tab;
   }
+  if (state.examScreen?.kind === "em-import" && handlers.examModeImport !== undefined) {
+    tab.append(drawScreen("em-import", state.examScreen.view, handlers.examModeImport));
+    return tab;
+  }
   const open = (page: SettingsPage) => {
     void handlers.onOpenSettingsPage?.(page);
   };

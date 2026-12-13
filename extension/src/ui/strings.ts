@@ -1104,6 +1104,7 @@ export const LIST_DELETE_TEXT = {
 export const TEXT_EM_SWITCH = [
   "Exam mode",
   "Answers on this page are recorded while on.",
+  "Import exam",
 ] as const;
 
 export const TEXT_EM_PIN = ["Exam mode", "Exam mode is on: recording"] as const;
@@ -1126,11 +1127,29 @@ export const TEXT_EM_PROPOSALS = [
   "Confirm",
   "Dismiss",
   "Needs practice",
+  "Known",
 ] as const;
 
 export const TEXT_EM_ERROR = [
   "Kata core is not reachable. Exam mode is off.",
   "Exam mode ended: the session was idle.",
+] as const;
+
+/** Exam file import: choose control, the reading line, the preview screen's labels and its errors. */
+export const TEXT_EM_IMPORT = [
+  "Choose file",
+  "Only text files (.txt, .md) can be imported.",
+  "The file is over 1 MB.",
+  "Reading the file...",
+  "Import exam questions",
+  "Keep",
+  "Right",
+  "Wrong",
+  "New concepts",
+  "Updated concepts",
+  "Confirm import",
+  "Cancel",
+  "The file could not be read.",
 ] as const;
 
 /** Named exam-mode strings: read these by key, not by TEXT_EM_<ID> position. Each value is one entry of the named TEXT_EM_ array. */
@@ -1154,8 +1173,23 @@ export const EXAM_MODE_TEXT = {
   propConfirm: TEXT_EM_PROPOSALS[0],
   propDismiss: TEXT_EM_PROPOSALS[1],
   propNeedsPractice: TEXT_EM_PROPOSALS[2],
+  propKnown: TEXT_EM_PROPOSALS[3],
   errorCore: TEXT_EM_ERROR[0],
   errorIdle: TEXT_EM_ERROR[1],
+  importChoose: TEXT_EM_IMPORT[0],
+  importTypeError: TEXT_EM_IMPORT[1],
+  importSizeError: TEXT_EM_IMPORT[2],
+  importPending: TEXT_EM_IMPORT[3],
+  importTitle: TEXT_EM_IMPORT[4],
+  importKeep: TEXT_EM_IMPORT[5],
+  importRight: TEXT_EM_IMPORT[6],
+  importWrong: TEXT_EM_IMPORT[7],
+  importNewConcepts: TEXT_EM_IMPORT[8],
+  importUpdated: TEXT_EM_IMPORT[9],
+  importConfirm: TEXT_EM_IMPORT[10],
+  importCancel: TEXT_EM_IMPORT[11],
+  importFailed: TEXT_EM_IMPORT[12],
+  importOpen: TEXT_EM_SWITCH[2],
 } as const;
 
 /** Exam-mode proposal row label before the concept's aliases. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */

@@ -105,7 +105,7 @@ def test_list_while_open_raises(conn: psycopg.Connection[Any]) -> None:
         list_proposals(conn, user, session_id)
 
 
-def test_list_groups_weak_analysed_signals_only(conn: psycopg.Connection[Any]) -> None:
+def test_list_groups_weak_and_right_analysed_signals(conn: psycopg.Connection[Any]) -> None:
     user = _user(conn, "grouper")
     topic = _topic(conn)
     existing = create_concept(conn, topic, "Ownership", owner_user_id=None)
@@ -117,7 +117,61 @@ def test_list_groups_weak_analysed_signals_only(conn: psycopg.Connection[Any]) -
 
     keys = [proposal.key for proposal in list_proposals(conn, user, session_id)]
 
-    assert keys == [f"concept:{existing}", f"name:{topic}:borrowing", "name:0:borrowing"]
+    assert keys == [
+        f"concept:{existing}",
+        f"name:{topic}:borrowing",
+        "name:0:borrowing",
+        f"name:{topic}:lifetimes",
+    ]
+
+
+def test_right_signal_proposes_known_target(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "right-only")
+    topic = _topic(conn)
+    existing = create_concept(conn, topic, "Ownership", owner_user_id=None)
+    session_id = _closed_session(conn, user)
+    _signal(conn, session_id, 1, "likely_right", topic, [existing], [])
+
+    proposals = list_proposals(conn, user, session_id)
+
+    assert [(p.key, p.target) for p in proposals] == [(f"concept:{existing}", "known")]
+
+
+def test_right_and_wrong_signal_for_one_concept_yields_learning_only(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user = _user(conn, "mixed")
+    topic = _topic(conn)
+    existing = create_concept(conn, topic, "Ownership", owner_user_id=None)
+    session_id = _closed_session(conn, user)
+    _signal(conn, session_id, 1, "likely_right", topic, [existing], [])
+    _signal(conn, session_id, 2, "likely_wrong", topic, [existing], [])
+
+    proposals = list_proposals(conn, user, session_id)
+
+    assert [(p.key, p.target) for p in proposals] == [(f"concept:{existing}", "learning")]
+
+
+def test_confirm_known_proposal_sets_known_with_session_evidence(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user = _user(conn, "knower")
+    topic = _topic(conn)
+    existing = create_concept(conn, topic, "Ownership", owner_user_id=None)
+    session_id = _closed_session(conn, user)
+    _signal(conn, session_id, 1, "likely_right", topic, [existing], [])
+
+    first = confirm(conn, user, session_id, f"concept:{existing}")
+    second = confirm(conn, user, session_id, f"concept:{existing}")
+
+    assert first == second
+    assert _mark(conn, user, existing) == ("known", "user")
+    row = conn.execute(
+        "SELECT evidence FROM concept_marks WHERE user_id = %s AND concept_id = %s",
+        (user, existing),
+    ).fetchone()
+    assert row is not None
+    assert row[0] == f"exam mode session {session_id}"
 
 
 def test_confirm_existing_concept_sets_learning(conn: psycopg.Connection[Any]) -> None:

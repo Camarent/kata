@@ -3,12 +3,13 @@ import { mountPreact } from "../jsx/mount";
 import { EXAM_MODE_TEXT, PROPOSAL_ALSO_KNOWN_AS } from "../strings";
 
 /**
- * One exam-mode proposal row: its key, its concept name, the concept's aliases (optional; shown as an
- * also-known-as line when non-empty) and the decision already taken, if any.
+ * One exam-mode proposal row: its key, its concept name, the state a confirm sets, the concept's aliases
+ * (optional; shown as an also-known-as line when non-empty) and the decision already taken, if any.
  */
 export interface ExamModeProposalRow {
   key: string;
   name: string;
+  target: "known" | "learning";
   aliases?: readonly string[];
   decision: "confirmed" | "dismissed" | null;
 }
@@ -29,7 +30,11 @@ function ProposalRow({ row, onConfirm, onDismiss }: ProposalRowProps): JSX.Eleme
         <span class="em-prop-aka">{`${PROPOSAL_ALSO_KNOWN_AS} ${row.aliases.join(", ")}`}</span>
       ) : null}
       <span class="em-prop-sep" aria-hidden="true">·</span>
-      <span class="state em-prop-needs-practice">{EXAM_MODE_TEXT.propNeedsPractice}</span>
+      {row.target === "known" ? (
+        <span class="state em-prop-known">{EXAM_MODE_TEXT.propKnown}</span>
+      ) : (
+        <span class="state em-prop-needs-practice">{EXAM_MODE_TEXT.propNeedsPractice}</span>
+      )}
       <span class="em-prop-actions">
         {row.decision === null ? (
           <>
@@ -63,8 +68,8 @@ function ExamModeProposals({ rows, onConfirm, onDismiss }: ExamModeProposalsHand
 }
 
 /**
- * Exam-mode proposals: one row per proposal with its name and the Needs practice label, then
- * Confirm and Dismiss. A row with a decision shows the decision and no buttons; core treats a
+ * Exam-mode proposals: one row per proposal with its name and its target label (Known or Needs
+ * practice), then Confirm and Dismiss. A row with a decision shows the decision and no buttons; core treats a
  * repeat call as a no-op, so a decided row is never sent again from here.
  */
 export function renderExamModeProposals(rows: ExamModeProposalRow[], handlers: ExamModeProposalsHandlers): HTMLElement {

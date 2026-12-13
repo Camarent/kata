@@ -2357,6 +2357,10 @@
             "title": "Choices",
             "type": "array"
           },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
           "picked": {
             "anyOf": [
               {
@@ -2396,7 +2400,8 @@
           "position",
           "question",
           "choices",
-          "picked"
+          "picked",
+          "kind"
         ],
         "title": "NextOut",
         "type": "object"
@@ -2464,27 +2469,6 @@
           "output"
         ],
         "title": "OutputRequest",
-        "type": "object"
-      },
-      "PageIn": {
-        "properties": {
-          "text": {
-            "minLength": 1,
-            "title": "Text",
-            "type": "string"
-          },
-          "url": {
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "url",
-          "text"
-        ],
-        "title": "PageIn",
         "type": "object"
       },
       "PlacedOut": {
@@ -2668,6 +2652,10 @@
             ],
             "title": "Name"
           },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
           "topic_id": {
             "anyOf": [
               {
@@ -2685,6 +2673,7 @@
           "concept_id",
           "topic_id",
           "name",
+          "target",
           "decision"
         ],
         "title": "ProposalOut",
@@ -3608,6 +3597,35 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "kata_core__api__routes__exam_mode__PageIn": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "PageIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__exam_mode_import__ConfirmIn": {
+        "properties": {
+          "positions": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Positions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "positions"
+        ],
+        "title": "ConfirmIn",
+        "type": "object"
+      },
       "kata_core__api__routes__exam_mode_proposals__ConfirmIn": {
         "properties": {
           "key": {
@@ -3726,6 +3744,27 @@
           "counts"
         ],
         "title": "TopicOut",
+        "type": "object"
+      },
+      "kata_core__api__routes__summary__PageIn": {
+        "properties": {
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "text"
+        ],
+        "title": "PageIn",
         "type": "object"
       },
       "kata_core__api__routes__topics__TopicOut": {
@@ -4728,9 +4767,19 @@
     },
     "/exam-mode/analysis/next": {
       "get": {
-        "description": "Lease the oldest queued question for `lane_seconds`. 204 when the lane is empty.",
+        "description": "Lease the oldest queued question for `lane_seconds`; with `import_items`, the oldest file import instead.\n\n204 when the lane has nothing of that kind.",
         "operationId": "next_item_exam_mode_analysis_next_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "import_items",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Import Items",
+              "type": "boolean"
+            }
+          },
           {
             "in": "header",
             "name": "authorization",
@@ -5009,6 +5058,218 @@
         "summary": "Record Exam Usage"
       }
     },
+    "/exam-mode/import": {
+      "post": {
+        "description": "Queue an exam file's text for the model parse. 202 with the ticket.\n\n413 when the body is over `max_import_chars` bytes, by Content-Length or as streamed. 422 when the body\nis not UTF-8. 503 when the store or the lane is full. Nothing is written to a table.",
+        "operationId": "post_import_exam_mode_import_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Import"
+      }
+    },
+    "/exam-mode/import/{ticket}": {
+      "get": {
+        "description": "The preview for `ticket`: 202 while pending, 200 when ready, 410 after its TTL, 404 for another user.",
+        "operationId": "get_import_exam_mode_import__ticket__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "title": "Ticket",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Import"
+      }
+    },
+    "/exam-mode/import/{ticket}/confirm": {
+      "post": {
+        "description": "Save the kept questions as a finished session. 200 with `session_id`; a repeat confirm returns the same id.\n\n404 for another user's ticket, 410 after the TTL, 409 while pending or when an exam session is open.\n422 when the kept positions are not unique or not inside the preview.",
+        "operationId": "confirm_import_exam_mode_import__ticket__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "title": "Ticket",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__exam_mode_import__ConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Import"
+      }
+    },
+    "/exam-mode/rules": {
+      "get": {
+        "description": "The answer-detection rules the extension reads. The file is read on every request.\n\n503 when the rules file cannot be read or fails its checks. The body does not name the file.",
+        "operationId": "get_rules_exam_mode_rules_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Rules Exam Mode Rules Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Rules"
+      }
+    },
     "/exam-mode/sessions": {
       "post": {
         "description": "The user's open session, or a new one. An open session that has gone idle ends first.",
@@ -5183,6 +5444,70 @@
           }
         },
         "summary": "End"
+      }
+    },
+    "/exam-mode/sessions/{session_id}/pages": {
+      "post": {
+        "description": "Queue one page of text that no rule read, for the model fallback. 202 with `queued` true or false.\n\n409 when the session has ended. 413 when the text is over `max_page_chars`. `queued` is false,\nand nothing enters the lane, when `[targets] exam_analyse` is \"cloud\". The lane holds the text in\nRAM only and writes no row for it. 503 when the lane is full. The text is never logged or returned.",
+        "operationId": "post_page_exam_mode_sessions__session_id__pages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__exam_mode__PageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Page"
       }
     },
     "/exam-mode/sessions/{session_id}/proposals": {
@@ -8032,7 +8357,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PageIn"
+                "$ref": "#/components/schemas/kata_core__api__routes__summary__PageIn"
               }
             }
           },

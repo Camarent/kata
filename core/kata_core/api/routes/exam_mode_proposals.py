@@ -17,10 +17,10 @@ from pydantic import BaseModel, Field
 from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
+from kata_core.exam_mode.errors import SessionOpenError
 from kata_core.exam_mode.proposals import (
     ProposalError,
     SessionNotFoundError,
-    SessionOpenError,
     confirm,
     dismiss,
     list_proposals,
@@ -55,6 +55,7 @@ class ProposalOut(BaseModel):
     concept_id: int | None
     topic_id: int | None
     name: str | None
+    target: str
     decision: DecisionOut | None
 
 
@@ -92,6 +93,7 @@ def proposals(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> list[Propos
             concept_id=item.concept_id,
             topic_id=item.topic_id,
             name=item.name,
+            target=item.target,
             decision=_decision_out(item.decision),
         )
         for item in found

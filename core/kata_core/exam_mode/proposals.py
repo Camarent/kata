@@ -1,11 +1,12 @@
 """Exam-mode proposals: group the weak analysed signals of a closed session, then confirm or dismiss.
 
-A proposal is a concept the practice exam showed as likely wrong or unsure. Its key is
-`concept:<id>` for an existing concept, or `name:<topic_id or 0>:<lower name>` for a name that
-matched nothing. Proposals are computed at read time from the stored signals; a key with a stored
-decision shows that decision. Confirm marks the concept learning (creating it first when it is still
-missing). Confirm and dismiss write one decision row per key: the first answer wins and a repeat call
-returns it without creating anything.
+A proposal is a concept the practice exam showed as likely wrong or unsure (target learning), or as
+likely right (target known). A concept with both a wrong and a right signal yields only the learning
+proposal. Its key is `concept:<id>` for an existing concept, or `name:<topic_id or 0>:<lower name>`
+for a name that matched nothing. Proposals are computed at read time from the stored signals; a key
+with a stored decision shows that decision. Confirm marks the concept with the proposal's target state
+(creating it first when it is still missing). Confirm and dismiss write one decision row per key: the
+first answer wins and a repeat call returns it without creating anything.
 
 Nothing here reads the clock. The session must be closed before its proposals are listed.
 """
@@ -17,6 +18,7 @@ from typing import Any
 
 import psycopg
 
+from kata_core.exam_mode.errors import SessionOpenError
 from kata_core.storage.concept_aliases import resolve_concept
 from kata_core.storage.concepts import concept_visible, create_concept, set_concept_mark
 from kata_core.storage.exam_mode import (
@@ -30,9 +32,11 @@ from kata_core.storage.exam_mode import (
 from kata_core.storage.taxonomy import topic_visible
 
 WEAK_OUTCOMES = ("likely_wrong", "unsure")
+RIGHT_OUTCOME = "likely_right"
 ANALYSED = "analysed"
 CONFIRMED = "confirmed"
 DISMISSED = "dismissed"
+KNOWN = "known"
 LEARNING = "learning"
 MARK_SOURCE = "user"
 
@@ -45,21 +49,25 @@ class SessionNotFoundError(LookupError):
     """The session does not exist or belongs to another user."""
 
 
-class SessionOpenError(RuntimeError):
-    """The session is still open; its proposals are not shown until it ends."""
-
-
 @dataclass(frozen=True)
 class Proposal:
     key: str
     concept_id: int | None
     topic_id: int | None
     name: str | None
+    target: str
     decision: StoredDecision | None
 
 
 def _name_key(topic_id: int | None, name: str) -> str:
     return f"name:{topic_id or 0}:{name.lower()}"
+
+
+def _offer(found: dict[str, Proposal], proposal: Proposal) -> None:
+    """Keep the first proposal per key; a learning proposal replaces a known one for the same key."""
+    current = found.get(proposal.key)
+    if current is None or (proposal.target == LEARNING and current.target == KNOWN):
+        found[proposal.key] = proposal
 
 
 def _closed_session(conn: psycopg.Connection[Any], user_id: int, session_id: int) -> None:
@@ -70,18 +78,23 @@ def _closed_session(conn: psycopg.Connection[Any], user_id: int, session_id: int
         raise SessionOpenError(f"exam session {session_id} is still open")
 
 
+def _target(outcome: str) -> str:
+    return KNOWN if outcome == RIGHT_OUTCOME else LEARNING
+
+
 def _candidates(conn: psycopg.Connection[Any], session_id: int) -> dict[str, Proposal]:
-    """Weak analysed signals grouped by key, in position order. Decisions are not read here."""
+    """Weak and right analysed signals grouped by key, in position order. Decisions are not read here."""
     found: dict[str, Proposal] = {}
     for signal in list_signals(conn, session_id):
-        if signal.status != ANALYSED or signal.outcome not in WEAK_OUTCOMES:
+        if signal.status != ANALYSED or signal.outcome not in (*WEAK_OUTCOMES, RIGHT_OUTCOME):
             continue
+        target = _target(signal.outcome)
         for concept_id in signal.concept_ids:
             key = f"concept:{concept_id}"
-            found.setdefault(key, Proposal(key, concept_id, signal.topic_id, None, None))
+            _offer(found, Proposal(key, concept_id, signal.topic_id, None, target, None))
         for name in signal.proposed_names:
             key = _name_key(signal.topic_id, name)
-            found.setdefault(key, Proposal(key, None, signal.topic_id, name, None))
+            _offer(found, Proposal(key, None, signal.topic_id, name, target, None))
     return found
 
 
@@ -92,7 +105,14 @@ def list_proposals(conn: psycopg.Connection[Any], user_id: int, session_id: int)
     for proposal in _candidates(conn, session_id).values():
         stored = get_decision(conn, session_id, proposal.key)
         proposals.append(
-            Proposal(proposal.key, proposal.concept_id, proposal.topic_id, proposal.name, stored)
+            Proposal(
+                proposal.key,
+                proposal.concept_id,
+                proposal.topic_id,
+                proposal.name,
+                proposal.target,
+                stored,
+            )
         )
     return proposals
 
@@ -104,14 +124,14 @@ def _find(conn: psycopg.Connection[Any], session_id: int, key: str) -> Proposal:
     return proposal
 
 
-def _learn(
+def _mark(
     conn: psycopg.Connection[Any],
     user_id: int,
     session_id: int,
     proposal: Proposal,
     topic_id: int | None,
 ) -> int:
-    """Mark the proposal's concept learning, creating it first when it is a name still missing."""
+    """Mark the proposal's concept with its target state, creating it first when it is a name still missing."""
     if proposal.concept_id is not None:
         concept_id = proposal.concept_id
         if not concept_visible(conn, user_id, concept_id):
@@ -132,7 +152,7 @@ def _learn(
         conn,
         user_id,
         concept_id,
-        state=LEARNING,
+        state=proposal.target,
         evidence=f"exam mode session {session_id}",
         source=MARK_SOURCE,
     )
@@ -157,7 +177,7 @@ def _answer(
         proposal = _find(conn, session_id, key)
         concept_id: int | None = None
         if decision == CONFIRMED:
-            concept_id = _learn(conn, user_id, session_id, proposal, topic_id)
+            concept_id = _mark(conn, user_id, session_id, proposal, topic_id)
         return put_decision(conn, session_id, key, decision, concept_id)
 
 

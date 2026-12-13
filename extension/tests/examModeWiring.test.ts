@@ -5,9 +5,11 @@ import { ExamModeFlag, type ExamSessionReply } from "../src/examMode";
 import { watchExamQuestion, type ExamWatchFlag } from "../src/content";
 import type { ExamReadingMessage } from "../src/messages";
 import type { StorageArea } from "../src/tokenStore";
-import { readExamQuestion } from "../src/examModeReader";
+import { DEFAULT_RULES, readExamQuestions } from "../src/examModeReader";
 import { queryDeep } from "./helpers/shadow";
 
+/** The reader the content script builds with the bundled rules. */
+const readAll = (page: Document) => readExamQuestions(page, DEFAULT_RULES);
 const HOUR_MS = 3600 * 1000;
 const T0 = 1_700_000_000_000;
 const UNREADABLE_ID = "kata-exam-unreadable";
@@ -56,7 +58,7 @@ describe("content question watch", () => {
   const flag: ExamWatchFlag = { isOn: () => on, sessionId: () => "7" };
 
   /** Starts the watch with `send`, then fires one change so a reading is due. */
-  function start(read = readExamQuestion, send = (m: ExamReadingMessage) => void sent.push(m)): void {
+  function start(read = readAll, send = (m: ExamReadingMessage) => void sent.push(m)): void {
     stops.push(watchExamQuestion(document, flag, send, read));
     document.body.dispatchEvent(new Event("change", { bubbles: true }));
     vi.advanceTimersByTime(1000);
@@ -98,7 +100,7 @@ describe("content question watch", () => {
 
   it("flag off: zero reads and zero messages", () => {
     on = false;
-    const read = vi.fn(readExamQuestion);
+    const read = vi.fn(readAll);
     start(read);
     expect(read).not.toHaveBeenCalled();
     expect(sent).toEqual([]);
@@ -111,13 +113,13 @@ describe("content question watch", () => {
       sent.push(m);
       return pending;
     };
-    start(readExamQuestion, send);
+    start(readAll, send);
     expect(sent).toHaveLength(1);
-    // A second question while the first send is still pending is sent at once too: nothing waits on the send.
+    // A changed reading at the same position while the first send is still pending is sent at once too: nothing waits on the send.
     document.body.innerHTML = READABLE_PAGE.replace("TS stand", "JS stand");
     document.body.dispatchEvent(new Event("change", { bubbles: true }));
     vi.advanceTimersByTime(1000);
-    expect(sent.map((m) => m.position)).toEqual([1, 2]);
+    expect(sent.map((m) => m.position)).toEqual([1, 1]);
   });
 });
 

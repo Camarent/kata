@@ -150,6 +150,11 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:examMode:confirm": (backend, message) =>
     refusable(() => backend.examModeConfirm(message.key, message.topicId)),
   "panel:examMode:dismiss": (backend, message) => refusable(() => backend.examModeDismiss(message.key)),
+  "panel:examMode:importStart": (backend, message) => refusable(() => backend.examModeImportStart(message.text)),
+  "panel:examMode:importPreview": (backend, message) =>
+    refusable(() => backend.examModeImportPreview(message.ticket)),
+  "panel:examMode:importConfirm": (backend, message) =>
+    refusable(() => backend.examModeImportConfirm(message.ticket, message.positions)),
   "panel:ignored": (backend) => refusable(() => backend.ignored()),
   "panel:cloudUsage": (backend) => refusable(() => backend.addonUsage()),
   "panel:ignoreConcept": (backend, message) => refusable(() => backend.ignoreConcept(message.conceptId)),

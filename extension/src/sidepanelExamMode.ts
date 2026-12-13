@@ -1,6 +1,13 @@
 import { CoreHttpError } from "./coreClient";
 import type { PanelMessage, PanelReply } from "./messages";
-import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn } from "./coreClientExamMode";
+import type {
+  ExamImportPreview,
+  ExamImportPreviewBody,
+  ExamModeProposal,
+  ExamModeProposalDecision,
+  ExamModeResultIn,
+} from "./coreClientExamMode";
+import type { ExamImportConfirmProps } from "./ui/panel/examImportConfirm";
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
 import type { ConceptAlias } from "./coreClientTypes";
@@ -45,6 +52,67 @@ function decisionOf(decision: string | undefined): "confirmed" | "dismissed" | n
   return decision === "confirmed" || decision === "dismissed" ? decision : null;
 }
 
+/** Only a known target counts as known; anything else is shown as Needs practice. */
+function targetOf(target: string): "known" | "learning" {
+  return target === "known" ? "known" : "learning";
+}
+
+/** Largest exam file the panel sends, in bytes (1 MB). The core also caps the text; this stops the send first. */
+export const IMPORT_FILE_MAX_BYTES = 1024 * 1024;
+/** Pause between preview polls, and how many polls before the import is reported as failed. */
+const IMPORT_POLL_MS = 1000;
+const IMPORT_POLL_TRIES = 60;
+/** HTTP statuses of the preview poll: 202 pending, 200 ready. */
+const HTTP_OK = 200;
+const HTTP_ACCEPTED = 202;
+
+/** A file is text when its MIME type is text/* or its name ends in .txt or .md. */
+function isTextFile(file: File): boolean {
+  return file.type.startsWith("text/") || /\.(txt|md)$/i.test(file.name);
+}
+
+/** Resolves after `ms`; the import poll is the only caller. */
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/** The preview view of the import screen (its `kind` is "ready"). */
+type ReadyImport = Extract<ExamImportConfirmProps, { kind: "ready" }>;
+
+/** One preview poll reply as the background sends it: the HTTP status and the preview body when ready. */
+interface ImportPreviewReply {
+  status: number;
+  body?: ExamImportPreviewBody;
+}
+
+/** A parsed preview as the screen shows it: every question kept, one row per new name and matched concept. */
+function readyView(preview: ExamImportPreview): ReadyImport {
+  const names = new Set<string>();
+  const matched = new Set<number>();
+  for (const question of preview.questions) {
+    question.proposed_names.forEach((name) => names.add(name));
+    question.concept_ids.forEach((id) => matched.add(id));
+  }
+  return {
+    kind: "ready",
+    title: preview.title,
+    questions: preview.questions.map((question) => ({
+      position: question.position,
+      question: question.question,
+      choices: question.choices,
+      answer: question.answer,
+      correct: question.correct,
+      kept: true,
+    })),
+    concepts: [
+      ...[...names].map((name) => ({ key: `new:${name}`, label: name, kind: "new" as const })),
+      ...[...matched].map((id) => ({ key: `id:${id}`, label: `#${id}`, kind: "updated" as const })),
+    ],
+  };
+}
+
 /** What the exam-mode wiring needs from the panel boot: the state, the panel message senders, the alias lookup and the redraw. */
 export interface ExamModeDeps {
   state: PanelState;
@@ -75,14 +143,16 @@ async function proposalRow(
   listConceptAliases: ExamModeDeps["listConceptAliases"],
 ): Promise<ExamModeProposalRow> {
   const decision = decisionOf(proposal.decision?.decision);
-  const row = { key: proposal.key, name: proposal.name ?? "", decision };
+  const row = { key: proposal.key, name: proposal.name ?? "", target: targetOf(proposal.target), decision };
   if (decision !== null || proposal.concept_id === null) return row;
   return { ...row, aliases: await aliasTexts(listConceptAliases, proposal.concept_id) };
 }
 
 /** The exam-mode part of the panel: its handlers, the state re-read, and the end-in-flight flag. */
 export interface ExamModeWiring {
-  handlers: Pick<PanelHandlers, "onExamModeToggle" | "examModeResult" | "examModeProposals">;
+  handlers: Pick<PanelHandlers, "onExamModeToggle" | "examModeResult" | "examModeProposals" | "examModeImport">;
+  /** Opens the import screen with its file chooser. */
+  openImport: () => void;
   loadExamMode: (userEnded?: boolean) => Promise<void>;
   endInFlight: () => boolean;
 }
@@ -141,6 +211,100 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
     draw();
   };
 
+  /** Import state: the ticket of the file being previewed, or null when no import is open. */
+  let importTicket: number | null = null;
+  /** Bumped by open, cancel and failure: a start that resolves after one of them is stale and dropped. */
+  let importGen = 0;
+  /** Shows the import screen with its file chooser. */
+  const openImport = (): void => {
+    importGen += 1;
+    importTicket = null;
+    showExamScreen(state, { kind: "em-import", view: { kind: "choose" } });
+    draw();
+  };
+  /** Puts the import screen into an error view; the ticket is dropped so nothing can be confirmed. */
+  const importFailed = (message: string): void => {
+    importGen += 1;
+    importTicket = null;
+    state.examScreen = { kind: "em-import", view: { kind: "error", message } };
+    draw();
+  };
+  /** Polls the preview at a fixed pace, bounded; the page never waits on it. */
+  const pollImport = async (ticket: number): Promise<void> => {
+    for (let attempt = 0; attempt < IMPORT_POLL_TRIES; attempt += 1) {
+      await delay(IMPORT_POLL_MS);
+      if (importTicket !== ticket) return;
+      let reply: ImportPreviewReply;
+      try {
+        reply = await send<ImportPreviewReply>({ type: "panel:examMode:importPreview", ticket });
+      } catch {
+        importFailed(EXAM_MODE_TEXT.importFailed);
+        return;
+      }
+      if (reply.status === HTTP_ACCEPTED) continue;
+      if (reply.status === HTTP_OK && reply.body?.preview !== undefined) {
+        if (importTicket !== ticket) return;
+        state.examScreen = { kind: "em-import", view: readyView(reply.body.preview) };
+        draw();
+        return;
+      }
+      importFailed(EXAM_MODE_TEXT.importFailed);
+      return;
+    }
+    importFailed(EXAM_MODE_TEXT.importFailed);
+  };
+  /** Checks the chosen file, sends its text and polls for the preview. A bad type or size sends nothing. */
+  const importFile = async (file: File): Promise<void> => {
+    if (!isTextFile(file)) {
+      importFailed(EXAM_MODE_TEXT.importTypeError);
+      return;
+    }
+    if (file.size > IMPORT_FILE_MAX_BYTES) {
+      importFailed(EXAM_MODE_TEXT.importSizeError);
+      return;
+    }
+    state.examScreen = { kind: "em-import", view: { kind: "pending" } };
+    draw();
+    const gen = importGen;
+    let ticket: number;
+    try {
+      const started = await send<{ ticket: number }>({ type: "panel:examMode:importStart", text: await file.text() });
+      ticket = started.ticket;
+    } catch {
+      if (gen !== importGen) return;
+      importFailed(EXAM_MODE_TEXT.importFailed);
+      return;
+    }
+    // The user reopened or cancelled the import while the start was pending: drop this ticket.
+    if (gen !== importGen) return;
+    importTicket = ticket;
+    await pollImport(ticket);
+  };
+  /** Confirm is the only call that saves: it sends the kept positions of the previewed ticket. */
+  const confirmImport = async (): Promise<void> => {
+    const ticket = importTicket;
+    if (ticket === null || state.examScreen?.kind !== "em-import" || state.examScreen.view.kind !== "ready") return;
+    const positions = state.examScreen.view.questions.filter((row) => row.kept).map((row) => row.position);
+    try {
+      await send<{ session_id: number }>({ type: "panel:examMode:importConfirm", ticket, positions });
+    } catch {
+      // A failed confirm keeps the ticket and the ready view: the user can retry or cancel without re-uploading.
+      if (importTicket !== ticket || state.examScreen?.kind !== "em-import" || state.examScreen.view.kind !== "ready") return;
+      state.examScreen = { kind: "em-import", view: { ...state.examScreen.view, error: EXAM_MODE_TEXT.importFailed } };
+      draw();
+      return;
+    }
+    importTicket = null;
+    state.examScreen = null;
+    draw();
+  };
+  /** Toggles one question's untick state on the ready preview; other views are left as they are. */
+  const toggleView = (update: (view: ReadyImport) => ReadyImport): void => {
+    if (state.examScreen?.kind !== "em-import" || state.examScreen.view.kind !== "ready") return;
+    state.examScreen = { kind: "em-import", view: update(state.examScreen.view) };
+    draw();
+  };
+
   return {
     handlers: {
       async onExamModeToggle(next: boolean) {
@@ -189,7 +353,29 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
           void decideProposal({ type: "panel:examMode:dismiss", key }, key, "dismissed");
         },
       },
+
+      examModeImport: {
+        onFile(file: File) {
+          void importFile(file);
+        },
+        onKeep(position: number) {
+          toggleView((view) => ({
+            ...view,
+            questions: view.questions.map((row) => (row.position === position ? { ...row, kept: !row.kept } : row)),
+          }));
+        },
+        onConfirm() {
+          void confirmImport();
+        },
+        onCancel() {
+          importGen += 1;
+          importTicket = null;
+          state.examScreen = null;
+          draw();
+        },
+      },
     },
+    openImport,
     loadExamMode,
     endInFlight: () => examEndInFlight,
   };

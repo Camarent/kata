@@ -1,6 +1,14 @@
 import type { ConceptMark, TopicOverview } from "./coreClient";
 import type { ReviewSortChoice } from "./coreClientTypes";
-import type { ExamModeProposal, ExamModeProposalDecision, ExamModeResultIn, ExamModeSignalIn, ExamModeSignalOutcome } from "./coreClientExamMode";
+import type {
+  ExamImportPreviewBody,
+  ExamImportTicket,
+  ExamModeProposal,
+  ExamModeProposalDecision,
+  ExamModeResultIn,
+  ExamModeSignalIn,
+  ExamModeSignalOutcome,
+} from "./coreClientExamMode";
 import type { ExamSessionReply } from "./examMode";
 import type { AddonModelUsage } from "./coreClientUsage";
 import type { DecisionPoint, ExamResult, ConceptAlias, Goal, GoalIn, GoalList, GoalListIn, GoalSource, IgnoredConcept, Joke, JokeSource, MiniQuestion, NamedList, PointIn, SourceIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
@@ -100,6 +108,14 @@ export interface Backend {
   examModeDismiss(key: string): Promise<ExamModeProposalDecision>;
   /** Posts one captured question to the exam session `sessionId`; the status only is read back. */
   examModeSignal(sessionId: number, signal: ExamModeSignalIn): Promise<ExamModeSignalOutcome>;
+  /** Posts one page text (no rule read it) to the exam session `sessionId`; the status only is read back. */
+  examModePage(sessionId: number, text: string): Promise<{ status: number }>;
+  /** Sends an exam file's text for parsing; returns the ticket to poll for the preview. */
+  examModeImportStart(text: string): Promise<ExamImportTicket>;
+  /** One poll of the preview: status 202 while pending, 200 with the preview body when ready. */
+  examModeImportPreview(ticket: number): Promise<{ status: number; body?: ExamImportPreviewBody }>;
+  /** Saves the kept question positions of a previewed import; nothing is saved before this call. */
+  examModeImportConfirm(ticket: number, positions: number[]): Promise<{ session_id: number }>;
   /** Concepts the caller ignores, for the ignored list. */
   ignored(): Promise<IgnoredConcept[]>;
   /** Today's add-on token rows per model, for the cloud key page. */

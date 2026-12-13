@@ -27,6 +27,8 @@ export interface ExamModeProposal {
   concept_id: number | null;
   topic_id: number | null;
   name: string | null;
+  /** The state a confirm marks the concept with: `known` for a right answer, `learning` for a weak one. */
+  target: string;
   decision: ExamModeProposalDecision | null;
 }
 
@@ -79,6 +81,11 @@ export function getSession(client: CoreClient, sessionId: number): Promise<ExamM
   return client.request<ExamModeSession>("GET", `/exam-mode/sessions/${encodeURIComponent(sessionId)}`);
 }
 
+/** `GET /exam-mode/rules`: the answer-detection rules file as the core serves it (untrusted, parse before use). */
+export function getRules(client: CoreClient): Promise<unknown> {
+  return client.request<unknown>("GET", "/exam-mode/rules");
+}
+
 /** `POST /exam-mode/sessions/{id}/end`: end the session by the user's button. Idempotent. */
 export function endSession(client: CoreClient, sessionId: number): Promise<ExamModeSession> {
   return client.request<ExamModeSession>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/end`);
@@ -101,6 +108,24 @@ export function postSignal(
   return client.requestStatus<ExamModeSignalReply>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/signals`, signal);
 }
 
+/** Reply body of a page call: 202 `{status, queued}`; `queued` is false when the analysis goes to the cloud. */
+export interface ExamModePageReply {
+  status?: string;
+  queued?: boolean;
+}
+
+/**
+ * `POST /exam-mode/sessions/{id}/pages`: queue one page text for the model fallback. Returns the status
+ * (202 queued, 409 ended, 413 over the cap, 503 lane full) instead of throwing on it. Sent once, never retried.
+ */
+export function postPage(
+  client: CoreClient,
+  sessionId: number,
+  text: string,
+): Promise<{ status: number; body?: ExamModePageReply }> {
+  return client.requestStatus<ExamModePageReply>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/pages`, { text });
+}
+
 /** `GET /exam-mode/sessions/{id}/proposals`: the topic proposals of a closed session. */
 export function listProposals(client: CoreClient, sessionId: number): Promise<ExamModeProposal[]> {
   return client.request<ExamModeProposal[]>("GET", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/proposals`);
@@ -120,4 +145,55 @@ export function confirmProposal(
 /** `POST /exam-mode/sessions/{id}/proposals/dismiss`: dismiss a proposal. */
 export function dismissProposal(client: CoreClient, sessionId: number, key: string): Promise<ExamModeProposalDecision> {
   return client.request<ExamModeProposalDecision>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/proposals/dismiss`, { key });
+}
+
+/** One parsed question of an import preview: its text, choices, answer and right or wrong mark, with the matched concepts. */
+export interface ExamImportQuestion {
+  position: number;
+  question: string;
+  choices: string[];
+  answer: string;
+  correct: boolean;
+  concept_ids: number[];
+  proposed_names: string[];
+}
+
+/** The import preview: the file's title and its parsed questions. Nothing is saved until the confirm call. */
+export interface ExamImportPreview {
+  title: string;
+  questions: ExamImportQuestion[];
+}
+
+/** Reply of `POST /exam-mode/import`: 202 with the ticket to poll. */
+export interface ExamImportTicket {
+  ticket: number;
+  status: string;
+}
+
+/** Body of `GET /exam-mode/import/{ticket}`: pending without a preview, ready with one. */
+export interface ExamImportPreviewBody {
+  ticket: number;
+  status: string;
+  preview?: ExamImportPreview;
+}
+
+/**
+ * `POST /exam-mode/import`: send the file's text as the raw body; the core parses it in the background.
+ * Returns the ticket (202). Throws on a refusal (413 over the cap, 422 not UTF-8, 503 full).
+ */
+export function postImport(client: CoreClient, text: string): Promise<ExamImportTicket> {
+  return client.request<ExamImportTicket>("POST", "/exam-mode/import", undefined, { rawBody: text });
+}
+
+/**
+ * `GET /exam-mode/import/{ticket}`: 202 while pending, 200 with the preview when ready. Returns the status
+ * instead of throwing on it (404, 410, 500 included).
+ */
+export function getImport(client: CoreClient, ticket: number): Promise<{ status: number; body?: ExamImportPreviewBody }> {
+  return client.requestStatus<ExamImportPreviewBody>("GET", `/exam-mode/import/${encodeURIComponent(ticket)}`);
+}
+
+/** `POST /exam-mode/import/{ticket}/confirm`: save the kept positions as a finished session; returns its id. */
+export function confirmImport(client: CoreClient, ticket: number, positions: number[]): Promise<{ session_id: number }> {
+  return client.request<{ session_id: number }>("POST", `/exam-mode/import/${encodeURIComponent(ticket)}/confirm`, { positions });
 }
