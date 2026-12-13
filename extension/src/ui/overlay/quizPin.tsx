@@ -14,6 +14,8 @@ const OFFLINE = QUIZ_RUN_TEXT.offline;
 const DISMISSED_PREFIX = "kata.quizPin.dismissed:";
 /** Value stored under the dismissal key: the offer was closed on this page. */
 const DISMISSED_VALUE = "1";
+/** Fewest new concepts in a section that raise the pin; one new concept is too little to quiz. */
+export const QUIZ_PIN_MIN_NEW_CONCEPTS = 2;
 
 /** Inputs of the section quiz pin: the section's new concept count, focus mode and the core state. */
 export interface QuizPinProps {
@@ -30,14 +32,14 @@ export interface QuizPinActions {
 }
 
 /**
- * Section quiz pin card: "Quiz this section" with "5 questions", the offline notice with the
+ * Section quiz pin card: "Quiz this section" with "Up to 5 questions", the offline notice with the
  * button disabled, and a visible "Dismiss" that closes the offer without answering. Renders nothing
  * in focus mode, in exam mode (`blocked`) or with no new concepts.
  */
 export function QuizPin(
   props: QuizPinProps & { actions: QuizPinActions; onDismiss: () => void },
 ): JSX.Element | null {
-  if (props.blocked || props.focus || props.newConceptCount <= 0) return null;
+  if (props.blocked || props.focus || props.newConceptCount < QUIZ_PIN_MIN_NEW_CONCEPTS) return null;
   return (
     <div class="kata-quiz-pin">
       <button
@@ -119,7 +121,7 @@ export function renderQuizPin(
   if (
     props.blocked ||
     props.focus ||
-    props.newConceptCount <= 0 ||
+    props.newConceptCount < QUIZ_PIN_MIN_NEW_CONCEPTS ||
     isDismissed(doc)
   )
     return null;

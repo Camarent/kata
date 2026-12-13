@@ -232,7 +232,7 @@ export const IMAGE_PIN_PENDING_COPY = {
   allInImage: "All in this image",
 } as const;
 
-export const TEXT_INLINE_QUIZ_PIN = ["Quiz this section", "5 questions"] as const;
+export const TEXT_INLINE_QUIZ_PIN = ["Quiz this section", "Up to 5 questions"] as const;
 
 /**
  * Section quiz pin copy that is not in the approved inventory yet (screen-inventory.json), kept
