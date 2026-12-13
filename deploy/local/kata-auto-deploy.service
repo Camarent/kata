@@ -4,6 +4,10 @@ Description=Deploy origin/master when it moves
 [Service]
 Type=oneshot
 # @REPO_DIR@ is filled in by the installer at install time.
-ExecStart="@REPO_DIR@/scripts/dev/deploy-web.sh" --auto
+WorkingDirectory=@REPO_DIR@
+# The GitHub token the deploy needs to read CI status; the file is never read by the repo itself.
+EnvironmentFile=%h/.config/secrets.env
+# The user systemd manager can start before the user joined the docker group, so the deploy runs under sg.
+ExecStart=/usr/bin/sg docker -c '/usr/bin/bash @REPO_DIR@/scripts/dev/deploy-web.sh --auto'
 StandardOutput=journal
 StandardError=journal
