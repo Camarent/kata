@@ -17,6 +17,14 @@ from kata_core.quiz.allowlist import Tier, exams_allowed
 from kata_core.quiz.fetch import QuizFetchError
 from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND, QUIZ_GENERATE_KIND
 from kata_core.quiz.questions import SOURCE_BEGIN, build_prompt
+from kata_core.storage.quiz_sources import (
+    REMOVED,
+    TRUSTED,
+    ensure_seeded,
+    list_source_rows,
+    request_pending,
+    set_source_status,
+)
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
@@ -54,7 +62,18 @@ def _quiz_config(monkeypatch: pytest.MonkeyPatch) -> None:
 def _user(conn: psycopg.Connection[Any], name: str) -> int:
     row = conn.execute("INSERT INTO users (name) VALUES (%s) RETURNING id", (name,)).fetchone()
     assert row is not None
-    return int(row[0])
+    user_id = int(row[0])
+    ensure_seeded(conn, user_id)
+    return user_id
+
+
+def _source_id(conn: psycopg.Connection[Any], user_id: int, host: str) -> int:
+    return next(row_id for row_id, source in list_source_rows(conn, user_id) if source.host == host)
+
+
+def _trust(conn: psycopg.Connection[Any], user_id: int, host: str) -> None:
+    request_pending(conn, user_id, host)
+    set_source_status(conn, user_id, _source_id(conn, user_id, host), TRUSTED)
 
 
 def _fake_fetch(monkeypatch: pytest.MonkeyPatch, text: str = SOURCE_TEXT) -> list[str]:
@@ -139,6 +158,93 @@ def test_tier_two_source_stored_as_tier_two_and_no_exam(
     assert tier == 2
     assert "CC BY-SA 4.0" in licence
     assert not exams_allowed(Tier(tier))
+
+
+@pytest.mark.parametrize("change", ["removed", "pending"])
+def test_host_not_trusted_for_this_user_is_refused_before_any_fetch(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    calls = _fake_fetch(monkeypatch)
+    user_id = _user(conn, f"quiz-{change}-host")
+    if change == "removed":
+        _trust(conn, user_id, "notes.example.test")
+        set_source_status(conn, user_id, _source_id(conn, user_id, "notes.example.test"), REMOVED)
+    else:
+        request_pending(conn, user_id, "notes.example.test")
+    job = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": USER_URL}))
+    with pytest.raises(ValueError, match="allowlist"):
+        job_kinds.fetch_handler(conn, job)
+    assert calls == []
+
+
+def test_http_url_is_refused_before_any_fetch(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _fake_fetch(monkeypatch)
+    user_id = _user(conn, "quiz-http-url")
+    job = _claimed(
+        conn,
+        user_id,
+        QUIZ_FETCH_KIND,
+        json.dumps({"url": "http://docs.python.org/3/library/json.html"}),
+    )
+    with pytest.raises(ValueError, match="allowlist"):
+        job_kinds.fetch_handler(conn, job)
+    assert calls == []
+
+
+def test_trusted_added_host_is_stored_as_tier_two_with_no_licence_recorded(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _fake_fetch(monkeypatch)
+    user_id = _user(conn, "quiz-added-host")
+    _trust(conn, user_id, "notes.example.test")
+    job = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": USER_URL}))
+    job_kinds.fetch_handler(conn, job)
+    assert calls == [USER_URL]
+    tier, licence = _source_row(conn, USER_URL)
+    assert tier == 2
+    assert licence == service.LICENCE_NOT_RECORDED
+
+
+def test_added_host_row_licence_is_stored_on_the_source(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_fetch(monkeypatch)
+    user_id = _user(conn, "quiz-added-licence")
+    conn.execute(
+        "INSERT INTO quiz_allowed_source (user_id, host, tier, status, licence_name, licence_url) "
+        "VALUES (%s, %s, %s, %s, %s, %s)",
+        (
+            user_id,
+            "notes.example.test",
+            2,
+            "trusted",
+            "CC0 1.0",
+            "https://creativecommons.org/publicdomain/zero/1.0/",
+        ),
+    )
+    job = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": USER_URL}))
+    job_kinds.fetch_handler(conn, job)
+    tier, licence = _source_row(conn, USER_URL)
+    assert tier == 2
+    assert licence == "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
+
+
+def test_fetch_passes_https_only_to_fetch_text(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    schemes: list[object] = []
+
+    def fake(_url: str, **kwargs: Any) -> str:
+        schemes.append(kwargs["allowed_schemes"])
+        return SOURCE_TEXT
+
+    monkeypatch.setattr(service, "fetch_text", fake)
+    user_id = _user(conn, "quiz-https-only")
+    job = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": TIER_ONE_URL}))
+    job_kinds.fetch_handler(conn, job)
+    assert schemes == [frozenset({"https"})]
 
 
 def test_fetch_error_stores_nothing(

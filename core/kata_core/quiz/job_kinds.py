@@ -16,6 +16,7 @@ from kata_core.config import process_config
 from kata_core.jobs.queue import Job, enqueue
 from kata_core.jobs.runner import Handler, OutputHook
 from kata_core.quiz import service
+from kata_core.quiz.context import build_context
 
 QUIZ_FETCH_KIND = "quiz.fetch"
 QUIZ_GENERATE_KIND = "quiz.generate"
@@ -23,17 +24,19 @@ QUIZ_GENERATE_KIND = "quiz.generate"
 
 def fetch_handler(conn: psycopg.Connection[Any], job: Job) -> None:
     """Fetch the allowlisted source named by `{"url": s}`, store it, and queue `quiz.generate`."""
-    url = _fetch_payload(job)
+    url, page_text = _fetch_payload(job)
     cfg = process_config()
     source_id, text = service.fetch_source(
         conn,
+        job.user_id,
         url,
         max_bytes=cfg.get("quiz", "max_fetch_bytes"),
     )
+    context = build_context(conn, job.user_id, page_text)
     enqueue(
         conn,
         job.user_id,
-        service.generate_payload(source_id, text),
+        service.generate_payload(source_id, text, context),
         kind=QUIZ_GENERATE_KIND,
     )
 
@@ -53,12 +56,16 @@ def generate_output_hook(
     )
 
 
-def _fetch_payload(job: Job) -> str:
+def _fetch_payload(job: Job) -> tuple[str, str]:
+    """Return `(url, page_text)` from `{"url": s, "page_text": s}`; `page_text` is optional."""
     payload = json.loads(job.payload)
     url = payload.get("url") if isinstance(payload, dict) else None
     if not isinstance(url, str) or not url:
         raise ValueError(f"job {job.id}: payload needs a url")
-    return url
+    page_text = payload.get("page_text", "")
+    if not isinstance(page_text, str):
+        raise TypeError(f"job {job.id}: payload page_text must be a string")
+    return url, page_text
 
 
 HANDLERS: dict[str, Handler] = {QUIZ_FETCH_KIND: fetch_handler}

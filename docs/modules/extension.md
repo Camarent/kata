@@ -189,6 +189,15 @@ Separate from the dojo course exam above. Exam mode records the owner's answers 
 - Shot harness for the browser screens: `tests/browser/shots.py` (`shoot`, one PNG per screen, written only when `KATA_BROWSER_SHOTS_DIR` is set), the screen list in `tests/browser/shot_screens.json` (the plan `shots.py` reads), and the prototype sample data in `tests/browser/proto_seed.py`, which the shot files import instead of writing their own.
 - Closing rule for the UI gaps: the UI is not finished unless every row of the closing report is Confirmed. Rows still marked Minor, Major, Superseded or needs backend keep the UI open.
 
+## Allowed sources page
+
+Settings, Allowed sources (`allowlist`, [extension/src/ui/panel/settingsAllowlist.tsx](../../extension/src/ui/panel/settingsAllowlist.tsx)) lists the trusted and pending hosts that quiz questions may draw on. It is one page of the Settings home like the Models page.
+
+- Rows: the page splits the rows by status. A trusted row has a remove action; a pending row has trust and remove actions. The empty state shows when no row exists. The note on the page says that the sources are free to read.
+- Data: the list comes from `GET /quiz/sources` (core [core/kata_core/api/routes/quiz.py](../../core/kata_core/api/routes/quiz.py)). Trust and remove call `POST /quiz/sources/{source_id}/trust` and `POST /quiz/sources/{source_id}/revoke`, then reload the list. A failed call keeps the last list on screen.
+- Pending requests: a quiz source request for a host that is not on the list adds a pending row. The owner trusts it or removes it here; nothing is fetched before the owner trusts it.
+- Host text is set as text only, never as markup. The page sends the caller's own rows only.
+
 ## Key files
 - [extension/manifest.base.json](../../extension/manifest.base.json) - shared manifest fields and permissions; change only with the feature that needs them.
 - [extension/build/manifest.mjs](../../extension/build/manifest.mjs) - per-browser keys (Chrome side panel, Firefox sidebar and gecko id). See [docs/decisions.md](../decisions.md).

@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CourseLink, PanelMessage, ReviewRow } from "../src/messages";
-import type { Goal, GoalSource, MiniQuestion, Track } from "../src/coreClientTypes";
+import type { AllowedSource, Goal, GoalSource, MiniQuestion, Track } from "../src/coreClientTypes";
 import type { PanelState } from "../src/sidepanel";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
@@ -22,6 +22,18 @@ describe("clearPanelSession", () => {
     clearPanelSession(state);
     expect(state.knownBlocks?.has("b3")).toBe(false);
     expect(state.knownBlocks?.size ?? 0).toBe(0);
+  });
+
+  it("forgets the allowed sources of the dropped session", () => {
+    const state: PanelState = {
+      session: null,
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+      allowlist: [{ id: 1, host: "a.example", tier: 1, status: "trusted" }],
+    };
+    clearPanelSession(state);
+    expect(state.allowlist).toBeUndefined();
   });
 });
 
@@ -86,6 +98,154 @@ describe("onOpenSettingsPage", () => {
       expect(open).not.toHaveBeenCalled();
     });
   }
+});
+
+describe("Allowed sources page", () => {
+  const CORE_URL = "http://core.test";
+  const TRUSTED: AllowedSource = {
+    id: 1,
+    host: "a.example",
+    tier: 1,
+    status: "trusted",
+  };
+  const PENDING: AllowedSource = {
+    id: 2,
+    host: "b.example",
+    tier: 2,
+    status: "pending",
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** A JSON reply with status 200. */
+  function jsonReply(body: unknown): Response {
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
+  /** Stubs fetch: each "METHOD /path" key returns its reply; the spy records every call. */
+  function stubCore(replies: Record<string, () => Response>) {
+    const fetchSpy = vi.fn((input: string, init?: RequestInit) => {
+      const key = `${init?.method ?? "GET"} ${new URL(input).pathname}`;
+      const reply = replies[key];
+      if (reply === undefined) throw new Error(`unexpected request ${key}`);
+      return Promise.resolve(reply());
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    return fetchSpy;
+  }
+
+  /** Handlers over a state with an open session at CORE_URL. */
+  function allowlistHandlers(allowlist: AllowedSource[] | null | undefined) {
+    const api = {
+      runtime: { sendMessage: vi.fn() },
+    } as unknown as PanelChromeLike;
+    const state: PanelState = {
+      session: { baseUrl: CORE_URL },
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+      allowlist,
+    };
+    const draw = vi.fn();
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+    return { handlers, state, draw };
+  }
+
+  it("loads the allowed sources into the state when the page opens", async () => {
+    const fetchSpy = stubCore({
+      "GET /quiz/sources": () => jsonReply([TRUSTED, PENDING]),
+    });
+    const { handlers, state } = allowlistHandlers(undefined);
+
+    await handlers.onOpenSettingsPage?.("allowlist");
+
+    expect(state.settingsPage).toBe("allowlist");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(state.allowlist).toEqual([TRUSTED, PENDING]);
+  });
+
+  it("trusts a pending source, then reloads the list", async () => {
+    const trustedNow: AllowedSource = { ...PENDING, status: "trusted" };
+    const fetchSpy = stubCore({
+      "POST /quiz/sources/2/trust": () => new Response(null, { status: 204 }),
+      "GET /quiz/sources": () => jsonReply([TRUSTED, trustedNow]),
+    });
+    const { handlers, state } = allowlistHandlers([PENDING]);
+
+    await handlers.onTrustSource?.(2);
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `${CORE_URL}/quiz/sources/2/trust`,
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(state.allowlist).toEqual([TRUSTED, trustedNow]);
+  });
+
+  it("removes a source, then reloads the list", async () => {
+    const fetchSpy = stubCore({
+      "POST /quiz/sources/1/revoke": () => new Response(null, { status: 204 }),
+      "GET /quiz/sources": () => jsonReply([]),
+    });
+    const { handlers, state } = allowlistHandlers([TRUSTED]);
+
+    await handlers.onRemoveSource?.(1);
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `${CORE_URL}/quiz/sources/1/revoke`,
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(state.allowlist).toEqual([]);
+  });
+
+  it("shows the failed status and keeps the list when signed out", async () => {
+    const fetchSpy = stubCore({
+      "GET /quiz/sources": () => jsonReply([TRUSTED]),
+    });
+    const { handlers, state, draw } = allowlistHandlers([TRUSTED]);
+    state.session = null;
+
+    await handlers.onOpenSettingsPage?.("allowlist");
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(state.allowlist).toEqual([TRUSTED]);
+    expect(state.status).toEqual({ kind: "error", reason: "failed" });
+    expect(draw).toHaveBeenCalled();
+  });
+
+  it("keeps the last list and shows the failed status when trust is refused", async () => {
+    const fetchSpy = stubCore({
+      "POST /quiz/sources/2/trust": () =>
+        new Response(JSON.stringify({ error: "refused" }), { status: 500 }),
+      "GET /quiz/sources": () => jsonReply([]),
+    });
+    const { handlers, state, draw } = allowlistHandlers([PENDING]);
+
+    await handlers.onTrustSource?.(2);
+
+    expect(state.allowlist).toEqual([PENDING]);
+    expect(state.status).toEqual({ kind: "error", reason: "failed" });
+    expect(draw).toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalledWith(
+      `${CORE_URL}/quiz/sources`,
+      expect.anything(),
+    );
+  });
 });
 
 describe("onSortCourses", () => {

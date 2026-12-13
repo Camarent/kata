@@ -5,6 +5,7 @@
 
 import type { CoreClient } from "./coreClient";
 import type {
+  AllowedSource,
   DecisionPoint,
   EnqueueResponse,
   ExamResult,
@@ -103,6 +104,21 @@ export function addDecisionPoint(client: CoreClient, trackId: number, input: Poi
 export async function addQuizSource(client: CoreClient, url: string): Promise<number> {
   const res = await client.request<EnqueueResponse>("POST", "/quiz/sources", { url });
   return res.id;
+}
+
+/** `GET /quiz/sources`: the caller's trusted and pending allowed sources. */
+export function listAllowedSources(client: CoreClient): Promise<AllowedSource[]> {
+  return client.request<AllowedSource[]>("GET", "/quiz/sources");
+}
+
+/** `POST /quiz/sources/{id}/trust`: mark an allowed source trusted (204). */
+export async function trustAllowedSource(client: CoreClient, sourceId: number): Promise<void> {
+  await client.request("POST", `/quiz/sources/${encodeURIComponent(sourceId)}/trust`);
+}
+
+/** `POST /quiz/sources/{id}/revoke`: remove an allowed source from the caller's list (204). */
+export async function removeAllowedSource(client: CoreClient, sourceId: number): Promise<void> {
+  await client.request("POST", `/quiz/sources/${encodeURIComponent(sourceId)}/revoke`);
 }
 
 /** `GET /quiz/mini`: up to five cached quiz questions, without the answer index. */

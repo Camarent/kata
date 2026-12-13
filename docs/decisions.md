@@ -585,7 +585,11 @@ Reference sources give better quality than the model's own knowledge; the model 
 
 ## Allowlist tiers for reference sources
 
-Tier 1, authoritative (RFCs and standards, official product docs, the owner's own materials): practice and exams. Tier 2, general reference (Wikipedia and similar, pinned revision, cached): practice only, labelled "general reference", never exams. Defaults are fixed in code. The owner adds domains per area in Settings; they land in Tier 2 with a warning and can be promoted by hand. Only free sources that read without an account; no paid or paywalled sources. Each default source's licence is checked before it is listed. Wikipedia (CC BY-SA) needs attribution and a link. Quotes are short, with a link; full text is never stored or republished.
+Tier 1, authoritative (RFCs and standards, official product docs, the owner's own materials): practice and exams. Tier 2, general reference (Wikipedia and similar, pinned revision, cached): practice only, labelled "general reference", never exams. Defaults are seeded as data, removable in Settings. The owner adds domains per area in Settings; they land in Tier 2 with a warning and can be promoted by hand. Only free sources that read without an account; no paid or paywalled sources. Each default source's licence is checked before it is listed. Wikipedia (CC BY-SA) needs attribution and a link. Quotes are short, with a link; full text is never stored or republished.
+
+Owner answer 2026-12-12: the allowlist is seeded with official documentation sites (tier 1, for example MDN and docs.python.org). The seeded defaults are kept as data, not only in code, and the owner can remove any of them in Settings. Any other source is untrusted until the owner trusts it.
+
+Scope decision for the quiz sources stage: no web search backend is built. A source request for an unknown host becomes a pending request. The owner trusts or removes it in Settings, Allowed sources; nothing is fetched before the owner trusts it. The allowlist is seeded data, removable in Settings (owner answer 2026-12-12).
 
 ## Isolation of fetch and document reading
 
@@ -691,7 +695,7 @@ Tiers:
 
 - Tier 1, authoritative (RFCs and standards, official product docs, the owner's own materials): may back practice and exams.
 - Tier 2, general reference (encyclopaedic pages, pinned revision, cached): practice only, labelled "general reference", never exams.
-- Defaults are fixed in code (`DEFAULT_SOURCES`). A domain the owner adds is always tier 2, with a warning. Nothing in the input promotes it to tier 1; promotion is by hand only.
+- Defaults are seeded as data, removable in Settings (seed list: `DEFAULT_SOURCES`). A domain the owner adds is always tier 2, with a warning. Nothing in the input promotes it to tier 1; promotion is by hand only.
 - Only free sources that read without an account. No paid or paywalled sources.
 - Quotes are short, with a link and the licence. Full text is never stored or republished.
 

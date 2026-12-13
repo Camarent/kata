@@ -77,6 +77,10 @@ export interface PanelHandlers {
   onChangeServer: () => void;
   onCancelChange: () => void;
   onKnown: (topicId: number, blockId?: string) => Promise<MarkOutcome>;
+  /** Trust a pending allowed source (Allowed sources page), then reload the list; a failed call keeps the last list. */
+  onTrustSource?: (sourceId: number) => Promise<void>;
+  /** Remove an allowed source (Allowed sources page), then reload the list; a failed call keeps the last list. */
+  onRemoveSource?: (sourceId: number) => Promise<void>;
   onScan: () => Promise<void>;
   /** Stop the scan in flight (panel:scanCancel); the Stop button of the scan strip. */
   onScanStop?: () => void | Promise<void>;
