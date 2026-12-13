@@ -1,7 +1,7 @@
 import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import { scanEnded, type PanelReply, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers } from "./types";
-import type { PanelRow, PanelState, ScanFailure } from "./sidepanelState";
+import type { JobEnd, PanelRow, PanelState, ScanFailure } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import { providerOutcomes } from "./ui/failureMessages";
 
@@ -117,10 +117,7 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
   // A chunk event that leaves every chunk in a final state ends the scan: the strip then reads done.
   if (scanEnded(chunks.map((chunk) => chunk.state), message.total)) {
     state.scan = { ...state.scan, running: false };
-    state.lastJob = {
-      kind: "scan",
-      outcome: chunks.some((chunk) => chunk.state === "failed") ? "failed" : "done",
-    };
+    state.lastJob = { kind: "scan", outcome: scanOutcome(state) };
   }
   // A done chunk's rows show at once, replacing any earlier rows of the same blocks.
   if (message.state === "done") {
@@ -158,12 +155,15 @@ function applyResultChunks(state: PanelState, result: ConceptScanResult): void {
   state.scan = { ...scan, chunks };
 }
 
-/** Records the scan that just ended for the jobs line: done on an idle status, failed on any error. */
+/** Outcome of the scan that just ended: failed on an error status or any failed chunk, else done. */
+function scanOutcome(state: PanelState): JobEnd["outcome"] {
+  const failedChunk = state.scan?.chunks.some((chunk) => chunk.state === "failed") ?? false;
+  return state.status.kind === "error" || failedChunk ? "failed" : "done";
+}
+
+/** Records the scan that just ended for the jobs line. */
 function recordScanEnd(state: PanelState): void {
-  state.lastJob = {
-    kind: "scan",
-    outcome: state.status.kind === "idle" ? "done" : "failed",
-  };
+  state.lastJob = { kind: "scan", outcome: scanOutcome(state) };
 }
 
 /** The scan handlers of the Scan tab: chunk scan, its strip actions, all over the panel state. */

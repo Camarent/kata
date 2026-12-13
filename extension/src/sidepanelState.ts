@@ -110,7 +110,7 @@ export interface PanelState {
   status: PanelStatus;
   /** Chunk progress of the scan in flight or the last one; unset before the first scan. */
   scan?: ScanProgress;
-  /** The last background job that ended ok; the jobs line shows it on every tab until the next job starts. */
+  /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */
   lastJob?: JobEnd | null;
   changing?: boolean;
   /** The server URL the owner typed in the last sign-in try; re-filled on failure. */
