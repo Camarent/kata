@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from kata_core.storage.quiz import list_mini_questions, put_questions, put_source
+from kata_core.storage.quiz import (
+    MINI_QUIZ_PAGE,
+    list_mini_questions,
+    put_questions,
+    put_source,
+)
 from kata_core.storage.quiz_sources import (
     TRUSTED,
     ensure_seeded,
@@ -108,3 +113,11 @@ def test_decoy_host_and_http_url_are_not_served(db: ScratchDatabase) -> None:
     _seed_source(db, "https://evil-example.org.example/page", 1, "a" * 64, "d1-", 1)
     _seed_source(db, "http://example.org/page", 1, "b" * 64, "d2-", 1)
     assert _questions(db, user_id, 5) == []
+
+
+def test_decoys_beyond_one_page_do_not_hide_valid_questions(db: ScratchDatabase) -> None:
+    user_id = _user(db)
+    _trust(db, user_id, "example.org")
+    _seed_source(db, "https://evil-example.org.example/p", 1, "a" * 64, "d-", MINI_QUIZ_PAGE + 5)
+    _seed_source(db, "https://example.org/p", 2, "b" * 64, "ok-", 2)
+    assert _questions(db, user_id, 5) == ["ok-0?", "ok-1?"]

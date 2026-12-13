@@ -16,6 +16,8 @@ from kata_core.quiz.allowlist import url_host
 from kata_core.storage.quiz_sources import TRUSTED
 
 MINI_QUIZ_MAX = 5
+# Rows fetched per SQL page by list_mini_questions; bounds memory whatever the stored volume.
+MINI_QUIZ_PAGE = 50
 
 
 def put_source(
@@ -95,39 +97,47 @@ def list_questions(conn: psycopg.Connection[Any], limit: int) -> list[dict[str, 
 def list_mini_questions(
     conn: psycopg.Connection[Any], user_id: int, limit: int
 ) -> list[dict[str, Any]]:
-    """Return up to `limit` cached questions `user_id` may see, with their source link, tier and licence.
+    """Return up to `limit` cached questions `user_id` may see, with source link, tier and licence.
 
     A question is served only when its source host is a trusted row of `user_id`; a source URL
     whose host cannot be read matches no row and is not served.
     Tier 1 questions come first; higher tiers (tier 2 first) only fill the gap below the limit.
-    The answer index is left out: the client never sees it. Capped at MINI_QUIZ_MAX like `list_questions`.
+    The answer index is left out: the client never sees it.
+    Capped at MINI_QUIZ_MAX like `list_questions`.
     """
     capped = max(0, min(limit, MINI_QUIZ_MAX))
     # The SQL only pre-filters by substring; url_host is the one parser that decides the host.
-    cursor = conn.execute(
-        "SELECT q.id, q.question, q.choices, s.url, s.tier, s.licence, a.host FROM quiz_question q "
-        "JOIN quiz_source s ON s.id = q.source_id "
-        "JOIN quiz_allowed_source a ON a.user_id = %s AND a.status = %s "
-        "AND position(a.host in lower(s.url)) > 0 "
-        "ORDER BY s.tier, q.id",
-        (user_id, TRUSTED),
-    )
+    # Rows come in bounded pages so the cost does not grow with the stored questions.
     served: list[dict[str, Any]] = []
-    for row in cursor:
-        if len(served) >= capped:
+    offset = 0
+    while len(served) < capped:
+        rows = conn.execute(
+            "SELECT q.id, q.question, q.choices, s.url, s.tier, s.licence, a.host "
+            "FROM quiz_question q "
+            "JOIN quiz_source s ON s.id = q.source_id "
+            "JOIN quiz_allowed_source a ON a.user_id = %s AND a.status = %s "
+            "AND position(a.host in lower(s.url)) > 0 "
+            "ORDER BY s.tier, q.id, a.host LIMIT %s OFFSET %s",
+            (user_id, TRUSTED, MINI_QUIZ_PAGE, offset),
+        ).fetchall()
+        for row in rows:
+            if len(served) >= capped:
+                break
+            if url_host(row[3]) != row[6]:
+                continue
+            served.append(
+                {
+                    "id": int(row[0]),
+                    "question": row[1],
+                    "choices": list(row[2]),
+                    "source_url": row[3],
+                    "tier": int(row[4]),
+                    "licence": row[5],
+                }
+            )
+        if len(rows) < MINI_QUIZ_PAGE:
             break
-        if url_host(row[3]) != row[6]:
-            continue
-        served.append(
-            {
-                "id": int(row[0]),
-                "question": row[1],
-                "choices": list(row[2]),
-                "source_url": row[3],
-                "tier": int(row[4]),
-                "licence": row[5],
-            }
-        )
+        offset += MINI_QUIZ_PAGE
     return served
 
 
