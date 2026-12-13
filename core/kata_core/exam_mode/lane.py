@@ -17,6 +17,11 @@ DEFAULT_MAX_ATTEMPTS = 2
 # A captured question (has a position and a signal row) or a page of text no rule read (no position).
 KIND_SIGNAL = "signal"
 KIND_PAGE = "page"
+# A file to import (a text body, no signal row, no position): the worker parses it into a preview.
+KIND_IMPORT = "import"
+# What the analysis `next` route leases by default. An import is leased only by its own flag, never as a question.
+QUESTION_KINDS = frozenset({KIND_SIGNAL, KIND_PAGE})
+IMPORT_KINDS = frozenset({KIND_IMPORT})
 
 
 @dataclass
@@ -64,15 +69,23 @@ class AnalysisLane:
             self._queue.append(item)
             return True
 
-    def lease(self, now: float, user_id: int | None = None) -> LaneItem | None:
+    def lease(
+        self, now: float, user_id: int | None = None, kinds: frozenset[str] | None = None
+    ) -> LaneItem | None:
         """Hand the oldest queued item to a worker for `lease_seconds`, or None when nothing is queued.
 
-        With `user_id`, only that user's items qualify.
+        With `user_id`, only that user's items qualify. With `kinds`, only items of those kinds do.
         """
         with self._lock:
             self._requeue_expired(now)
             item = next(
-                (held for held in self._queue if user_id is None or held.user_id == user_id), None
+                (
+                    held
+                    for held in self._queue
+                    if (user_id is None or held.user_id == user_id)
+                    and (kinds is None or held.kind in kinds)
+                ),
+                None,
             )
             if item is None:
                 return None

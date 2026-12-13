@@ -25,11 +25,20 @@ from kata_core.api.routes.exam_mode import (
     mark_dropped,
     next_ticket,
 )
+from kata_core.api.routes.exam_mode_import import Store as ImportStore
 from kata_core.api.routes.job_usage import JobUsageIn
 from kata_core.api.routes.usage import UsageOut
 from kata_core.auth.service import AuthContext
 from kata_core.config import Config
-from kata_core.exam_mode.lane import KIND_PAGE, AnalysisLane, LaneItem
+from kata_core.exam_mode.file_import import ImportFileError, PreviewStore, complete_import
+from kata_core.exam_mode.lane import (
+    IMPORT_KINDS,
+    KIND_IMPORT,
+    KIND_PAGE,
+    QUESTION_KINDS,
+    AnalysisLane,
+    LaneItem,
+)
 from kata_core.exam_mode.matching import ExamAnalysisError, match_analysis, parse_analysis
 from kata_core.storage.exam_mode import (
     insert_signal,
@@ -81,11 +90,25 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def _mark_dropped(conn: Conn, store: PreviewStore, items: list[LaneItem]) -> None:
+    """Mark the dropped signals failed, and discard the tickets of dropped file imports so they free their room."""
+    for item in items:
+        if item.kind == KIND_IMPORT:
+            store.discard(item.ticket)
+    mark_dropped(conn, items)
+
+
 @router.get("/next", response_model=NextOut, responses={204: {"description": "lane empty"}})
-def next_item(ctx: NextCaller, conn: Conn, lane: Lane) -> NextOut | Response:
-    """Lease the oldest queued question for `lane_seconds`. 204 when the lane is empty."""
-    item = lane.lease(_now().timestamp(), ctx.user_id)
-    mark_dropped(conn, lane.take_dropped())
+def next_item(
+    ctx: NextCaller, conn: Conn, lane: Lane, store: ImportStore, import_items: bool = False
+) -> NextOut | Response:
+    """Lease the oldest queued question for `lane_seconds`; with `import_items`, the oldest file import instead.
+
+    204 when the lane has nothing of that kind.
+    """
+    kinds = IMPORT_KINDS if import_items else QUESTION_KINDS
+    item = lane.lease(_now().timestamp(), ctx.user_id, kinds)
+    _mark_dropped(conn, store, lane.take_dropped())
     if item is None:
         return Response(status_code=204)
     return NextOut(
@@ -104,15 +127,23 @@ def next_item(ctx: NextCaller, conn: Conn, lane: Lane) -> NextOut | Response:
     "/{ticket}/output", status_code=204, responses={404: {"description": "ticket not leased"}}
 )
 def post_output(
-    ticket: int, body: Annotated[Any, Body()], ctx: OutputCaller, conn: Conn, cfg: Cfg, lane: Lane
+    ticket: int,
+    body: Annotated[Any, Body()],
+    ctx: OutputCaller,
+    conn: Conn,
+    cfg: Cfg,
+    lane: Lane,
+    store: ImportStore,
 ) -> Response:
     """Store the analysis of a leased question and complete the ticket. 422 drops it as failed."""
     now = _now()
     item = lane.leased_item(ticket, now.timestamp(), ctx.user_id)
-    mark_dropped(conn, lane.take_dropped())
+    _mark_dropped(conn, store, lane.take_dropped())
     if item is None:
         # Returned, not raised: the connection commits on success only, and the drops above must stick.
         return JSONResponse(status_code=404, content={"detail": "ticket not found"})
+    if item.kind == KIND_IMPORT:
+        return _import_output(conn, cfg, store, lane, item, body, now)
     if item.kind == KIND_PAGE:
         return _page_output(conn, cfg, lane, item, body, now)
     try:
@@ -138,6 +169,33 @@ def post_output(
         analysed_at=now,
     )
     lane.complete(ticket)
+    return Response(status_code=204)
+
+
+def _import_output(
+    conn: Conn,
+    cfg: Config,
+    store: PreviewStore,
+    lane: AnalysisLane,
+    item: LaneItem,
+    body: Any,
+    now: datetime,
+) -> Response:
+    """Make the worker's parse of a file the ticket's ready preview. 422 when the output is not valid.
+
+    The import item is done either way. On 422 the ticket is discarded, so its GET is 404 and nothing is kept.
+    Any other error discards the ticket too, so it does not stay pending until its TTL, then re-raises.
+    """
+    try:
+        complete_import(conn, store, cfg, item.ticket, item.user_id, body, now.timestamp())
+    except ImportFileError as exc:
+        lane.complete(item.ticket)
+        store.discard(item.ticket)
+        return JSONResponse(status_code=422, content={"detail": str(exc)})
+    except Exception:
+        store.discard(item.ticket)
+        raise
+    lane.complete(item.ticket)
     return Response(status_code=204)
 
 

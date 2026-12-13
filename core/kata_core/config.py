@@ -45,6 +45,11 @@ OPTIONAL_KEYS = frozenset(
         ("exam_mode", "max_rules"),
         ("exam_mode", "max_selector_chars"),
         ("exam_mode", "max_page_chars"),
+        ("exam_mode", "max_import_chars"),
+        ("exam_mode", "max_import_questions"),
+        ("exam_mode", "max_choices_per_question"),
+        ("exam_mode", "preview_max_items"),
+        ("exam_mode", "preview_ttl_seconds"),
     }
 )
 

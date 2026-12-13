@@ -196,6 +196,11 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `exam_mode.lane_max_items` | 200 | `KATA_EXAM_MODE_LANE_MAX_ITEMS` |
 | `exam_mode.max_question_chars` | 4000 | `KATA_EXAM_MODE_MAX_QUESTION_CHARS` |
 | `exam_mode.max_page_chars` | 20000 | `KATA_EXAM_MODE_MAX_PAGE_CHARS` |
+| `exam_mode.max_import_chars` | 60000 | `KATA_EXAM_MODE_MAX_IMPORT_CHARS` |
+| `exam_mode.max_import_questions` | 100 | `KATA_EXAM_MODE_MAX_IMPORT_QUESTIONS` |
+| `exam_mode.max_choices_per_question` | 10 | `KATA_EXAM_MODE_MAX_CHOICES_PER_QUESTION` |
+| `exam_mode.preview_max_items` | 20 | `KATA_EXAM_MODE_PREVIEW_MAX_ITEMS` |
+| `exam_mode.preview_ttl_seconds` | 900 | `KATA_EXAM_MODE_PREVIEW_TTL_SECONDS` |
 | `exam_mode.max_name_chars` | 80 | `KATA_EXAM_MODE_MAX_NAME_CHARS` |
 | `exam_mode.rules_path` | "" | `KATA_EXAM_MODE_RULES_PATH` |
 | `exam_mode.max_rules` | 50 | `KATA_EXAM_MODE_MAX_RULES` |
