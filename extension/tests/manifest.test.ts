@@ -24,7 +24,7 @@ describe("composeManifest", () => {
   });
 
   it("base asks only for the permissions in use; storage is the one the pin position needs", () => {
-    expect(base.permissions).toEqual(["storage", "activeTab", "scripting", "permissions", "identity"]);
+    expect(base.permissions).toEqual(["storage", "activeTab", "scripting", "permissions", "identity", "alarms"]);
   });
 
   it("base declares the identity permission; both browsers keep it for browser sign-in", () => {
@@ -55,7 +55,7 @@ describe("composeManifest", () => {
 
   it("chrome adds sidePanel permission, side_panel and a module service worker", () => {
     const m = composeManifest(base, "chrome", VERSION);
-    expect(m.permissions).toEqual(["storage", "activeTab", "scripting", "permissions", "identity", "sidePanel"]);
+    expect(m.permissions).toEqual(["storage", "activeTab", "scripting", "permissions", "identity", "alarms", "sidePanel"]);
     expect(m.side_panel).toEqual({ default_path: "sidepanel.html" });
     expect(m.background).toEqual({ service_worker: "background.js", type: "module" });
     expect(m.sidebar_action).toBeUndefined();
@@ -64,7 +64,7 @@ describe("composeManifest", () => {
 
   it("firefox adds sidebar_action, background scripts and gecko id without sidePanel", () => {
     const m = composeManifest(base, "firefox", VERSION);
-    expect(m.permissions).toEqual(["storage", "activeTab", "scripting", "identity"]);
+    expect(m.permissions).toEqual(["storage", "activeTab", "scripting", "identity", "alarms"]);
     expect(m.permissions).not.toContain("sidePanel");
     expect(m.permissions).not.toContain("permissions");
     expect(m.side_panel).toBeUndefined();

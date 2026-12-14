@@ -3,8 +3,11 @@
 import { isRecord, type EngineName } from "./neutral";
 import type { StorageArea } from "./tokenStore";
 
-/** Why no engine could run: the local server, the cloud key, the cloud host permission, or both engines. */
-export type EngineMissing = "local" | "cloud" | "both" | "permission";
+/**
+ * Why no engine could run: the local server, the cloud key, the cloud host permission, the local host
+ * permission, or both engines.
+ */
+export type EngineMissing = "local" | "cloud" | "both" | "permission" | "local_permission";
 
 export interface LastEngine {
   engine: EngineName;
@@ -38,7 +41,9 @@ export async function loadLastEngine(area: StorageArea): Promise<LastEngine | nu
 const ENGINE_MISSING_STORAGE_KEY = "engineMissing";
 
 function isEngineMissing(value: unknown): value is EngineMissing {
-  return value === "local" || value === "cloud" || value === "both" || value === "permission";
+  return (
+    value === "local" || value === "cloud" || value === "both" || value === "permission" || value === "local_permission"
+  );
 }
 
 /** Saves the missing note of the last call: the reason no engine ran, or null when the last call did not fail for it. */

@@ -47,3 +47,18 @@ export const OIDC_TOKEN_PATH = "/api/oidc/token";
 
 /** A background refresh starts this long before the access token expires, in milliseconds. */
 export const OIDC_REFRESH_LEEWAY_MS = 60000;
+
+/** Name of the chrome.alarms wake-up that restarts the relay loop when the service worker was suspended. */
+export const RELAY_ALARM_NAME = "relay-keepalive";
+
+/** Period of the relay wake-up alarm, in minutes. Chrome allows alarms of 30 s or more. */
+export const RELAY_ALARM_PERIOD_MINUTES = 0.5;
+
+/** Name of the port the open side panel connects to keep the service worker awake. */
+export const KEEPALIVE_PORT_NAME = "relay-keepalive-port";
+
+/** Delay between two keepalive pings from the open side panel, in milliseconds. */
+export const PANEL_PING_MS = 20000;
+
+/** Delay before the side panel reconnects a keepalive port that disconnected, in milliseconds. */
+export const RECONNECT_DELAY_MS = 1000;

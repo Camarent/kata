@@ -247,6 +247,7 @@ const MISSING_CASES: ReadonlyArray<readonly [EngineMissing, string]> = [
   ["cloud", TEXT_CLOUD_KEY.engineMissingCloud],
   ["both", TEXT_CLOUD_KEY.engineMissingBoth],
   ["permission", TEXT_CLOUD_KEY.engineMissingPermission],
+  ["local_permission", TEXT_CLOUD_KEY.engineMissingLocalPermission],
 ];
 
 describe("cloudKeyHandlers engine status line", () => {

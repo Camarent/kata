@@ -13,6 +13,7 @@ import { createPageTextLimiter, PAGE_TEXT_MAX_CHARS } from "./examModePageText";
 import { createExamModeQueue, type ExamModeQueue, type ExamModeSend } from "./examModeQueue";
 import type { ProgressBridge } from "./progressBridge";
 import { type RelayLoop, startLocalRelay } from "./relayLoop";
+import { wireKeepalivePort, wireRelayAlarm } from "./relayKeepalive";
 
 export type { ChromeLike, PanelReply } from "./messages";
 export type { Backend, ServerSignIn } from "./backgroundBackend";
@@ -206,6 +207,7 @@ if (typeof chrome !== "undefined" && chrome.action) {
     flag: rawFlag,
   });
   wireBridgeRegistration(chrome.runtime, chrome.scripting, chrome.permissions, new TokenStore(chrome.storage.local));
+  wireKeepalivePort(chrome.runtime);
   // The relay loop runs while signed in. It ends at sign-out; a storage change (sign-in) starts it again when it has ended.
   const startRelayIfIdle = (): void => {
     if (entryRelay === undefined || !entryRelay.isRunning()) {
@@ -218,4 +220,6 @@ if (typeof chrome !== "undefined" && chrome.action) {
   };
   startRelayIfIdle();
   chrome.storage.onChanged.addListener(startRelayIfIdle);
+  // The alarm restarts the loop when Chrome suspended the worker and ended it.
+  wireRelayAlarm(chrome.alarms, startRelayIfIdle);
 }

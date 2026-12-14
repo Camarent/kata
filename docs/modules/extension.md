@@ -136,6 +136,15 @@ The add-on answers relay calls from the core with a model on the user's own mach
 
 Invariant: the core never sends a URL to the add-on; the add-on calls only the host and port the user stored.
 
+### Relay keepalive and local permission note
+
+Chrome can suspend the background service worker while the relay loop waits for a call. [extension/src/relayKeepalive.ts](../../extension/src/relayKeepalive.ts) wakes the loop with an alarm and with a port:
+
+- The `alarms` permission is listed in the manifest. `wireRelayAlarm` creates a repeating relay alarm (`RELAY_ALARM_NAME`, period `RELAY_ALARM_PERIOD_MINUTES`); each fire calls the idle-start of the relay loop, and other alarm names are ignored.
+- `wireKeepalivePort` registers the background listener for keepalive ports. `startPanelKeepalive` lets the side panel open one port and post a ping every `PANEL_PING_MS`, and returns a stop that clears the timer and disconnects. An open port is what keeps the worker awake.
+
+A missing host permission for a non-loopback local model is saved as the missing note `local_permission` (`EngineMissing` in [engineStatus.ts](../../extension/src/engineStatus.ts)). The relay then posts `no_engine` with that note, so the side panel can name the missing permission instead of showing a generic `no_engine`. The fixed text is `engineMissingLocalPermission`; it holds no URL.
+
 ### Unverified in a real browser
 
 Tests run against fakes. Not yet checked in a real browser:

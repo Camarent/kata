@@ -48,6 +48,7 @@ const MISSING_TEXT: Record<EngineMissing, string> = {
   cloud: TEXT_CLOUD_KEY.engineMissingCloud,
   both: TEXT_CLOUD_KEY.engineMissingBoth,
   permission: TEXT_CLOUD_KEY.engineMissingPermission,
+  local_permission: TEXT_CLOUD_KEY.engineMissingLocalPermission,
 };
 
 /**
