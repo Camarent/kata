@@ -3,5 +3,3 @@
 # Each entry below is an unmounted module the owner keeps pending a decision: not deleted, not dead code to remove now.
 # panel module, unmounted (A1), kept pending owner decision
 src/ui/panel/examRun.tsx
-# relay keepalive module, unmounted until stage relay-keepalive task-2 wires wireRelayAlarm and wireKeepalivePort
-src/relayKeepalive.ts
