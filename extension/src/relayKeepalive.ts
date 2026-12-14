@@ -3,7 +3,13 @@
  * when Chrome suspended the service worker. Alarms with other names are ignored.
  */
 
-import { KEEPALIVE_PORT_NAME, PANEL_PING_MS, RELAY_ALARM_NAME, RELAY_ALARM_PERIOD_MINUTES } from "./config";
+import {
+  KEEPALIVE_PORT_NAME,
+  PANEL_PING_MS,
+  RECONNECT_DELAY_MS,
+  RELAY_ALARM_NAME,
+  RELAY_ALARM_PERIOD_MINUTES,
+} from "./config";
 
 /** The part of the alarms API the wake-up uses. */
 export interface RelayAlarmsApi {
@@ -19,10 +25,11 @@ export function wireRelayAlarm(alarms: RelayAlarmsApi, startIfIdle: () => void):
   });
 }
 
-/** The part of a runtime port the keepalive uses: the panel posts pings and disconnects. */
+/** The part of a runtime port the keepalive uses: the panel posts pings, disconnects, and hears a disconnect. */
 export interface KeepalivePort {
   postMessage(message: { type: "ping" }): void;
   disconnect(): void;
+  onDisconnect: { addListener(listener: () => void): void };
 }
 
 /** The part of the runtime API the background uses to receive keepalive ports. */
@@ -39,6 +46,8 @@ export interface KeepaliveSenderRuntime {
 export interface KeepaliveTimers {
   setInterval(handler: () => void, delayMs: number): number;
   clearInterval(id: number): void;
+  setTimeout(handler: () => void, delayMs: number): number;
+  clearTimeout(id: number): void;
 }
 
 /**
@@ -50,14 +59,33 @@ export function wireKeepalivePort(runtime: KeepaliveReceiverRuntime): void {
 }
 
 /**
- * Side panel side: connects one keepalive port and posts a ping every PANEL_PING_MS. The returned stop
- * clears the timer and disconnects the port.
+ * Side panel side: connects one keepalive port and posts a ping every PANEL_PING_MS to the current port.
+ * When the port disconnects (the service worker restarted), it connects again after RECONNECT_DELAY_MS
+ * until the returned stop runs. While no port is open, the pings are skipped.
+ * The returned stop clears the timers and disconnects the current port.
  */
 export function startPanelKeepalive(runtime: KeepaliveSenderRuntime, timers: KeepaliveTimers): () => void {
-  const port = runtime.connect({ name: KEEPALIVE_PORT_NAME });
-  const timerId = timers.setInterval(() => port.postMessage({ type: "ping" }), PANEL_PING_MS);
+  let stopped = false;
+  let port: KeepalivePort | null = null;
+  let reconnectId: number | null = null;
+  const open = (): void => {
+    reconnectId = null;
+    const current = runtime.connect({ name: KEEPALIVE_PORT_NAME });
+    port = current;
+    current.onDisconnect.addListener(() => {
+      if (port !== current) return;
+      port = null;
+      if (!stopped) reconnectId = timers.setTimeout(open, RECONNECT_DELAY_MS);
+    });
+  };
+  open();
+  const timerId = timers.setInterval(() => port?.postMessage({ type: "ping" }), PANEL_PING_MS);
   return () => {
+    stopped = true;
     timers.clearInterval(timerId);
-    port.disconnect();
+    if (reconnectId !== null) timers.clearTimeout(reconnectId);
+    const current = port;
+    port = null;
+    current?.disconnect();
   };
 }

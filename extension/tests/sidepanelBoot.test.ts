@@ -174,7 +174,7 @@ describe("bootPanel", () => {
 
   it("starts the panel keepalive port, and closing the panel disconnects it", async () => {
     const { api } = fakeChrome();
-    const port = { postMessage: vi.fn(), disconnect: vi.fn() };
+    const port = { postMessage: vi.fn(), disconnect: vi.fn(), onDisconnect: { addListener: vi.fn() } };
     const connect = vi.fn((_info: { name: string }) => port);
     api.runtime.connect = connect;
     await bootPanel(mountPoint(), api);

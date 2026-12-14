@@ -59,3 +59,6 @@ export const KEEPALIVE_PORT_NAME = "relay-keepalive-port";
 
 /** Delay between two keepalive pings from the open side panel, in milliseconds. */
 export const PANEL_PING_MS = 20000;
+
+/** Delay before the side panel reconnects a keepalive port that disconnected, in milliseconds. */
+export const RECONNECT_DELAY_MS = 1000;
