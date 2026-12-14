@@ -17,7 +17,7 @@ import {
   type ModelFallback,
 } from "./engineStatus";
 import { localModelUrl, loadLocalModelSettings, probeModel, type LocalModelSettings } from "./localModel";
-import type { HostPermissionsApi } from "./localModelPermission";
+import { hasHostPermission, type HostPermissionsApi } from "./localModelPermission";
 import { CLOUD_ONLY_LEVEL, modelForClass } from "./modelLevels";
 import type { EngineName, NeutralRequest, NeutralResult } from "./neutral";
 import { resolveLocalModel, type ModelCache } from "./relayModel";
@@ -35,9 +35,9 @@ export interface EngineClock {
   now(): number;
 }
 
-/** Session cache: the last local probe answer and the first model the local server listed. */
+/** Session cache: the last usable local probe and the first model the local server listed. A failed probe is not cached. */
 export interface EngineCache {
-  probe?: { server: string; usable: boolean; at: number };
+  probe?: { server: string; at: number };
   model: ModelCache;
 }
 
@@ -70,18 +70,20 @@ function toOutcome(engine: EngineName, posted: AdapterOutcome): EngineOutcome {
   return { kind: "ok", result: { v: 2, engine, text: posted.text, usage: posted.usage } };
 }
 
-/** True when the local server's model list has an id. The answer is reused for PROBE_CACHE_MS. */
+/**
+ * True when the local server's model list has an id. A usable answer is reused for PROBE_CACHE_MS;
+ * a failed one is probed again on the next call.
+ */
 async function localUsable(settings: LocalModelSettings, deps: EngineDeps): Promise<boolean> {
   // The probe ignores the saved model name: the model is picked per task class in attemptLocal.
   const server = localModelUrl(settings, "");
   const now = deps.clock.now();
   const cached = deps.cache.probe;
-  if (cached !== undefined && cached.server === server && now - cached.at < PROBE_CACHE_MS) {
-    return cached.usable;
-  }
+  if (cached !== undefined && cached.server === server && now - cached.at < PROBE_CACHE_MS) return true;
   const probe = await probeModel(settings, deps.fetch);
-  deps.cache.probe = { server, usable: probe.ok, at: now };
-  return probe.ok;
+  if (!probe.ok) return false;
+  deps.cache.probe = { server, at: now };
+  return true;
 }
 
 /** Stores the fallback for the panel; writes only when the stored value differs. */
@@ -94,6 +96,10 @@ async function recordModelFallback(area: StorageArea, fallback: ModelFallback | 
 async function attemptLocal(request: NeutralRequest, ctx: EngineContext): Promise<Attempt> {
   const level = modelForClass(ctx.settings.models, request.task_class);
   if (level === CLOUD_ONLY_LEVEL) return { kind: "unusable", missing: "local" };
+  // Checked before the probe: a host the browser has not granted is never fetched.
+  if (!(await hasHostPermission(ctx.deps.permissions, ctx.settings))) {
+    return { kind: "unusable", missing: "local_permission" };
+  }
   if (!(await localUsable(ctx.settings, ctx.deps))) return { kind: "unusable", missing: "local" };
   const resolved = await resolveLocalModel(level, ctx.settings, ctx.deps.fetch, ctx.deps.cache.model, REQUEST_TIMEOUT_MS);
   if (resolved === null) return { kind: "unusable", missing: "local" };
@@ -160,11 +166,13 @@ export async function runEngine(
     deps,
   };
   let lastFailure: EngineOutcome | null = null;
+  let localMissing: EngineMissing | null = null;
   let cloudMissing: EngineMissing | null = null;
   for (const engine of enginesInOrder(order, target)) {
     const attempt = engine === "local" ? await attemptLocal(request, ctx) : await attemptCloud(request, ctx);
     if (attempt.kind === "unusable") {
       if (engine === "cloud") cloudMissing = attempt.missing;
+      else localMissing = attempt.missing;
       continue;
     }
     if (attempt.outcome.kind === "ok") {
@@ -175,6 +183,7 @@ export async function runEngine(
     lastFailure = attempt.outcome;
   }
   if (lastFailure !== null) return lastFailure;
-  // Local is always unusable here. A cloud key that is saved but not granted is the fix the user can make.
+  // A local host not granted is named first: the user grants it in Settings. Then a cloud host not granted.
+  if (localMissing === "local_permission") return { kind: "failure", reason: "no_engine", missing: "local_permission" };
   return { kind: "failure", reason: "no_engine", missing: cloudMissing === "permission" ? "permission" : "both" };
 }

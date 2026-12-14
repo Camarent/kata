@@ -65,7 +65,7 @@ function isRequiredLoopback(settings: LocalModelSettings): boolean {
 
 /** True when the settings' host is usable without asking: loopback http always, any other origin once granted. */
 export async function hasHostPermission(
-  api: HostPermissionsApi,
+  api: Pick<HostPermissionsApi, "contains">,
   settings: LocalModelSettings,
 ): Promise<boolean> {
   if (isRequiredLoopback(settings)) return true;

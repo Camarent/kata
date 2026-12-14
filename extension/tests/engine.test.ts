@@ -3,7 +3,7 @@ import { runEngine, type EngineCache, type EngineDeps } from "../src/engine";
 import { loadEngineOrder, saveEngineOrder, type EngineOrder } from "../src/engineOrder";
 import { saveCloudKey } from "../src/cloudKey";
 import { loadModelFallback } from "../src/engineStatus";
-import { DEFAULT_LOCAL_MODEL_SETTINGS, saveLocalModelSettings } from "../src/localModel";
+import { DEFAULT_LOCAL_MODEL_SETTINGS, saveLocalModelSettings, type LocalModelSettings } from "../src/localModel";
 import type { EngineName, NeutralRequest } from "../src/neutral";
 import type { StorageArea } from "../src/tokenStore";
 
@@ -61,15 +61,19 @@ interface Options {
   cloudKey?: boolean;
   granted?: boolean;
   order?: EngineOrder;
+  localSettings?: LocalModelSettings;
   answer: (url: string) => Response;
 }
+
+/** A non-loopback local model host: needs a host permission grant. Fake host, not a real address. */
+const REMOTE_LOCAL_SETTINGS: LocalModelSettings = { ...DEFAULT_LOCAL_MODEL_SETTINGS, scheme: "https", host: "llm.test" };
 
 /** Builds the deps and the recorded fetch URLs. The fake permission grants the cloud host when granted. */
 async function harness(
   options: Options,
 ): Promise<{ deps: EngineDeps; urls: string[]; bodies: string[]; storage: TestArea }> {
   const storage = memoryArea();
-  await saveLocalModelSettings(storage, DEFAULT_LOCAL_MODEL_SETTINGS);
+  await saveLocalModelSettings(storage, options.localSettings ?? DEFAULT_LOCAL_MODEL_SETTINGS);
   if (options.cloudKey ?? true) {
     await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, { kind: "openai", model: "cloud-model" });
   }
@@ -210,6 +214,51 @@ describe("runEngine", () => {
     const outcome = await runEngine("local", request("local", "hello", "vision"), deps);
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("cloud");
     expect(urls.some(isLocalChatUrl)).toBe(false);
+  });
+
+  it("ungranted_remote_local_host_gives_local_permission_and_is_never_fetched", async () => {
+    const { deps, urls } = await harness({
+      granted: false,
+      localSettings: REMOTE_LOCAL_SETTINGS,
+      answer: serve({}),
+    });
+    const outcome = await runEngine("local", request("local"), deps);
+    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "local_permission" });
+    expect(urls).toEqual([]);
+  });
+
+  it("granted_remote_local_host_runs_local", async () => {
+    const { deps, urls } = await harness({
+      localSettings: REMOTE_LOCAL_SETTINGS,
+      answer: serve({}),
+    });
+    const outcome = await runEngine("local", request("local"), deps);
+    expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
+    expect(urls.some((url) => url.startsWith("https://llm.test"))).toBe(true);
+  });
+
+  it("loopback_http_local_needs_no_grant", async () => {
+    const { deps } = await harness({ granted: false, answer: serve({}) });
+    const outcome = await runEngine("local", request("local"), deps);
+    expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
+  });
+
+  it("failed_probe_is_retried_on_the_next_call", async () => {
+    const ok = serve({});
+    let listings = 0;
+    const { deps } = await harness({
+      answer: (url) => {
+        if (url.endsWith("/v1/models")) {
+          listings += 1;
+          if (listings === 1) return new Response("down", { status: 503 });
+        }
+        return ok(url);
+      },
+    });
+    const first = await runEngine("local", request("local"), deps);
+    expect(first.kind === "ok" && first.result.engine).toBe("cloud");
+    const second = await runEngine("local", request("local"), deps);
+    expect(second.kind === "ok" && second.result.engine).toBe("local");
   });
 });
 

@@ -885,6 +885,8 @@ export const TEXT_CLOUD_KEY = {
   engineMissingCloud: "No cloud key saved",
   engineMissingBoth: "No local model reachable and no cloud key saved",
   engineMissingPermission: "Press Save in Settings to allow this host",
+  engineMissingLocalPermission:
+    "The local model host is not allowed in this browser. Press Save in Settings to allow it.",
 } as const;
 
 export const TEXT_SETTINGS_CONNECTION = [
