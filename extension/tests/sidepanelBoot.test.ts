@@ -6,6 +6,7 @@ import { PANEL_CSS } from "../src/ui/panelCss";
 import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike } from "../src/sidepanelBoot";
 import type { PanelMessage, PanelReply } from "../src/messages";
 import { SETTINGS_KEYS } from "../src/settingsStore";
+import { KEEPALIVE_PORT_NAME } from "../src/config";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
 import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_DETAIL, TEXT_COURSE_PAGE, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
@@ -169,6 +170,19 @@ describe("bootPanel", () => {
     const { api } = fakeChrome();
     await bootPanel(mountPoint(), api);
     expect(root.querySelector("form.signin")).not.toBeNull();
+  });
+
+  it("starts the panel keepalive port, and closing the panel disconnects it", async () => {
+    const { api } = fakeChrome();
+    const port = { postMessage: vi.fn(), disconnect: vi.fn() };
+    const connect = vi.fn((_info: { name: string }) => port);
+    api.runtime.connect = connect;
+    await bootPanel(mountPoint(), api);
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(connect).toHaveBeenCalledWith({ name: KEEPALIVE_PORT_NAME });
+    expect(port.disconnect).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(port.disconnect).toHaveBeenCalledTimes(1);
   });
 
   it("shows the sign-in form when a session is stored but no OIDC token is", async () => {

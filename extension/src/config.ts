@@ -53,3 +53,9 @@ export const RELAY_ALARM_NAME = "relay-keepalive";
 
 /** Period of the relay wake-up alarm, in minutes. Chrome allows alarms of 30 s or more. */
 export const RELAY_ALARM_PERIOD_MINUTES = 0.5;
+
+/** Name of the port the open side panel connects to keep the service worker awake. */
+export const KEEPALIVE_PORT_NAME = "relay-keepalive-port";
+
+/** Delay between two keepalive pings from the open side panel, in milliseconds. */
+export const PANEL_PING_MS = 20000;

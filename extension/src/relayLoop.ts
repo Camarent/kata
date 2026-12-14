@@ -17,7 +17,7 @@ import type { StorageArea } from "./tokenStore";
 import type { Session } from "./types";
 
 /** Delay between two core polls while no call waits. */
-// shortcut: polls the core every few seconds while signed in, so the service worker never sleeps; a chrome.alarms wake-up replaces it when idle cost shows.
+// shortcut: polls the core every few seconds while signed in; timers do not keep the service worker awake, so the relay alarm restarts the loop after a suspension. Upgrade: a chrome.alarms-only wake-up when idle cost shows.
 export const RELAY_POLL_MS = 3000;
 
 /** The targets every pass asks the core for: the add-on always asks both, and the engine chooser decides. */

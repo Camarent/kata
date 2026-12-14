@@ -20,6 +20,7 @@ import type { AddonModelUsage } from "./coreClientUsage";
 import type { ConceptAlias } from "./coreClientTypes";
 import { PANEL_CSS } from "./ui/panelCss";
 import { loadWebAwesome, WEB_AWESOME_DIR } from "./ui/jsx/webAwesome";
+import { type KeepalivePort, startPanelKeepalive } from "./relayKeepalive";
 
 export { localDateIso } from "./sidepanelExamMode";
 
@@ -39,6 +40,8 @@ export interface PanelChromeLike {
     onMessage?: { addListener(listener: (message: unknown) => void): void };
     /** chrome.runtime.getURL: the panel page URL, which userTab compares with the active tab. */
     getURL?(path: string): string;
+    /** Opens the keepalive port that holds the service worker awake while the panel is open; absent in tests that never keep it. */
+    connect?(info: { name: string }): KeepalivePort;
   };
   /** The session area holds the fallback panel records (panelFallback); absent in tests, then memory is used. */
   storage: { local: StorageArea; onChanged?: StorageChangeSource; session?: SessionArea };
@@ -176,6 +179,13 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   if (link !== undefined) {
     link.start();
     root.ownerDocument.defaultView?.addEventListener("pagehide", () => link.stop());
+  }
+  // The keepalive port runs while the panel is open; closing the page stops its ping and disconnects.
+  const connect = api.runtime.connect?.bind(api.runtime);
+  const view = root.ownerDocument.defaultView;
+  if (connect !== undefined && view !== null) {
+    const stopKeepalive = startPanelKeepalive({ connect }, view);
+    view.addEventListener("pagehide", () => stopKeepalive());
   }
 }
 
