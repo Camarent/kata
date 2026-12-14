@@ -5,6 +5,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.28] - 2026-12-14
+
+### Fixed
+
+- delay panel keepalive reconnect after port disconnect
+- keepalive listener registers only, test asserts registration
+- update knip baseline for wave 1
+- name a missing local model host permission
+
+### Changed
+
+- describe relay keepalive and local permission note
+
 ## [0.4.27] - 2026-12-13
 
 ### Added
