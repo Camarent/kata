@@ -234,7 +234,7 @@ describe("runEngine", () => {
     });
     const outcome = await runEngine("local", request("local"), deps);
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
-    expect(urls.some((url) => url.startsWith("https://llm.test"))).toBe(true);
+    expect(urls.some((url) => new URL(url).hostname === REMOTE_LOCAL_SETTINGS.host)).toBe(true);
   });
 
   it("loopback_http_local_needs_no_grant", async () => {
