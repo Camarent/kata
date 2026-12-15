@@ -424,6 +424,32 @@ describe("mountPin", () => {
     expect(pin.collapsed).toBe(false);
   });
 
+  it("collapse and the icon press made while the stored position is still loading open the card", async () => {
+    let finishLoad: (items: Record<string, unknown>) => void = () => {};
+    const area: StorageArea = {
+      get: () =>
+        new Promise<Record<string, unknown>>((resolve) => {
+          finishLoad = resolve;
+        }),
+      async set() {},
+      async remove() {},
+    };
+    const onIconOpen = vi.fn();
+    const mounting = mountPin(parent, new PinPositionStore(area), {
+      lastAction: () => null,
+      onUndo: () => {},
+      onIconOpen,
+    });
+    // The read is still pending: the bar's collapse button, then the collapsed icon, are pressed.
+    parent.querySelector<HTMLButtonElement>(".pinwrap .x")?.click();
+    parent.querySelector<HTMLButtonElement>(".pinhandle .pinbtn")?.click();
+    expect(onIconOpen).toHaveBeenCalledTimes(1);
+    finishLoad({});
+    const pin = await mounting;
+    pins.push(pin);
+    expect(pin.collapsed).toBe(false);
+  });
+
   it("the connection dot reads Core connected, and Server down when the core is unreachable", async () => {
     const { pin } = await mount(new PinPositionStore(fakeArea()));
     const dot = () => pin.element.querySelector<HTMLElement>(".pin-conn");

@@ -118,11 +118,25 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     if (grab) endDrag();
   };
 
+  // The press handlers call these, not the Pin object: the object is built after the position read, and a press before that must work.
+  const collapse = (): void => {
+    if (state.collapsed) return;
+    switchScreen(() => {
+      state.collapsed = true;
+    });
+  };
+  const expand = (): void => {
+    if (!state.collapsed) return;
+    switchScreen(() => {
+      state.collapsed = false;
+    });
+  };
+
   const handlers: PinViewHandlers = {
     onMascot: () => actions.onMascot?.(),
-    onCollapse: () => pin.collapse(),
+    onCollapse: collapse,
     onExpand: () => {
-      pin.expand();
+      expand();
       actions.onIconOpen?.();
     },
     onUndo: () => {
@@ -187,18 +201,8 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
     get collapsed() {
       return state.collapsed;
     },
-    collapse(): void {
-      if (state.collapsed) return;
-      switchScreen(() => {
-        state.collapsed = true;
-      });
-    },
-    expand(): void {
-      if (!state.collapsed) return;
-      switchScreen(() => {
-        state.collapsed = false;
-      });
-    },
+    collapse,
+    expand,
     refreshUndo,
     setStatus(next: ScanState): void {
       state.scan = next;
