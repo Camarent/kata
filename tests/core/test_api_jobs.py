@@ -358,9 +358,10 @@ def test_output_stores_and_runs_hook(client: TestClient, db: ScratchDatabase, cf
     assert resp.status_code == 204
     assert calls == [(job_id, {"ok": True})]
     with db.connect() as conn:
-        row = conn.execute("SELECT output FROM jobs WHERE id = %s", (job_id,)).fetchone()
+        row = conn.execute("SELECT output, status FROM jobs WHERE id = %s", (job_id,)).fetchone()
     assert row is not None
     assert row[0] == {"ok": True}
+    assert row[1] == "done"
 
 
 def test_output_without_lease_is_404_and_runs_no_hook(
