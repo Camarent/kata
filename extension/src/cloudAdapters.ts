@@ -42,7 +42,7 @@ const STATUS_REASONS: ReadonlyMap<number, AdapterFailureReason> = new Map<number
  * Reads the body as text, stopping at RELAY_MAX_ANSWER_BYTES. Returns null when the body is over
  * the cap; the reader is cancelled then, so an endless stream is not read further.
  */
-async function readCapped(response: Response): Promise<string | null> {
+export async function readCapped(response: Response): Promise<string | null> {
   if (response.body === null) return "";
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];

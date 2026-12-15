@@ -1,5 +1,5 @@
-import { ANTHROPIC_API_VERSION, CLOUD_CALL_TIMEOUT_MS, RELAY_MAX_ANSWER_BYTES } from "./config";
-import { adaptersByKind, type AdapterFailureReason } from "./cloudAdapters";
+import { ANTHROPIC_API_VERSION, CLOUD_CALL_TIMEOUT_MS } from "./config";
+import { adaptersByKind, readCapped, type AdapterFailureReason } from "./cloudAdapters";
 import type { StoredCloudKey } from "./cloudKey";
 import type { NeutralRequest } from "./neutral";
 
@@ -47,34 +47,6 @@ function anthropicHeaders(apiKey: string): Record<string, string> {
     "anthropic-dangerous-direct-browser-access": "true",
     "Content-Type": "application/json",
   };
-}
-
-/**
- * Reads the body as text, stopping at RELAY_MAX_ANSWER_BYTES. Returns null when the body is over
- * the cap; the reader is cancelled then, so an endless origin stream is not read further.
- */
-async function readCapped(response: Response): Promise<string | null> {
-  if (response.body === null) return "";
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let next = await reader.read();
-  while (!next.done) {
-    total += next.value.byteLength;
-    if (total > RELAY_MAX_ANSWER_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(next.value);
-    next = await reader.read();
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(bytes);
 }
 
 /** Largest max_tokens a relayed request may ask for: twice the shipped provider max_tokens (4096). */
