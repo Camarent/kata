@@ -6,6 +6,13 @@ import kata_core
 
 ROOT = Path(__file__).resolve().parents[2]
 SEMVER = r"\d+\.\d+\.\d+"  # the version moves with every release; tests/scripts checks that the files agree
+# A pinned dependency: name, optional extras, exact version. Dependabot bumps the version, so the
+# test checks the form and the names, not the version numbers.
+PINNED_DEP = re.compile(
+    rf"(?P<name>[A-Za-z0-9_.-]+)(?P<extras>\[[A-Za-z0-9_,.-]+\])?==(?P<version>{SEMVER})"
+)
+DEP_NAMES = ["fastapi", "psycopg", "httpx", "uvicorn", "PyJWT"]
+DEP_EXTRAS = {"psycopg": "[binary]", "PyJWT": "[crypto]"}
 
 
 def _pyproject() -> dict:
@@ -18,13 +25,14 @@ def test_project_metadata() -> None:
     assert project["name"] == "kata"
     assert re.fullmatch(SEMVER, project["version"])
     assert project["requires-python"] == ">=3.11"
-    assert project["dependencies"] == [
-        "fastapi==0.165.2",
-        "psycopg[binary]==3.3.9",
-        "httpx==0.29.0",
-        "uvicorn==0.55.0",
-        "PyJWT[crypto]==2.15.1",
-    ]
+    matches = []
+    for dep in project["dependencies"]:
+        match = PINNED_DEP.fullmatch(dep)
+        assert match is not None, f"dependency must be pinned with ==: {dep}"
+        matches.append(match)
+    assert [m.group("name") for m in matches] == DEP_NAMES
+    extras = {m.group("name"): m.group("extras") or "" for m in matches}
+    assert extras == {name: DEP_EXTRAS.get(name, "") for name in DEP_NAMES}
 
 
 def test_tool_sections_present() -> None:
