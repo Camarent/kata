@@ -62,8 +62,16 @@ def _m_args(text: str) -> list[str]:
 
 
 def _excludes_browser(value: str) -> bool:
-    """True when a -m value is the browser selection itself or excludes the browser marker."""
-    return value.strip("'") == BROWSER_VALUE or "not browser" in value or "not (browser)" in value
+    """True when a -m value is the plain browser selection, or names the browser marker without
+    selecting it (the BROWSER_OPT_IN_PATTERN from conftest does not match it).
+
+    A value that does not name the browser marker at all (such as "not flaky") is not counted
+    here: the script must exclude the browser marker by name.
+    """
+    expr = value.strip("'")
+    if expr == BROWSER_VALUE:
+        return True
+    return BROWSER_VALUE in expr and _load_browser_opt_in_pattern().search(expr) is None
 
 
 def _load_browser_opt_in_pattern() -> re.Pattern[str]:
@@ -86,6 +94,9 @@ def _load_browser_opt_in_pattern() -> re.Pattern[str]:
         ("not browser", False),
         ("not (browser)", False),
         ("not browser and not flaky", False),
+        ("not (browser or flaky)", False),
+        ("not  browser", False),
+        ("browser or flaky", True),
         ("unit", False),
     ],
 )
@@ -130,6 +141,9 @@ def test_every_other_pytest_marker_excludes_browser() -> None:
         ("'browser'", True),
         ("'(browser)'", False),
         ("'not flaky'", False),
+        ("'not (browser or flaky)'", True),
+        ("'not  browser'", True),
+        ("'browser or flaky'", False),
     ],
 )
 def test_excludes_browser_matches_the_browser_opt_in_forms(value: str, excludes: bool) -> None:
