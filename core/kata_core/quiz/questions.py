@@ -25,6 +25,9 @@ MIN_QUOTE_CHARS = 20
 MAX_STEM_OVERLAP = 0.5
 QUESTION_KEYS = frozenset({"question", "choices", "answer_index", "quote"})
 URL_MARKERS = ("http://", "https://", "www.")
+# Private copies of the worker's reply rules (core must not import the worker); the parity test keeps them equal.
+FENCE = "```"
+CLOSER_OF = {"{": "}", "[": "]"}
 
 PROMPT_HEAD = (
     "Write multiple-choice questions about the reference text below.\n"
@@ -61,10 +64,7 @@ def parse_questions(raw: str, source_text: str) -> list[dict[str, Any]]:
 
     Raise QuizShapeError on a bad shape and when no question survives the grounding and stem checks.
     """
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise QuizShapeError(f"model output is not JSON: {exc.msg}") from exc
+    data = _load_reply(raw)
     if type(data) is not dict or set(data) != {"questions"}:
         raise QuizShapeError('model output must be an object with only "questions"')
     items = data["questions"]
@@ -82,6 +82,60 @@ def parse_questions(raw: str, source_text: str) -> list[dict[str, Any]]:
     if not kept:
         raise QuizShapeError("no question survived the quote and stem checks")
     return kept
+
+
+def _strip_fence(text: str) -> str:
+    """Drop a markdown code fence around the reply, if present; the closing fence line is optional."""
+    stripped = text.strip()
+    if not stripped.startswith(FENCE):
+        return stripped
+    lines = stripped.splitlines()[1:]
+    if lines and lines[-1].strip() == FENCE:
+        lines = lines[:-1]
+    return "\n".join(lines).strip()
+
+
+def _missing_closers(text: str) -> str:
+    """The closers that finish the open objects and arrays of `text`, innermost first.
+
+    Brackets inside a string value and escaped quotes are not counted.
+    """
+    open_closers: list[str] = []
+    in_string = False
+    escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in CLOSER_OF:
+            open_closers.append(CLOSER_OF[char])
+        elif char in "}]" and open_closers:
+            open_closers.pop()
+    return "".join(reversed(open_closers))
+
+
+def _load_reply(raw: str) -> Any:
+    """Return the JSON value of `raw`, after a code fence strip and at most one closer repair.
+
+    Raise QuizShapeError when the reply is not JSON even after the repair.
+    """
+    body = _strip_fence(raw)
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError as exc:
+        closers = _missing_closers(body)
+        if closers:
+            try:
+                return json.loads(body + closers)
+            except json.JSONDecodeError:
+                pass
+        raise QuizShapeError(f"model output is not JSON: {exc.msg}") from exc
 
 
 def _check_item(item: Any) -> dict[str, Any]:
