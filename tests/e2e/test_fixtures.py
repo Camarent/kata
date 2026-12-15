@@ -12,9 +12,12 @@ import pytest
 from fakes.fake_model import FakeModel
 from support.scratch_db import ScratchDatabase
 
-JOB_DEADLINE_SECONDS = 20.0
 POLL_STEP_SECONDS = 0.05
 HTTP_TIMEOUT_SECONDS = 10.0
+# Count of polls with an unchanged job status before the test fails; it catches a worker thread
+# that is alive but stuck (hung model call), which the is_alive check cannot see. 400 polls at
+# POLL_STEP_SECONDS is 20 s, the same stall budget the old wall-clock deadline allowed.
+MAX_UNCHANGED_POLLS = 400
 
 
 @pytest.fixture
@@ -64,14 +67,21 @@ def test_running_worker_tags_a_queued_job(
     assert queued.status_code == 200
     job_id = queued.json()["id"]
 
-    deadline = time.monotonic() + JOB_DEADLINE_SECONDS
+    # Observable-state wait, no wall-clock deadline: only the worker thread can finish the job,
+    # so a dead worker is the failure, not elapsed time. Each request is bounded by its timeout.
+    unchanged_polls = 0
+    last_status = None
     while True:
         status = httpx.get(
             f"{live_core}/jobs/{job_id}", headers=headers, timeout=HTTP_TIMEOUT_SECONDS
         ).json()
         if status["status"] == "done":
             break
-        assert time.monotonic() < deadline, f"job {job_id} not done: {status}"
+        assert status["status"] != "failed", f"job {job_id} failed: {status}"
+        assert running_worker.is_alive(), f"worker died before job {job_id} was done: {status}"
+        unchanged_polls = unchanged_polls + 1 if status == last_status else 0
+        last_status = status
+        assert unchanged_polls < MAX_UNCHANGED_POLLS, f"job {job_id} made no progress: {status}"
         time.sleep(POLL_STEP_SECONDS)
 
     assert status["topic"] is not None
