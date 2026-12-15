@@ -14,6 +14,9 @@ set -euo pipefail
 DEFAULT_COUNT=10
 DEFAULT_PYTEST_BIN=".venv/bin/pytest"
 OTHER_FILE="tests/browser/test_panel_flow.py"
+# Browser cases are opt-in by marker (tests/conftest.py reads markexpr and deselects them otherwise).
+# Set it in PYTEST_ADDOPTS so the argv this helper passes stays the node id and the browser file.
+export PYTEST_ADDOPTS="${PYTEST_ADDOPTS:-} -m browser"
 
 die() { echo "repeat-loaded: $*" >&2; exit 2; }
 

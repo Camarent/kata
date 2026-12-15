@@ -155,6 +155,8 @@ def _handler_for(
             path = self.path.split("?", 1)[0]
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length).decode("utf-8") if length else ""
+            # The route runs under the record lock, right after its request is recorded: a route that reads
+            # queries[-1] sees the query of its own request, never another thread's.
             with record_lock:
                 if bodies is not None:
                     bodies.append(raw)
@@ -164,14 +166,15 @@ def _handler_for(
                     headers.append({name.lower(): value for name, value in self.headers.items()})
                 if received is not None:
                     received.append(f"{self.command} {path}")
-            if path not in routes:
+                known = path in routes
+                # A route may be a callable that returns the body per request, so a test can answer a later GET differently.
+                reply = routes.get(path)
+                answer = (reply() if callable(reply) else reply) if known else None
+            if not known:
                 self.send_response(NOT_FOUND)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            # A route may be a callable that returns the body per request, so a test can answer a later GET differently.
-            reply = routes[path]
-            answer = reply() if callable(reply) else reply
             if answer is NO_CONTENT:
                 self.send_response(NO_CONTENT_STATUS)
                 self.send_header("Content-Length", "0")
