@@ -4,6 +4,3 @@
 # panel module src/ui/panel/examRun.tsx: imported only by the exam UI vitest file (extension/tests/uiExam.test.ts),
 # no production entry mounts it (A1), kept pending owner decision
 src/ui/panel/examRun.tsx
-# sourcePickers module src/sourcePickers.ts: imported only by its vitest file (extension/tests/sourcePickers.test.ts),
-# the add-source screen that mounts it is a later task (unmounted), kept pending that mount
-src/sourcePickers.ts

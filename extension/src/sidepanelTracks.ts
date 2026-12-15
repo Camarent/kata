@@ -129,8 +129,9 @@ export interface TrackHandlerDeps {
   draw: () => void;
   openCourseGenerate: () => void;
   /**
-   * Reads a source's concepts as area, topic and concept rows for the confirm screen. No core route reads
-   * a source yet, so the default returns no rows: the tree is empty and Add to track stays disabled.
+   * Reads a source's concepts as area, topic and concept rows for the confirm screen. The default returns
+   * no rows: the tree is empty and Add to track stays enabled on it (addSourceFromConfirm no longer returns
+   * on empty ids), so the source is sent with no concept ids.
    */
   readSource?: (text: string) => Promise<readonly TrackTreeInput[]>;
   /** Opens the browser file chooser for one text file; the default is pickTextFile. */
@@ -291,7 +292,10 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     });
   }
 
-  /** Use current page: the core-side page read gives the active tab's text; its host and path label the source. */
+  /**
+   * Use current page: the page text comes from a background page read through panel:pagePick, not a core
+   * route; its host and path label the source.
+   */
   function usePage(): Promise<void> {
     return pickAndOpen(async () => {
       const page = await send<{ url: string; text: string }>({ type: "panel:pagePick" });
