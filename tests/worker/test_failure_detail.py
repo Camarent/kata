@@ -13,9 +13,12 @@ from fakes.fake_token import StaticToken
 from kata_core.config import Config
 from kata_worker.core_client import CoreClient
 from kata_worker.providers.base import (
+    ProviderAttempt,
     ProviderError,
     ProviderUnreachable,
+    ReplyParseError,
     failure_detail,
+    reason_code,
 )
 from kata_worker.providers.router import RouteExhausted, Router
 
@@ -166,3 +169,28 @@ def test_fail_posts_detail_beside_error_when_given(fake_core: FakeCore) -> None:
     with_detail, without_detail = fake_core.requests
     assert json.loads(with_detail.body) == {"error": "model_error", "detail": detail}
     assert json.loads(without_detail.body) == {"error": "model_error"}
+
+
+def test_reply_parse_error_gives_parse_error_code_and_message() -> None:
+    exc = ReplyParseError("model reply is not valid JSON")
+
+    assert reason_code(exc) == "parse_error"
+    assert failure_detail(exc) == [
+        {"provider": "worker", "outcome": "parse_error", "message": "model reply is not valid JSON"}
+    ]
+
+
+def test_reply_parse_error_message_is_cut_to_120_chars() -> None:
+    exc = ReplyParseError("x" * 121)
+
+    assert failure_detail(exc)[0]["message"] == "x" * 120
+
+
+def test_model_error_detail_has_no_message_key() -> None:
+    exc = ProviderError(
+        "bad status",
+        code="model_error",
+        attempts=(ProviderAttempt(provider="local", outcome="model_error"),),
+    )
+
+    assert "message" not in failure_detail(exc)[0]

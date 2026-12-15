@@ -1,0 +1,59 @@
+"""Shared JSON reply parsing for the worker: strip a code fence, repair missing closers once, else raise."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from kata_worker.model import strip_fence
+
+CLOSER_OF = {"{": "}", "[": "]"}
+
+
+class ReplyJsonError(ValueError):
+    """The model reply is not JSON, even after the missing closers are added. The message holds no reply text."""
+
+
+def _missing_closers(text: str) -> str:
+    """The closers that finish the open objects and arrays of `text`, innermost first.
+
+    Brackets inside a string value and escaped quotes are not counted.
+    """
+    open_closers: list[str] = []
+    in_string = False
+    escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in CLOSER_OF:
+            open_closers.append(CLOSER_OF[char])
+        elif char in "}]" and open_closers:
+            open_closers.pop()
+    return "".join(reversed(open_closers))
+
+
+def parse_model_json(reply: str) -> tuple[Any, bool]:
+    """Return (data, repaired) from a model reply.
+
+    `repaired` is True only when closers were appended to make the reply parse. Raise
+    ReplyJsonError when the reply is not JSON, even after that repair.
+    """
+    body = strip_fence(reply)
+    try:
+        return json.loads(body), False
+    except ValueError:
+        pass
+    closers = _missing_closers(body)
+    if closers:
+        try:
+            return json.loads(body + closers), True
+        except ValueError:
+            pass
+    raise ReplyJsonError("model reply is not valid JSON, even after adding missing closers")

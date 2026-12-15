@@ -17,6 +17,7 @@ export const FAILURE_OUTCOMES = [
   "unavailable",
   "no_engine",
   "secret_blocked",
+  "parse_error",
 ] as const;
 
 export type FailureOutcome = (typeof FAILURE_OUTCOMES)[number];

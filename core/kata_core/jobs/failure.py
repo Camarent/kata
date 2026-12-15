@@ -18,6 +18,7 @@ FailureCode = Literal[
     "no_cloud_key",
     "no_engine",
     "secret_blocked",
+    "parse_error",
 ]
 
 # Why one provider in the worker's chain was passed over or failed. A fixed set: no free text.
@@ -33,6 +34,7 @@ FailureOutcome = Literal[
     "unavailable",
     "no_engine",
     "secret_blocked",
+    "parse_error",
 ]
 
 # Which secret kind the worker's scan blocked. A fixed set: no free text.
