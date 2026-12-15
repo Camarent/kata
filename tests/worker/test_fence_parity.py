@@ -21,6 +21,7 @@ REPLIES = [
     "not json",
     f"{FENCE}json\nnot json\n{FENCE}",
     "",
+    "[" * 100000,
 ]
 
 

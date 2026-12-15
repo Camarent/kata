@@ -162,13 +162,15 @@ def _load_reply(raw: str) -> Any:
     body = _strip_fence(raw)
     try:
         return json.loads(body)
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, RecursionError) as exc:
+        # RecursionError: the decoder cannot nest this deep; treat it as a bad reply, not a crash.
         for candidate in (body + _missing_closers(body), _insert_closers(body)):
             try:
                 return json.loads(candidate)
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, RecursionError):
                 pass
-        raise QuizShapeError(f"model output is not JSON: {exc.msg}") from exc
+        msg = exc.msg if isinstance(exc, json.JSONDecodeError) else "nested too deep"
+        raise QuizShapeError(f"model output is not JSON: {msg}") from exc
 
 
 def _check_item(item: Any) -> dict[str, Any]:
