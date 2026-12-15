@@ -126,7 +126,7 @@ export function wireBackground(api: ChromeLike, backend: Backend, exam?: ExamRea
   });
 
   api.tabs.onUpdated.addListener((tabId, changes, tab) => {
-    if (changes.url !== undefined) backend.tabNavigated(tabId);
+    if (changes.url !== undefined) backend.tabNavigated(tabId, changes.url);
     // A finished load of a listed site starts its scan; the backend decides whether the page is scanned.
     if (changes.status === "complete" && tab?.url !== undefined) {
       backend.autoScanPage(tabId, tab.url).catch((err: unknown) => console.error(err));

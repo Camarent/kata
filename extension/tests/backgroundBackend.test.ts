@@ -229,6 +229,44 @@ describe("scanConcepts over a fake tab", () => {
       backend.tabNavigated(TAB);
     }
   });
+
+  it("a late url event for the scanned page keeps the retry working", async () => {
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage(_tabId: number, message: { type: string }) {
+          if (message.type === "scan") return Promise.resolve({ blocks: PAGE_BLOCKS });
+          return Promise.resolve(undefined);
+        },
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+    });
+    // Every extract job fails, so the scan ends with no done chunk and the retry has a watched scan to run.
+    const failingCore = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "POST" && url === `${BASE_URL}/jobs`) return json({ id: 1 });
+      if (method === "GET" && /\/jobs\/\d+$/.test(url))
+        return json({ status: "failed", topic: null, known: null, output: undefined });
+      if (method === "GET" && url.includes("/scan/classification")) {
+        return json({ area_id: 3, topic_id: 7, area: "Networking", topic: "Transport", candidates: [] });
+      }
+      return json({ detail: "not in fake" }, 404);
+    });
+    const backend = createBackend(api, area, failingCore as unknown as typeof fetch);
+    try {
+      await backend.scanConcepts();
+      backend.tabNavigated(TAB, PAGE_URL);
+      backend.tabNavigated(TAB, `${PAGE_URL}#part-2`);
+      const retry = await backend.retryScanChunk(0);
+      expect("error" in retry).toBe(false);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
 });
 
 describe("auto-scan of listed sites", () => {
@@ -361,6 +399,89 @@ function reviewFetch(ordered: ReviewConcept[]) {
     return json({ detail: "not in fake" }, 404);
   });
 }
+
+describe("tab navigation of a watched scan", () => {
+  /** A scanned tab on PAGE_URL whose extract jobs all fail; the scan is watched after it ends. */
+  async function watchedScan() {
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage(_tabId: number, message: { type: string }) {
+          if (message.type === "scan") return Promise.resolve({ blocks: PAGE_BLOCKS });
+          return Promise.resolve(undefined);
+        },
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+    });
+    const failingCore = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "POST" && url === `${BASE_URL}/jobs`) return json({ id: 1 });
+      if (method === "GET" && /\/jobs\/\d+$/.test(url))
+        return json({ status: "failed", topic: null, known: null, output: undefined });
+      if (method === "GET" && url.includes("/scan/classification")) {
+        return json({ area_id: 3, topic_id: 7, area: "Networking", topic: "Transport", candidates: [] });
+      }
+      return json({ detail: "not in fake" }, 404);
+    });
+    const backend = createBackend(api, area, failingCore as unknown as typeof fetch);
+    await backend.scanConcepts();
+    return backend;
+  }
+
+  it("a change to another page stops the watch, so the retry finds no scan", async () => {
+    const backend = await watchedScan();
+    try {
+      backend.tabNavigated(TAB, "https://ex.test/other");
+      expect(await backend.retryScanChunk(0)).toEqual({ error: "no scan to retry" });
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("a change to the same page with another fragment keeps the watch", async () => {
+    const backend = await watchedScan();
+    try {
+      backend.tabNavigated(TAB, `${PAGE_URL}#other`);
+      expect("error" in (await backend.retryScanChunk(0))).toBe(false);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("an unparsable url counts as another page and stops the watch", async () => {
+    const backend = await watchedScan();
+    try {
+      backend.tabNavigated(TAB, "not a url");
+      expect(await backend.retryScanChunk(0)).toEqual({ error: "no scan to retry" });
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("a navigation without a url stops the watch", async () => {
+    const backend = await watchedScan();
+    try {
+      backend.tabNavigated(TAB);
+      expect(await backend.retryScanChunk(0)).toEqual({ error: "no scan to retry" });
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("a change to another tab keeps the watch", async () => {
+    const backend = await watchedScan();
+    try {
+      backend.tabNavigated(TAB + 1, "https://ex.test/other");
+      expect("error" in (await backend.retryScanChunk(0))).toBe(false);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+});
 
 describe("review", () => {
   const reviewApi = { tabs: { query: () => Promise.resolve([]) } } as unknown as ChromeLike;

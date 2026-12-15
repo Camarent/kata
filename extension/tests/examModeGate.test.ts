@@ -57,7 +57,7 @@ async function gatedBackend(flagOn: boolean, extra: Record<string, unknown> = {}
   const flag = new ExamModeFlag(area, noChanges());
   await flag.load();
   const backend = createBackend(api ?? ({} as unknown as ChromeLike), area, fetchImpl as unknown as typeof fetch);
-  return { backend: gateBackend(backend, flag), fetchImpl, flag, area };
+  return { backend: gateBackend(backend, flag), raw: backend, fetchImpl, flag, area };
 }
 
 describe("gateBackend with exam mode on", () => {
@@ -89,6 +89,7 @@ describe("gateBackend with exam mode on", () => {
     });
     expect(quiet(backend.pageMutated(1))).toBeUndefined();
     expect(quiet(backend.tabNavigated(1))).toBeUndefined();
+    expect(quiet(backend.tabNavigated(1, "https://ex.test/lesson"))).toBeUndefined();
     expect(quiet(await backend.miniQuiz())).toEqual([]);
     expect(quiet(await backend.addQuizSource("https://quiz.test/a"))).toBe(0);
     expect(quiet(await backend.requestSummary("https://page.test", "text"))).toEqual({ status: "done", summary: "" });
@@ -102,6 +103,13 @@ describe("gateBackend with exam mode on", () => {
     quiet(0);
     expect(quiet(await backend.courseConcepts(4))).toEqual([]);
     quiet(0);
+  });
+
+  it("drops the navigated url instead of forwarding it to the backend", async () => {
+    const { backend, raw } = await gatedBackend(true);
+    const spy = vi.spyOn(raw, "tabNavigated");
+    backend.tabNavigated(3, "https://ex.test/lesson#a");
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it("keeps the mark and session methods reachable when exam mode is on", async () => {
@@ -119,6 +127,13 @@ describe("gateBackend with exam mode off", () => {
     const { backend, fetchImpl } = await gatedBackend(false);
     expect(await backend.listJokeSources()).toEqual([]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards the navigated url to the backend's tabNavigated", async () => {
+    const { backend, raw } = await gatedBackend(false);
+    const spy = vi.spyOn(raw, "tabNavigated");
+    backend.tabNavigated(3, "https://ex.test/lesson#a");
+    expect(spy).toHaveBeenCalledWith(3, "https://ex.test/lesson#a");
   });
 });
 

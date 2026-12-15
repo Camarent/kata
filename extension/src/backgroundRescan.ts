@@ -23,6 +23,15 @@ export function pageKeyOf(url: string): string {
   return page.toString();
 }
 
+/** True when `url` is the page `pageKey` (the URL without its fragment); an unparsable url is another page. */
+function isSamePage(url: string, pageKey: string): boolean {
+  try {
+    return pageKeyOf(url) === pageKey;
+  } catch {
+    return false;
+  }
+}
+
 /** Merges a rescan into the previous result: concepts known before keep their state, the rest take the new one. */
 function mergeScanResult(prev: ConceptScanResult, next: ConceptScanResult): ConceptScanResult {
   const merged = mergeMarks(
@@ -103,8 +112,11 @@ export interface ConceptScanner {
   current(): WatchedScan | undefined;
   /** A watched page changed in the DOM: restarts the rescan debounce for that tab. */
   pageMutated(tabId: number): void;
-  /** Stops the rescan when the watched tab navigates away. */
-  tabNavigated(tabId: number): void;
+  /**
+   * Stops the rescan when the watched tab navigates away. With `url`, a change to the same page (another fragment)
+   * keeps the rescan; an unparsable url counts as another page.
+   */
+  tabNavigated(tabId: number, url?: string): void;
 }
 
 /** Builds the concept scanner over the chrome tabs API, the token store and the core client factory. */
@@ -260,8 +272,10 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     pageMutated(tabId) {
       mutationHandlers.get(tabId)?.();
     },
-    tabNavigated(tabId) {
-      if (watched?.tabId === tabId) stopRescan();
+    tabNavigated(tabId, url) {
+      if (watched?.tabId !== tabId) return;
+      if (url !== undefined && isSamePage(url, watched.pageKey)) return;
+      stopRescan();
     },
   };
 }

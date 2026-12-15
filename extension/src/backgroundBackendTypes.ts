@@ -49,7 +49,7 @@ export interface Backend {
   /** A watched page changed in the DOM: restarts the rescan debounce for that tab. */
   pageMutated(tabId: number): void;
   /** A tab navigated: the rescan of that tab stops. */
-  tabNavigated(tabId: number): void;
+  tabNavigated(tabId: number, url?: string): void;
   /** A page finished loading: scans it when its origin is in the auto-scan list. Nothing else is scanned. */
   autoScanPage(tabId: number, url: string): Promise<void>;
   /** Adds the web origin the panel was granted to the auto-scan list; refuses a value that is not a web origin. */

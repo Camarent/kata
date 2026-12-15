@@ -234,8 +234,8 @@ export function createBackend(
       scanner.pageMutated(tabId);
     },
 
-    tabNavigated(tabId) {
-      scanner.tabNavigated(tabId);
+    tabNavigated(tabId, url) {
+      scanner.tabNavigated(tabId, url);
     },
 
     async markKnown(topicId) {
