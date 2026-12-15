@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from kata_worker.config import worker_config
-from kata_worker.model_retry import RETRY_HINT, ask_json
+from kata_worker.model_retry import RETRY_HINT, WRONG_SHAPE_MESSAGE, ask_json
 from kata_worker.providers.base import ProviderError, ReplyParseError
 from kata_worker.providers.router import Routed
 
@@ -173,3 +173,20 @@ def test_provider_error_is_raised_at_once_without_retry(config_example: None) ->
         ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
 
     assert router.calls == 1
+
+
+def test_parser_message_with_reply_text_is_replaced_by_the_wrong_shape_message(
+    config_example: None,
+) -> None:
+    marker = "REPLY-TEXT-MARKER-4c1e"
+
+    def parse_with_reply_text(data: Any) -> Any:
+        raise ValueError(f"item {marker} is not a list")
+
+    router = ScriptedRouter(['{"other": 1}', '{"other": 2}'])
+
+    with pytest.raises(ReplyParseError) as raised:
+        ask_json(router, "tag", "SYSTEM", "payload", parse_with_reply_text)
+
+    assert marker not in str(raised.value)
+    assert str(raised.value) == WRONG_SHAPE_MESSAGE

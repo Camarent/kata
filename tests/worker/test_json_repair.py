@@ -24,6 +24,13 @@ def test_reply_missing_deep_closers_is_repaired_in_reverse_order() -> None:
     assert repaired is True
 
 
+def test_reply_nested_too_deep_for_the_decoder_is_an_error_not_a_crash() -> None:
+    reply = "[" * 100_000
+
+    with pytest.raises(ReplyJsonError):
+        parse_model_json(reply)
+
+
 def test_reply_missing_only_square_bracket_is_repaired() -> None:
     reply = '[{"a": 1}'
 

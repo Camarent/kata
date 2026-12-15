@@ -18,6 +18,7 @@ from kata_worker.providers.router import Routed
 
 RETRY_HINT = "Your last reply was not valid JSON: end every array and object and reply with one JSON object only."
 EMPTY_REPLY_MESSAGE = "model reply is empty"
+WRONG_SHAPE_MESSAGE = "reply has the wrong shape"
 
 
 class ModelRouter(Protocol):
@@ -51,7 +52,9 @@ def ask_json(
     raises ValueError or TypeError when the shape is wrong. A blank reply is an error too. Each
     later attempt adds RETRY_HINT to `system` and runs `shrink` on the payload (shrink returns the
     payload unchanged when there is nothing to cut). After the last failed attempt, raise
-    ReplyParseError with the last parser message. A ProviderError from the router is not caught.
+    ReplyParseError with the last message: the reply error text for an unreadable reply, else
+    WRONG_SHAPE_MESSAGE (a parser message can hold reply text, so it is not passed on). A
+    ProviderError from the router is not caught.
     The result's `repaired` is True when any attempt's reply needed closers, failed attempts included.
     """
     attempts_allowed = int(worker_config().get("worker", "model_attempts"))
@@ -70,10 +73,14 @@ def ask_json(
         routed = router.route(task_class, attempt_system, current_payload)
         try:
             data, repaired = _decode(routed.reply)
-            any_repaired = any_repaired or repaired
-            value = parse(data)
-        except (ValueError, TypeError) as err:
+        except ValueError as err:
             last_message = str(err)
+            continue
+        any_repaired = any_repaired or repaired
+        try:
+            value = parse(data)
+        except (ValueError, TypeError):
+            last_message = WRONG_SHAPE_MESSAGE
             continue
         return AskResult(value=value, engine=routed.engine, repaired=any_repaired, attempts=attempt)
     raise ReplyParseError(last_message)

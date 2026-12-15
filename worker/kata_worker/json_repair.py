@@ -82,6 +82,14 @@ def _insert_closers(text: str) -> str:
     return "".join(out)
 
 
+def _loads(text: str) -> Any:
+    """json.loads that raises ValueError for a reply nested too deep for the decoder."""
+    try:
+        return json.loads(text)
+    except RecursionError as err:
+        raise ValueError("model reply is nested too deep to decode") from err
+
+
 def parse_model_json(reply: str) -> tuple[Any, bool]:
     """Return (data, repaired) from a model reply.
 
@@ -90,12 +98,12 @@ def parse_model_json(reply: str) -> tuple[Any, bool]:
     """
     body = strip_fence(reply)
     try:
-        return json.loads(body), False
+        return _loads(body), False
     except ValueError:
         pass
     for candidate in (body + _missing_closers(body), _insert_closers(body)):
         try:
-            return json.loads(candidate), True
+            return _loads(candidate), True
         except ValueError:
             pass
     raise ReplyJsonError("model reply is not valid JSON, even after adding missing closers")
