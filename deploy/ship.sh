@@ -37,6 +37,15 @@ build_tailnet_name="build.invalid"
 ship_files=(compose.yaml Caddyfile kata.host.toml env versions.env systemd)
 # The VM's own host config: copied only when missing on the VM, or when --reset-host-config is given.
 host_config="kata.host.toml"
+# Private dir for the VM host config copy (it holds token values): removed on every exit, signals included.
+VM_CONFIG_DIR=""
+
+cleanup() {
+  if [ -n "$VM_CONFIG_DIR" ]; then
+    rm -rf "$VM_CONFIG_DIR"
+  fi
+}
+trap cleanup EXIT
 
 dry_run=0
 rollback_tag=""
@@ -126,6 +135,27 @@ host_config_on_vm() {
   esac
 }
 
+# Refuse to ship when the kept VM host config lacks a key the template has. Only key names are printed
+# (by host_config_keys.py); no host name or value reaches the output. An unreadable VM copy refuses too:
+# the VM state is then unknown.
+check_vm_host_config_keys() {
+  local vm_copy rc=0
+  VM_CONFIG_DIR="$(mktemp -d)"
+  vm_copy="$VM_CONFIG_DIR/$host_config"
+  if ! ssh -- "$target" "cat $q_dir/$host_config" >"$vm_copy" 2>/dev/null; then
+    echo "ship: cannot read $remote_dir/$host_config on $target; refusing to ship" >&2
+    exit 1
+  fi
+  python3 -I "$REPO_ROOT/scripts/deploy/host_config_keys.py" "$REPO_ROOT/deploy/$host_config" "$vm_copy" || rc=$?
+  rm -rf "$VM_CONFIG_DIR"
+  VM_CONFIG_DIR=""
+  case "$rc" in
+    0) ;;
+    1) echo "ship: $host_config on $target lacks template keys (names above); refusing to ship" >&2; exit 1 ;;
+    *) echo "ship: host config key check failed (exit $rc); refusing to ship" >&2; exit 1 ;;
+  esac
+}
+
 # Warn when the kept VM host config differs from deploy/kata.host.toml. A failed read prints nothing and
 # never stops the ship: the warning is advice only.
 warn_if_vm_host_config_differs() {
@@ -141,6 +171,7 @@ copy_files() {
   for f in "${ship_files[@]}"; do
     if [ "$f" = "$host_config" ] && [ "$reset_host_config" = 0 ] && host_config_on_vm; then
       echo "ship: $host_config exists on $target; keeping the VM copy (use --reset-host-config to overwrite)"
+      check_vm_host_config_keys
       warn_if_vm_host_config_differs
       continue
     fi
