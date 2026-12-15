@@ -13,6 +13,8 @@ REPLIES = [
     f'{FENCE}\n{{"questions": []}}{FENCE}',
     f'{FENCE}json\n{{"questions": []}}',
     '{"questions": [{"question": "a ] b"}',
+    '{"questions": [{"question": "q", "quote": "x"]}',
+    '{"questions": [{"quote": "say ] now", "question": "q"]}',
     '{"questions": [{"quote": "say \\"]\\" now"}',
     f'{FENCE}json\n{{"questions": [1, 2',
     "[1, 2",

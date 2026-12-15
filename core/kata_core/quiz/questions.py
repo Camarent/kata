@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from typing import Any
 
 SOURCE_BEGIN = "<<<SOURCE_TEXT_BEGIN>>>"
@@ -95,15 +96,12 @@ def _strip_fence(text: str) -> str:
     return "\n".join(lines).strip()
 
 
-def _missing_closers(text: str) -> str:
-    """The closers that finish the open objects and arrays of `text`, innermost first.
-
-    Brackets inside a string value and escaped quotes are not counted.
-    """
-    open_closers: list[str] = []
+def _scan(text: str) -> Iterator[tuple[str, bool]]:
+    """Yield (char, inside_string) for each char of `text`. Escaped quotes do not end a string."""
     in_string = False
     escaped = False
     for char in text:
+        yield char, in_string
         if in_string:
             if escaped:
                 escaped = False
@@ -113,26 +111,61 @@ def _missing_closers(text: str) -> str:
                 in_string = False
         elif char == '"':
             in_string = True
-        elif char in CLOSER_OF:
+
+
+def _missing_closers(text: str) -> str:
+    """The closers that finish the open objects and arrays of `text`, innermost first.
+
+    Brackets inside a string value and escaped quotes are not counted.
+    """
+    open_closers: list[str] = []
+    for char, inside in _scan(text):
+        if inside:
+            continue
+        if char in CLOSER_OF:
             open_closers.append(CLOSER_OF[char])
         elif char in "}]" and open_closers:
             open_closers.pop()
     return "".join(reversed(open_closers))
 
 
+def _insert_closers(text: str) -> str:
+    """`text` with each missing closer put before the closer that shows it is missing.
+
+    A closer that does not match the innermost open bracket closes the open brackets above its
+    match first (for example `{"a": [1}` becomes `{"a": [1]}`). The closers still open at the end
+    are appended, innermost first.
+    """
+    out: list[str] = []
+    open_closers: list[str] = []
+    for char, inside in _scan(text):
+        if inside:
+            out.append(char)
+            continue
+        if char in CLOSER_OF:
+            open_closers.append(CLOSER_OF[char])
+        elif char in "}]" and char in open_closers:
+            while open_closers[-1] != char:
+                out.append(open_closers.pop())
+            open_closers.pop()
+        out.append(char)
+    out.extend(reversed(open_closers))
+    return "".join(out)
+
+
 def _load_reply(raw: str) -> Any:
     """Return the JSON value of `raw`, after a code fence strip and at most one closer repair.
 
-    Raise QuizShapeError when the reply is not JSON even after the repair.
+    The repair tries the missing closers appended at the end, then the closers inserted where
+    they are missing. Raise QuizShapeError when the reply is not JSON even after the repair.
     """
     body = _strip_fence(raw)
     try:
         return json.loads(body)
     except json.JSONDecodeError as exc:
-        closers = _missing_closers(body)
-        if closers:
+        for candidate in (body + _missing_closers(body), _insert_closers(body)):
             try:
-                return json.loads(body + closers)
+                return json.loads(candidate)
             except json.JSONDecodeError:
                 pass
         raise QuizShapeError(f"model output is not JSON: {exc.msg}") from exc
