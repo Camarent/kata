@@ -147,6 +147,8 @@ export interface ScanProgressMessage {
   state: ScanChunkState;
   index: number;
   total: number;
+  /** 1-based place of the chunk among the chunks the scan extracts; absent on a skipped chunk. */
+  position?: number | undefined;
   provider?: string | undefined;
   model?: string | undefined;
   /** Failure code the core stored for a failed chunk; absent when the job stored none. */
@@ -167,9 +169,31 @@ export function isScanProgressMessage(message: unknown): message is ScanProgress
 /** Chunk states a scan ends with: no further event comes for such a chunk. */
 export const FINAL_CHUNK_STATES: readonly ScanChunkState[] = ["done", "failed", "skipped"];
 
-/** True when the chunk states (one per chunk seen) cover all `total` chunks and every one is final: the scan ended. */
+/**
+ * True when the planned chunk states (one per chunk seen, skipped ones not counted: `total` excludes them) cover all
+ * `total` chunks and every one is final: the scan ended.
+ */
 export function scanEnded(chunkStates: readonly ScanChunkState[], total: number): boolean {
-  return chunkStates.length === total && chunkStates.every((state) => FINAL_CHUNK_STATES.includes(state));
+  const planned = chunkStates.filter((state) => state !== "skipped");
+  return planned.length === total && planned.every((state) => FINAL_CHUNK_STATES.includes(state));
+}
+
+/**
+ * True when a waiting event begins a new scan. A scan sends one waiting event per planned chunk before any
+ * extraction, and its first chunk need not be chunk 0. So a waiting event starts a new scan when `known` (chunk id
+ * to state, of the scan the reader holds) is empty, already has its chunk id, or already lists `total` planned
+ * (non-skipped) chunks: the planning burst of the held scan is complete. A held scan that is not full (a planning
+ * burst still arriving) keeps its waiting chunks.
+ */
+export function startsScan(
+  event: { chunkId: number; state: ScanChunkState },
+  known: ReadonlyMap<number, ScanChunkState>,
+  total: number,
+): boolean {
+  if (event.state !== "waiting") return false;
+  if (known.size === 0 || known.has(event.chunkId)) return true;
+  const planned = [...known.values()].filter((state) => state !== "skipped");
+  return planned.length >= total;
 }
 
 /** Messages the side panel page sends to the background script. */

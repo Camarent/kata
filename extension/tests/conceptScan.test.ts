@@ -354,7 +354,7 @@ describe("runConceptScan", () => {
   it("returns an error when the classify job failed, and never extracts", async () => {
     const client = fakeClient({ cached: null, classifyJob: [failed] });
     const out = await runConceptScan(asClient(client), PAGE, OPTS);
-    expect(out).toEqual({ error: "job failed" });
+    expect(out).toMatchObject({ error: "job failed", jobId: 1, time: expect.any(String) });
     expect(client.scanExtract).not.toHaveBeenCalled();
   });
 
@@ -367,5 +367,41 @@ describe("runConceptScan", () => {
     const client = fakeClient({ cached: { ...CACHED, areaId: undefined } });
     expect(await runConceptScan(asClient(client), PAGE, OPTS)).toEqual({ error: "classification has no area id" });
     expect(client.scanExtract).not.toHaveBeenCalled();
+  });
+
+  it("reports the planned chunk count as total, never the page block count", async () => {
+    const blocks = Array.from({ length: 16 }, (_unused, i) => ({ id: `b${i}`, text: `Block ${i}.` }));
+    const page: ConceptScanPage = { pageKey: PAGE.pageKey, blocks };
+    const client = fakeClient({ classifyJob: [done({ ...CLASSIFY_OUT, picks: [0, 5, 9] })] });
+    const events: { index: number; state: string; total: number }[] = [];
+    const out = await runConceptScan(asClient(client), page, {
+      ...OPTS,
+      onChunk: (event) => events.push({ index: event.index, state: event.state, total: event.total }),
+    });
+    if ("error" in out) throw new Error(out.error);
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.every((event) => event.total === 3)).toBe(true);
+    expect(events.some((event) => event.total === 16)).toBe(false);
+    expect(events.filter((event) => event.state === "waiting").map((event) => event.index)).toEqual([0, 5, 9]);
+    expect(events.filter((event) => event.state === "skipped")).toHaveLength(13);
+  });
+
+  it("numbers the extracted chunks 1 to total by position, while index stays the page place", async () => {
+    const blocks = Array.from({ length: 16 }, (_unused, i) => ({ id: `b${i}`, text: `Block ${i}.` }));
+    const page: ConceptScanPage = { pageKey: PAGE.pageKey, blocks };
+    const client = fakeClient({ classifyJob: [done({ ...CLASSIFY_OUT, picks: [0, 5, 9] })] });
+    const events: { index: number; state: string; position?: number }[] = [];
+    const out = await runConceptScan(asClient(client), page, {
+      ...OPTS,
+      onChunk: (event) => events.push({ index: event.index, state: event.state, position: event.position }),
+    });
+    if ("error" in out) throw new Error(out.error);
+    expect(events.filter((event) => event.state === "waiting").map((event) => [event.index, event.position])).toEqual([
+      [0, 1],
+      [5, 2],
+      [9, 3],
+    ]);
+    expect(events.filter((event) => event.state === "done").map((event) => event.position)).toEqual([1, 2, 3]);
+    expect(events.filter((event) => event.state === "skipped").every((event) => event.position === undefined)).toBe(true);
   });
 });

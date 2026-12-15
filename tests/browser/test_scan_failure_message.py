@@ -73,7 +73,7 @@ EXPECTED_REASON = (
     "No cloud key was set, so there was no fallback to a cloud model. "
     "Add a cloud key in Settings, then try again."
 )
-EXPECTED_DETAILS = "code: relay_timeout\nlocal: timeout\nanthropic: not_configured"
+EXPECTED_DETAILS = "Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured"
 
 
 def test_failed_chunk_row_shows_mapped_message_and_details(

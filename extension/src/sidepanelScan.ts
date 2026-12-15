@@ -1,5 +1,5 @@
-import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
-import { scanEnded, type PanelReply, type ScanProgressMessage } from "./messages";
+import { extractedChunks, type ChunkBlock, type ConceptScanError, type ConceptScanResult, type ScanChunkEvent } from "./conceptScan";
+import { scanEnded, startsScan, type PanelReply, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
 import type { JobEnd, PanelRow, PanelState, ScanFailure } from "./sidepanelState";
@@ -22,10 +22,17 @@ function resultErrorReason(result: ConceptScanError): "timeout" | "failed" {
   return result.error === "timed out" ? "timeout" : "failed";
 }
 
-/** The failed job's code and provider outcomes of a scan error; empty when the job stored no code. */
+/** The failed job's code, provider outcomes, id and failure time of a scan error; empty when the error carries none. */
 function failureOf(error: ConceptScanError): { failure?: ScanFailure } {
-  if (error.code === undefined) return {};
-  return { failure: { code: error.code, detail: providerOutcomes(error.detail ?? []) } };
+  if (error.code === undefined && error.jobId === undefined) return {};
+  return {
+    failure: {
+      ...(error.code === undefined ? {} : { code: error.code }),
+      detail: providerOutcomes(error.detail ?? []),
+      ...(error.jobId === undefined ? {} : { jobId: error.jobId }),
+      ...(error.time === undefined ? {} : { time: error.time }),
+    },
+  };
 }
 
 /** True when the reply data is a scan error (`{ error }`), not a result. */
@@ -91,12 +98,13 @@ function rowsFromChunkEvent(event: Pick<ScanChunkEvent, "target" | "blocks">): P
 /**
  * Applies one `scan:progress` message to the panel state: the latest state per chunk wins, in arrival
  * order, so the strip follows the scan while it runs. The strip follows any scan of the active tab,
- * whether the panel or the float started it: the waiting event of chunk 1 opens a new strip, and a
+ * whether the panel or the float started it: a waiting event that starts a new scan opens a new strip, and a
  * chunk event that leaves every chunk final closes it (the strip then reads done).
  */
 export function applyScanProgress(state: PanelState, message: ScanProgressMessage): void {
   if (state.status.kind !== "scanning") {
-    if (message.state === "waiting" && message.index === 0) {
+    const known = new Map((state.scan?.chunks ?? []).map((chunk) => [chunk.chunkId, chunk.state] as const));
+    if (startsScan(message, known, message.total)) {
       state.scan = { running: true, chunks: [] };
     } else if (state.scan === undefined || !state.scan.running) {
       // No scan the panel knows is running: a stale event of an ended scan changes nothing.
@@ -108,8 +116,8 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
   chunks.push({
     chunkId: message.chunkId,
     state: message.state,
-    index: message.index,
     total: message.total,
+    ...(message.position === undefined ? {} : { position: message.position }),
     ...(message.provider === undefined ? {} : { provider: message.provider }),
     ...(message.model === undefined ? {} : { model: message.model }),
     ...(message.failedCode === undefined ? {} : { failedCode: message.failedCode }),
@@ -140,13 +148,16 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
 function applyResultChunks(state: PanelState, result: ConceptScanResult): void {
   const scan = state.scan;
   if (scan === undefined) return;
-  const total = result.chunks.length;
+  const extracted = extractedChunks(result.chunks);
+  const total = extracted.length;
   const chunks = result.chunks.map((status) => {
     const seen = scan.chunks.find((chunk) => chunk.chunkId === status.chunkId);
+    const place = extracted.findIndex((chunk) => chunk.chunkId === status.chunkId) + 1;
+    const position = seen?.position ?? (status.state === "skipped" ? undefined : place);
     return {
       chunkId: status.chunkId,
       state: status.state,
-      index: seen?.index ?? status.chunkId,
+      ...(position === undefined ? {} : { position }),
       total: seen?.total ?? total,
       ...(seen?.provider === undefined ? {} : { provider: seen.provider }),
       ...(seen?.model === undefined ? {} : { model: seen.model }),

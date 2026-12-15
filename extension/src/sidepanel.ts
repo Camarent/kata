@@ -95,8 +95,8 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
   if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
   drawExamControls(root, state, handlers.onOpenExamImport);
   root.append(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));
-  // The jobs line sits under the tab bar on every tab, so a running job stays visible and reachable.
-  const jobs = renderJobsLine(state, handlers);
+  // The jobs line sits under the tab bar on every other tab, so a running job stays visible and reachable.
+  const jobs = renderJobsLine(state, handlers, tab);
   if (jobs !== null) root.append(jobs);
   if (tab === "review") {
     const serverDown = state.link?.serverUp === false;

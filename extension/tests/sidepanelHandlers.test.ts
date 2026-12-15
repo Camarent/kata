@@ -35,6 +35,18 @@ describe("clearPanelSession", () => {
     clearPanelSession(state);
     expect(state.allowlist).toBeUndefined();
   });
+
+  it("drops the link state of the dropped server, so the next header cannot show its serverUp", () => {
+    const state: PanelState = {
+      session: null,
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+      link: { serverUp: true, unsynced: 0 },
+    };
+    clearPanelSession(state);
+    expect(state.link).toBeUndefined();
+  });
 });
 
 /** Settings page handlers with a given open; the other calls are never reached by these tests. */

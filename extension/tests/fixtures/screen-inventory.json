@@ -3501,7 +3501,7 @@
       "No Anthropic key is set.",
       "This step needs a cloud key and none is saved.",
       "Add your key under Settings, Cloud key.",
-      "No model is available: check Settings, Models and Cloud key.",
+      "No model available. Set up a local model or a cloud key in Settings.",
       "A secret was found in the text, so it was not sent to the cloud.",
       "The browser did not allow access to the local model address.",
       "Access to that address was refused.",
@@ -3527,9 +3527,7 @@
       "The server failed while it handled the request.",
       "The server has a fault of its own.",
       "Try again in a few minutes.",
-      "Unexpected error.",
-      "The failure gave no reason we can show.",
-      "Try again, and report it with the Details if it keeps happening.",
+      "Scan failed for a reason we cannot show. Try again. If it repeats, copy the details below.",
       "chunks succeeded"
     ],
     "note": "Owner approval pending: wording of FAILURE_PENDING_COPY in src/ui/strings.ts, pinned here until approved."

@@ -19,7 +19,7 @@ export const TOKENS_CSS = `
   --touch-min: 36px; --font-body: system-ui, sans-serif; --font-size-xs: 12px; --font-size-small: 13px;
   --font-size-mid: 14px; --font-size: 15px; --font-size-md: 16px; --font-size-lg: 18px;
   --duration: 150ms; --shadow: 0 6px 20px rgba(0,0,0,.18);
-  --gap: var(--space-2); --gap-lg: var(--space-3); --icon: 20px;
+  --gap: var(--space-2); --gap-lg: var(--space-3); --gutter: var(--space-3); --icon: 20px;
   --z-float: 20; --z-card: 20; --z-menu: 60;
   --wa-color-surface-default: var(--color-bg); --wa-color-text-normal: var(--color-text);
   --wa-color-text-quiet: var(--color-text-muted); --wa-color-brand-fill-loud: var(--color-accent);

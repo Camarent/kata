@@ -74,10 +74,16 @@ export interface ScanProgress {
   chunks: ScanStripChunk[];
 }
 
-/** The failed job a scan error came from: its stored failure code and the provider outcomes it stored. */
+/**
+ * The failed job a scan error came from: its stored failure code (absent when it stored none, the
+ * unknown copy is used), the provider outcomes it stored, and, when the scan ended on the job, its
+ * id and the ISO time it was reported failed.
+ */
 export interface ScanFailure {
-  code: string;
+  code?: string;
   detail: ProviderOutcome[];
+  jobId?: number;
+  time?: string;
 }
 
 /** Status line shown above the results. `failure` is set when the failed job stored a code. */

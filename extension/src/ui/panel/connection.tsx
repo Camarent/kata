@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
-import { INLINE_PENDING_COPY, SCAN_RESULTS_TEXT, TEXT_APP_NAME, TEXT_CONN_DETAIL, TEXT_FOCUS_CONFIRM } from "../strings";
+import { INLINE_PENDING_COPY, SCAN_RESULTS_TEXT, TEXT_CONN_CHECKING, TEXT_CONN_DETAIL, TEXT_FOCUS_CONFIRM } from "../strings";
 import { ExamModeSwitch } from "./examModeSwitch";
 
 const [CONNECTED, SERVER_DOWN, RETRY_NOW, SHOW_UNSYNCED, SCAN_OFF] = TEXT_CONN_DETAIL;
@@ -12,8 +12,12 @@ export interface ConnectionDetailProps {
   unsynced: number;
 }
 
-/** Connection label of the header indicator: Connected, Server down, or Server down with the unsynced count. */
-function indicatorText(link: ConnectionDetailProps): string {
+/**
+ * Connection label of the header indicator: Connected or Server down (with the unsynced count when marks wait),
+ * decided by the link state alone. No link state yet (undefined) shows the neutral Checking label, never Connected.
+ */
+function indicatorText(link: ConnectionDetailProps | undefined): string {
+  if (link === undefined) return TEXT_CONN_CHECKING;
   if (link.serverUp) return CONNECTED;
   if (link.unsynced > 0) return INLINE_PENDING_COPY.serverDownUnsynced.replace("{n}", String(link.unsynced));
   return SERVER_DOWN;
@@ -31,7 +35,7 @@ export interface ExamToggle {
   onToggle: (next: boolean) => void;
 }
 
-/** Header block: the app name, the one connection status once the link state is known, the Focus mode button, the exam mode switch and the Settings button. */
+/** Header block: the one connection status, the Focus mode button, the exam mode switch and the Settings button. */
 function ConnectionHead({
   link,
   onSettings,
@@ -45,8 +49,7 @@ function ConnectionHead({
 }): JSX.Element {
   return (
     <div class="panel-head connection">
-      <span class="app-name">{TEXT_APP_NAME}</span>
-      {link !== undefined && <span class="connind">{indicatorText(link)}</span>}
+      <span class="connind">{indicatorText(link)}</span>
       {focus !== undefined && (
         <wa-button
           type="button"
@@ -66,8 +69,8 @@ function ConnectionHead({
 }
 
 /**
- * Compact panel header: the app name, the connection indicator (once the link state is known), the Focus mode
- * button (when focus is given), the exam mode switch (when exam is given) and the Settings button. The server URL,
+ * Compact panel header: the connection indicator, the Focus mode button (when focus is given), the exam mode
+ * switch (when exam is given) and the Settings button. The server URL,
  * Change server and Disconnect live on the Settings connection page.
  */
 export function renderConnection(

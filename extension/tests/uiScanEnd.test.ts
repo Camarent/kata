@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PanelState } from "../src/sidepanelState";
-import type { ConceptScanResult } from "../src/conceptScan";
+import type { ConceptScanResult, ScanChunkState } from "../src/conceptScan";
+import { startsScan } from "../src/messages";
 import { applyScanProgress, scanHandlers } from "../src/sidepanelScan";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
@@ -73,5 +74,12 @@ describe("scan end outcome", () => {
     });
     await scan.onScan();
     expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
+  });
+});
+
+describe("startsScan with total 0", () => {
+  it("a waiting event with total 0 over a non-empty known list starts a new scan (current result: true)", () => {
+    const known = new Map<number, ScanChunkState>([[0, "done"]]);
+    expect(startsScan({ chunkId: 5, state: "waiting" }, known, 0)).toBe(true);
   });
 });

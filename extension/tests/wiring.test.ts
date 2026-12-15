@@ -1804,6 +1804,7 @@ describe("content script floating UI mount", () => {
       chunkId: index,
       state: "running",
       index,
+      position: index + 1,
       total: 5,
       provider: "local",
       model: "m1",
@@ -1849,8 +1850,8 @@ describe("content script floating UI mount", () => {
       openMainCard(ui);
       deep<HTMLButtonElement>(".card-main .scan")?.click();
       await vi.waitFor(() => expect(scanStatus()).toBe("scanning"));
-      progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, total: 2, failedCode: "relay_timeout" });
-      progress?.({ type: "scan:progress", chunkId: 1, state: "running", index: 1, total: 2 });
+      progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, position: 1, total: 2, failedCode: "relay_timeout" });
+      progress?.({ type: "scan:progress", chunkId: 1, state: "running", index: 1, position: 2, total: 2 });
       await vi.waitFor(() => expect(deep(".card-scan .status")?.textContent).toBe("Scanning chunk 2 of 2"));
       expect(scanStatus()).toBe("scanning");
       answerScan?.({

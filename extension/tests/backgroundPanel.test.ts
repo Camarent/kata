@@ -32,7 +32,7 @@ const CLASSIFICATION = {
  * the blocks it was sent. `log` lists the highlight messages and the end of each scan, in order.
  */
 function pageWithChunks(blocks: { id: string; text: string }[]) {
-  const progress: { chunkId: number; state: string }[] = [];
+  const progress: { chunkId: number; state: string; total?: number }[] = [];
   const highlights: { results: { blockId: string }[] }[] = [];
   const log: string[] = [];
   const extracted: { id: number; text: string }[][] = [];
@@ -51,8 +51,8 @@ function pageWithChunks(blocks: { id: string; text: string }[]) {
       },
     },
     runtime: {
-      sendMessage(message: { chunkId: number; state: string }) {
-        progress.push({ chunkId: message.chunkId, state: message.state });
+      sendMessage(message: { chunkId: number; state: string; total?: number }) {
+        progress.push({ chunkId: message.chunkId, state: message.state, total: message.total });
         return Promise.resolve(undefined);
       },
     },
@@ -342,6 +342,7 @@ describe("concept scan over a fake tab", () => {
       [1, "running"],
       [1, "done"],
     ]);
+    expect(progress.map((item) => item.total)).toEqual([2, 2]);
     expect(extracted).toEqual([[{ id: 1, text: PAGE_BLOCKS[1].text }]]);
     expect(
       highlights
@@ -349,6 +350,38 @@ describe("concept scan over a fake tab", () => {
         ?.results.map((item) => item.blockId)
         .sort(),
     ).toEqual(["b1", "b2"]);
+    scanner.stopRescan();
+  });
+
+  it("a retry total counts the chunks not skipped", async () => {
+    const { api, scanner, progress } = pageWithChunks(PAGE_BLOCKS);
+    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    if ("error" in first) throw new Error(first.error);
+    const skipped = {
+      ...first,
+      chunks: first.chunks.map((chunk, index) => (index === 1 ? { ...chunk, state: "skipped" as const } : chunk)),
+    };
+    scanner.startRescan(TAB, PAGE_KEY, skipped);
+    progress.length = 0;
+    const event = await scanner.retryChunk(SESSION, 0, (watched) => reportChunks(api, watched.tabId), undefined);
+    expect(event).toMatchObject({ chunkId: 0, state: "done", total: 1 });
+    expect(progress.map((item) => item.total)).toEqual([1, 1]);
+    scanner.stopRescan();
+  });
+
+  it("a retry of a skipped chunk counts that chunk in the total", async () => {
+    const { api, scanner, progress } = pageWithChunks(PAGE_BLOCKS);
+    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    if ("error" in first) throw new Error(first.error);
+    const skipped = {
+      ...first,
+      chunks: first.chunks.map((chunk, index) => (index === 1 ? { ...chunk, state: "skipped" as const } : chunk)),
+    };
+    scanner.startRescan(TAB, PAGE_KEY, skipped);
+    progress.length = 0;
+    const event = await scanner.retryChunk(SESSION, 1, (watched) => reportChunks(api, watched.tabId), undefined);
+    expect(event).toMatchObject({ chunkId: 1, state: "done", total: 2 });
+    expect(progress.map((item) => item.total)).toEqual([2, 2]);
     scanner.stopRescan();
   });
 

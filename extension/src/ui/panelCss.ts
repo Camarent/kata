@@ -9,6 +9,7 @@ import { COURSE_CSS } from "./panel/courseCss";
 import { EM_CSS } from "./panel/emCss";
 import { HEADER_CSS } from "./panel/headerCss";
 import { SCAN_FRAME_CSS } from "./panel/scanFrameCss";
+import { SCAN_STATUS_CSS } from "./panel/scanStatusCss";
 import { SCAN_ROWS_CSS } from "./panel/scanRowsCss";
 import { REVIEW_CSS } from "./panel/reviewCss";
 import { SETTINGS_CSS } from "./panel/settingsCss";
@@ -17,7 +18,7 @@ import { TRACKS_CSS } from "./panel/tracksCss";
 /** Panel shell, fields, tree, rows, review bars and banners; the shared base comes from sharedCss. */
 export const PANEL_RULES_CSS = `
 body { margin: 0; background: var(--color-surface); color: var(--color-text); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.45; }
-#panel { padding: var(--space-3); }
+#panel { padding: var(--gutter); }
 h1, h2, h3, h4 { margin: 0 0 var(--space-2); line-height: 1.25; }
 h2 { font-size: var(--font-size-lg); }
 h3 { font-size: var(--font-size); }
@@ -81,13 +82,13 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 /* The label must take the form width: with align-items:flex-start it shrink-wraps to the wa-input's intrinsic width. */
 .signin label { width: 100%; }
 .connind { font: inherit; font-size: var(--font-size-xs); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; padding: var(--space-0-5) var(--space-2); min-height: 36px; min-width: 36px; cursor: pointer; color: var(--color-text); display: inline-flex; align-items: center; gap: var(--space-1); }
-.tabs { display: flex; border-bottom: 1px solid var(--color-border); }
+.tabs { display: flex; border-bottom: 1px solid var(--color-border); margin-bottom: var(--space-2); }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
 .tabs wa-tab { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tabs wa-tab::part(base) { padding: var(--space-2) var(--space-1); font-size: var(--font-size-xs); width: 100%; justify-content: center; white-space: nowrap; text-align: center; }
 .tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: var(--space-2) 0; font-size: var(--font-size-small); }
 .tabs .tab[aria-pressed="true"], .tabs .tab[aria-selected="true"] { background: none; color: var(--color-text); border-bottom-color: var(--color-accent); font-weight: 600; }
-.banner { border-radius: var(--radius); padding: var(--space-2) var(--space-2-5); font-size: var(--font-size-small); margin-bottom: var(--space-3); border: 1px solid var(--color-border); background: var(--color-surface); }
+.banner { border-radius: var(--radius); padding: var(--space-2) var(--gutter); font-size: var(--font-size-small); margin-bottom: var(--space-3); border: 1px solid var(--color-border); background: var(--color-surface); }
 .banner.warn { background: var(--color-warning-bg); color: var(--color-warning); border-color: var(--color-warning); }
 .banner.err { background: var(--color-error-bg); color: var(--color-error); border-color: var(--color-error); }
 .banner.ok { background: var(--color-known-tint); border-color: var(--color-known); }
@@ -161,6 +162,7 @@ export const PANEL_CSS =
   PANEL_RULES_CSS +
   HEADER_CSS +
   SCAN_FRAME_CSS +
+  SCAN_STATUS_CSS +
   SCAN_ROWS_CSS +
   REVIEW_CSS +
   SETTINGS_CSS +

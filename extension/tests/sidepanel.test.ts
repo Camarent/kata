@@ -11,6 +11,7 @@ import { rowsFromScanResult } from "../src/sidepanelScan";
 import {
   EXAM_MODE_TEXT,
   INLINE_PENDING_COPY,
+  SCAN_STATUS_COPY,
   TEXT_CONN_DETAIL,
   TEXT_COURSES_TAB,
   TEXT_SCAN_RESULTS,
@@ -859,9 +860,12 @@ describe("renderPanel", () => {
     expect(
       root.querySelector<HTMLButtonElement>("button.scan-page")?.disabled,
     ).toBe(true);
-    expect(root.querySelector("p.server-down")?.textContent).toBe(
-      "Server down. Scan is off.",
+    expect(root.querySelector(".scan-page-hint")?.textContent).toBe(
+      SCAN_STATUS_COPY.scanPageDisabledHint,
     );
+    expect(
+      root.querySelector(".scan-status-slot .scan-error-message")?.textContent,
+    ).toBe(SCAN_STATUS_COPY.serverUnreachable);
   });
 
   it("calls onTab with the tab of the clicked tab button", () => {

@@ -5,7 +5,7 @@ import {
   providerOutcomes,
   type ProviderOutcome,
 } from "../src/ui/failureMessages";
-import { FAILURE_PENDING_COPY } from "../src/ui/strings";
+import { FAILURE_PENDING_COPY, SCAN_STATUS_COPY } from "../src/ui/strings";
 
 /** Every failure code the table must cover: server codes and client errors. */
 const CODES = [
@@ -31,10 +31,34 @@ const CODES = [
 const joined = (key: Exclude<keyof typeof FAILURE_PENDING_COPY, "succeededCount">): string => {
   const copy = FAILURE_PENDING_COPY[key];
   if (typeof copy === "string") return copy;
+  if ("line" in copy) return copy.line;
   return [copy.happened, copy.cause, copy.next].join(" ");
 };
 
 const UNKNOWN_MESSAGE = joined("unknown");
+
+/** The codes whose next step is in Settings: their banner offers the Open Settings action. */
+const SETTINGS_ACTION_CODES: ReadonlyArray<string> = [
+  "no_engine",
+  "relay_timeout_no_cloud_key",
+  "model_error",
+  "no_cloud_key",
+  "bad_key",
+  "permission_refused",
+  "probe_failed",
+  "http_404",
+];
+
+/** The action a table entry carries, or undefined when it has none. */
+const tableAction = (key: Exclude<keyof typeof FAILURE_PENDING_COPY, "succeededCount">): string | undefined => {
+  const copy = FAILURE_PENDING_COPY[key];
+  if (typeof copy === "string") return undefined;
+  return "action" in copy ? copy.action : undefined;
+};
+
+const TABLE_CODES = (Object.keys(FAILURE_PENDING_COPY) as (keyof typeof FAILURE_PENDING_COPY)[]).filter(
+  (key): key is Exclude<keyof typeof FAILURE_PENDING_COPY, "succeededCount"> => key !== "succeededCount",
+);
 
 const TIMEOUT_NO_CLOUD: readonly ProviderOutcome[] = [
   { provider: "local", outcome: "timeout" },
@@ -53,12 +77,26 @@ describe("failureMessage", () => {
   });
 
   it("returns the placeholder line for no_engine and secret_blocked", () => {
-    expect(failureMessage("no_engine").message).toBe(
-      "No model is available: check Settings, Models and Cloud key.",
-    );
+    expect(failureMessage("no_engine").message).toBe(SCAN_STATUS_COPY.noEngine);
     expect(failureMessage("secret_blocked").message).toBe(
       "A secret was found in the text, so it was not sent to the cloud.",
     );
+  });
+
+  it("no_engine names one place, Settings, and carries the settings action", () => {
+    const { message, action } = failureMessage("no_engine");
+    expect(message).toBe("No model available. Set up a local model or a cloud key in Settings.");
+    expect(action).toBe("settings");
+  });
+
+  it("the unknown failure reads the no-reason line of SCAN_STATUS_COPY and has no action", () => {
+    const result = failureMessage("unknown");
+    expect(result.message).toBe(SCAN_STATUS_COPY.noReason);
+    expect(result).not.toHaveProperty("action");
+  });
+
+  it("a secret block has no action", () => {
+    expect(failureMessage("secret_blocked")).not.toHaveProperty("action");
   });
 
   it("accepts no_engine and secret_blocked as provider outcomes", () => {
@@ -69,11 +107,27 @@ describe("failureMessage", () => {
 
   it("returns the message and the code as the first details line", () => {
     const result = failureMessage("relay_timeout", TIMEOUT_NO_CLOUD);
-    expect(result.details).toBe("code: relay_timeout\nlocal: timeout\nanthropic: not_configured");
+    expect(result.details).toBe("Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured");
   });
 
   it("returns details with the code only when there is no outcome list", () => {
-    expect(failureMessage("bad_key", []).details).toBe("code: bad_key");
+    expect(failureMessage("bad_key", []).details).toBe("Error code: bad_key");
+  });
+
+  it("gives the settings action to a code whose next step is Settings, and none to one that is not", () => {
+    expect(failureMessage("bad_key").action).toBe("settings");
+    expect(failureMessage("relay_offline").action).toBeUndefined();
+    expect(failureMessage("relay_timeout", TIMEOUT_NO_CLOUD).action).toBe("settings");
+  });
+
+  it.each(TABLE_CODES)("%s carries the settings action in the table exactly when the old list had it", (code) => {
+    expect(tableAction(code) === "settings").toBe(SETTINGS_ACTION_CODES.includes(code));
+  });
+
+  it("the settings codes in the table all reach the banner with the settings action", () => {
+    for (const code of SETTINGS_ACTION_CODES) {
+      expect(failureMessage(code).action, code).toBe("settings");
+    }
   });
 
   it("says no cloud key was set and to add one in Settings when a timeout had no fallback", () => {
@@ -121,7 +175,7 @@ describe("failureMessage", () => {
       },
     ]);
     expect(failureMessage("secret_blocked", blocked).details).toBe(
-      "code: secret_blocked\nanthropic: secret_blocked\nblocked by rule high_entropy in the page text",
+      "Error code: secret_blocked\nanthropic: secret_blocked\nblocked by rule high_entropy in the page text",
     );
   });
 
@@ -135,7 +189,7 @@ describe("failureMessage", () => {
       },
     ]);
     expect(failureMessage("secret_blocked", blocked).details).toBe(
-      "code: secret_blocked\nanthropic: secret_blocked\nblocked by rule github_token in the instructions",
+      "Error code: secret_blocked\nanthropic: secret_blocked\nblocked by rule github_token in the instructions",
     );
   });
 
@@ -144,7 +198,7 @@ describe("failureMessage", () => {
       { provider: "anthropic", outcome: "secret_blocked", rule: "high_entropy" },
     ]);
     expect(failureMessage("secret_blocked", blocked).details).toBe(
-      "code: secret_blocked\nanthropic: secret_blocked",
+      "Error code: secret_blocked\nanthropic: secret_blocked",
     );
   });
 
@@ -161,7 +215,7 @@ describe("failureMessage", () => {
       { provider: "anthropic", outcome: "secret_blocked", found_in: "user" },
     ]);
     expect(failureMessage("secret_blocked", kept).details).toBe(
-      "code: secret_blocked\nanthropic: secret_blocked",
+      "Error code: secret_blocked\nanthropic: secret_blocked",
     );
   });
 

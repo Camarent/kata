@@ -2,6 +2,7 @@ import type { ChromeLike, ScanResponse } from "./messages";
 import type { CoreClient } from "./coreClient";
 import {
   extractConceptChunk,
+  extractedChunks,
   runConceptScan,
   type ConceptScanError,
   type ConceptScanResult,
@@ -174,9 +175,12 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     const oldBlockId = current.blockIds[chunkId];
     const { areaId, topicId, area, topic } = current.last;
     const target = { areaId, topicId, area, topic };
-    const total = page.blocks.length;
+    // Total counts the chunks the scan extracted (not skipped), as a scan's total does; the retried chunk counts too.
+    const extracted = extractedChunks(current.last.chunks, chunkId);
+    const total = extracted.length;
+    const position = extracted.findIndex((chunk) => chunk.chunkId === chunkId) + 1;
     const onChunk = reporterFor(snapshotOf(current));
-    onChunk({ chunkId, state: "running", index: chunkId, total });
+    onChunk({ chunkId, state: "running", index: chunkId, total, position });
     let event: ScanChunkEvent;
     let cancelled = false;
     try {
@@ -190,6 +194,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         state: "done",
         index: chunkId,
         total,
+        position,
         ...extract,
         target,
       };
@@ -197,7 +202,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       // A cancelled retry still ends the chunk: its `running` state gets a `failed` event, then the error reply.
       cancelled = signal?.aborted === true;
       const reason = cancelled ? "cancelled" : err instanceof Error ? err.message : String(err);
-      event = { chunkId, state: "failed", index: chunkId, total, reason };
+      event = { chunkId, state: "failed", index: chunkId, total, position, reason };
     }
     if (watched === current) {
       current.last = withChunkEvent(current.last, oldBlockId, event);

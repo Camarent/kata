@@ -70,6 +70,7 @@ export function reportChunks(
       state: event.state,
       index: event.index,
       total: event.total,
+      position: event.position,
       provider: event.provider,
       model: event.model,
       failedCode: event.code,

@@ -327,9 +327,9 @@ describe("ui strings pinned to the screen inventory", () => {
 
 describe("FAILURE_PENDING_COPY pinned to the screen inventory", () => {
   const inventory = new Set(screens.flatMap((screen) => screen.text));
-  const entries = Object.entries(strings.FAILURE_PENDING_COPY).filter(
-    (entry): entry is [string, { happened: string; cause: string; next: string }] =>
-      typeof entry[1] === "object",
+  // The three-part entries: a line entry (no_engine) has no happened, cause and next part.
+  const entries = Object.entries(strings.FAILURE_PENDING_COPY).flatMap(([code, copy]) =>
+    typeof copy === "object" && "happened" in copy ? [[code, copy] as const] : [],
   );
 
   it("every FAILURE_PENDING_COPY entry is in the screen inventory fixture", () => {
@@ -343,7 +343,8 @@ describe("FAILURE_PENDING_COPY pinned to the screen inventory", () => {
 
   it("each entry is three one-sentence parts without code names", () => {
     for (const [code, copy] of entries) {
-      expect(Object.keys(copy).sort(), code).toEqual(["cause", "happened", "next"]);
+      // action is the optional Settings field: every other key is one of the three parts.
+      expect(Object.keys(copy).filter((key) => key !== "action").sort(), code).toEqual(["cause", "happened", "next"]);
       for (const part of [copy.happened, copy.cause, copy.next]) {
         expect(part.match(/[.!?]/g), `${code}: ${part}`).toHaveLength(1);
         expect(part.endsWith("."), `${code}: ${part}`).toBe(true);
@@ -369,11 +370,11 @@ describe("userMessage", () => {
     expect(userMessage(new Error("core is unreachable"))).toBe(failureMessage("network").message);
   });
 
-  it("maps an unmapped error to the unknown copy, which starts with Unexpected", () => {
+  it("maps an unmapped error to the unknown copy, the no-reason line of SCAN_STATUS_COPY", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const text = userMessage(new Error("secret internal detail"));
     expect(text).toBe(failureMessage("unknown").message);
-    expect(text.startsWith("Unexpected")).toBe(true);
+    expect(text).toBe(strings.SCAN_STATUS_COPY.noReason);
     warn.mockRestore();
   });
 });
@@ -383,5 +384,24 @@ describe("signInFailureText", () => {
     expect(signInFailureText(new Error("core is unreachable"))).toBe(failureMessage("network").message);
     expect(signInFailureText(new CoreAuthError())).toBe(failureMessage("http_401").message);
     expect(signInFailureText(new Error("something else"))).toBe(strings.TEXT_SIGNIN[4]);
+  });
+});
+
+describe("SCAN_STATUS_COPY", () => {
+  const flatValues = (copy: Record<string, unknown>): unknown[] =>
+    Object.values(copy).flatMap((value) =>
+      typeof value === "object" && value !== null ? Object.values(value) : [value],
+    );
+
+  it("every value is a non-empty string", () => {
+    for (const value of flatValues(strings.SCAN_STATUS_COPY)) {
+      expect(typeof value === "string" && value.length > 0, String(value)).toBe(true);
+    }
+  });
+
+  it("state words start with a capital letter", () => {
+    for (const word of Object.values(strings.SCAN_STATUS_COPY.state)) {
+      expect(word.charAt(0), word).toMatch(/^[A-Z]$/);
+    }
   });
 });

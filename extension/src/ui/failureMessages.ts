@@ -1,4 +1,4 @@
-import { FAILURE_PENDING_COPY, TEXT_CLOUD_KEY } from "./strings";
+import { FAILURE_PENDING_COPY, SCAN_STATUS_COPY, TEXT_CLOUD_KEY } from "./strings";
 import { isFoundIn, isSecretKind, type FoundIn, type SecretKind } from "../secretScan";
 import type { EngineMissing } from "../engineStatus";
 
@@ -36,17 +36,31 @@ export interface ProviderOutcome {
   readonly message?: string;
 }
 
-/** Three-part copy of one failure: what happened, the cause, and the next step. */
+/** A button the banner can show under the message. "settings" opens the Settings panel. */
+export type FailureAction = "settings";
+
+/** Three-part copy of one failure: what happened, the cause, and the next step. action is set when the next step is in Settings. */
 interface FailureCopy {
   readonly happened: string;
   readonly cause: string;
   readonly next: string;
+  readonly action?: FailureAction;
 }
 
-/** Banner message of a failure, and the copyable details it links to. */
+/**
+ * One entry of FAILURE_PENDING_COPY before it is normalised: a plain placeholder line, a line that opens
+ * Settings, or the three-part copy.
+ */
+type CopyEntry = string | { readonly line: string; readonly action: FailureAction } | FailureCopy;
+
+/**
+ * Banner message of a failure, and the copyable details it links to. action is set only when the next
+ * step is in Settings; a failure with no such step has no action.
+ */
 export interface FailureMessage {
   readonly message: string;
   readonly details: string;
+  readonly action?: FailureAction;
 }
 
 /** The plain-text entry that is not a failure code: skipped when the copy map is built. */
@@ -57,12 +71,17 @@ const NON_CODE_ENTRY = "succeededCount";
  * part; its message is that line alone.
  */
 const COPY_BY_CODE: ReadonlyMap<string, FailureCopy> = new Map(
-  Object.entries<FailureCopy | string>(FAILURE_PENDING_COPY)
+  Object.entries<CopyEntry>(FAILURE_PENDING_COPY)
     .filter((entry) => entry[0] !== NON_CODE_ENTRY)
-    .map(([code, copy]): [string, FailureCopy] =>
-      typeof copy === "string" ? [code, { happened: copy, cause: "", next: "" }] : [code, copy],
-    ),
+    .map(([code, copy]): [string, FailureCopy] => [code, copyOf(copy)]),
 );
+
+/** A placeholder line is the whole message: it has no cause or next part. */
+function copyOf(entry: CopyEntry): FailureCopy {
+  if (typeof entry === "string") return { happened: entry, cause: "", next: "" };
+  if ("line" in entry) return { happened: entry.line, cause: "", next: "", action: entry.action };
+  return entry;
+}
 
 /** The cloud provider name the worker config uses, and the outcomes that mean no cloud key was set. */
 const CLOUD_PROVIDER = "anthropic";
@@ -112,12 +131,12 @@ const FOUND_IN_PLACE: Record<FoundIn, string> = {
 };
 
 /**
- * Copyable text: the code on the first line, then one `provider: outcome` line per provider, and a
- * `blocked by rule` line after a provider blocked by a secret rule with a known place. A rule with no
- * place gets no line.
+ * Copyable text: the Error code label and the code on the first line, then one `provider: outcome` line
+ * per provider, and a `blocked by rule` line after a provider blocked by a secret rule with a known
+ * place. A rule with no place gets no line.
  */
 function detailText(code: string, detail: readonly ProviderOutcome[]): string {
-  const lines = [`code: ${code}`];
+  const lines = [`${SCAN_STATUS_COPY.errorCodeLabel}: ${code}`];
   for (const item of detail) {
     lines.push(`${item.provider}: ${item.outcome}`);
     if (item.rule !== undefined && item.found_in !== undefined) {
@@ -138,19 +157,25 @@ export function failureMessage(
 ): FailureMessage {
   // An image request with no cloud key: the local engine was skipped for the images, so name that cause.
   if (code === "no_engine" && missing === "images") {
-    return { message: TEXT_CLOUD_KEY.engineMissingImages, details: detailText(code, detail) };
+    return {
+      message: TEXT_CLOUD_KEY.engineMissingImages,
+      details: detailText(code, detail),
+      action: "settings",
+    };
   }
   let key = code;
   if (code === "relay_timeout" && noCloudKeySet(detail)) key = "relay_timeout_no_cloud_key";
   let copy = COPY_BY_CODE.get(key);
   if (copy === undefined) {
     console.warn("failureMessage: no copy for failure code", code);
-    copy = FAILURE_PENDING_COPY.unknown;
+    copy = copyOf(FAILURE_PENDING_COPY.unknown);
   }
   const detailMessage = detail.find((item) => item.message !== undefined)?.message;
   const parts = [copy.happened, copy.cause, copy.next, detailMessage ?? ""];
+  const action = copy.action;
   return {
     message: parts.filter((part) => part !== "").join(" "),
     details: detailText(code, detail),
+    ...(action !== undefined ? { action } : {}),
   };
 }

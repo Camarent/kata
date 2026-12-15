@@ -1,5 +1,5 @@
 import type { ScanChunkState } from "./conceptScan";
-import { FINAL_CHUNK_STATES, isScanProgressMessage, scanEnded } from "./messages";
+import { FINAL_CHUNK_STATES, isScanProgressMessage, scanEnded, startsScan } from "./messages";
 import type { ScanProgress, ScanStatus } from "./ui/card/cardScan";
 
 /** What the scan progress listener needs from the card host: shared state as getters, repaint as a callback. */
@@ -21,7 +21,7 @@ export function createProgress(deps: ProgressDeps): { onProgress(message: unknow
   // no status here; the scan's reply decides failed or done once all chunks are in.
   const onProgress = (message: unknown): void => {
     if (deps.isDisposed() || !isScanProgressMessage(message)) return;
-    if (message.state === "waiting" && message.index === 0) {
+    if (startsScan(message, chunkStates, message.total)) {
       // The first event of a new scan: drop the previous scan's chunks and provenance.
       chunkStates.clear();
       lastProvider = undefined;
@@ -31,7 +31,9 @@ export function createProgress(deps: ProgressDeps): { onProgress(message: unknow
     // A chunk's running event carries no provider or model; the last answering chunk's do.
     if (message.provider !== undefined) lastProvider = message.provider;
     if (message.model !== undefined) lastModel = message.model;
-    const progress: ScanProgress = { chunk: message.index + 1, total: message.total };
+    // The chunk label is the chunk's place among the extracted chunks; a skipped chunk has none, so no label.
+    const progress: ScanProgress = { total: message.total };
+    if (message.position !== undefined) progress.chunk = message.position;
     if (lastProvider !== undefined) progress.provider = lastProvider;
     if (lastModel !== undefined) progress.model = lastModel;
     const status: ScanStatus = { kind: "scanning", progress };

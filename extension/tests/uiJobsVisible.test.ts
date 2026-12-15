@@ -89,8 +89,8 @@ describe("background jobs line", () => {
     root.remove();
   });
 
-  it("a running scan shows one jobs line on every tab, and its Open link opens the Scan tab", () => {
-    for (const tab of TABS) {
+  it("a running scan shows one jobs line on every other tab, and its Open link opens the Scan tab", () => {
+    for (const tab of TABS.filter((other) => other !== "scan")) {
       const onTab = vi.fn();
       const state: PanelState = {
         session,
@@ -109,8 +109,8 @@ describe("background jobs line", () => {
     }
   });
 
-  it("a running quiz-source add shows one jobs line on every tab, and Open goes to the Tracks tab", () => {
-    for (const tab of TABS) {
+  it("a running quiz-source add shows one jobs line on every other tab, and Open goes to the Tracks tab", () => {
+    for (const tab of TABS.filter((other) => other !== "tracks")) {
       const onTab = vi.fn();
       renderPanel(
         root,
@@ -135,6 +135,7 @@ describe("background jobs line", () => {
   it("a scan the backend refuses ends as Failed in the jobs line, not as the earlier Done", async () => {
     const state: PanelState = {
       session,
+      tab: "review",
       rows: [],
       status: { kind: "idle" },
       lastJob: { kind: "scan", outcome: "done" },
@@ -162,6 +163,7 @@ describe("background jobs line", () => {
   it("a new scan clears the earlier Done while it runs, then ends with its own outcome", async () => {
     const state: PanelState = {
       session,
+      tab: "review",
       rows: [],
       status: { kind: "idle" },
       lastJob: { kind: "scan", outcome: "done" },
@@ -198,7 +200,7 @@ describe("background jobs line", () => {
       session,
       rows: [],
       status: { kind: "idle" },
-      tab: "tracks",
+      tab: "courses",
       trackScreen: { kind: "source-add", trackId: 7 },
     };
     const track = trackHandlers({
@@ -224,7 +226,7 @@ describe("background jobs line", () => {
       session,
       rows: [],
       status: { kind: "idle" },
-      tab: "tracks",
+      tab: "courses",
       trackScreen: { kind: "source-add", trackId: 7 },
       trackGoalIds: { 7: 3 },
     };
@@ -259,7 +261,7 @@ describe("background jobs line", () => {
       session,
       rows: [],
       status: { kind: "idle" },
-      tab: "tracks",
+      tab: "courses",
       trackScreen: { kind: "source-add", trackId: 7 },
       trackGoalIds: { 7: 3 },
     };
@@ -299,7 +301,7 @@ describe("background jobs line", () => {
       session,
       rows: [],
       status: { kind: "idle" },
-      tab: "tracks",
+      tab: "courses",
       trackScreen: { kind: "source-add", trackId: 7 },
       trackGoalIds: { 7: 3 },
     };
@@ -394,6 +396,7 @@ describe("background jobs line", () => {
         rows: [],
         status: { kind: "idle" },
         lastJob: { kind: "scan", outcome: "done" },
+        tab: "review",
       },
       handlers(),
     );
@@ -408,7 +411,7 @@ describe("background jobs line", () => {
   it("a failed scan and a failed quiz-source add show Failed in the same line shape", () => {
     renderPanel(
       root,
-      { session, rows: [], status: { kind: "error", reason: "failed" } },
+      { session, rows: [], status: { kind: "error", reason: "failed" }, tab: "review" },
       handlers(),
     );
     expect(root.querySelector(".jobs-state")?.textContent).toBe(
@@ -434,6 +437,36 @@ describe("background jobs line", () => {
     expect(root.querySelector(".jobs-name")?.textContent).toBe(
       JOBS_LINE_TEXT.quizSource,
     );
+  });
+
+  it("a running scan shows no jobs line on the Scan tab, where its own screen shows it", () => {
+    renderPanel(
+      root,
+      {
+        session,
+        rows: [],
+        status: { kind: "scanning" },
+        scan: { running: true, chunks: [] },
+        tab: "scan",
+      },
+      handlers(),
+    );
+    expect(root.querySelector(".jobs-line")).toBeNull();
+  });
+
+  it("a running quiz-source add shows no jobs line on the Tracks tab", () => {
+    renderPanel(
+      root,
+      {
+        session,
+        rows: [],
+        status: { kind: "idle" },
+        sourceAddStatus: "reading",
+        tab: "tracks",
+      },
+      handlers(),
+    );
+    expect(root.querySelector(".jobs-line")).toBeNull();
   });
 
   it("no job running or recent: no jobs line", () => {

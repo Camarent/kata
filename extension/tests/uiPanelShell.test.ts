@@ -4,7 +4,7 @@ import type { SettingsPageHandlers } from "../src/types";
 import { button } from "../src/ui/dom";
 import { routeScreen } from "../src/ui/panel/router";
 import { SCREENS } from "../src/ui/panel/screens";
-import { EXAM_MODE_TEXT, INLINE_PENDING_COPY, PIN_TEXT, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
+import { EXAM_MODE_TEXT, INLINE_PENDING_COPY, PIN_TEXT, SCAN_STATUS_COPY, TEXT_CONN_CHECKING, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
 import { renderScanStrip } from "../src/ui/panel/scanStrip";
 import { OidcSettingsError } from "../src/oidcSettings";
 import { failureMessage } from "../src/ui/failureMessages";
@@ -226,6 +226,23 @@ describe("panel shell screens, one test per inventory state", () => {
       link,
     });
 
+    it("header chip with no link state shows the neutral Checking label, not Connected", () => {
+      renderPanel(root, { session, rows: [], status: { kind: "idle" } }, handlers());
+      const chip = root.querySelector("div.panel-head .connind")?.textContent;
+      expect(chip).toBe(TEXT_CONN_CHECKING);
+      expect(chip).not.toBe(TEXT_CONN_DETAIL[0]);
+    });
+
+    it("header chip with serverUp false shows Server down, not Connected", () => {
+      renderPanel(root, connected({ serverUp: false, unsynced: 0 }), handlers());
+      expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
+    });
+
+    it("header chip with serverUp true shows Connected", () => {
+      renderPanel(root, connected({ serverUp: true, unsynced: 0 }), handlers());
+      expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[0]);
+    });
+
     it("header Focus mode button: aria-pressed follows focus state and a click calls onFocusToggle", () => {
       const onFocusToggle = vi.fn();
       renderPanel(root, { ...connected({ serverUp: true, unsynced: 0 }), focusEnds: Date.now() + 60_000 }, { ...handlers(), onFocusToggle });
@@ -410,7 +427,7 @@ describe("panel shell screens, one test per inventory state", () => {
     const strip = renderScanStrip({ running: false, chunks: [chunk], onStop: () => {}, onRetryChunk: () => {} });
     const state = strip.querySelector(".scan-strip-state")?.textContent ?? "";
     const chunkText = strip.querySelector(".scan-strip-chunk")?.textContent ?? "";
-    expect(state).toBe(PIN_TEXT.done);
+    expect(state).toBe(SCAN_STATUS_COPY.state.done);
     expect(strip.textContent).toContain(`${state} · ${chunkText}`);
   });
 });

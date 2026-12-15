@@ -53,16 +53,28 @@ export interface ChunkTarget {
 }
 
 /**
- * A progress event for one chunk. `index` and `total` give its place in the page.
+ * A progress event for one chunk. `index` is its place in the page (0-based); `total` is the number of chunks
+ * the scan extracts. `position` is its 1-based place among those chunks; a skipped chunk has none.
  * `done` carries the chunk's blocks, the page's topic (`target`) and, when the core reports them, the provider and model.
  */
 export interface ScanChunkEvent extends ScanChunkStatus {
   index: number;
   total: number;
+  position?: number;
   provider?: string;
   model?: string;
   blocks?: ChunkBlock[];
   target?: ChunkTarget;
+}
+
+/**
+ * The chunks a scan extracts, in page order: every chunk not skipped, plus `keep` (a retried skipped chunk).
+ * Their count is a scan's `total`, and a chunk's 1-based place among them is its `position`.
+ */
+export function extractedChunks<T extends { chunkId: number; state: ScanChunkState }>(chunks: readonly T[], keep?: number): T[] {
+  return chunks
+    .filter((chunk) => chunk.state !== "skipped" || chunk.chunkId === keep)
+    .sort((a, b) => a.chunkId - b.chunkId);
 }
 
 export interface ConceptScanOptions {
@@ -74,7 +86,7 @@ export interface ConceptScanOptions {
   taxonomy?: { area: string; topic: string }[];
   /** Aborted by the caller to stop the scan: no further job poll starts and the scan ends with an error. */
   signal?: AbortSignal;
-  /** Called on every chunk state change, in order; all chunks start `waiting`. */
+  /** Called on every chunk state change, in order; planned chunks start `waiting` once classification ends. */
   onChunk?: (event: ScanChunkEvent) => void;
 }
 
@@ -90,12 +102,15 @@ export interface ConceptScanResult {
 
 /**
  * A failed scan: `error` is the reason, never a thrown exception. `code` and `detail` are set only when
- * the failed job stored a failure code, as a failed chunk's are.
+ * the failed job stored a failure code, as a failed chunk's are. `jobId` and `time` are set when the scan
+ * ended on a failed job: its id and the ISO time it was reported failed.
  */
 export interface ConceptScanError {
   error: string;
   code?: string;
   detail?: ModelhostFailureDetail[];
+  jobId?: number;
+  time?: string;
 }
 
 /** Thrown by `waitForOutput` when a job runs past `maxWaitMs`; a chunk retries on it, other failures do not. */
@@ -107,11 +122,17 @@ class JobTimedOut extends Error {}
  */
 class JobFailed extends Error {
   readonly failure: Pick<ScanChunkStatus, "code" | "detail">;
+  /** Id of the job that failed. */
+  readonly jobId: number;
+  /** ISO time the job was reported failed. */
+  readonly time: string;
 
-  constructor(output: Record<string, unknown> | null | undefined) {
+  constructor(output: Record<string, unknown> | null | undefined, jobId: number) {
     super("job failed");
     const code = output?.error;
     this.failure = typeof code === "string" ? { code, detail: readFailureDetail(output?.detail) } : {};
+    this.jobId = jobId;
+    this.time = new Date().toISOString();
   }
 }
 
@@ -134,7 +155,7 @@ async function waitForOutput(
       if (!status.output) throw new Error("job has no output");
       return status.output;
     }
-    if (status.status === "failed") throw new JobFailed(status.output);
+    if (status.status === "failed") throw new JobFailed(status.output, jobId);
     if (Date.now() - started >= opts.maxWaitMs) throw new JobTimedOut("timed out");
     await sleep(opts.pollMs);
   }
@@ -305,18 +326,21 @@ export async function runConceptScan(
   page: ConceptScanPage,
   opts: ConceptScanOptions,
 ): Promise<ConceptScanResult | ConceptScanError> {
-  const total = page.blocks.length;
+  // The total is the number of chunks the plan extracts; it is known only after classification, so 0 until then.
+  let total = 0;
+  // The 1-based place of each planned chunk, by chunk index; set with the plan.
+  const positions = new Map<number, number>();
   const chunks: ScanChunkStatus[] = [];
-  const emit = (index: number, state: ScanChunkState, extra: Omit<ScanChunkEvent, "chunkId" | "state" | "index" | "total"> = {}): void => {
+  const emit = (index: number, state: ScanChunkState, extra: Omit<ScanChunkEvent, "chunkId" | "state" | "index" | "total" | "position"> = {}): void => {
     const status: ScanChunkStatus = { chunkId: index, state };
     if (extra.reason !== undefined) status.reason = extra.reason;
     if (extra.code !== undefined) status.code = extra.code;
     if (extra.detail !== undefined) status.detail = extra.detail;
     chunks[index] = status;
-    opts.onChunk?.({ ...status, index, total, ...extra });
+    const position = positions.get(index);
+    opts.onChunk?.({ ...status, index, total, ...(position === undefined ? {} : { position }), ...extra });
   };
   try {
-    page.blocks.forEach((_block, index) => emit(index, "waiting"));
     const { classification, picks, unseen } = await classifyPage(client, page, opts);
     if (typeof classification.areaId !== "number") throw new Error("classification has no area id");
     const target = {
@@ -327,6 +351,9 @@ export async function runConceptScan(
     };
 
     const plan = planChunks(page.blocks, picks, unseen);
+    total = plan.run.length;
+    plan.run.forEach(({ index }, rank) => positions.set(index, rank + 1));
+    for (const { index } of plan.run) emit(index, "waiting");
     for (const { index, reason } of plan.skipped) emit(index, "skipped", { reason });
     const blocks: ChunkBlock[] = [];
     // Jobs run in a window; each outcome is reported in chunk order, so events and blocks keep page order.
@@ -383,6 +410,7 @@ export async function runConceptScan(
     return { ...target, blocks, chunks };
   } catch (err) {
     const failure = err instanceof JobFailed ? err.failure : {};
-    return { error: err instanceof Error ? err.message : String(err), ...failure };
+    const job = err instanceof JobFailed ? { jobId: err.jobId, time: err.time } : {};
+    return { error: err instanceof Error ? err.message : String(err), ...job, ...failure };
   }
 }

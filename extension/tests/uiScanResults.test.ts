@@ -67,19 +67,37 @@ describe("scan results screen", () => {
     root.remove();
   });
 
-  it("title and Scan page button, then the empty text when no scan yet", () => {
+  it("no heading, then the Scan page button and the empty text when no scan yet", () => {
     const h = handlers();
     root.append(renderScanResults({ status: "empty", rows: [] }, h));
-    expect(root.querySelector("h2")?.textContent).toBe(TEXT_SCAN_RESULTS[0]);
+    expect(root.querySelector("h2")).toBeNull();
     expect(root.querySelector(".empty")?.textContent).toBe(TEXT_SCAN_RESULTS[27]);
     expect(root.querySelector("ul")).toBeNull();
     buttonNamed(root, TEXT_SCAN_RESULTS[1]).click();
     expect(h.onScan).toHaveBeenCalledOnce();
   });
 
-  it("loading shows Scanning...", () => {
+  it("Scan page button is primary and enabled when no disabled hint is given", () => {
+    root.append(renderScanResults({ status: "empty", rows: [] }, handlers()));
+    const button = root.querySelector<HTMLElement>("button.scan-page");
+    expect(button?.classList.contains("primary")).toBe(true);
+    expect(button?.hasAttribute("disabled")).toBe(false);
+    expect(root.querySelector(".scan-page-hint")).toBeNull();
+  });
+
+  it("disabled hint disables the Scan page button and shows the hint beside it", () => {
+    const h = handlers();
+    root.append(renderScanResults({ status: "empty", rows: [], scanDisabledHint: "Open a course page first." }, h));
+    const button = root.querySelector<HTMLElement>("button.scan-page");
+    expect(button?.hasAttribute("disabled")).toBe(true);
+    expect(root.querySelector(".scan-page-hint")?.textContent).toBe("Open a course page first.");
+  });
+
+  it("loading renders no empty paragraph and no progress bar", () => {
     root.append(renderScanResults({ status: "loading", rows: [] }, handlers()));
-    expect(root.querySelector(".loading")?.textContent).toBe(TEXT_SCAN_RESULTS[28]);
+    expect(root.querySelector("p.loading")).toBeNull();
+    expect(root.querySelectorAll("p:empty")).toHaveLength(0);
+    expect(root.querySelector("wa-progress-bar")).toBeNull();
   });
 
   it("ready list sorts by name A to Z, then Z to A from the sort buttons", async () => {

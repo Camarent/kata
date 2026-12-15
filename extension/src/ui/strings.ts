@@ -23,6 +23,9 @@ export const TEXT_CONN_DETAIL = [
   "Scan, Quiz and Generate course are off until the server answers.",
 ] as const;
 
+/** Header chip label while the link state is not known yet: neutral, never Connected. */
+export const TEXT_CONN_CHECKING = "Checking server";
+
 export const TEXT_OFFLINE_QUEUE = [
   "Not synced marks",
   "Nothing waiting to sync.",
@@ -312,7 +315,6 @@ export const SCAN_RESULTS_TEXT = {
   courses: TEXT_SCAN_RESULTS[24],
   tracks: TEXT_SCAN_RESULTS[25],
   settings: TEXT_SCAN_RESULTS[26],
-  serverDown: TEXT_SCAN_RESULTS[30],
 } as const;
 
 export const TEXT_SUMMARY_PANEL = [
@@ -388,6 +390,43 @@ export const REVIEW_TEXT = {
 } as const;
 
 /**
+ * Scan-status copy of the panel strip and jobs line. English only; panels read these keys and hold no literal.
+ * State words are one case (capital first letter); `{done}`, `{total}`, `{n}`, `{m}` are filled by the caller.
+ * Declared before FAILURE_PENDING_COPY, which reads noReason and noEngine from it.
+ */
+export const SCAN_STATUS_COPY = {
+  state: {
+    scanning: "Scanning",
+    failed: "Failed",
+    done: "Done",
+    stopped: "Stopped",
+  },
+  progressDone: "{done} of {total} done",
+  stopScan: "Stop scan",
+  retry: "Retry",
+  openSettings: "Open Settings",
+  copy: "Copy",
+  copied: "Copied",
+  details: "Details",
+  errorCodeLabel: "Error code",
+  errorLabel: "Error",
+  noReason: "Scan failed for a reason we cannot show. Try again. If it repeats, copy the details below.",
+  noEngine: "No model available. Set up a local model or a cloud key in Settings.",
+  serverUnreachable: "Cannot reach the kata server. Check the server URL in Settings, then try again.",
+  scanPageDisabledHint: "Scanning is off for this page. Turn it on in Settings to scan.",
+  /** Context line labels of a failure's details block: job id, time and chunk. */
+  detailLabel: {
+    job: "Job",
+    time: "Time",
+    chunk: "Chunk",
+  },
+  jobs: {
+    source: "Source",
+    open: "Open",
+  },
+} as const;
+
+/**
  * Review-screen copy that is not in the approved inventory yet (screen-inventory.json), kept
  * apart from TEXT_REVIEW so the inventory guards stay exact. Move these in once the owner approves them.
  */
@@ -401,7 +440,8 @@ export const REVIEW_PENDING_COPY = {
  * has three parts: what happened, the cause, and the next step. Wording pending owner approval.
  * relay_timeout_no_cloud_key replaces relay_timeout when no cloud key was set.
  * succeededCount is the one plain-text entry that is not a failure code; failureMessages.ts skips it.
- * A plain-text code entry is a placeholder line with no cause or next part.
+ * A plain-text code entry is a placeholder line with no cause or next part. A code whose next step is in
+ * Settings carries action "settings": a line entry takes it as `{ line, action }`, a three-part entry as a field.
  */
 export const FAILURE_PENDING_COPY = {
   relay_offline: {
@@ -418,11 +458,13 @@ export const FAILURE_PENDING_COPY = {
     happened: "The PC worker did not answer in time.",
     cause: "No cloud key was set, so there was no fallback to a cloud model.",
     next: "Add a cloud key in Settings, then try again.",
+    action: "settings",
   },
   model_error: {
     happened: "The local model returned an error.",
     cause: "The model failed on this request or is not loaded.",
     next: "Check the model in Settings, then try again.",
+    action: "settings",
   },
   parse_error: {
     happened: "The model's answer could not be read.",
@@ -438,9 +480,10 @@ export const FAILURE_PENDING_COPY = {
     happened: "No Anthropic key is set.",
     cause: "This step needs a cloud key and none is saved.",
     next: "Add your key under Settings, Cloud key.",
+    action: "settings",
   },
   // Placeholder wording: the error-messages stage owns the wording of this line.
-  no_engine: "No model is available: check Settings, Models and Cloud key.",
+  no_engine: { line: SCAN_STATUS_COPY.noEngine, action: "settings" },
   // Placeholder wording: the error-messages stage owns the wording of this line.
   secret_blocked:
     "A secret was found in the text, so it was not sent to the cloud.",
@@ -448,16 +491,19 @@ export const FAILURE_PENDING_COPY = {
     happened: "The browser did not allow access to the local model address.",
     cause: "Access to that address was refused.",
     next: "Press Save in Settings to allow access to the address, then try again.",
+    action: "settings",
   },
   probe_failed: {
     happened: "The local model server did not answer the model list check.",
     cause: "The server is not running or the address is wrong.",
     next: "Check the server and its address in Settings, then check again.",
+    action: "settings",
   },
   bad_key: {
     happened: "The Anthropic key was refused.",
     cause: "The key is wrong, revoked or out of credit.",
     next: "Check the key in Settings and save it again.",
+    action: "settings",
   },
   network: {
     happened: "Kata could not reach the server.",
@@ -479,28 +525,26 @@ export const FAILURE_PENDING_COPY = {
     cause:
       "The server address is out of date or the server is an older version.",
     next: "Update the extension or check the server address in Settings.",
+    action: "settings",
   },
   http_5xx: {
     happened: "The server failed while it handled the request.",
     cause: "The server has a fault of its own.",
     next: "Try again in a few minutes.",
   },
-  unknown: {
-    happened: "Unexpected error.",
-    cause: "The failure gave no reason we can show.",
-    next: "Try again, and report it with the Details if it keeps happening.",
-  },
+  // The no-reason line of SCAN_STATUS_COPY: the unknown failure gives no cause, so it is one plain line.
+  unknown: SCAN_STATUS_COPY.noReason,
   succeededCount: "chunks succeeded",
 } as const;
 
 /** Inventory pin of the failure-pending screen: every FAILURE_PENDING_COPY part flattened, verbatim from tests/fixtures/screen-inventory.json. */
 export const TEXT_FAILURE_PENDING: readonly string[] = Object.values(
   FAILURE_PENDING_COPY,
-).flatMap((entry) =>
-  typeof entry === "string"
-    ? [entry]
-    : [entry.happened, entry.cause, entry.next],
-);
+).flatMap((entry) => {
+  if (typeof entry === "string") return [entry];
+  if ("line" in entry) return [entry.line];
+  return [entry.happened, entry.cause, entry.next];
+});
 
 /**
  * Scan-strip copy that is not a failure row: the label of a failed chunk's Details.

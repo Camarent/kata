@@ -76,7 +76,7 @@ describe("failed modelhost job", () => {
     const text = section.querySelector("p.modelhost-text");
     await vi.waitFor(() => expect(text?.textContent).toBe(failureMessage("relay_offline").message));
     expect(section.querySelector("details.modelhost-details summary")?.textContent).toBe("Details");
-    expect(section.querySelector("details.modelhost-details pre")?.textContent).toBe("code: relay_offline\nollama: timeout");
+    expect(section.querySelector("details.modelhost-details pre")?.textContent).toBe("Error code: relay_offline\nollama: timeout");
   });
 
   it("leaves an outcome outside the failure vocabulary out of the Details text", async () => {
@@ -86,7 +86,7 @@ describe("failed modelhost job", () => {
     section.querySelector<HTMLButtonElement>(".modelhost-start")?.click();
     const text = section.querySelector("p.modelhost-text");
     await vi.waitFor(() => expect(text?.textContent).toBe(failureMessage("relay_offline").message));
-    expect(section.querySelector("details.modelhost-details pre")?.textContent).toBe("code: relay_offline\nollama: timeout");
+    expect(section.querySelector("details.modelhost-details pre")?.textContent).toBe("Error code: relay_offline\nollama: timeout");
   });
 
   it("shows the parse_error copy and the detail message for a parse_error failure", async () => {
@@ -136,7 +136,7 @@ describe("failed scan job", () => {
     const message = failureMessage("relay_timeout", [{ provider: "ollama", outcome: "timeout" }]);
     expect(statusText(state.status)).toBe(message.message);
     expect(tab.textContent).toContain(message.message);
-    expect(tab.querySelector("details.scan-failed-details pre")?.textContent).toBe("code: relay_timeout\nollama: timeout");
+    expect(tab.querySelector("details.scan-failed-details pre")?.textContent).toBe("Error code: relay_timeout\nollama: timeout");
   });
 
   it("shows blocked by rule in the Details text for a secret_blocked job", async () => {
@@ -146,7 +146,7 @@ describe("failed scan job", () => {
       detail: [{ provider: "strata", outcome: "secret_blocked", rule: "aws_access_key", found_in: "user" }],
     });
     expect(tab.querySelector("details.scan-failed-details pre")?.textContent).toBe(
-      "code: secret_blocked\nstrata: secret_blocked\nblocked by rule aws_access_key in the page text",
+      "Error code: secret_blocked\nstrata: secret_blocked\nblocked by rule aws_access_key in the page text",
     );
   });
 });
