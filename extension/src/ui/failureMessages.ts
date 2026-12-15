@@ -1,5 +1,6 @@
-import { FAILURE_PENDING_COPY } from "./strings";
+import { FAILURE_PENDING_COPY, TEXT_CLOUD_KEY } from "./strings";
 import { isFoundIn, isSecretKind, type FoundIn, type SecretKind } from "../secretScan";
+import type { EngineMissing } from "../engineStatus";
 
 /**
  * Fixed outcome vocabulary of a provider in a failed job's detail. Mirrors core failure.py FailureOutcome.
@@ -133,7 +134,12 @@ function detailText(code: string, detail: readonly ProviderOutcome[]): string {
 export function failureMessage(
   code: string,
   detail: readonly ProviderOutcome[] = [],
+  missing: EngineMissing | null = null,
 ): FailureMessage {
+  // An image request with no cloud key: the local engine was skipped for the images, so name that cause.
+  if (code === "no_engine" && missing === "images") {
+    return { message: TEXT_CLOUD_KEY.engineMissingImages, details: detailText(code, detail) };
+  }
   let key = code;
   if (code === "relay_timeout" && noCloudKeySet(detail)) key = "relay_timeout_no_cloud_key";
   let copy = COPY_BY_CODE.get(key);

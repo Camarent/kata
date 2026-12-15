@@ -118,6 +118,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
       },
       ...(failure?.details === undefined ? {} : { failureDetails: failure.details }),
       ...(stripShowsError && failure !== null ? { errorText: failure.message } : {}),
+      ...(state.engineMissing === undefined ? {} : { engineMissing: state.engineMissing }),
     });
     // A failed scan's strip reads below the heading (status, error, Details); a running scan's strip sits above the results.
     if (failure === null) tab.prepend(strip);

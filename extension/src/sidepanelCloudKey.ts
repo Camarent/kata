@@ -49,6 +49,7 @@ const MISSING_TEXT: Record<EngineMissing, string> = {
   both: TEXT_CLOUD_KEY.engineMissingBoth,
   permission: TEXT_CLOUD_KEY.engineMissingPermission,
   local_permission: TEXT_CLOUD_KEY.engineMissingLocalPermission,
+  images: TEXT_CLOUD_KEY.engineMissingImages,
 };
 
 /**

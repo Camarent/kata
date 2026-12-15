@@ -158,6 +158,33 @@ describe("scan strip", () => {
     expect(root.querySelector(".scan-failed-reason")?.textContent).toBe(failureMessage("unknown").message);
   });
 
+  it("a no_engine chunk with the images note reads the images copy", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        chunks: [chunk(0, "failed", { failedCode: "no_engine" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        engineMissing: "images",
+      }),
+    );
+    expect(root.querySelector(".scan-failed-reason")?.textContent).toBe("Reading images needs a cloud key.");
+  });
+
+  it("a no_engine chunk with no note keeps the generic copy", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        chunks: [chunk(0, "failed", { failedCode: "no_engine" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        engineMissing: null,
+      }),
+    );
+    expect(root.querySelector(".scan-failed-reason")?.textContent).toBe(failureMessage("no_engine").message);
+    expect(root.querySelector(".scan-failed-reason")?.textContent).not.toBe("Reading images needs a cloud key.");
+  });
+
   it("a partly failed scan says how many chunks succeeded of the total", () => {
     root.append(
       renderScanStrip({

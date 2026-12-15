@@ -226,7 +226,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
-    ...scanHandlers({ api, state, draw }),
+    ...scanHandlers({ api, area: api.storage.local, state, draw }),
 
     async onKnown(topicId: number, blockId?: string): Promise<MarkOutcome> {
       const reply = await api.runtime.sendMessage({

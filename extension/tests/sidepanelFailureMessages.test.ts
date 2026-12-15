@@ -180,3 +180,11 @@ describe("probe failed", () => {
     expect(state.localModel?.notice).toBe(failureMessage("probe_failed").message);
   });
 });
+
+describe("image request without a cloud key", () => {
+  it("shows the cloud key copy for images, not the no_engine copy", () => {
+    const message = failureMessage("no_engine", [], "images").message;
+    expect(message).toBe("Reading images needs a cloud key.");
+    expect(message).not.toBe(failureMessage("no_engine").message);
+  });
+});

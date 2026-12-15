@@ -94,6 +94,8 @@ async function recordModelFallback(area: StorageArea, fallback: ModelFallback | 
 }
 
 async function attemptLocal(request: NeutralRequest, ctx: EngineContext): Promise<Attempt> {
+  // The local model takes text only: an image request skips it and goes to the cloud engine, or fails with "images".
+  if (request.images.length > 0) return { kind: "unusable", missing: "images" };
   const level = modelForClass(ctx.settings.models, request.task_class);
   if (level === CLOUD_ONLY_LEVEL) return { kind: "unusable", missing: "local" };
   // Checked before the probe: a host the browser has not granted is never fetched.
@@ -185,5 +187,9 @@ export async function runEngine(
   if (lastFailure !== null) return lastFailure;
   // A local host not granted is named first: the user grants it in Settings. Then a cloud host not granted.
   if (localMissing === "local_permission") return { kind: "failure", reason: "no_engine", missing: "local_permission" };
+  // An image request skipped the local engine: with no cloud key the reason is the images, not the local model.
+  if (localMissing === "images" && cloudMissing !== "permission") {
+    return { kind: "failure", reason: "no_engine", missing: "images" };
+  }
   return { kind: "failure", reason: "no_engine", missing: cloudMissing === "permission" ? "permission" : "both" };
 }

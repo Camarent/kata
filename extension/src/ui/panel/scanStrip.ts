@@ -1,5 +1,6 @@
 import type { ScanChunkState } from "../../conceptScan";
 import type { ModelhostFailureDetail } from "../../coreClient";
+import type { EngineMissing } from "../../engineStatus";
 import { button, el } from "../dom";
 import { failureMessage, providerOutcomes } from "../failureMessages";
 import { FAILURE_PENDING_COPY, PIN_TEXT, STRIP_PENDING_COPY } from "../strings";
@@ -44,6 +45,8 @@ interface ScanStripProps {
   failureDetails?: string;
   /** The failed scan's error text; shown under the status line, before the Details disclosure. */
   errorText?: string;
+  /** The engine note the last failed job stored; a no_engine chunk row reads its images copy when it is "images". */
+  engineMissing?: EngineMissing | null;
 }
 
 /** A Details disclosure with the copyable text: the code and the provider outcomes of a failure. */
@@ -114,7 +117,11 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
     const list = el("ul", undefined, "scan-failed");
     for (const chunk of failedChunks) {
       const item = el("li", undefined, "scan-failed-chunk");
-      const message = failureMessage(chunk.failedCode ?? UNKNOWN_FAILURE_CODE, providerOutcomes(chunk.failedDetail ?? []));
+      const message = failureMessage(
+        chunk.failedCode ?? UNKNOWN_FAILURE_CODE,
+        providerOutcomes(chunk.failedDetail ?? []),
+        props.engineMissing ?? null,
+      );
       item.append(el("span", `${PIN_TEXT.chunk} ${chunk.index + 1} ${PIN_TEXT.of} ${chunk.total}`, "scan-failed-number"));
       item.append(el("span", message.message, "scan-failed-reason"));
       item.append(button(PIN_TEXT.retry, () => props.onRetryChunk(chunk.chunkId), "scan-retry"));
