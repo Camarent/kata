@@ -36,7 +36,7 @@ Entries are ordered by how strong the evidence is. Cause column: what the report
    - Stage later-sweep task-11 (cloud key round trip): commit `2069e7e7` ("fix(tests): cloud key round trip sends the neutral request and leases only cloud polls"), report-a105 (commit `03b92c08` in that report). Repeat proof in report-a105: "repeat-loaded: 10 repeats, 10 passed of 10" for firefox and chrome.
 5. `tests/browser/test_loopback_spike.py::test_background_reaches_loopback_model[chrome-granted]`
    - Red in `addon-local-model` runs ("no extension service worker within the deadline") and in `addon-model-host` report-a134 and report-a135: "flake under full-gate load, green alone (84 passed)".
-   - Status: fixed before this phase. Base `e42c8e3f` already waits for the extension service worker on the browser's `Target.targetCreated` event with one overall deadline, not a `/json/list` clock poll. The commit that added it, `bd1d6756`, is not reachable from `stage/later-sweep` or any branch.
+   - Status: fixed before this phase. Base `e42c8e3f` already waits for the extension service worker on the browser's `Target.targetCreated` event with one overall deadline, not a `/json/list` clock poll. The commit that added it, `bd1d6756`, is not reachable from any branch.
    - Stage later-sweep task-3: report-a193 final PASS, repeat run green on the tree. Stage commit `9bfe4384` (matched by file: the only commit since base that touches `tests/browser/test_loopback_spike.py`; its subject names the worker wait). The report does not quote a count line ("repeat-loaded: 10 repeats, 10 passed of 10"), so no repeat count is recorded here.
 6. `tests/browser/test_list_picker.py::test_list_picker_opens_from_block_menu_and_pick_sends_add[chrome]`
    - `exam-mode` report-a37: red once on the gate, green on an unchanged rerun.
@@ -49,7 +49,7 @@ Entries are ordered by how strong the evidence is. Cause column: what the report
 8. `tests/e2e/test_lesson_round_trip.py::test_lesson_round_trip`
    - `coverage` report-a31: 2 of 4 gate runs red ("no block got a topic", `r["topic"]` is None). The e2e `_test_conn` fixture commits per request; teardown timing against the worker's next request is the suspected cause. Not proven.
    - `audit-cleanup` report-3: passes alone, fails in e2e-only runs.
-   - Status: fixed before this phase. Base `e42c8e3f` already has the autocommit test db connection in `tests/e2e/conftest.py`, so a write is durable before its response. The commit that added it, `a0e59587`, is not reachable from `stage/later-sweep` or any branch.
+   - Status: fixed before this phase. Base `e42c8e3f` already has the autocommit test db connection in `tests/e2e/conftest.py`, so a write is durable before its response. The commit that added it, `a0e59587`, is not reachable from any branch.
    - Stage later-sweep task-5 (lesson round trip): report-a70 final PASS, repeat green; the report quotes only the helper template "repeat-loaded: N repeats, K passed of N", not a count. No stage commit touches `tests/e2e/test_lesson_round_trip.py` or `tests/e2e/conftest.py` since base, so no stage commit is named.
 9. `tests/e2e/test_fixtures.py::test_running_worker_tags_a_queued_job`
    - `audit-cleanup` report-3: fails in e2e-only runs, passes alone. Uses a wall-clock deadline poll in the running-worker fixture. Not proven as the cause.
