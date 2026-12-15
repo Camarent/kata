@@ -59,7 +59,21 @@ def list_concept_aliases(
         "WHERE concept_id = %s AND (owner_user_id IS NULL OR owner_user_id = %s) ORDER BY id",
         (concept_id, user_id),
     ).fetchall()
-    return [(int(aid), str(alias), None if owner is None else int(owner)) for aid, alias, owner in rows]
+    return [
+        (int(aid), str(alias), None if owner is None else int(owner)) for aid, alias, owner in rows
+    ]
+
+
+def remove_private_alias(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int, topic_id: int, word: str
+) -> None:
+    """Delete the private alias of `user_id` equal to `word` (case-insensitively) on `concept_id` in
+    `topic_id`. Shared aliases and other users' aliases are never touched."""
+    conn.execute(
+        "DELETE FROM concept_aliases WHERE concept_id = %s AND topic_id = %s "
+        "AND lower(alias) = lower(%s) AND owner_user_id = %s",
+        (concept_id, topic_id, word, user_id),
+    )
 
 
 def resolve_concept_raw(

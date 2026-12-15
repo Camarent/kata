@@ -17,7 +17,14 @@ import psycopg
 
 from kata_core.storage.concept_aliases import add_concept_alias, resolve_concept_raw
 from kata_core.storage.concept_merges import canonical_of, effective_state
-from kata_core.storage.concepts import create_concept, set_concept_definition
+from kata_core.storage.concepts import (
+    concept_is_ignored,
+    concept_label,
+    concept_row,
+    create_concept,
+    same_scope_label_rows,
+    set_concept_definition,
+)
 from kata_core.storage.page_scan import get_choice
 from kata_core.storage.taxonomy import topic_visible
 
@@ -40,11 +47,7 @@ class ResolvedItem:
 
 def is_ignored(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> bool:
     """True when `user_id` ignores concept `concept_id` (concept_ignored)."""
-    row = conn.execute(
-        "SELECT 1 FROM concept_ignored WHERE user_id = %s AND concept_id = %s",
-        (user_id, concept_id),
-    ).fetchone()
-    return row is not None
+    return concept_is_ignored(conn, user_id, concept_id)
 
 
 def resolve_item(
@@ -131,30 +134,14 @@ def _same_name_concept(
     # as a substring. Only ASCII labels are filtered (lower() equals casefold() there); any other
     # label is always fetched and compared in Python. normalise_name removes every LIKE wildcard.
     longest = max(wanted.split(), key=len, default="")
-    scope = (
-        "SELECT c.id, c.label FROM concepts c JOIN topics t ON t.id = c.topic_id "
-        "WHERE t.category_id = (SELECT category_id FROM topics WHERE id = %s) "
-        "AND (t.owner_user_id IS NULL OR t.owner_user_id = %s) "
-        "AND (c.owner_user_id IS NULL OR c.owner_user_id = %s) "
-    )
-    if longest:
-        rows = conn.execute(
-            scope + "AND (lower(c.label) LIKE %s OR c.label !~ '^[[:ascii:]]*$') ORDER BY c.id",
-            (topic_id, user_id, user_id, f"%{longest}%"),
-        ).fetchall()
-    else:
-        rows = conn.execute(scope + "ORDER BY c.id", (topic_id, user_id, user_id)).fetchall()
-    for concept_id, label in rows:
-        if normalise_name(str(label)) == wanted:
-            return int(concept_id)
+    for concept_id, label in same_scope_label_rows(conn, user_id, topic_id, longest):
+        if normalise_name(label) == wanted:
+            return concept_id
     return None
 
 
 def _label(conn: psycopg.Connection[Any], concept_id: int) -> str:
-    row = conn.execute("SELECT label FROM concepts WHERE id = %s", (concept_id,)).fetchone()
-    if row is None:
-        raise LookupError(f"concept {concept_id} does not exist")
-    return str(row[0])
+    return concept_label(conn, concept_id)
 
 
 def _item(
@@ -168,13 +155,8 @@ def _item(
     """Build the result for one concept. A definition is set only on a private concept that has none.
     The state is read through `state_from` (the raw matched id) when given, so a merged word still
     falls back to the merged concept's mark; `concept_id` stays the canonical one."""
-    row = conn.execute(
-        "SELECT label, definition, owner_user_id FROM concepts WHERE id = %s", (concept_id,)
-    ).fetchone()
-    if row is None:
-        raise LookupError(f"concept {concept_id} does not exist")
-    label, stored, owner = str(row[0]), str(row[1]), row[2]
-    if definition and stored == "" and owner is not None and int(owner) == user_id:
+    label, stored, owner = concept_row(conn, concept_id)
+    if definition and stored == "" and owner is not None and owner == user_id:
         set_concept_definition(conn, user_id, concept_id, definition)
         stored = definition
     state = effective_state(conn, user_id, concept_id if state_from is None else state_from)

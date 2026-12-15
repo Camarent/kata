@@ -70,6 +70,15 @@ def topic_visible(conn: psycopg.Connection[Any], user_id: int, topic_id: int) ->
     return row is not None
 
 
+def topic_area_label(conn: psycopg.Connection[Any], topic_id: int) -> tuple[str, str] | None:
+    """(area name, topic label) of topic `topic_id`, or None when the topic does not exist."""
+    row = conn.execute(
+        "SELECT c.name, t.label FROM topics t JOIN categories c ON c.id = t.category_id WHERE t.id = %s",
+        (topic_id,),
+    ).fetchone()
+    return None if row is None else (str(row[0]), str(row[1]))
+
+
 def find_topic(
     conn: psycopg.Connection[Any],
     user_id: int,
@@ -137,7 +146,9 @@ def list_topics(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[int, 
     return [(int(topic_id), str(label)) for topic_id, label in rows]
 
 
-def list_visible_topics(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[int, str, str, bool]]:
+def list_visible_topics(
+    conn: psycopg.Connection[Any], user_id: int
+) -> list[tuple[int, str, str, bool]]:
     """Return (topic_id, category, label, private) for every topic visible to `user_id`, ordered by id.
 
     private is True when the topic is owned by `user_id`.
@@ -148,4 +159,7 @@ def list_visible_topics(conn: psycopg.Connection[Any], user_id: int) -> list[tup
         "WHERE t.owner_user_id IS NULL OR t.owner_user_id = %s ORDER BY t.id",
         (user_id,),
     ).fetchall()
-    return [(int(topic_id), str(cat), str(label), bool(private)) for topic_id, cat, label, private in rows]
+    return [
+        (int(topic_id), str(cat), str(label), bool(private))
+        for topic_id, cat, label, private in rows
+    ]

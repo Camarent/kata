@@ -10,12 +10,14 @@ from typing import Any
 import psycopg
 
 from kata_core.storage.concepts import list_visible_concepts
-from kata_core.storage.taxonomy import topic_visible
+from kata_core.storage.taxonomy import topic_area_label, topic_visible
 
 STATES = ("new", "learning", "known")
 
 
-def topic_overview(conn: psycopg.Connection[Any], user_id: int, topic_id: int) -> dict[str, Any] | None:
+def topic_overview(
+    conn: psycopg.Connection[Any], user_id: int, topic_id: int
+) -> dict[str, Any] | None:
     """Overview of visible topic `topic_id` for `user_id`, or None when the topic is not visible to them.
 
     Shape: {topicId, area, topic, counts: {new, learning, known}, concepts: [{conceptId, label, state}]}.
@@ -23,17 +25,20 @@ def topic_overview(conn: psycopg.Connection[Any], user_id: int, topic_id: int) -
     """
     if not topic_visible(conn, user_id, topic_id):
         return None
-    row = conn.execute(
-        "SELECT c.name, t.label FROM topics t JOIN categories c ON c.id = t.category_id WHERE t.id = %s",
-        (topic_id,),
-    ).fetchone()
-    if row is None:
+    area_label = topic_area_label(conn, topic_id)
+    if area_label is None:
         return None
-    area, label = row
+    area, label = area_label
     concepts = []
     counts = {state: 0 for state in STATES}
     for concept in sorted(list_visible_concepts(conn, user_id, topic_id), key=lambda c: c.label):
         state = concept.state or "new"
         counts[state] += 1
         concepts.append({"conceptId": concept.concept_id, "label": concept.label, "state": state})
-    return {"topicId": topic_id, "area": str(area), "topic": str(label), "counts": counts, "concepts": concepts}
+    return {
+        "topicId": topic_id,
+        "area": str(area),
+        "topic": str(label),
+        "counts": counts,
+        "concepts": concepts,
+    }
