@@ -28,6 +28,9 @@ type Posted =
 const TEMPERATURE_REJECTED_MARKER = "temperature";
 const BAD_REQUEST_STATUS = 400;
 
+/** Models that answered 400 about temperature: later calls leave the field out. Lives while the worker lives. */
+const modelsRefusingTemperature = new Set<string>();
+
 const STATUS_REASONS: ReadonlyMap<number, AdapterFailureReason> = new Map<number, AdapterFailureReason>([
   [401, "auth"],
   [403, "auth"],
@@ -193,9 +196,11 @@ const anthropicAdapter: CloudAdapter = {
       "Content-Type": "application/json",
     };
     const url = `${config.baseUrl}/v1/messages`;
-    let posted = await post(fetchFn, url, headers, anthropicBody(request, config.model), signal);
-    if (posted.kind === "failure" && posted.temperatureRejected === true && request.temperature !== null) {
-      // Newer models refuse the temperature field: ask once more without it.
+    const first = modelsRefusingTemperature.has(config.model) ? { ...request, temperature: null } : request;
+    let posted = await post(fetchFn, url, headers, anthropicBody(first, config.model), signal);
+    if (posted.kind === "failure" && posted.temperatureRejected === true && first.temperature !== null) {
+      // Newer models refuse the temperature field: remember that, and ask once more without it.
+      modelsRefusingTemperature.add(config.model);
       posted = await post(fetchFn, url, headers, anthropicBody({ ...request, temperature: null }, config.model), signal);
     }
     if (posted.kind === "failure") return { kind: "failure", reason: posted.reason };

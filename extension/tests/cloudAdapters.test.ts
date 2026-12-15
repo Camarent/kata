@@ -204,11 +204,28 @@ describe("anthropic adapter", () => {
       if (n === 1) return new Response('{"error":{"message":"`temperature` is deprecated for this model."}}', { status: 400 });
       return new Response(JSON.stringify({ content: [{ type: "text", text: "ok" }], usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200 });
     };
-    const outcome = await adapter.call(makeRequest({ temperature: 0 }), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    const outcome = await adapter.call(makeRequest({ temperature: 0 }), { ...ANTHROPIC_CONFIG, model: "claude-retry-test" }, fetchFn, new AbortController().signal);
     expect(outcome.kind).toBe("ok");
     expect(bodies).toHaveLength(2);
     expect(bodies[0]).toContain("temperature");
     expect(bodies[1]).not.toContain("temperature");
+  });
+
+  it("remembers a model that refuses temperature: the next call sends one request", async () => {
+    const config = { ...ANTHROPIC_CONFIG, model: "claude-remember-test" };
+    let n = 0;
+    const bodies: string[] = [];
+    const fetchFn: CloudFetch = async (_url, init) => {
+      bodies.push(String(init.body));
+      n += 1;
+      if (n === 1) return new Response('{"error":{"message":"`temperature` is deprecated"}}', { status: 400 });
+      return new Response(JSON.stringify({ content: [{ type: "text", text: "ok" }], usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200 });
+    };
+    const signal = new AbortController().signal;
+    await adapter.call(makeRequest({ temperature: 0 }), config, fetchFn, signal);
+    await adapter.call(makeRequest({ temperature: 0 }), config, fetchFn, signal);
+    expect(bodies).toHaveLength(3);
+    expect(bodies[2]).not.toContain("temperature");
   });
 
   it("does not retry a 400 that is not about temperature", async () => {
@@ -217,7 +234,7 @@ describe("anthropic adapter", () => {
       n += 1;
       return new Response('{"error":{"message":"bad model"}}', { status: 400 });
     };
-    const outcome = await adapter.call(makeRequest({ temperature: 0 }), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    const outcome = await adapter.call(makeRequest({ temperature: 0 }), { ...ANTHROPIC_CONFIG, model: "claude-other400-test" }, fetchFn, new AbortController().signal);
     expect(outcome).toEqual({ kind: "failure", reason: "model_rejected" });
     expect(n).toBe(1);
   });
@@ -228,7 +245,7 @@ describe("anthropic adapter", () => {
       n += 1;
       return new Response('{"error":{"message":"temperature bad"}}', { status: 400 });
     };
-    const outcome = await adapter.call(makeRequest({ temperature: 0 }), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    const outcome = await adapter.call(makeRequest({ temperature: 0 }), { ...ANTHROPIC_CONFIG, model: "claude-retryfail-test" }, fetchFn, new AbortController().signal);
     expect(outcome).toEqual({ kind: "failure", reason: "model_rejected" });
     expect(n).toBe(2);
   });
