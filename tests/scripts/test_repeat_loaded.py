@@ -10,10 +10,11 @@ REPO_ROOT = Path(__file__).parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "dev" / "repeat-loaded.sh"
 NODE_ID = "tests/scripts/test_repeat_loaded.py::test_node"
 
-# Stub pytest: the parallel browser file (path contains "browser") always passes. Any other call
-# counts, and the call numbered FAIL_ON fails, so one repeat of ten goes red.
+# Stub pytest: the parallel browser file (path under tests/browser/) always passes. Any other call
+# counts, and the call numbered FAIL_ON fails, so one repeat of ten goes red. The match is on the
+# file path, not on "-m browser": the script passes that marker to every call.
 STUB = """#!/usr/bin/env bash
-case "$*" in *browser*) exit 0 ;; esac
+case "$*" in *tests/browser/*) exit 0 ;; esac
 n=$(cat "$STUB_DIR/count" 2>/dev/null || echo 0)
 n=$((n + 1))
 echo "$n" > "$STUB_DIR/count"
