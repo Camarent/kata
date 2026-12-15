@@ -512,6 +512,42 @@ export const STRIP_PENDING_COPY = {
   retryFailed: "Retry failed chunks",
 } as const;
 
+/**
+ * Scan-status copy of the panel strip and jobs line. English only; panels read these keys and hold no literal.
+ * State words are one case (capital first letter); `{done}`, `{total}`, `{n}`, `{m}` are filled by the caller.
+ */
+export const SCAN_STATUS_COPY = {
+  state: {
+    scanning: "Scanning",
+    failed: "Failed",
+    done: "Done",
+    stopped: "Stopped",
+  },
+  progressDone: "{done} of {total} done",
+  stopScan: "Stop scan",
+  retry: "Retry",
+  retryFailed: "Retry failed chunks",
+  openSettings: "Open Settings",
+  copy: "Copy",
+  copied: "Copied",
+  details: "Details",
+  errorCodeLabel: "Error code",
+  errorLabel: "Error",
+  noReason: "Scan failed for a reason we cannot show. Try again. If it repeats, copy the details below.",
+  noEngine: "No model available. Set up a local model or a cloud key in Settings.",
+  serverUnreachable: "Cannot reach the kata server. Check the server URL in Settings, then try again.",
+  scanPageDisabledHint: "Scanning is off for this page. Turn it on in Settings to scan.",
+  chunkPart: "Part {n} of {m}",
+  jobs: {
+    scan: "Scan",
+    source: "Source",
+    scanning: "Scanning",
+    failed: "Failed",
+    done: "Done",
+    open: "Open",
+  },
+} as const;
+
 /** Compact panel header: the app name shown beside the connection status. */
 export const TEXT_APP_NAME = "kata";
 

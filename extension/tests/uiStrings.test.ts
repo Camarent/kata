@@ -385,3 +385,22 @@ describe("signInFailureText", () => {
     expect(signInFailureText(new Error("something else"))).toBe(strings.TEXT_SIGNIN[4]);
   });
 });
+
+describe("SCAN_STATUS_COPY", () => {
+  const flatValues = (copy: Record<string, unknown>): unknown[] =>
+    Object.values(copy).flatMap((value) =>
+      typeof value === "object" && value !== null ? Object.values(value) : [value],
+    );
+
+  it("every value is a non-empty string", () => {
+    for (const value of flatValues(strings.SCAN_STATUS_COPY)) {
+      expect(typeof value === "string" && value.length > 0, String(value)).toBe(true);
+    }
+  });
+
+  it("state words start with a capital letter", () => {
+    for (const word of Object.values(strings.SCAN_STATUS_COPY.state)) {
+      expect(word.charAt(0), word).toMatch(/^[A-Z]$/);
+    }
+  });
+});
