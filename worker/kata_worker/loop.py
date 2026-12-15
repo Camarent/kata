@@ -87,7 +87,7 @@ def run_once(
             return False
         if item is None:
             return False
-        with current_job_user(item.user_id), client.serving_exam(item.ticket):
+        with current_job_user(item.user_id), client.serving_exam():
             if item.kind == EXAM_KIND_IMPORT:
                 exam_mode_import.handle_import(item, router, client)
             elif item.kind == EXAM_KIND_PAGE:
