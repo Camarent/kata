@@ -257,7 +257,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     const { trackId, text } = screen;
     const goalId = state.trackGoalIds?.[trackId];
     const conceptIds = selectedConceptIds(screen.tree);
-    if (goalId === undefined || conceptIds.length === 0) return;
+    if (goalId === undefined) return;
     const firstLine =
       text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
     state.sourceAddStatus = "reading";
@@ -274,7 +274,8 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
           // The core counts characters, not UTF-16 units: slicing by code point keeps a surrogate pair whole.
           label: Array.from(firstLine).slice(0, SOURCE_LABEL_LIMIT).join(""),
           body: text,
-          concept_ids: [...conceptIds],
+          // An empty tree sends no concept_ids key: the core then routes the source without concepts.
+          ...(conceptIds.length > 0 ? { concept_ids: [...conceptIds] } : {}),
         },
       });
     } catch {

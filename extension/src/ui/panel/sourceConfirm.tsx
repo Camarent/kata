@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { mountPreact } from "../jsx/mount";
 import "../jsx/webAwesomeTags";
 import { TEXT_SOURCE_CONFIRM_TREE } from "../strings";
-import { selectedConceptIds, type TrackTree, type TrackTreePath } from "../../trackTree";
+import type { TrackTree, TrackTreePath } from "../../trackTree";
 
 const [TITLE, NOTE, REMOVE, ADD, CANCEL, FAILED] = TEXT_SOURCE_CONFIRM_TREE;
 
@@ -91,7 +91,7 @@ function SourceConfirm({ props, handlers }: SourceConfirmScreenProps): JSX.Eleme
       <wa-button
         class="btn add-to-track"
         type="button"
-        disabled={props.failed || selectedConceptIds(props.tree).length === 0}
+        disabled={props.failed}
         onClick={() => handlers.onAddToTrack()}
       >
         {ADD}
@@ -106,8 +106,8 @@ function SourceConfirm({ props, handlers }: SourceConfirmScreenProps): JSX.Eleme
 /**
  * Confirm new topics: one row per area, topic and concept with a Remove button, then the note that
  * the concepts join the track at once, then Add to track and Cancel. Nothing joins the track until
- * Add to track is clicked. Add to track is disabled when no concept is left. A failed read shows
- * "Could not read this source." instead of the tree.
+ * Add to track is clicked. Add to track is disabled only when the read failed, so an empty tree still
+ * sends the pasted text. A failed read shows "Could not read this source." instead of the tree.
  */
 export function renderSourceConfirm(props: SourceConfirmProps, handlers: SourceConfirmHandlers): HTMLElement {
   return mountPreact(SourceConfirm, { props, handlers });

@@ -58,13 +58,39 @@ describe("track tree wiring", () => {
     await vi.waitFor(() => expect(state.trackScreen).toEqual({ kind: "detail", trackId: 1 }));
   });
 
-  it("Add to track with every concept removed sends nothing", async () => {
+  it("Add to track with every concept removed sends the text with no concept_ids key", async () => {
     const { state, handlers, added } = setup();
     handlers.sourceAdd?.onAddSource("my notes");
     await vi.waitFor(() => expect(state.trackScreen?.kind).toBe("source-confirm"));
     handlers.sourceConfirm?.onRemove({ level: "area", area: "Rust" });
     handlers.sourceConfirm?.onAddToTrack();
-    expect(added()).toHaveLength(0);
+    await vi.waitFor(() => expect(added()).toHaveLength(1));
+    expect(added()[0]?.[0]).toEqual({
+      type: "panel:addGoalSource",
+      trackId: 1,
+      goalId: 7,
+      input: { kind: "text", label: "my notes", body: "my notes" },
+    });
+    expect(added()[0]?.[0]).not.toHaveProperty("input.concept_ids");
+  });
+
+  it("Add to track on an empty tree with pasted text sends the text once and reloads the sources", async () => {
+    const { send, state, handlers, added } = setup(() => Promise.resolve([]));
+    // The sources reload needs a detail view for the track; loadTrackSources returns early without one.
+    Object.assign(state, { trackViews: { 1: {} } });
+    handlers.sourceAdd?.onAddSource("my notes");
+    await vi.waitFor(() => expect(state.trackScreen?.kind).toBe("source-confirm"));
+    handlers.sourceConfirm?.onAddToTrack();
+    handlers.sourceConfirm?.onAddToTrack();
+    await vi.waitFor(() => expect(state.trackScreen).toEqual({ kind: "detail", trackId: 1 }));
+    expect(added()).toHaveLength(1);
+    expect(send).toHaveBeenCalledWith({
+      type: "panel:addGoalSource",
+      trackId: 1,
+      goalId: 7,
+      input: { kind: "text", label: "my notes", body: "my notes" },
+    });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "panel:goalSources", trackId: 1 }));
   });
 
   it("Cancel sends none and returns to the add-source screen", async () => {
