@@ -17,7 +17,8 @@ const UNKNOWN_FAILURE_CODE = "unknown";
 export interface ScanStripChunk {
   chunkId: number;
   state: ScanChunkState;
-  index: number;
+  /** 1-based place among the chunks the scan extracts; absent on a skipped chunk. */
+  position?: number;
   total: number;
   provider?: string;
   model?: string;
@@ -82,12 +83,11 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
         ? PIN_TEXT.failed
         : PIN_TEXT.done;
   const parts: HTMLElement[] = [el("span", stateText, "scan-strip-state")];
-  const latest = props.chunks[props.chunks.length - 1];
+  // The label is the last chunk with a place among the extracted chunks: a skipped chunk has none.
+  const placed = props.chunks.filter((chunk) => chunk.position !== undefined);
+  const latest = placed[placed.length - 1];
   if (latest !== undefined) {
-    parts.push(
-      // The event index is 0-based (the page block position); the strip counts chunks from 1, as the float menu does.
-      el("span", `${PIN_TEXT.chunk} ${latest.index + 1} ${PIN_TEXT.of} ${latest.total}`, "scan-strip-chunk"),
-    );
+    parts.push(el("span", `${PIN_TEXT.chunk} ${latest.position} ${PIN_TEXT.of} ${latest.total}`, "scan-strip-chunk"));
   }
   // A partly failed scan says how many chunks succeeded of the total, next to the failed rows.
   const succeeded = props.chunks.filter((chunk) => chunk.state === "done").length;
@@ -122,7 +122,9 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
         providerOutcomes(chunk.failedDetail ?? []),
         props.engineMissing ?? null,
       );
-      item.append(el("span", `${PIN_TEXT.chunk} ${chunk.index + 1} ${PIN_TEXT.of} ${chunk.total}`, "scan-failed-number"));
+      if (chunk.position !== undefined) {
+        item.append(el("span", `${PIN_TEXT.chunk} ${chunk.position} ${PIN_TEXT.of} ${chunk.total}`, "scan-failed-number"));
+      }
       item.append(el("span", message.message, "scan-failed-reason"));
       item.append(button(PIN_TEXT.retry, () => props.onRetryChunk(chunk.chunkId), "scan-retry"));
       item.append(detailsDisclosure(message.details));
