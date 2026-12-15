@@ -73,6 +73,41 @@ STUB_ROUTES_DONE = _done_routes("new")
 STUB_ROUTES_RUNNING = {"/jobs": {"id": 1}, "/jobs/1": {"status": "running"}}
 STUB_ROUTES_FAILED = {"/jobs": {"id": 1}, "/jobs/1": {"status": "failed"}}
 STUB_ROUTES_KNOWN = _done_routes("known")
+# Failed jobs that differ only in the error the core gives: no reason, no engine, server unreachable.
+STUB_ROUTES_FAILED_NOREASON = {"/jobs": {"id": 1}, "/jobs/1": {"status": "failed", "error": ""}}
+STUB_ROUTES_FAILED_NO_ENGINE = {
+    "/jobs": {"id": 1},
+    "/jobs/1": {"status": "failed", "error": "no_engine"},
+}
+STUB_ROUTES_FAILED_SERVER_DOWN = {
+    "/jobs": {"id": 1},
+    "/jobs/1": {"status": "failed", "error": "unreachable"},
+}
+# A done scan whose second block failed: the partial result keeps the concept row and the failed block.
+STUB_ROUTES_DONE_PARTIAL = {
+    **_done_routes("new"),
+    "/jobs/1": {
+        "status": "done",
+        "output": {
+            "blocks": [
+                {
+                    "blockId": 0,
+                    "concepts": [
+                        {
+                            "word": "pan",
+                            "conceptId": 7,
+                            "label": SCAN_LABEL,
+                            "definition": "a cooking pan",
+                            "state": "new",
+                            "candidates": [],
+                        }
+                    ],
+                },
+                {"blockId": 1, "error": "failed"},
+            ]
+        },
+    },
+}
 # Makes the lesson tab active (the background scans the active tab), then clicks the Scan page button.
 # The last argument of execute_async_script is the callback.
 ACTIVATE_LESSON_AND_SCAN = """
@@ -276,6 +311,39 @@ def _scan_failed(driver: Any, browser_name: str, page_server: str) -> Generator[
 
 
 @contextmanager
+def _scan_idle(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
+    # The panel with no scan started: the scan button is there and no status line is drawn.
+    with stub_core({}) as core_base:
+        _open_signed_in(driver, browser_name, core_base)
+        _wait_until(driver, f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')")
+        yield
+
+
+@contextmanager
+def _scan_failed_noreason(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
+    with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_FAILED_NOREASON, None):
+        yield
+
+
+@contextmanager
+def _scan_failed_no_engine(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
+    with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_FAILED_NO_ENGINE, None):
+        yield
+
+
+@contextmanager
+def _scan_failed_server_down(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
+    with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_FAILED_SERVER_DOWN, None):
+        yield
+
+
+@contextmanager
+def _scan_done_partial(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
+    with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_DONE_PARTIAL, SCAN_LABEL):
+        yield
+
+
+@contextmanager
 def _results(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
     with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_KNOWN, SCAN_LABEL):
         yield
@@ -285,9 +353,14 @@ def _results(driver: Any, browser_name: str, page_server: str) -> Generator[None
 SCREEN_SETUPS: dict[str, Callable[[Any, str, str], AbstractContextManager[None]]] = {
     "signin": _signin,
     "home": _home,
+    "scan-idle": _scan_idle,
     "scan-running": _scan_running,
     "scan-done": _scan_done,
+    "scan-done-partial": _scan_done_partial,
     "scan-failed": _scan_failed,
+    "scan-failed-noreason": _scan_failed_noreason,
+    "scan-failed-no-engine": _scan_failed_no_engine,
+    "scan-failed-server-down": _scan_failed_server_down,
     "results": _results,
     "settings": _settings,
     "settings-home": _settings_home,
