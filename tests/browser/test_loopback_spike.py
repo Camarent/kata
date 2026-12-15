@@ -119,6 +119,8 @@ class _Cdp:
 
         self._conn = websocket.create_connection(ws_url, timeout=CDP_TIMEOUT_SECONDS)
         self._next_id = 0
+        # Events that arrive while call() waits for its reply; recv() hands them out first.
+        self._events: list[dict[str, Any]] = []
 
     def call(
         self, method: str, params: dict[str, Any] | None = None, session_id: str | None = None
@@ -131,11 +133,23 @@ class _Cdp:
         while True:
             reply = json.loads(self._conn.recv())
             if reply.get("id") != self._next_id:
+                if "method" in reply:
+                    self._events.append(reply)
                 continue
             if "error" in reply:
                 pytest.fail(f"CDP {method} failed: {reply['error']}")
             result: dict[str, Any] = reply.get("result", {})
             return result
+
+    def recv(self) -> dict[str, Any]:
+        """The next raw socket message: an event (has "method") or a reply (has "id")."""
+        if self._events:
+            return self._events.pop(0)
+        message: dict[str, Any] = json.loads(self._conn.recv())
+        return message
+
+    def set_timeout(self, seconds: float) -> None:
+        self._conn.settimeout(seconds)
 
     def close(self) -> None:
         self._conn.close()
@@ -210,28 +224,15 @@ def loopback_model() -> Iterator[FakeModel]:
         thread.join()
 
 
-def _worker_socket_url(debugger: str, timeout: float) -> str | None:
-    """The DevTools websocket URL of the extension's service worker target, or None while it does not run.
-
-    timeout bounds the /json/list request in seconds, so a caller with a deadline can cap the call.
-    """
-    with urllib.request.urlopen(f"http://{debugger}/json/list", timeout=timeout) as resp:
-        targets = json.load(resp)
-    for info in targets:
-        if info.get("type") == "service_worker" and str(info.get("url", "")).startswith(
-            "chrome-extension://"
-        ):
-            return str(info["webSocketDebuggerUrl"])
-    return None
-
-
-def _chrome_worker_socket(driver: Any) -> str:
-    """The DevTools socket of the running extension service worker; fails the test when none starts.
+def _chrome_worker_socket(driver: Any) -> tuple[_Cdp, str]:
+    """A browser CDP connection with an attached session to the running extension service worker.
 
     Waits on the browser's own Target.targetCreated event, not on a clock poll: under gate load a
     freshly woken MV3 worker can be a short-lived target that fixed-interval /json/list polling misses
-    between polls. The panel page wakes the worker; the panel stays open until the worker target
-    exists, then is left closed for the model calls. The socket timeout bounds the event wait.
+    between polls. Each matching event is confirmed by Target.attachToTarget on the same socket: the
+    attach reply is the observable state that the worker target is live, so /json/list is never polled.
+    The panel page wakes the worker; the panel stays open until the attach succeeds, then is left closed
+    for the model calls. The socket timeout bounds the event wait. Fails the test when no worker starts.
     """
     import websocket
 
@@ -240,57 +241,67 @@ def _chrome_worker_socket(driver: Any) -> str:
         f"http://{debugger}/json/version", timeout=CDP_TIMEOUT_SECONDS
     ) as resp:
         browser_ws_url = json.load(resp)["webSocketDebuggerUrl"]
-    conn = websocket.create_connection(browser_ws_url, timeout=WORKER_START_TIMEOUT_SECONDS)
-    deadline = time.monotonic() + WORKER_START_TIMEOUT_SECONDS
-    ws_url: str | None = None
+    cdp = _Cdp(browser_ws_url)
     try:
-        conn.send(
-            json.dumps(
-                {"id": 1, "method": "Target.setDiscoverTargets", "params": {"discover": True}}
-            )
-        )
-        # An idle MV3 service worker is not a listed target: opening an extension page wakes it.
-        driver.get(panel_url("chrome"))
-        while ws_url is None:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
-            # The per-recv timeout is the time left, so the total wait stays bounded by the deadline.
-            conn.settimeout(remaining)
-            message = json.loads(conn.recv())
-            if message.get("method") != "Target.targetCreated":
-                continue
-            # The type alone selects the event; _worker_socket_url checks the chrome-extension:// URL in /json/list.
-            if message["params"]["targetInfo"].get("type") != "service_worker":
-                continue
-            # The event can precede the /json/list entry: re-poll until listed or the deadline passes.
-            while ws_url is None:
+        deadline = time.monotonic() + WORKER_START_TIMEOUT_SECONDS
+        session_id: str | None = None
+        last_attach_error: str | None = None
+        try:
+            cdp.call("Target.setDiscoverTargets", {"discover": True})
+            # An idle MV3 service worker is not a listed target: opening an extension page wakes it.
+            driver.get(panel_url("chrome"))
+            while session_id is None:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     break
+                # The per-recv timeout is the time left, so the total wait stays bounded by the deadline.
+                cdp.set_timeout(remaining)
+                message = cdp.recv()
+                if message.get("method") != "Target.targetCreated":
+                    continue
+                # The type alone selects the event; the extension URL is checked on the attached target,
+                # because a fresh worker's event targetInfo can still carry an empty URL.
+                target_info = message["params"]["targetInfo"]
+                if target_info.get("type") != "service_worker":
+                    continue
                 try:
-                    ws_url = _worker_socket_url(debugger, min(CDP_TIMEOUT_SECONDS, remaining))
-                except OSError:
-                    # A stalled or refused /json/list under load is not a verdict: treat it as not listed yet.
-                    ws_url = None
-                if ws_url is None:
-                    time.sleep(WORKER_POLL_SECONDS)
-    except (
-        websocket.WebSocketTimeoutException,
-        websocket.WebSocketConnectionClosedException,
-    ):
-        ws_url = None
-    finally:
-        conn.close()
-    if driver.current_url != "about:blank":
-        driver.get("about:blank")
-    if ws_url is None:
-        pytest.fail("no extension service worker within the deadline: the background did not start")
-    return ws_url
+                    attached = cdp.call(
+                        "Target.attachToTarget",
+                        {"targetId": target_info["targetId"], "flatten": True},
+                    )
+                    info = cdp.call("Target.getTargetInfo", {"targetId": target_info["targetId"]})
+                    if str(info["targetInfo"].get("url", "")).startswith("chrome-extension://"):
+                        session_id = attached["sessionId"]
+                    else:
+                        cdp.call("Target.detachFromTarget", {"sessionId": attached["sessionId"]})
+                except pytest.fail.Exception as err:
+                    # The worker target vanished between event and attach/detach: wait for the next event.
+                    last_attach_error = str(err)
+                    continue
+        except (
+            websocket.WebSocketTimeoutException,
+            websocket.WebSocketConnectionClosedException,
+        ):
+            session_id = None
+        if driver.current_url != "about:blank":
+            driver.get("about:blank")
+        if session_id is None:
+            detail = f"; last attach error: {last_attach_error}" if last_attach_error else ""
+            pytest.fail(
+                f"no extension service worker within the deadline: the background did not start{detail}"
+            )
+        # The wait loop left the budget remaining as the socket timeout; callers evaluate on this
+        # socket and need the full per-call timeout.
+        cdp.set_timeout(CDP_TIMEOUT_SECONDS)
+        return cdp, session_id
+    except BaseException:
+        # Every escape path (websocket error, failed detach, driver error) closes the socket.
+        cdp.close()
+        raise
 
 
 def _chrome_outcome(driver: Any, base_url: str, seen: list[SeenRequest]) -> Any:
-    """Runs the model calls in the Chrome background service worker over its own DevTools socket.
+    """Runs the model calls in the Chrome background service worker over an attached CDP session.
 
     Under browser-run load the awaitPromise evaluate can hit the socket timeout without the calls
     failing, and an idle service worker can drop the socket or its execution context. Each attempt gets
@@ -305,10 +316,11 @@ def _chrome_outcome(driver: Any, base_url: str, seen: list[SeenRequest]) -> Any:
         seen.clear()
         cdp: _Cdp | None = None
         try:
-            cdp = _Cdp(_chrome_worker_socket(driver))
+            cdp, session_id = _chrome_worker_socket(driver)
             reply = cdp.call(
                 "Runtime.evaluate",
                 {"expression": expression, "returnByValue": True, "awaitPromise": True},
+                session_id=session_id,
             )
             assert "exceptionDetails" not in reply, reply
             return reply["result"]["value"]
@@ -340,11 +352,12 @@ def _grant_state(driver: Any, browser_name: str) -> Any:
     deadline = time.monotonic() + WORKER_START_TIMEOUT_SECONDS
     reply: dict[str, Any] = {}
     while time.monotonic() < deadline:
-        cdp = _Cdp(_chrome_worker_socket(driver))
+        cdp, session_id = _chrome_worker_socket(driver)
         try:
             reply = cdp.call(
                 "Runtime.evaluate",
                 {"expression": PERMISSION_CHECK_JS, "returnByValue": True, "awaitPromise": True},
+                session_id=session_id,
             )
         finally:
             cdp.close()
