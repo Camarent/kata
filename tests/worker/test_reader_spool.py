@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from kata_worker.json_repair import ReplyJsonError
 from kata_worker.reader_spool import (
     ReaderBadResult,
     ReaderTimeout,
@@ -127,7 +128,41 @@ def test_wait_rejects_non_object_result(tmp_path: Path) -> None:
     (spool_out / DOC_ID).mkdir(parents=True)
     (spool_out / DOC_ID / "result.json").write_text("[1, 2]", encoding="utf-8")
     with pytest.raises(ReaderBadResult):
-        wait_result(spool_out, DOC_ID, 10, 1, clock=lambda: 0.0, sleep=lambda _s: None, max_bytes=1000)
+        wait_result(
+            spool_out, DOC_ID, 10, 1, clock=lambda: 0.0, sleep=lambda _s: None, max_bytes=1000
+        )
+
+
+def test_wait_repairs_result_missing_its_last_closer(tmp_path: Path) -> None:
+    spool_out = tmp_path / "out"
+    (spool_out / DOC_ID).mkdir(parents=True)
+    (spool_out / DOC_ID / "result.json").write_text(json.dumps(_result())[:-1], encoding="utf-8")
+    got = wait_result(
+        spool_out, DOC_ID, 10, 1, clock=lambda: 0.0, sleep=lambda _s: None, max_bytes=1000
+    )
+    assert got["status"] == "ok"
+
+
+def test_wait_reads_fenced_result(tmp_path: Path) -> None:
+    spool_out = tmp_path / "out"
+    (spool_out / DOC_ID).mkdir(parents=True)
+    (spool_out / DOC_ID / "result.json").write_text(
+        "```json\n" + json.dumps(_result()) + "\n```", encoding="utf-8"
+    )
+    got = wait_result(
+        spool_out, DOC_ID, 10, 1, clock=lambda: 0.0, sleep=lambda _s: None, max_bytes=1000
+    )
+    assert got["status"] == "ok"
+
+
+def test_wait_rejects_garbage_result(tmp_path: Path) -> None:
+    spool_out = tmp_path / "out"
+    (spool_out / DOC_ID).mkdir(parents=True)
+    (spool_out / DOC_ID / "result.json").write_text('{"status": "ok", oops', encoding="utf-8")
+    with pytest.raises(ReplyJsonError):
+        wait_result(
+            spool_out, DOC_ID, 10, 1, clock=lambda: 0.0, sleep=lambda _s: None, max_bytes=1000
+        )
 
 
 def test_wait_rejects_result_over_byte_cap(tmp_path: Path) -> None:
@@ -136,7 +171,9 @@ def test_wait_rejects_result_over_byte_cap(tmp_path: Path) -> None:
     cap = result_max_bytes(LIMITS)
     (spool_out / DOC_ID / "result.json").write_bytes(b" " * (cap + 1))
     with pytest.raises(ReaderBadResult):
-        wait_result(spool_out, DOC_ID, 10, 1, clock=lambda: 0.0, sleep=lambda _s: None, max_bytes=cap)
+        wait_result(
+            spool_out, DOC_ID, 10, 1, clock=lambda: 0.0, sleep=lambda _s: None, max_bytes=cap
+        )
 
 
 def test_result_max_bytes_allows_worst_case_escaped_page() -> None:
@@ -151,13 +188,13 @@ def test_result_max_bytes_allows_worst_case_escaped_page() -> None:
 
 def test_valid_text_result_passes(tmp_path: Path) -> None:
     out = _publish(tmp_path / "out", _result([_page(1), _page(2, text="")]))
-    validate_result(_result([_page(1), _page(2, text="")]), out, LIMITS)
+    assert validate_result(_result([_page(1), _page(2, text="")]), out, LIMITS) is None
 
 
 def test_valid_page_image_passes(tmp_path: Path) -> None:
     result = _result([_page(1, text="", image="p0001.png")])
     out = _publish(tmp_path / "out", result, {"p0001.png": _png(800, 600)})
-    validate_result(result, out, LIMITS)
+    assert validate_result(result, out, LIMITS) is None
 
 
 Built = tuple[dict[str, Any], dict[str, bytes] | None]

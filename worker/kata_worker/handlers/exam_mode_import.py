@@ -6,12 +6,11 @@ defines no KIND, so load_handlers skips it. The file text goes to the model only
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import TYPE_CHECKING, Any
 
 from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS
-from kata_worker.model import strip_fence
+from kata_worker.json_repair import parse_model_json
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, ExamAnalysisItem
@@ -32,10 +31,10 @@ def parse_import_reply(reply: str) -> dict[str, Any]:
     """Read the model reply: an object with a text-or-null `title` and a non-empty `questions` list.
 
     Each question has text `question`, text `answer`, a list of text `choices` and a boolean `correct`.
-    Raise TypeError on another shape; `json.loads` raises ValueError on text that is not JSON.
-    A code fence around the reply is dropped first.
+    Raise TypeError on another shape; ReplyJsonError (a ValueError) on text that is not JSON, even after
+    missing closers are added. A code fence around the reply is dropped first.
     """
-    data = json.loads(strip_fence(reply))
+    data, _ = parse_model_json(reply)
     if not isinstance(data, dict):
         raise TypeError("reply is not a JSON object")
     title = data.get("title")

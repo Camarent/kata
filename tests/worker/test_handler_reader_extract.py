@@ -22,7 +22,7 @@ from kata_reader.spool import process_once
 from kata_worker.core_client import CoreClient, CoreError, DocumentUnavailable, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import reader_extract as handler
-from kata_worker.providers.base import ProviderError
+from kata_worker.providers.base import PARSE_ERROR, ProviderError
 from kata_worker.providers.router import Router
 from PIL import Image
 from pytest import MonkeyPatch
@@ -40,6 +40,7 @@ class FakeClient:
     document: tuple[str, bytes] = (DOC_PNG, b"")
     outputs: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
+    fail_args: list[tuple[str | None, list[dict[str, str]] | None]] = field(default_factory=list)
 
     def document_file(self) -> tuple[str, bytes]:
         return self.document
@@ -51,6 +52,7 @@ class FakeClient:
         self, job_id: int, error: str | None = None, detail: list[dict[str, str]] | None = None
     ) -> None:
         self.failed.append(job_id)
+        self.fail_args.append((error, detail))
 
 
 class CoreErrorClient(FakeClient):
@@ -106,6 +108,17 @@ def _publish_sleep(
         for name, data in (images or {}).items():
             (out / name).write_bytes(data)
         (out / "result.json").write_text(json.dumps(result), encoding="utf-8")
+
+    return sleep
+
+
+def _publish_text_sleep(spool: Path, text: str) -> Any:
+    """A fake sleep that publishes out/<id>/result.json with the exact text given."""
+
+    def sleep(_seconds: float) -> None:
+        out = spool / "out" / DOC_ID
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "result.json").write_text(text, encoding="utf-8")
 
     return sleep
 
@@ -299,6 +312,53 @@ def test_bad_result_fails_job_and_empties_spool(
     assert client.outputs == []
     assert provider.vision_calls == []
     assert _spool_empty(spool)
+
+
+def test_result_missing_its_last_closer_still_reads(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    spool = tmp_path / "spool"
+    result = _result([_page(1, text="hello")])
+    _setup(monkeypatch, spool, _publish_text_sleep(spool, json.dumps(result)[:-1]))
+    router, _provider = _router([])
+    client = FakeClient()
+    _run(client, router)
+    assert client.failed == []
+    assert client.outputs == [(5, {"pages": [{"n": 1, "text": "hello"}]})]
+    assert _spool_empty(spool)
+
+
+def test_fenced_result_still_reads(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    spool = tmp_path / "spool"
+    result = _result([_page(1, text="hello")])
+    _setup(
+        monkeypatch, spool, _publish_text_sleep(spool, "```json\n" + json.dumps(result) + "\n```")
+    )
+    router, _provider = _router([])
+    client = FakeClient()
+    _run(client, router)
+    assert client.failed == []
+    assert client.outputs == [(5, {"pages": [{"n": 1, "text": "hello"}]})]
+    assert _spool_empty(spool)
+
+
+def test_garbage_result_fails_job_with_parse_error(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    spool = tmp_path / "spool"
+    _setup(monkeypatch, spool, _publish_text_sleep(spool, '{"status": "ok", oops'))
+    router, provider = _router([])
+    client = FakeClient()
+    _run(client, router)
+    assert client.failed == [5]
+    assert client.outputs == []
+    assert provider.vision_calls == []
+    assert _spool_empty(spool)
+    error, detail = client.fail_args[0]
+    assert error == PARSE_ERROR
+    assert detail is not None and len(detail) == 1
+    assert detail[0]["provider"] == "worker"
+    assert detail[0]["outcome"] == "parse_error"
 
 
 def test_timeout_fails_job_and_empties_spool(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:

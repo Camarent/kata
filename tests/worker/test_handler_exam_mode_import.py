@@ -119,6 +119,15 @@ def test_fenced_reply_is_read() -> None:
     assert client.previews == [(12, PREVIEW)]
 
 
+def test_reply_missing_its_last_closer_is_read() -> None:
+    client = FakeClient()
+
+    _run(FakeRouter(reply=REPLY[:-1]), client)
+
+    assert client.previews == [(12, PREVIEW)]
+    assert client.failed == []
+
+
 @pytest.mark.parametrize(
     "reply",
     [
