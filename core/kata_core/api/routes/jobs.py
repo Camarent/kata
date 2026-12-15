@@ -211,7 +211,7 @@ def report_output(
     registry: Annotated[Registry, Depends(get_registry)],
     lease: LeaseQuery = None,
 ) -> Response:
-    """Store the output of a job the caller leased, then run its kind's output hook in the same tx.
+    """Store the output of a job the caller leased, run its kind's output hook, then mark the job done, in one tx.
 
     413 above `[jobs] max_output_bytes`. 404 when the job is not the caller's or not leased.
     422 when its kind has no output hook (nothing is stored). 422 when the hook rejects the reply
@@ -236,6 +236,10 @@ def report_output(
         fail(conn, job_id, ctx.user_id, lease)
         conn.commit()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # The hook ran on a leased job: finish it, or the lease runs out and the worker repeats the call.
+    if not complete(conn, job_id, ctx.user_id, None, lease):
+        conn.rollback()
+        raise HTTPException(status_code=404, detail="job not found or not leased")
     return Response(status_code=204)
 
 
