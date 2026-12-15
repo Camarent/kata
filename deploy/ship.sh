@@ -34,7 +34,7 @@ health_wait="${KATA_SHIP_HEALTH_WAIT:-3}"
 # name lives in the VM env file.
 build_tailnet_name="build.invalid"
 # Files copied to the VM, relative to deploy/. Secrets and the Dockerfile are never listed.
-ship_files=(compose.yaml Caddyfile kata.host.toml env versions.env backup.sh restore.sh relocate.sh systemd)
+ship_files=(compose.yaml Caddyfile kata.host.toml env versions.env restore.sh relocate.sh systemd)
 # The VM's own host config: copied only when missing on the VM, or when --reset-host-config is given.
 host_config="kata.host.toml"
 

@@ -167,7 +167,6 @@ def test_secrets_and_dockerfile_never_in_copy_list(work: Path):
     with tarfile.open(work / "tar.bin") as archive:
         names = {member.name.removeprefix("./") for member in archive.getmembers()}
     assert "compose.yaml" in names
-    assert "systemd/kata-backup.service" in names
     assert not [name for name in names if name == "secrets" or name.startswith("secrets/")]
     assert "Dockerfile" not in names
 

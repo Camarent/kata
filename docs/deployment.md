@@ -169,7 +169,7 @@ The `pgdata` volume must be mounted at `/var/lib/postgresql`, not at `/var/lib/p
 
 ## Backup
 
-Nightly dump: a host systemd timer runs [backup.sh](../deploy/backup.sh) (`/opt/kata/deploy/backup.sh` on the VM). It writes `kata-<UTC stamp>.dump.enc` (pg_dump, encrypted with openssl and a passphrase file), a `kata-<UTC stamp>.dump.enc.hmac` sidecar (HMAC-SHA256 of the dump, keyed from the passphrase file), and a `.tombstone` copy beside it, and deletes dumps older than the retention with their sidecar and tombstone.
+Nightly dump: a host systemd timer runs `backup.sh` (`/opt/kata/deploy/backup.sh` on the VM). It writes `kata-<UTC stamp>.dump.enc` (pg_dump, encrypted with openssl and a passphrase file), a `kata-<UTC stamp>.dump.enc.hmac` sidecar (HMAC-SHA256 of the dump, keyed from the passphrase file), and a `.tombstone` copy beside it, and deletes dumps older than the retention with their sidecar and tombstone.
 
 1. Write `/etc/kata/backup.env` with `KATA_BACKUP_DIR`, `KATA_BACKUP_PASSPHRASE_FILE`, `KATA_DATABASE_HOST`, `KATA_DATABASE_PORT`, `KATA_DATABASE_USER`, `KATA_DATABASE_NAME`, and optionally `KATA_BACKUP_TOMBSTONE_FILE` and `KATA_BACKUP_RETENTION_DAYS`. The Postgres container publishes no port: point the host at it by its address on the compose `data` network, or run the script inside a container that reaches it. `pg_dump` reads the password from `PGPASSWORD`: add `PGPASSWORD=<postgres password>` to `/etc/kata/backup.env` and make the file root-only (mode 0600), because the unit loads only that file.
 2. Create the passphrase file with mode 0600 outside the deploy directory. Keep a copy elsewhere: a dump is useless without it.
@@ -196,7 +196,7 @@ relocate.sh --dry-run
 relocate.sh --confirm-maintenance <source-database> <target-database>
 ```
 
-The script copies config and secret files by path, takes row counts, dumps through [backup.sh](../deploy/backup.sh), and restores through [restore.sh](../deploy/restore.sh). It needs `KATA_RELOCATE_TOMBSTONE`; without the tombstone, revoked tokens and deleted data would come back. You do these steps by hand, and the script prints them as reminders: switch the old core to maintenance mode (the core has no maintenance command yet), start the new core and run the deep health check, switch the address, and keep the stopped old database for the set days before you wipe it.
+The script copies config and secret files by path, takes row counts, dumps through `backup.sh`, and restores through [restore.sh](../deploy/restore.sh). It needs `KATA_RELOCATE_TOMBSTONE`; without the tombstone, revoked tokens and deleted data would come back. You do these steps by hand, and the script prints them as reminders: switch the old core to maintenance mode (the core has no maintenance command yet), start the new core and run the deep health check, switch the address, and keep the stopped old database for the set days before you wipe it.
 
 ## Learn platform: operator steps (Pocket ID)
 
