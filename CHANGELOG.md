@@ -5,6 +5,33 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.30] - 2026-12-15
+
+### Added
+
+- failure details block with labelled text and Copy button
+- add SCAN_STATUS_COPY for scan status strings
+
+### Fixed
+
+- failure details labels from strings, copy writes the pre body, settings action in the copy table
+- one gutter token for panel and banner padding, restore unrelated test lines
+- sidepanel server-down test asserts the scan status slot
+- scan tab keeps one status slot, server-unreachable banner in it
+- scan strip error label separated, strip row laid out, sidepanel tests on new copy
+- wiring test progress events carry the chunk position
+- waiting event starts a scan only when the held scan is full or empty
+- align stale scan tests with dropped results heading
+- header chip follows link.serverUp, drop app-name, shared radius token
+- show the jobs line only off the job's own tab
+- scan results drop heading and loading caption, primary Scan page button
+- failure copy uses SCAN_STATUS_COPY, settings action, labelled Error code details
+
+### Changed
+
+- scan status slot, string and token homes
+- scan-ui-fix review row 25 verdict, renumber follow-ups
+
 ## [0.4.29] - 2026-12-15
 
 ### Added
