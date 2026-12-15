@@ -40,14 +40,10 @@ function failedState(failure?: ScanFailure): PanelState {
 }
 
 describe("failed scan order", () => {
-  it("places the heading before the status line in document order", () => {
+  it("renders no heading above the status line", () => {
     const tab = renderScanTab(failedState(), panelHandlers());
-    const heading = tab.querySelector("h2");
-    const status = tab.querySelector(".scan-strip-state");
-    expect(heading).not.toBeNull();
-    expect(status).not.toBeNull();
-    if (heading === null || status === null) return;
-    expect(heading.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tab.querySelector("h2")).toBeNull();
+    expect(tab.querySelector(".scan-strip-state")).not.toBeNull();
   });
 
   it("places the status line, then the error text, then Details in document order", () => {

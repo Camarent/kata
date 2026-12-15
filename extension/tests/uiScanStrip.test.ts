@@ -319,7 +319,7 @@ describe("scan strip", () => {
     expect(root.querySelectorAll("section.scan-results .groups ul.rows li")).toHaveLength(2);
   });
 
-  it("a failed scan renders the heading before the failed strip, and the strip carries the failure reason", () => {
+  it("a failed scan renders no heading, and the strip carries the failure reason", () => {
     const state: PanelState = {
       session,
       rows: [],
@@ -327,11 +327,9 @@ describe("scan strip", () => {
       scan: { running: false, chunks: [chunk(0, "failed", { failedCode: "relay_timeout" })] },
     };
     renderPanel(root, state, handlers());
-    const heading = root.querySelector("section.scan-results h2");
     const strip = root.querySelector(".scan-strip");
-    expect(heading).not.toBeNull();
+    expect(root.querySelector("section.scan-results h2")).toBeNull();
     expect(strip).not.toBeNull();
-    expect(heading!.compareDocumentPosition(strip!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(root.querySelector(".scan-strip-wrap .banner.err")?.textContent).toBe(failureMessage("relay_timeout").message);
   });
 
