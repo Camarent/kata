@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import threading
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -150,8 +151,17 @@ class CoreClient:
         self._cfg = cfg
         # job id -> lease_expires_at of the lease this client holds, so a late call on a re-leased job is refused.
         self._leases: dict[int, str] = {}
-        # Document route of the job `serving` binds; None outside a leased job.
-        self._bound_document: str | None = None
+        # Per thread: the pool runs several leased jobs at once, each with its own binding.
+        self._binding = threading.local()
+
+    @property
+    def _bound_document(self) -> str | None:
+        """Document route of the job `serving` binds on this thread; None outside a leased job."""
+        return getattr(self._binding, "document", None)
+
+    @_bound_document.setter
+    def _bound_document(self, document_path: str | None) -> None:
+        self._binding.document = document_path
 
     @contextmanager
     def serving(self, job_id: int, lease_expires_at: str | None) -> Iterator[None]:

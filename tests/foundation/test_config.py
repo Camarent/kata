@@ -104,6 +104,7 @@ def test_example_has_required_sections() -> None:
         "poll_interval_seconds",
         "request_timeout_seconds",
         "model_attempts",
+        "extract_concurrency",
         "core_url",
         "core_hosts",
         "client_id",

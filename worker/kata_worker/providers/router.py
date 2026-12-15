@@ -105,6 +105,12 @@ class Router:
         # Task class -> temperature; a class absent here sends no temperature field.
         self._temperatures = dict(temperatures or {})
 
+    def target_of(self, task_class: str) -> str:
+        """The target ("local" or "cloud") of the task class; RoutingError for an unknown class."""
+        if task_class not in self._targets:
+            raise RoutingError(f"unknown task class: {task_class}")
+        return self._targets[task_class]
+
     def route(
         self,
         task_class: str,
@@ -143,9 +149,7 @@ class Router:
         needs_vision: bool = False,
     ) -> Routed:
         """Call the target provider once; a ProviderError becomes RouteExhausted."""
-        if task_class not in self._targets:
-            raise RoutingError(f"unknown task class: {task_class}")
-        target = self._targets[task_class]
+        target = self.target_of(task_class)
         provider = self._providers.get(target)
         if provider is None:
             self._log(f"route {task_class}: {target}={NOT_CONFIGURED}")
