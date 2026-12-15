@@ -21,23 +21,35 @@ export const TASK_CLASSES = [
 /** Model level a task class uses when the table has no entry for it. */
 export const DEFAULT_MODEL_LEVEL = "kata-l";
 
+/** Model level the course generator uses. */
+export const COURSE_MODEL_LEVEL = "kata-m";
+
 /** Model level that only the cloud engine can serve; vision defaults to it. */
 export const CLOUD_ONLY_LEVEL = "cloud";
 
 /** Task class to model level. */
 export type ModelTable = Record<string, string>;
 
-/** The default table: every task class uses DEFAULT_MODEL_LEVEL except vision, which uses CLOUD_ONLY_LEVEL. */
+/** The default table: generate_course uses COURSE_MODEL_LEVEL, vision uses CLOUD_ONLY_LEVEL, every other class uses DEFAULT_MODEL_LEVEL. */
 export function defaultModelTable(): ModelTable {
   const table: ModelTable = {};
   for (const taskClass of TASK_CLASSES) {
-    table[taskClass] = taskClass === "vision" ? CLOUD_ONLY_LEVEL : DEFAULT_MODEL_LEVEL;
+    if (taskClass === "vision") {
+      table[taskClass] = CLOUD_ONLY_LEVEL;
+    } else if (taskClass === "generate_course") {
+      table[taskClass] = COURSE_MODEL_LEVEL;
+    } else {
+      table[taskClass] = DEFAULT_MODEL_LEVEL;
+    }
   }
   return table;
 }
 
 /** The model level for taskClass; a class the table does not hold uses DEFAULT_MODEL_LEVEL. */
-export function modelForClass(table: Readonly<ModelTable>, taskClass: string): string {
+export function modelForClass(
+  table: Readonly<ModelTable>,
+  taskClass: string,
+): string {
   return Object.prototype.hasOwnProperty.call(table, taskClass)
     ? (table[taskClass] ?? DEFAULT_MODEL_LEVEL)
     : DEFAULT_MODEL_LEVEL;

@@ -88,6 +88,29 @@ describe("failed modelhost job", () => {
     await vi.waitFor(() => expect(text?.textContent).toBe(failureMessage("relay_offline").message));
     expect(section.querySelector("details.modelhost-details pre")?.textContent).toBe("code: relay_offline\nollama: timeout");
   });
+
+  it("shows the parse_error copy and the detail message for a parse_error failure", async () => {
+    const section = renderLocalModel(
+      panelHandlers(vi.fn(async () => ({ failed: true as const, reason: "parse_error", detail: [{ provider: "ollama", outcome: "parse_error", message: "Expected a JSON object" }] }))),
+    );
+    section.querySelector<HTMLButtonElement>(".modelhost-start")?.click();
+    const text = section.querySelector("p.modelhost-text");
+    await vi.waitFor(() =>
+      expect(text?.textContent).toBe(
+        "The model's answer could not be read. It was not in the expected format. Try again in a few minutes. Expected a JSON object",
+      ),
+    );
+  });
+
+  it("shows the model_error copy without a detail message for a model_error failure", async () => {
+    const section = renderLocalModel(
+      panelHandlers(vi.fn(async () => ({ failed: true as const, reason: "model_error", detail: [{ provider: "ollama", outcome: "model_error" }] }))),
+    );
+    section.querySelector<HTMLButtonElement>(".modelhost-start")?.click();
+    const text = section.querySelector("p.modelhost-text");
+    await vi.waitFor(() => expect(text?.textContent).toBe(failureMessage("model_error").message));
+    expect(text?.textContent).not.toContain("could not be read");
+  });
 });
 
 /** Runs a scan whose reply is `data` and renders the Scan tab after it. */
@@ -155,5 +178,13 @@ describe("probe failed", () => {
     });
     await handlers.onCheck();
     expect(state.localModel?.notice).toBe(failureMessage("probe_failed").message);
+  });
+});
+
+describe("image request without a cloud key", () => {
+  it("shows the cloud key copy for images, not the no_engine copy", () => {
+    const message = failureMessage("no_engine", [], "images").message;
+    expect(message).toBe("Reading images needs a cloud key.");
+    expect(message).not.toBe(failureMessage("no_engine").message);
   });
 });

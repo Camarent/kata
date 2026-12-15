@@ -1,3 +1,4 @@
+import { LOCAL_CALL_CONCURRENCY_CAP, LOCAL_CALL_CONCURRENCY_DEFAULT } from "./config";
 import type { StorageArea } from "./tokenStore";
 
 /** Storage keys, one per setting. Each key holds one value; all are prefixed kata. */
@@ -8,6 +9,7 @@ export const SETTINGS_KEYS = {
   theme: "kata.theme",
   jokeShownAt: "kata.jokeShownAt",
   focusEndsAt: "kata.focusEndsAt",
+  localConcurrency: "kata.localConcurrency",
 } as const;
 
 /** Theme choices. "system" follows the browser setting. */
@@ -143,6 +145,13 @@ export class SettingsStore {
   async setFocusEnds(endsAt: number | null): Promise<void> {
     if (endsAt !== null && !Number.isFinite(endsAt)) throw new Error("focus end time must be a finite number");
     await this.write(SETTINGS_KEYS.focusEndsAt, endsAt);
+  }
+
+  /** How many local model calls the relay answers at once: a whole number from 1 to the cap, the default when unset or not a number. */
+  async localConcurrency(): Promise<number> {
+    const value = await this.read(SETTINGS_KEYS.localConcurrency);
+    if (typeof value !== "number" || !Number.isInteger(value)) return LOCAL_CALL_CONCURRENCY_DEFAULT;
+    return Math.min(Math.max(value, 1), LOCAL_CALL_CONCURRENCY_CAP);
   }
 
   private async read(key: string): Promise<unknown> {

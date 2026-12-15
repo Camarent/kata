@@ -17,7 +17,8 @@ from kata_core.config import Config
 
 from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError, DocumentUnavailable
-from kata_worker.providers.base import failure_detail, reason_code
+from kata_worker.json_repair import ReplyJsonError
+from kata_worker.providers.base import PARSE_ERROR, ReplyParseError, failure_detail, reason_code
 from kata_worker.providers.router import RouteExhausted
 from kata_worker.reader_spool import (
     STATUS_OK,
@@ -160,6 +161,9 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     except NoVisionModel as exc:
         log.warning("job %s failed while reading document: %s", job.id, exc)
         client.fail(job.id)
+    except ReplyJsonError as exc:
+        log.warning("job %s failed while reading document: %s", job.id, _reason(exc))
+        client.fail(job.id, PARSE_ERROR, failure_detail(ReplyParseError(str(exc))))
     except Exception as exc:  # noqa: BLE001 - a reader or model failure must fail this job, not stop the worker
         log.warning("job %s failed while reading document: %s", job.id, _reason(exc))
         client.fail(job.id, reason_code(exc), failure_detail(exc))

@@ -65,6 +65,10 @@ bundle_max_total_bytes = 8388608
 [worker]
 poll_interval_seconds = 5
 request_timeout_seconds = 30
+# Model calls per worker job that parses model JSON: a failed parse is retried with a hint, then the job fails.
+model_attempts = 2
+# scan.extract jobs at once when the scan_extract target is local: 1 to 4; a larger value is clamped to 4. A cloud target runs one at a time.
+extract_concurrency = 3
 core_url = "http://core:8080"
 # Compose service name of the core: the in-network host the worker may reach.
 core_hosts = ["core"]

@@ -1,5 +1,6 @@
-import { FAILURE_PENDING_COPY } from "./strings";
+import { FAILURE_PENDING_COPY, TEXT_CLOUD_KEY } from "./strings";
 import { isFoundIn, isSecretKind, type FoundIn, type SecretKind } from "../secretScan";
+import type { EngineMissing } from "../engineStatus";
 
 /**
  * Fixed outcome vocabulary of a provider in a failed job's detail. Mirrors core failure.py FailureOutcome.
@@ -13,6 +14,7 @@ export const FAILURE_OUTCOMES = [
   "timeout",
   "unreachable",
   "model_error",
+  "parse_error",
   "no_cloud_key",
   "unavailable",
   "no_engine",
@@ -23,13 +25,15 @@ export type FailureOutcome = (typeof FAILURE_OUTCOMES)[number];
 
 /**
  * One provider the worker passed over or that failed, with why. rule and found_in are set only for a
- * secret block, and only with values from the secret-scan vocabularies.
+ * secret block, and only with values from the secret-scan vocabularies. message is the parser's short
+ * note for a parse_error, shown after the copy of the failure code.
  */
 export interface ProviderOutcome {
   readonly provider: string;
   readonly outcome: FailureOutcome;
   readonly rule?: SecretKind;
   readonly found_in?: FoundIn;
+  readonly message?: string;
 }
 
 /** Three-part copy of one failure: what happened, the cause, and the next step. */
@@ -80,6 +84,7 @@ export function providerOutcomes(
     readonly outcome: string;
     readonly rule?: string;
     readonly found_in?: string;
+    readonly message?: string;
   }[],
 ): ProviderOutcome[] {
   return detail.flatMap((item) => {
@@ -90,6 +95,7 @@ export function providerOutcomes(
         outcome: item.outcome,
         ...(isSecretKind(item.rule) ? { rule: item.rule } : {}),
         ...(isFoundIn(item.found_in) ? { found_in: item.found_in } : {}),
+        ...(item.message !== undefined ? { message: item.message } : {}),
       },
     ];
   });
@@ -128,7 +134,12 @@ function detailText(code: string, detail: readonly ProviderOutcome[]): string {
 export function failureMessage(
   code: string,
   detail: readonly ProviderOutcome[] = [],
+  missing: EngineMissing | null = null,
 ): FailureMessage {
+  // An image request with no cloud key: the local engine was skipped for the images, so name that cause.
+  if (code === "no_engine" && missing === "images") {
+    return { message: TEXT_CLOUD_KEY.engineMissingImages, details: detailText(code, detail) };
+  }
   let key = code;
   if (code === "relay_timeout" && noCloudKeySet(detail)) key = "relay_timeout_no_cloud_key";
   let copy = COPY_BY_CODE.get(key);
@@ -136,8 +147,10 @@ export function failureMessage(
     console.warn("failureMessage: no copy for failure code", code);
     copy = FAILURE_PENDING_COPY.unknown;
   }
+  const detailMessage = detail.find((item) => item.message !== undefined)?.message;
+  const parts = [copy.happened, copy.cause, copy.next, detailMessage ?? ""];
   return {
-    message: [copy.happened, copy.cause, copy.next].filter((part) => part !== "").join(" "),
+    message: parts.filter((part) => part !== "").join(" "),
     details: detailText(code, detail),
   };
 }

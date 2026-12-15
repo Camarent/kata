@@ -84,6 +84,15 @@ def test_fenced_reply_is_read() -> None:
     assert client.pages == [(8, QUESTIONS)]
 
 
+def test_reply_missing_its_last_closer_is_read() -> None:
+    client = FakeClient()
+
+    _run(FakeRouter(reply=REPLY[:-1]), client)
+
+    assert client.pages == [(8, QUESTIONS)]
+    assert client.failed == []
+
+
 @pytest.mark.parametrize(
     "reply",
     [
@@ -141,7 +150,7 @@ def test_sentinel_page_text_never_reaches_the_log(caplog: pytest.LogCaptureFixtu
     _run(FakeRouter(), FakeClient())
 
     assert SENTINEL not in caplog.text
-    assert "exam page ticket 8 failed: JSONDecodeError" in caplog.text
+    assert "exam page ticket 8 failed: ReplyJsonError" in caplog.text
 
 
 def test_page_handler_is_not_a_job_kind() -> None:

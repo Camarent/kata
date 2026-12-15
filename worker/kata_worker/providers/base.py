@@ -13,6 +13,8 @@ from typing import Protocol, TypeVar, runtime_checkable
 from kata_core.jobs.failure import FailureCode, FailureOutcome, FoundIn, SecretRule
 
 PROVIDER_UNAVAILABLE: FailureCode = "provider_unavailable"
+PARSE_ERROR: FailureCode = "parse_error"
+PARSE_MESSAGE_LIMIT = 120
 
 TASK_CLASSES = (
     "tag",
@@ -34,12 +36,14 @@ class ProviderAttempt:
     """One provider the router passed over or tried, and why. `outcome` is from the fixed FailureOutcome set.
 
     `rule` and `found_in` are set only for a `secret_blocked` outcome: the secret kind and where it was found.
+    `message` is set only for a `parse_error` outcome: a short parser message, never reply text.
     """
 
     provider: str
     outcome: FailureOutcome
     rule: SecretRule | None = None
     found_in: FoundIn | None = None
+    message: str | None = None
 
 
 class ProviderError(Exception):
@@ -65,6 +69,21 @@ class ProviderError(Exception):
         self.attempts = attempts
         self.rule = rule
         self.found_in = found_in
+
+
+class ReplyParseError(ProviderError):
+    """The model reply could not be parsed: code `parse_error`, one worker attempt carrying the message.
+
+    The message is cut to PARSE_MESSAGE_LIMIT characters; pass the parser's message, never reply text.
+    """
+
+    def __init__(self, message: str) -> None:
+        cut = message[:PARSE_MESSAGE_LIMIT]
+        super().__init__(
+            cut,
+            code=PARSE_ERROR,
+            attempts=(ProviderAttempt(provider="worker", outcome="parse_error", message=cut),),
+        )
 
 
 class ProviderUnreachable(ProviderError):
@@ -99,6 +118,8 @@ def _attempt_detail(attempt: ProviderAttempt) -> dict[str, str]:
         entry["rule"] = attempt.rule
     if attempt.found_in is not None:
         entry["found_in"] = attempt.found_in
+    if attempt.message is not None:
+        entry["message"] = attempt.message
     return entry
 
 

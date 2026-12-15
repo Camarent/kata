@@ -14,6 +14,7 @@ FailureCode = Literal[
     "relay_offline",
     "relay_timeout",
     "model_error",
+    "parse_error",
     "provider_unavailable",
     "no_cloud_key",
     "no_engine",
@@ -29,6 +30,7 @@ FailureOutcome = Literal[
     "timeout",
     "unreachable",
     "model_error",
+    "parse_error",
     "no_cloud_key",
     "unavailable",
     "no_engine",
@@ -55,3 +57,5 @@ class ProviderOutcome(BaseModel):
     # set only when the outcome is secret_blocked: which secret kind and where it was found
     rule: SecretRule | None = None
     found_in: FoundIn | None = None
+    # set only for a parse_error outcome: the parser's short message, never page text; at most 120 characters
+    message: str | None = Field(default=None, max_length=120)

@@ -1,5 +1,6 @@
 import type { ScanChunkState } from "../../conceptScan";
 import type { ModelhostFailureDetail } from "../../coreClient";
+import type { EngineMissing } from "../../engineStatus";
 import { button, el } from "../dom";
 import { failureMessage, providerOutcomes } from "../failureMessages";
 import { FAILURE_PENDING_COPY, PIN_TEXT, STRIP_PENDING_COPY } from "../strings";
@@ -38,10 +39,14 @@ interface ScanStripProps {
   onStop: () => void;
   onRetryChunk: (chunkId: number) => void;
   onRetryScan?: () => void;
+  /** Re-runs every failed chunk; shown as "Retry failed chunks" only when at least one chunk failed. */
+  onRetryFailed?: () => void;
   /** Copyable details of the failed scan's job (code, provider outcomes); shown only on a failed scan. */
   failureDetails?: string;
   /** The failed scan's error text; shown under the status line, before the Details disclosure. */
   errorText?: string;
+  /** The engine note the last failed job stored; a no_engine chunk row reads its images copy when it is "images". */
+  engineMissing?: EngineMissing | null;
 }
 
 /** A Details disclosure with the copyable text: the code and the provider outcomes of a failure. */
@@ -102,13 +107,21 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   });
   if (props.running) strip.append(button(PIN_TEXT.stop, props.onStop, "scan-stop"));
   if (failed && props.onRetryScan !== undefined) strip.append(button(PIN_TEXT.retry, props.onRetryScan, "scan-retry-scan"));
+  if (failedChunks.length > 0 && props.onRetryFailed !== undefined) {
+    strip.append(button(STRIP_PENDING_COPY.retryFailed, props.onRetryFailed, "scan-retry-failed"));
+  }
   wrap.append(strip);
   if (failed && props.errorText !== undefined) wrap.append(el("p", props.errorText, "banner err"));
   if (failedChunks.length > 0) {
+    wrap.append(el("p", `${failedChunks.length} ${STRIP_PENDING_COPY.failedCount}`, "scan-failed-count"));
     const list = el("ul", undefined, "scan-failed");
     for (const chunk of failedChunks) {
       const item = el("li", undefined, "scan-failed-chunk");
-      const message = failureMessage(chunk.failedCode ?? UNKNOWN_FAILURE_CODE, providerOutcomes(chunk.failedDetail ?? []));
+      const message = failureMessage(
+        chunk.failedCode ?? UNKNOWN_FAILURE_CODE,
+        providerOutcomes(chunk.failedDetail ?? []),
+        props.engineMissing ?? null,
+      );
       item.append(el("span", `${PIN_TEXT.chunk} ${chunk.index + 1} ${PIN_TEXT.of} ${chunk.total}`, "scan-failed-number"));
       item.append(el("span", message.message, "scan-failed-reason"));
       item.append(button(PIN_TEXT.retry, () => props.onRetryChunk(chunk.chunkId), "scan-retry"));

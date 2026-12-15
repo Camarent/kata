@@ -265,6 +265,12 @@ async function extractChunk(
 /** The output of one extracted chunk: its blocks and, when the core reports them, the provider and model. */
 export type ChunkExtract = { blocks: ChunkBlock[] } & { provider?: string; model?: string };
 
+/** Extract jobs a scan keeps in flight at once. The worker and relay cap the real parallelism; a larger window only queues jobs. */
+export const SCAN_EXTRACT_WINDOW = 4;
+
+/** The settled extract of one chunk, or the error it threw. */
+type ChunkOutcome = { index: number } & ({ ok: true; extract: ChunkExtract } | { ok: false; error: unknown });
+
 /**
  * Extract the concepts of one chunk (one page block) under `target`. Throws with the reason when the
  * chunk fails or is aborted; the caller emits the chunk's events.
@@ -290,7 +296,7 @@ export async function extractConceptChunk(
 
 /**
  * Scan one page: classify it by heads (or reuse the stored classification), then extract the
- * concepts of the picked chunks one job at a time, up to `SCAN_CHUNK_CAP`. A failed or timed-out
+ * concepts of the picked chunks, up to `SCAN_EXTRACT_WINDOW` jobs in flight and `SCAN_CHUNK_CAP` chunks. A failed or timed-out
  * chunk is reported as `failed` and the scan goes on; an abort ends the scan. Never throws:
  * a failing classify step or an abort returns `{ error }`.
  */
@@ -323,18 +329,54 @@ export async function runConceptScan(
     const plan = planChunks(page.blocks, picks, unseen);
     for (const { index, reason } of plan.skipped) emit(index, "skipped", { reason });
     const blocks: ChunkBlock[] = [];
-    for (const { index, block } of plan.run) {
-      if (opts.signal?.aborted) throw new Error("scan cancelled");
-      emit(index, "running");
+    // Jobs run in a window; each outcome is reported in chunk order, so events and blocks keep page order.
+    const inFlight = new Map<number, Promise<number>>();
+    const outcomes = new Map<number, ChunkOutcome>();
+    const entries = plan.run.entries();
+    const settle = (
+      position: number,
+      index: number,
+      block: ConceptScanPage["blocks"][number],
+    ): Promise<number> =>
+      extractConceptChunk(client, target, page.pageKey, index, block, opts)
+        .then(
+          (extract): ChunkOutcome => ({ index, ok: true, extract }),
+          (error: unknown): ChunkOutcome => ({ index, ok: false, error }),
+        )
+        .then((outcome) => {
+          outcomes.set(position, outcome);
+          inFlight.delete(position);
+          return position;
+        });
+    const reportChunk = (outcome: ChunkOutcome): void => {
       try {
-        const extract = await extractConceptChunk(client, target, page.pageKey, index, block, opts);
+        if (!outcome.ok) throw outcome.error;
         // Push only after the done event lands: a throwing onChunk marks the chunk failed, and its blocks stay out.
-        emit(index, "done", { ...extract, target });
-        blocks.push(...extract.blocks);
+        emit(outcome.index, "done", { ...outcome.extract, target });
+        blocks.push(...outcome.extract.blocks);
       } catch (err) {
         if (opts.signal?.aborted) throw err;
         const reason = err instanceof Error ? err.message : String(err);
-        emit(index, "failed", err instanceof JobFailed ? { reason, ...err.failure } : { reason });
+        emit(outcome.index, "failed", err instanceof JobFailed ? { reason, ...err.failure } : { reason });
+      }
+    };
+    let reported = 0;
+    while (reported < plan.run.length) {
+      while (inFlight.size < SCAN_EXTRACT_WINDOW) {
+        const next = entries.next();
+        if (next.done) break;
+        const [position, { index, block }] = next.value;
+        if (opts.signal?.aborted) throw new Error("scan cancelled");
+        emit(index, "running");
+        inFlight.set(position, settle(position, index, block));
+      }
+      await Promise.race(inFlight.values());
+      let ready = outcomes.get(reported);
+      while (ready !== undefined) {
+        if (opts.signal?.aborted) throw new Error("scan cancelled");
+        reportChunk(ready);
+        reported += 1;
+        ready = outcomes.get(reported);
       }
     }
 

@@ -63,7 +63,7 @@ def test_success_posts_raw_reply_and_sends_marked_prompt() -> None:
 
     assert client.outputs == [(5, {"raw": REPLY})]
     assert client.failed == []
-    assert local.calls == [("", PROMPT)]
+    assert local.calls == [(summary_handler.SUMMARY_SYSTEM_PROMPT, PROMPT)]
 
 
 def test_model_error_fails_job_and_posts_no_output() -> None:

@@ -7,7 +7,7 @@ import type { StorageArea } from "./tokenStore";
  * Why no engine could run: the local server, the cloud key, the cloud host permission, the local host
  * permission, or both engines.
  */
-export type EngineMissing = "local" | "cloud" | "both" | "permission" | "local_permission";
+export type EngineMissing = "local" | "cloud" | "both" | "permission" | "local_permission" | "images";
 
 export interface LastEngine {
   engine: EngineName;
@@ -42,7 +42,7 @@ const ENGINE_MISSING_STORAGE_KEY = "engineMissing";
 
 function isEngineMissing(value: unknown): value is EngineMissing {
   return (
-    value === "local" || value === "cloud" || value === "both" || value === "permission" || value === "local_permission"
+    value === "local" || value === "cloud" || value === "both" || value === "permission" || value === "local_permission" || value === "images"
   );
 }
 

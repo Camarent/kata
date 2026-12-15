@@ -90,6 +90,7 @@ export interface ModelhostFailureDetail {
   outcome: string;
   rule?: SecretKind;
   found_in?: FoundIn;
+  message?: string;
 }
 
 /**

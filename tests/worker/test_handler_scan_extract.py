@@ -9,6 +9,7 @@ from typing import Any, cast
 import pytest
 from fakes.fake_provider import FakeProvider, fake_router
 from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_worker import model_retry
 from kata_worker.chunk import request_bytes
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import load_handlers
@@ -46,6 +47,10 @@ class FakeClient:
 
     outputs: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
+    # Each fail call with its reason code and detail, in call order.
+    fail_calls: list[tuple[int, str | None, list[dict[str, str]] | None]] = field(
+        default_factory=list
+    )
 
     def output(self, job_id: int, obj: dict[str, Any]) -> None:
         self.outputs.append((job_id, obj))
@@ -54,6 +59,7 @@ class FakeClient:
         self, job_id: int, error: str | None = None, detail: list[dict[str, str]] | None = None
     ) -> None:
         self.failed.append(job_id)
+        self.fail_calls.append((job_id, error, detail))
 
 
 @dataclass
@@ -105,14 +111,18 @@ def _reply_with_same_as(same_as: object, *, present: bool = True) -> str:
     return json.dumps({"blocks": [{"id": 1, "concepts": [concept]}]})
 
 
+def _decoded(reply: str) -> Any:
+    return json.loads(reply)
+
+
 def test_concept_without_same_as_still_parses() -> None:
-    blocks = scan_handler.parse_extraction(_reply_with_same_as(None, present=False))
+    blocks = scan_handler.parse_extraction(_decoded(_reply_with_same_as(None, present=False)))
 
     assert blocks[0]["concepts"][0]["name"] == "Three-way handshake"
 
 
 def test_same_as_null_parses() -> None:
-    blocks = scan_handler.parse_extraction(_reply_with_same_as(None))
+    blocks = scan_handler.parse_extraction(_decoded(_reply_with_same_as(None)))
 
     assert blocks[0]["concepts"][0]["same_as"] is None
 
@@ -121,7 +131,7 @@ def test_same_as_null_parses() -> None:
 def test_same_as_with_confidence_in_range_parses(confidence: float) -> None:
     same_as = {"name": "Three-way handshake", "confidence": confidence}
 
-    blocks = scan_handler.parse_extraction(_reply_with_same_as(same_as))
+    blocks = scan_handler.parse_extraction(_decoded(_reply_with_same_as(same_as)))
 
     assert blocks[0]["concepts"][0]["same_as"] == same_as
 
@@ -147,7 +157,7 @@ def test_same_as_with_confidence_in_range_parses(confidence: float) -> None:
     ],
 )
 def test_bad_same_as_is_dropped_and_concept_still_parses(same_as: object) -> None:
-    blocks = scan_handler.parse_extraction(_reply_with_same_as(same_as))
+    blocks = scan_handler.parse_extraction(_decoded(_reply_with_same_as(same_as)))
 
     concept = blocks[0]["concepts"][0]
     assert "same_as" not in concept
@@ -286,6 +296,131 @@ def test_ledger_error_propagates_to_run_forever() -> None:
 def example_config(monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = load_config(EXAMPLE_PATH, env={})
     monkeypatch.setattr(scan_handler, "worker_config", lambda: cfg)
+    monkeypatch.setattr(model_retry, "worker_config", lambda: cfg)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        pytest.param(_reply(BLOCKS)[:-2], id="missing-]}"),
+        pytest.param(_reply(BLOCKS)[:-1], id="missing-final-brace"),
+        pytest.param(_reply(BLOCKS)[:-2] + "}", id="missing-only-bracket"),
+    ],
+)
+def test_reply_missing_closers_is_repaired_and_flagged(reply: str) -> None:
+    local = FakeProvider(name="local", script=[reply])
+    client = FakeClient()
+
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    assert client.outputs == [(12, {"blocks": BLOCKS, **OUTPUT_META, "repaired": True})]
+    assert client.failed == []
+
+
+def test_garbage_first_reply_then_valid_retries_with_hint() -> None:
+    local = FakeProvider(name="local", script=["not json", _reply(BLOCKS)])
+    client = FakeClient()
+
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    assert client.outputs == [(12, {"blocks": BLOCKS, **OUTPUT_META})]
+    assert client.failed == []
+    assert model_retry.RETRY_HINT in local.calls[1][0]
+
+
+def test_all_garbage_replies_fail_with_parse_error_and_no_block_text() -> None:
+    payload = _payload([{"id": 1, "text": "SECRETWORD in the page"}])
+    local = FakeProvider(name="local", script=["SECRETWORD not json", "SECRETWORD still bad"])
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=payload, kind=scan_handler.KIND),
+        fake_router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert len(local.calls) == 2
+    assert client.outputs == []
+    job_id, error, detail = client.fail_calls[0]
+    assert (job_id, error) == (12, "parse_error")
+    assert detail is not None
+    assert [(entry["provider"], entry["outcome"]) for entry in detail] == [
+        ("worker", "parse_error")
+    ]
+    assert "SECRETWORD" not in repr(client.fail_calls)
+
+
+def test_two_block_job_with_invalid_first_attempt_answers_both_blocks() -> None:
+    blocks = [{"id": 1, "text": "first"}, {"id": 2, "text": "second"}]
+    local = FakeProvider(
+        name="local",
+        script=[
+            "not json",
+            _reply([{"id": 1, "concepts": []}]),
+            _reply([{"id": 2, "concepts": []}]),
+        ],
+    )
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(blocks), kind=scan_handler.KIND),
+        fake_router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert len(local.calls) == 3
+    assert local.calls[1][1] != local.calls[0][1]
+    merged = [{"id": 1, "concepts": []}, {"id": 2, "concepts": []}]
+    assert client.outputs == [(12, {"blocks": merged, **OUTPUT_META})]
+    assert client.failed == []
+
+
+def test_closers_needed_by_a_failed_first_attempt_still_flag_the_output() -> None:
+    # The first reply needs closers, then its shape fails; the valid second reply is clean.
+    local = FakeProvider(
+        name="local", script=['{"blocks": [{"id": 1, "concepts": "x"', _reply(BLOCKS)]
+    )
+    client = FakeClient()
+
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    assert len(local.calls) == 2
+    assert client.outputs == [(12, {"blocks": BLOCKS, **OUTPUT_META, "repaired": True})]
+    assert client.failed == []
+
+
+def test_blocks_come_back_in_input_order_after_three_shrinks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Three attempts: the shrinks cut [1,2,3,4] to [1,2] then [1]; the rest request holds 3,4,2.
+    cfg = load_config(EXAMPLE_PATH, env={})
+    worker = {**cfg.sections["worker"], "model_attempts": 3}
+    monkeypatch.setattr(
+        model_retry, "worker_config", lambda: Config(sections={**cfg.sections, "worker": worker})
+    )
+    blocks = _blocks(4, 10)
+    local = FakeProvider(
+        name="local",
+        script=[
+            "not json",
+            "not json",
+            _reply([{"id": 1, "concepts": []}]),
+            _reply(
+                [{"id": 3, "concepts": []}, {"id": 4, "concepts": []}, {"id": 2, "concepts": []}]
+            ),
+        ],
+    )
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(blocks), kind=scan_handler.KIND),
+        fake_router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    expected = [{"id": block_id, "concepts": []} for block_id in (1, 2, 3, 4)]
+    assert client.outputs == [(12, {"blocks": expected, **OUTPUT_META})]
+    assert client.failed == []
 
 
 def _cap_relay_chunks(monkeypatch: pytest.MonkeyPatch, cap: int) -> None:

@@ -5,6 +5,39 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.29] - 2026-12-15
+
+### Added
+
+- scan extract asks for one-sentence definition of at most 25 words
+- retry course drafts with ask_json and answer in concept label language
+- failed-chunk count and Retry failed chunks button
+- generate_course uses kata-m, rest kata-l
+- add parse_error failure code and detail message
+
+### Fixed
+
+- map too-deep model reply to QuizShapeError
+- keep only reply-shape messages on parse failure
+- quiz reply reader repairs mismatched closers like worker helper
+- drop repeated parse_error from failure Literals
+- panel handlers tolerate a fake api without storage
+- failed no_engine chunk row reads the images copy from the stored note
+- keep 4 extract jobs in flight, report chunks in page order
+- accept host files without extract_concurrency and document the key
+- assert validate_result returns None in the two valid-result spool tests
+- decode extract_syllabus reply before parse_modules shape check
+- keep repaired across failed attempts and join blocks in input order
+- show parse_error copy and its detail message
+- read fenced quiz replies and repair missing closers in core
+- add parse_error copy to FAILURE_PENDING_COPY and screen inventory
+
+### Changed
+
+- remove unused validate parameter
+- restore kata-m bench note
+- add worker.model_attempts row to configuration doc
+
 ## [0.4.28] - 2026-12-14
 
 ### Fixed

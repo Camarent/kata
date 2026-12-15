@@ -158,6 +158,33 @@ describe("scan strip", () => {
     expect(root.querySelector(".scan-failed-reason")?.textContent).toBe(failureMessage("unknown").message);
   });
 
+  it("a no_engine chunk with the images note reads the images copy", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        chunks: [chunk(0, "failed", { failedCode: "no_engine" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        engineMissing: "images",
+      }),
+    );
+    expect(root.querySelector(".scan-failed-reason")?.textContent).toBe("Reading images needs a cloud key.");
+  });
+
+  it("a no_engine chunk with no note keeps the generic copy", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        chunks: [chunk(0, "failed", { failedCode: "no_engine" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        engineMissing: null,
+      }),
+    );
+    expect(root.querySelector(".scan-failed-reason")?.textContent).toBe(failureMessage("no_engine").message);
+    expect(root.querySelector(".scan-failed-reason")?.textContent).not.toBe("Reading images needs a cloud key.");
+  });
+
   it("a partly failed scan says how many chunks succeeded of the total", () => {
     root.append(
       renderScanStrip({
@@ -185,6 +212,38 @@ describe("scan strip", () => {
       }),
     );
     expect(root.querySelector(".scan-failed")).toBeNull();
+  });
+
+  it("two failed chunks show the count 2 and a Retry failed chunks button that calls the handler once", () => {
+    const onRetryFailed = vi.fn();
+    root.append(
+      renderScanStrip({
+        running: false,
+        chunks: [chunk(0, "failed", { failedCode: "relay_timeout" }), chunk(1, "done"), chunk(2, "failed", { failedCode: "relay_offline" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        onRetryFailed,
+      }),
+    );
+    expect(root.querySelector(".scan-failed-count")?.textContent).toBe(`2 ${STRIP_PENDING_COPY.failedCount}`);
+    const retryFailed = [...root.querySelectorAll<HTMLButtonElement>(".scan-strip button")].find((b) => b.textContent === STRIP_PENDING_COPY.retryFailed);
+    expect(retryFailed).toBeDefined();
+    retryFailed!.click();
+    expect(onRetryFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it("zero failed chunks show neither the count nor the Retry failed chunks button", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        chunks: [chunk(0, "done", { index: 0, total: 2 }), chunk(1, "done", { index: 1, total: 2 })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        onRetryFailed: vi.fn(),
+      }),
+    );
+    expect(root.querySelector(".scan-failed-count")).toBeNull();
+    expect(root.querySelector(".scan-retry-failed")).toBeNull();
   });
 
   it("two progress messages while the scan runs update the strip above the results", () => {

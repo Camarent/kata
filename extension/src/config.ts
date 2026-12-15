@@ -62,3 +62,9 @@ export const PANEL_PING_MS = 20000;
 
 /** Delay before the side panel reconnects a keepalive port that disconnected, in milliseconds. */
 export const RECONNECT_DELAY_MS = 1000;
+
+/** Local model calls the relay answers at once when the setting is unset. */
+export const LOCAL_CALL_CONCURRENCY_DEFAULT = 3;
+
+/** Most local model calls the relay answers at once, whatever the setting says. */
+export const LOCAL_CALL_CONCURRENCY_CAP = 4;

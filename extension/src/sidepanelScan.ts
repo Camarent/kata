@@ -1,8 +1,10 @@
 import type { ChunkBlock, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import { scanEnded, type PanelReply, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers } from "./types";
+import { loadEngineMissing } from "./engineStatus";
 import type { JobEnd, PanelRow, PanelState, ScanFailure } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
+import type { StorageArea } from "./tokenStore";
 import { providerOutcomes } from "./ui/failureMessages";
 
 /** HTTP statuses the core answers when the stored sign-in is missing or expired. */
@@ -167,12 +169,24 @@ function recordScanEnd(state: PanelState): void {
 }
 
 /** The scan handlers of the Scan tab: chunk scan, its strip actions, all over the panel state. */
+/**
+ * Reads the engine note the last job stored, for the failed-chunk rows. Without a failed chunk the note
+ * is cleared, so an old note never reaches a row. No area (tests that never store a note): nothing is read.
+ */
+async function refreshEngineMissing(area: StorageArea | undefined, state: PanelState): Promise<void> {
+  if (area === undefined) return;
+  const anyFailed = state.scan?.chunks.some((chunk) => chunk.state === "failed") ?? false;
+  state.engineMissing = anyFailed ? await loadEngineMissing(area) : null;
+}
+
 export function scanHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
+  /** The local storage area where the engine note is kept; absent in tests that never store one. */
+  area?: StorageArea;
   state: PanelState;
   draw: () => void;
 }): Pick<PanelHandlers, "onScan" | "onScanStop" | "onScanRetryChunk"> {
-  const { api, state, draw } = deps;
+  const { api, area, state, draw } = deps;
 
   /** Stores a scan reply: rows and idle on a result, the error status on a failure. */
   const applyScanReply = (reply: PanelReply): void => {
@@ -210,6 +224,7 @@ export function scanHandlers(deps: {
       }
       if (state.scan !== undefined) state.scan.running = false;
       recordScanEnd(state);
+      await refreshEngineMissing(area, state);
       draw();
     },
 
@@ -239,6 +254,7 @@ export function scanHandlers(deps: {
       } catch {
         // A refused retry keeps the failed-chunk row; the owner can click Retry again.
       }
+      await refreshEngineMissing(area, state);
       draw();
     },
   };

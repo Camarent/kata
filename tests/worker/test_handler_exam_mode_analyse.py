@@ -82,6 +82,13 @@ def test_fenced_reply_is_accepted() -> None:
     assert client.reported == [(5, "Networks", ["ordering"], "likely_right")]
 
 
+def test_reply_missing_its_last_closer_is_read() -> None:
+    client = FakeClient()
+    _run(FakeRouter(reply=REPLY[:-1]), client)
+    assert client.reported == [(5, "Networks", ["ordering"], "likely_right")]
+    assert client.failed == []
+
+
 @pytest.mark.parametrize(
     "reply",
     [

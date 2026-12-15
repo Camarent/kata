@@ -43,6 +43,7 @@ from kata_worker.handlers import syllabus as syllabus_handler
 from kata_worker.handlers import tag as tag_handler
 from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS
 from kata_worker.handlers.tag import TAG_CLASS
+from kata_worker.handlers.scan_extract import SCAN_CLASS as SCAN_EXTRACT_CLASS
 from kata_worker.loop import run_forever, run_once
 from kata_worker.providers.base import ProviderError
 from kata_worker.providers.router import Router
@@ -285,7 +286,12 @@ def test_run_forever_builds_router_from_config_and_client_only(
 
     def recording_build_router(*args: object) -> Router:
         built.append(args)
-        return _local_router(fake_model.url)
+        # a real build_router maps every task class; run_forever reads the scan_extract target too
+        return Router(
+            {TAG_CLASS: "local", SCAN_EXTRACT_CLASS: "local"},
+            {"local": _HttpModelProvider(fake_model.url)},
+            [].append,
+        )
 
     monkeypatch.setattr(loop_module, "build_router", recording_build_router)
     cfg = _config(fake_core.url)

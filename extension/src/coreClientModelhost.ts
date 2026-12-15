@@ -18,6 +18,7 @@ interface RawFailureDetail {
   readonly outcome: string;
   readonly rule?: unknown;
   readonly found_in?: unknown;
+  readonly message?: unknown;
 }
 
 const isFailureDetail = (entry: unknown): entry is RawFailureDetail =>
@@ -36,6 +37,7 @@ function checkedFailureDetail(entry: RawFailureDetail): ModelhostFailureDetail {
   };
   if (isSecretKind(entry.rule)) detail.rule = entry.rule;
   if (isFoundIn(entry.found_in)) detail.found_in = entry.found_in;
+  if (typeof entry.message === "string") detail.message = entry.message;
   return detail;
 }
 

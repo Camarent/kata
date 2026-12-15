@@ -50,6 +50,8 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `learn_api.bundle_max_total_bytes` | 8388608 | `KATA_LEARN_API_BUNDLE_MAX_TOTAL_BYTES` |
 | `worker.poll_interval_seconds` | 5 | `KATA_WORKER_POLL_INTERVAL_SECONDS` |
 | `worker.request_timeout_seconds` | 30 | `KATA_WORKER_REQUEST_TIMEOUT_SECONDS` |
+| `worker.model_attempts` | 2 | `KATA_WORKER_MODEL_ATTEMPTS` |
+| `worker.extract_concurrency` | 3 | `KATA_WORKER_EXTRACT_CONCURRENCY` |
 | `worker.core_url` | "http://127.0.0.1:8080" | `KATA_WORKER_CORE_URL` |
 | `worker.core_hosts` | [] | `KATA_WORKER_CORE_HOSTS` |
 | `worker.client_id` | "" | `KATA_WORKER_CLIENT_ID` |
@@ -237,6 +239,13 @@ on your own machine) or `cloud` (a hosted model service). The section is optiona
 or key takes the default. The defaults are `local` for every task class except `vision`, which
 defaults to `cloud`; they are the values in [config/kata.example.toml](../config/kata.example.toml).
 Each key can be overridden with the env var `KATA_TARGETS_<KEY>` (for example `KATA_TARGETS_VISION`).
+
+## Concurrency and attempts
+
+- `worker.model_attempts` (default 2) is the number of model calls one worker job makes when its JSON reply does not parse; the second call adds a retry hint. It must be at least 1 (`ask_json` in `worker/kata_worker/model_retry.py`).
+- `worker.extract_concurrency` (default 3) is how many `scan.extract` jobs the worker runs at once when the `scan_extract` target is `local`. `extract_concurrency` clamps the value to 1 to 4 (`EXTRACT_CONCURRENCY_CAP`). A `cloud` target runs one at a time.
+- `localConcurrency` is the add-on's setting `kata.localConcurrency` (extension, `SettingsStore`): the number of local-model calls the relay loop runs at once. Default 3, cap 4 (`LOCAL_CALL_CONCURRENCY_DEFAULT`, `LOCAL_CALL_CONCURRENCY_CAP`); a value that is not an integer gets the default.
+- The scan window is `SCAN_EXTRACT_WINDOW` = 4 (extension `conceptScan`): the number of `scan.extract` jobs the side panel keeps in flight at once. It is a constant, not a setting.
 
 ## Behaviour of the settings
 

@@ -26,6 +26,13 @@ Gate purposes:
 
 Targets are set for an 8-core Linux machine. Measure a level as one bare run of `check-all.sh` at that level, wall time, on an idle machine.
 
+## Model comparison: task-bench
+
+The task bench of the model-host repo (`bench/`, run from that repo) is the way to compare models on the kata task classes. Its results are not part of any gate. Run it by hand when a model changes. See the bench note of the model-host repo, cited by name.
+
+- `kata-m` is slower than `kata-l` (42 against 90 tokens/s in the task-bench) and fails `scan_extract`, but passes `generate_course`; it also takes far longer to swap in (see the model-host README). It is used only for `generate_course` (see the model table in [extension module](modules/extension.md)).
+- Compare a new model on the same task classes before it takes a level in the model table.
+
 ## Slowest tests
 
 `pytest --durations=15` output, same selection as the `--py` gate. Paths are repo-relative.

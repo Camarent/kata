@@ -298,7 +298,7 @@ describe("startRelayLoop", () => {
     // Arrange
     const { deps, core } = await harness({ signedIn: false });
     // Act
-    const loop = startRelayLoop(deps, 3000, () => undefined);
+    const loop = startRelayLoop(deps, 3000, () => undefined, () => Promise.resolve(1));
     // Assert
     await vi.waitFor(() => expect(loop.isRunning()).toBe(false));
     expect(core.sent).toEqual([]);

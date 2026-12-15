@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from kata_worker.json_repair import parse_model_json
+
 SPOOL_VERSION = 1
 ID_RE = re.compile(r"[0-9a-f]{32}")
 PAGE_IMAGE_RE = re.compile(r"p[0-9]{4}\.png")
@@ -135,16 +137,22 @@ def wait_result(
     sleep: Callable[[float], None],
     max_bytes: int,
 ) -> dict[str, Any]:
-    """Poll out/<id>/result.json until it appears; return it parsed. Raise ReaderTimeout at the deadline."""
+    """Poll out/<id>/result.json until it appears; return it parsed. Raise ReaderTimeout at the deadline.
+
+    The JSON is read through parse_model_json: a code fence is dropped and missing closers are appended
+    once, so a cut-off result still parses. Text that is not JSON raises ReplyJsonError; unreadable bytes
+    and a non-object result raise ReaderBadResult.
+    """
     _check_id(doc_id)
     path = spool_out / doc_id / RESULT_NAME
     deadline = clock() + timeout_seconds
     while True:
         if _is_regular(path):
             try:
-                raw = json.loads(_read_capped(path, max_bytes).decode("utf-8"))
-            except (OSError, ValueError) as exc:
-                raise ReaderBadResult("result.json is not readable JSON") from exc
+                text = _read_capped(path, max_bytes).decode("utf-8")
+            except (OSError, UnicodeError) as exc:
+                raise ReaderBadResult("result.json is not readable") from exc
+            raw, _repaired = parse_model_json(text)
             if not isinstance(raw, dict):
                 raise ReaderBadResult("result.json is not an object")
             return raw

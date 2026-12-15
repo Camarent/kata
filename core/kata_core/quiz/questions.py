@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from typing import Any
 
 SOURCE_BEGIN = "<<<SOURCE_TEXT_BEGIN>>>"
@@ -25,6 +26,11 @@ MIN_QUOTE_CHARS = 20
 MAX_STEM_OVERLAP = 0.5
 QUESTION_KEYS = frozenset({"question", "choices", "answer_index", "quote"})
 URL_MARKERS = ("http://", "https://", "www.")
+# Private copies of the worker's reply rules (core must not import the worker); the parity test keeps them equal.
+FENCE = "```"
+CLOSER_OF = {"{": "}", "[": "]"}
+# A real reply nests a few levels; this stays far below the default recursion limit of the decoder.
+MAX_NESTING = 200
 
 PROMPT_HEAD = (
     "Write multiple-choice questions about the reference text below.\n"
@@ -61,10 +67,7 @@ def parse_questions(raw: str, source_text: str) -> list[dict[str, Any]]:
 
     Raise QuizShapeError on a bad shape and when no question survives the grounding and stem checks.
     """
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise QuizShapeError(f"model output is not JSON: {exc.msg}") from exc
+    data = _load_reply(raw)
     if type(data) is not dict or set(data) != {"questions"}:
         raise QuizShapeError('model output must be an object with only "questions"')
     items = data["questions"]
@@ -82,6 +85,113 @@ def parse_questions(raw: str, source_text: str) -> list[dict[str, Any]]:
     if not kept:
         raise QuizShapeError("no question survived the quote and stem checks")
     return kept
+
+
+def _strip_fence(text: str) -> str:
+    """Drop a markdown code fence around the reply, if present; the closing fence line is optional."""
+    stripped = text.strip()
+    if not stripped.startswith(FENCE):
+        return stripped
+    lines = stripped.splitlines()[1:]
+    if lines and lines[-1].strip() == FENCE:
+        lines = lines[:-1]
+    return "\n".join(lines).strip()
+
+
+def _scan(text: str) -> Iterator[tuple[str, bool]]:
+    """Yield (char, inside_string) for each char of `text`. Escaped quotes do not end a string."""
+    in_string = False
+    escaped = False
+    for char in text:
+        yield char, in_string
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+
+
+def _missing_closers(text: str) -> str:
+    """The closers that finish the open objects and arrays of `text`, innermost first.
+
+    Brackets inside a string value and escaped quotes are not counted.
+    """
+    open_closers: list[str] = []
+    for char, inside in _scan(text):
+        if inside:
+            continue
+        if char in CLOSER_OF:
+            open_closers.append(CLOSER_OF[char])
+        elif char in "}]" and open_closers:
+            open_closers.pop()
+    return "".join(reversed(open_closers))
+
+
+def _insert_closers(text: str) -> str:
+    """`text` with each missing closer put before the closer that shows it is missing.
+
+    A closer that does not match the innermost open bracket closes the open brackets above its
+    match first (for example `{"a": [1}` becomes `{"a": [1]}`). The closers still open at the end
+    are appended, innermost first.
+    """
+    out: list[str] = []
+    open_closers: list[str] = []
+    for char, inside in _scan(text):
+        if inside:
+            out.append(char)
+            continue
+        if char in CLOSER_OF:
+            open_closers.append(CLOSER_OF[char])
+        elif char in "}]" and char in open_closers:
+            while open_closers[-1] != char:
+                out.append(open_closers.pop())
+            open_closers.pop()
+        out.append(char)
+    out.extend(reversed(open_closers))
+    return "".join(out)
+
+
+def _loads(text: str) -> Any:
+    """json.loads that raises RecursionError for a reply nested more than MAX_NESTING deep.
+
+    The depth is capped here, not left to the decoder: how deep it goes before RecursionError differs
+    between Python builds. The worker copy (kata_worker.json_repair) caps at the same depth.
+    """
+    depth = 0
+    for char, inside in _scan(text):
+        if inside:
+            continue
+        if char in CLOSER_OF:
+            depth += 1
+            if depth > MAX_NESTING:
+                raise RecursionError("model reply is nested too deep to decode")
+        elif char in "}]" and depth:
+            depth -= 1
+    return json.loads(text)
+
+
+def _load_reply(raw: str) -> Any:
+    """Return the JSON value of `raw`, after a code fence strip and at most one closer repair.
+
+    The repair tries the missing closers appended at the end, then the closers inserted where
+    they are missing. Raise QuizShapeError when the reply is not JSON even after the repair.
+    """
+    body = _strip_fence(raw)
+    try:
+        return _loads(body)
+    except (json.JSONDecodeError, RecursionError) as exc:
+        # RecursionError: the decoder cannot nest this deep; treat it as a bad reply, not a crash.
+        for candidate in (body + _missing_closers(body), _insert_closers(body)):
+            try:
+                return _loads(candidate)
+            except (json.JSONDecodeError, RecursionError):
+                pass
+        msg = exc.msg if isinstance(exc, json.JSONDecodeError) else "nested too deep"
+        raise QuizShapeError(f"model output is not JSON: {msg}") from exc
 
 
 def _check_item(item: Any) -> dict[str, Any]:

@@ -50,6 +50,7 @@ OPTIONAL_KEYS = frozenset(
         ("exam_mode", "max_choices_per_question"),
         ("exam_mode", "preview_max_items"),
         ("exam_mode", "preview_ttl_seconds"),
+        ("worker", "extract_concurrency"),
     }
 )
 

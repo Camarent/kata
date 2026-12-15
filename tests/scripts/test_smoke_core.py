@@ -160,6 +160,33 @@ def test_run_case_empty_reply_fails(smoke: ModuleType) -> None:
     assert result.passed is False
 
 
+SCAN_EXTRACT_REPLY = (
+    '{"blocks": [{"id": 1, "concepts": [{"word": "w", "name": "n", "definition": "d", "candidates": []}]}]}'
+)
+
+
+def _scan_extract_case(smoke: ModuleType) -> Any:
+    return smoke.Case(
+        id="scan_extract",
+        task_class="scan_extract",
+        system="s",
+        input_path=Path("unused"),
+        is_json=True,
+    )
+
+
+def test_shape_ok_accepts_a_valid_scan_extract_reply(smoke: ModuleType) -> None:
+    case = _scan_extract_case(smoke)
+    assert smoke.shape_ok(case, SCAN_EXTRACT_REPLY) is True
+    assert smoke.shape_ok(case, "```json\n" + SCAN_EXTRACT_REPLY + "\n```") is True
+
+
+def test_shape_ok_rejects_a_bad_scan_extract_reply(smoke: ModuleType) -> None:
+    case = _scan_extract_case(smoke)
+    assert smoke.shape_ok(case, '{"blocks": "no"}') is False
+    assert smoke.shape_ok(case, "not json") is False
+
+
 def test_excerpt_masks_the_secret_before_the_cut(smoke: ModuleType) -> None:
     echo = f"my key is {KEY} and more text"
     masked = smoke.excerpt(echo, KEY)

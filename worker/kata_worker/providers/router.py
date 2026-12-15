@@ -2,8 +2,7 @@
 
 `Router.route` and `route_vision` look up the target of the task class and call that provider
 once. The client engine does the fall-through between engines, so the router has no chain, no
-breaker, no policy and no cost cap. A `ProviderError`, including one raised by `validate`, becomes
-`RouteExhausted` carrying the provider's code and one attempt. `build_router` reads the [targets]
+breaker, no policy and no cost cap. A `ProviderError` becomes `RouteExhausted` carrying the provider's code and one attempt. `build_router` reads the [targets]
 section and builds the two client providers over the relay.
 """
 
@@ -105,18 +104,22 @@ class Router:
         # Task class -> temperature; a class absent here sends no temperature field.
         self._temperatures = dict(temperatures or {})
 
+    def target_of(self, task_class: str) -> str:
+        """The target ("local" or "cloud") of the task class; RoutingError for an unknown class."""
+        if task_class not in self._targets:
+            raise RoutingError(f"unknown task class: {task_class}")
+        return self._targets[task_class]
+
     def route(
         self,
         task_class: str,
         system: str,
         user: str,
-        validate: Callable[[str], None] | None = None,
     ) -> Routed:
         temperature = self._temperatures.get(task_class)
         return self._call(
             task_class,
             lambda provider: with_temperature(provider.complete, temperature, system, user),
-            validate=validate,
         )
 
     def route_vision(
@@ -139,13 +142,10 @@ class Router:
         task_class: str,
         call: Callable[[Provider], str],
         *,
-        validate: Callable[[str], None] | None = None,
         needs_vision: bool = False,
     ) -> Routed:
         """Call the target provider once; a ProviderError becomes RouteExhausted."""
-        if task_class not in self._targets:
-            raise RoutingError(f"unknown task class: {task_class}")
-        target = self._targets[task_class]
+        target = self.target_of(task_class)
         provider = self._providers.get(target)
         if provider is None:
             self._log(f"route {task_class}: {target}={NOT_CONFIGURED}")
@@ -164,8 +164,6 @@ class Router:
         with current_task_class(task_class):
             try:
                 reply = call(provider)
-                if validate is not None:
-                    validate(reply)
             except ProviderError as exc:
                 kind = type(exc).__name__
                 self._log(f"route {task_class}: {target} failed: {kind} ({exc.code})")

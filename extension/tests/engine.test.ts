@@ -101,6 +101,11 @@ function request(target: EngineName, user = "hello", taskClass = "test"): Neutra
   return { v: 2, target, task_class: taskClass, system: "system", user, images: [], temperature: null, max_tokens: 10 };
 }
 
+/** The same request with one image attached. Fake payload, not a real picture. */
+function withImage(base: NeutralRequest): NeutralRequest {
+  return { ...base, images: [{ media_type: "image/png", base64: "AAAA" }] };
+}
+
 /** The model names sent to the chat endpoints, in call order. */
 function sentModels(bodies: readonly string[]): unknown[] {
   return bodies.map((body) => (JSON.parse(body) as { model?: unknown }).model);
@@ -214,6 +219,21 @@ describe("runEngine", () => {
     const outcome = await runEngine("local", request("local", "hello", "vision"), deps);
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("cloud");
     expect(urls.some(isLocalChatUrl)).toBe(false);
+  });
+
+  it("image_request_with_key_calls_cloud_once_and_never_fetches_local", async () => {
+    const { deps, urls } = await harness({ answer: serve({}) });
+    const outcome = await runEngine("local", withImage(request("local")), deps);
+    expect(outcome.kind === "ok" && outcome.result.engine).toBe("cloud");
+    expect(urls.filter(isCloudUrl)).toHaveLength(1);
+    expect(urls.filter((url) => !isCloudUrl(url))).toEqual([]);
+  });
+
+  it("image_request_without_key_fails_with_images_and_never_fetches_local", async () => {
+    const { deps, urls } = await harness({ cloudKey: false, answer: serve({}) });
+    const outcome = await runEngine("local", withImage(request("local")), deps);
+    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "images" });
+    expect(urls).toEqual([]);
   });
 
   it("ungranted_remote_local_host_gives_local_permission_and_is_never_fetched", async () => {

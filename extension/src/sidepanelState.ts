@@ -1,3 +1,4 @@
+import type { EngineMissing } from "./engineStatus";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { ScanTopic } from "./scanSession";
@@ -130,6 +131,8 @@ export interface PanelState {
   status: PanelStatus;
   /** Chunk progress of the scan in flight or the last one; unset before the first scan. */
   scan?: ScanProgress;
+  /** The engine note the last job stored, read when a scan chunk failed; the failed-chunk rows read its copy. */
+  engineMissing?: EngineMissing | null;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */
   lastJob?: JobEnd | null;
   changing?: boolean;

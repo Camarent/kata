@@ -124,22 +124,6 @@ def test_relay_offline_code_reaches_route_exhausted_code() -> None:
     assert [(a.provider, a.outcome) for a in excinfo.value.attempts] == [("local", "unreachable")]
 
 
-def test_validate_failure_becomes_route_exhausted_with_one_attempt() -> None:
-    local = FakeProvider(name="local", script=["not what the caller wants"])
-
-    def reject(reply: str) -> None:
-        raise ProviderError("bad reply", code="model_error")
-
-    router = _router({EXPLAIN: "local"}, {"local": local})
-
-    with pytest.raises(RouteExhausted) as excinfo:
-        router.route(EXPLAIN, SYSTEM, USER, validate=reject)
-
-    assert excinfo.value.code == "model_error"
-    assert len(excinfo.value.attempts) == 1
-    assert local.calls == [(SYSTEM, USER)]
-
-
 def test_timeout_target_maps_to_timeout_outcome() -> None:
     local = FakeProvider(
         name="local", script=[ProviderUnreachable("refused", code="relay_timeout")]

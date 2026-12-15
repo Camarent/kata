@@ -16,6 +16,8 @@ from kata_worker.providers.base import ProviderError
 PAYLOAD = '{"course_id": 3, "concepts": [{"id": 7, "label": "tcp"}]}'
 ITEMS = [{"concept_id": 7, "prompt": "What does TCP guarantee?", "answer": "Ordered delivery."}]
 
+pytestmark = pytest.mark.usefixtures("config_example")
+
 
 @dataclass
 class FakeClient:
