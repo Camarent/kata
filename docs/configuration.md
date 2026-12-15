@@ -240,6 +240,13 @@ or key takes the default. The defaults are `local` for every task class except `
 defaults to `cloud`; they are the values in [config/kata.example.toml](../config/kata.example.toml).
 Each key can be overridden with the env var `KATA_TARGETS_<KEY>` (for example `KATA_TARGETS_VISION`).
 
+## Concurrency and attempts
+
+- `worker.model_attempts` (default 2) is the number of model calls one worker job makes when its JSON reply does not parse; the second call adds a retry hint. It must be at least 1 (`ask_json` in `worker/kata_worker/model_retry.py`).
+- `worker.extract_concurrency` (default 3) is how many `scan.extract` jobs the worker runs at once when the `scan_extract` target is `local`. `extract_concurrency` clamps the value to 1 to 4 (`EXTRACT_CONCURRENCY_CAP`). A `cloud` target runs one at a time.
+- `localConcurrency` is the add-on's setting `kata.localConcurrency` (extension, `SettingsStore`): the number of local-model calls the relay loop runs at once. Default 3, cap 4 (`LOCAL_CALL_CONCURRENCY_DEFAULT`, `LOCAL_CALL_CONCURRENCY_CAP`); a value that is not an integer gets the default.
+- The scan window is `SCAN_EXTRACT_WINDOW` = 4 (extension `conceptScan`): the number of `scan.extract` jobs the side panel keeps in flight at once. It is a constant, not a setting.
+
 ## Behaviour of the settings
 
 - `trainer.max_courses_per_user` caps the courses one user can hold. `POST /v1/courses` refuses a new course above the cap. `0` means unlimited.
