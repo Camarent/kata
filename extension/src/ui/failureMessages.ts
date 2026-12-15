@@ -18,20 +18,21 @@ export const FAILURE_OUTCOMES = [
   "unavailable",
   "no_engine",
   "secret_blocked",
-  "parse_error",
 ] as const;
 
 export type FailureOutcome = (typeof FAILURE_OUTCOMES)[number];
 
 /**
  * One provider the worker passed over or that failed, with why. rule and found_in are set only for a
- * secret block, and only with values from the secret-scan vocabularies.
+ * secret block, and only with values from the secret-scan vocabularies. message is the parser's short
+ * note for a parse_error, shown after the copy of the failure code.
  */
 export interface ProviderOutcome {
   readonly provider: string;
   readonly outcome: FailureOutcome;
   readonly rule?: SecretKind;
   readonly found_in?: FoundIn;
+  readonly message?: string;
 }
 
 /** Three-part copy of one failure: what happened, the cause, and the next step. */
@@ -82,6 +83,7 @@ export function providerOutcomes(
     readonly outcome: string;
     readonly rule?: string;
     readonly found_in?: string;
+    readonly message?: string;
   }[],
 ): ProviderOutcome[] {
   return detail.flatMap((item) => {
@@ -92,6 +94,7 @@ export function providerOutcomes(
         outcome: item.outcome,
         ...(isSecretKind(item.rule) ? { rule: item.rule } : {}),
         ...(isFoundIn(item.found_in) ? { found_in: item.found_in } : {}),
+        ...(item.message !== undefined ? { message: item.message } : {}),
       },
     ];
   });
@@ -138,8 +141,10 @@ export function failureMessage(
     console.warn("failureMessage: no copy for failure code", code);
     copy = FAILURE_PENDING_COPY.unknown;
   }
+  const detailMessage = detail.find((item) => item.message !== undefined)?.message;
+  const parts = [copy.happened, copy.cause, copy.next, detailMessage ?? ""];
   return {
-    message: [copy.happened, copy.cause, copy.next].filter((part) => part !== "").join(" "),
+    message: parts.filter((part) => part !== "").join(" "),
     details: detailText(code, detail),
   };
 }

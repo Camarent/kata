@@ -56,6 +56,27 @@ describe("runConceptScan failed chunk carries the job's failure code and detail"
     });
   });
 
+  it("keeps the message of a parse_error detail entry", async () => {
+    const client = clientWithFailedExtract(
+      failedJob({
+        error: "parse_error",
+        detail: [{ provider: "ollama", outcome: "parse_error", message: "Expected a JSON object" }],
+      }),
+    );
+    const out = await runConceptScan(client, PAGE, OPTS);
+    expect("error" in out).toBe(false);
+    expect(out).toMatchObject({
+      chunks: [
+        {
+          chunkId: 0,
+          state: "failed",
+          code: "parse_error",
+          detail: [{ provider: "ollama", outcome: "parse_error", message: "Expected a JSON object" }],
+        },
+      ],
+    });
+  });
+
   it("emits only the reason when the failed job stored no output", async () => {
     const client = clientWithFailedExtract(failedJob());
     const out = await runConceptScan(client, PAGE, OPTS);
