@@ -1,15 +1,15 @@
 import type { JobEnd, PanelState } from "../../sidepanelState";
 import type { PanelHandlers, PanelTab } from "../../types";
 import { button, el } from "../dom";
-import { SCAN_RESULTS_TEXT } from "../strings";
+import { SCAN_RESULTS_TEXT, SCAN_STATUS_COPY } from "../strings";
 
 /** Words of the jobs line: the job names, its states and the link that opens the job's screen. */
 export const JOBS_LINE_TEXT = {
-  quizSource: "Source",
-  running: "Running",
-  done: "Done",
-  failed: "Failed",
-  open: "Open",
+  quizSource: SCAN_STATUS_COPY.jobs.source,
+  running: SCAN_STATUS_COPY.state.scanning,
+  done: SCAN_STATUS_COPY.state.done,
+  failed: SCAN_STATUS_COPY.state.failed,
+  open: SCAN_STATUS_COPY.jobs.open,
 } as const;
 
 /** Text between the parts of the jobs line (job, state). */
@@ -60,12 +60,17 @@ function jobState(outcome: JobLine["outcome"]): string {
 }
 
 /**
- * One status line for the background job the panel runs, drawn on every tab: the job name, its state
- * (running, done or failed) and an Open link to the job's screen. Null when no job is running or recent.
+ * One status line for the background job the panel runs: the job name, its state (running, done or
+ * failed) and an Open link to the job's screen. Drawn only on another tab than the job's screen, where
+ * that screen already shows the job. Null when no job is running or recent, or the job's tab is current.
  */
-export function renderJobsLine(state: PanelState, handlers: PanelHandlers): HTMLElement | null {
+export function renderJobsLine(
+  state: PanelState,
+  handlers: PanelHandlers,
+  currentTab: PanelTab,
+): HTMLElement | null {
   const job = currentJob(state);
-  if (job === null) return null;
+  if (job === null || job.tab === currentTab) return null;
   const line = el("p", undefined, `jobs-line jobs-${job.outcome}`);
   line.append(el("span", jobName(job.kind), "jobs-name"));
   line.append(document.createTextNode(JOBS_SEPARATOR));
