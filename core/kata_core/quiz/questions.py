@@ -29,6 +29,8 @@ URL_MARKERS = ("http://", "https://", "www.")
 # Private copies of the worker's reply rules (core must not import the worker); the parity test keeps them equal.
 FENCE = "```"
 CLOSER_OF = {"{": "}", "[": "]"}
+# A real reply nests a few levels; this stays far below the default recursion limit of the decoder.
+MAX_NESTING = 200
 
 PROMPT_HEAD = (
     "Write multiple-choice questions about the reference text below.\n"
@@ -153,6 +155,25 @@ def _insert_closers(text: str) -> str:
     return "".join(out)
 
 
+def _loads(text: str) -> Any:
+    """json.loads that raises RecursionError for a reply nested more than MAX_NESTING deep.
+
+    The depth is capped here, not left to the decoder: how deep it goes before RecursionError differs
+    between Python builds. The worker copy (kata_worker.json_repair) caps at the same depth.
+    """
+    depth = 0
+    for char, inside in _scan(text):
+        if inside:
+            continue
+        if char in CLOSER_OF:
+            depth += 1
+            if depth > MAX_NESTING:
+                raise RecursionError("model reply is nested too deep to decode")
+        elif char in "}]" and depth:
+            depth -= 1
+    return json.loads(text)
+
+
 def _load_reply(raw: str) -> Any:
     """Return the JSON value of `raw`, after a code fence strip and at most one closer repair.
 
@@ -161,12 +182,12 @@ def _load_reply(raw: str) -> Any:
     """
     body = _strip_fence(raw)
     try:
-        return json.loads(body)
+        return _loads(body)
     except (json.JSONDecodeError, RecursionError) as exc:
         # RecursionError: the decoder cannot nest this deep; treat it as a bad reply, not a crash.
         for candidate in (body + _missing_closers(body), _insert_closers(body)):
             try:
-                return json.loads(candidate)
+                return _loads(candidate)
             except (json.JSONDecodeError, RecursionError):
                 pass
         msg = exc.msg if isinstance(exc, json.JSONDecodeError) else "nested too deep"
