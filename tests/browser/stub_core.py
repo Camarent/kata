@@ -12,6 +12,7 @@ import threading
 from collections import ChainMap
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -24,6 +25,15 @@ NO_CONTENT = object()
 NO_CONTENT_STATUS = 204
 # An extract_output answer of scan_job_routes: the job fails at once (no 30 s wait for a timeout).
 JOB_FAILED: Any = object()
+
+
+@dataclass(frozen=True)
+class FailedJob:
+    """An extract_output answer: the job ends as failed and its status carries `output` (error, detail)."""
+
+    output: Mapping[str, Any]
+
+
 RELAY_NEXT_PATH = "/relay/next"
 # The panel probes the server link on open; an unanswered probe leaves the panel offline. A route a test
 # passes for this path wins over the default answer.
@@ -69,7 +79,8 @@ def scan_job_routes(
     body is the one being answered). A classify job is done at once with `classify_output`. An extract
     job carries one chunk, its id is the chunk index; `extract_output(chunk, attempt)` gives its output
     (attempt counts the extract jobs of that chunk, from 1) or None while the job still runs, or
-    `JOB_FAILED` when the job ends as failed at once.
+    `JOB_FAILED` when the job ends as failed at once, or `FailedJob(output)` to end it as failed with
+    the output (the error code and detail) the core stores.
     """
     jobs: dict[int, dict[str, Any]] = {}
     attempts: dict[int, int] = {}
@@ -95,6 +106,8 @@ def scan_job_routes(
         output = extract_output(job["chunk"], job["attempt"])
         if output is None:
             return {"status": "running"}
+        if isinstance(output, FailedJob):
+            return {"status": "failed", "output": dict(output.output)}
         if output is JOB_FAILED:
             return {"status": "failed"}
         return {"status": "done", "output": dict(output)}
