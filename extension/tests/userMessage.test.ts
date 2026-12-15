@@ -53,8 +53,8 @@ describe("userMessage", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const text = userMessage(new Error(SECRET));
     expect(text).toBe(failureMessage("unknown").message);
-    expect(text.startsWith("Unexpected")).toBe(true);
-    expect(text).toContain("Details");
+    expect(text.startsWith("Scan failed")).toBe(true);
+    expect(text).toContain("details");
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]).toEqual(["userMessage: no copy for error", "Error"]);
     expect(JSON.stringify(warn.mock.calls)).not.toContain(SECRET);

@@ -388,6 +388,43 @@ export const REVIEW_TEXT = {
 } as const;
 
 /**
+ * Scan-status copy of the panel strip and jobs line. English only; panels read these keys and hold no literal.
+ * State words are one case (capital first letter); `{done}`, `{total}`, `{n}`, `{m}` are filled by the caller.
+ * Declared before FAILURE_PENDING_COPY, which reads noReason and noEngine from it.
+ */
+export const SCAN_STATUS_COPY = {
+  state: {
+    scanning: "Scanning",
+    failed: "Failed",
+    done: "Done",
+    stopped: "Stopped",
+  },
+  progressDone: "{done} of {total} done",
+  stopScan: "Stop scan",
+  retry: "Retry",
+  retryFailed: "Retry failed chunks",
+  openSettings: "Open Settings",
+  copy: "Copy",
+  copied: "Copied",
+  details: "Details",
+  errorCodeLabel: "Error code",
+  errorLabel: "Error",
+  noReason: "Scan failed for a reason we cannot show. Try again. If it repeats, copy the details below.",
+  noEngine: "No model available. Set up a local model or a cloud key in Settings.",
+  serverUnreachable: "Cannot reach the kata server. Check the server URL in Settings, then try again.",
+  scanPageDisabledHint: "Scanning is off for this page. Turn it on in Settings to scan.",
+  chunkPart: "Part {n} of {m}",
+  jobs: {
+    scan: "Scan",
+    source: "Source",
+    scanning: "Scanning",
+    failed: "Failed",
+    done: "Done",
+    open: "Open",
+  },
+} as const;
+
+/**
  * Review-screen copy that is not in the approved inventory yet (screen-inventory.json), kept
  * apart from TEXT_REVIEW so the inventory guards stay exact. Move these in once the owner approves them.
  */
@@ -440,7 +477,7 @@ export const FAILURE_PENDING_COPY = {
     next: "Add your key under Settings, Cloud key.",
   },
   // Placeholder wording: the error-messages stage owns the wording of this line.
-  no_engine: "No model is available: check Settings, Models and Cloud key.",
+  no_engine: SCAN_STATUS_COPY.noEngine,
   // Placeholder wording: the error-messages stage owns the wording of this line.
   secret_blocked:
     "A secret was found in the text, so it was not sent to the cloud.",
@@ -485,11 +522,8 @@ export const FAILURE_PENDING_COPY = {
     cause: "The server has a fault of its own.",
     next: "Try again in a few minutes.",
   },
-  unknown: {
-    happened: "Unexpected error.",
-    cause: "The failure gave no reason we can show.",
-    next: "Try again, and report it with the Details if it keeps happening.",
-  },
+  // The no-reason line of SCAN_STATUS_COPY: the unknown failure gives no cause, so it is one plain line.
+  unknown: SCAN_STATUS_COPY.noReason,
   succeededCount: "chunks succeeded",
 } as const;
 
@@ -510,42 +544,6 @@ export const STRIP_PENDING_COPY = {
   details: "Details",
   failedCount: "chunks failed",
   retryFailed: "Retry failed chunks",
-} as const;
-
-/**
- * Scan-status copy of the panel strip and jobs line. English only; panels read these keys and hold no literal.
- * State words are one case (capital first letter); `{done}`, `{total}`, `{n}`, `{m}` are filled by the caller.
- */
-export const SCAN_STATUS_COPY = {
-  state: {
-    scanning: "Scanning",
-    failed: "Failed",
-    done: "Done",
-    stopped: "Stopped",
-  },
-  progressDone: "{done} of {total} done",
-  stopScan: "Stop scan",
-  retry: "Retry",
-  retryFailed: "Retry failed chunks",
-  openSettings: "Open Settings",
-  copy: "Copy",
-  copied: "Copied",
-  details: "Details",
-  errorCodeLabel: "Error code",
-  errorLabel: "Error",
-  noReason: "Scan failed for a reason we cannot show. Try again. If it repeats, copy the details below.",
-  noEngine: "No model available. Set up a local model or a cloud key in Settings.",
-  serverUnreachable: "Cannot reach the kata server. Check the server URL in Settings, then try again.",
-  scanPageDisabledHint: "Scanning is off for this page. Turn it on in Settings to scan.",
-  chunkPart: "Part {n} of {m}",
-  jobs: {
-    scan: "Scan",
-    source: "Source",
-    scanning: "Scanning",
-    failed: "Failed",
-    done: "Done",
-    open: "Open",
-  },
 } as const;
 
 /** Compact panel header: the app name shown beside the connection status. */

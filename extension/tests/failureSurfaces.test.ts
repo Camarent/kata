@@ -65,7 +65,7 @@ describe("course generation failure", () => {
     await flush();
     expect(root.querySelector("p.error")?.textContent).toBe(failureMessage("relay_timeout").message);
     expect(root.querySelector("details.generate-failed-details summary")?.textContent).toBe("Details");
-    expect(root.querySelector("details.generate-failed-details pre")?.textContent).toBe("code: relay_timeout");
+    expect(root.querySelector("details.generate-failed-details pre")?.textContent).toBe("Error code: relay_timeout");
   });
 
   it("shows the could-not-generate text and no Details when the failure has no code", async () => {

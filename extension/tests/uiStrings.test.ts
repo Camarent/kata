@@ -369,11 +369,11 @@ describe("userMessage", () => {
     expect(userMessage(new Error("core is unreachable"))).toBe(failureMessage("network").message);
   });
 
-  it("maps an unmapped error to the unknown copy, which starts with Unexpected", () => {
+  it("maps an unmapped error to the unknown copy, the no-reason line of SCAN_STATUS_COPY", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const text = userMessage(new Error("secret internal detail"));
     expect(text).toBe(failureMessage("unknown").message);
-    expect(text.startsWith("Unexpected")).toBe(true);
+    expect(text).toBe(strings.SCAN_STATUS_COPY.noReason);
     warn.mockRestore();
   });
 });

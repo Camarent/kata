@@ -3,7 +3,7 @@ import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepan
 import { applyScanProgress } from "../src/sidepanelScan";
 import { failureMessage } from "../src/ui/failureMessages";
 import { renderScanStrip, type ScanStripChunk } from "../src/ui/panel/scanStrip";
-import { FAILURE_PENDING_COPY, PIN_TEXT, STRIP_PENDING_COPY } from "../src/ui/strings";
+import { FAILURE_PENDING_COPY, PIN_TEXT, SCAN_STATUS_COPY, STRIP_PENDING_COPY } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000" };
 
@@ -143,7 +143,7 @@ describe("scan strip", () => {
     const row = root.querySelector("li.scan-failed-chunk");
     const details = row?.querySelector<HTMLDetailsElement>("details.scan-failed-details");
     expect(details?.querySelector("summary")?.textContent).toBe(STRIP_PENDING_COPY.details);
-    expect(details?.querySelector("pre")?.textContent).toBe("code: relay_timeout\nlocal: timeout\nanthropic: not_configured");
+    expect(details?.querySelector("pre")?.textContent).toBe("Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured");
     const reason = row?.querySelector(".scan-failed-reason")?.textContent ?? "";
     expect(reason).toBe(
       "The PC worker did not answer in time. No cloud key was set, so there was no fallback to a cloud model. Add a cloud key in Settings, then try again.",
@@ -336,8 +336,8 @@ describe("scan strip", () => {
   });
 
   it("the generic no-reason text shows for a failure with no stored code, and not for a known code", () => {
-    expect(failureMessage("relay_timeout").message).not.toContain(FAILURE_PENDING_COPY.unknown.cause);
-    expect(failureMessage("unknown").message).toContain(FAILURE_PENDING_COPY.unknown.cause);
+    expect(failureMessage("relay_timeout").message).not.toContain(SCAN_STATUS_COPY.noReason);
+    expect(failureMessage("unknown").message).toContain(SCAN_STATUS_COPY.noReason);
   });
 
   it("running, failed and done states share one strip shape: state, chunk, then model", () => {
