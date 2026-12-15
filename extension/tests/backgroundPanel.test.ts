@@ -267,6 +267,17 @@ describe("background panel handler", () => {
     expect(await handlePanelMessage(backend, { type: "panel:addCurrentSite", origin: "https://a.example" })).toEqual({ ok: false, error: "Invalid URL" });
   });
 
+  it("a page pick replies with the backend's picked page", async () => {
+    const picked = { url: "https://ex.test/lesson", text: "Lesson text." };
+    const backend = { pagePick: async () => picked } as unknown as Backend;
+    expect(await handlePanelMessage(backend, { type: "panel:pagePick" })).toEqual({ ok: true, data: picked });
+  });
+
+  it("a page pick the backend refuses replies with the reason, not a throw", async () => {
+    const backend = { pagePick: async () => Promise.reject(new Error("page has no text blocks")) } as unknown as Backend;
+    expect(await handlePanelMessage(backend, { type: "panel:pagePick" })).toEqual({ ok: false, error: "page has no text blocks" });
+  });
+
   it("a cancel aborts the running backend scan and replies scan cancelled", async () => {
     const { backend, scans } = scanBackend();
     const scan = handlePanelMessage(backend, { type: "panel:scanConcepts" });

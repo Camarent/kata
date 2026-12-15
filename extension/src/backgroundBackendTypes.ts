@@ -27,6 +27,12 @@ export interface ServerSignIn {
   baseUrl?: string;
 }
 
+/** The active page picked for the add-source screen. */
+export interface PagePick {
+  url: string;
+  text: string;
+}
+
 /** Business logic behind the side panel; each call talks to the core. */
 export interface Backend {
   /** Checks the server, signs in through the browser and saves the session; the bridge follows the new origin. */
@@ -54,6 +60,8 @@ export interface Backend {
   autoScanPage(tabId: number, url: string): Promise<void>;
   /** Adds the web origin the panel was granted to the auto-scan list; refuses a value that is not a web origin. */
   addCurrentSite(origin: string): Promise<void>;
+  /** Text of the active page for the add-source screen: its blocks joined, the url without query or fragment. */
+  pagePick(): Promise<PagePick>;
   markKnown(topicId: number): Promise<MarkOutcome>;
   flush(): Promise<FlushResult | null>;
   review(choice?: ReviewSortChoice): Promise<ReviewRow[]>;

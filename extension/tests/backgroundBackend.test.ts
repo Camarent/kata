@@ -373,6 +373,51 @@ describe("auto-scan of listed sites", () => {
   });
 });
 
+describe("pagePick of the active page", () => {
+  /** A fake window with one active tab; the page answers `scan` with the given blocks. */
+  function pickFixture(blocks: { id: string; text: string }[], tabs: { id: number; url: string }[] = [{ id: TAB, url: `${PAGE_URL}?token=abc#part` }]) {
+    const api = {
+      tabs: {
+        query: () => Promise.resolve(tabs),
+        sendMessage(_tabId: number, message: { type: string }) {
+          return Promise.resolve(message.type === "scan" ? { blocks } : undefined);
+        },
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const core = vi.fn(async () => json({ detail: "not in fake" }, 404));
+    return createBackend(api, memoryArea({}), core as unknown as typeof fetch);
+  }
+
+  it("joins the block texts with a blank line and returns the url without query or fragment", async () => {
+    const backend = pickFixture([
+      { id: "b1", text: "First block." },
+      { id: "b2", text: "Second block." },
+    ]);
+    expect(await backend.pagePick()).toEqual({ url: PAGE_URL, text: "First block.\n\nSecond block." });
+  });
+
+  it("cuts the joined text to 200000 characters", async () => {
+    const backend = pickFixture([
+      { id: "b1", text: "a".repeat(150000) },
+      { id: "b2", text: "b".repeat(150000) },
+    ]);
+    const picked = await backend.pagePick();
+    expect(picked.text.length).toBe(200000);
+    expect(picked.text.startsWith("a".repeat(150000))).toBe(true);
+  });
+
+  it("rejects when the active page gave no blocks", async () => {
+    const backend = pickFixture([]);
+    await expect(backend.pagePick()).rejects.toThrow("page has no text blocks");
+  });
+
+  it("rejects when there is no active tab", async () => {
+    const backend = pickFixture([{ id: "b1", text: "Text." }], []);
+    await expect(backend.pagePick()).rejects.toThrow("no active tab");
+  });
+});
+
 const REVIEW_MARKS: ConceptMark[] = [
   { concept_id: 1, label: "Alpha", state: "known", evidence: "", created_at: "", updated_at: "" },
   { concept_id: 2, label: "Beta", state: "learning", evidence: "", created_at: "", updated_at: "" },

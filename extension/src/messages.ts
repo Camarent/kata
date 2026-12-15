@@ -204,6 +204,7 @@ export type PanelMessage =
   | { type: "panel:scanConcepts" }
   | { type: "panel:scanCancel" }
   | { type: "panel:addCurrentSite"; origin: string }
+  | { type: "panel:pagePick" }
   | { type: "panel:scanRetryChunk"; chunkId: number }
   | { type: "panel:chooseConcept"; topicId: number; word: string; conceptId: number }
   | { type: "panel:reassignConcept"; topicId: number; word: string; fromConceptId: number; toConceptId: number }

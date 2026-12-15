@@ -38,6 +38,9 @@ const MODELHOST_QUEUE: Record<"start" | "measure" | "status", (client: CoreClien
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Longest page text the add-source screen takes from the active page; the rest is cut. */
+const PAGE_PICK_MAX_CHARS = 200000;
+
 /**
  * Highlight results of the blocks of one chunk for the content script. The scan has no per-block topic
  * answer, so every block gets the scanned topic and is shown as new (`known: false`).
@@ -203,6 +206,20 @@ export function createBackend(
       // The origin comes from the panel's grant; only a web origin (not a chrome:// or file: page) is listed.
       if (webOriginOf(origin) !== origin) throw new Error("page has no usable URL");
       await new SettingsStore(area).addAutoScanSite(origin);
+    },
+
+    async pagePick() {
+      const tab = await userTab(api);
+      if (tab?.id === undefined) throw new Error("no active tab");
+      if (tab.url === undefined) throw new Error("page has no URL");
+      const page = (await api.tabs.sendMessage(tab.id, { type: "scan" })) as ScanResponse;
+      if (!page?.blocks || page.blocks.length === 0) throw new Error("page has no text blocks");
+      const text = page.blocks.map((block) => block.text).join("\n\n").slice(0, PAGE_PICK_MAX_CHARS);
+      // The query and fragment can carry tokens or personal data; the add-source screen needs only the page.
+      const url = new URL(tab.url);
+      url.search = "";
+      url.hash = "";
+      return { url: url.toString(), text };
     },
 
     async retryScanChunk(chunkId, signal) {
