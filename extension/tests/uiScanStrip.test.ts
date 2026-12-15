@@ -53,8 +53,8 @@ describe("scan strip", () => {
       renderScanStrip({
         running: true,
         chunks: [
-          chunk(0, "done", { provider: "ollama", model: "qwen" }),
-          chunk(1, "running", { position: 2, total: 3 }),
+          chunk(0, "done", { provider: "ollama", model: "qwen", total: 2 }),
+          chunk(1, "running", { position: 2, total: 2 }),
         ],
         onStop,
         onRetryChunk: vi.fn(),
@@ -87,12 +87,27 @@ describe("scan strip", () => {
     expect(root.querySelector(".scan-strip button")).toBeNull();
   });
 
+  it("the total is the largest event total, so one waiting chunk of total 3 reads 0 of 3 and two chunks still read 0 of 3", () => {
+    root.append(renderScanStrip({ running: true, chunks: [chunk(0, "waiting")], onStop: vi.fn(), onRetryChunk: vi.fn() }));
+    expect(root.querySelector(".scan-strip-chunk")?.textContent).toBe("0 of 3 done");
+    root.replaceChildren();
+    root.append(
+      renderScanStrip({
+        running: true,
+        chunks: [chunk(0, "waiting"), chunk(1, "waiting", { position: 2 })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+      }),
+    );
+    expect(root.querySelector(".scan-strip-chunk")?.textContent).toBe("0 of 3 done");
+  });
+
   it("after Stop it shows the stopped state, and the done chunk stays", () => {
     root.append(
       renderScanStrip({
         running: false,
         stopped: true,
-        chunks: [chunk(0, "done", { provider: "ollama", model: "qwen", position: 1, total: 3 })],
+        chunks: [chunk(0, "done", { provider: "ollama", model: "qwen", position: 1, total: 1 })],
         onStop: vi.fn(),
         onRetryChunk: vi.fn(),
       }),
@@ -413,14 +428,20 @@ describe("scan strip", () => {
   });
 
   it("a running scan with a known chunk shows a determinate bar at the done share", () => {
-    root.append(renderScanStrip({ running: true, chunks: [chunk(0, "done"), chunk(1, "running")], onStop: vi.fn(), onRetryChunk: vi.fn() }));
+    root.append(renderScanStrip({ running: true, chunks: [chunk(0, "done", { total: 2 }), chunk(1, "running", { total: 2 })], onStop: vi.fn(), onRetryChunk: vi.fn() }));
     const bar = root.querySelector(".scan-strip .scan-progress");
     expect(bar?.tagName.toLowerCase()).toBe("wa-progress-bar");
     expect(bar?.getAttribute("value")).toBe("50");
   });
 
-  it("a scan with no counted chunk shows no bar and no progress text", () => {
-    root.append(renderScanStrip({ running: true, chunks: [chunk(0, "skipped")], onStop: vi.fn(), onRetryChunk: vi.fn() }));
+  it("a skipped-only scan with event total 3 shows 0 of 3 done and a bar at 0, since the scan planned 3 chunks", () => {
+    root.append(renderScanStrip({ running: true, chunks: [chunk(0, "skipped", { total: 3 })], onStop: vi.fn(), onRetryChunk: vi.fn() }));
+    expect(root.querySelector(".scan-strip-chunk")?.textContent).toBe("0 of 3 done");
+    expect(root.querySelector(".scan-strip .scan-progress")?.getAttribute("value")).toBe("0");
+  });
+
+  it("a scan with event total 0 and only a skipped chunk shows no bar and no progress text", () => {
+    root.append(renderScanStrip({ running: true, chunks: [chunk(0, "skipped", { total: 0 })], onStop: vi.fn(), onRetryChunk: vi.fn() }));
     expect(root.querySelector(".scan-progress")).toBeNull();
     expect(root.querySelector(".scan-strip-chunk")).toBeNull();
   });

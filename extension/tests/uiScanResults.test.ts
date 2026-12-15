@@ -93,11 +93,10 @@ describe("scan results screen", () => {
     expect(root.querySelector(".scan-page-hint")?.textContent).toBe("Open a course page first.");
   });
 
-  it("loading renders an empty loading placeholder with no caption and no progress bar", () => {
+  it("loading renders no empty paragraph and no progress bar", () => {
     root.append(renderScanResults({ status: "loading", rows: [] }, handlers()));
-    const placeholder = root.querySelector(".loading");
-    expect(placeholder).not.toBeNull();
-    expect(placeholder?.textContent).toBe("");
+    expect(root.querySelector("p.loading")).toBeNull();
+    expect(root.querySelectorAll("p:empty")).toHaveLength(0);
     expect(root.querySelector("wa-progress-bar")).toBeNull();
   });
 

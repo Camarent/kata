@@ -92,7 +92,9 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   const row = el("div", undefined, "scan-strip-row");
   const failedChunks = props.chunks.filter((chunk) => chunk.state === "failed");
   const succeeded = props.chunks.filter((chunk) => chunk.state === "done").length;
-  const total = props.chunks.filter((chunk) => chunk.state !== "skipped").length;
+  // The event total counts chunks the scan has not yet reported, so the larger of the two counts wins.
+  const knownChunks = props.chunks.filter((chunk) => chunk.state !== "skipped").length;
+  const total = Math.max(knownChunks, ...props.chunks.map((chunk) => chunk.total));
   const failed = !props.running && (props.failed === true || failedChunks.length > 0);
   const partial = failedChunks.length > 0 && succeeded > 0;
   const stateText = props.running

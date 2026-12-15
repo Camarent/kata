@@ -287,12 +287,12 @@ export function ScanResultsView({
   handlers,
 }: ScanResultsProps & { handlers: PanelHandlers }): JSX.Element {
   const [order, setOrder] = useState<SortOrder>("page");
-  let body: JSX.Element;
+  let body: JSX.Element | null;
   if (status === "empty") {
     body = h("p", { class: "empty" }, EMPTY);
   } else if (status === "loading") {
     // The scan strip above the frame owns the caption and the progress bar.
-    body = h("p", { class: "loading" });
+    body = null;
   } else if (status === "error") {
     body = h("p", { class: "banner err" }, message ?? ERROR);
   } else if (status === "offline") {
