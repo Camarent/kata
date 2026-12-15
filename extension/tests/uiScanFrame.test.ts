@@ -94,6 +94,13 @@ describe("scan-results frame and tab order", () => {
     expect(SCAN_FRAME_CSS).not.toMatch(/rgb\(|hsl\(/);
   });
 
+  it("scan results frame has no background fill and gets a padding token", () => {
+    const frame =
+      SCAN_FRAME_CSS.match(/\.scan-results\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(frame).not.toMatch(/background/);
+    expect(frame).toMatch(/padding:\s*var\(--space-/);
+  });
+
   it("Scan tab shows the summary segment with a topic group inside the scan-results frame", () => {
     const state: PanelState = {
       session: null,

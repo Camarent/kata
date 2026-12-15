@@ -5,8 +5,6 @@
  */
 
 export const SCAN_FRAME_CSS = `
-.scan-results { box-sizing: border-box; width: 100%; color: var(--color-text); background: var(--color-bg); font-family: var(--font-body); }
-.scan-results .summary-segment { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--color-border); color: var(--color-text); background: var(--color-bg); }
-.scan-strip-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.scan-strip-row > button:first-of-type { margin-left: auto; }
+.scan-results { box-sizing: border-box; width: 100%; padding: var(--space-2) 0; color: var(--color-text); font-family: var(--font-body); }
+.scan-results .summary-segment { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--color-border); color: var(--color-text); }
 `;

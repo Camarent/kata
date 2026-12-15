@@ -7,6 +7,7 @@ import { EM_CSS } from "../src/ui/panel/emCss";
 import { HEADER_CSS } from "../src/ui/panel/headerCss";
 import { REVIEW_CSS } from "../src/ui/panel/reviewCss";
 import { SCAN_FRAME_CSS } from "../src/ui/panel/scanFrameCss";
+import { SCAN_STATUS_CSS } from "../src/ui/panel/scanStatusCss";
 import { SCAN_ROWS_CSS } from "../src/ui/panel/scanRowsCss";
 import { SETTINGS_CSS } from "../src/ui/panel/settingsCss";
 import { TRACKS_CSS } from "../src/ui/panel/tracksCss";
@@ -261,6 +262,7 @@ describe("panel and card stylesheets", () => {
     const sources = {
       HEADER_CSS,
       SCAN_FRAME_CSS,
+      SCAN_STATUS_CSS,
       SCAN_ROWS_CSS,
       REVIEW_CSS,
       SETTINGS_CSS,
@@ -270,6 +272,50 @@ describe("panel and card stylesheets", () => {
     };
     for (const [name, source] of Object.entries(sources))
       expect(PANEL_CSS, name).toContain(source);
+  });
+
+  it("gives every scan status class a rule in SCAN_STATUS_CSS", () => {
+    const classes = [
+      "scan-status-slot",
+      "scan-strip",
+      "scan-strip-wrap",
+      "scan-strip-row",
+      "scan-progress",
+      "scan-failed",
+      "scan-retry",
+      "scan-stop",
+      "jobs-line",
+      "jobs-open",
+      "scan-failed-details",
+      "scan-page-hint",
+    ];
+    for (const name of classes)
+      expect(SCAN_STATUS_CSS, `.${name}`).toMatch(
+        new RegExp(`\\.${name}(?![\\w-])`),
+      );
+    const strip = parseRules(SCAN_STATUS_CSS).find((r) =>
+      r.selectors.includes(".scan-strip-row"),
+    );
+    expect(strip?.decls.get("display"), ".scan-strip-row").toBe("flex");
+    expect(strip?.decls.get("align-items"), ".scan-strip-row").toBe("center");
+    expect(SCAN_STATUS_CSS).toMatch(/\.banner\.err::before/);
+    expect(SCAN_STATUS_CSS).toMatch(/\.banner\.warn::before/);
+    expect(SCAN_STATUS_CSS).toMatch(/\.btn\.primary\.scan-page\s*\{/);
+  });
+
+  it("writes no literal colour or px size in SCAN_STATUS_CSS: lengths are tokens, only 0 and 1px borders", () => {
+    expect(SCAN_STATUS_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(SCAN_STATUS_CSS).not.toMatch(/rgb\(|hsl\(/);
+    expect(SCAN_STATUS_CSS).not.toMatch(/(?<![\w-])(?!0px|1px)\d+(\.\d+)?px/);
+  });
+
+  it("gives the panel and the banner the one gutter token for horizontal padding", () => {
+    const padding = (selector: string): string | undefined =>
+      parseRules(PANEL_CSS)
+        .find((r) => r.selectors.includes(selector))
+        ?.decls.get("padding");
+    expect(padding("#panel"), "#panel").toBe("var(--gutter)");
+    expect(padding(".banner"), ".banner").toContain("var(--gutter)");
   });
 
   it("export the prototype class rules without the dev bar or sample page", () => {
