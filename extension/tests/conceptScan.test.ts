@@ -76,22 +76,24 @@ const failed: JobStatus = { status: "failed", topic: null, known: null };
 interface FakeOptions {
   cached?: ScanClassification | null;
   classifyJob?: JobStatus[];
-  extractJob?: JobStatus[];
+  /** Status script of the extract jobs that carry each block id, in poll order; the last status repeats. */
+  extractJobs?: Partial<Record<number, JobStatus[]>>;
   getClassificationError?: Error;
 }
 
+/** The status a script gives on its `n`-th poll; the last status repeats. */
+const scriptStatus = (script: JobStatus[], n: number): JobStatus => script[Math.min(n, script.length - 1)] ?? failed;
+
 /**
- * Fake core: `classify` and `extract` jobs have their own status scripts; the last status repeats.
- * Job ids: 1 for classify, 2 for extract.
+ * Fake core: the classify job is id 1. Each extract call gets a new job id, as the core does, so
+ * several chunks can be in flight. A job of a block with a scripted status list answers with it;
+ * any other job answers with the stored blocks of its own request.
  */
 function fakeClient(opts: FakeOptions = {}) {
-  const scripts: Record<number, JobStatus[]> = {
-    1: opts.classifyJob ?? [done(CLASSIFY_OUT)],
-    2: opts.extractJob ?? [done(EXTRACT_OUT)],
-  };
-  const polls = new Map<number, number>();
-  // Without a scripted extract job, the extract answers with the blocks of the last request only.
-  let lastBlockIds: number[] = [];
+  const classifyScript = opts.classifyJob ?? [done(CLASSIFY_OUT)];
+  const jobBlockIds = new Map<number, number[]>();
+  const polls = new Map<string, number>();
+  let nextExtractId = 2;
   const client = {
     getClassification: vi.fn(async (_pageKey: string) => {
       if (opts.getClassificationError) throw opts.getClassificationError;
@@ -99,17 +101,27 @@ function fakeClient(opts: FakeOptions = {}) {
     }),
     scanClassify: vi.fn(async (_pageKey: string, _chunks: ScanChunkHead[], _taxonomy: string) => 1),
     scanExtract: vi.fn(async (input: ScanExtractInput) => {
-      lastBlockIds = input.blocks.map((block) => block.id);
-      return 2;
+      const id = nextExtractId;
+      nextExtractId += 1;
+      jobBlockIds.set(id, input.blocks.map((block) => block.id));
+      return id;
     }),
     jobStatus: vi.fn(async (id: number) => {
-      const n = polls.get(id) ?? 0;
-      polls.set(id, n + 1);
-      if (id === 2 && opts.extractJob === undefined) {
-        return done({ ...EXTRACT_OUT, blocks: EXTRACT_OUT.blocks.filter((block) => lastBlockIds.includes(block.blockId)) });
+      if (id === 1) {
+        const n = polls.get("classify") ?? 0;
+        polls.set("classify", n + 1);
+        return scriptStatus(classifyScript, n);
       }
-      const script = scripts[id];
-      return script[Math.min(n, script.length - 1)];
+      const blockIds = jobBlockIds.get(id) ?? [];
+      const block = blockIds[0];
+      const script = block === undefined ? undefined : opts.extractJobs?.[block];
+      if (block !== undefined && script !== undefined) {
+        const key = `block${block}`;
+        const n = polls.get(key) ?? 0;
+        polls.set(key, n + 1);
+        return scriptStatus(script, n);
+      }
+      return done({ ...EXTRACT_OUT, blocks: EXTRACT_OUT.blocks.filter((item) => blockIds.includes(item.blockId)) });
     }),
   };
   return client;
@@ -176,7 +188,7 @@ describe("runConceptScan", () => {
         },
       ],
     };
-    const client = fakeClient({ cached: CACHED, extractJob: [done(extract)] });
+    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [done(extract)] } });
     const out = await runConceptScan(asClient(client), PAGE, OPTS);
     if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
     expect(out.blocks[0].concepts).toHaveLength(1);
@@ -195,14 +207,14 @@ describe("runConceptScan", () => {
         },
       ],
     };
-    const client = fakeClient({ cached: CACHED, extractJob: [done(extract)] });
+    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [done(extract)] } });
     const out = await runConceptScan(asClient(client), PAGE, OPTS);
     if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
     expect(out.blocks[0].concepts).toEqual([]);
   });
 
   it("stops polling and returns an error when the signal is aborted mid-poll", async () => {
-    const client = fakeClient({ cached: CACHED, extractJob: [running] });
+    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [running] } });
     const controller = new AbortController();
     client.jobStatus.mockImplementation(async () => {
       controller.abort();
@@ -224,11 +236,12 @@ describe("runConceptScan", () => {
       },
     });
     expect(out).toEqual({ error: "scan cancelled" });
-    expect(client.scanExtract).toHaveBeenCalledTimes(1);
+    // Chunk 1 was already in flight when chunk 0 finished, so both jobs were started.
+    expect(client.scanExtract).toHaveBeenCalledTimes(2);
   });
 
   it("marks a chunk failed with reason timed out after a second timeout, and the scan goes on", async () => {
-    const client = fakeClient({ cached: CACHED, extractJob: [running, running, done(EXTRACT_OUT_CHUNK1)] });
+    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [running, running] } });
     const out = await runConceptScan(asClient(client), PAGE, { pollMs: 0, maxWaitMs: 0 });
     if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
     expect(out.chunks).toEqual([
@@ -239,7 +252,7 @@ describe("runConceptScan", () => {
   });
 
   it("fails a chunk whose output carries an unsent block id", async () => {
-    const client = fakeClient({ cached: CACHED, extractJob: [done({ ...EXTRACT_OUT, blocks: [EXTRACT_OUT.blocks[1]] }), done(EXTRACT_OUT_CHUNK1)] });
+    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [done({ ...EXTRACT_OUT, blocks: [EXTRACT_OUT.blocks[1]] })] } });
     const out = await runConceptScan(asClient(client), PAGE, OPTS);
     if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
     expect(out.chunks[0]).toEqual({ chunkId: 0, state: "failed", reason: "bad extraction block id" });
@@ -247,7 +260,7 @@ describe("runConceptScan", () => {
   });
 
   it("retries a timed-out chunk once with a new job", async () => {
-    const client = fakeClient({ cached: CACHED, extractJob: [running, done(EXTRACT_OUT_CHUNK0), done(EXTRACT_OUT_CHUNK1)] });
+    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [running, done(EXTRACT_OUT_CHUNK0)] } });
     const out = await runConceptScan(asClient(client), PAGE, { pollMs: 0, maxWaitMs: 0 });
     if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
     expect(client.scanExtract).toHaveBeenCalledTimes(3);
@@ -294,7 +307,7 @@ describe("runConceptScan", () => {
     const events: string[] = [];
     const client = fakeClient({ cached: CACHED });
     await runConceptScan(asClient(client), PAGE, { ...OPTS, onChunk: (e) => events.push(`${e.chunkId}:${e.state}`) });
-    expect(events).toEqual(["0:waiting", "1:waiting", "0:running", "0:done", "1:running", "1:done"]);
+    expect(events).toEqual(["0:waiting", "1:waiting", "0:running", "1:running", "0:done", "1:done"]);
   });
 
   it("carries the blocks of a done chunk in its event", async () => {
@@ -307,7 +320,7 @@ describe("runConceptScan", () => {
   });
 
   it("keeps a failed chunk out of the result blocks", async () => {
-    const client = fakeClient({ cached: CACHED, extractJob: [failed] });
+    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [failed], 1: [failed] } });
     const out = await runConceptScan(asClient(client), PAGE, OPTS);
     if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
     expect(out.blocks).toEqual([]);
@@ -318,7 +331,7 @@ describe("runConceptScan", () => {
   });
 
   it("keeps only the done chunk's blocks in a mixed scan", async () => {
-    const client = fakeClient({ cached: CACHED, extractJob: [done(EXTRACT_OUT_CHUNK0), failed] });
+    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [done(EXTRACT_OUT_CHUNK0)], 1: [failed] } });
     const out = await runConceptScan(asClient(client), PAGE, OPTS);
     if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
     expect(out.blocks.map((block) => block.blockId)).toEqual(["b1"]);
