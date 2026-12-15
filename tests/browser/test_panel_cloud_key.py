@@ -50,7 +50,7 @@ CLOUD_KEY_MODEL_SELECTOR = ".cloud-key-model"
 CLOUD_KEY_ENGINE_ORDER_SELECTOR = ".cloud-key-engine-order"
 # The anthropic kind and its default model (extension/src/cloudKey.ts KIND_DEFAULTS); the form prefills both.
 DEFAULT_KIND = "anthropic"
-DEFAULT_MODEL = "claude-haiku-4-5"
+DEFAULT_MODEL = "claude-haiku-5-5"
 DEFAULT_ENGINE_ORDER = "auto"
 # Notice and state texts (extension/src/ui/strings.ts TEXT_CLOUD_KEY).
 KEY_SAVED_TEXT = "Key saved."
@@ -62,7 +62,7 @@ RELAY_WAIT_SECONDS = 30
 RELAY_CALL_ID = 1
 RELAY_LEASE = "2026-12-31T00:00:00Z"
 RELAY_REQUEST = (
-    '{"model":"claude-haiku-4-5","max_tokens":1,"messages":[{"role":"user","content":"ping"}]}'
+    '{"model":"claude-haiku-5-5","max_tokens":1,"messages":[{"role":"user","content":"ping"}]}'
 )
 # Polls after the clear that must be seen before the poll kinds are judged (the first may be in flight).
 POLLS_AFTER_CLEAR = 2
