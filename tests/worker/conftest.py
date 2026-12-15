@@ -19,6 +19,18 @@ for _path in (str(WORKER_DIR), str(TESTS_DIR)):
 from fakes import fake_core as fake_core_module  # noqa: E402 - sys.path set above
 from fakes import fake_model as fake_model_module  # noqa: E402 - sys.path set above
 from fakes.fake_model import FakeModel  # noqa: E402 - sys.path set above
+from kata_worker.config import worker_config  # noqa: E402 - sys.path set above
+
+EXAMPLE_CONFIG = TESTS_DIR.parent / "config" / "kata.example.toml"
+
+
+@pytest.fixture(autouse=True)
+def worker_example_config(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Point KATA_CONFIG at the example config for every worker test: ask_json reads [worker] model_attempts."""
+    monkeypatch.setenv("KATA_CONFIG", str(EXAMPLE_CONFIG))
+    worker_config.cache_clear()
+    yield
+    worker_config.cache_clear()
 
 
 @pytest.fixture

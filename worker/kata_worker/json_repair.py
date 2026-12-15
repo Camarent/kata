@@ -5,9 +5,19 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from kata_worker.model import strip_fence
-
+FENCE = "```"
 CLOSER_OF = {"{": "}", "[": "]"}
+
+
+def strip_fence(text: str) -> str:
+    """Drop a markdown code fence around the reply, if present. Shared by the handlers and smoke."""
+    stripped = text.strip()
+    if not stripped.startswith(FENCE):
+        return stripped
+    lines = stripped.splitlines()[1:]
+    if lines and lines[-1].strip() == FENCE:
+        lines = lines[:-1]
+    return "\n".join(lines).strip()
 
 
 class ReplyJsonError(ValueError):

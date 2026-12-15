@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 KIND = "page.summary"
 SUMMARY_CLASS = "summary"
+SUMMARY_SYSTEM_PROMPT = "Write the summary in the language of the page text."
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ def read_prompt(payload: str) -> str:
 def handle(job: Job, router: Router, client: CoreClient) -> None:
     """Route the summary prompt for one leased job; post the reply as its output, or fail the job."""
     try:
-        routed = router.route(SUMMARY_CLASS, "", read_prompt(job.payload))
+        routed = router.route(SUMMARY_CLASS, SUMMARY_SYSTEM_PROMPT, read_prompt(job.payload))
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or payload failure must fail this job, not stop the worker

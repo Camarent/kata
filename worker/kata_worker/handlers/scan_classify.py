@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from kata_worker.chunk import longest_fit, request_bytes
 from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError
-from kata_worker.model import strip_fence
+from kata_worker.json_repair import parse_model_json
+from kata_worker.model_retry import ask_json
 from kata_worker.providers.base import failure_detail, reason_code
 
 if TYPE_CHECKING:
@@ -24,6 +26,7 @@ SCAN_SYSTEM_PROMPT = (
     '{"area": <text>, "topic": <text>, "candidates": [{"area": <text>, "topic": <text>}]}. '
     "Prefer an area and topic from the taxonomy; you may propose new names when none fits. "
     "Give candidates only when you are undecided, and at most as many as the taxonomy has entries. "
+    "Write area, topic and candidates in the language of the page text. "
     "Do not wrap the JSON in a code fence."
 )
 SCAN_CHUNKS_SYSTEM_PROMPT = (
@@ -36,6 +39,7 @@ SCAN_CHUNKS_SYSTEM_PROMPT = (
     "Give candidates only when you are undecided, and at most as many as the taxonomy has entries. "
     "picks lists the ids of the chunks that teach concepts; leave out navigation, lists of links "
     "and references. Use only ids from the chunks. "
+    "Write area, topic and candidates in the language of the page text. "
     "Do not wrap the JSON in a code fence."
 )
 
@@ -50,27 +54,28 @@ def _is_pair(value: Any) -> bool:
     )
 
 
-def _reply_object(reply: str) -> dict[str, Any]:
-    """Read the model reply as one JSON object. Raise TypeError on another shape; ValueError on text that is not JSON."""
-    data = json.loads(strip_fence(reply))
+def classification_from(data: Any) -> dict[str, Any]:
+    """Read decoded JSON: one object with text `area` and `topic` and a `candidates` list of pairs.
+
+    Raise TypeError on another shape. A missing `candidates` key reads as no candidates.
+    """
     if not isinstance(data, dict):
         raise TypeError("reply is not a JSON object")
-    return data
-
-
-def parse_classification(reply: str) -> dict[str, Any]:
-    """Read the model reply: one JSON object with text `area` and `topic` and a `candidates` list of pairs.
-
-    Raise TypeError on another shape; `json.loads` raises ValueError on text that is not JSON.
-    A code fence around the reply is dropped first. A missing `candidates` key reads as no candidates.
-    """
-    data = _reply_object(reply)
     if not isinstance(data.get("area"), str) or not isinstance(data.get("topic"), str):
         raise TypeError("reply lacks a text area or topic")
     candidates = data.get("candidates", [])
     if not isinstance(candidates, list) or not all(_is_pair(item) for item in candidates):
         raise TypeError("candidates is not a list of {area, topic} objects")
     return {"area": data["area"], "topic": data["topic"], "candidates": candidates}
+
+
+def parse_classification(reply: str) -> dict[str, Any]:
+    """Read the model reply as a classification; a fence is dropped and missing closers repaired first.
+
+    Raise TypeError on another shape; ValueError (ReplyJsonError) on text that is not JSON.
+    """
+    data, _repaired = parse_model_json(reply)
+    return classification_from(data)
 
 
 def _picks(raw: Any, chunk_ids: list[Any]) -> list[Any]:
@@ -140,6 +145,21 @@ def _request(payload: str, cap: int) -> tuple[str, str, list[Any] | None, list[A
     return SCAN_CHUNKS_SYSTEM_PROMPT, user, chunk_ids, dropped_ids
 
 
+def _classification_parser(
+    chunk_ids: list[Any] | None, unseen_ids: list[Any] | None
+) -> Callable[[Any], dict[str, Any]]:
+    """The parser for one request: the classification, and for a chunked page its picks and unseen ids."""
+
+    def parse(data: Any) -> dict[str, Any]:
+        result = classification_from(data)
+        if chunk_ids is not None and unseen_ids is not None:
+            result["picks"] = _picks(data.get("picks"), chunk_ids)
+            result["unseen"] = unseen_ids
+        return result
+
+    return parse
+
+
 def handle(job: Job, router: Router, client: CoreClient) -> None:
     """Classify one leased scan page; post the classification as its output, or fail the job.
 
@@ -150,16 +170,14 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
     try:
         system, user, chunk_ids, unseen_ids = _request(job.payload, cap)
-        routed = router.route(SCAN_CLASS, system, user)
-        result = parse_classification(routed.reply)
-        if chunk_ids is not None and unseen_ids is not None:
-            result["picks"] = _picks(_reply_object(routed.reply).get("picks"), chunk_ids)
-            result["unseen"] = unseen_ids
+        asked = ask_json(
+            router, SCAN_CLASS, system, user, _classification_parser(chunk_ids, unseen_ids)
+        )
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or parse failure must fail this job, not stop the worker
         log.warning("job %s failed while classifying the scan: %s", job.id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
-    log.info("job %s classified the scan by engine %s", job.id, routed.engine)
-    client.output(job.id, result)
+    log.info("job %s classified the scan by engine %s", job.id, asked.engine)
+    client.output(job.id, asked.value)
