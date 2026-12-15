@@ -1833,6 +1833,7 @@
                   "relay_offline",
                   "relay_timeout",
                   "model_error",
+                  "parse_error",
                   "provider_unavailable",
                   "no_cloud_key",
                   "no_engine",
@@ -2735,6 +2736,18 @@
             ],
             "title": "Found In"
           },
+          "message": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
           "outcome": {
             "enum": [
               "not_configured",
@@ -2744,6 +2757,7 @@
               "timeout",
               "unreachable",
               "model_error",
+              "parse_error",
               "no_cloud_key",
               "unavailable",
               "no_engine",

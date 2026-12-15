@@ -13,6 +13,7 @@ export const FAILURE_OUTCOMES = [
   "timeout",
   "unreachable",
   "model_error",
+  "parse_error",
   "no_cloud_key",
   "unavailable",
   "no_engine",
