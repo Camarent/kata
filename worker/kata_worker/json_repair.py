@@ -8,6 +8,8 @@ from typing import Any
 
 FENCE = "```"
 CLOSER_OF = {"{": "}", "[": "]"}
+# A real reply nests a few levels; this stays far below the default recursion limit of the decoder.
+MAX_NESTING = 200
 
 
 def strip_fence(text: str) -> str:
@@ -82,8 +84,29 @@ def _insert_closers(text: str) -> str:
     return "".join(out)
 
 
+def _too_deep(text: str) -> bool:
+    """True when `text` opens more than MAX_NESTING objects or arrays at once (brackets in strings do not count)."""
+    depth = 0
+    for char, inside in _scan(text):
+        if inside:
+            continue
+        if char in CLOSER_OF:
+            depth += 1
+            if depth > MAX_NESTING:
+                return True
+        elif char in "}]" and depth:
+            depth -= 1
+    return False
+
+
 def _loads(text: str) -> Any:
-    """json.loads that raises ValueError for a reply nested too deep for the decoder."""
+    """json.loads that raises ValueError for a reply nested too deep for the decoder.
+
+    The depth is capped here, not left to the decoder: how deep it goes before RecursionError differs
+    between Python builds.
+    """
+    if _too_deep(text):
+        raise ValueError("model reply is nested too deep to decode")
     try:
         return json.loads(text)
     except RecursionError as err:
