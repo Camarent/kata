@@ -19,7 +19,7 @@ import pytest
 from browser.fake_local_model import MODEL_NAME, fake_local_model
 from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, panel_url
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
-from browser.stub_core import stub_core
+from browser.stub_core import JOB_FAILED, scan_job_routes, stub_core
 from browser.waits import wait_text, wait_until
 from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
 
@@ -34,7 +34,7 @@ CHECK_SELECTOR = ".local-model-check"
 STATUS_SELECTOR = ".local-model-status"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
 SCAN_LABEL = "pan"
-SCANNING_TEXT = "scanning"
+SCANNING_TEXT = "Scanning"
 OFFLINE_PROBE_TEXT = "Answers: no. local model server is offline"
 ANSWERING_TEXT = f"Answers: yes (model {MODEL_NAME})"
 # The connection detail text of a core that does not answer its health probe (extension/src/ui/strings.ts TEXT_CONN_DETAIL).
@@ -83,31 +83,34 @@ STUB_ROUTES_FAILED_SERVER_DOWN = {
     "/jobs": {"id": 1},
     "/jobs/1": {"status": "failed", "error": "unreachable"},
 }
-# A done scan whose second block failed: the partial result keeps the concept row and the failed block.
-STUB_ROUTES_DONE_PARTIAL = {
-    **_done_routes("new"),
-    "/jobs/1": {
-        "status": "done",
-        "output": {
-            "blocks": [
-                {
-                    "blockId": 0,
-                    "concepts": [
-                        {
-                            "word": "pan",
-                            "conceptId": 7,
-                            "label": SCAN_LABEL,
-                            "definition": "a cooking pan",
-                            "state": "new",
-                            "candidates": [],
-                        }
-                    ],
-                },
-                {"blockId": 1, "error": "failed"},
-            ]
-        },
-    },
+# A done scan whose second chunk failed: the 3-chunk page of the quality flow, chunk 1 fails at once.
+PARTIAL_PAGE_PATH = "/scan_quality.html"
+PARTIAL_WORDS = ("Heat", "memory", "disk")
+PARTIAL_CLASSIFY = {
+    "areaId": 1,
+    "topicId": 1,
+    "area": "physics",
+    "topic": "Virtual machines",
+    "candidates": [],
+    "picks": [0, 1, 2],
 }
+RETRY_FAILED_TEXT = "Retry failed chunks"
+
+
+def _partial_chunk(chunk: int, _attempt: int) -> Any:
+    if chunk == 1:
+        return JOB_FAILED
+    concept = {
+        "word": PARTIAL_WORDS[chunk],
+        "conceptId": 7 + chunk,
+        "label": PARTIAL_WORDS[chunk].capitalize(),
+        "definition": f"what {PARTIAL_WORDS[chunk]} means",
+        "state": "new",
+        "candidates": [],
+    }
+    return {"blocks": [{"blockId": chunk, "concepts": [concept]}]}
+
+
 # Makes the lesson tab active (the background scans the active tab), then clicks the Scan page button.
 # The last argument of execute_async_script is the callback.
 ACTIVATE_LESSON_AND_SCAN = """
@@ -183,6 +186,9 @@ def _scan_screen(
     routes: dict[str, Any],
     ready_text: str | None,
     color_scheme: str | None = None,
+    lesson_path: str = LESSON_PATH,
+    bodies: list[str] | None = None,
+    job_poll: str = "/jobs/1",
 ) -> Generator[None]:
     """Signed-in panel with one scan started from the lesson tab; yields once the scan state is drawn.
 
@@ -192,20 +198,20 @@ def _scan_screen(
     """
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     received: list[str] = []
-    driver.get(f"{page_server}{LESSON_PATH}")
+    driver.get(f"{page_server}{lesson_path}")
     driver.switch_to.new_window("tab")
     if color_scheme is not None:
         force_scheme(driver, browser_name, color_scheme)
     open_panel(driver, browser_name)
-    with stub_core(routes, received) as core_base:
+    with stub_core(routes, received, bodies=bodies) as core_base:
         seed_session(driver, core_base)
         grant_host_permission(driver, core_base)
         driver.get(panel_url(browser_name))
         _wait_until(driver, f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')")
-        reply = driver.execute_async_script(ACTIVATE_LESSON_AND_SCAN, LESSON_PATH)
+        reply = driver.execute_async_script(ACTIVATE_LESSON_AND_SCAN, lesson_path)
         assert not (isinstance(reply, dict) and "error" in reply), reply
         webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS).until(
-            lambda _d: any(request.endswith("/jobs/1") for request in received)
+            lambda _d: any(request.endswith(job_poll) for request in received)
         )
         # The status line sits outside the scan section, so the text is read from the whole page.
         if ready_text is None:
@@ -339,7 +345,18 @@ def _scan_failed_server_down(driver: Any, browser_name: str, page_server: str) -
 
 @contextmanager
 def _scan_done_partial(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
-    with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_DONE_PARTIAL, SCAN_LABEL):
+    bodies: list[str] = []
+    routes = scan_job_routes(bodies, PARTIAL_CLASSIFY, _partial_chunk)
+    with _scan_screen(
+        driver,
+        browser_name,
+        page_server,
+        routes,
+        RETRY_FAILED_TEXT,
+        lesson_path=PARTIAL_PAGE_PATH,
+        bodies=bodies,
+        job_poll="/jobs/3",
+    ):
         yield
 
 
