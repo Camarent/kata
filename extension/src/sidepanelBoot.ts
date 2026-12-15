@@ -47,6 +47,7 @@ export interface PanelChromeLike {
   storage: { local: StorageArea; onChanged?: StorageChangeSource; session?: SessionArea };
   permissions: {
     request(request: OriginsRequest): Promise<boolean>;
+    contains(request: OriginsRequest): Promise<boolean>;
     remove(request: OriginsRequest): Promise<boolean>;
     onRemoved: { addListener(listener: (removed: { origins?: string[] }) => void): void };
   };
@@ -215,6 +216,7 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
       storage: { local: chrome.storage.local, onChanged: chrome.storage.onChanged, session: chrome.storage.session },
       permissions: {
         request: (request) => chrome.permissions.request(request),
+        contains: (request) => chrome.permissions.contains(request),
         remove: (request) => chrome.permissions.remove(request),
         onRemoved: chrome.permissions.onRemoved,
       },
