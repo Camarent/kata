@@ -484,6 +484,35 @@ describe("concept scan over a fake tab", () => {
   });
 });
 
+describe("concept rescan stops on navigation only to another page", () => {
+  async function watchedScanner() {
+    const { api, scanner } = pageWithChunks(PAGE_BLOCKS);
+    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    if ("error" in first) throw new Error(first.error);
+    scanner.startRescan(TAB, PAGE_KEY, first);
+    return { api, scanner };
+  }
+
+  it("a fragment-only change of the watched page keeps the rescan", async () => {
+    const { scanner } = await watchedScanner();
+    scanner.tabNavigated(TAB, `${PAGE_URL}#part-2`);
+    expect(scanner.current()).toBeDefined();
+    scanner.stopRescan();
+  });
+
+  it("navigation to another page stops the rescan", async () => {
+    const { scanner } = await watchedScanner();
+    scanner.tabNavigated(TAB, "https://ex.test/other-lesson");
+    expect(scanner.current()).toBeUndefined();
+  });
+
+  it("an unparsable url counts as another page and stops the rescan", async () => {
+    const { scanner } = await watchedScanner();
+    scanner.tabNavigated(TAB, "not a url");
+    expect(scanner.current()).toBeUndefined();
+  });
+});
+
 const PANEL_TAB = 90;
 const PANEL_ORIGIN = "moz-extension://ext.test/";
 
