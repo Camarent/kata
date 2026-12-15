@@ -11,7 +11,6 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - Host: Ubuntu Server LTS, 2 cores, 3 GB memory, 32 GB disk; Docker installed by [deploy/provision-vm.sh](../../deploy/provision-vm.sh); the private network client is a prerequisite installed by hand (ufw allows its interface, [provision-vm.sh](../../deploy/provision-vm.sh)).
 - No public access: the reverse proxy (caddy) serves TLS over the private network only, with cert files written by `deploy/systemd/kata-cert.service`.
 - [deploy/ship.sh](../../deploy/ship.sh) runs a deep health check after each start ([deploy/ship.sh](../../deploy/ship.sh) `deep_health`).
-- The restore drill ([deploy/restore.sh](../../deploy/restore.sh), design 4.3 steps 3 to 5) runs against a temporary Postgres; its tests are in [tests/scripts/test_restore.py](../../tests/scripts/test_restore.py). Those tests seed `jobs` rows (the `devices` table is gone after migration 0028), and a device entry in the tombstone is skipped on replay.
 
 ## Public surface
 - `deploy/Dockerfile` base stage `FROM ${PY_BASE_IMAGE}@${PY_BASE_DIGEST}` (base stage; the image runs Python 3.14, the `PY_BASE_IMAGE` pin); runtime stage; `USER kata`; `CMD ["python", "-m", "kata_core"]`.
@@ -33,8 +32,6 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - `deploy/env/small.env` (`KATA_MEM_CORE=768m`, default for the 3 GB VM); `deploy/env/large.env`.
 - [deploy/kata.host.toml](../../deploy/kata.host.toml) `[core]`: host config template, same keys as [config/kata.example.toml](../../config/kata.example.toml). Includes the `[exam_mode]` section (the model sections are gone, see `docs/deployment.md`), and the `[oidc]`, `[learn_api]` and `[term]` sections with the worker OAuth client keys. The `[auth]` token keys and the worker `token_env` key are gone.
 - `deploy/backup.sh` needs `KATA_BACKUP_DIR`; `pg_dump -Fc`; `openssl enc -aes-256-cbc -pbkdf2`; writes the `.dump.enc.hmac` sidecar.
-- [deploy/restore.sh](../../deploy/restore.sh) usage `[--dry-run] <dump.enc> <target-database> [counts.json]`; `--dry-run`; `verify_sidecar` (refuses a dump without a matching `.hmac`).
-- [deploy/relocate.sh](../../deploy/relocate.sh) usage; `--dry-run`; `--confirm-maintenance` (real run needs it).
 - [deploy/provision-vm.sh](../../deploy/provision-vm.sh) `main`; `--dry-run` (any user); without it, needs root.
 
 ## Key files
@@ -45,7 +42,7 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - [deploy/secrets.example/README.md](../../deploy/secrets.example/README.md) - secret file layout; real files go in `deploy/secrets/` (git-ignored).
 - [deploy/ship.sh](../../deploy/ship.sh) - dev side: build `kata:<sha>`, check, ship image and deploy files to the VM, start, deep health check (`--dry-run`, `--rollback <tag>`).
 - [deploy/compose.build.yaml](../../deploy/compose.build.yaml) - build override, used only by [ship.sh](../../deploy/ship.sh) on dev.
-- `deploy/backup.sh`, [deploy/restore.sh](../../deploy/restore.sh), [deploy/relocate.sh](../../deploy/relocate.sh), `deploy/systemd/` - nightly encrypted dump, drill, host move, certificate renewal (`kata-cert.*`).
+- `deploy/backup.sh`, `deploy/systemd/` - nightly encrypted dump, certificate renewal (`kata-cert.*`).
 - [deploy/provision-vm.sh](../../deploy/provision-vm.sh) - fresh VM setup (Docker, swap, ufw, unattended upgrades).
 
 ## Invariants and gotchas
@@ -66,6 +63,6 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 
 ## Depends on / used by
 - Depends on: `core/` (image contents, `kata_core` entry points), [config/kata.example.toml](../../config/kata.example.toml) (template keys must match, checked by [scripts/deploy/validate_stack.py](../../scripts/deploy/validate_stack.py); `[exam_mode]` included), the `PyJWT[crypto]==2.13.0` dependency of [pyproject.toml](../../pyproject.toml) (OIDC token checks; installed in the image), Docker compose, the network client on the host.
-- Used by: [docs/deployment.md](../deployment.md) (operator steps); `tests/scripts/test_backup.py`, [test_restore.py](../../tests/scripts/test_restore.py), [test_relocate.py](../../tests/scripts/test_relocate.py), [test_provision_vm.py](../../tests/scripts/test_provision_vm.py), [test_validate_stack.py](../../tests/scripts/test_validate_stack.py), [test_check_image_rules.py](../../tests/scripts/test_check_image_rules.py), [test_caddyfile_rules.py](../../tests/scripts/test_caddyfile_rules.py), [test_ship.py](../../tests/scripts/test_ship.py), [test_cert_units.py](../../tests/scripts/test_cert_units.py), [test_compose_pins.py](../../tests/scripts/test_compose_pins.py).
+- Used by: [docs/deployment.md](../deployment.md) (operator steps); `tests/scripts/test_backup.py`, [test_provision_vm.py](../../tests/scripts/test_provision_vm.py), [test_validate_stack.py](../../tests/scripts/test_validate_stack.py), [test_check_image_rules.py](../../tests/scripts/test_check_image_rules.py), [test_caddyfile_rules.py](../../tests/scripts/test_caddyfile_rules.py), [test_ship.py](../../tests/scripts/test_ship.py), [test_cert_units.py](../../tests/scripts/test_cert_units.py), [test_compose_pins.py](../../tests/scripts/test_compose_pins.py).
 
 - Worker auth: [deploy/compose.yaml](../../deploy/compose.yaml) exports the `worker_token` secret as `KATA_WORKER_CLIENT_SECRET` (the OAuth client secret of the worker's Pocket ID client), and [deploy/kata.host.toml](../../deploy/kata.host.toml) has `[worker] client_id`, which the owner sets to the learn client id (the template value is an empty placeholder); no device token is issued any more.

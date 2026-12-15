@@ -157,7 +157,7 @@ The `pgdata` volume must be mounted at `/var/lib/postgresql`, not at `/var/lib/p
 2. Stop the stack: `docker compose --env-file env/vm.env -f compose.yaml down` in `/opt/kata/deploy`.
 3. Remove the old data volume: `docker volume rm kata_pgdata`. Only do this after you check the dump decrypts and lists (`openssl enc -d ... | pg_restore -l`).
 4. On dev, change `POSTGRES_IMAGE` and `POSTGRES_DIGEST` in [deploy/versions.env](../deploy/versions.env) and ship the new file set. Start only Postgres on the VM (`docker compose --env-file env/vm.env -f compose.yaml up -d postgres`), and wait until it is healthy.
-5. Restore into the empty database with [restore.sh](../deploy/restore.sh) (Restore drill), then start the whole stack and run the deep health check.
+5. Restore into the empty database from the dump, then start the whole stack and run the deep health check.
 
 ## VM full (disk)
 
@@ -196,7 +196,7 @@ relocate.sh --dry-run
 relocate.sh --confirm-maintenance <source-database> <target-database>
 ```
 
-The script copies config and secret files by path, takes row counts, dumps through `backup.sh`, and restores through [restore.sh](../deploy/restore.sh). It needs `KATA_RELOCATE_TOMBSTONE`; without the tombstone, revoked tokens and deleted data would come back. You do these steps by hand, and the script prints them as reminders: switch the old core to maintenance mode (the core has no maintenance command yet), start the new core and run the deep health check, switch the address, and keep the stopped old database for the set days before you wipe it.
+The script copies config and secret files by path, takes row counts, dumps through `backup.sh`, and restores from the dump. It needs `KATA_RELOCATE_TOMBSTONE`; without the tombstone, revoked tokens and deleted data would come back. You do these steps by hand, and the script prints them as reminders: switch the old core to maintenance mode (the core has no maintenance command yet), start the new core and run the deep health check, switch the address, and keep the stopped old database for the set days before you wipe it.
 
 ## Learn platform: operator steps (Pocket ID)
 
