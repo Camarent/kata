@@ -101,11 +101,10 @@ Entries are grouped by component: core, worker, extension, trainer, deploy.
 - fix add-source flow and track tree section
 - inventory of track tree and list items
 
-## [0.4.25] - 2026-12-13
+## [0.4.26] - 2026-12-13
 
 ### Added
 
-- exam proposals rows carry concept aliases
 - page route queues model fallback text with max_page_chars cap
 - fetch and store rules at start, send every question read
 - proposal rows show Known or Needs practice target
@@ -124,6 +123,23 @@ Entries are grouped by component: core, worker, extension, trainer, deploy.
 - regenerate docs/openapi.json to match exam-mode routes
 - regenerate docs/openapi.json after exam-mode merge
 - catch deep-nesting in rules load, drop unused RULES_VERSION, name picked gap
+
+### Changed
+
+- document negative signal position rule of the worker lane
+- public names across exam-mode modules, no private cross-imports
+- ruff format recorder browser tests
+- record rules, fallback, import and their routes
+- drop PARTIAL status from gap report
+
+## [0.4.25] - 2026-12-13
+
+### Added
+
+- exam proposals rows carry concept aliases
+
+### Fixed
+
 - one scan outcome rule so a failed chunk ends the scan failed
 - set real viewport width in controls browser test
 - jobs line shows Done for a quiz-source add the user left during its send
@@ -138,11 +154,6 @@ Entries are grouped by component: core, worker, extension, trainer, deploy.
 
 ### Changed
 
-- document negative signal position rule of the worker lane
-- public names across exam-mode modules, no private cross-imports
-- ruff format recorder browser tests
-- record rules, fallback, import and their routes
-- drop PARTIAL status from gap report
 - one pinHidden rule for the section quiz pin
 - per-screen shot sub-table in closing report
 - describe jobs line, also-known-as undo and quiz pin dismissal
