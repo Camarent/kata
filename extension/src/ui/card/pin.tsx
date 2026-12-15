@@ -101,11 +101,12 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
   const onMove = (event: MouseEvent): void => {
     if (grab) place(event.clientX - grab.dx, event.clientY - grab.dy);
   };
+  // The drag listeners sit on window in the capture phase: a page handler that stops propagation cannot swallow them.
   const endDrag = (): void => {
     grab = null;
-    document.removeEventListener("pointermove", onMove);
-    document.removeEventListener("pointerup", onUp);
-    document.removeEventListener("pointercancel", onCancel);
+    window.removeEventListener("pointermove", onMove, true);
+    window.removeEventListener("pointerup", onUp, true);
+    window.removeEventListener("pointercancel", onCancel, true);
     document.documentElement.style.userSelect = savedUserSelect;
   };
   const onUp = (): void => {
@@ -138,9 +139,9 @@ export async function mountPin(parent: ParentNode & Node, store: PinPositionStor
       (event.currentTarget as Element).setPointerCapture(event.pointerId);
       savedUserSelect = document.documentElement.style.userSelect;
       document.documentElement.style.userSelect = "none";
-      document.addEventListener("pointermove", onMove);
-      document.addEventListener("pointerup", onUp);
-      document.addEventListener("pointercancel", onCancel);
+      window.addEventListener("pointermove", onMove, true);
+      window.addEventListener("pointerup", onUp, true);
+      window.addEventListener("pointercancel", onCancel, true);
     },
   };
 
