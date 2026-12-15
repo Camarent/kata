@@ -30,7 +30,7 @@ SCAN_SYSTEM_PROMPT = (
     "area, topic, blocks ([{id, text}]) and known (the concept names of this topic). "
     "For each block, list the concepts it teaches. Reply with one JSON object only, shaped as "
     '{"blocks": [{"id": <block id>, "concepts": [{"word": <text as written in the block>, '
-    '"name": <canonical concept name>, "definition": <one line>, "candidates": [<concept name>]}]}]}. '
+    '"name": <canonical concept name>, "definition": <one sentence of at most 25 words>, "candidates": [<concept name>]}]}]}. '
     "Use the name from known when the concept is there. A synonym or alias is one concept: "
     "name it with the canonical concept name, not with the word. "
     "A concept name is a short noun phrase of at most 4 words, never a sentence or a definition. "
