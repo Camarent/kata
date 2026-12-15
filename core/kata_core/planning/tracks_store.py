@@ -179,6 +179,18 @@ def get_track(conn: psycopg.Connection[Any], user_id: int, track_id: int) -> Tra
     return _track(row, _load_items(conn, [track_id])[track_id])
 
 
+def module_titles(
+    conn: psycopg.Connection[Any], user_id: int, module_ids: Sequence[int]
+) -> dict[int, str]:
+    """Titles of the syllabus modules of `user_id` among `module_ids`; a foreign or missing id is absent."""
+    rows = conn.execute(
+        "SELECT m.id, m.title FROM syllabus_module m JOIN syllabus s ON s.id = m.syllabus_id "
+        "WHERE s.user_id = %s AND m.id = ANY(%s::bigint[])",
+        (user_id, list(module_ids)),
+    ).fetchall()
+    return {int(r[0]): str(r[1]) for r in rows}
+
+
 def list_tracks(
     conn: psycopg.Connection[Any],
     user_id: int,

@@ -30,6 +30,7 @@ from kata_core.planning.tracks_store import (
     get_point,
     get_track,
     list_tracks,
+    module_titles,
     update_track,
 )
 
@@ -130,7 +131,13 @@ def _track_out(track: Track) -> TrackOut:
         priority=track.priority,
         status=track.status,
         items=[
-            ItemOut(position=i.position, module_id=i.module_id, label=i.label, action=i.action, minutes=i.minutes)
+            ItemOut(
+                position=i.position,
+                module_id=i.module_id,
+                label=i.label,
+                action=i.action,
+                minutes=i.minutes,
+            )
             for i in track.items
         ],
         created_at=track.created_at.isoformat(),
@@ -152,7 +159,9 @@ def _point_out(point: DecisionPoint) -> PointOut:
     )
 
 
-def _specs(conn: psycopg.Connection[Any], user_id: int, items: list[ItemIn], cfg: Config) -> list[ItemSpec]:
+def _specs(
+    conn: psycopg.Connection[Any], user_id: int, items: list[ItemIn], cfg: Config
+) -> list[ItemSpec]:
     """Turn request items into stored specs. 422 when a module is not in a syllabus of `user_id`.
 
     A module item takes its title as label and, unless given, the `[planning] minutes_learn` minutes.
@@ -160,12 +169,7 @@ def _specs(conn: psycopg.Connection[Any], user_id: int, items: list[ItemIn], cfg
     module_ids = sorted({i.module_id for i in items if i.module_id is not None})
     titles: dict[int, str] = {}
     if module_ids:
-        rows = conn.execute(
-            "SELECT m.id, m.title FROM syllabus_module m JOIN syllabus s ON s.id = m.syllabus_id "
-            "WHERE s.user_id = %s AND m.id = ANY(%s::bigint[])",
-            (user_id, module_ids),
-        ).fetchall()
-        titles = {int(r[0]): str(r[1]) for r in rows}
+        titles = module_titles(conn, user_id, module_ids)
         missing = [m for m in module_ids if m not in titles]
         if missing:
             raise HTTPException(status_code=422, detail=f"module not found: {missing[0]}")
@@ -181,7 +185,9 @@ def _specs(conn: psycopg.Connection[Any], user_id: int, items: list[ItemIn], cfg
     return specs
 
 
-def _journal(conn: psycopg.Connection[Any], user_id: int, track_id: int, change: str, at: datetime) -> None:
+def _journal(
+    conn: psycopg.Connection[Any], user_id: int, track_id: int, change: str, at: datetime
+) -> None:
     write_entry(conn, user_id, TRACK_CHANGED_KIND, {"track_id": track_id, "change": change}, at)
 
 
@@ -223,7 +229,9 @@ def get_track_route(track_id: int, ctx: Caller, conn: Conn) -> TrackOut:
 
 
 @router.patch("/v1/tracks/{track_id}", response_model=TrackOut)
-def patch_track_route(track_id: int, body: TrackPatch, ctx: Caller, conn: Conn, cfg: Cfg) -> TrackOut:
+def patch_track_route(
+    track_id: int, body: TrackPatch, ctx: Caller, conn: Conn, cfg: Cfg
+) -> TrackOut:
     """Change the given fields (`items` replaces all) and journal `plan.track_changed`. 404 when not the caller's."""
     now = datetime.now(UTC)
     with conn.transaction():

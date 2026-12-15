@@ -7,6 +7,7 @@ concurrent workers never claim the same job until the lock is released.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -196,3 +197,40 @@ def get_job(conn: psycopg.Connection[Any], job_id: int, user_id: int) -> Job | N
         (job_id, user_id),
     ).fetchone()
     return None if row is None else _job(row)
+
+
+def leased_owner(
+    conn: psycopg.Connection[Any], job_id: int, lease_expires_at: datetime | None
+) -> int | None:
+    """The owner of job `job_id` when it is leased (and, when `lease_expires_at` is set, on that lease)."""
+    row = conn.execute(
+        "SELECT user_id FROM jobs WHERE id = %s AND status = 'leased' "
+        "AND (%s::timestamptz IS NULL OR lease_expires_at = %s)",
+        (job_id, lease_expires_at, lease_expires_at),
+    ).fetchone()
+    return None if row is None else int(row[0])
+
+
+def payload_document_id(conn: psycopg.Connection[Any], job_id: int) -> int | None:
+    """The `document_id` of job `job_id`'s payload, or None when the payload carries none."""
+    row = conn.execute("SELECT payload FROM jobs WHERE id = %s", (job_id,)).fetchone()
+    if row is None:
+        return None
+    try:
+        data = json.loads(row[0])
+    except json.JSONDecodeError:
+        return None
+    document_id = data.get("document_id") if isinstance(data, dict) else None
+    if not isinstance(document_id, int) or isinstance(document_id, bool):
+        return None
+    return document_id
+
+
+def topic_row(conn: psycopg.Connection[Any], topic_id: int) -> tuple[Any, ...] | None:
+    """The `(id, category name, label)` row of topic `topic_id`, or None when it is missing."""
+    row = conn.execute(
+        "SELECT t.id, c.name, t.label FROM topics t JOIN categories c ON c.id = t.category_id "
+        "WHERE t.id = %s",
+        (topic_id,),
+    ).fetchone()
+    return None if row is None else tuple(row)

@@ -31,6 +31,7 @@ from kata_core.jobs.queue import (
     fail,
     get_job,
     store_output,
+    topic_row,
 )
 from kata_core.jobs.runner import Registry, run_output_hook
 from kata_core.modelhost import spec as modelhost_spec
@@ -125,11 +126,7 @@ class JobStatusResponse(BaseModel):
 
 
 def _topic_ref(conn: psycopg.Connection[Any], topic_id: int) -> TopicRef:
-    row = conn.execute(
-        "SELECT t.id, c.name, t.label FROM topics t JOIN categories c ON c.id = t.category_id "
-        "WHERE t.id = %s",
-        (topic_id,),
-    ).fetchone()
+    row = topic_row(conn, topic_id)
     if row is None:
         raise RuntimeError(f"topic {topic_id} missing after ensure_topic")
     return TopicRef(id=int(row[0]), category=str(row[1]), label=str(row[2]))
