@@ -280,6 +280,23 @@ describe("runEngine", () => {
     const second = await runEngine("local", request("local"), deps);
     expect(second.kind === "ok" && second.result.engine).toBe("local");
   });
+
+  it("failed_probe_with_no_cloud_key_gives_no_engine_with_missing_note", async () => {
+    const ok = serve({});
+    const { deps } = await harness({
+      cloudKey: false,
+      answer: (url) => (url.endsWith("/v1/models") ? new Response("down", { status: 503 }) : ok(url)),
+    });
+    const outcome = await runEngine("local", request("local"), deps);
+    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "both" });
+  });
+
+  it("fresh_deps_with_reachable_local_model_probe_and_answer_local", async () => {
+    const { deps, urls } = await harness({ answer: serve({}) });
+    const outcome = await runEngine("local", request("local"), deps);
+    expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
+    expect(urls.some((url) => url.endsWith("/v1/models"))).toBe(true);
+  });
 });
 
 describe("loadEngineOrder", () => {
