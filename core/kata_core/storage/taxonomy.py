@@ -7,6 +7,7 @@ private row.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import psycopg
@@ -163,3 +164,19 @@ def list_visible_topics(
         (int(topic_id), str(cat), str(label), bool(private))
         for topic_id, cat, label, private in rows
     ]
+
+
+def concept_places(
+    conn: psycopg.Connection[Any], concept_ids: Sequence[int]
+) -> dict[int, tuple[str, int, str]]:
+    """Concept id -> (area name, topic id, topic label) for each id in `concept_ids`."""
+    if not concept_ids:
+        return {}
+    rows = conn.execute(
+        "SELECT c.id, cat.name, t.id, t.label FROM concepts c "
+        "JOIN topics t ON t.id = c.topic_id "
+        "JOIN categories cat ON cat.id = t.category_id "
+        "WHERE c.id = ANY(%s)",
+        (list(concept_ids),),
+    ).fetchall()
+    return {int(cid): (str(area), int(tid), str(topic)) for cid, area, tid, topic in rows}

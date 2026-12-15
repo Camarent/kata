@@ -18,6 +18,7 @@ import psycopg
 
 from kata_core.storage.exam_results import DISMISSED, StoredResult
 from kata_core.trainer.progress import SaveResult, get_progress, save_delta
+from kata_core.trainer.store import course_item_ids_for_concepts
 
 NO_DOCUMENT = "no document"
 PLACEMENT_KNOWN_STAGE = 4
@@ -54,14 +55,9 @@ def placement_known(
     revision, doc = get_progress(conn, user_id, course_id)
     if doc is None:
         return NO_DOCUMENT
-    rows = conn.execute(
-        "SELECT item_id FROM course_item_map WHERE course_id = %s AND concept_id = ANY(%s)",
-        (course_id, concept_ids),
-    ).fetchall()
     stored = doc.get("items", {})
     delta: dict[str, dict[str, Any]] = {}
-    for row in rows:
-        item_id = str(row[0])
+    for item_id in course_item_ids_for_concepts(conn, course_id, concept_ids):
         record = dict(stored.get(item_id, {"ok": 0, "bad": 0}))
         record["s"] = PLACEMENT_KNOWN_STAGE
         delta[item_id] = record

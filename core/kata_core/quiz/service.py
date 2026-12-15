@@ -19,7 +19,7 @@ from kata_core.jobs.queue import Job
 from kata_core.quiz.allowlist import DEFAULT_SOURCES, HTTPS_SCHEME
 from kata_core.quiz.fetch import fetch_text
 from kata_core.quiz.questions import QuizShapeError, build_prompt, parse_questions
-from kata_core.storage.quiz import put_questions, put_source
+from kata_core.storage.quiz import put_questions, put_source, source_text_sha256
 from kata_core.storage.quiz_sources import allowed_tier, row_licence
 
 # Seconds before one quiz source fetch is abandoned. Not configurable: the fetch has no secrets.
@@ -101,8 +101,8 @@ def store_questions(
     """
     source_id, text = generate_payload_fields(job)
     # The payload text must be the text stored for that source: the reply is checked against it.
-    row = conn.execute("SELECT text_sha256 FROM quiz_source WHERE id = %s", (source_id,)).fetchone()
-    if row is None or row[0] != hashlib.sha256(text.encode("utf-8")).hexdigest():
+    stored_digest = source_text_sha256(conn, source_id)
+    if stored_digest is None or stored_digest != hashlib.sha256(text.encode("utf-8")).hexdigest():
         raise ValueError(f"job {job.id}: payload text does not match quiz source {source_id}")
     raw = output.get("raw")
     if not isinstance(raw, str):
