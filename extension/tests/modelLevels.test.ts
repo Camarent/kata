@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   CLOUD_ONLY_LEVEL,
+  COURSE_MODEL_LEVEL,
   DEFAULT_MODEL_LEVEL,
   TASK_CLASSES,
   defaultModelTable,
@@ -29,19 +30,35 @@ describe("model level table", () => {
   });
 
   it("fails on a copy whose tuple holds an extra name", () => {
-    const source = readFileSync(BASE_PY, "utf8").replace(ANCHOR, `${ANCHOR}"extra", `);
+    const source = readFileSync(BASE_PY, "utf8").replace(
+      ANCHOR,
+      `${ANCHOR}"extra", `,
+    );
     expect([...TASK_CLASSES]).not.toEqual(workerTaskClasses(source));
   });
 
-  it("maps every class to the default level except vision to the cloud", () => {
+  it("maps every class to the default level except generate_course and vision", () => {
     const table = defaultModelTable();
     expect(Object.keys(table).sort()).toEqual([...TASK_CLASSES].sort());
     for (const taskClass of TASK_CLASSES) {
-      const expected = taskClass === "vision" ? CLOUD_ONLY_LEVEL : DEFAULT_MODEL_LEVEL;
+      const expected =
+        taskClass === "vision"
+          ? CLOUD_ONLY_LEVEL
+          : taskClass === "generate_course"
+            ? COURSE_MODEL_LEVEL
+            : DEFAULT_MODEL_LEVEL;
       expect(table[taskClass]).toBe(expected);
     }
+    expect(table.generate_course).toBe("kata-m");
+    expect(table.scan_extract).toBe("kata-l");
+    expect(table.vision).toBe("cloud");
     expect(DEFAULT_MODEL_LEVEL).toBe("kata-l");
     expect(CLOUD_ONLY_LEVEL).toBe("cloud");
+  });
+
+  it("lets a user-edited entry win over the default for generate_course", () => {
+    const table = { ...defaultModelTable(), generate_course: "kata-l" };
+    expect(modelForClass(table, "generate_course")).toBe("kata-l");
   });
 
   it("returns the table level for a listed class", () => {
