@@ -22,10 +22,17 @@ function resultErrorReason(result: ConceptScanError): "timeout" | "failed" {
   return result.error === "timed out" ? "timeout" : "failed";
 }
 
-/** The failed job's code and provider outcomes of a scan error; empty when the job stored no code. */
+/** The failed job's code, provider outcomes, id and failure time of a scan error; empty when the error carries none. */
 function failureOf(error: ConceptScanError): { failure?: ScanFailure } {
-  if (error.code === undefined) return {};
-  return { failure: { code: error.code, detail: providerOutcomes(error.detail ?? []) } };
+  if (error.code === undefined && error.jobId === undefined) return {};
+  return {
+    failure: {
+      ...(error.code === undefined ? {} : { code: error.code }),
+      detail: providerOutcomes(error.detail ?? []),
+      ...(error.jobId === undefined ? {} : { jobId: error.jobId }),
+      ...(error.time === undefined ? {} : { time: error.time }),
+    },
+  };
 }
 
 /** True when the reply data is a scan error (`{ error }`), not a result. */

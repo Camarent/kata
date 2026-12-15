@@ -102,12 +102,15 @@ export interface ConceptScanResult {
 
 /**
  * A failed scan: `error` is the reason, never a thrown exception. `code` and `detail` are set only when
- * the failed job stored a failure code, as a failed chunk's are.
+ * the failed job stored a failure code, as a failed chunk's are. `jobId` and `time` are set when the scan
+ * ended on a failed job: its id and the ISO time it was reported failed.
  */
 export interface ConceptScanError {
   error: string;
   code?: string;
   detail?: ModelhostFailureDetail[];
+  jobId?: number;
+  time?: string;
 }
 
 /** Thrown by `waitForOutput` when a job runs past `maxWaitMs`; a chunk retries on it, other failures do not. */
@@ -119,11 +122,17 @@ class JobTimedOut extends Error {}
  */
 class JobFailed extends Error {
   readonly failure: Pick<ScanChunkStatus, "code" | "detail">;
+  /** Id of the job that failed. */
+  readonly jobId: number;
+  /** ISO time the job was reported failed. */
+  readonly time: string;
 
-  constructor(output: Record<string, unknown> | null | undefined) {
+  constructor(output: Record<string, unknown> | null | undefined, jobId: number) {
     super("job failed");
     const code = output?.error;
     this.failure = typeof code === "string" ? { code, detail: readFailureDetail(output?.detail) } : {};
+    this.jobId = jobId;
+    this.time = new Date().toISOString();
   }
 }
 
@@ -146,7 +155,7 @@ async function waitForOutput(
       if (!status.output) throw new Error("job has no output");
       return status.output;
     }
-    if (status.status === "failed") throw new JobFailed(status.output);
+    if (status.status === "failed") throw new JobFailed(status.output, jobId);
     if (Date.now() - started >= opts.maxWaitMs) throw new JobTimedOut("timed out");
     await sleep(opts.pollMs);
   }
@@ -401,6 +410,7 @@ export async function runConceptScan(
     return { ...target, blocks, chunks };
   } catch (err) {
     const failure = err instanceof JobFailed ? err.failure : {};
-    return { error: err instanceof Error ? err.message : String(err), ...failure };
+    const job = err instanceof JobFailed ? { jobId: err.jobId, time: err.time } : {};
+    return { error: err instanceof Error ? err.message : String(err), ...job, ...failure };
   }
 }

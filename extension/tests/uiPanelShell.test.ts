@@ -4,7 +4,7 @@ import type { SettingsPageHandlers } from "../src/types";
 import { button } from "../src/ui/dom";
 import { routeScreen } from "../src/ui/panel/router";
 import { SCREENS } from "../src/ui/panel/screens";
-import { EXAM_MODE_TEXT, INLINE_PENDING_COPY, PIN_TEXT, TEXT_CONN_CHECKING, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
+import { EXAM_MODE_TEXT, INLINE_PENDING_COPY, PIN_TEXT, SCAN_STATUS_COPY, TEXT_CONN_CHECKING, TEXT_CONN_DETAIL, TEXT_OFFLINE_QUEUE, TEXT_SIGNED_OUT, TEXT_SIGNIN } from "../src/ui/strings";
 import { renderScanStrip } from "../src/ui/panel/scanStrip";
 import { OidcSettingsError } from "../src/oidcSettings";
 import { failureMessage } from "../src/ui/failureMessages";
@@ -427,7 +427,7 @@ describe("panel shell screens, one test per inventory state", () => {
     const strip = renderScanStrip({ running: false, chunks: [chunk], onStop: () => {}, onRetryChunk: () => {} });
     const state = strip.querySelector(".scan-strip-state")?.textContent ?? "";
     const chunkText = strip.querySelector(".scan-strip-chunk")?.textContent ?? "";
-    expect(state).toBe(PIN_TEXT.done);
+    expect(state).toBe(SCAN_STATUS_COPY.state.done);
     expect(strip.textContent).toContain(`${state} · ${chunkText}`);
   });
 });

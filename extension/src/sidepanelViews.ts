@@ -1,5 +1,6 @@
 import type { PanelHandlers } from "./types";
 import { el } from "./ui/dom";
+import type { FailureAction } from "./ui/failureMessages";
 import { SCAN_RESULTS_TEXT } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
 import { routeScreen } from "./ui/panel/router";
@@ -7,7 +8,8 @@ import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
 import type { SummaryTopicView } from "./ui/panel/summaryPanel";
 import { renderScanStrip } from "./ui/panel/scanStrip";
 import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
-import type { PanelRow, PanelState, PanelStatus } from "./sidepanelState";
+import type { PanelRow, PanelState, PanelStatus, ScanFailure } from "./sidepanelState";
+import type { FailureDetailsContext } from "./ui/panel/failureDetails";
 
 /** True for a block whose scan failed: no topic, with the reason the scan gave. Failed blocks are counted, not listed. */
 function isFailedRow(row: PanelRow): boolean {
@@ -45,6 +47,14 @@ function summaryTopics(rows: PanelRow[]): SummaryTopicView[] {
 /** Error class userMessage maps each scan failure reason from. */
 const REASON_ERROR_NAME: Record<ErrorReason, string> = { timeout: "TimeoutError", auth: "AuthError", failed: "Error" };
 
+/** Context lines of a failed scan's Details block: the failed job's id and failure time, each when stored. */
+function failureContextOf(failure: ScanFailure): FailureDetailsContext {
+  return {
+    ...(failure.jobId === undefined ? {} : { jobId: String(failure.jobId) }),
+    ...(failure.time === undefined ? {} : { time: failure.time }),
+  };
+}
+
 /**
  * Banner status, mapped copy and, for a failed job, its copyable details of a failed scan: a timeout is
  * offline; auth and other failures are errors. A failed scan's copy comes from its job's code; the other
@@ -52,10 +62,10 @@ const REASON_ERROR_NAME: Record<ErrorReason, string> = { timeout: "TimeoutError"
  */
 function scanFailure(
   error: Extract<PanelStatus, { kind: "error" }>,
-): { status: ScanResultsStatus; message: string; details?: string } {
+): { status: ScanResultsStatus; message: string; details?: string; action?: FailureAction } {
   if (error.reason === "failed") {
     const copy = scanFailureCopy(error.failure);
-    return { status: "error", message: copy.message, details: copy.details };
+    return { status: "error", message: copy.message, details: copy.details, ...(copy.action === undefined ? {} : { action: copy.action }) };
   }
   const err = new Error(error.reason);
   err.name = REASON_ERROR_NAME[error.reason];
@@ -117,7 +127,11 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
         }
       },
       ...(failure?.details === undefined ? {} : { failureDetails: failure.details }),
+      ...(state.status.kind === "error" && state.status.failure !== undefined ? { failureContext: failureContextOf(state.status.failure) } : {}),
       ...(stripShowsError && failure !== null ? { errorText: failure.message } : {}),
+      ...(stripShowsError && failure?.action !== undefined ? { errorAction: failure.action } : {}),
+      // The failure's next step is in Settings: the models page holds the local model and the cloud key.
+      onOpenSettings: () => void handlers.onOpenSettingsPage?.("models"),
       ...(state.engineMissing === undefined ? {} : { engineMissing: state.engineMissing }),
     });
     // A failed scan's strip reads below the heading (status, error, Details); a running scan's strip sits above the results.

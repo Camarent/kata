@@ -64,12 +64,12 @@ describe("failed scan error text", () => {
   it("shows the failure's own cause when the failure has a code", () => {
     const detail = [{ provider: "ollama", outcome: "timeout" }];
     const tab = renderScanTab(failedState({ code: "relay_timeout", detail }), panelHandlers());
-    expect(tab.querySelector(".banner.err")?.textContent).toBe(failureMessage("relay_timeout", detail).message);
+    expect(tab.querySelector(".scan-error-message")?.textContent).toBe(failureMessage("relay_timeout", detail).message);
   });
 
   it("shows the generic line when the failure has no reason", () => {
     const tab = renderScanTab(failedState(), panelHandlers());
-    expect(tab.querySelector(".banner.err")?.textContent).toBe(failureMessage("unknown", []).message);
+    expect(tab.querySelector(".scan-error-message")?.textContent).toBe(failureMessage("unknown", []).message);
   });
 
   it("keeps the error banner when no scan state exists", () => {

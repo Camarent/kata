@@ -117,3 +117,21 @@ describe("runConceptScan failed chunk carries the job's failure code and detail"
     });
   });
 });
+
+describe("runConceptScan scan-level failure carries the failed job's id and time", () => {
+  it("returns the classify job's id and an ISO failure time when classification fails", async () => {
+    const client: ConceptScanClient = {
+      getClassification: async () => null,
+      scanClassify: async () => 1,
+      scanExtract: async () => 2,
+      jobStatus: async () => failedJob({ error: "relay_offline", detail: [] }),
+    };
+    const out = await runConceptScan(client, PAGE, OPTS);
+    expect("error" in out).toBe(true);
+    if (!("error" in out)) return;
+    expect(out.error).toBe("job failed");
+    expect(out.code).toBe("relay_offline");
+    expect(out.jobId).toBe(1);
+    expect(out.time).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+  });
+});

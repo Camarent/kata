@@ -4,7 +4,7 @@ import type { ConceptScanResult } from "../src/conceptScan";
 import { applyScanProgress, scanHandlers } from "../src/sidepanelScan";
 import { failureMessage } from "../src/ui/failureMessages";
 import { renderScanStrip, type ScanStripChunk } from "../src/ui/panel/scanStrip";
-import { FAILURE_PENDING_COPY, PIN_TEXT, SCAN_STATUS_COPY, STRIP_PENDING_COPY } from "../src/ui/strings";
+import { PIN_TEXT, SCAN_STATUS_COPY, STRIP_PENDING_COPY } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000" };
 
@@ -63,8 +63,8 @@ describe("scan strip", () => {
     const strips = root.querySelectorAll(".scan-strip");
     expect(strips).toHaveLength(1);
     const strip = strips[0];
-    expect(strip.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.scanning);
-    expect(strip.querySelector(".scan-strip-chunk")?.textContent).toBe(`${PIN_TEXT.chunk} 2 ${PIN_TEXT.of} 3`);
+    expect(strip.querySelector(".scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.scanning);
+    expect(strip.querySelector(".scan-strip-chunk")?.textContent).toBe("1 of 2 done");
     const model = strip.querySelector(".scan-strip-model")?.textContent ?? "";
     expect(model).toContain("ollama");
     expect(model).toContain("qwen");
@@ -83,7 +83,7 @@ describe("scan strip", () => {
         onRetryChunk: vi.fn(),
       }),
     );
-    expect(root.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.done);
+    expect(root.querySelector(".scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.done);
     expect(root.querySelector(".scan-strip button")).toBeNull();
   });
 
@@ -97,8 +97,8 @@ describe("scan strip", () => {
         onRetryChunk: vi.fn(),
       }),
     );
-    expect(root.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.stopped);
-    expect(root.querySelector(".scan-strip-chunk")?.textContent).toBe("chunk 1 of 3");
+    expect(root.querySelector(".scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.stopped);
+    expect(root.querySelector(".scan-strip-chunk")?.textContent).toBe("1 of 1 done");
   });
 
   it("one row per failed chunk only, with its number, the mapped message and a Retry button that re-runs that chunk", () => {
@@ -129,6 +129,7 @@ describe("scan strip", () => {
       renderScanStrip({
         running: false,
         chunks: [
+          chunk(1, "done"),
           chunk(0, "failed", {
             failedCode: "relay_timeout",
             failedDetail: [
@@ -144,7 +145,7 @@ describe("scan strip", () => {
     const row = root.querySelector("li.scan-failed-chunk");
     const details = row?.querySelector<HTMLDetailsElement>("details.scan-failed-details");
     expect(details?.querySelector("summary")?.textContent).toBe(STRIP_PENDING_COPY.details);
-    expect(details?.querySelector("pre")?.textContent).toBe("Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured");
+    expect(details?.querySelector("pre")?.textContent).toBe("Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured\nChunk: 1 of 3");
     const reason = row?.querySelector(".scan-failed-reason")?.textContent ?? "";
     expect(reason).toBe(
       "The PC worker did not answer in time. No cloud key was set, so there was no fallback to a cloud model. Add a cloud key in Settings, then try again.",
@@ -155,7 +156,7 @@ describe("scan strip", () => {
   });
 
   it("a failed chunk without a stored code reads the unknown copy", () => {
-    root.append(renderScanStrip({ running: false, chunks: [chunk(0, "failed")], onStop: vi.fn(), onRetryChunk: vi.fn() }));
+    root.append(renderScanStrip({ running: false, chunks: [chunk(1, "done"), chunk(0, "failed")], onStop: vi.fn(), onRetryChunk: vi.fn() }));
     expect(root.querySelector(".scan-failed-reason")?.textContent).toBe(failureMessage("unknown").message);
   });
 
@@ -163,7 +164,7 @@ describe("scan strip", () => {
     root.append(
       renderScanStrip({
         running: false,
-        chunks: [chunk(0, "failed", { failedCode: "no_engine" })],
+        chunks: [chunk(1, "done"), chunk(0, "failed", { failedCode: "no_engine" })],
         onStop: vi.fn(),
         onRetryChunk: vi.fn(),
         engineMissing: "images",
@@ -176,7 +177,7 @@ describe("scan strip", () => {
     root.append(
       renderScanStrip({
         running: false,
-        chunks: [chunk(0, "failed", { failedCode: "no_engine" })],
+        chunks: [chunk(1, "done"), chunk(0, "failed", { failedCode: "no_engine" })],
         onStop: vi.fn(),
         onRetryChunk: vi.fn(),
         engineMissing: null,
@@ -195,7 +196,7 @@ describe("scan strip", () => {
         onRetryChunk: vi.fn(),
       }),
     );
-    expect(root.querySelector(".scan-strip-succeeded")?.textContent).toBe(`2 ${PIN_TEXT.of} 3 ${FAILURE_PENDING_COPY.succeededCount}`);
+    expect(root.querySelector(".scan-strip-chunk")?.textContent).toBe("2 of 3 done");
   });
 
   it("a scan with no failed chunk does not say how many chunks succeeded", () => {
@@ -262,8 +263,8 @@ describe("scan strip", () => {
     renderPanel(root, state, handlers());
     const strip = root.querySelector(".scan-strip");
     expect(strip).not.toBeNull();
-    expect(strip!.querySelector(".scan-strip-chunk")?.textContent).toBe(`${PIN_TEXT.chunk} 2 ${PIN_TEXT.of} 2`);
-    expect(strip!.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.scanning);
+    expect(strip!.querySelector(".scan-strip-chunk")?.textContent).toBe("1 of 2 done");
+    expect(strip!.querySelector(".scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.scanning);
     // The strip sits above the results screen.
     const screen = root.querySelector("section.scan-results");
     expect(screen).not.toBeNull();
@@ -274,6 +275,7 @@ describe("scan strip", () => {
     const state: PanelState = { session, rows: [], status: { kind: "scanning" }, scan: { running: true, chunks: [] } };
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "running", index: 0, position: 1, total: 1 });
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "failed", index: 0, position: 1, total: 1, failedCode: "relay_timeout" });
+    applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "done", index: 1, position: 2, total: 2 });
     renderPanel(root, state, handlers());
     expect(root.querySelectorAll(".scan-strip")).toHaveLength(1);
     expect(root.querySelectorAll("li.scan-failed-chunk")).toHaveLength(1);
@@ -300,9 +302,9 @@ describe("scan strip", () => {
     renderPanel(root, state, handlers());
     const strip = root.querySelector(".scan-strip");
     expect(strip).not.toBeNull();
-    expect(strip!.querySelector(".scan-strip-chunk")?.textContent).toBe(`${PIN_TEXT.chunk} 2 ${PIN_TEXT.of} 2`);
+    expect(strip!.querySelector(".scan-strip-chunk")?.textContent).toBe("1 of 2 done");
     expect(strip!.querySelector(".scan-strip-model")?.textContent).toContain("ollama");
-    expect(strip!.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.scanning);
+    expect(strip!.querySelector(".scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.scanning);
     // The scan ends once every chunk is final; a stale event after that changes nothing.
     applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "done", index: 1, position: 2, total: 2 });
     expect(state.scan?.running).toBe(false);
@@ -340,7 +342,7 @@ describe("scan strip", () => {
     });
     renderPanel(root, state, handlers());
     expect(root.querySelectorAll("section.scan-results .groups ul.rows li")).toHaveLength(1);
-    expect(root.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.scanning);
+    expect(root.querySelector(".scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.scanning);
     applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "done", index: 1, position: 2, total: 2, target: { topicId: 7, area: "math", topic: "Algebra" }, blocks: [{ blockId: "b2", concepts: [] }] as never });
     renderPanel(root, state, handlers());
     expect(root.querySelectorAll("section.scan-results .groups ul.rows li")).toHaveLength(2);
@@ -357,7 +359,33 @@ describe("scan strip", () => {
     const strip = root.querySelector(".scan-strip");
     expect(root.querySelector("section.scan-results h2")).toBeNull();
     expect(strip).not.toBeNull();
-    expect(root.querySelector(".scan-strip-wrap .banner.err")?.textContent).toBe(failureMessage("relay_timeout").message);
+    expect(root.querySelector(".scan-strip-wrap .scan-error-message")?.textContent).toBe(failureMessage("relay_timeout").message);
+  });
+
+  it("a failed scan's Details block shows the failed job's id and time when the failure stored them", () => {
+    const state: PanelState = {
+      session,
+      rows: [],
+      status: { kind: "error", reason: "failed", failure: { code: "relay_timeout", detail: [], jobId: 42, time: "2026-12-14T10:11:12.000Z" } },
+      scan: { running: false, chunks: [chunk(0, "failed", { failedCode: "relay_timeout" })] },
+    };
+    renderPanel(root, state, handlers());
+    const pre = root.querySelector(".scan-strip-wrap details.scan-failed-details pre");
+    expect(pre?.textContent).toContain("Job: 42");
+    expect(pre?.textContent).toContain("Time: 2026-12-14T10:11:12.000Z");
+  });
+
+  it("a failure without a stored job shows no Job or Time line in the Details block", () => {
+    const state: PanelState = {
+      session,
+      rows: [],
+      status: { kind: "error", reason: "failed", failure: { code: "relay_timeout", detail: [] } },
+      scan: { running: false, chunks: [chunk(0, "failed", { failedCode: "relay_timeout" })] },
+    };
+    renderPanel(root, state, handlers());
+    const pre = root.querySelector(".scan-strip-wrap details.scan-failed-details pre");
+    expect(pre?.textContent).not.toContain("Job:");
+    expect(pre?.textContent).not.toContain("Time:");
   });
 
   it("the generic no-reason text shows for a failure with no stored code, and not for a known code", () => {
@@ -367,7 +395,7 @@ describe("scan strip", () => {
 
   it("running, failed and done states share one strip shape: state, chunk, then model", () => {
     const shape = (strip: Element | null): string[] =>
-      Array.from(strip?.querySelectorAll(":scope > span") ?? []).map((span) => span.className);
+      Array.from(strip?.querySelectorAll(".scan-strip-row > span") ?? []).map((span) => span.className);
     const answered = { provider: "ollama", model: "qwen" };
     const states: Array<{ props: Parameters<typeof renderScanStrip>[0] }> = [
       { props: { running: true, chunks: [chunk(0, "done", answered), chunk(1, "running", { position: 2 })], onStop: vi.fn(), onRetryChunk: vi.fn() } },
@@ -382,6 +410,64 @@ describe("scan strip", () => {
         "scan-strip-model",
       ]);
     }
+  });
+
+  it("a running scan with a known chunk shows a determinate bar at the done share", () => {
+    root.append(renderScanStrip({ running: true, chunks: [chunk(0, "done"), chunk(1, "running")], onStop: vi.fn(), onRetryChunk: vi.fn() }));
+    const bar = root.querySelector(".scan-strip .scan-progress");
+    expect(bar?.tagName.toLowerCase()).toBe("wa-progress-bar");
+    expect(bar?.getAttribute("value")).toBe("50");
+  });
+
+  it("a scan with no counted chunk shows no bar and no progress text", () => {
+    root.append(renderScanStrip({ running: true, chunks: [chunk(0, "skipped")], onStop: vi.fn(), onRetryChunk: vi.fn() }));
+    expect(root.querySelector(".scan-progress")).toBeNull();
+    expect(root.querySelector(".scan-strip-chunk")).toBeNull();
+  });
+
+  it("a whole failure shows one Retry and no failed-chunk rows, and Open Settings calls onOpenSettings", () => {
+    const onRetryScan = vi.fn();
+    const onOpenSettings = vi.fn();
+    root.append(
+      renderScanStrip({
+        running: false,
+        failed: true,
+        chunks: [chunk(0, "failed", { failedCode: "no_engine" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        onRetryScan,
+        onRetryFailed: vi.fn(),
+        errorText: "No model available.",
+        errorAction: "settings",
+        onOpenSettings,
+      }),
+    );
+    expect(root.querySelectorAll(".scan-retry-scan")).toHaveLength(1);
+    expect(root.querySelector(".scan-retry-failed")).toBeNull();
+    expect(root.querySelector("li.scan-failed-chunk")).toBeNull();
+    const error = root.querySelector(".banner.err");
+    expect(error?.querySelector(".scan-error-label")?.textContent).toBe(SCAN_STATUS_COPY.errorLabel);
+    const open = error?.querySelector<HTMLButtonElement>("button.scan-open-settings");
+    expect(open).not.toBeNull();
+    open!.click();
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("a partial failure shows Retry failed chunks and no whole-scan Retry", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        failed: true,
+        chunks: [chunk(0, "done"), chunk(1, "failed", { failedCode: "no_engine" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        onRetryScan: vi.fn(),
+        onRetryFailed: vi.fn(),
+        errorText: "One chunk failed.",
+      }),
+    );
+    expect(root.querySelector(".scan-retry-scan")).toBeNull();
+    expect(root.querySelector(".scan-retry-failed")).not.toBeNull();
   });
 });
 

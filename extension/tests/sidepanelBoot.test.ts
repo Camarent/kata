@@ -9,7 +9,7 @@ import { SETTINGS_KEYS } from "../src/settingsStore";
 import { KEEPALIVE_PORT_NAME } from "../src/config";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
-import { COURSE_VERSION_LABEL, PIN_TEXT, TEXT_COURSE_DETAIL, TEXT_COURSE_PAGE, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
+import { COURSE_VERSION_LABEL, PIN_TEXT, SCAN_STATUS_COPY,TEXT_COURSE_DETAIL, TEXT_COURSE_PAGE, TEXT_SIGNIN,TEXT_COURSES_TAB, TEXT_EXAM_RESULT_ENTRY, TEXT_SCAN_RESULTS } from "../src/ui/strings";
 import { failureMessage } from "../src/ui/failureMessages";
 
 /** The handlers bootPanel hands to renderPanel; the courses regenerate action has no other DOM entry point yet. */
@@ -723,7 +723,7 @@ describe("bootPanel", () => {
       const { api } = fakeChrome({ ok: false, error: "core down" }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector(".banner.err")?.textContent).toBe(failureMessage("unknown").message));
+      await vi.waitFor(() => expect(root.querySelector(".banner.err .scan-error-message")?.textContent).toBe(failureMessage("unknown").message));
       expect(root.querySelector("p.status")).toBeNull();
       expect(root.querySelector("li.rrow")).toBeNull();
     });
@@ -774,7 +774,9 @@ describe("bootPanel", () => {
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
       await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanConcepts" }));
-      listeners[0]!({ type: "scan:progress", chunkId: 3, state: "failed", index: 1, total: 1, failedCode: "relay_timeout" });
+      // A done chunk beside the failed one makes it a partial failure, which shows the row Retry (scan-retry).
+      listeners[0]!({ type: "scan:progress", chunkId: 2, state: "done", index: 0, total: 2 });
+      listeners[0]!({ type: "scan:progress", chunkId: 3, state: "failed", index: 1, total: 2, failedCode: "relay_timeout" });
       finishScan({ ok: true, data: { ...scanResult, blocks: [] } });
       const retry = await vi.waitFor(() => {
         const found = root.querySelector<HTMLButtonElement>("button.scan-retry");
@@ -824,8 +826,8 @@ describe("bootPanel", () => {
       listeners[0]!({ type: "scan:progress", chunkId: 1, state: "done", index: 1, total: 2 });
       const strip = root.querySelector(".scan-strip");
       expect(strip).not.toBeNull();
-      expect(strip!.querySelector(".scan-strip-chunk")?.textContent).toBe(`${PIN_TEXT.chunk} 2 ${PIN_TEXT.of} 2`);
-      expect(strip!.querySelector(".scan-strip-state")?.textContent).toBe(PIN_TEXT.done);
+      expect(strip!.querySelector(".scan-strip-chunk")?.textContent).toBe("2 of 2 done");
+      expect(strip!.querySelector(".scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.done);
       expect(strip!.querySelector(".scan-strip-model")?.textContent).toContain("stub-provider");
     });
   });

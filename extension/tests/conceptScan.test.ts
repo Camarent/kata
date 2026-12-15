@@ -354,7 +354,7 @@ describe("runConceptScan", () => {
   it("returns an error when the classify job failed, and never extracts", async () => {
     const client = fakeClient({ cached: null, classifyJob: [failed] });
     const out = await runConceptScan(asClient(client), PAGE, OPTS);
-    expect(out).toEqual({ error: "job failed" });
+    expect(out).toMatchObject({ error: "job failed", jobId: 1, time: expect.any(String) });
     expect(client.scanExtract).not.toHaveBeenCalled();
   });
 
