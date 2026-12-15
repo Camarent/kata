@@ -12,6 +12,7 @@ set -euo pipefail
 DEFAULT_COUNT=10
 DEFAULT_PYTEST_BIN=".venv/bin/pytest"
 OTHER_FILE="tests/browser/test_panel_flow.py"
+BROWSER_DIR="tests/browser/"
 
 die() { echo "repeat-loaded: $*" >&2; exit 2; }
 
@@ -40,12 +41,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"$pytest_bin" -q "$OTHER_FILE" >"$scratch/other.log" 2>&1 &
+# Browser cases are opt-in: pytest deselects them unless the marker expression names browser.
+# The parallel file and a browser node id both need -m browser, or they run nothing.
+node_mark=()
+case "$node_id" in "$BROWSER_DIR"*) node_mark=(-m browser) ;; esac
+
+"$pytest_bin" -q -m browser "$OTHER_FILE" >"$scratch/other.log" 2>&1 &
 other_pid=$!
 
 passed=0
 for ((run = 1; run <= count; run++)); do
-  if "$pytest_bin" -q "$node_id" >"$scratch/run.log" 2>&1; then
+  if "$pytest_bin" -q "${node_mark[@]}" "$node_id" >"$scratch/run.log" 2>&1; then
     passed=$((passed + 1))
   else
     echo "repeat-loaded: run $run of $count failed, last lines:" >&2
