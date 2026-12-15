@@ -31,10 +31,34 @@ const CODES = [
 const joined = (key: Exclude<keyof typeof FAILURE_PENDING_COPY, "succeededCount">): string => {
   const copy = FAILURE_PENDING_COPY[key];
   if (typeof copy === "string") return copy;
+  if ("line" in copy) return copy.line;
   return [copy.happened, copy.cause, copy.next].join(" ");
 };
 
 const UNKNOWN_MESSAGE = joined("unknown");
+
+/** The codes whose next step is in Settings: their banner offers the Open Settings action. */
+const SETTINGS_ACTION_CODES: ReadonlyArray<string> = [
+  "no_engine",
+  "relay_timeout_no_cloud_key",
+  "model_error",
+  "no_cloud_key",
+  "bad_key",
+  "permission_refused",
+  "probe_failed",
+  "http_404",
+];
+
+/** The action a table entry carries, or undefined when it has none. */
+const tableAction = (key: Exclude<keyof typeof FAILURE_PENDING_COPY, "succeededCount">): string | undefined => {
+  const copy = FAILURE_PENDING_COPY[key];
+  if (typeof copy === "string") return undefined;
+  return "action" in copy ? copy.action : undefined;
+};
+
+const TABLE_CODES = (Object.keys(FAILURE_PENDING_COPY) as (keyof typeof FAILURE_PENDING_COPY)[]).filter(
+  (key): key is Exclude<keyof typeof FAILURE_PENDING_COPY, "succeededCount"> => key !== "succeededCount",
+);
 
 const TIMEOUT_NO_CLOUD: readonly ProviderOutcome[] = [
   { provider: "local", outcome: "timeout" },
@@ -94,6 +118,16 @@ describe("failureMessage", () => {
     expect(failureMessage("bad_key").action).toBe("settings");
     expect(failureMessage("relay_offline").action).toBeUndefined();
     expect(failureMessage("relay_timeout", TIMEOUT_NO_CLOUD).action).toBe("settings");
+  });
+
+  it.each(TABLE_CODES)("%s carries the settings action in the table exactly when the old list had it", (code) => {
+    expect(tableAction(code) === "settings").toBe(SETTINGS_ACTION_CODES.includes(code));
+  });
+
+  it("the settings codes in the table all reach the banner with the settings action", () => {
+    for (const code of SETTINGS_ACTION_CODES) {
+      expect(failureMessage(code).action, code).toBe("settings");
+    }
   });
 
   it("says no cloud key was set and to add one in Settings when a timeout had no fallback", () => {

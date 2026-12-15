@@ -45,14 +45,15 @@ describe("failure details", () => {
     expect(root.querySelector("pre")?.textContent).toBe("model timed out\nChunk: 3");
   });
 
-  it("Copy writes only the failure text to the clipboard and then reads Copied", async () => {
+  it("Copy writes the same body the pre shows to the clipboard and then reads Copied", async () => {
     root.append(renderFailureDetails("model timed out", { jobId: "job-7" }));
     const copy = root.querySelector("button");
+    const pre = root.querySelector("pre");
     expect(copy?.textContent).toBe(SCAN_STATUS_COPY.copy);
 
     copy?.click();
 
-    expect(writeText).toHaveBeenCalledWith("model timed out");
+    expect(writeText).toHaveBeenCalledWith(pre?.textContent);
     await vi.waitFor(() => {
       expect(copy?.textContent).toBe(SCAN_STATUS_COPY.copied);
     });

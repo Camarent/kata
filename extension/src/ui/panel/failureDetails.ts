@@ -8,24 +8,19 @@ export type FailureDetailsContext = {
   chunk?: string;
 };
 
-const CONTEXT_LABEL = {
-  jobId: "Job",
-  time: "Time",
-  chunk: "Chunk",
-} as const;
-
 /** Lines for the context fields that are set, in a fixed order. */
 function contextLines(context: FailureDetailsContext): string[] {
+  const labels = SCAN_STATUS_COPY.detailLabel;
   const lines: string[] = [];
-  if (context.jobId !== undefined) lines.push(`${CONTEXT_LABEL.jobId}: ${context.jobId}`);
-  if (context.time !== undefined) lines.push(`${CONTEXT_LABEL.time}: ${context.time}`);
-  if (context.chunk !== undefined) lines.push(`${CONTEXT_LABEL.chunk}: ${context.chunk}`);
+  if (context.jobId !== undefined) lines.push(`${labels.job}: ${context.jobId}`);
+  if (context.time !== undefined) lines.push(`${labels.time}: ${context.time}`);
+  if (context.chunk !== undefined) lines.push(`${labels.chunk}: ${context.chunk}`);
   return lines;
 }
 
 /**
  * A collapsed details block for a failed scan: the failure text and its context lines in a pre, and a Copy
- * button. Copy writes only the failure text to the clipboard, then the button reads Copied. A clipboard that
+ * button. Copy writes the same body the pre shows, then the button reads Copied. A clipboard that
  * refuses the write leaves the label as Copy and logs the error.
  */
 export function renderFailureDetails(text: string, context: FailureDetailsContext): HTMLElement {
@@ -35,7 +30,7 @@ export function renderFailureDetails(text: string, context: FailureDetailsContex
   details.append(el("pre", body));
   const copyButton = button(SCAN_STATUS_COPY.copy, () => {
     navigator.clipboard
-      .writeText(text)
+      .writeText(body)
       .then(() => {
         copyButton.textContent = SCAN_STATUS_COPY.copied;
       })

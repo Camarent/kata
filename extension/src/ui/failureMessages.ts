@@ -36,15 +36,22 @@ export interface ProviderOutcome {
   readonly message?: string;
 }
 
-/** Three-part copy of one failure: what happened, the cause, and the next step. */
+/** A button the banner can show under the message. "settings" opens the Settings panel. */
+export type FailureAction = "settings";
+
+/** Three-part copy of one failure: what happened, the cause, and the next step. action is set when the next step is in Settings. */
 interface FailureCopy {
   readonly happened: string;
   readonly cause: string;
   readonly next: string;
+  readonly action?: FailureAction;
 }
 
-/** A button the banner can show under the message. "settings" opens the Settings panel. */
-export type FailureAction = "settings";
+/**
+ * One entry of FAILURE_PENDING_COPY before it is normalised: a plain placeholder line, a line that opens
+ * Settings, or the three-part copy.
+ */
+type CopyEntry = string | { readonly line: string; readonly action: FailureAction } | FailureCopy;
 
 /**
  * Banner message of a failure, and the copyable details it links to. action is set only when the next
@@ -56,18 +63,6 @@ export interface FailureMessage {
   readonly action?: FailureAction;
 }
 
-/** Failure codes whose next step is in Settings: their banner offers the Open Settings action. */
-const SETTINGS_ACTION_KEYS: ReadonlyArray<string> = [
-  "no_engine",
-  "relay_timeout_no_cloud_key",
-  "model_error",
-  "no_cloud_key",
-  "bad_key",
-  "permission_refused",
-  "probe_failed",
-  "http_404",
-];
-
 /** The plain-text entry that is not a failure code: skipped when the copy map is built. */
 const NON_CODE_ENTRY = "succeededCount";
 
@@ -76,14 +71,16 @@ const NON_CODE_ENTRY = "succeededCount";
  * part; its message is that line alone.
  */
 const COPY_BY_CODE: ReadonlyMap<string, FailureCopy> = new Map(
-  Object.entries<FailureCopy | string>(FAILURE_PENDING_COPY)
+  Object.entries<CopyEntry>(FAILURE_PENDING_COPY)
     .filter((entry) => entry[0] !== NON_CODE_ENTRY)
     .map(([code, copy]): [string, FailureCopy] => [code, copyOf(copy)]),
 );
 
 /** A placeholder line is the whole message: it has no cause or next part. */
-function copyOf(entry: FailureCopy | string): FailureCopy {
-  return typeof entry === "string" ? { happened: entry, cause: "", next: "" } : entry;
+function copyOf(entry: CopyEntry): FailureCopy {
+  if (typeof entry === "string") return { happened: entry, cause: "", next: "" };
+  if ("line" in entry) return { happened: entry.line, cause: "", next: "", action: entry.action };
+  return entry;
 }
 
 /** The cloud provider name the worker config uses, and the outcomes that mean no cloud key was set. */
@@ -175,7 +172,7 @@ export function failureMessage(
   }
   const detailMessage = detail.find((item) => item.message !== undefined)?.message;
   const parts = [copy.happened, copy.cause, copy.next, detailMessage ?? ""];
-  const action: FailureAction | undefined = SETTINGS_ACTION_KEYS.includes(key) ? "settings" : undefined;
+  const action = copy.action;
   return {
     message: parts.filter((part) => part !== "").join(" "),
     details: detailText(code, detail),

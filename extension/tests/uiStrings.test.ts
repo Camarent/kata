@@ -327,9 +327,9 @@ describe("ui strings pinned to the screen inventory", () => {
 
 describe("FAILURE_PENDING_COPY pinned to the screen inventory", () => {
   const inventory = new Set(screens.flatMap((screen) => screen.text));
-  const entries = Object.entries(strings.FAILURE_PENDING_COPY).filter(
-    (entry): entry is [string, { happened: string; cause: string; next: string }] =>
-      typeof entry[1] === "object",
+  // The three-part entries: a line entry (no_engine) has no happened, cause and next part.
+  const entries = Object.entries(strings.FAILURE_PENDING_COPY).flatMap(([code, copy]) =>
+    typeof copy === "object" && "happened" in copy ? [[code, copy] as const] : [],
   );
 
   it("every FAILURE_PENDING_COPY entry is in the screen inventory fixture", () => {
@@ -343,7 +343,8 @@ describe("FAILURE_PENDING_COPY pinned to the screen inventory", () => {
 
   it("each entry is three one-sentence parts without code names", () => {
     for (const [code, copy] of entries) {
-      expect(Object.keys(copy).sort(), code).toEqual(["cause", "happened", "next"]);
+      // action is the optional Settings field: every other key is one of the three parts.
+      expect(Object.keys(copy).filter((key) => key !== "action").sort(), code).toEqual(["cause", "happened", "next"]);
       for (const part of [copy.happened, copy.cause, copy.next]) {
         expect(part.match(/[.!?]/g), `${code}: ${part}`).toHaveLength(1);
         expect(part.endsWith("."), `${code}: ${part}`).toBe(true);
