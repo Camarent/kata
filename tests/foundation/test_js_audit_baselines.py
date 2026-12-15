@@ -34,6 +34,32 @@ def test_knip_baseline_lists_only_existing_extension_files():
         assert (ROOT / "extension" / entry).is_file(), entry
 
 
+def _unjustified_entries(text):
+    # An entry is justified when the line directly above it is a comment line.
+    lines = text.splitlines()
+    unjustified = []
+    for index, line in enumerate(lines):
+        entry = line.strip()
+        if not entry or entry.startswith("#"):
+            continue
+        above = lines[index - 1].strip() if index > 0 else ""
+        if not above.startswith("#"):
+            unjustified.append(entry)
+    return unjustified
+
+
+def test_knip_baseline_entries_are_justified():
+    text = (TOOLS / "knip-baseline.txt").read_text(encoding="utf-8")
+    assert _unjustified_entries(text) == []
+    assert "localModel" not in text
+    assert len(_entries(TOOLS / "knip-baseline.txt")) <= 1
+
+
+def test_unjustified_entry_check_reports_entry_with_blank_line_above():
+    decoy = "# reason\n\nsrc/ui/panel/examRun.tsx\n"
+    assert _unjustified_entries(decoy) == ["src/ui/panel/examRun.tsx"]
+
+
 def test_baseline_files_merge_with_union():
     attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
     for baseline in ("knip-baseline.txt", "madge-baseline.txt"):
