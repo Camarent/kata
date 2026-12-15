@@ -38,6 +38,8 @@ interface ScanStripProps {
   onStop: () => void;
   onRetryChunk: (chunkId: number) => void;
   onRetryScan?: () => void;
+  /** Re-runs every failed chunk; shown as "Retry failed chunks" only when at least one chunk failed. */
+  onRetryFailed?: () => void;
   /** Copyable details of the failed scan's job (code, provider outcomes); shown only on a failed scan. */
   failureDetails?: string;
   /** The failed scan's error text; shown under the status line, before the Details disclosure. */
@@ -102,9 +104,13 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   });
   if (props.running) strip.append(button(PIN_TEXT.stop, props.onStop, "scan-stop"));
   if (failed && props.onRetryScan !== undefined) strip.append(button(PIN_TEXT.retry, props.onRetryScan, "scan-retry-scan"));
+  if (failedChunks.length > 0 && props.onRetryFailed !== undefined) {
+    strip.append(button(STRIP_PENDING_COPY.retryFailed, props.onRetryFailed, "scan-retry-failed"));
+  }
   wrap.append(strip);
   if (failed && props.errorText !== undefined) wrap.append(el("p", props.errorText, "banner err"));
   if (failedChunks.length > 0) {
+    wrap.append(el("p", `${failedChunks.length} ${STRIP_PENDING_COPY.failedCount}`, "scan-failed-count"));
     const list = el("ul", undefined, "scan-failed");
     for (const chunk of failedChunks) {
       const item = el("li", undefined, "scan-failed-chunk");

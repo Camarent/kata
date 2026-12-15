@@ -110,6 +110,12 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
       onStop: () => void handlers.onScanStop?.(),
       onRetryChunk: (chunkId) => void handlers.onScanRetryChunk?.(chunkId),
       onRetryScan: () => void handlers.onScan(),
+      // Each failed chunk gets the single-chunk retry; no new scan and no classify call.
+      onRetryFailed: () => {
+        for (const chunk of state.scan?.chunks ?? []) {
+          if (chunk.state === "failed") void handlers.onScanRetryChunk?.(chunk.chunkId);
+        }
+      },
       ...(failure?.details === undefined ? {} : { failureDetails: failure.details }),
       ...(stripShowsError && failure !== null ? { errorText: failure.message } : {}),
     });

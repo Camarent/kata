@@ -508,6 +508,8 @@ export const TEXT_FAILURE_PENDING: readonly string[] = Object.values(
  */
 export const STRIP_PENDING_COPY = {
   details: "Details",
+  failedCount: "chunks failed",
+  retryFailed: "Retry failed chunks",
 } as const;
 
 /** Compact panel header: the app name shown beside the connection status. */
