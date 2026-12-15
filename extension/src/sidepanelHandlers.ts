@@ -5,14 +5,35 @@
  * helper and exam-mode wiring.
  */
 
-import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewRow, ReviewState } from "./messages";
-import { DEFAULT_REVIEW_SORT, type MiniQuestion, type ReviewSortChoice } from "./coreClientTypes";
+import type {
+  ModelhostRequest,
+  ModelhostResult,
+  PanelMessage,
+  ReviewRow,
+  ReviewState,
+} from "./messages";
+import {
+  DEFAULT_REVIEW_SORT,
+  type MiniQuestion,
+  type ReviewSortChoice,
+} from "./coreClientTypes";
 import type { PanelState } from "./sidepanelState";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
 import type { PanelHandlers, PanelTab, SettingsPageHandlers } from "./types";
-import type { ConceptAlias, ExamResult, IgnoredConcept, Joke, JokeSource, SummaryReply } from "./coreClientTypes";
-import { OfflineQueue, type MarkOutcome, type QueuedMark } from "./offlineQueue";
+import type {
+  ConceptAlias,
+  ExamResult,
+  IgnoredConcept,
+  Joke,
+  JokeSource,
+  SummaryReply,
+} from "./coreClientTypes";
+import {
+  OfflineQueue,
+  type MarkOutcome,
+  type QueuedMark,
+} from "./offlineQueue";
 import type { QueuedMarkView } from "./ui/panel/offlineQueue";
 import type { ExamModeWiring } from "./sidepanelExamMode";
 import type { PanelChromeLike } from "./sidepanelBoot";
@@ -23,12 +44,25 @@ import { CoreClient, CoreHttpError } from "./coreClient";
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { userMessage } from "./ui/userMessage";
-import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
+import {
+  ignoredClient,
+  openIgnoredPage,
+  refreshIgnored,
+} from "./sidepanelIgnored";
 import { signInHandlers } from "./sidepanelSignIn";
 import { trackHandlers } from "./sidepanelTracks";
 import type { TrackTreeInput } from "./trackTree";
-import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
-import { listAllowedSources, removeAllowedSource, trustAllowedSource } from "./coreClientTracks";
+import {
+  courseForConcepts,
+  courseHandlers,
+  loadPanelCourses,
+  loadPanelLists,
+} from "./sidepanelCourse";
+import {
+  listAllowedSources,
+  removeAllowedSource,
+  trustAllowedSource,
+} from "./coreClientTracks";
 import { scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
 import { focusEndsAt, isFocusOn } from "./ui/card/focus";
@@ -51,10 +85,14 @@ export interface PanelHandlerDeps {
 }
 
 /** Sends one panel message and returns its data; a core refusal keeps its status and code. */
-export async function panelSend<T>(api: Pick<PanelChromeLike, "runtime">, message: PanelMessage): Promise<T> {
+export async function panelSend<T>(
+  api: Pick<PanelChromeLike, "runtime">,
+  message: PanelMessage,
+): Promise<T> {
   const reply = await api.runtime.sendMessage(message);
   if (!reply.ok) {
-    if (reply.status !== undefined) throw new CoreHttpError(reply.status, reply.code);
+    if (reply.status !== undefined)
+      throw new CoreHttpError(reply.status, reply.code);
     throw new Error(reply.error);
   }
   return reply.data as T;
@@ -94,12 +132,51 @@ export function clearPanelSession(state: PanelState): void {
 
 /** One queue row: a queued mark keeps no name, so its kind and id label it; it is not synced yet. */
 function queuedMarkView(mark: QueuedMark): QueuedMarkView {
-  return { label: `${mark.kind} ${mark.id}`, state: mark.state, time: "", synced: false };
+  return {
+    label: `${mark.kind} ${mark.id}`,
+    state: mark.state,
+    time: "",
+    synced: false,
+  };
+}
+
+/**
+ * Applies a panel change and draws it, then runs the optional reload and draws its result. A reload that
+ * resolves false or throws runs the optional revert and draws again; with no revert the applied change stays.
+ */
+async function applyThenReload(
+  draw: () => void,
+  apply: () => void,
+  reload?: () => Promise<boolean>,
+  revert?: () => void,
+): Promise<void> {
+  apply();
+  draw();
+  if (reload === undefined) return;
+  let ok: boolean;
+  try {
+    ok = await reload();
+  } catch {
+    ok = false;
+  }
+  if (!ok && revert !== undefined) revert();
+  draw();
 }
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
-  const { api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry } = deps;
+  const {
+    api,
+    state,
+    tokens,
+    draw,
+    send,
+    examMode,
+    localModel,
+    cloudKey,
+    settingsPages,
+    onRetry,
+  } = deps;
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -116,6 +193,9 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     }
   };
 
+  /** The last review sort the core confirmed; a failed reload restores it. */
+  let confirmedReviewSort: ReviewSortChoice =
+    state.reviewSort ?? DEFAULT_REVIEW_SORT;
   /** Loads the review rows for a sort choice; true when the panel:review reply was ok. */
   const fetchReview = async (choice: ReviewSortChoice): Promise<boolean> => {
     const reply = await api.runtime.sendMessage({
@@ -144,7 +224,11 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     const session = state.session;
     if (session === null) return null;
     // Wrapped: the transport calls fetchImpl as a method, and a bare window fetch throws "Illegal invocation" then.
-    return new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
+    return new CoreClient({
+      baseUrl: session.baseUrl,
+      timeoutMs: REQUEST_TIMEOUT_MS,
+      fetchImpl: (input, init) => fetch(input, init),
+    });
   };
 
   /** Loads the allowed sources into the state and redraws. A failed list keeps the last one and shows the failed status. */
@@ -228,7 +312,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
-    ...scanHandlers({ api, area: (api.storage as PanelChromeLike["storage"] | undefined)?.local, state, draw }),
+    ...scanHandlers({
+      api,
+      area: (api.storage as PanelChromeLike["storage"] | undefined)?.local,
+      state,
+      draw,
+    }),
 
     async onKnown(topicId: number, blockId?: string): Promise<MarkOutcome> {
       const reply = await api.runtime.sendMessage({
@@ -237,12 +326,15 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       });
       if (!reply.ok) throw new Error(reply.error);
       // Remember the marked block: a re-scan of the same page reports it new again, the mark stays.
-      if (blockId !== undefined) state.knownBlocks = new Set(state.knownBlocks).add(blockId);
+      if (blockId !== undefined)
+        state.knownBlocks = new Set(state.knownBlocks).add(blockId);
       return reply.data as MarkOutcome;
     },
 
     async onFocusToggle() {
-      const endsAt = isFocusOn(state.focusEnds ?? null, Date.now) ? null : focusEndsAt(Date.now);
+      const endsAt = isFocusOn(state.focusEnds ?? null, Date.now)
+        ? null
+        : focusEndsAt(Date.now);
       state.focusEnds = endsAt;
       draw();
       await new SettingsStore(api.storage.local).setFocusEnds(endsAt);
@@ -269,7 +361,11 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     async onShowQueue() {
       const session = state.session;
       if (session === null) return;
-      const client = new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
+      const client = new CoreClient({
+        baseUrl: session.baseUrl,
+        timeoutMs: REQUEST_TIMEOUT_MS,
+        fetchImpl: (input, init) => fetch(input, init),
+      });
       const marks = await new OfflineQueue(api.storage.local, client).pending();
       state.queue = marks.map(queuedMarkView);
       draw();
@@ -289,9 +385,11 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     onSortCourses(sort: SortKey, order: SortOrder) {
-      state.coursesSort = sort;
-      state.coursesOrder = order;
-      draw();
+      // No reload: the apply and draw run synchronously before the helper returns.
+      void applyThenReload(draw, () => {
+        state.coursesSort = sort;
+        state.coursesOrder = order;
+      });
     },
 
     async onOpenSettingsPage(page: SettingsPage) {
@@ -310,7 +408,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         if (page === "allowlist") await loadAllowlist();
         return;
       }
-      if (page === "connection" || page === "sites" || page === "jokes" || page === "appearance") {
+      if (
+        page === "connection" ||
+        page === "sites" ||
+        page === "jokes" ||
+        page === "appearance"
+      ) {
         await settingsPages?.open(page);
       }
     },
@@ -321,7 +424,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         // A blank score is refused: Number("") is 0, which would store a 0% result.
         const trimmed = input.score.trim();
         const percent = trimmed === "" ? Number.NaN : Number(trimmed);
-        if (!Number.isFinite(percent) || percent < 0 || percent > 100 || input.date === "") {
+        if (
+          !Number.isFinite(percent) ||
+          percent < 0 ||
+          percent > 100 ||
+          input.date === ""
+        ) {
           throw new Error("invalid exam result");
         }
         const payload = JSON.stringify({
@@ -349,10 +457,13 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       onOpenItems(conceptIds) {
         const course = courseForConcepts(state.courses, conceptIds);
         if (course === undefined) return;
-        const shown = state.examScreen?.kind === "result" ? state.examScreen : null;
+        const shown =
+          state.examScreen?.kind === "result" ? state.examScreen : null;
         // The result is only touched while it is still the one on screen.
         const stillShown = (): boolean =>
-          shown !== null && state.examScreen?.kind === "result" && state.examScreen.result === shown.result;
+          shown !== null &&
+          state.examScreen?.kind === "result" &&
+          state.examScreen.result === shown.result;
         courses.onOpenCourse(course.id).then(
           () => {
             if (!stillShown()) return;
@@ -394,10 +505,22 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
-    /** The sort choice is kept only when the reload succeeds; a failed reply keeps the previous sort. */
-    async onReviewSort(choice: ReviewSortChoice) {
-      if (await fetchReview(choice)) state.reviewSort = choice;
-      draw();
+    /** The choice shows at once; a failed reload restores the last confirmed sort. */
+    onReviewSort(choice: ReviewSortChoice) {
+      return applyThenReload(
+        draw,
+        () => {
+          state.reviewSort = choice;
+        },
+        async () => {
+          const ok = await fetchReview(choice);
+          if (ok) confirmedReviewSort = choice;
+          return ok;
+        },
+        () => {
+          state.reviewSort = confirmedReviewSort;
+        },
+      );
     },
 
     // Quiz me on the Review tab loads the mini quiz and opens its run on the Review tab; no open track is needed.
@@ -449,28 +572,44 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       return reply.data as ModelhostResult;
     },
 
-    onAddQuizSource: (url) => send<number>({ type: "panel:addQuizSource", url }),
-    onImportExamResult: (payload) => send<ExamResult>({ type: "panel:importExamResult", payload }),
+    onAddQuizSource: (url) =>
+      send<number>({ type: "panel:addQuizSource", url }),
+    onImportExamResult: (payload) =>
+      send<ExamResult>({ type: "panel:importExamResult", payload }),
     onConfirmExamResult: (resultId, conceptIds) =>
       send<ExamResult>({
         type: "panel:confirmExamResult",
         resultId,
         conceptIds,
       }),
-    onDismissExamResult: (resultId) => send<ExamResult>({ type: "panel:dismissExamResult", resultId }),
+    onDismissExamResult: (resultId) =>
+      send<ExamResult>({ type: "panel:dismissExamResult", resultId }),
     onLoadIgnored: () => send<IgnoredConcept[]>({ type: "panel:ignored" }),
-    onIgnoreConcept: (conceptId) => send<void>({ type: "panel:ignoreConcept", conceptId }),
-    onUnignoreConcept: (conceptId) => send<void>({ type: "panel:unignoreConcept", conceptId }),
-    ignoredList: ignoredClientHandlers(ignoredClient(send), () => refreshIgnored(state, send, draw), backToSettings),
+    onIgnoreConcept: (conceptId) =>
+      send<void>({ type: "panel:ignoreConcept", conceptId }),
+    onUnignoreConcept: (conceptId) =>
+      send<void>({ type: "panel:unignoreConcept", conceptId }),
+    ignoredList: ignoredClientHandlers(
+      ignoredClient(send),
+      () => refreshIgnored(state, send, draw),
+      backToSettings,
+    ),
     ...trackScreens,
-    onListConceptAliases: (conceptId) => send<ConceptAlias[]>({ type: "panel:listConceptAliases", conceptId }),
-    onAddConceptAlias: (conceptId, alias) => send<ConceptAlias>({ type: "panel:addConceptAlias", conceptId, alias }),
-    onUndoConceptMerge: (mergeId) => send<void>({ type: "panel:undoConceptMerge", mergeId }),
-    onMarkConceptViewed: (conceptId) => send<void>({ type: "panel:markConceptViewed", conceptId }),
-    onRequestSummary: (url, text) => send<SummaryReply>({ type: "panel:requestSummary", url, text }),
-    onCachedSummary: (url, textSha256) => send<string | null>({ type: "panel:cachedSummary", url, textSha256 }),
+    onListConceptAliases: (conceptId) =>
+      send<ConceptAlias[]>({ type: "panel:listConceptAliases", conceptId }),
+    onAddConceptAlias: (conceptId, alias) =>
+      send<ConceptAlias>({ type: "panel:addConceptAlias", conceptId, alias }),
+    onUndoConceptMerge: (mergeId) =>
+      send<void>({ type: "panel:undoConceptMerge", mergeId }),
+    onMarkConceptViewed: (conceptId) =>
+      send<void>({ type: "panel:markConceptViewed", conceptId }),
+    onRequestSummary: (url, text) =>
+      send<SummaryReply>({ type: "panel:requestSummary", url, text }),
+    onCachedSummary: (url, textSha256) =>
+      send<string | null>({ type: "panel:cachedSummary", url, textSha256 }),
     onNextJoke: () => send<Joke | null>({ type: "panel:nextJoke" }),
-    onListJokeSources: () => send<JokeSource[]>({ type: "panel:listJokeSources" }),
+    onListJokeSources: () =>
+      send<JokeSource[]>({ type: "panel:listJokeSources" }),
   };
   return handlers;
 }
