@@ -26,6 +26,20 @@ describe("HEADER_CSS", () => {
     expect(exam).toMatch(/min-height:\s*36px/);
   });
 
+  it("aligns the header items on the centre line, so the exam switch label sits level with the buttons", () => {
+    const header = declarationsOf(HEADER_CSS, /\.panel-head\s*/);
+    expect(header).toMatch(/align-items:\s*center/);
+  });
+
+  it("gives the chip, the Focus mode button and the Settings button the radius token", () => {
+    const shared = declarationsOf(HEADER_CSS, /\.panel-head\s+wa-button::part\(base\)/);
+    expect(shared).toMatch(/border-radius:\s*var\(--radius\)/);
+    const chip = declarationsOf(HEADER_CSS, /\.panel-head\s+\.connind/);
+    expect(chip).toMatch(/border-radius:\s*var\(--radius\)/);
+    const settings = declarationsOf(HEADER_CSS, /\.panel-head\s+wa-button\.open-settings::part\(base\)/);
+    expect(settings).toMatch(/border-radius:\s*var\(--radius\)/);
+  });
+
   it("uses no hex colour", () => {
     expect(HEADER_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });

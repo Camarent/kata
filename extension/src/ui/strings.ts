@@ -23,6 +23,9 @@ export const TEXT_CONN_DETAIL = [
   "Scan, Quiz and Generate course are off until the server answers.",
 ] as const;
 
+/** Header chip label while the link state is not known yet: neutral, never Connected. */
+export const TEXT_CONN_CHECKING = "Checking server";
+
 export const TEXT_OFFLINE_QUEUE = [
   "Not synced marks",
   "Nothing waiting to sync.",

@@ -7,9 +7,9 @@
  */
 
 export const HEADER_CSS = `
-.panel-head { flex-wrap: nowrap; }
-.panel-head wa-button::part(base), .panel-head .connind { min-height: 36px; min-width: 36px; font-size: var(--font-size-small); }
-.panel-head wa-button.open-settings::part(base) { min-height: 36px; font-size: var(--font-size-small); }
+.panel-head { flex-wrap: nowrap; align-items: center; }
+.panel-head wa-button::part(base), .panel-head .connind { min-height: 36px; min-width: 36px; font-size: var(--font-size-small); border-radius: var(--radius); }
+.panel-head wa-button.open-settings::part(base) { min-height: 36px; font-size: var(--font-size-small); border-radius: var(--radius); }
 .panel-head wa-switch.exam-mode-switch { min-height: 36px; font-size: var(--font-size-small); }
 .tabs .tab, .tabs wa-tab::part(base) { font-size: var(--font-size-mid); }
 `;
