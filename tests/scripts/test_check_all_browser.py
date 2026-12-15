@@ -260,6 +260,32 @@ def test_browser_pytest_step_runs_under_xdist_with_a_worker_cap() -> None:
     assert re.search(r"^BROWSER_MAX_WORKERS=2$", script, re.MULTILINE), "worker cap must be 2"
 
 
+def test_browser_workers_are_capped() -> None:
+    # BROWSER_MAX_WORKERS bounds the browser xdist workers: a number of at most 2, passed as --maxprocesses.
+    script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
+    match = re.search(r"^BROWSER_MAX_WORKERS=(\S+)$", script, re.MULTILINE)
+    assert match is not None, "BROWSER_MAX_WORKERS must be set at the top level"
+    cap = match.group(1)
+    assert cap.isdigit() and int(cap) <= 2, cap
+    lines = [line for line in script.splitlines() if "-m pytest tests/browser" in line]
+    assert len(lines) == 1, lines
+    assert '--maxprocesses "$BROWSER_MAX_WORKERS"' in lines[0], lines[0]
+
+
+def test_build_runs_once_before_browser_jobs() -> None:
+    # The build runs once in the parent, before the parallel jobs start; no job rebuilds extension/dist.
+    script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
+    body = script.split('\ncase "$MODE" in\n', 1)[1]
+    for prefix in ("merge)", "full)"):
+        line = next(x for x in body.splitlines() if x.lstrip().startswith(prefix))
+        assert line.count("build_extension") == 1, line
+        assert line.index("build_extension") < line.index("run_parallel"), line
+    assert script.count("step extension-build") == 1, "only build_extension may build the extension"
+    extension_job = script.split("run_extension_tests() {\n", 1)[1].split("\n}\n", 1)[0]
+    assert "build_extension" not in extension_job, extension_job
+    assert "extension-build" not in extension_job, extension_job
+
+
 def test_browser_step_runs_after_extension_build_in_every_mode() -> None:
     # The browser cases load extension/dist: the build must finish before any browser step starts.
     script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
