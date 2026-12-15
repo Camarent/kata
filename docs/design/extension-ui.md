@@ -29,6 +29,11 @@ A connection indicator is visible on every screen: panel header, floating pin an
 
 When the server is down, Scan, Quiz and Generate are disabled, each with a plain reason. Marking still works and stores the mark in the local outbox (decision 43).
 
+## Scan status strings and styles
+
+- Scan status strings live in `SCAN_STATUS_COPY` (English only, one table). Panels read these keys and hold no literal text. State words are one case, capital first letter. Placeholders such as `{done}` and `{total}` are filled by the caller.
+- Scan status rules live in `SCAN_STATUS_CSS`. The rules use tokens only (theme colour, space, radius, font-size and touch-size tokens). No literal colour or size is allowed in them, so dark and light come from the token values.
+
 ## Journey 1: First run and connection
 
 Screens: sign-in form, panel header with connection indicator, settings page.
