@@ -121,8 +121,14 @@ return {
 };
 """
 FAILED_REASONS_SCRIPT = "return [...document.querySelectorAll('.scan-failed-chunk .scan-failed-reason')].map((n) => n.textContent);"
-# The text of every result row of the scan results (concept rows and topic rows alike).
+# The text of every result row of the scan results, concept and topic rows alike (both carry li.rrow).
 ROW_TEXTS_SCRIPT = "return [...document.querySelectorAll('section.scan-results li.rrow')].map((n) => n.textContent);"
+# The text of every concept result row. The Knowledge summary's topic rows also carry li.rrow, but they
+# hold a .cnt count and no concept, so they are left out.
+CONCEPT_ROW_TEXTS_SCRIPT = (
+    "return [...document.querySelectorAll('section.scan-results li.rrow:not(:has(.cnt))')]"
+    ".map((n) => n.textContent);"
+)
 # Result rows whose state badge says known.
 KNOWN_ROW_TEXTS_SCRIPT = (
     "return [...document.querySelectorAll('section.scan-results li.rrow')]"
@@ -240,6 +246,23 @@ def _wait_strip(driver: Any, tabs: _Tabs, condition: Any, what: str, seconds: fl
         wait_until(driver, seconds, lambda d: condition(_strip(d, tabs)))
     except TimeoutException as err:
         raise AssertionError(f"timed out waiting for {what}; strip={_strip(driver, tabs)}") from err
+
+
+def _wait_rows(driver: Any, tabs: _Tabs, count: int, seconds: float) -> None:
+    """Wait until the panel shows count concept rows; on timeout fail with the rows and strip read then."""
+    from selenium.common.exceptions import TimeoutException
+
+    try:
+        wait_until(
+            driver,
+            seconds,
+            lambda d: len(_in_window(d, tabs.panel, CONCEPT_ROW_TEXTS_SCRIPT)) == count,
+        )
+    except TimeoutException as err:
+        rows = _in_window(driver, tabs.panel, CONCEPT_ROW_TEXTS_SCRIPT)
+        raise AssertionError(
+            f"timed out waiting for {count} result rows; rows={rows}; strip={_strip(driver, tabs)}"
+        ) from err
 
 
 def _poll_count(received: list[str]) -> int:
@@ -417,12 +440,14 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
                 ]
             ),
         )
-        # A scan with a failed chunk reads the translated failed word ("Scan failed"), not "Scan done".
+        # A scan with a failed chunk reads the failed state word ("Failed"), not "Done".
         # The panel strip and rows update after the float's event, so each check waits for its own state.
-        wait_until(
+        _wait_strip(
             driver,
+            tabs,
+            lambda s: "failed" in (s["state"] or "").lower(),
+            "strip shows the failed scan state",
             FAILED_CHUNK_WAIT_SECONDS,
-            lambda d: "failed" in _strip(d, tabs)["state"],
         )
         # The pin goes done as well once the last chunk failed (checked before the retry).
         wait_until(
@@ -430,14 +455,14 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
             FAILED_CHUNK_WAIT_SECONDS,
             lambda d: _float_done(d, tabs),
         )
-        # Chunks 1 and 2 are done: one result row each. The failed chunk 3 adds no topic row.
-        wait_until(
-            driver,
-            FAILED_CHUNK_WAIT_SECONDS,
-            lambda d: len(_in_window(d, tabs.panel, ROW_TEXTS_SCRIPT)) == 2,
-        )
+        # Chunks 1 and 2 are done: one concept row each (CONCEPT_ROW_TEXTS_SCRIPT), plus one topic row.
+        _wait_rows(driver, tabs, 2, FAILED_CHUNK_WAIT_SECONDS)
+        concept_rows = _in_window(driver, tabs.panel, CONCEPT_ROW_TEXTS_SCRIPT)
+        assert len(concept_rows) == 2, concept_rows
+        # All li.rrow rows (ROW_TEXTS_SCRIPT) are 2 concept rows + 1 topic row. The failed chunk 3 adds none:
+        # a topic or concept row from it would make this total 4 and fail here.
         rows = _in_window(driver, tabs.panel, ROW_TEXTS_SCRIPT)
-        assert len(rows) == 2, rows
+        assert len(rows) == 3, rows
         assert "disk" not in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
 
         driver.switch_to.window(tabs.panel)
@@ -461,7 +486,7 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
         wait_until(
             driver,
             RETRY_WAIT_SECONDS,
-            lambda d: len(_in_window(d, tabs.panel, ROW_TEXTS_SCRIPT)) == 3,
+            lambda d: len(_in_window(d, tabs.panel, CONCEPT_ROW_TEXTS_SCRIPT)) == 3,
         )
         # The float (in the page tab) shows the scan done once the retried chunk is in.
         wait_until(
@@ -514,11 +539,11 @@ def test_stop_ends_the_scan_and_keeps_highlights(
         # Wait on the core, not the strip: the scan ends only after the cancel, and the held chunk's
         # poll loop exiting is what proves it. The count must stay flat for POLL_QUIET_SECONDS after the click.
         wait_until(driver, CANCEL_QUIET_WAIT_SECONDS, _scan_ended_condition(received))
-        # The strip's state text is the translated word ("Scan stopped"): wait for it, it redraws late.
+        # The strip's state word is "Stopped": wait for it, it redraws late.
         _wait_strip(
             driver,
             tabs,
-            lambda s: "stopped" in (s["state"] or ""),
+            lambda s: "stopped" in (s["state"] or "").lower(),
             "scan stopped",
             SCAN_WAIT_SECONDS,
         )
@@ -540,11 +565,11 @@ def test_rescan_keeps_a_known_concept_marked(
     routes[MARK_PATH] = {"status": "known"}
     with stub_core(routes, received=received, bodies=bodies) as base_url:
         _start_panel_scan(driver, browser_name, base_url, tabs, received)
-        # The strip reads chunk 3 of 3 with the stop button gone; a timeout reports the strip reading then.
+        # The strip reads state Done with the stop button gone; a timeout reports the strip reading then.
         _wait_strip(
             driver,
             tabs,
-            lambda s: s["chunk"] == "chunk 3 of 3" and s["running"] is False,
+            lambda s: s["state"] == "Done" and s["running"] is False,
             "first scan ended",
             SCAN_WAIT_SECONDS,
         )
@@ -567,13 +592,11 @@ def test_rescan_keeps_a_known_concept_marked(
             SCAN_WAIT_SECONDS,
             lambda _d: received.count(POSTED_JOB) >= posted_before + len(CHUNK_WORDS),
         )
-        # The re-scan resets the strip to running; it ends with chunk 3 of 3 once its own replies are in.
+        # The re-scan resets the strip to running; it ends in state Done once its own replies are in.
         wait_until(
             driver,
             SCAN_WAIT_SECONDS,
-            lambda d: (
-                _strip(d, tabs)["chunk"] == "chunk 3 of 3" and _strip(d, tabs)["running"] is False
-            ),
+            lambda d: (_strip(d, tabs)["state"] == "Done" and _strip(d, tabs)["running"] is False),
         )
         # The re-scan's rows come from the core's "new" answers; only the kept mark makes one row known.
         known_rows = _in_window(driver, tabs.panel, KNOWN_ROW_TEXTS_SCRIPT)
