@@ -80,7 +80,6 @@ Each row: file, mode (rule above), measured seconds or `not timed`.
 
 | File | Mode | Measured seconds |
 |---|---|---|
-| tests/browser/test_anthropic_direct_spike.py | browser | not timed |
 | tests/browser/test_block_menu.py | browser | not timed |
 | tests/browser/test_chrome_pinned_id.py | browser | not timed |
 | tests/browser/test_exam_mode_recorder.py | browser | not timed |
