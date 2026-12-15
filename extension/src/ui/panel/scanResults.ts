@@ -32,7 +32,7 @@ function sortRows(rows: ScanResultRow[], order: SortOrder): ScanResultRow[] {
 }
 
 const [
-  TITLE,
+  ,
   SCAN_PAGE,
   ,
   ,
@@ -60,7 +60,7 @@ const [
   ,
   ,
   EMPTY,
-  SCANNING,
+  ,
   ERROR,
   OFFLINE,
   ,
@@ -110,6 +110,7 @@ export type ScanResultsStatus = "empty" | "loading" | "error" | "offline" | "rea
  * (mapped from the failure by the caller); unset shows the scan's own failure copy. `failedCount`
  * is the number of blocks that failed to scan; unset or 0 shows no failure line. `topics` set
  * shows the Knowledge summary segment (topic list) inside the same frame; unset shows none.
+ * `scanDisabledHint` set disables the Scan page button and shows the hint beside it; unset leaves it enabled.
  */
 interface ScanResultsProps {
   status: ScanResultsStatus;
@@ -117,6 +118,7 @@ interface ScanResultsProps {
   message?: string;
   failedCount?: number;
   topics?: SummaryTopicView[];
+  scanDisabledHint?: string;
 }
 
 const BADGE: Record<ScanResultState, string> = { new: NEW, learning: LEARNING, known: KNOWN };
@@ -281,6 +283,7 @@ export function ScanResultsView({
   message,
   failedCount,
   topics,
+  scanDisabledHint,
   handlers,
 }: ScanResultsProps & { handlers: PanelHandlers }): JSX.Element {
   const [order, setOrder] = useState<SortOrder>("page");
@@ -288,12 +291,8 @@ export function ScanResultsView({
   if (status === "empty") {
     body = h("p", { class: "empty" }, EMPTY);
   } else if (status === "loading") {
-    body = h(
-      "p",
-      { class: "loading" },
-      SCANNING,
-      h("wa-progress-bar", { class: "scan-progress", indeterminate: true }),
-    );
+    // The scan strip above the frame owns the caption and the progress bar.
+    body = h("p", { class: "loading" });
   } else if (status === "error") {
     body = h("p", { class: "banner err" }, message ?? ERROR);
   } else if (status === "offline") {
@@ -330,16 +329,19 @@ export function ScanResultsView({
   return h(
     "section",
     { class: "scan-results" },
-    h("h2", null, TITLE),
     h(
       "button",
       {
         type: "button",
-        class: "btn scan-page",
+        class: "btn primary scan-page",
+        disabled: scanDisabledHint !== undefined,
         onClick: () => void handlers.onScan(),
       },
       SCAN_PAGE,
     ),
+    scanDisabledHint === undefined
+      ? null
+      : h("span", { class: "scan-page-hint" }, scanDisabledHint),
     body,
     count > 0 ? h("p", { class: "failed" }, `${FAILED} ${count}`) : null,
     topics === undefined
@@ -354,7 +356,7 @@ export function ScanResultsView({
 }
 
 /**
- * Scan results: the title and Scan page button, then one body per state. Ready rows show the
+ * Scan results: the Scan page button, then one body per state. Ready rows show the
  * concept label (clamped to two lines), its state badge and the "I know this" button. Scan page
  * always shows and calls onScan.
  */
