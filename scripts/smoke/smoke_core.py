@@ -51,7 +51,8 @@ SHAPE_CHECKS: dict[str, Callable[[str], object]] = {
     "generate_course": lambda reply: parse_drafts(parse_model_json(reply)[0]),
     "extract_syllabus": parse_modules,
     "scan_classify": parse_classification,
-    "scan_extract": parse_extraction,
+    # parse_extraction reads decoded data, so decode the reply the way the handler does.
+    "scan_extract": lambda reply: parse_extraction(parse_model_json(reply)[0]),
 }
 
 

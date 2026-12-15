@@ -14,10 +14,12 @@ from typing import TYPE_CHECKING, Any
 from kata_worker.chunk import request_bytes
 from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError
-from kata_worker.model import strip_fence
+from kata_worker.model_retry import ask_json
 from kata_worker.providers.base import failure_detail, reason_code
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from kata_worker.core_client import CoreClient, Job
     from kata_worker.providers.router import Router
 
@@ -64,14 +66,13 @@ def _is_valid_same_as(value: object) -> bool:
     return not math.isnan(confidence) and 0 <= confidence <= 1
 
 
-def parse_extraction(reply: str) -> list[dict[str, Any]]:
-    """Read the model reply: one JSON object whose `blocks` list holds the concepts of each block.
+def parse_extraction(data: Any) -> list[dict[str, Any]]:
+    """Read the decoded model reply: one JSON object whose `blocks` list holds the concepts of each block.
 
-    Every field is checked for its type; a bad shape raises TypeError. A bad `same_as` hint is an optional
+    `ask_json` decodes the reply (fence strip, closer repair) and passes the value here. Every field is
+    checked for its type; a bad shape raises TypeError. A bad `same_as` hint is an optional
     extra: it is removed from its concept and the concept keeps its other fields.
-    `json.loads` raises ValueError on text that is not JSON. A code fence around the reply is dropped first.
     """
-    data = json.loads(strip_fence(reply))
     if not isinstance(data, dict) or not isinstance(data.get("blocks"), list):
         raise TypeError("reply is not an object with a blocks list")
     blocks: list[dict[str, Any]] = data["blocks"]
@@ -136,20 +137,65 @@ def _payloads(payload: str, cap: int) -> list[str]:
     return _split_payload(payload, cap)
 
 
+def _half_shrink(dropped: list[dict[str, Any]]) -> Callable[[str], str]:
+    """A shrink for `ask_json`: keep the first half of the blocks, append the rest to `dropped`."""
+
+    def shrink(payload: str) -> str:
+        data = json.loads(payload)
+        blocks: list[dict[str, Any]] = data["blocks"]
+        if len(blocks) < 2:
+            return payload
+        keep = (len(blocks) + 1) // 2
+        dropped.extend(blocks[keep:])
+        return json.dumps({**data, "blocks": blocks[:keep]})
+
+    return shrink
+
+
+def _ask_request(router: Router, payload: str) -> tuple[list[dict[str, Any]], str, bool]:
+    """Ask for one request's blocks. Blocks cut by a shrunk retry get one more request, so none is lost.
+
+    Returns (blocks, engine, repaired): repaired is True when any reply of the request needed closers.
+    """
+    data = json.loads(payload)
+    dropped: list[dict[str, Any]] = []
+    first = ask_json(
+        router,
+        SCAN_CLASS,
+        SCAN_SYSTEM_PROMPT,
+        payload,
+        parse_extraction,
+        shrink=_half_shrink(dropped),
+    )
+    blocks: list[dict[str, Any]] = list(first.value)
+    engine, repaired = first.engine, first.repaired
+    if dropped:
+        rest_payload = json.dumps({**data, "blocks": dropped})
+        rest = ask_json(router, SCAN_CLASS, SCAN_SYSTEM_PROMPT, rest_payload, parse_extraction)
+        blocks.extend(rest.value)
+        engine, repaired = rest.engine, repaired or rest.repaired
+    # Shrinks cut the blocks in a different order than the input; join them back in input order.
+    position = {block["id"]: index for index, block in enumerate(data["blocks"])}
+    blocks.sort(key=lambda block: position.get(block.get("id"), len(position)))
+    return blocks, engine, repaired
+
+
 def handle(job: Job, router: Router, client: CoreClient) -> None:
     """Extract the concepts of the blocks of one leased job; post them as its output, or fail the job.
 
     A payload over `[relay] max_chunk_bytes` goes out as several requests; the blocks of their replies
-    are joined in input order. One failed request fails the whole job.
+    are joined in input order. One failed request fails the whole job. The output carries
+    `repaired: true` only when a reply needed closers appended.
     """
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
     try:
         blocks: list[dict[str, Any]] = []
         engine = ""
+        repaired = False
         for payload in _payloads(job.payload, cap):
-            routed = router.route(SCAN_CLASS, SCAN_SYSTEM_PROMPT, payload)
-            blocks.extend(parse_extraction(routed.reply))
-            engine = routed.engine
+            part, engine, part_repaired = _ask_request(router, payload)
+            blocks.extend(part)
+            repaired = repaired or part_repaired
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or parse failure must fail this job, not stop the worker
@@ -157,4 +203,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
     log.info("job %s extracted concepts of %d blocks", job.id, len(blocks))
-    client.output(job.id, {"blocks": blocks, "engine": engine})
+    output: dict[str, Any] = {"blocks": blocks, "engine": engine}
+    if repaired:
+        output["repaired"] = True
+    client.output(job.id, output)

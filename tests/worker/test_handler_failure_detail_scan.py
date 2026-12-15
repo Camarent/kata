@@ -11,6 +11,7 @@ from typing import Any, cast
 import pytest
 from fakes.fake_provider import FakeProvider
 from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_worker import model_retry
 from kata_worker.core_client import CoreClient, Job
 from kata_worker.handlers import reader_extract
 from kata_worker.handlers import scan_classify as classify_handler
@@ -81,7 +82,9 @@ def _scan_router(provider: FakeProvider, chain_class: str) -> Router:
 def test_scan_model_failure_posts_reason_code_and_provider_detail(
     module: Any, scan_class: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(module, "worker_config", lambda: load_config(EXAMPLE_PATH, env={}))
+    cfg = load_config(EXAMPLE_PATH, env={})
+    monkeypatch.setattr(module, "worker_config", lambda: cfg)
+    monkeypatch.setattr(model_retry, "worker_config", lambda: cfg)
     client = FailClient()
     router = _scan_router(_failing_provider(), scan_class)
     module.handle(Job(id=12, payload=PAYLOAD, kind=module.KIND), router, cast(CoreClient, client))

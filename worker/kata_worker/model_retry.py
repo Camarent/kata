@@ -28,7 +28,7 @@ class ModelRouter(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class AskResult:
-    """The parsed value, the engine that answered it, whether closers were appended, and the attempts used."""
+    """The parsed value, the engine that answered it, whether any attempt's reply needed closers, and the attempts used."""
 
     value: Any
     engine: str
@@ -52,11 +52,13 @@ def ask_json(
     later attempt adds RETRY_HINT to `system` and runs `shrink` on the payload (shrink returns the
     payload unchanged when there is nothing to cut). After the last failed attempt, raise
     ReplyParseError with the last parser message. A ProviderError from the router is not caught.
+    The result's `repaired` is True when any attempt's reply needed closers, failed attempts included.
     """
     attempts_allowed = int(worker_config().get("worker", "model_attempts"))
     if attempts_allowed < 1:
         raise ValueError("[worker] model_attempts must be at least 1")
     last_message = ""
+    any_repaired = False
     current_payload = payload
     for attempt in range(1, attempts_allowed + 1):
         if attempt == 1:
@@ -68,11 +70,12 @@ def ask_json(
         routed = router.route(task_class, attempt_system, current_payload)
         try:
             data, repaired = _decode(routed.reply)
+            any_repaired = any_repaired or repaired
             value = parse(data)
         except (ValueError, TypeError) as err:
             last_message = str(err)
             continue
-        return AskResult(value=value, engine=routed.engine, repaired=repaired, attempts=attempt)
+        return AskResult(value=value, engine=routed.engine, repaired=any_repaired, attempts=attempt)
     raise ReplyParseError(last_message)
 
 

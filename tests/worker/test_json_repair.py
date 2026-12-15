@@ -33,6 +33,15 @@ def test_reply_missing_only_square_bracket_is_repaired() -> None:
     assert repaired is True
 
 
+def test_reply_missing_bracket_before_outer_closer_is_repaired_in_place() -> None:
+    reply = '{"items": [{"a": 1}}'
+
+    data, repaired = parse_model_json(reply)
+
+    assert data == {"items": [{"a": 1}]}
+    assert repaired is True
+
+
 def test_fenced_reply_is_unwrapped_and_parsed() -> None:
     reply = '```json\n{"a": 1}\n```'
 

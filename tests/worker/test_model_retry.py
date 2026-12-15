@@ -82,6 +82,15 @@ def test_missing_closers_are_repaired_and_reported(config_example: None) -> None
     assert (result.repaired, result.attempts) == (True, 1)
 
 
+def test_repaired_is_reported_when_a_failed_attempt_needed_closers(config_example: None) -> None:
+    # The first reply is repaired, then its shape fails; the second reply is valid and clean.
+    router = ScriptedRouter(['{"items": [1, 2]', VALID_REPLY])
+
+    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+
+    assert (result.value, result.repaired, result.attempts) == ("pasta", True, 2)
+
+
 def test_second_attempt_sends_a_different_system_prompt(config_example: None) -> None:
     router = ScriptedRouter(["not json at all", VALID_REPLY])
 

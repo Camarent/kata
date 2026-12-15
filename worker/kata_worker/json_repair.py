@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from typing import Any
 
 FENCE = "```"
@@ -24,15 +25,12 @@ class ReplyJsonError(ValueError):
     """The model reply is not JSON, even after the missing closers are added. The message holds no reply text."""
 
 
-def _missing_closers(text: str) -> str:
-    """The closers that finish the open objects and arrays of `text`, innermost first.
-
-    Brackets inside a string value and escaped quotes are not counted.
-    """
-    open_closers: list[str] = []
+def _scan(text: str) -> Iterator[tuple[str, bool]]:
+    """Yield (char, inside_string) for each char of `text`. Escaped quotes do not end a string."""
     in_string = False
     escaped = False
     for char in text:
+        yield char, in_string
         if in_string:
             if escaped:
                 escaped = False
@@ -42,17 +40,52 @@ def _missing_closers(text: str) -> str:
                 in_string = False
         elif char == '"':
             in_string = True
-        elif char in CLOSER_OF:
+
+
+def _missing_closers(text: str) -> str:
+    """The closers that finish the open objects and arrays of `text`, innermost first.
+
+    Brackets inside a string value are not counted.
+    """
+    open_closers: list[str] = []
+    for char, inside in _scan(text):
+        if inside:
+            continue
+        if char in CLOSER_OF:
             open_closers.append(CLOSER_OF[char])
         elif char in "}]" and open_closers:
             open_closers.pop()
     return "".join(reversed(open_closers))
 
 
+def _insert_closers(text: str) -> str:
+    """`text` with each missing closer put before the closer that shows it is missing.
+
+    A closer that does not match the innermost open bracket closes the open brackets above its
+    match first (for example `{"a": [1}` becomes `{"a": [1]}`). The closers still open at the end
+    are appended, innermost first.
+    """
+    out: list[str] = []
+    open_closers: list[str] = []
+    for char, inside in _scan(text):
+        if inside:
+            out.append(char)
+            continue
+        if char in CLOSER_OF:
+            open_closers.append(CLOSER_OF[char])
+        elif char in "}]" and char in open_closers:
+            while open_closers[-1] != char:
+                out.append(open_closers.pop())
+            open_closers.pop()
+        out.append(char)
+    out.extend(reversed(open_closers))
+    return "".join(out)
+
+
 def parse_model_json(reply: str) -> tuple[Any, bool]:
     """Return (data, repaired) from a model reply.
 
-    `repaired` is True only when closers were appended to make the reply parse. Raise
+    `repaired` is True only when closers were added to make the reply parse. Raise
     ReplyJsonError when the reply is not JSON, even after that repair.
     """
     body = strip_fence(reply)
@@ -60,10 +93,9 @@ def parse_model_json(reply: str) -> tuple[Any, bool]:
         return json.loads(body), False
     except ValueError:
         pass
-    closers = _missing_closers(body)
-    if closers:
+    for candidate in (body + _missing_closers(body), _insert_closers(body)):
         try:
-            return json.loads(body + closers), True
+            return json.loads(candidate), True
         except ValueError:
             pass
     raise ReplyJsonError("model reply is not valid JSON, even after adding missing closers")
