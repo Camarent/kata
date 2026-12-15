@@ -574,6 +574,77 @@ describe("onReviewSort with held replies", () => {
 
     expect(state.reviewSort).toEqual(CLICK_A);
   });
+
+  it("shows click B when click A fails and a later click B succeeds", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    // Both choices show while their reloads are pending.
+    expect(state.reviewSort).toEqual(CLICK_B);
+    resolvers[0]?.({ ok: false, error: "down" });
+    await clickA;
+    resolvers[1]?.({ ok: true, data: [] });
+    await clickB;
+
+    expect(state.reviewSort).toEqual(CLICK_B);
+  });
+
+  it("keeps click B when its reply comes first and the older click A replies ok after", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[1]?.({ ok: true, data: [] });
+    await clickB;
+    resolvers[0]?.({ ok: true, data: [] });
+    await clickA;
+
+    expect(state.reviewSort).toEqual(CLICK_B);
+  });
+
+  it("keeps click B rows when its reply comes first and the older click A replies ok after", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+    const rowsA = [{ id: "row-a" }];
+    const rowsB = [{ id: "row-b" }];
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[1]?.({ ok: true, data: rowsB });
+    await clickB;
+    resolvers[0]?.({ ok: true, data: rowsA });
+    await clickA;
+
+    expect(state.review).toEqual(rowsB);
+    expect(state.tab).toBe("review");
+  });
+
+  it("keeps the status clear when the older click A fails after click B loads", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[1]?.({ ok: true, data: [] });
+    await clickB;
+    resolvers[0]?.({ ok: false, error: "down" });
+    await clickA;
+
+    expect(state.status).toEqual({ kind: "idle" });
+    expect(state.reviewSort).toEqual(CLICK_B);
+  });
+
+  it("keeps showing pending click B when the older click A fails", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[0]?.({ ok: false, error: "down" });
+    await clickA;
+
+    expect(state.reviewSort).toEqual(CLICK_B);
+    resolvers[1]?.({ ok: true, data: [] });
+    await clickB;
+  });
 });
 
 describe("onSortCourses draw", () => {
