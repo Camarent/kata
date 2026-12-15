@@ -14,7 +14,7 @@ const MASK_TAIL_CHARS = 4;
 
 /** Default model and API base URL per cloud kind. The anthropic model is the one the add-on's cloud test call names. */
 export const KIND_DEFAULTS: Readonly<Record<CloudKind, { model: string; baseUrl: string }>> = {
-  anthropic: { model: "claude-haiku-4-5", baseUrl: ANTHROPIC_BASE_URL },
+  anthropic: { model: "claude-haiku-5-5", baseUrl: ANTHROPIC_BASE_URL },
   openai: { model: "gpt-4o-mini", baseUrl: OPENAI_BASE_URL },
 };
 

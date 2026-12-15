@@ -12,7 +12,7 @@ const stored: StoredCloudKey = {
   apiKey: KEY,
   baseUrl: "https://api.anthropic.com",
   kind: "anthropic",
-  model: "claude-haiku-4-5",
+  model: "claude-haiku-5-5",
 };
 const request = {
   model: "claude-test",

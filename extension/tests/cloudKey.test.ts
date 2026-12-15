@@ -46,7 +46,7 @@ describe("cloud key store", () => {
       apiKey: KEY,
       baseUrl: ANTHROPIC_BASE_URL,
       kind: "anthropic",
-      model: "claude-haiku-4-5",
+      model: "claude-haiku-5-5",
     });
   });
 
@@ -57,7 +57,7 @@ describe("cloud key store", () => {
       apiKey: KEY,
       baseUrl: "https://proxy.example.org",
       kind: "anthropic",
-      model: "claude-haiku-4-5",
+      model: "claude-haiku-5-5",
     });
   });
 
@@ -70,7 +70,7 @@ describe("cloud key store", () => {
       apiKey: KEY,
       baseUrl: ANTHROPIC_BASE_URL,
       kind: "anthropic",
-      model: "claude-haiku-4-5",
+      model: "claude-haiku-5-5",
     });
     expect(area.data.cloudKey).toEqual(loaded);
     expect(area.sets).toBe(1);

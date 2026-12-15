@@ -20,7 +20,13 @@ export interface CloudAdapter {
   ): Promise<AdapterOutcome>;
 }
 
-type Posted = { kind: "body"; text: string } | { kind: "failure"; reason: AdapterFailureReason };
+type Posted =
+  | { kind: "body"; text: string }
+  | { kind: "failure"; reason: AdapterFailureReason; temperatureRejected?: boolean };
+
+/** A 400 reply whose body contains this text says the model refuses the temperature field. */
+const TEMPERATURE_REJECTED_MARKER = "temperature";
+const BAD_REQUEST_STATUS = 400;
 
 const STATUS_REASONS: ReadonlyMap<number, AdapterFailureReason> = new Map<number, AdapterFailureReason>([
   [401, "auth"],
@@ -78,7 +84,12 @@ async function post(
       signal,
     });
     const statusReason = STATUS_REASONS.get(response.status);
-    if (statusReason !== undefined) return { kind: "failure", reason: statusReason };
+    if (statusReason !== undefined) {
+      if (response.status !== BAD_REQUEST_STATUS) return { kind: "failure", reason: statusReason };
+      const errorText = await readCapped(response).catch(() => null);
+      const rejected = errorText !== null && errorText.includes(TEMPERATURE_REJECTED_MARKER);
+      return { kind: "failure", reason: statusReason, temperatureRejected: rejected };
+    }
     if (!response.ok) return { kind: "failure", reason: "model_error" };
     const text = await readCapped(response);
     if (text === null) return { kind: "failure", reason: "refused" };
@@ -181,14 +192,14 @@ const anthropicAdapter: CloudAdapter = {
       "anthropic-dangerous-direct-browser-access": "true",
       "Content-Type": "application/json",
     };
-    const posted = await post(
-      fetchFn,
-      `${config.baseUrl}/v1/messages`,
-      headers,
-      anthropicBody(request, config.model),
-      signal,
-    );
-    return posted.kind === "failure" ? posted : parseAnthropicReply(posted.text, config.model);
+    const url = `${config.baseUrl}/v1/messages`;
+    let posted = await post(fetchFn, url, headers, anthropicBody(request, config.model), signal);
+    if (posted.kind === "failure" && posted.temperatureRejected === true && request.temperature !== null) {
+      // Newer models refuse the temperature field: ask once more without it.
+      posted = await post(fetchFn, url, headers, anthropicBody({ ...request, temperature: null }, config.model), signal);
+    }
+    if (posted.kind === "failure") return { kind: "failure", reason: posted.reason };
+    return parseAnthropicReply(posted.text, config.model);
   },
 };
 

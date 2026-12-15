@@ -195,6 +195,44 @@ describe("anthropic adapter", () => {
     expect(outcome).toEqual({ kind: "failure", reason: "auth" });
   });
 
+  it("retries once without temperature when the model refuses it", async () => {
+    let n = 0;
+    const bodies: string[] = [];
+    const fetchFn: CloudFetch = async (_url, init) => {
+      bodies.push(String(init.body));
+      n += 1;
+      if (n === 1) return new Response('{"error":{"message":"`temperature` is deprecated for this model."}}', { status: 400 });
+      return new Response(JSON.stringify({ content: [{ type: "text", text: "ok" }], usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200 });
+    };
+    const outcome = await adapter.call(makeRequest({ temperature: 0 }), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome.kind).toBe("ok");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toContain("temperature");
+    expect(bodies[1]).not.toContain("temperature");
+  });
+
+  it("does not retry a 400 that is not about temperature", async () => {
+    let n = 0;
+    const fetchFn: CloudFetch = async () => {
+      n += 1;
+      return new Response('{"error":{"message":"bad model"}}', { status: 400 });
+    };
+    const outcome = await adapter.call(makeRequest({ temperature: 0 }), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected" });
+    expect(n).toBe(1);
+  });
+
+  it("gives model_rejected when the retry fails too", async () => {
+    let n = 0;
+    const fetchFn: CloudFetch = async () => {
+      n += 1;
+      return new Response('{"error":{"message":"temperature bad"}}', { status: 400 });
+    };
+    const outcome = await adapter.call(makeRequest({ temperature: 0 }), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected" });
+    expect(n).toBe(2);
+  });
+
   it("maps 404 to model_rejected", async () => {
     const { fetchFn } = fakeFetch(() => new Response("no such model", { status: 404 }));
     const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
