@@ -1,12 +1,12 @@
 import type { PanelHandlers } from "./types";
 import { el } from "./ui/dom";
 import type { FailureAction } from "./ui/failureMessages";
-import { SCAN_RESULTS_TEXT } from "./ui/strings";
+import { SCAN_STATUS_COPY } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
 import { routeScreen } from "./ui/panel/router";
 import type { ScanResultRow, ScanResultsStatus } from "./ui/panel/scanResults";
 import type { SummaryTopicView } from "./ui/panel/summaryPanel";
-import { renderScanStrip } from "./ui/panel/scanStrip";
+import { errorBanner, renderScanStrip } from "./ui/panel/scanStrip";
 import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
 import type { PanelRow, PanelState, PanelStatus, ScanFailure } from "./sidepanelState";
 import type { FailureDetailsContext } from "./ui/panel/failureDetails";
@@ -93,6 +93,8 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   // A running scan shows the loading bar until the first chunk finishes; finished chunks list their rows at once.
   if (scanning && rows.length === 0) status = "loading";
   const topics = summaryTopics(rows);
+  // A server down disables the Scan page button with its hint. A scan in flight does not: the jobs line shows it, and the boot script ignores a second call.
+  const serverDown = state.link?.serverUp === false;
   const screenProps = {
     status,
     rows: rows.map((row) => scanResultRow(row, state.knownBlocks)),
@@ -100,19 +102,16 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
     // The Knowledge summary segment shows only when some row is tagged with a topic.
     ...(topics.length === 0 ? {} : { topics }),
     ...(failure === null || stripShowsError ? {} : { message: failure.message }),
+    ...(serverDown ? { scanDisabledHint: SCAN_STATUS_COPY.scanPageDisabledHint } : {}),
   };
   const screen = routeScreen("scan-results", screenProps, handlers);
-  // A failed scan shows its error text in the strip, under the status line; the screen body keeps only the heading and Retry.
+  // A failed scan shows its error text in the strip; the screen body keeps only the heading and Retry.
   if (stripShowsError) screen.querySelector(".banner.err")?.remove();
-  // A server down disables the button. A scan in flight does not: the jobs line shows it, and the boot script ignores a second call.
-  const serverDown = state.link?.serverUp === false;
-  const scanButton = screen.querySelector<HTMLButtonElement>("button.scan-page");
-  if (scanButton !== null) scanButton.disabled = serverDown;
   tab.append(screen);
-  if (serverDown) tab.append(el("p", SCAN_RESULTS_TEXT.serverDown, "server-down"));
-  // The scan strip and its failed-chunk rows sit above the results while a scan runs, below the heading after a failure.
+  // The one status slot: the scan strip while a scan has chunks, and the server-unreachable banner. It is the first child, above the Scan page button.
+  const slot = el("div", undefined, "scan-status-slot");
   if (state.scan !== undefined) {
-    const strip = renderScanStrip({
+    slot.append(renderScanStrip({
       running: state.scan.running,
       stopped: state.scan.stopped === true,
       failed: failure !== null,
@@ -133,11 +132,11 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
       // The failure's next step is in Settings: the models page holds the local model and the cloud key.
       onOpenSettings: () => void handlers.onOpenSettingsPage?.("models"),
       ...(state.engineMissing === undefined ? {} : { engineMissing: state.engineMissing }),
-    });
-    // A failed scan's strip reads below the heading (status, error, Details); a running scan's strip sits above the results.
-    if (failure === null) tab.prepend(strip);
-    else tab.append(strip);
+    }));
   }
-  if (failure === null) tab.append(el("p", statusText(state.status), "status"));
+  if (serverDown) slot.append(errorBanner(SCAN_STATUS_COPY.serverUnreachable));
+  if (slot.childElementCount > 0) tab.prepend(slot);
+  // The status line is the strip's job while a strip exists; without one, the line keeps the state word.
+  if (failure === null && state.scan === undefined) tab.append(el("p", statusText(state.status), "status"));
   return tab;
 }

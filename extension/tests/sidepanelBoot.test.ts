@@ -716,7 +716,8 @@ describe("bootPanel", () => {
         TEXT_SCAN_RESULTS[17],
       ]);
       expect(root.querySelectorAll("li.rrow wa-button.btn")).toHaveLength(1);
-      expect(root.querySelector("p.status")?.textContent).toBe("");
+      expect(root.querySelector("p.status")).toBeNull();
+      expect(root.querySelector(".scan-status-slot .scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.done);
     });
 
     it("a refused scan shows the mapped failure copy in the banner, no raw status line", async () => {
@@ -745,7 +746,7 @@ describe("bootPanel", () => {
       const scan = root.querySelector<HTMLButtonElement>("button.scan-page")!;
       scan.dispatchEvent(new MouseEvent("click"));
       scan.dispatchEvent(new MouseEvent("click"));
-      await vi.waitFor(() => expect(root.querySelector("p.status")?.textContent).toBe("scanning"));
+      await vi.waitFor(() => expect(root.querySelector(".scan-status-slot .scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.scanning));
       expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:scanConcepts")).toHaveLength(1);
     });
 

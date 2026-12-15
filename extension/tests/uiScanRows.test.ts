@@ -5,6 +5,7 @@ import type { PanelHandlers } from "../src/types";
 import type { PanelState, ScanFailure } from "../src/sidepanelState";
 import { renderScanTab } from "../src/sidepanelViews";
 import { failureMessage } from "../src/ui/failureMessages";
+import { SCAN_STATUS_COPY } from "../src/ui/strings";
 import { SCAN_ROWS_CSS } from "../src/ui/panel/scanRowsCss";
 
 function panelHandlers(): PanelHandlers {
@@ -86,5 +87,58 @@ describe("scan row css", () => {
 
   it("uses no hex colour", () => {
     expect(SCAN_ROWS_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+});
+
+/** A panel state with a running scan and one chunk in flight. */
+function runningState(): PanelState {
+  return {
+    session: null,
+    rows: [],
+    status: { kind: "scanning" },
+    scan: { running: true, chunks: [{ chunkId: 0, state: "running", position: 1, total: 2 }] },
+    localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },
+  };
+}
+
+/** A panel state with no scan and the given server link. */
+function linkState(serverUp: boolean): PanelState {
+  return {
+    session: null,
+    rows: [],
+    status: { kind: "idle" },
+    link: { serverUp, unsynced: 0 },
+    localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },
+  };
+}
+
+describe("scan status slot", () => {
+  it("is the first child of the running and failed trees, above the Scan page", () => {
+    for (const state of [runningState(), failedState()]) {
+      const tab = renderScanTab(state, panelHandlers());
+      expect(tab.children[0]?.classList.contains("scan-status-slot")).toBe(true);
+      expect(tab.children[1]?.querySelector("button.scan-page")).not.toBeNull();
+    }
+  });
+
+  it("holds the server-unreachable banner with the Error label and copy, and no server-down paragraph", () => {
+    const tab = renderScanTab(linkState(false), panelHandlers());
+    const slot = tab.querySelector(".scan-status-slot");
+    expect(slot?.querySelector(".banner.err .scan-error-label")?.textContent).toBe(SCAN_STATUS_COPY.errorLabel);
+    expect(slot?.querySelector(".scan-error-message")?.textContent).toBe(SCAN_STATUS_COPY.serverUnreachable);
+    expect(tab.querySelector("p.server-down")).toBeNull();
+  });
+
+  it("disables Scan page with the hint when the server is down", () => {
+    const tab = renderScanTab(linkState(false), panelHandlers());
+    expect(tab.querySelector<HTMLButtonElement>("button.scan-page")?.disabled).toBe(true);
+    expect(tab.querySelector(".scan-page-hint")?.textContent).toBe(SCAN_STATUS_COPY.scanPageDisabledHint);
+  });
+
+  it("leaves Scan page enabled and holds no slot when the server is up", () => {
+    const tab = renderScanTab(linkState(true), panelHandlers());
+    expect(tab.querySelector<HTMLButtonElement>("button.scan-page")?.disabled).toBe(false);
+    expect(tab.querySelector(".scan-page-hint")).toBeNull();
+    expect(tab.querySelector(".scan-status-slot")).toBeNull();
   });
 });

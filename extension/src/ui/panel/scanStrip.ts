@@ -57,6 +57,17 @@ interface ScanStripProps {
   engineMissing?: EngineMissing | null;
 }
 
+/** An error banner: the Error label, a separator and the message. The strip and the server-unreachable banner share it. */
+export function errorBanner(message: string): HTMLElement {
+  const banner = el("p", undefined, "banner err");
+  banner.append(
+    el("span", SCAN_STATUS_COPY.errorLabel, "scan-error-label"),
+    document.createTextNode(STRIP_SEPARATOR),
+    el("span", message, "scan-error-message"),
+  );
+  return banner;
+}
+
 /** The status copy with its {done} and {total} parts filled in. */
 function progressText(done: number, total: number): string {
   return SCAN_STATUS_COPY.progressDone.replace("{done}", String(done)).replace("{total}", String(total));
@@ -120,12 +131,7 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   }
   wrap.append(strip);
   if (failed && props.errorText !== undefined) {
-    const error = el("p", undefined, "banner err");
-    error.append(
-      el("span", SCAN_STATUS_COPY.errorLabel, "scan-error-label"),
-      document.createTextNode(STRIP_SEPARATOR),
-      el("span", props.errorText, "scan-error-message"),
-    );
+    const error = errorBanner(props.errorText);
     if (props.errorAction === "settings" && props.onOpenSettings !== undefined) {
       error.append(button(SCAN_STATUS_COPY.openSettings, props.onOpenSettings, "scan-open-settings"));
     }
