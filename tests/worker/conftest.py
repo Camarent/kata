@@ -22,12 +22,14 @@ from fakes.fake_model import FakeModel  # noqa: E402 - sys.path set above
 from kata_worker.config import worker_config  # noqa: E402 - sys.path set above
 
 EXAMPLE_CONFIG = TESTS_DIR.parent / "config" / "kata.example.toml"
+ATTEMPTS_ENV = "KATA_WORKER_MODEL_ATTEMPTS"
 
 
 @pytest.fixture(autouse=True)
-def worker_example_config(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def config_example(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Point KATA_CONFIG at the example config for every worker test: ask_json reads [worker] model_attempts."""
     monkeypatch.setenv("KATA_CONFIG", str(EXAMPLE_CONFIG))
+    monkeypatch.delenv(ATTEMPTS_ENV, raising=False)
     worker_config.cache_clear()
     yield
     worker_config.cache_clear()

@@ -18,6 +18,8 @@ PAYLOAD = json.dumps({"source_id": 4, "text": "JSON is a text format.", "prompt"
 JOB_ID = 9
 HANDLERS = [course, quiz, summary, syllabus, tag]
 
+pytestmark = pytest.mark.usefixtures("config_example")
+
 
 @dataclass
 class RecordingClient:

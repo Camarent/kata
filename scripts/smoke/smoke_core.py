@@ -23,6 +23,7 @@ from kata_worker.handlers.scan_classify import parse_classification
 from kata_worker.handlers.scan_extract import SCAN_SYSTEM_PROMPT as SCAN_EXTRACT_SYSTEM_PROMPT
 from kata_worker.handlers.scan_extract import parse_extraction
 from kata_worker.handlers.syllabus import SYLLABUS_SYSTEM_PROMPT, parse_modules
+from kata_worker.json_repair import parse_model_json
 from kata_worker.model import strip_fence
 
 SMOKE_SECTION = "smoke"
@@ -47,7 +48,7 @@ PROMPTS: dict[str, str] = {
 }
 # Shape check per task class for JSON replies; other JSON cases only need json.loads to pass.
 SHAPE_CHECKS: dict[str, Callable[[str], object]] = {
-    "generate_course": parse_drafts,
+    "generate_course": lambda reply: parse_drafts(parse_model_json(reply)[0]),
     "extract_syllabus": parse_modules,
     "scan_classify": parse_classification,
     "scan_extract": parse_extraction,
