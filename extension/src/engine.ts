@@ -48,6 +48,8 @@ export interface EngineDeps {
   permissions: Pick<HostPermissionsApi, "contains">;
   clock: EngineClock;
   cache: EngineCache;
+  /** Runs one cloud call at a time across relay lanes; absent means no limit. */
+  cloudGate?: <T>(run: () => Promise<T>) => Promise<T>;
 }
 
 type Attempt = { kind: "unusable"; missing: EngineMissing } | { kind: "ran"; outcome: EngineOutcome };
@@ -143,12 +145,14 @@ async function attemptCloud(request: NeutralRequest, ctx: EngineContext): Promis
   if (!granted) return { kind: "unusable", missing: "permission" };
   const guard = guardBlocks(request);
   if (guard !== null) return { kind: "ran", outcome: { kind: "failure", reason: "secret_blocked", guard } };
-  const posted = await adaptersByKind[key.kind].call(
-    request,
-    { baseUrl: key.baseUrl, model: key.model, key: key.apiKey },
-    ctx.deps.fetch,
-    AbortSignal.timeout(CLOUD_CALL_TIMEOUT_MS),
-  );
+  const send = (): ReturnType<(typeof adaptersByKind)[typeof key.kind]["call"]> =>
+    adaptersByKind[key.kind].call(
+      request,
+      { baseUrl: key.baseUrl, model: key.model, key: key.apiKey },
+      ctx.deps.fetch,
+      AbortSignal.timeout(CLOUD_CALL_TIMEOUT_MS),
+    );
+  const posted = await (ctx.deps.cloudGate ? ctx.deps.cloudGate(send) : send());
   return { kind: "ran", outcome: toOutcome("cloud", posted) };
 }
 

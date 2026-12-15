@@ -5,14 +5,16 @@
  * The core never receives a cloud key or a model address.
  */
 
-import { REQUEST_TIMEOUT_MS } from "./config";
+import { LOCAL_CALL_CONCURRENCY_DEFAULT, REQUEST_TIMEOUT_MS } from "./config";
 import { type EngineDeps, type EngineOutcome, runEngine } from "./engine";
+import { type EngineOrder, loadEngineOrder } from "./engineOrder";
 import { saveEngineMissing } from "./engineStatus";
 import { CoreClient, CoreHttpError } from "./coreClient";
 import { type RelayApi, type RelayCall, relayApi } from "./coreClientRelay";
 import type { CoreAuth } from "./backgroundBackend";
 import type { EngineName } from "./neutral";
 import type { HostPermissionsApi } from "./localModelPermission";
+import { SettingsStore } from "./settingsStore";
 import type { StorageArea } from "./tokenStore";
 import type { Session } from "./types";
 
@@ -67,13 +69,13 @@ async function answerCall(deps: RelayDeps, relay: RelayApi, call: RelayCall): Pr
 
 /**
  * One relay pass: stops at sign-out with no core call; otherwise takes and answers at most one call
- * aimed at either engine.
+ * aimed at one of the targets (both engines by default).
  */
-export async function relayPass(deps: RelayDeps): Promise<RelayPass> {
+export async function relayPass(deps: RelayDeps, targets: readonly EngineName[] = RELAY_TARGETS): Promise<RelayPass> {
   const session = await deps.signedInSession();
   if (session === null) return "signed-out";
   const relay = deps.relayFor(session.baseUrl);
-  const call = await relay.takeNext(RELAY_TARGETS);
+  const call = await relay.takeNext(targets);
   if (call === null) return "idle";
   await answerCall(deps, relay, call);
   return "served";
@@ -88,16 +90,31 @@ export interface RelayLoop {
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Starts the relay loop. It answers queued calls back to back, waits pollMs when none waits, and
- * ends at sign-out or stop(). A failed pass goes to onError and is retried after pollMs.
+ * Starts the relay loop. It answers queued calls, waits pollMs when none waits, and ends at sign-out
+ * or stop(). A failed pass goes to onError and is retried after pollMs; a failed pass never stops
+ * the other lanes. The cloud target has one lane; the local target has up to localConcurrency() lanes,
+ * read once at start (the setting is clamped by the settings store).
  */
-export function startRelayLoop(deps: RelayDeps, pollMs: number, onError: (err: unknown) => void): RelayLoop {
+export function startRelayLoop(
+  deps: RelayDeps,
+  pollMs: number,
+  onError: (err: unknown) => void,
+  localConcurrency: () => Promise<number>,
+): RelayLoop {
   let running = true;
-  const run = async (): Promise<void> => {
+  // One cloud call at a time across all lanes: a local-target call that falls through to the cloud stays within the cloud limit.
+  let cloudTail: Promise<unknown> = Promise.resolve();
+  const cloudGate = <T>(run: () => Promise<T>): Promise<T> => {
+    const next = cloudTail.then(run, run);
+    cloudTail = next.catch(() => undefined);
+    return next;
+  };
+  const gated: RelayDeps = { ...deps, engine: { ...deps.engine, cloudGate } };
+  const lane = async (targets: readonly EngineName[]): Promise<void> => {
     while (running) {
       let pass: RelayPass = "idle";
       try {
-        pass = await relayPass(deps);
+        pass = await relayPass(gated, targets);
       } catch (err) {
         onError(err);
       }
@@ -105,7 +122,20 @@ export function startRelayLoop(deps: RelayDeps, pollMs: number, onError: (err: u
       else if (pass === "idle" && running) await sleep(pollMs);
     }
   };
-  void run();
+  const start = async (): Promise<void> => {
+    // A saved "cloud" order answers every call from the cloud first: one lane over both targets keeps the cloud at one call.
+    // A failed read falls back to "auto": the cloud lane still starts.
+    const order = await loadEngineOrder(deps.engine.storage).catch((): EngineOrder => "auto");
+    if (order === "cloud") {
+      void lane(RELAY_TARGETS);
+      return;
+    }
+    void lane(["cloud"]);
+    // A failed read falls back to the default, so one bad read never stops the lanes.
+    const slots = await localConcurrency().catch(() => LOCAL_CALL_CONCURRENCY_DEFAULT);
+    for (let slot = 0; slot < slots; slot += 1) void lane(["local"]);
+  };
+  start().catch(onError);
   return {
     stop: () => {
       running = false;
@@ -143,5 +173,6 @@ export function startLocalRelay(
     },
     RELAY_POLL_MS,
     (err) => console.error(err),
+    () => new SettingsStore(area).localConcurrency(),
   );
 }

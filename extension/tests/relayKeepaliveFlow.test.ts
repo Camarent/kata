@@ -153,7 +153,7 @@ describe("the relay loop restarts from the alarm and answers a call queued while
     const onError = vi.fn();
     const startIfIdle = (): void => {
       const last = loops[loops.length - 1];
-      if (last === undefined || !last.isRunning()) loops.push(startRelayLoop(deps, RELAY_POLL_MS, onError));
+      if (last === undefined || !last.isRunning()) loops.push(startRelayLoop(deps, RELAY_POLL_MS, onError, () => Promise.resolve(1)));
     };
     wireRelayAlarm(alarms.alarms, startIfIdle);
     // The worker starts the loop once when it boots, as the background does.
