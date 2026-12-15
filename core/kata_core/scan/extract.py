@@ -18,7 +18,7 @@ import psycopg
 from kata_core.config import load_config
 from kata_core.jobs.queue import Job, store_output
 from kata_core.scan.auto_merge import maybe_merge
-from kata_core.scan.resolve import ResolvedItem, is_ignored, resolve_item
+from kata_core.scan.resolve import ResolvedItem, is_ignored, normalise_name, resolve_item
 from kata_core.scan.teachable import teachable
 from kata_core.storage.concept_merges import active_merges_of, canonical_of, effective_state
 from kata_core.storage.concepts import concept_definition, concept_label, concept_topic_id
@@ -88,12 +88,17 @@ def _block_concepts(
     worker_concepts: list[dict[str, Any]],
     threshold: float,
 ) -> list[dict[str, Any]]:
-    """Resolve one block's worker concepts. When the worker gave none, reuse the concepts remembered
+    """Resolve one block's worker concepts. A worker concept reuses a remembered concept of the same
+    block hash when the normalised name matches one of them, or when the block has one remembered
+    concept and one extracted item. When the worker gave none, reuse the concepts remembered
     for the same block hash. An empty answer never overwrites the memory: it is kept for later scans."""
+    remembered = _remembered_ids(conn, user_id, page_key, block.block_hash)
     concepts = [
         item
         for item in (
-            _resolve_concept(conn, user_id, topic_id, concept, threshold)
+            _extracted_concept(
+                conn, user_id, topic_id, concept, threshold, remembered, len(worker_concepts)
+            )
             for concept in worker_concepts
         )
         if item is not None
@@ -108,6 +113,60 @@ def _block_concepts(
     return concepts
 
 
+def _remembered_ids(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    page_key: str | None,
+    block_hash: str | None,
+) -> list[int]:
+    """Return the canonical concept ids remembered for this block; empty without a page key or hash."""
+    if page_key is None or block_hash is None:
+        return []
+    return [
+        canonical_of(conn, user_id, remembered_id)
+        for remembered_id in block_concepts(conn, user_id, page_key, block_hash)
+    ]
+
+
+def _extracted_concept(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    topic_id: int,
+    concept: dict[str, Any],
+    threshold: float,
+    remembered: list[int],
+    extracted_count: int,
+) -> dict[str, Any] | None:
+    """Return the output concept of one worker concept. A remembered concept it matches is reused
+    with its id, so a re-scan keeps the concept (and the owner's mark) across topic and wording."""
+    reused = _matching_remembered(conn, concept, remembered, extracted_count)
+    if reused is None:
+        return _resolve_concept(conn, user_id, topic_id, concept, threshold)
+    if is_ignored(conn, user_id, reused):
+        return None
+    return _remembered_entry(conn, user_id, reused)
+
+
+def _matching_remembered(
+    conn: psycopg.Connection[Any],
+    concept: dict[str, Any],
+    remembered: list[int],
+    extracted_count: int,
+) -> int | None:
+    """Return the remembered concept id this worker concept stands for, or None. One remembered
+    concept and one extracted item always match; otherwise the normalised names must be equal.
+    A which-one item (candidates given) never matches: the owner still picks its concept."""
+    if not remembered or concept.get("candidates"):
+        return None
+    if len(remembered) == 1 and extracted_count == 1:
+        return remembered[0]
+    wanted = normalise_name(str(concept["name"]))
+    for remembered_id in remembered:
+        if normalise_name(concept_label(conn, remembered_id)) == wanted:
+            return remembered_id
+    return None
+
+
 def _remembered_concepts(
     conn: psycopg.Connection[Any],
     user_id: int,
@@ -117,26 +176,30 @@ def _remembered_concepts(
 ) -> list[dict[str, Any]]:
     """Rebuild the output concepts of the concept ids remembered for this block. A remembered id is
     mapped to its canonical concept first. Ignored ones are left out, and so are concepts outside
-    `topic_id`: the page may have moved to another topic since.
-    `state` stays None: a remembered concept already has its id, so the owner is not asked again."""
+    `topic_id`: the page may have moved to another topic since."""
     concepts: list[dict[str, Any]] = []
-    for remembered_id in block_concepts(conn, user_id, page_key, block_hash):
-        concept_id = canonical_of(conn, user_id, remembered_id)
+    for concept_id in _remembered_ids(conn, user_id, page_key, block_hash):
         if concept_topic_id(conn, concept_id) != topic_id or is_ignored(conn, user_id, concept_id):
             continue
-        label = concept_label(conn, concept_id)
-        concepts.append(
-            {
-                "word": label,
-                "conceptId": concept_id,
-                "label": label,
-                "definition": "",
-                "state": None,
-                "candidates": [],
-                "alsoKnownAs": _also_known_as(conn, user_id, concept_id),
-            }
-        )
+        concepts.append(_remembered_entry(conn, user_id, concept_id))
     return concepts
+
+
+def _remembered_entry(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int
+) -> dict[str, Any]:
+    """Build the output concept of a remembered concept id. `state` stays None: a remembered concept
+    already has its id, so the owner is not asked again."""
+    label = concept_label(conn, concept_id)
+    return {
+        "word": label,
+        "conceptId": concept_id,
+        "label": label,
+        "definition": "",
+        "state": None,
+        "candidates": [],
+        "alsoKnownAs": _also_known_as(conn, user_id, concept_id),
+    }
 
 
 def _extract_payload(job: Job) -> tuple[int, int, str | None, list[_Block]]:

@@ -16,7 +16,8 @@ from kata_core.scan import extract
 from kata_core.scan.auto_merge import maybe_merge
 from kata_core.scan.extract import extract_output_hook
 from kata_core.scan.job_kinds import OUTPUT_HOOKS, SCAN_EXTRACT_KIND
-from kata_core.storage.concepts import create_concept, ignore_concept
+from kata_core.storage.concept_merges import effective_state
+from kata_core.storage.concepts import create_concept, ignore_concept, set_concept_mark
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from support.scratch_db import ScratchDatabase
 
@@ -412,6 +413,112 @@ def test_which_one_answer_keeps_the_remembered_concept(conn: psycopg.Connection[
 
     back = _run_payload(conn, alice, payload, {"blocks": [{"id": 1, "concepts": []}]})
     assert [item["conceptId"] for item in back["blocks"][0]["concepts"]] == [mitosis]
+
+
+def test_rescan_with_other_topic_and_wording_keeps_concept_and_mark(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-identity")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    other_topic = ensure_topic(conn, area, "Genetics", owner_user_id=None)
+    set_concept_mark(conn, alice, mitosis, "known")
+    first = _hashed_payload(area, topic, "hash-identity")
+    _run_payload(
+        conn, alice, first, {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
+    )
+
+    rescan = _run_payload(
+        conn,
+        alice,
+        _hashed_payload(area, other_topic, "hash-identity"),
+        {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitotic division")]}]},
+    )
+    assert [item["conceptId"] for item in rescan["blocks"][0]["concepts"]] == [mitosis]
+    assert effective_state(conn, alice, mitosis) == "known"
+
+
+def test_rescan_reuses_remembered_concept_by_normalised_name(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-name-match")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    cytokinesis = _shared_concept(conn, topic, "Cytokinesis")
+    payload = _hashed_payload(area, topic, "hash-name-match")
+    two = {
+        "blocks": [
+            {
+                "id": 1,
+                "concepts": [
+                    _concept("Mitosis", "Mitosis"),
+                    _concept("Cytokinesis", "Cytokinesis"),
+                ],
+            }
+        ]
+    }
+    _run_payload(conn, alice, payload, two)
+
+    rescan = _run_payload(
+        conn,
+        alice,
+        payload,
+        {
+            "blocks": [
+                {
+                    "id": 1,
+                    "concepts": [
+                        _concept("Mitosis", "mitosis!"),
+                        _concept("Spindle", "Spindle"),
+                    ],
+                }
+            ]
+        },
+    )
+    matched, fresh = rescan["blocks"][0]["concepts"]
+    assert matched["conceptId"] == mitosis
+    assert fresh["conceptId"] not in {mitosis, cytokinesis}
+
+
+def test_rescan_with_other_block_hash_does_not_reuse(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-other-hash")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    _run_payload(
+        conn,
+        alice,
+        _hashed_payload(area, topic, "hash-old"),
+        {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]},
+    )
+
+    rescan = _run_payload(
+        conn,
+        alice,
+        _hashed_payload(area, topic, "hash-new"),
+        {"blocks": [{"id": 1, "concepts": [_concept("Mitotic division", "Mitotic division")]}]},
+    )
+    assert rescan["blocks"][0]["concepts"][0]["conceptId"] != mitosis
+
+
+def test_another_users_block_never_matches(conn: psycopg.Connection[Any]) -> None:
+    alice, bob = _user(conn, "extract-block-a"), _user(conn, "extract-block-b")
+    area, topic = _shared_topic(conn)
+    payload = _hashed_payload(area, topic, "hash-private")
+    alice_first = _run_payload(
+        conn,
+        alice,
+        payload,
+        {"blocks": [{"id": 1, "concepts": [_concept("Cell division", "Cell division")]}]},
+    )
+    alice_concept = alice_first["blocks"][0]["concepts"][0]["conceptId"]
+
+    bob_rescan = _run_payload(
+        conn,
+        bob,
+        payload,
+        {"blocks": [{"id": 1, "concepts": [_concept("Cell split", "Cell split")]}]},
+    )
+    assert bob_rescan["blocks"][0]["concepts"][0]["conceptId"] != alice_concept
 
 
 def test_engine_is_copied_through_and_provider_model_are_absent(
