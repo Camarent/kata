@@ -301,6 +301,19 @@ def list_visible_concepts(
     ]
 
 
+def gap_concept_rows(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[Any, ...]]:
+    """(id, label, mark state or 'new', mastery score or None) per concept visible to `user_id`, by id."""
+    return conn.execute(
+        "SELECT c.id, c.label, COALESCE(m.state, 'new'), ms.score FROM concepts c "
+        "JOIN topics t ON t.id = c.topic_id "
+        "LEFT JOIN concept_marks m ON m.concept_id = c.id AND m.user_id = %s "
+        "LEFT JOIN concept_mastery ms ON ms.concept_id = c.id AND ms.user_id = %s "
+        "WHERE (t.owner_user_id IS NULL OR t.owner_user_id = %s) "
+        "AND (c.owner_user_id IS NULL OR c.owner_user_id = %s) ORDER BY c.id",
+        (user_id, user_id, user_id, user_id),
+    ).fetchall()
+
+
 def concept_mark_states(
     conn: psycopg.Connection[Any], user_id: int, concept_ids: list[int]
 ) -> dict[int, str]:

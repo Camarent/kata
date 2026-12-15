@@ -19,6 +19,7 @@ from kata_core.config import MAX_COURSES_UNLIMITED, Config
 from kata_core.jobs.queue import enqueue
 from kata_core.knowledge.mastery import base_score
 from kata_core.learn.client import SECTION
+from kata_core.storage.concepts import gap_concept_rows
 from kata_core.trainer import publish, unpublish
 from kata_core.trainer.gaps import GapRuleError, select_gaps
 from kata_core.trainer.job_kinds import COURSE_GENERATE_KIND
@@ -158,15 +159,7 @@ def _gap_inputs(
         state: float(cfg.get("knowledge", f"base_{state}"))
         for state in ("known", "learning", "new")
     }
-    rows = conn.execute(
-        "SELECT c.id, c.label, COALESCE(m.state, 'new'), ms.score FROM concepts c "
-        "JOIN topics t ON t.id = c.topic_id "
-        "LEFT JOIN concept_marks m ON m.concept_id = c.id AND m.user_id = %s "
-        "LEFT JOIN concept_mastery ms ON ms.concept_id = c.id AND ms.user_id = %s "
-        "WHERE (t.owner_user_id IS NULL OR t.owner_user_id = %s) "
-        "AND (c.owner_user_id IS NULL OR c.owner_user_id = %s) ORDER BY c.id",
-        (user_id, user_id, user_id, user_id),
-    ).fetchall()
+    rows = gap_concept_rows(conn, user_id)
     states: dict[str, str] = {}
     scores: dict[str, float] = {}
     labels: dict[str, str] = {}
