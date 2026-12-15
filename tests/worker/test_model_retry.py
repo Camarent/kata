@@ -1,0 +1,166 @@
+"""ask_json: parse the model reply, repair missing closers, retry with a hint and a smaller payload."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from kata_worker.config import worker_config
+from kata_worker.model_retry import RETRY_HINT, ask_json
+from kata_worker.providers.base import ProviderError, ReplyParseError
+from kata_worker.providers.router import Routed
+
+EXAMPLE_CONFIG = Path(__file__).resolve().parents[2] / "config" / "kata.example.toml"
+ATTEMPTS_ENV = "KATA_WORKER_MODEL_ATTEMPTS"
+VALID_REPLY = json.dumps({"topic": "pasta"})
+
+
+class ScriptedRouter:
+    """Fake router: answers each route call with the next scripted reply, and records the calls."""
+
+    def __init__(self, replies: list[str]) -> None:
+        self._replies = list(replies)
+        self.calls: list[tuple[str, str, str]] = []
+
+    def route(self, task_class: str, system: str, user: str) -> Routed:
+        self.calls.append((task_class, system, user))
+        if not self._replies:
+            raise AssertionError("router called more often than the script allows")
+        return Routed(reply=self._replies.pop(0), engine="local")
+
+
+class FailingRouter:
+    """Fake router whose provider is down: every call raises ProviderError."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def route(self, task_class: str, system: str, user: str) -> Routed:
+        self.calls += 1
+        raise ProviderError("provider down")
+
+
+def parse_topic(data: Any) -> str:
+    if not isinstance(data, dict) or "topic" not in data:
+        raise ValueError("reply has no topic")
+    return str(data["topic"])
+
+
+def first_half_of_blocks(payload: str) -> str:
+    blocks = payload.split("\n")
+    return "\n".join(blocks[: max(1, len(blocks) // 2)])
+
+
+@pytest.fixture
+def config_example(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("KATA_CONFIG", str(EXAMPLE_CONFIG))
+    monkeypatch.delenv(ATTEMPTS_ENV, raising=False)
+    worker_config.cache_clear()
+    yield
+    worker_config.cache_clear()
+
+
+def test_valid_reply_on_first_attempt_makes_one_call(config_example: None) -> None:
+    router = ScriptedRouter([VALID_REPLY])
+
+    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+
+    assert result.value == "pasta"
+    assert (result.engine, result.repaired, result.attempts) == ("local", False, 1)
+    assert len(router.calls) == 1
+
+
+def test_missing_closers_are_repaired_and_reported(config_example: None) -> None:
+    router = ScriptedRouter(['{"topic": "pasta", "items": [1, 2]'])
+
+    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+
+    assert result.value == "pasta"
+    assert (result.repaired, result.attempts) == (True, 1)
+
+
+def test_second_attempt_sends_a_different_system_prompt(config_example: None) -> None:
+    router = ScriptedRouter(["not json at all", VALID_REPLY])
+
+    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+
+    first_system, second_system = router.calls[0][1], router.calls[1][1]
+    assert first_system == "SYSTEM"
+    assert second_system == f"SYSTEM\n\n{RETRY_HINT}"
+    assert result.attempts == 2
+
+
+def test_second_attempt_sends_a_shrunk_payload_when_shrink_is_given(config_example: None) -> None:
+    router = ScriptedRouter(["broken", VALID_REPLY])
+
+    ask_json(
+        router,
+        "scan.extract",
+        "SYSTEM",
+        "block-a\nblock-b",
+        parse_topic,
+        shrink=first_half_of_blocks,
+    )
+
+    assert [call[2] for call in router.calls] == ["block-a\nblock-b", "block-a"]
+
+
+def test_empty_reply_is_retried(config_example: None) -> None:
+    router = ScriptedRouter(["", VALID_REPLY])
+
+    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+
+    assert (result.value, result.attempts) == ("pasta", 2)
+
+
+def test_blank_reply_is_retried(config_example: None) -> None:
+    router = ScriptedRouter(["   \n  ", VALID_REPLY])
+
+    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+
+    assert result.attempts == 2
+
+
+def test_wrong_shape_is_retried(config_example: None) -> None:
+    router = ScriptedRouter(['{"other": 1}', VALID_REPLY])
+
+    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+
+    assert result.attempts == 2
+
+
+def test_attempts_stop_at_the_configured_default_of_two(config_example: None) -> None:
+    router = ScriptedRouter(["broken", "still broken", "third reply never sent"])
+
+    with pytest.raises(ReplyParseError) as raised:
+        ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+
+    assert len(router.calls) == 2
+    assert raised.value.code == "parse_error"
+    assert "broken" not in str(raised.value)
+    assert "still broken" not in str(raised.value)
+
+
+def test_attempts_follow_the_configured_count(
+    config_example: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(ATTEMPTS_ENV, "3")
+    worker_config.cache_clear()
+    router = ScriptedRouter(["broken", "broken", "broken", "never sent"])
+
+    with pytest.raises(ReplyParseError):
+        ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+
+    assert len(router.calls) == 3
+
+
+def test_provider_error_is_raised_at_once_without_retry(config_example: None) -> None:
+    router = FailingRouter()
+
+    with pytest.raises(ProviderError, match="provider down"):
+        ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+
+    assert router.calls == 1

@@ -50,6 +50,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `learn_api.bundle_max_total_bytes` | 8388608 | `KATA_LEARN_API_BUNDLE_MAX_TOTAL_BYTES` |
 | `worker.poll_interval_seconds` | 5 | `KATA_WORKER_POLL_INTERVAL_SECONDS` |
 | `worker.request_timeout_seconds` | 30 | `KATA_WORKER_REQUEST_TIMEOUT_SECONDS` |
+| `worker.model_attempts` | 2 | `KATA_WORKER_MODEL_ATTEMPTS` |
 | `worker.core_url` | "http://127.0.0.1:8080" | `KATA_WORKER_CORE_URL` |
 | `worker.core_hosts` | [] | `KATA_WORKER_CORE_HOSTS` |
 | `worker.client_id` | "" | `KATA_WORKER_CLIENT_ID` |
