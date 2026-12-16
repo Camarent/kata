@@ -35,12 +35,16 @@ def test_default_case_reuses_worker_browser(
 
 @pytest.mark.parametrize("browser_name", ["chrome"])
 @pytest.mark.parametrize("color_scheme", ["light"], indirect=True)
-def test_fixed_color_scheme_case_gets_own_browser(
+def test_fixed_color_scheme_case_shares_its_scheme_browser(
     request: pytest.FixtureRequest, browser_name: str, color_scheme: str, driver: Any
 ) -> None:
-    # color_scheme is fixed at browser start, so this case must not share the worker's browser.
-    shared = _harness()._shared_browser(request, browser_name)
-    assert driver.session_id != shared.driver.session_id
+    # color_scheme is fixed at browser start, so the worker keeps one browser per scheme: this case gets
+    # the light browser, not the default dark one.
+    harness = _harness()
+    scheme_shared = harness._shared_browser(request, browser_name, color_scheme)
+    default_shared = harness._shared_browser(request, browser_name)
+    assert driver.session_id == scheme_shared.driver.session_id
+    assert driver.session_id != default_shared.driver.session_id
 
 
 @pytest.mark.parametrize("browser_name", ["chrome"])

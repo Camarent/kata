@@ -223,39 +223,27 @@ class _SharedBrowser:
 
 
 class _SharedBrowsers:
-    """The worker's shared browsers by engine. close quits them when the worker's session ends."""
+    """The worker's shared browsers by (engine, colour scheme). close quits them when the worker's session ends."""
 
-    __slots__ = ("by_engine",)
+    __slots__ = ("by_key",)
 
     def __init__(self) -> None:
-        self.by_engine: dict[str, _SharedBrowser] = {}
+        self.by_key: dict[tuple[str, str], _SharedBrowser] = {}
 
     def close(self) -> None:
-        for shared in list(self.by_engine.values()):
+        for shared in list(self.by_key.values()):
             shared.stack.close()
-        self.by_engine.clear()
+        self.by_key.clear()
 
 
-def _shareable(
-    request: pytest.FixtureRequest,
-    color_scheme: str,
-    loopback_grant: bool,
-    granted_hosts: list[str],
-) -> bool:
+def _shareable(loopback_grant: bool, granted_hosts: list[str]) -> bool:
     """Whether a case may reuse the worker's shared browser.
 
-    A case that parametrizes color_scheme or loopback_grant, or that overrides the loopback grant or
-    the granted hosts, keeps a fresh browser: those settings are fixed when the browser starts.
+    A case that overrides the loopback grant or the granted hosts keeps a fresh browser: those settings
+    are fixed when the browser starts. The colour scheme is not one of them: the shared browser is kept
+    per scheme (see _shared_browser), so a case with its own color_scheme still shares.
     """
-    callspec = getattr(request.node, "callspec", None)
-    params = callspec.params if callspec is not None else {}
-    if "color_scheme" in params or "loopback_grant" in params:
-        return False
-    return (
-        color_scheme == DEFAULT_COLOR_SCHEME
-        and loopback_grant
-        and list(granted_hosts) == SHARED_HOSTS
-    )
+    return loopback_grant and list(granted_hosts) == SHARED_HOSTS
 
 
 def _shared_browsers(request: pytest.FixtureRequest) -> _SharedBrowsers:
@@ -268,13 +256,11 @@ def _shared_browsers(request: pytest.FixtureRequest) -> _SharedBrowsers:
     return stash[SHARED_BROWSERS_KEY]
 
 
-def _start_shared(browser_name: str) -> _SharedBrowser:
-    """Start the default-settings browser for one engine; quit it again if its window size cannot be read."""
+def _start_shared(browser_name: str, color_scheme: str) -> _SharedBrowser:
+    """Start the default-settings browser for one engine and colour scheme; quit it again if its window size cannot be read."""
     stack = ExitStack()
     try:
-        drv = stack.enter_context(
-            _open_driver(browser_name, DEFAULT_COLOR_SCHEME, True, SHARED_HOSTS)
-        )
+        drv = stack.enter_context(_open_driver(browser_name, color_scheme, True, SHARED_HOSTS))
         size = drv.get_window_size()
     except BaseException:
         stack.close()
@@ -282,16 +268,24 @@ def _start_shared(browser_name: str) -> _SharedBrowser:
     return _SharedBrowser(stack, drv, (size["width"], size["height"]))
 
 
-def _shared_browser(request: pytest.FixtureRequest, browser_name: str) -> _SharedBrowser:
-    """The worker's shared browser for one engine; started on first use."""
+def _shared_browser(
+    request: pytest.FixtureRequest, browser_name: str, color_scheme: str = DEFAULT_COLOR_SCHEME
+) -> _SharedBrowser:
+    """The worker's shared browser for one engine and colour scheme; started on first use.
+
+    The scheme is part of the key because Firefox fixes it at browser start (a launch pref).
+    """
     shared = _shared_browsers(request)
-    if browser_name not in shared.by_engine:
-        shared.by_engine[browser_name] = _start_shared(browser_name)
-    return shared.by_engine[browser_name]
+    key = (browser_name, color_scheme)
+    if key not in shared.by_key:
+        shared.by_key[key] = _start_shared(browser_name, color_scheme)
+    return shared.by_key[key]
 
 
-def _discard_shared(request: pytest.FixtureRequest, browser_name: str) -> None:
-    """Drop the worker's shared browser for one engine after it failed (a crash or a dead session).
+def _discard_shared(
+    request: pytest.FixtureRequest, browser_name: str, color_scheme: str = DEFAULT_COLOR_SCHEME
+) -> None:
+    """Drop the worker's shared browser for one engine and scheme after it failed (a crash or a dead session).
 
     The next case starts a fresh one. Quitting a dead browser can fail too; that is expected here.
     """
@@ -299,7 +293,7 @@ def _discard_shared(request: pytest.FixtureRequest, browser_name: str) -> None:
     from urllib3.exceptions import HTTPError
 
     # None when the start itself failed: nothing was stored, so the start error must surface unchanged.
-    dead = _shared_browsers(request).by_engine.pop(browser_name, None)
+    dead = _shared_browsers(request).by_key.pop((browser_name, color_scheme), None)
     if dead is None:
         return
     with suppress(WebDriverException, OSError, HTTPError):
@@ -360,12 +354,12 @@ def driver(
 ) -> Iterator[Any]:
     """A headless selenium driver with the built extension loaded. Reset or quit at teardown.
 
-    A case with the default settings reuses its worker's browser for the engine, reset to a clean
-    state first. A case that sets color_scheme, loopback_grant or granted_hosts gets its own browser,
-    closed at teardown. Each fresh browser owns its state: a profile dir, a driver port (the driver
-    service picks a free port per instance, port 0) and a temp dir, all removed at teardown.
+    A case with the default grant settings reuses its worker's browser for the engine and colour
+    scheme, reset to a clean state first. A case that sets loopback_grant or granted_hosts gets its
+    own browser, closed at teardown. Each fresh browser owns its state: a profile dir, a driver port
+    (the driver service picks a free port per instance, port 0) and a temp dir, all removed at teardown.
     """
-    if not _shareable(request, color_scheme, loopback_grant, granted_hosts):
+    if not _shareable(loopback_grant, granted_hosts):
         with _open_driver(browser_name, color_scheme, loopback_grant, granted_hosts) as drv:
             yield drv
         return
@@ -373,12 +367,12 @@ def driver(
     from urllib3.exceptions import HTTPError
 
     try:
-        shared = _shared_browser(request, browser_name)
+        shared = _shared_browser(request, browser_name, color_scheme)
         _reset_shared(shared, browser_name)
     except (WebDriverException, OSError, HTTPError):
         # A crashed or hung browser fails only this case: the next case starts a fresh shared browser.
-        _discard_shared(request, browser_name)
-        shared = _shared_browser(request, browser_name)
+        _discard_shared(request, browser_name, color_scheme)
+        shared = _shared_browser(request, browser_name, color_scheme)
         _reset_shared(shared, browser_name)
     yield shared.driver
 
