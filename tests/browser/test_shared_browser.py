@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Generator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -14,6 +16,8 @@ from browser import shared_browser
 from browser.panel_page import open_panel
 
 _HARNESS_PATH = Path(__file__).with_name("conftest.py")
+
+STUB_BROWSER = "stub-browser"
 
 
 def _harness() -> ModuleType:
@@ -157,3 +161,49 @@ def test_reset_clears_extension_storage(request: pytest.FixtureRequest, browser_
     open_panel(driver, browser_name)
     for area in STORAGE_AREAS:
         assert _storage_probe(driver, area) is None
+
+
+class _StubDriver:
+    """Stands in for a Selenium driver: the pool only reads its window size."""
+
+    def get_window_size(self) -> dict[str, int]:
+        return {"width": 800, "height": 600}
+
+
+@contextmanager
+def _stub_open_driver(
+    browser_name: str, color_scheme: str, loopback_grant: bool, granted_hosts: list[str]
+) -> Generator[_StubDriver, None, None]:
+    """Fake driver opener: yields a stub driver, starts no browser."""
+    yield _StubDriver()
+
+
+def _counted_shared(name: str, closes: list[str]) -> shared_browser._SharedBrowser:
+    """A stub shared browser whose stack appends name to closes when it is quit."""
+    stack = ExitStack()
+    stack.callback(closes.append, name)
+    return shared_browser._SharedBrowser(stack, _StubDriver(), (800, 600))
+
+
+def test_discard_drops_started_shared_browser(request: pytest.FixtureRequest) -> None:
+    request.addfinalizer(lambda: shared_browser._discard_shared(request, STUB_BROWSER))
+    first = shared_browser._shared_browser(request, _stub_open_driver, STUB_BROWSER)
+    shared_browser._discard_shared(request, STUB_BROWSER)
+    key = (STUB_BROWSER, shared_browser.DEFAULT_COLOR_SCHEME)
+    assert key not in shared_browser._shared_browsers(request).by_key
+    second = shared_browser._shared_browser(request, _stub_open_driver, STUB_BROWSER)
+    assert second is not first
+
+
+def test_discard_without_stored_browser_returns_quietly(request: pytest.FixtureRequest) -> None:
+    assert shared_browser._discard_shared(request, "stub-never-started") is None
+
+
+def test_close_quits_every_stack_once_and_empties_pool() -> None:
+    closes: list[str] = []
+    pool = shared_browser._SharedBrowsers()
+    pool.by_key[("stub-a", "dark")] = _counted_shared("a", closes)
+    pool.by_key[("stub-b", "light")] = _counted_shared("b", closes)
+    pool.close()
+    assert sorted(closes) == ["a", "b"]
+    assert pool.by_key == {}
