@@ -1,10 +1,11 @@
-"""End-to-end browser proof against the built panel: a list shows its items, and a pasted source opens the empty tree.
+"""End-to-end browser proof against the built panel: a list shows its items, and a pasted source shows its tree.
 
 The list part opens a named list from the Courses tab and reads its concepts through the list items route
-(GET /v1/lists/{id}/items). The track part pastes a source into a track with a goal and reaches the confirm
-screen. No core route reads a source yet, so its tree is empty; Add to track stays enabled and sends the pasted
-text. Each case
-runs in the colour schemes of the shot plan, against the stub core. Nothing here reaches beyond 127.0.0.1.
+(GET /v1/lists/{id}/items). The track part pastes a source into a track with a goal: the stub core queues the
+source read and answers its job from a fake model reply, so the confirm screen shows the area, topic and concept
+tree. Add to track sends the pasted text with the concept ids; a failed read shows its reason and blocks Add to
+track. Each case runs in the colour schemes of the shot plan, against the stub core. Nothing here reaches beyond
+127.0.0.1.
 """
 
 from __future__ import annotations
@@ -49,10 +50,21 @@ PASTE_TEXT_BUTTON = "section.source-add wa-button.paste-text"
 PASTE_TEXT_BOX = "section.source-add textarea.paste-text-input"
 ADD_SOURCE_BUTTON = "section.source-add wa-button.add-source"
 CONFIRM_SCREEN = "section.source-confirm"
-CONFIRM_TREE = "section.source-confirm ul.tree"
-CONFIRM_TREE_ROWS = "section.source-confirm ul.tree li"
 CONFIRM_ERROR = "section.source-confirm p.status.error"
 ADD_TO_TRACK_BUTTON = "section.source-confirm wa-button.add-to-track"
+TREE_LABELS = "section.source-confirm ul.tree span.label"
+CONFIRM_REASON = "section.source-confirm p.status.reason"
+SOURCE_JOB_PATH = "/jobs/1"
+# The fake model reply: one area, one topic and two concepts, with the ids the confirm screen sends back.
+FAKE_AREA = "Maths"
+FAKE_TOPIC = "Calculus"
+FAKE_ROWS = [
+    {"id": 5, "label": "Sum rule", "topic": FAKE_TOPIC, "area": FAKE_AREA},
+    {"id": 6, "label": "Product rule", "topic": FAKE_TOPIC, "area": FAKE_AREA},
+]
+TREE_LABEL_TEXTS = [FAKE_AREA, FAKE_TOPIC, "Sum rule", "Product rule"]
+CONCEPT_IDS = [5, 6]
+PARSE_ERROR = "parse_error"
 
 STUB_LISTS = [{"id": LIST_ID, "name": LIST_NAME, "item_count": 1}]
 STUB_LIST_ITEMS = {
@@ -147,36 +159,54 @@ def test_list_shows_its_items(browser_name: str, color_scheme: str, driver: Any)
     assert LIST_ITEMS_REQUEST in received
 
 
-@pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
-def test_pasted_source_empty_tree_adds_on_click(
-    browser_name: str, color_scheme: str, driver: Any
-) -> None:
-    routes: dict[str, Any] = {
+def _labels(driver: Any, selector: str) -> list[str]:
+    return [
+        str(text)
+        for text in driver.execute_script(
+            "return Array.from(document.querySelectorAll(arguments[0])).map((el) => el.textContent.trim());",
+            selector,
+        )
+    ]
+
+
+def _paste_source_to_confirm(driver: Any, wait: Any) -> None:
+    """Open the track's add-source screen, paste SOURCE_TEXT and submit it: the confirm screen opens."""
+    _click(driver, TAB_TRACKS)
+    wait.until(lambda d: d.execute_script(_present(TRACK_ROW)))
+    _click(driver, TRACK_ROW)
+    wait.until(lambda d: d.execute_script(_present(TRACK_DETAIL)))
+    _click(driver, DETAIL_ADD_SOURCE)
+    wait.until(lambda d: d.execute_script(_present(PASTE_TEXT_BUTTON)))
+    _click(driver, PASTE_TEXT_BUTTON)
+    wait.until(lambda d: d.execute_script(_present(PASTE_TEXT_BOX)))
+    driver.find_element("css selector", PASTE_TEXT_BOX).send_keys(SOURCE_TEXT)
+    _click(driver, ADD_SOURCE_BUTTON)
+    wait.until(lambda d: d.execute_script(_present(CONFIRM_SCREEN)))
+
+
+def _track_routes() -> dict[str, Any]:
+    return {
         "/v1/health/deep": {"status": "ok", "checks": {}},
         TRACKS_PATH: STUB_TRACKS,
         BATCH_GOALS_PATH: STUB_BATCH_GOALS,
         SOURCES_PATH: [],
     }
-    routes.update(source_read_routes(TRACK_ID, []))
+
+
+@pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
+def test_pasted_source_tree_shows_rows_and_adds_concepts(
+    browser_name: str, color_scheme: str, driver: Any
+) -> None:
+    routes = _track_routes()
+    routes.update(source_read_routes(TRACK_ID, FAKE_ROWS))
     bodies: list[str] = []
     with signed_in_panel(driver, browser_name, color_scheme, routes, bodies) as (_, wait, received):
         driver.get(panel_url(browser_name))
         wait.until(lambda d: d.execute_script(_present("nav.tabs")))
-        _click(driver, TAB_TRACKS)
-        wait.until(lambda d: d.execute_script(_present(TRACK_ROW)))
-        _click(driver, TRACK_ROW)
-        wait.until(lambda d: d.execute_script(_present(TRACK_DETAIL)))
-        _click(driver, DETAIL_ADD_SOURCE)
-        wait.until(lambda d: d.execute_script(_present(PASTE_TEXT_BUTTON)))
-        _click(driver, PASTE_TEXT_BUTTON)
-        wait.until(lambda d: d.execute_script(_present(PASTE_TEXT_BOX)))
-        driver.find_element("css selector", PASTE_TEXT_BOX).send_keys(SOURCE_TEXT)
-        _click(driver, ADD_SOURCE_BUTTON)
-        wait.until(lambda d: d.execute_script(_present(CONFIRM_SCREEN)))
-        # A failed read also shows the confirm screen, without the tree: pin the tree itself.
-        assert driver.execute_script(_present(CONFIRM_TREE))
+        _paste_source_to_confirm(driver, wait)
+        wait.until(lambda d: len(_labels(d, TREE_LABELS)) == len(TREE_LABEL_TEXTS))
+        assert _labels(driver, TREE_LABELS) == TREE_LABEL_TEXTS
         assert not driver.execute_script(_present(CONFIRM_ERROR))
-        assert driver.execute_script(_count(CONFIRM_TREE_ROWS)) == 0
         assert not _disabled(driver, ADD_TO_TRACK_BUTTON)
         # The confirm screen sends nothing: the source reaches the track only on Add to track.
         assert SOURCE_POST not in received
@@ -186,3 +216,24 @@ def test_pasted_source_empty_tree_adds_on_click(
     body = json.loads(bodies[received.index(SOURCE_POST)])
     assert body["kind"] == "text", body
     assert body["body"] == SOURCE_TEXT, body
+    assert body["concept_ids"] == CONCEPT_IDS, body
+
+
+@pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
+def test_pasted_source_failed_read_shows_reason_and_blocks_add(
+    browser_name: str, color_scheme: str, driver: Any
+) -> None:
+    routes = _track_routes()
+    routes.update(source_read_routes(TRACK_ID, []))
+    routes[SOURCE_JOB_PATH] = {"status": "failed", "output": {"error": PARSE_ERROR}}
+    bodies: list[str] = []
+    with signed_in_panel(driver, browser_name, color_scheme, routes, bodies) as (_, wait, received):
+        driver.get(panel_url(browser_name))
+        wait.until(lambda d: d.execute_script(_present("nav.tabs")))
+        _paste_source_to_confirm(driver, wait)
+        wait.until(lambda d: d.execute_script(_present(CONFIRM_ERROR)))
+        wait.until(lambda d: d.execute_script(_present(CONFIRM_REASON)))
+        assert _text(driver, CONFIRM_REASON) != ""
+        assert _disabled(driver, ADD_TO_TRACK_BUTTON)
+        assert SOURCE_POST not in received
+    assert SOURCE_POST not in received, received
