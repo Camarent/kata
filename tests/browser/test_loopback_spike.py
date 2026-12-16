@@ -380,6 +380,7 @@ def _firefox_outcome(driver: Any, base_url: str) -> Any:
     return driver.execute_async_script(script)
 
 
+# The control-no-grant case keeps a fresh browser: the loopback grant is fixed when the browser starts (see _shareable).
 @pytest.mark.parametrize("loopback_grant", [True, False], ids=["granted", "control-no-grant"])
 def test_background_reaches_loopback_model(
     browser_name: str, driver: Any, loopback_model: FakeModel, loopback_grant: bool

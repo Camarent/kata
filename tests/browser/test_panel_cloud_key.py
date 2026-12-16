@@ -75,7 +75,10 @@ POLLS_AFTER_CLEAR = 2
 
 @pytest.fixture
 def granted_hosts() -> list[str]:
-    """Chrome's manifest copy grants the loopback stub and the Anthropic origin Save stores (Firefox ignores it)."""
+    """Chrome's manifest copy grants the loopback stub and the Anthropic origin Save stores (Firefox ignores it).
+
+    Fresh browser, not the shared one: the granted hosts are fixed when the browser starts (see _shareable).
+    """
     return [LOOPBACK_HOST_PATTERN, ANTHROPIC_HOST_PATTERN]
 
 
