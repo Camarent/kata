@@ -226,6 +226,7 @@ export type PanelMessage =
   | { type: "panel:createTrack"; input: TrackIn }
   | { type: "panel:patchTrack"; trackId: number; patch: TrackPatch }
   | { type: "panel:deleteTrack"; trackId: number }
+  | { type: "panel:readTrackSource"; trackId: number; body: string }
   | { type: "panel:goals"; trackId: number }
   | { type: "panel:createGoal"; trackId: number; input: GoalIn }
   | { type: "panel:trackGoals"; trackIds: number[] }

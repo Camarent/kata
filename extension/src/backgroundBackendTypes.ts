@@ -18,6 +18,7 @@ import type { ProgressBridge } from "./progressBridge";
 import type { ScanResult } from "./scanSession";
 import type { CourseList, ModelhostRequest, ModelhostResult, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
+import type { TrackTreeInput } from "./trackTree";
 
 /**
  * Sign-in values from the panel: the typed server URL. The URL is optional in the type until the
@@ -86,6 +87,8 @@ export interface Backend {
   createTrack(input: TrackIn): Promise<Track>;
   patchTrack(trackId: number, patch: TrackPatch): Promise<Track>;
   deleteTrack(trackId: number): Promise<void>;
+  /** Reads one page source for a track and returns its rows as tree input; nothing joins the track. */
+  readTrackSource(trackId: number, body: string): Promise<TrackTreeInput[]>;
   /** The goals of a track, with progress and pace. */
   goals(trackId: number): Promise<Goal[]>;
   createGoal(trackId: number, input: GoalIn): Promise<Goal>;
