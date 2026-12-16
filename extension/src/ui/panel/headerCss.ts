@@ -9,7 +9,7 @@
 export const HEADER_CSS = `
 .panel-head { flex-wrap: nowrap; align-items: center; }
 .panel-head wa-button::part(base), .panel-head .connind { min-height: 36px; min-width: 36px; font-size: var(--font-size-small); border-radius: var(--radius); }
-.panel-head .connind { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-head .connind { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Below 360 px the Focus button, exam switch and Settings do not fit one row: wrap so Settings stays in the panel. */
 @media (max-width: 359px) { .panel-head { flex-wrap: wrap; } }
 .panel-head wa-button.open-settings::part(base) { min-height: 36px; font-size: var(--font-size-small); border-radius: var(--radius); }
