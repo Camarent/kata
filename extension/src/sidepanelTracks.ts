@@ -10,6 +10,8 @@ import type {
 } from "./coreClientTypes";
 import { showExamScreen } from "./sidepanelExamMode";
 import { userMessage } from "./ui/userMessage";
+import { failureMessage } from "./ui/failureMessages";
+import { CoreHttpError } from "./coreClientErrors";
 import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortOrder } from "./ui/sortControl";
@@ -162,6 +164,15 @@ export type TrackHandlers = Pick<
 };
 
 /**
+ * Fixed user copy for a failed source read. A core refusal with a failure code maps through the failure
+ * table; any other error maps through userMessage. Never returns the error's own message.
+ */
+function readFailureReason(err: unknown): string {
+  if (err instanceof CoreHttpError && err.code !== undefined) return failureMessage(err.code).message;
+  return userMessage(err);
+}
+
+/**
  * Track screen handlers: open a track, new track, sort, the detail (sources, goal list, quiz, course, exam
  * entry), add-source and the create form. Each handler changes the panel state, then redraws.
  */
@@ -242,10 +253,13 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     draw();
     let tree: ReturnType<typeof buildTree> = [];
     let failed = false;
+    let reason: string | undefined;
     try {
       tree = buildTree(await readSource(trackId, text));
-    } catch {
+    } catch (err) {
       failed = true;
+      reason = readFailureReason(err);
+      state.lastJob = { kind: "quiz-source", outcome: "failed" };
     }
     // Left during the read: do not force the confirm screen over the one the user opened.
     if (state.trackScreen !== screen) return;
@@ -258,6 +272,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       failed,
       sourceKind,
       label,
+      reason,
     };
     draw();
   }

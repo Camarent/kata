@@ -150,7 +150,7 @@ export function renderTracksView(
   ) {
     return routeScreen(
       "source-confirm-tree",
-      { tree: state.trackScreen.tree, failed: state.trackScreen.failed },
+      { tree: state.trackScreen.tree, failed: state.trackScreen.failed, reason: state.trackScreen.reason },
       handlers.sourceConfirm,
     );
   }

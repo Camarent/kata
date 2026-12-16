@@ -120,6 +120,8 @@ export type TrackScreen =
       /** Concepts the read found, minus the ones the user removed. */
       tree: TrackTree;
       failed: boolean;
+      /** Why the read failed, as fixed user copy; set only when failed. */
+      reason?: string;
     }
   | { kind: "quiz"; trackId: number };
 
