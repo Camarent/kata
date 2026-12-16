@@ -24,6 +24,18 @@ SHARED_BROWSERS_KEY = pytest.StashKey["_SharedBrowsers"]()
 OpenDriver = Callable[[str, str, bool, list[str]], AbstractContextManager[Any]]
 
 
+def cdp_http(debugger: str, path: str) -> bytes:
+    """GET path on the browser's CDP HTTP endpoint and return the body bytes.
+
+    debugger is the capabilities' debuggerAddress (host:port, no scheme); path starts with "/".
+    Raises urllib.error.URLError or TimeoutError when the endpoint does not answer within CDP_TIMEOUT_SECONDS.
+    """
+    opener = urllib.request.build_opener()
+    with opener.open(f"http://{debugger}{path}", timeout=CDP_TIMEOUT_SECONDS) as resp:
+        body: bytes = resp.read()
+    return body
+
+
 # Plain slotted classes, not dataclasses: @dataclass resolves string annotations through
 # sys.modules[cls.__module__], which is None when tests/scripts/test_mode_coverage.py loads conftest.py
 # by path without registering it, so the import would fail there.
@@ -153,16 +165,10 @@ def _close_side_panel(drv: Any, browser_name: str) -> None:
 
     panel = panel_url(browser_name)
     debugger = drv.capabilities["goog:chromeOptions"]["debuggerAddress"]
-    with urllib.request.urlopen(
-        f"http://{debugger}/json/list", timeout=CDP_TIMEOUT_SECONDS
-    ) as resp:
-        targets = json.load(resp)
+    targets = json.loads(cdp_http(debugger, "/json/list"))
     for target in targets:
         if str(target.get("url", "")).startswith(panel):
-            with urllib.request.urlopen(
-                f"http://{debugger}/json/close/{target['id']}", timeout=CDP_TIMEOUT_SECONDS
-            ) as resp:
-                resp.read()
+            cdp_http(debugger, f"/json/close/{target['id']}")
 
 
 def _reset_shared(shared: _SharedBrowser, browser_name: str) -> None:

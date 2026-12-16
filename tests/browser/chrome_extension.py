@@ -8,13 +8,12 @@ from __future__ import annotations
 
 import json
 import shutil
-import urllib.request
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from browser.shared_browser import CDP_TIMEOUT_SECONDS, LOOPBACK_HOST_PATTERN
+from browser.shared_browser import CDP_TIMEOUT_SECONDS, LOOPBACK_HOST_PATTERN, cdp_http
 
 
 def _extension_with_loopback_grant(
@@ -46,10 +45,7 @@ def _load_chrome_extension(driver: Any, path: Path) -> None:
     import websocket
 
     debugger = driver.capabilities["goog:chromeOptions"]["debuggerAddress"]
-    with urllib.request.urlopen(
-        f"http://{debugger}/json/version", timeout=CDP_TIMEOUT_SECONDS
-    ) as resp:
-        ws_url = json.load(resp)["webSocketDebuggerUrl"]
+    ws_url = json.loads(cdp_http(debugger, "/json/version"))["webSocketDebuggerUrl"]
     conn = websocket.create_connection(ws_url, timeout=CDP_TIMEOUT_SECONDS)
     try:
         conn.send(
