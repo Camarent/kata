@@ -16,6 +16,7 @@ export function createProgress(deps: ProgressDeps): { onProgress(message: unknow
   const chunkStates = new Map<number, ScanChunkState>();
   let lastProvider: string | undefined;
   let lastModel: string | undefined;
+  let runningChunk: number | undefined;
   // Progress reaches the pin and repaints the scan card while it is the shown screen. Any scan on this tab counts,
   // whether the card or the panel started it: the pin follows the page's scan, not only its own. A failed chunk is
   // no status here; the scan's reply decides failed or done once all chunks are in.
@@ -26,14 +27,17 @@ export function createProgress(deps: ProgressDeps): { onProgress(message: unknow
       chunkStates.clear();
       lastProvider = undefined;
       lastModel = undefined;
+      runningChunk = undefined;
     }
     chunkStates.set(message.chunkId, message.state);
     // A chunk's running event carries no provider or model; the last answering chunk's do.
     if (message.provider !== undefined) lastProvider = message.provider;
     if (message.model !== undefined) lastModel = message.model;
+    // Chunks run in parallel: the label names the latest chunk that started, so a chunk that finishes later does not move it back.
+    if (message.state === "running" && message.position !== undefined) runningChunk = message.position;
     // The chunk label is the chunk's place among the extracted chunks; a skipped chunk has none, so no label.
     const progress: ScanProgress = { total: message.total };
-    if (message.position !== undefined) progress.chunk = message.position;
+    if (runningChunk !== undefined) progress.chunk = runningChunk;
     if (lastProvider !== undefined) progress.provider = lastProvider;
     if (lastModel !== undefined) progress.model = lastModel;
     const status: ScanStatus = { kind: "scanning", progress };
