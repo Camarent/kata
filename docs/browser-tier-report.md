@@ -7,7 +7,7 @@ Stages: `browser-tier/phases/01-red-fix`, `02-shared-browser`, `03-ci-browser`. 
 - The Chrome and Firefox browser tiers went from 24 failing cases each to 0 failing cases. Causes were test drift, missing test data, and four product bugs.
 - The shared browser cut no time. The Chrome tier ran slower after it on the measured host, and the phase 2 goal of a shorter gate time was not met. The cause is not isolated.
 - Chrome now runs in a secretless CI job. The merge gate runs the full browser tier when extension paths change.
-- One merge-gate run (a35, for task-2) was red: `browser_firefox` had 5 browser failures (`.work/browser-tier/phases/03-ci-browser/fixes/fix-task-1.md`). The cause is unconfirmed. No later full merge-gate run is recorded in this stage. That item is open.
+- One merge-gate run (a35, for task-2) was red: `browser_firefox` had 5 browser failures (phase 03-ci-browser, fixes/fix-task-1.md). The cause is unconfirmed. No later full merge-gate run is recorded in this stage. That item is open.
 
 ## Failures fixed in phase 1
 
@@ -96,7 +96,7 @@ Leak check (phase 2): the temp-entry count in `/tmp` did not grow across the tie
 
 ## Open items
 
-- Merge-gate failures: merge gate a35 (task-2) had 5 failures on `browser_firefox`, including a viewport 394x429 error (`.work/browser-tier/phases/03-ci-browser/fixes/fix-task-1.md`). The cause is unconfirmed (load flake or a real browser-tier problem). No merge-gate run after that is recorded in this stage. Status: unverified.
+- Merge-gate failures: merge gate a35 (task-2) had 5 failures on `browser_firefox`, including a viewport 394x429 error (phase 03-ci-browser, fixes/fix-task-1.md). The cause is unconfirmed (load flake or a real browser-tier problem). No merge-gate run after that is recorded in this stage. Status: unverified.
 - Gate time goal: not met. The shared-browser slowdown is not yet explained.
 - Firefox in CI: not run. Its geckodriver download is not proven stable.
 - Firefox q-s chunk: serial run exceeds the 540 s run limit. Timed only with `-n 4`.

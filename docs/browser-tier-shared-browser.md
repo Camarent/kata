@@ -66,6 +66,6 @@ Total: 337 passed, 0 failed, 507.84 s. Host load average at the start of this ru
 
 Leak check:
 
-- `ls /tmp | wc -l`: 252 before the tier run, 243 after it, 244 after the loaded repeats. The count did not grow across the tier run. The `qrun-*.log` files that `cs-qrun` writes per call account for most of the count and move between calls.
+- `ls /tmp | wc -l`: 252 before the tier run, 243 after it, 244 after the loaded repeats. The count did not grow across the tier run. The per-call test-runner log files account for most of the count and move between calls.
 - `ls /tmp` without `qrun-*` entries: 143 before a re-run of chunk a-h, 142 after it.
 - Browser and driver processes: after the tier run and the loaded repeats, the `ps` list showed no process started by this run. Two `chromedriver` trees, parent PID 1, were about 29 hours old. They belong to another session. They were not killed by this task and are the first thing to check if the leak check is rerun.
