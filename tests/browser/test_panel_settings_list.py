@@ -20,6 +20,7 @@ TABS_SELECTOR = "nav.tabs"
 SETTINGS_TAB_SELECTOR = ".panel-head wa-button.open-settings"
 HOME_LIST_SELECTOR = "section.settings-home ul"
 HOME_ROW_SELECTOR = "section.settings-home li.settings-row"
+MODELS_BUTTON_SELECTOR = "section.settings-home wa-button.open-models"
 HOST_INPUT_SELECTOR = ".local-model-host-input"
 EDITED_HOST = "localhost"
 SAVE_SELECTOR = ".local-model-save"
@@ -56,6 +57,16 @@ def _open_settings_tab(driver: Any) -> None:
     )
 
 
+def _open_models_page(driver: Any) -> None:
+    """From the settings home, open the Models page where the local model host input lives."""
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    driver.find_element("css selector", MODELS_BUTTON_SELECTOR).click()
+    wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+    wait.until(
+        lambda d: d.execute_script(f"return !!document.querySelector('{HOST_INPUT_SELECTOR}')")
+    )
+
+
 def _list_style_of(driver: Any, selector: str) -> str:
     return str(
         driver.execute_script(
@@ -75,6 +86,7 @@ def test_host_edit_shows_after_reload(browser_name: str, driver: Any) -> None:
     with stub_core({}) as core_base:
         _open_signed_in_panel(driver, browser_name, core_base)
         _open_settings_tab(driver)
+        _open_models_page(driver)
         host_input = driver.find_element("css selector", HOST_INPUT_SELECTOR)
         host_input.clear()
         host_input.send_keys(EDITED_HOST)
@@ -83,6 +95,7 @@ def test_host_edit_shows_after_reload(browser_name: str, driver: Any) -> None:
         driver.refresh()
         _wait_for_tabs(driver)
         _open_settings_tab(driver)
+        _open_models_page(driver)
         reloaded = driver.find_element("css selector", HOST_INPUT_SELECTOR)
         assert reloaded.get_attribute("value") == EDITED_HOST
         assert page_text(driver, ADDRESS_SELECTOR)

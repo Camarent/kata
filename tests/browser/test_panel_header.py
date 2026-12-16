@@ -1,4 +1,4 @@
-"""Browser proof: the compact panel header shows the app name and one connection status, no server URL.
+"""Browser proof: the compact panel header shows one connection status and no app name or server URL.
 
 Runs once per browser (browser_name param, see conftest.py). A missing browser, driver or selenium
 skips that case; nothing here reaches beyond 127.0.0.1 (the stub core and the extension pages).
@@ -21,20 +21,17 @@ CONNIND_SELECTOR = ".panel-head .connind"
 CONNECTED_TEXT = "Connected"
 MAX_HEADER_HEIGHT_PX = 48
 # Header height and text, the number of leaf elements on the whole page whose text is exactly the
-# status (the second status line sat below the header), and the
-# computed font size of the app name next to the body font size (script arguments: the selectors
-# and the status text).
+# status (the second status line sat below the header), and the number of app name elements in
+# the page (script arguments: the selectors and the status text).
 HEADER_METRICS_SCRIPT = """
 const head = document.querySelector(arguments[0]);
-const appName = document.querySelector(arguments[1]);
 return {
   height: head ? head.getBoundingClientRect().height : -1,
   text: head ? head.textContent : '',
   connectedLeaves: [...document.body.querySelectorAll('*')].filter(
     (el) => el.children.length === 0 && el.textContent.trim() === arguments[2]
   ).length,
-  appNameFontSize: appName ? parseFloat(getComputedStyle(appName).fontSize) : -1,
-  bodyFontSize: parseFloat(getComputedStyle(document.body).fontSize),
+  appNameCount: document.querySelectorAll(arguments[1]).length,
 };
 """
 CONNECTED_WAIT_SCRIPT = (
@@ -90,7 +87,8 @@ def _header_metrics(driver: Any, browser_name: str) -> tuple[dict[str, Any], str
 def test_header_compact_one_status(browser_name: str, driver: Any) -> None:
     metrics, _ = _header_metrics(driver, browser_name)
     assert metrics["height"] <= MAX_HEADER_HEIGHT_PX, metrics
-    assert metrics["appNameFontSize"] >= metrics["bodyFontSize"], metrics
+    # The connected header draws no app name: the compact header keeps only the status and the buttons.
+    assert metrics["appNameCount"] == 0, metrics
     assert metrics["connectedLeaves"] == 1, metrics
 
 
