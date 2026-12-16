@@ -15,13 +15,13 @@ Which gate runs what:
 - The task gate runs the unit level plus the task's own tests. It does not run browser tests.
 - The merge level runs once per stage. It runs the browser smoke, not the other browser tests.
 - The final gate (the full level) runs once per stage. It runs every suite, including all browser tests.
-- Browser tests run at merge (smoke only) and at the final gate. The unit level excludes them (`-m 'not browser'`).
+- Browser tests run at merge (smoke only, or the full tier when extension paths changed) and at the final gate. The unit level excludes them (`-m 'not browser'`).
 
 Gate purposes:
 
 - Task gate: checks the files the task touched, fast. It runs the unit level plus the task's own tests.
 - Unit level (`scripts/dev/check-all.sh --unit`): checks pure logic. It excludes integration, e2e, smoke and browser tests.
-- Merge level (`scripts/dev/check-all.sh --merge`): checks that the merged tasks work together, fast enough to run per stage. Its browser part is the smoke `tests/browser/test_panel_flow.py::test_panel_flow` (marked `smoke`), one case per engine.
+- Merge level (`scripts/dev/check-all.sh --merge`): checks that the merged tasks work together, fast enough to run per stage. Its browser part is the smoke `tests/browser/test_panel_flow.py::test_panel_flow` (marked `smoke`), one case per engine, or the full tier when the diff from KATA_MERGE_BASE touches scripts/dev/extension-paths.txt.
 - Final gate (full level, `scripts/dev/check-all.sh`): checks the whole system and runs all browser tests, once per stage.
 
 Targets are set for an 8-core Linux machine. Measure a level as one bare run of `check-all.sh` at that level, wall time, on an idle machine.

@@ -99,7 +99,7 @@ Baseline gate timings (before the speed-up) are in [docs/testing.md](../testing.
 - The DB user needs `CREATEDB`; tests create and drop their own databases.
 - Every test cleans up its databases; `no_leaked_test_databases` ([tests/core/conftest.py](../../tests/core/conftest.py)) checks for leftovers.
 - E2e tests need Node and `npm install` in `extension/` (esbuild, jsdom); they fail, not skip, when a prerequisite is missing.
-- Browser tests carry the `browser` marker and are excluded from every other gate mode; the browser tier runs them under xdist workers, each `driver` case owning its profile and temp dirs; a missing Firefox, geckodriver, Chrome or chromedriver skips the case (`_firefox_binaries`, `_chrome_binaries` in [tests/browser/conftest.py](../../tests/browser/conftest.py)), but a missing built extension fails it (`_require_extension`).
+- Browser tests carry the `browser` marker. `--unit`, `--py` and the smoke and pytest steps of the full run exclude it (`-m 'not browser'`); `--merge` runs its smoke subset, or the full tier when extension paths changed; the full run and the CI job `browser-chrome` run the tier. The browser tier runs them under xdist workers, each `driver` case owning its profile and temp dirs; a missing Firefox, geckodriver, Chrome or chromedriver skips the case (`_firefox_binaries`, `_chrome_binaries` in [tests/browser/conftest.py](../../tests/browser/conftest.py)), but a missing built extension fails it (`_require_extension`).
 - Run: `KATA_CONFIG=path/to/kata.toml python3 -m pytest tests` ([docs/api.md](../api.md)); gate cmd `.venv/bin/python -m pytest tests ...` with coverage and `-m 'not flaky'` ([tools/gates.json](../../tools/gates.json)).
 
 ## Depends on / used by
