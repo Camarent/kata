@@ -55,6 +55,19 @@ def test_browser_chrome_job_is_secretless_and_runs_the_chrome_tier():
     assert any("npm --prefix extension run build" in run for run in runs)
 
 
+def test_browser_chrome_uploads_failure_artifacts_only_on_failure():
+    _, doc = _workflow()
+    steps = doc["jobs"]["browser-chrome"]["steps"]
+    uploads = [
+        step for step in steps if str(step.get("uses", "")).startswith("actions/upload-artifact@")
+    ]
+    assert len(uploads) == 1
+    upload = uploads[0]
+    assert str(upload.get("if", "")).strip() == "failure()"
+    assert upload["with"]["path"] == "tests/browser-failures"
+    assert upload["with"]["if-no-files-found"] == "ignore"
+
+
 def test_every_uses_line_is_sha_pinned():
     text, _ = _workflow()
     assert pin_failures(text) == []
