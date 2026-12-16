@@ -5,6 +5,31 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.32] - 2026-12-16
+
+### Added
+
+- upload browser failure artifacts from browser-chrome job
+
+### Fixed
+
+- drop hidden home path and avoidable public-words baseline entry
+- drop unused noqa and format browser failure artifacts
+- clear public-words hits in scripts and tests
+
+### Changed
+
+- point closing report C3 at panelSend
+- point C12 row at the tag-trigger section
+- document public-words gate and browser failure artifacts
+- add later sweep 2 closing report
+- fix extension after-coverage to 93.02% in coverage table
+- drop stale dojo path, qualify secrets and dist paths in module docs
+- correct OLLAMA_ORIGINS claim in add-on spike
+- document ship host-key refusal, neutral public words
+- drop lesson-check benchmark mentions from architecture, decisions and test-speed docs
+- merge exact course write wrappers into sendCourseWrite
+
 ## [0.4.31] - 2026-12-16
 
 ### Fixed
