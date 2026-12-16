@@ -15,9 +15,11 @@ import psycopg
 from kata_core.importer.syllabus import Module, validate_extracted
 from kata_core.jobs.queue import Job
 from kata_core.jobs.runner import Handler, OutputHook
+from kata_core.planning.source_read import source_read_output_hook
 from kata_core.planning.syllabus_store import replace_modules
 
 SYLLABUS_EXTRACT_KIND = "syllabus.extract"
+SOURCE_READ_KIND = "track.source_read"
 
 
 def extract_output_hook(
@@ -60,4 +62,7 @@ def _proposed_modules(output: dict[str, Any]) -> list[Module]:
 
 
 HANDLERS: dict[str, Handler] = {}
-OUTPUT_HOOKS: dict[str, OutputHook] = {SYLLABUS_EXTRACT_KIND: extract_output_hook}
+OUTPUT_HOOKS: dict[str, OutputHook] = {
+    SYLLABUS_EXTRACT_KIND: extract_output_hook,
+    SOURCE_READ_KIND: source_read_output_hook,
+}
