@@ -645,6 +645,22 @@ describe("onReviewSort with held replies", () => {
     resolvers[1]?.({ ok: true, data: [] });
     await clickB;
   });
+
+  it("reverts to the last confirmed sort when click B fails while older click A is pending, and a late ok A does not overwrite it", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[1]?.({ ok: false, error: "down" });
+    await clickB;
+
+    expect(state.reviewSort).toEqual(CONFIRMED);
+
+    resolvers[0]?.({ ok: true, data: [] });
+    await clickA;
+
+    expect(state.reviewSort).toEqual(CONFIRMED);
+  });
 });
 
 describe("onSortCourses draw", () => {
