@@ -63,6 +63,18 @@ def _concept() -> dict[str, Any]:
     }
 
 
+def _second_concept() -> dict[str, Any]:
+    # The pin needs two new concepts in the section (QUIZ_PIN_MIN_NEW_CONCEPTS), so the block has two.
+    return {
+        "word": "sentence",
+        "conceptId": CONCEPT_ID + 1,
+        "label": "Sentence",
+        "definition": "a line of words",
+        "state": "new",
+        "candidates": [],
+    }
+
+
 def _question() -> dict[str, Any]:
     return {
         "id": 1,
@@ -75,7 +87,9 @@ def _question() -> dict[str, Any]:
 
 
 def _stub_routes() -> dict[str, Any]:
-    blocks = [{"blockId": block_id, "concepts": [_concept()]} for block_id in BLOCK_IDS]
+    blocks = [
+        {"blockId": block_id, "concepts": [_concept(), _second_concept()]} for block_id in BLOCK_IDS
+    ]
     done = {"status": "done", "topic": {"id": 3, "category": "net", "label": "tcp"}, "known": False}
     # The unprefixed paths and the snake_case JSON match the core routes (see test_block_menu.py).
     return {
