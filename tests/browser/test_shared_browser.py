@@ -139,6 +139,8 @@ def test_reset_clears_extension_storage(request: pytest.FixtureRequest, browser_
     # the Firefox cookie scope is documented in _reset_shared rather than pinned by a page-origin cookie.
     shared = _harness()._shared_browser(request, browser_name)
     driver = shared.driver
+    # The worker's browser may hold a signed-in panel from an earlier case: start from a reset one.
+    _harness()._reset_shared(shared, browser_name)
     open_panel(driver, browser_name)
     for area in STORAGE_AREAS:
         assert _storage_probe(driver, area, "set") == "set"

@@ -319,8 +319,34 @@ def _clear_extension_storage(drv: Any, browser_name: str) -> None:
         raise WebDriverException(f"extension storage clear failed: {reply}")
 
 
+def _close_side_panel(drv: Any, browser_name: str) -> None:
+    """Close the extension side panel when a case opened it.
+
+    Chrome's side panel is a DevTools target, not a window handle, so closing the tabs does not close it.
+    An open panel stays a target of the browser and shrinks the window's content area, which leaks into
+    the next case (panel target listed, wrong viewport). Firefox opens the panel as a window handle,
+    already closed with the other tabs.
+    """
+    if browser_name != "chrome":
+        return
+    from browser.panel_page import panel_url
+
+    panel = panel_url(browser_name)
+    debugger = drv.capabilities["goog:chromeOptions"]["debuggerAddress"]
+    with urllib.request.urlopen(
+        f"http://{debugger}/json/list", timeout=CDP_TIMEOUT_SECONDS
+    ) as resp:
+        targets = json.load(resp)
+    for target in targets:
+        if str(target.get("url", "")).startswith(panel):
+            with urllib.request.urlopen(
+                f"http://{debugger}/json/close/{target['id']}", timeout=CDP_TIMEOUT_SECONDS
+            ) as resp:
+                resp.read()
+
+
 def _reset_shared(shared: _SharedBrowser, browser_name: str) -> None:
-    """Give a case a clean shared browser: one new tab, no cookies (Chrome: all; Firefox: current origin only), no extension storage, start window size.
+    """Give a case a clean shared browser: one new tab, no cookies (Chrome: all; Firefox: current origin only), no extension storage, start window size, no side panel.
 
     CDP media emulation is per tab, so the new tab already drops it: no separate reset call.
     Firefox clears only cookies of the current (blank tab) origin: Firefox cases must not set page cookies.
@@ -334,6 +360,7 @@ def _reset_shared(shared: _SharedBrowser, browser_name: str) -> None:
         drv.switch_to.window(handle)
         drv.close()
     drv.switch_to.window(fresh_handle)
+    _close_side_panel(drv, browser_name)
     drv.set_window_size(*shared.window_size)
     if browser_name == "chrome":
         # delete_all_cookies sees only the cookies of the current page origin (a blank tab here), so the
