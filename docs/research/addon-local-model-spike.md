@@ -30,7 +30,7 @@ Chrome note: a `Target.attachToTarget` session to the service worker crashed it 
 
 - Ollama: `compose.yaml` publishes `${OLLAMA_BIND:-127.0.0.1}:11434`, with `OLLAMA_HOST: 0.0.0.0:11434` inside the container only.
 - Strata: `compose.yaml` publishes `${STRATA_BIND:-127.0.0.1}:8080` with `API_KEY` from `secrets/strata.key`.
-- model-host sets no `OLLAMA_ORIGINS` and has no CORS or Origin handling of its own.
+- model-host sets `OLLAMA_ORIGINS` on the Ollama service in `compose.yaml`. Read 2026-12-16: `chrome-extension://*,moz-extension://*,http://localhost,http://127.0.0.1`. The model-host README says the same. Not re-run here: no Ollama binary runs on this box.
 - Ollama (from its documentation, not run here): requests with an `Origin` header are checked against `OLLAMA_ORIGINS`. Whether the default list admits browser-extension schemes is not verified here. If the extension Origin is refused, the server answers 403; the fix is `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*` on the Ollama service.
 - Strata: no Origin handling is configured in model-host. It requires the `API_KEY` as a bearer token, so the add-on must send `Authorization`. That header makes the request non-simple, so the browser preflights it; the server must answer `OPTIONS`. The spike did not send that header, so it does not show this case.
 

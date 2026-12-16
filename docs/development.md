@@ -56,7 +56,7 @@ Each mode of `check-all.sh` runs one part of the chain:
 
 CI is [.github/workflows/ci.yml](../.github/workflows/ci.yml). Its jobs:
 
-- `browser-chrome`: the Chrome browser tier only (`-m 'browser and chrome'`), on the runner image's Chrome; Firefox is not installed there.
+- `browser-chrome`: the Chrome browser tier only (`-m 'browser and chrome'`), on the runner image's Chrome; Firefox is not installed there. On failure it uploads `tests/browser-failures/` (screenshot, page source and console log per failed case, see [docs/modules/tests.md](modules/tests.md)) as the `browser-failures` artifact.
 - `checks`: installs [pyproject.toml](../pyproject.toml) with uv, then runs ruff (`ruff check .`), mypy (`core` and the
   remaining model smoke scripts in `scripts/smoke/`), pytest (`pytest tests -m 'not flaky and not browser'`, no coverage), the extension build and
   `npm test`, then the editor steps (`npm --prefix editor ci`, `npm --prefix editor run build`,
@@ -223,6 +223,10 @@ overrides, which `pg.sh env` prints; no config file is copied or generated. The 
 ## Deployment checks
 
 The VM stack (Dockerfile, compose, provisioning) has its own runbook: [`deployment.md`](deployment.md). The local deploy command, [scripts/dev/deploy-web.sh](../scripts/dev/deploy-web.sh), ships `origin/master` to the VM. The hypervisor backs up the VM; see Backup in that runbook. Its scripts are tested in `tests/scripts/` (`test_*.py` for provision, stack, image rules and Caddyfile) with no network and no real VM; [scripts/deploy/validate_stack.py](../scripts/deploy/validate_stack.py) needs `docker compose` on the PATH.
+
+## Public-words check
+
+Run `scripts/dev/check-public-words.sh` to check the public-words gate on this checkout. The word list lives in the git-ignored workspace config file, which a job worktree does not have; the script copies it from the main checkout for the run and removes the copy afterwards, so a worktree and the main checkout give the same hits.
 
 ## Dev stub Ollama (dev and test only)
 

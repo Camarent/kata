@@ -20,6 +20,8 @@ __pycache__/
 .ruff_cache/
 *.pyc
 .coverage
+# Screenshot, page source and console log of failed browser tests (tests/browser/failure_artifacts.py).
+tests/browser-failures/
 # Real secret files for the container deployment (layout in deploy/secrets.example/README.md).
 deploy/secrets/
 

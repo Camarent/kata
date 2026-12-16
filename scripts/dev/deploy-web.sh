@@ -9,7 +9,7 @@
 #                     temporary detached worktree of that commit, check the core answers 200 on
 #                     /v1/oidc/extension-settings, and record the commit
 #   --force           deploy even when origin/master is the recorded commit
-#   --auto            exit 0 quietly while a cs-wave run is active (for the systemd timer)
+#   --auto            exit 0 quietly while a pipeline run is active (for the systemd timer)
 #   --skip-ci-check   do not require a green master CI run
 #
 # Settings: the env file (KATA_DEPLOY_ENV_FILE overrides its path, default ~/.config/kata/deploy.env)

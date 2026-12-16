@@ -14,6 +14,7 @@ import { SETTINGS_KEYS } from "../src/settingsStore";
 import type { SettingsPageHandlers } from "../src/types";
 import type { SettingsPage } from "../src/ui/panel/settingsHome";
 import type { TokenStore } from "../src/tokenStore";
+import { CoreHttpError } from "../src/coreClient";
 import {
   buildPanelHandlers,
   clearPanelSession,
@@ -644,6 +645,22 @@ describe("onReviewSort with held replies", () => {
     expect(state.reviewSort).toEqual(CLICK_B);
     resolvers[1]?.({ ok: true, data: [] });
     await clickB;
+  });
+
+  it("reverts to the last confirmed sort when click B fails while older click A is pending, and a late ok A does not overwrite it", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[1]?.({ ok: false, error: "down" });
+    await clickB;
+
+    expect(state.reviewSort).toEqual(CONFIRMED);
+
+    resolvers[0]?.({ ok: true, data: [] });
+    await clickA;
+
+    expect(state.reviewSort).toEqual(CONFIRMED);
   });
 });
 
@@ -1366,5 +1383,25 @@ describe("track goals", () => {
     handlers.trackDetail?.onCreateList();
 
     await vi.waitFor(() => expect(state.status.kind).toBe("notice"));
+  });
+});
+
+describe("panelSend", () => {
+  it("throws a CoreHttpError that keeps the core status and code of a refused reply", async () => {
+    const api = {
+      runtime: {
+        sendMessage: vi.fn(() =>
+          Promise.resolve({ ok: false, error: "refused", status: 409, code: "exists" }),
+        ),
+      },
+    };
+
+    const failure = await panelSend<void>(api, { type: "panel:createCourse", title: "Algebra" }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(CoreHttpError);
+    expect(failure).toMatchObject({ status: 409, code: "exists" });
   });
 });

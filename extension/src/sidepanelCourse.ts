@@ -3,8 +3,8 @@ import type { CourseConcept } from "./coreClientCourses";
 import type { ListItem, NamedList } from "./coreClientTypes";
 import type { PanelHandlers } from "./types";
 import type { CoursePageState, CoursePreviewState, ListScreenState, PanelState } from "./sidepanelState";
-import { CoreHttpError } from "./coreClient";
 import type { PanelChromeLike } from "./sidepanelBoot";
+import { panelSend } from "./panelSend";
 
 /** Closes the course page: back to the Courses list. The caller passes the panel state and its redraw. */
 export function closeCourse(state: PanelState, draw: () => void): void {
@@ -203,21 +203,12 @@ export function courseHandlers(deps: {
       draw();
     },
     async onCreateCourse(title: string) {
-      const reply = await api.runtime.sendMessage({ type: "panel:createCourse", title });
-      // A core refusal keeps its status and code so the panel can show the matching text.
-      if (!reply.ok) {
-        if (reply.status !== undefined) throw new CoreHttpError(reply.status, reply.code);
-        throw new Error(reply.error);
-      }
+      await panelSend<void>(api, { type: "panel:createCourse", title });
       await loadCourses();
       draw();
     },
     async onRegenerateCourse(courseId: number) {
-      const reply = await api.runtime.sendMessage({ type: "panel:regenerateCourse", courseId });
-      if (!reply.ok) {
-        if (reply.status !== undefined) throw new CoreHttpError(reply.status, reply.code);
-        throw new Error(reply.error);
-      }
+      await panelSend<void>(api, { type: "panel:regenerateCourse", courseId });
       await loadCourses();
       draw();
     },

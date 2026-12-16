@@ -12,8 +12,8 @@ Chosen major: 19 (checked on Docker Hub 2026-12-09)
 
 ## Driver check (psycopg)
 
-- `pyproject.toml` pins `psycopg[binary]==3.3.9`; `uv.lock` pins the same version.
-- Support for PostgreSQL 19 is confirmed by the psycopg docs: install page "PostgreSQL: from version 10 to 19" (read 2026-12-09), and the news page mentions PostgreSQL 19 oid8 loaders. PyPI shows psycopg-binary 3.3.10 as newest; this repo stays on 3.3.9 (the stage deps-update owns that bump).
+- `pyproject.toml` pins `psycopg[binary]==3.3.10`; `uv.lock` pins the same version.
+- Support for PostgreSQL 19 is confirmed by the psycopg docs: install page "PostgreSQL: from version 10 to 19" (read 2026-12-09), and the news page mentions PostgreSQL 19 oid8 loaders. PyPI shows psycopg-binary 3.3.10 as newest; this repo is on 3.3.10 (bumped by the later-sweep-2 stage).
 - The migration run on the `postgres:19` image in the bump task repeats the check on the real server; if it fails, the major falls back to 18 per the stage rule.
 
 ## Repo features (core/migrations)

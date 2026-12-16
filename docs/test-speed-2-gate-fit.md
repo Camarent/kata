@@ -11,7 +11,7 @@ A file's mode comes from its directory and marks (`tests/conftest.py` tiers, `py
 | Mode | Rule | Runs in |
 |---|---|---|
 | unit | default: `tests/foundation`, `tests/worker`, `tests/scripts` (not integration), `tests/device`, `tests/reader`, `tests/term`, `tests/support` | `--unit`, `--merge` pytest, full |
-| integration | `tests/core` (tier mark), and `pytestmark = pytest.mark.integration` in `tests/scripts` (bench_lesson_check) | `--merge` pytest, full (excluded by `--unit`) |
+| integration | `tests/core` (tier mark) | `--merge` pytest, full (excluded by `--unit`) |
 | e2e | `tests/e2e` (tier mark); smoke cases (`pytest.mark.smoke`) live in `tests/e2e/test_fixtures.py` | full only: `--merge` pytest runs `-m 'not e2e and not browser'` |
 | browser | `tests/browser` (tier mark), plus one `pytest.mark.browser` case in `tests/e2e/test_relay_point_to_point.py` | `browser_firefox` and `browser_chrome` jobs of `--merge` and full; never `--unit` |
 
@@ -295,8 +295,6 @@ Each row: file, mode (rule above), measured seconds or `not timed`.
 | tests/reader/test_sandbox.py | unit | 1.00 (testing.md durations) |
 | tests/reader/test_spool.py | unit | not timed |
 | tests/scripts/test_audit_score.py | unit | not timed |
-| tests/scripts/test_bench_lesson_check.py | integration | not timed |
-| tests/scripts/test_bench_scoring.py | unit | not timed |
 | tests/scripts/test_caddyfile_rules.py | unit | not timed |
 | tests/scripts/test_cert_units.py | unit | not timed |
 | tests/scripts/test_check_all_browser.py | unit | 0.13 after (test-speed-report) |

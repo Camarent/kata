@@ -1,6 +1,6 @@
 # test-speed-2 report
 
-Status: C1 measured by the lead on the stage branch after all code tasks merged (head of `stage/test-speed-2`, 2026-12-08). C2 is open until the stage's final gate runs. C3 repeat results are split to a follow-up stage.
+Status: C1 measured by the lead on the stage branch after all code tasks merged (head of the test-speed-2 stage branch, 2026-12-08). C2 is open until the stage's final gate runs. C3 repeat results are split to a follow-up stage.
 
 ## C1: `--merge` timing (three runs)
 

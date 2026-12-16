@@ -2,12 +2,12 @@
 
 ## Baseline
 
-One `check-all.sh --merge` run in this worktree (log not kept: no `merge.log` exists in `.work/test-speed-build/tmp/`, so its job seconds are from that run's output only). The step helper prints
+One `check-all.sh --merge` run in this worktree (log not kept: no `merge.log` exists in `<stage-work>/test-speed-build/tmp/`, so its job seconds are from that run's output only). The step helper prints
 `check-all: step <name> took <N>s` on each green step. The run ended red at pytest (1 failed, 3300 passed in 320.64 s,
 `tests/scripts/test_ship.py::test_rollback_ships_the_given_tag_without_building`), so the merge wall below is partial:
 the extension job and the editor job ran, but the gate did not finish green.
 
-A second `--merge` run (qrun log: `.work/test-speed-build/tmp/qrun-3572958-1796691050155261347.log`) gave the setup seconds.
+A second `--merge` run (qrun log: `<stage-work>/test-speed-build/tmp/qrun-3572958-1796691050155261347.log`) gave the setup seconds.
 It stopped after the pytest job (1 failed in 184.61 s, `test_editor_mode_is_a_flag_and_runs_in_full_merge_and_ext`, caused by
 a wording pin on the `merge)` arm of `check-all.sh`; the arm was restored). Its extension and browser jobs did not run,
 so the job seconds above come from the first run only.
@@ -27,7 +27,7 @@ First column: function name. Parenthesis: step name printed by check-all.sh. The
 | prepare_browser (`browser-deps`) | 0 |
 
 The setup rows are warm-start values. A cold setup (no `.venv`, no `node_modules`) is timed in `### Skipped/unchecked` below (cold setup seconds, warm caches).
-Source for the setup and lint rows: qrun log `.work/test-speed-build/tmp/qrun-3572958-1796691050155261347.log`.
+Source for the setup and lint rows: qrun log `<stage-work>/test-speed-build/tmp/qrun-3572958-1796691050155261347.log`.
 
 ### Concurrent jobs of `check-all.sh --merge`
 
@@ -73,12 +73,12 @@ The slowest job is `browser_firefox`: 293 s on run 1. On runs 2 and 3 it failed 
 | Measure | Value |
 |---|---|
 | Python (`core` and `worker`) | 97% (10177 statements, 355 missed; TOTAL line of the pytest coverage table) |
-| Extension (lines) | 93.87% before (baseline value from `docs/development.md`, Coverage baseline; different denominator, see Coverage); 93.01% after (Coverage section) |
+| Extension (lines) | 93.87% before (baseline value from `docs/development.md`, Coverage baseline; different denominator, see Coverage); 93.02% after (Coverage section) |
 | Gate floor | none enforced (see `docs/development.md`, Coverage baseline) |
 
 ### Tests the stage touches
 
-Per-test before-times are the audit sums from `.work/test-speed/audits/test-speed-findings.md`, table C5 (not re-timed
+Per-test before-times are the audit sums from `<stage-work>/test-speed/audits/test-speed-findings.md`, table C5 (not re-timed
 here; the merge run does not print per-test times). Source for every row: that table, column "sum s".
 
 | C5 row | Test or group | Before (s) |
@@ -101,7 +101,7 @@ here; the merge run does not print per-test times). Source for every row: that t
 ## After
 
 Three consecutive `scripts/dev/check-all.sh --merge` runs on this worktree, each green (`CHECK-ALL OK (merge)`, exit 0).
-Wall is measured from the start to the end of each `cs-qrun` call.
+Wall is measured from the start to the end of each test-wrapper call.
 
 | Run | Wall (s) | pytest (s) | extension-test (s) | browser (s) |
 |---|---|---|---|---|
@@ -115,7 +115,7 @@ longest concurrent job, so the wall stays above 370 s with the current setup.
 ### Before-after per touched test and mode
 
 Per-test after times come from one timing run of the touched files (`pytest --durations=0`, qrun log
-`.work/test-speed-build/tmp/qrun-3104669-1796701175421310089.log`, 216 passed in the default-marker files and 17 passed, 2 skipped in the browser files).
+`<stage-work>/test-speed-build/tmp/qrun-3104669-1796701175421310089.log`, 216 passed in the default-marker files and 17 passed, 2 skipped in the browser files).
 Browser tests run only with exactly `-m browser` (`tests/conftest.py`), so the browser files ran in a second pytest call of the same
 run, with `-m ""` for the other files. The 2 skipped cases are the float test that the owner disabled (reason in the log).
 Pytest hides durations under 0.005 s; a cell "under 0.005" means that case. The before values are the Baseline values above.
@@ -143,16 +143,16 @@ Vitest rows are timed with `npx vitest run` in `extension/` (npm, the `extension
 ### Coverage
 
 Coverage before: 97% Python, 10177 statements, 355 missed (TOTAL line, pytest coverage table of the second `--merge`
-run, qrun log `.work/test-speed-build/tmp/qrun-3572958-1796691050155261347.log`, line 329). That run was red: 1 failed
+run, qrun log `<stage-work>/test-speed-build/tmp/qrun-3572958-1796691050155261347.log`, line 329). That run was red: 1 failed
 (`test_editor_mode_is_a_flag_and_runs_in_full_merge_and_ext`), 3300 passed of 3301 tests. The after run passed all tests,
 so the test sets differ; the TOTAL values are identical. Extension before: 93.87% (cited from `docs/development.md`; this stage did not re-run the before state).
-Extension after: 89.92% statements (4998 of 5558), 93.01% lines (4462 of 4797). Measured with `npx vitest run --coverage` in `extension/`:
-82 files, 1633 tests, all passed (qrun log `.work/test-speed-build/tmp/qrun-3261361-1796702713501322745.log`).
+Extension after: 89.92% statements (4998 of 5558), 93.02 % lines (4462 of 4797). Measured with `npx vitest run --coverage` in `extension/`:
+82 files, 1633 tests, all passed (qrun log `<stage-work>/test-speed-build/tmp/qrun-3261361-1796702713501322745.log`).
 `docs/development.md` records the baseline on a different denominator (statements 351 of 390, lines 322 of 343). The denominators
 differ, so the gap to that record (about 0.08 points on statements) is not a like-for-like comparison. `docs/development.md` says no coverage floor is enforced, so the value is not blocked by a gate.
 
 Coverage after: 97% Python, 10177 statements, 355 missed. TOTAL line of the merge pytest step with coverage
-(`-m "not e2e and not browser"`, 3304 passed, no failures; qrun log `.work/test-speed-build/tmp/qrun-3109172-1796701265222786202.log`,
+(`-m "not e2e and not browser"`, 3304 passed, no failures; qrun log `<stage-work>/test-speed-build/tmp/qrun-3109172-1796701265222786202.log`,
 line 300). The value equals the before value. The gate floor is not enforced (see the Coverage table above).
 
 ### Dropped items
@@ -178,7 +178,7 @@ Before the split, the single `browser` step ran `pytest tests/browser -m browser
 
 ## Skipped/unchecked
 
-- Cold setup seconds (no caches, fresh dirs): `npm ci --ignore-scripts` of the lock file into an empty scratch dir (`.work/test-speed-build/tmp/cold/ext`) with an empty npm cache (`.work/test-speed-build/tmp/cold/npm-cache`) took 1.7 s (qrun-3261051; the run filled that cache with 53 MB). `python3 -m venv` creation of `.work/test-speed-build/tmp/cold/venv` took 1.2 s, then `pip install --no-cache-dir` of the pinned runtime and dev dependencies took 5.9 s (qrun-3261215). Both runs used copies of the manifests in tmp, not a git worktree (a worktree add is not a stage action), and the pip list is the pyproject pins, not the `uv.lock` set. The repo `.venv` and `node_modules` were not built here. Network speed decides the real cold time.
+- Cold setup seconds (no caches, fresh dirs): `npm ci --ignore-scripts` of the lock file into an empty scratch dir (`<stage-work>/test-speed-build/tmp/cold/ext`) with an empty npm cache (`<stage-work>/test-speed-build/tmp/cold/npm-cache`) took 1.7 s (lower bound: postinstall scripts skipped) (qrun-3261051; the run filled that cache with 53 MB). `python3 -m venv` creation of `<stage-work>/test-speed-build/tmp/cold/venv` took 1.2 s, then `pip install --no-cache-dir` of the pinned runtime and dev dependencies took 5.9 s (qrun-3261215). Both runs used copies of the manifests in tmp, not a git worktree (a worktree add is not a stage action), and the pip list is the pyproject pins, not the `uv.lock` set. The repo `.venv` and `node_modules` were not built here. Network speed decides the real cold time.
 - Per-test after time for row 18: not isolated (see the before-after table).
 - Vitest after times for rows 5, 8, 10 are file or test totals from the verbose and plain runs qrun-3263091, qrun-3263182 and qrun-3263351 (see the before-after table).
 - Coverage after: measured, see `### Coverage`.
