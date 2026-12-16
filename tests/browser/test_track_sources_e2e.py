@@ -12,7 +12,7 @@ from urllib.parse import parse_qs
 
 from browser.panel_page import open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
-from browser.stub_core import stub_core
+from browser.stub_core import source_read_routes, stub_core
 from browser.waits import wait_until
 
 WAIT_SECONDS = 10
@@ -114,6 +114,7 @@ def test_pasted_source_reaches_the_goal_route(browser_name: str, driver: Any) ->
         BATCH_GOALS_PATH: STUB_BATCH_GOALS,
         SOURCES_PATH: [],
     }
+    routes.update(source_read_routes(TRACK_ID, []))
     with stub_core(routes, received, bodies) as base_url:
         _open_signed_in(driver, browser_name, base_url)
         _click(driver, TAB_TRACKS)

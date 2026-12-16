@@ -118,6 +118,14 @@ def scan_job_routes(
     return routes
 
 
+def source_read_routes(track_id: int, rows: list[Any]) -> dict[str, Any]:
+    """Routes for one pasted-source read: POST source-reads queues it as job 1, GET /jobs/1 answers done with `rows`."""
+    return {
+        f"/v1/tracks/{track_id}/source-reads": {"job_id": 1},
+        f"{JOB_PATH_PREFIX}1": {"status": "done", "output": {"rows": rows}},
+    }
+
+
 def _handler_for(
     routes: Mapping[str, Any],
     received: list[str] | None,

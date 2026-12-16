@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from browser.panel_page import panel_url
+from browser.stub_core import source_read_routes
 from tests.browser.proto_shots import signed_in_panel
 from tests.browser.shots import load_shot_plan
 
@@ -147,13 +148,16 @@ def test_list_shows_its_items(browser_name: str, color_scheme: str, driver: Any)
 
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
-def test_pasted_source_empty_tree_adds_on_click(browser_name: str, color_scheme: str, driver: Any) -> None:
+def test_pasted_source_empty_tree_adds_on_click(
+    browser_name: str, color_scheme: str, driver: Any
+) -> None:
     routes: dict[str, Any] = {
         "/v1/health/deep": {"status": "ok", "checks": {}},
         TRACKS_PATH: STUB_TRACKS,
         BATCH_GOALS_PATH: STUB_BATCH_GOALS,
         SOURCES_PATH: [],
     }
+    routes.update(source_read_routes(TRACK_ID, []))
     bodies: list[str] = []
     with signed_in_panel(driver, browser_name, color_scheme, routes, bodies) as (_, wait, received):
         driver.get(panel_url(browser_name))
