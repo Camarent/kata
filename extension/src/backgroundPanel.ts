@@ -83,6 +83,14 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   },
+  "panel:pagePick": async (backend) => {
+    try {
+      return { ok: true, data: await backend.pagePick() };
+    } catch (err) {
+      // No active tab, no text blocks or a failed page message: the add-source screen shows the reason.
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  },
   "panel:scanCancel": async () => {
     for (const cancel of runningScanCancels) cancel();
     return { ok: true };

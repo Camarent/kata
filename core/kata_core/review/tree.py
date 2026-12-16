@@ -7,7 +7,7 @@ None means no restriction, an empty list means no concept. Every query filters b
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from typing import Any, NamedTuple
 
 import psycopg
@@ -20,6 +20,7 @@ from kata_core.storage.concept_rank import (
     sort_concepts,
 )
 from kata_core.storage.concepts import CONCEPT_STATES, VisibleConcept, list_visible_concepts
+from kata_core.storage.taxonomy import concept_places
 
 
 class ReviewRow(NamedTuple):
@@ -56,20 +57,6 @@ def _filtered(
     return kept
 
 
-def _places(conn: psycopg.Connection[Any], concept_ids: Sequence[int]) -> dict[int, tuple[str, int, str]]:
-    """Concept id -> (area name, topic id, topic label) for each id in `concept_ids`."""
-    if not concept_ids:
-        return {}
-    rows = conn.execute(
-        "SELECT c.id, cat.name, t.id, t.label FROM concepts c "
-        "JOIN topics t ON t.id = c.topic_id "
-        "JOIN categories cat ON cat.id = t.category_id "
-        "WHERE c.id = ANY(%s)",
-        (list(concept_ids),),
-    ).fetchall()
-    return {int(cid): (str(area), int(tid), str(topic)) for cid, area, tid, topic in rows}
-
-
 def _counts(states: Iterable[str]) -> dict[str, int]:
     counts = {state: 0 for state in CONCEPT_STATES}
     for state in states:
@@ -90,7 +77,7 @@ def review_tree(
     left out. Areas sort by name, topics by label, both case-insensitively.
     """
     concepts = _filtered(conn, user_id, q, states, concept_ids)
-    places = _places(conn, [c.concept_id for c in concepts])
+    places = concept_places(conn, [c.concept_id for c in concepts])
     by_area: dict[str, dict[int, tuple[str, list[str]]]] = {}
     for concept in concepts:
         area, topic_id, topic = places[concept.concept_id]

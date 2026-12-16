@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 
 from kata_core.api.deps import get_cfg
 from kata_core.config import Config
-from kata_core.storage.provision import connect, pending_migrations
+from kata_core.storage.provision import connect, ping, pending_migrations
 
 router = APIRouter(prefix="/v1/health")
 
@@ -33,7 +33,7 @@ def _run_checks(cfg: Config) -> dict[str, bool]:
     """Each check result; a database that cannot be reached fails both checks."""
     try:
         with connect(cfg) as conn:
-            conn.execute("SELECT 1")
+            ping(conn)
             return {"db": True, "migrations": _migrations_current(conn)}
     except (psycopg.Error, OSError):
         return {"db": False, "migrations": False}

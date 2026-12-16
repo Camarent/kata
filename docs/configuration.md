@@ -240,6 +240,16 @@ or key takes the default. The defaults are `local` for every task class except `
 defaults to `cloud`; they are the values in [config/kata.example.toml](../config/kata.example.toml).
 Each key can be overridden with the env var `KATA_TARGETS_<KEY>` (for example `KATA_TARGETS_VISION`).
 
+## The anthropic_addon path: the add-on's cloud key
+
+`anthropic_addon` was the old config name of the cloud provider. Its `[provider_anthropic_addon]` section is in the removed sections above and is no longer read. The cloud path is now the cloud key of the browser add-on, the extension that answers relay calls from the core.
+
+- What it is: the owner's own model key, with a kind (`anthropic` or `openai`), a model, a base URL and the key. It is set in the add-on under Settings, Cloud key.
+- When it is chosen: a task class whose `[targets]` value is `cloud` (`vision` by default) goes to the add-on's cloud engine. The worker router picks the target; the request names no model, provider or URL.
+- Where the key lives: in the add-on's local storage on the owner's machine, under the `cloudKey` item. It is never synced. It is plain text there, so anyone who can read that browser profile can read it.
+- The key never goes to the core. The core receives only the answer or a failure reason.
+- Without a key, a cloud job fails with the code `no_cloud_key`. Testing a key in Settings, Cloud key: a refusal (401 or 403) shows "The Anthropic key was refused", with a pointer to Settings. A cloud job the provider refuses is recorded by the core as `model_error`.
+
 ## Concurrency and attempts
 
 - `worker.model_attempts` (default 2) is the number of model calls one worker job makes when its JSON reply does not parse; the second call adds a retry hint. It must be at least 1 (`ask_json` in `worker/kata_worker/model_retry.py`).

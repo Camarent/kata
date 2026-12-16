@@ -267,6 +267,17 @@ describe("background panel handler", () => {
     expect(await handlePanelMessage(backend, { type: "panel:addCurrentSite", origin: "https://a.example" })).toEqual({ ok: false, error: "Invalid URL" });
   });
 
+  it("a page pick replies with the backend's picked page", async () => {
+    const picked = { url: "https://ex.test/lesson", text: "Lesson text." };
+    const backend = { pagePick: async () => picked } as unknown as Backend;
+    expect(await handlePanelMessage(backend, { type: "panel:pagePick" })).toEqual({ ok: true, data: picked });
+  });
+
+  it("a page pick the backend refuses replies with the reason, not a throw", async () => {
+    const backend = { pagePick: async () => Promise.reject(new Error("page has no text blocks")) } as unknown as Backend;
+    expect(await handlePanelMessage(backend, { type: "panel:pagePick" })).toEqual({ ok: false, error: "page has no text blocks" });
+  });
+
   it("a cancel aborts the running backend scan and replies scan cancelled", async () => {
     const { backend, scans } = scanBackend();
     const scan = handlePanelMessage(backend, { type: "panel:scanConcepts" });
@@ -470,6 +481,35 @@ describe("concept scan over a fake tab", () => {
     expect(event).toEqual({ error: "page changed since the scan" });
     expect(extracted).toEqual([]);
     scanner.stopRescan();
+  });
+});
+
+describe("concept rescan stops on navigation only to another page", () => {
+  async function watchedScanner() {
+    const { api, scanner } = pageWithChunks(PAGE_BLOCKS);
+    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    if ("error" in first) throw new Error(first.error);
+    scanner.startRescan(TAB, PAGE_KEY, first);
+    return { api, scanner };
+  }
+
+  it("a fragment-only change of the watched page keeps the rescan", async () => {
+    const { scanner } = await watchedScanner();
+    scanner.tabNavigated(TAB, `${PAGE_URL}#part-2`);
+    expect(scanner.current()).toBeDefined();
+    scanner.stopRescan();
+  });
+
+  it("navigation to another page stops the rescan", async () => {
+    const { scanner } = await watchedScanner();
+    scanner.tabNavigated(TAB, "https://ex.test/other-lesson");
+    expect(scanner.current()).toBeUndefined();
+  });
+
+  it("an unparsable url counts as another page and stops the rescan", async () => {
+    const { scanner } = await watchedScanner();
+    scanner.tabNavigated(TAB, "not a url");
+    expect(scanner.current()).toBeUndefined();
   });
 });
 

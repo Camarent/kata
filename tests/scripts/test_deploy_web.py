@@ -1,7 +1,7 @@
 """scripts/dev/deploy-web.sh: skip when unchanged, refuse on red CI, fail clearly on a missing env
 file, remove the worktree when ship fails, quiet exit under a held lock, stay out of a running
-cs-wave, refuse when the VM host config lacks a template key, and record the commit only after the
-core answers 200.
+pipeline run, refuse when the VM host config lacks a template key, and record the commit
+only after the core answers 200.
 
 Each test runs the script with fake git, gh, curl, pgrep, flock, ssh and ship first on PATH, in a
 temp dir that is removed when the test ends. No network, no real ssh, no real home directory.
@@ -319,13 +319,13 @@ def test_second_run_exits_quietly_while_lock_is_held(sandbox: Sandbox) -> None:
     assert "ship cwd=" not in sandbox.log_text()
 
 
-def test_auto_stays_out_of_a_running_cs_wave(sandbox: Sandbox) -> None:
+def test_auto_stays_out_of_a_running_pipeline_run(sandbox: Sandbox) -> None:
     sandbox.env["FAKE_PGREP_RC"] = "0"
 
     result = sandbox.run("--auto")
 
     assert result.returncode == 0
-    assert "pgrep -x cs-wave" in sandbox.log_text()
+    assert "pgrep -x " in sandbox.log_text()
     assert "git " not in sandbox.log_text()
 
 

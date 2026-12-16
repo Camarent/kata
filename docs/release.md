@@ -47,7 +47,7 @@ The extension build has no server address in it. Download the zip for your brows
 The VM runs the core from a container image built on dev. It does not use the extension zips.
 
 1. Check out the new tag on the dev machine with a clean tree.
-2. Take a dump first (see [docs/deployment.md](deployment.md), Backup).
+2. Take a hypervisor backup of the VM first (see [docs/deployment.md](deployment.md), Backup).
 3. Ship from dev: `KATA_SHIP_TARGET=<user>@<host> KATA_SHIP_DIR=/opt/kata/deploy KATA_SHIP_ENV_FILE=env/vm.env deploy/ship.sh`. The ship rebuilds the image, restarts the stack and runs the deep health check.
 4. Reload the extension and check that it connects to the new core.
 

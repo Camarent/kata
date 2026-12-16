@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>kata float hostile</title>
+<style>body { user-select: none; touch-action: none; }</style>
+<script>
+// A hostile page: window-level capture listeners swallow the drag events before the float sees them.
+// Pointer events on the page's own content are swallowed too; the float grip is outside #lesson.
+for (const type of ["pointermove", "pointerup", "mousemove", "mouseup"]) {
+  window.addEventListener(type, (event) => event.stopPropagation(), true);
+}
+document.addEventListener("pointerdown", (event) => {
+  if (event.target instanceof Element && event.target.closest("#lesson")) event.stopPropagation();
+}, true);
+</script>
+</head>
+<body>
+<main id="lesson"><h1>Float</h1><p>The floating pin sits over this page while the content script runs.</p><img id="pic" alt="" width="80" height="40" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='80' height='40' fill='%23ccc'/></svg>"></main>
+</body>
+</html>

@@ -82,7 +82,7 @@ async function localUsable(settings: LocalModelSettings, deps: EngineDeps): Prom
   const now = deps.clock.now();
   const cached = deps.cache.probe;
   if (cached !== undefined && cached.server === server && now - cached.at < PROBE_CACHE_MS) return true;
-  const probe = await probeModel(settings, deps.fetch);
+  const probe = await probeModel(settings, deps.fetch, deps.permissions);
   if (!probe.ok) return false;
   deps.cache.probe = { server, at: now };
   return true;

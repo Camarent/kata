@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_LOCAL_MODEL_SETTINGS,
+  PROBE_NOT_GRANTED_TEXT,
   probeModel,
   type LocalModelSettings,
 } from "../src/localModel";
@@ -64,7 +65,10 @@ function permissionsApi(granted: boolean) {
   const request = vi.fn((_request: { origins: string[] }) =>
     Promise.resolve(granted),
   );
-  return { request };
+  const contains = vi.fn((_request: { origins: string[] }) =>
+    Promise.resolve(granted),
+  );
+  return { request, contains };
 }
 
 describe("localModelStatusText", () => {
@@ -356,6 +360,31 @@ describe("localModelHandlers save permission", () => {
 });
 
 describe("localModelHandlers check", () => {
+  it("says the host is not granted when a non-loopback host has no permission", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const state = panelState();
+      state.localModel = {
+        settings: { scheme: "https", host: "nas.lan", port: 8443 },
+        probe: null,
+      };
+      const handlers = localModelHandlers({
+        area: memoryArea(),
+        fetchFn: offlineFetch,
+        permissions: permissionsApi(false),
+        state,
+        draw: () => {},
+      });
+      await handlers.onCheck();
+      expect(state.localModel?.probe).toEqual({
+        ok: false,
+        errorText: PROBE_NOT_GRANTED_TEXT,
+      });
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it("puts the server's refusal reason in the notice", async () => {
     const state = panelState();
     const refused = (() =>

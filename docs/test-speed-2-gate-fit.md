@@ -11,7 +11,7 @@ A file's mode comes from its directory and marks (`tests/conftest.py` tiers, `py
 | Mode | Rule | Runs in |
 |---|---|---|
 | unit | default: `tests/foundation`, `tests/worker`, `tests/scripts` (not integration), `tests/device`, `tests/reader`, `tests/term`, `tests/support` | `--unit`, `--merge` pytest, full |
-| integration | `tests/core` (tier mark), and `pytestmark = pytest.mark.integration` in `tests/scripts` (backup, bench_lesson_check, relocate, restore) | `--merge` pytest, full (excluded by `--unit`) |
+| integration | `tests/core` (tier mark), and `pytestmark = pytest.mark.integration` in `tests/scripts` (bench_lesson_check) | `--merge` pytest, full (excluded by `--unit`) |
 | e2e | `tests/e2e` (tier mark); smoke cases (`pytest.mark.smoke`) live in `tests/e2e/test_fixtures.py` | full only: `--merge` pytest runs `-m 'not e2e and not browser'` |
 | browser | `tests/browser` (tier mark), plus one `pytest.mark.browser` case in `tests/e2e/test_relay_point_to_point.py` | `browser_firefox` and `browser_chrome` jobs of `--merge` and full; never `--unit` |
 
@@ -80,7 +80,6 @@ Each row: file, mode (rule above), measured seconds or `not timed`.
 
 | File | Mode | Measured seconds |
 |---|---|---|
-| tests/browser/test_anthropic_direct_spike.py | browser | not timed |
 | tests/browser/test_block_menu.py | browser | not timed |
 | tests/browser/test_chrome_pinned_id.py | browser | not timed |
 | tests/browser/test_exam_mode_recorder.py | browser | not timed |
@@ -296,7 +295,6 @@ Each row: file, mode (rule above), measured seconds or `not timed`.
 | tests/reader/test_sandbox.py | unit | 1.00 (testing.md durations) |
 | tests/reader/test_spool.py | unit | not timed |
 | tests/scripts/test_audit_score.py | unit | not timed |
-| tests/scripts/test_backup.py | integration | not timed |
 | tests/scripts/test_bench_lesson_check.py | integration | not timed |
 | tests/scripts/test_bench_scoring.py | unit | not timed |
 | tests/scripts/test_caddyfile_rules.py | unit | not timed |
@@ -321,8 +319,6 @@ Each row: file, mode (rule above), measured seconds or `not timed`.
 | tests/scripts/test_provision_vm.py | unit | not timed |
 | tests/scripts/test_reader_probe.py | unit | not timed |
 | tests/scripts/test_release_workflow.py | unit | not timed |
-| tests/scripts/test_relocate.py | integration | 1.03 (testing.md durations) |
-| tests/scripts/test_restore.py | integration | 1.49 + 1.03 (testing.md durations) |
 | tests/scripts/test_ship.py | unit | not timed |
 | tests/scripts/test_shots_report.py | unit | not timed |
 | tests/scripts/test_smoke_cli.py | unit | not timed |

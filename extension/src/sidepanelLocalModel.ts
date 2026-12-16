@@ -27,7 +27,7 @@ import {
 } from "./localModel";
 import {
   requestHostPermission,
-  type LoopbackPermissionsApi,
+  type HostPermissionsApi,
 } from "./localModelPermission";
 import type { StorageArea } from "./tokenStore";
 import type {
@@ -177,7 +177,7 @@ export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
 export function localModelHandlers(deps: {
   area: StorageArea;
   fetchFn: typeof fetch;
-  permissions: LoopbackPermissionsApi;
+  permissions: HostPermissionsApi;
   state: PanelState;
   draw: () => void;
 }): LocalModelHandlers {
@@ -209,7 +209,7 @@ export function localModelHandlers(deps: {
           return;
         }
         // A failed probe never blocks the save.
-        const probe = await probeModel(settings, fetchFn);
+        const probe = await probeModel(settings, fetchFn, permissions);
         await saveLocalModelSettings(area, settings);
         state.localModel = {
           settings: await loadLocalModelSettings(area),
@@ -233,7 +233,7 @@ export function localModelHandlers(deps: {
 
     async onCheck() {
       const view = current();
-      const probe = await probeModel(view.settings, fetchFn);
+      const probe = await probeModel(view.settings, fetchFn, permissions);
       state.localModel = {
         ...view,
         probe,

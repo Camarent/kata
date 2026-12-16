@@ -97,6 +97,29 @@ function queuedMarkView(mark: QueuedMark): QueuedMarkView {
   return { label: `${mark.kind} ${mark.id}`, state: mark.state, time: "", synced: false };
 }
 
+/**
+ * Applies a panel change and draws it, then runs the optional reload and draws its result. A reload that
+ * resolves false or throws runs the optional revert and draws again; with no revert the applied change stays.
+ */
+async function applyThenReload(
+  draw: () => void,
+  apply: () => void,
+  reload?: () => Promise<boolean>,
+  revert?: () => void,
+): Promise<void> {
+  apply();
+  draw();
+  if (reload === undefined) return;
+  let ok: boolean;
+  try {
+    ok = await reload();
+  } catch {
+    ok = false;
+  }
+  if (!ok && revert !== undefined) revert();
+  draw();
+}
+
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   const { api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry } = deps;
@@ -116,12 +139,24 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     }
   };
 
-  /** Loads the review rows for a sort choice; true when the panel:review reply was ok. */
-  const fetchReview = async (choice: ReviewSortChoice): Promise<boolean> => {
+  /** The last review sort the core confirmed; a failed reload restores it. */
+  let confirmedReviewSort: ReviewSortChoice =
+    state.reviewSort ?? DEFAULT_REVIEW_SORT;
+  /** The sort of the newest click; only its reply may change the panel. */
+  let latestReviewSort: ReviewSortChoice = confirmedReviewSort;
+  /**
+   * Loads the review rows for a sort choice; true when the panel:review reply was ok.
+   * The panel changes only while isCurrent() holds when the reply arrives, so a late reply for an older click writes nothing.
+   */
+  const fetchReview = async (
+    choice: ReviewSortChoice,
+    isCurrent: () => boolean = () => true,
+  ): Promise<boolean> => {
     const reply = await api.runtime.sendMessage({
       type: "panel:review",
       choice,
     });
+    if (!isCurrent()) return reply.ok === true;
     if (!reply.ok) {
       state.status = { kind: "error", reason: "failed" };
       return false;
@@ -289,9 +324,11 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     onSortCourses(sort: SortKey, order: SortOrder) {
-      state.coursesSort = sort;
-      state.coursesOrder = order;
-      draw();
+      // No reload: the apply and draw run synchronously before the helper returns.
+      void applyThenReload(draw, () => {
+        state.coursesSort = sort;
+        state.coursesOrder = order;
+      });
     },
 
     async onOpenSettingsPage(page: SettingsPage) {
@@ -394,10 +431,28 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
-    /** The sort choice is kept only when the reload succeeds; a failed reply keeps the previous sort. */
-    async onReviewSort(choice: ReviewSortChoice) {
-      if (await fetchReview(choice)) state.reviewSort = choice;
-      draw();
+    /** The choice shows at once; a failed reload restores the last confirmed sort. */
+    onReviewSort(choice: ReviewSortChoice) {
+      latestReviewSort = choice;
+      return applyThenReload(
+        draw,
+        () => {
+          state.reviewSort = choice;
+        },
+        async () => {
+          const isCurrent = () => choice === latestReviewSort;
+          const ok = await fetchReview(choice, isCurrent);
+          // A late reply for an older click must not overwrite the newest choice.
+          if (ok && isCurrent()) {
+            confirmedReviewSort = choice;
+            state.reviewSort = choice;
+          }
+          return ok;
+        },
+        () => {
+          if (choice === latestReviewSort) state.reviewSort = confirmedReviewSort;
+        },
+      );
     },
 
     // Quiz me on the Review tab loads the mini quiz and opens its run on the Review tab; no open track is needed.

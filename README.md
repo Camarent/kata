@@ -20,7 +20,7 @@ Status: early release (0.x). Interfaces may change between releases.
 - Reads PDF pages and images through a sandboxed reader. The reader is built in and off by default.
 - Advises inside your own projects: an editor extension, an MCP assistant, a terminal tool, and git hooks that block a commit containing a secret. Every intervention is journaled.
 - Keeps secrets out of cloud calls. A secret scanner runs before every cloud request, and a per-user daily spend cap warns before it stops cloud use.
-- Runs on machines you control: a server with Docker, TLS over a private network, and nightly encrypted backups. A local model can run on a GPU machine through a worker, and any OpenAI-compatible model server can be added in the host config.
+- Runs on machines you control: a server with Docker, TLS over a private network, and a hypervisor that backs up the VM. A local model can run on a GPU machine through a worker, and any OpenAI-compatible model server can be added in the host config.
 
 ## How it fits together
 

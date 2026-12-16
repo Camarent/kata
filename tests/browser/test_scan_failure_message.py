@@ -1,10 +1,12 @@
 """Browser proof: a failed scan chunk row in the real panel shows the mapped failure message, its chunk
 number, a Retry button and a Details disclosure with the stored code and the provider outcomes.
 
-The scan job fails with the code relay_timeout and two provider outcomes: the local model timed out and
-no cloud key was set, so the copy is the relay_timeout_no_cloud_key row. Runs once per browser (browser_name
-param, see conftest.py). A missing browser, driver or selenium skips that case; nothing here reaches beyond
-127.0.0.1 (the stub core, the lesson page and the panel).
+A failed chunk row only draws on a partial failure (some chunks failed, some succeeded), so the scan runs
+the 3-chunk page of the quality flow: chunk 1 fails and chunks 0 and 2 succeed. The failed job carries the
+stored code and per-provider outcomes. The relay_timeout case maps to the relay_timeout_no_cloud_key row. The
+cost_cap case carries a code the panel copy does not map yet; its row must still show text, not blank. Runs
+once per browser (browser_name param, see conftest.py). A missing browser, driver or selenium skips that
+case; nothing here reaches beyond 127.0.0.1 (the stub core, the page and the panel).
 """
 
 from __future__ import annotations
@@ -15,12 +17,12 @@ import pytest
 
 from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
-from browser.stub_core import stub_core
+from browser.stub_core import FailedJob, scan_job_routes, stub_core
 
-LESSON_PATH = "/lesson.html"
+PAGE_PATH = "/scan_quality.html"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
 FAILED_ROW_SELECTOR = "li.scan-failed-chunk"
-# The scan runs on the active tab: make the lesson tab active, then click the Scan page button.
+# The scan runs on the active tab: make the page tab active, then click the Scan page button.
 ACTIVATE_LESSON_AND_SCAN = """
 const done = arguments[arguments.length - 1];
 const lessonPath = arguments[0];
@@ -46,44 +48,67 @@ return {
   details: details?.querySelector("pre")?.textContent ?? null,
 };
 """
-# The job fails with a stored code and per-provider outcomes; the stub answers the same failure on every try.
-FAILED_WITH_DETAIL_ROUTES = {
-    "/scan/classification": {
-        "area_id": 1,
-        "topic_id": 1,
-        "area": "cooking",
-        "topic": "pan",
-        "candidates": [],
-    },
-    "/jobs": {"id": 1},
-    "/jobs/1": {
-        "status": "failed",
-        "output": {
-            "error": "relay_timeout",
-            "detail": [
-                {"provider": "local", "outcome": "timeout"},
-                {"provider": "anthropic", "outcome": "not_configured"},
-            ],
-        },
-    },
+PARTIAL_CLASSIFY = {
+    "areaId": 1,
+    "topicId": 1,
+    "area": "physics",
+    "topic": "Virtual machines",
+    "candidates": [],
+    "picks": [0, 1, 2],
 }
-EXPECTED_NUMBER = "chunk 1 of 1"
+PARTIAL_WORDS = ("Heat", "memory", "disk")
+# The chunk id is the block id; this chunk fails, the others succeed.
+FAILED_CHUNK = 1
+EXPECTED_NUMBER = "chunk 2 of 3"
+RELAY_TIMEOUT_FAILURE = FailedJob(
+    {
+        "error": "relay_timeout",
+        "detail": [
+            {"provider": "local", "outcome": "timeout"},
+            {"provider": "anthropic", "outcome": "not_configured"},
+        ],
+    }
+)
+COST_CAP_FAILURE = FailedJob({"error": "cost_cap", "detail": []})
 EXPECTED_REASON = (
     "The PC worker did not answer in time. "
     "No cloud key was set, so there was no fallback to a cloud model. "
     "Add a cloud key in Settings, then try again."
 )
-EXPECTED_DETAILS = "Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured"
+EXPECTED_DETAILS = (
+    "Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured\nChunk: 2 of 3"
+)
 
 
-def test_failed_chunk_row_shows_mapped_message_and_details(
-    browser_name: str, driver: Any, page_server: str
-) -> None:
+def _chunk_output(chunk: int, failure: FailedJob) -> Any:
+    if chunk == FAILED_CHUNK:
+        return failure
+    concept = {
+        "word": PARTIAL_WORDS[chunk],
+        "conceptId": 7 + chunk,
+        "label": PARTIAL_WORDS[chunk].capitalize(),
+        "definition": f"what {PARTIAL_WORDS[chunk]} means",
+        "state": "new",
+        "candidates": [],
+    }
+    return {"blocks": [{"blockId": chunk, "concepts": [concept]}]}
+
+
+def _partial_scan_routes(bodies: list[str], failure: FailedJob) -> dict[str, Any]:
+    return scan_job_routes(
+        bodies, PARTIAL_CLASSIFY, lambda chunk, _attempt: _chunk_output(chunk, failure)
+    )
+
+
+def _failed_row(
+    driver: Any, browser_name: str, page_server: str, failure: FailedJob
+) -> dict[str, Any] | None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    driver.get(f"{page_server}{LESSON_PATH}")
+    driver.get(f"{page_server}{PAGE_PATH}")
     driver.switch_to.new_window("tab")
     open_panel(driver, browser_name)
-    with stub_core(FAILED_WITH_DETAIL_ROUTES) as base_url:
+    bodies: list[str] = []
+    with stub_core(_partial_scan_routes(bodies, failure), bodies=bodies) as base_url:
         seed_session(driver, base_url)
         grant_host_permission(driver, base_url)
         driver.get(panel_url(browser_name))
@@ -91,15 +116,29 @@ def test_failed_chunk_row_shows_mapped_message_and_details(
         wait.until(
             lambda d: d.execute_script(f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')")
         )
-        reply = driver.execute_async_script(ACTIVATE_LESSON_AND_SCAN, LESSON_PATH)
+        reply = driver.execute_async_script(ACTIVATE_LESSON_AND_SCAN, PAGE_PATH)
         assert not (isinstance(reply, dict) and "error" in reply), reply
         wait.until(
             lambda d: d.execute_script(f"return !!document.querySelector('{FAILED_ROW_SELECTOR}')")
         )
-        row = driver.execute_script(FAILED_ROW_SCRIPT, FAILED_ROW_SELECTOR)
+        return driver.execute_script(FAILED_ROW_SCRIPT, FAILED_ROW_SELECTOR)
+
+
+def test_failed_chunk_row_shows_mapped_message_and_details(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
+    row = _failed_row(driver, browser_name, page_server, RELAY_TIMEOUT_FAILURE)
     assert row is not None, "no failed chunk row"
     assert row["number"] == EXPECTED_NUMBER, row
     assert row["reason"] == EXPECTED_REASON, row
     assert "Retry" in row["retry"], row
     assert row["summary"] == "Details", row
     assert row["details"] == EXPECTED_DETAILS, row
+
+
+def test_failed_chunk_row_with_cost_cap_shows_some_text(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
+    row = _failed_row(driver, browser_name, page_server, COST_CAP_FAILURE)
+    assert row is not None, "no failed chunk row"
+    assert row["reason"] is not None and row["reason"].strip(), row

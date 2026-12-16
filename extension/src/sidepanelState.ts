@@ -111,8 +111,12 @@ export type TrackScreen =
   | {
       kind: "source-confirm";
       trackId: number;
-      /** The pasted text; sent as the source body only when Add to track is clicked. */
+      /** The pasted text, file text or page text; sent as the source body only when Add to track is clicked. */
       text: string;
+      /** Where the text came from; unset means pasted text. */
+      sourceKind?: "text" | "file" | "page";
+      /** File name, or page host and path, for a file or page source; the first line is the label for pasted text. */
+      label?: string;
       /** Concepts the read found, minus the ones the user removed. */
       tree: TrackTree;
       failed: boolean;

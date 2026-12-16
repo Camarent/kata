@@ -213,13 +213,14 @@ def test_nested_serving_restores_outer_job_on_inner_exit(fake_core: FakeCore) ->
         client.document_file()
 
 
-def test_serving_exam_charges_the_ticket_and_restores_the_outer_job(fake_core: FakeCore) -> None:
+def test_serving_exam_binds_no_document_and_restores_the_outer_job(fake_core: FakeCore) -> None:
     fake_core.documents[9] = ("text/plain", b"outer")
     fake_core.job_documents[7] = 9
     client = CoreClient(_cfg_with_reader(fake_core.url), token_source=StaticToken(fake_core.token))
 
     with client.serving(7, None):
-        with client.serving_exam(3):
+        with client.serving_exam():
+            assert client._bound_document is None
             # An exam question binds no document: a document read inside it is refused, not served.
             with pytest.raises(CoreError, match="no job bound"):
                 client.document_file()

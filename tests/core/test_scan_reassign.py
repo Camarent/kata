@@ -135,6 +135,19 @@ def test_marks_are_not_touched(conn: psycopg.Connection[Any]) -> None:
     assert _marks(conn) == before
 
 
+def test_other_users_private_alias_on_same_concept_survives(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    bob = _user(conn, "bob")
+    topic = _topic(conn, "Networking other private")
+    old = create_concept(conn, topic, "Socket", None)
+    new = create_concept(conn, topic, "Plug", None)
+    _alias(conn, old, "port", alice)
+    _alias(conn, old, "port", bob)
+    reassign_word(conn, alice, topic, "port", old, new)
+    assert _aliases(conn, old) == [("port", bob)]
+    assert _aliases(conn, new) == [("port", alice)]
+
+
 def _headers(
     client: TestClient, db: ScratchDatabase, cfg: Config, name: str
 ) -> tuple[dict[str, str], int]:

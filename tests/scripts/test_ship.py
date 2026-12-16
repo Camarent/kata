@@ -117,6 +117,7 @@ def _ship(
         "FAKE_LOG": str(work / "ship.log"),
         "FAKE_LOG_DIR": str(work),
         "FAKE_MODEL": str(work / "model.json"),
+        "FAKE_VM_HOST_CONFIG_FILE": str(work / "repo" / "deploy" / "kata.host.toml"),
         "KATA_SHIP_TARGET": "vm.example",
         "KATA_SHIP_DIR": "/srv/kata/deploy",
         "KATA_SHIP_HEALTH_WAIT": "0",
@@ -167,7 +168,6 @@ def test_secrets_and_dockerfile_never_in_copy_list(work: Path):
     with tarfile.open(work / "tar.bin") as archive:
         names = {member.name.removeprefix("./") for member in archive.getmembers()}
     assert "compose.yaml" in names
-    assert "systemd/kata-backup.service" in names
     assert not [name for name in names if name == "secrets" or name.startswith("secrets/")]
     assert "Dockerfile" not in names
 
@@ -204,10 +204,34 @@ def test_reset_host_config_overwrites_existing_file(work: Path):
     assert "test -e" not in _log(work)
 
 
-def test_vm_host_config_differs_warns(work: Path):
-    """The kept VM copy differs from deploy/kata.host.toml: the ship warns, keeps the VM copy and exits 0."""
+def test_vm_host_config_missing_key_refuses_and_lists_it(work: Path):
+    """The kept VM copy lacks a template key: the ship exits 1, names the key, and copies nothing."""
     vm_file = work / "vm-kata.host.toml"
-    vm_file.write_text("toml = 2\n", encoding="utf-8")
+    template = (work / "repo" / "deploy" / "kata.host.toml").read_text(encoding="utf-8")
+    vm_file.write_text(template.replace("port = 8080", ""), encoding="utf-8")
+    tmp_dir = work / "tmp"
+    tmp_dir.mkdir()
+    result = _ship(
+        work,
+        overrides={
+            "FAKE_HOST_CONFIG_RC": "0",
+            "FAKE_VM_HOST_CONFIG_FILE": str(vm_file),
+            "TMPDIR": str(tmp_dir),
+        },
+    )
+    assert result.returncode == 1
+    assert "lacks key core.port" in result.stdout
+    assert "refusing to ship" in result.stderr
+    assert "keeping the VM copy" in result.stdout
+    assert not (work / "tar.bin").exists()
+    assert list(tmp_dir.iterdir()) == [], "the VM config copy must not outlive the ship"
+
+
+def test_vm_host_config_differs_warns(work: Path):
+    """The kept VM copy has every key but a different value: the ship warns, keeps the VM copy and exits 0."""
+    vm_file = work / "vm-kata.host.toml"
+    template = (work / "repo" / "deploy" / "kata.host.toml").read_text(encoding="utf-8")
+    vm_file.write_text(template.replace("port = 8080", "port = 9090"), encoding="utf-8")
     result = _ship(work, overrides={"FAKE_HOST_CONFIG_RC": "0", "FAKE_VM_HOST_CONFIG_FILE": str(vm_file)})
     assert result.returncode == 0, result.stderr
     assert "WARNING" in result.stdout
@@ -224,13 +248,23 @@ def test_vm_host_config_same_no_warning(work: Path):
     assert "WARNING" not in result.stdout
 
 
-def test_vm_host_config_unreadable_no_warning(work: Path):
-    """The read of the VM copy fails over ssh: no warning, and the ship still completes."""
+def test_vm_host_config_unreadable_refuses(work: Path):
+    """The read of the kept VM copy fails over ssh: the VM state is unknown, so the ship refuses and copies nothing."""
     missing = work / "missing-kata.host.toml"
-    result = _ship(work, overrides={"FAKE_HOST_CONFIG_RC": "0", "FAKE_VM_HOST_CONFIG_FILE": str(missing)})
-    assert result.returncode == 0, result.stderr
-    assert "WARNING" not in result.stdout
-    assert "compose.yaml" in _tar_names(work)
+    tmp_dir = work / "tmp"
+    tmp_dir.mkdir()
+    result = _ship(
+        work,
+        overrides={
+            "FAKE_HOST_CONFIG_RC": "0",
+            "FAKE_VM_HOST_CONFIG_FILE": str(missing),
+            "TMPDIR": str(tmp_dir),
+        },
+    )
+    assert result.returncode == 1
+    assert "cannot read" in result.stderr
+    assert not (work / "tar.bin").exists()
+    assert list(tmp_dir.iterdir()) == [], "the VM config copy must not outlive the ship"
 
 
 def test_reset_host_config_no_warning(work: Path):

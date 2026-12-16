@@ -9,5 +9,6 @@
 | Setting up a machine and running the checks | [`development.md`](development.md) |
 | Testing | [`testing.md`](testing.md) |
 | Release steps | [`release.md`](release.md) |
+| Roadmap (planned work) | [`roadmap.md`](roadmap.md) |
 | API | [`api.md`](api.md), [`openapi.json`](openapi.json) |
 | End-to-end tests | [`modules/tests.md`](modules/tests.md) |

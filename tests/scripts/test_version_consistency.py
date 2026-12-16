@@ -43,7 +43,9 @@ def _read_versions(root: Path) -> dict[str, str]:
         "extension/package.json": _read_json(root / "extension" / "package.json")["version"],
         "extension/package-lock.json": lock["version"],
         'extension/package-lock.json packages[""]': lock["packages"][""]["version"],
-        "extension/manifest.base.json": _read_json(root / "extension" / "manifest.base.json")["version"],
+        "extension/manifest.base.json": _read_json(root / "extension" / "manifest.base.json")[
+            "version"
+        ],
         "core/kata_core/__init__.py": _init_version(root),
     }
 
@@ -52,7 +54,9 @@ def _assert_agree(versions: dict[str, str]) -> None:
     assert len(set(versions.values())) == 1, f"version mismatch: {versions}"
 
 
-def _resolve_version(env_value: str | None, package_version: str) -> subprocess.CompletedProcess[str]:
+def _resolve_version(
+    env_value: str | None, package_version: str
+) -> subprocess.CompletedProcess[str]:
     """Run the real `resolveVersion` from extension/build/build.mjs under node.
 
     The module runs the build when imported, so only its version constants and the function are
@@ -74,14 +78,47 @@ def _resolve_version(env_value: str | None, package_version: str) -> subprocess.
             "console.log(resolveVersion(process.env, packageVersion));"
         )
         return subprocess.run(
-            [shutil.which("node") or "node", "--input-type=module", "-e", script,
-             module.as_uri(), package_version],
-            capture_output=True, text=True, env=env, check=False,
+            [
+                shutil.which("node") or "node",
+                "--input-type=module",
+                "-e",
+                script,
+                module.as_uri(),
+                package_version,
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
         )
 
 
 def test_release_versions_agree() -> None:
     _assert_agree(_read_versions(REPO_ROOT))
+
+
+def _lock_kata_version(lock_text: str) -> str:
+    """Version of the [[package]] named exactly `kata` in a uv.lock text; other names are ignored."""
+    packages = tomllib.loads(lock_text)["package"]
+    versions = [package["version"] for package in packages if package["name"] == "kata"]
+    assert len(versions) == 1, f"expected one kata package in uv.lock, got {versions}"
+    return versions[0]
+
+
+def test_uv_lock_kata_version_matches_project() -> None:
+    project_version = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]["version"]
+    lock_text = (REPO_ROOT / "uv.lock").read_text(encoding="utf-8")
+    assert _lock_kata_version(lock_text) == project_version
+
+
+def test_lock_kata_version_ignores_kata_extension_package() -> None:
+    lock_text = (
+        '[[package]]\nname = "kata"\nversion = "0.4.30"\n\n'
+        '[[package]]\nname = "kata-extension"\nversion = "9.9.9"\n'
+    )
+    assert _lock_kata_version(lock_text) == "0.4.30"
 
 
 def test_one_changed_field_turns_the_check_red() -> None:

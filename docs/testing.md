@@ -42,13 +42,10 @@ Timings are a sample from one run and are not updated when test files change.
 7.52s call     tests/foundation/test_conftest_tiers.py::test_tier_selection_matches_directories
 2.49s call     tests/foundation/test_conftest_tiers.py::test_smoke_selection_yields_exactly_two_items
 1.50s call     tests/worker/test_loop.py::test_run_forever_survives_unreachable_core
-1.49s call     tests/scripts/test_restore.py::test_restore_with_counts_file_fails_on_mismatch
 1.34s call     tests/core/test_api_progress_wire.py::test_second_put_with_same_counters_writes_no_evidence
 1.14s call     tests/e2e/test_lesson_round_trip.py::test_lesson_round_trip
 1.11s call     tests/core/test_course_limit_race.py::test_limit_lets_one_of_two_concurrent_creates_through
 1.11s call     tests/e2e/test_fixtures.py::test_running_worker_tags_a_queued_job
-1.03s call     tests/scripts/test_relocate.py::test_real_run_copies_files_by_path_and_verifies
-1.03s call     tests/scripts/test_restore.py::test_restore_then_verify_passes_and_row_delete_fails
 1.02s call     tests/core/test_api_course_progress.py::test_patch_merges_delta_and_writes_evidence_for_delta_item...
 1.01s call     tests/worker/test_providers.py::test_local_timeout_raises_provider_error
 1.00s call     tests/reader/test_sandbox.py::test_hung_child_times_out

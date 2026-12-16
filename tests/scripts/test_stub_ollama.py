@@ -252,7 +252,18 @@ def _worker_model_module() -> ModuleType:
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # model.py imports kata_worker.*; worker/ is on sys.path only in tests/worker, so add it here
+    # alone and restore sys.path and sys.modules after.
+    saved_path = list(sys.path)
+    saved_modules = set(sys.modules)
+    sys.path.insert(0, str(REPO_ROOT / "worker"))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = saved_path
+        for name in set(sys.modules) - saved_modules:
+            if name == "kata_worker" or name.startswith("kata_worker."):
+                del sys.modules[name]
     return module
 
 
@@ -386,6 +397,31 @@ def test_slow_mode_holds_the_reply_until_the_test_sets_the_gate(
     assert not stub.slow_held.is_set()
     assert status == 200
     assert _message(body)["content"] == "stub reply"
+
+
+def test_slow_held_is_set_while_the_reply_waits_and_cleared_once_read(
+    make_stub: Callable[..., Any],
+) -> None:
+    stub = make_stub(mode="slow")
+    outcome: queue.Queue[tuple[int, bytes]] = queue.Queue()
+    caller = threading.Thread(
+        target=lambda: outcome.put(_request(stub, "POST", "/v1/chat/completions", body=_chat()))
+    )
+    caller.start()
+
+    assert stub.slow_entered.wait(TIMEOUT_SECONDS)
+    assert stub.slow_held.is_set()
+    # The gate is still unset: the reply is still outstanding and slow_held must stay set.
+    assert not stub.slow_gate.is_set()
+    assert outcome.empty()
+    assert stub.slow_held.is_set()
+
+    stub.slow_gate.set()
+    status, _ = outcome.get(timeout=TIMEOUT_SECONDS)
+    caller.join(TIMEOUT_SECONDS)
+
+    assert status == 200
+    assert not stub.slow_held.is_set()
 
 
 def test_header_overrides_the_startup_mode(make_stub: Callable[..., Any]) -> None:

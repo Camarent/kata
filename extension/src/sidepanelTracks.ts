@@ -23,6 +23,14 @@ import {
   type TrackTreePath,
 } from "./trackTree";
 import { loadTrackList, loadTrackSources } from "./trackSources";
+import { pickTextFile, type PickedTextFile } from "./sourcePickers";
+
+/** A picked source before its confirm screen: the text, where it came from, and the file name or page address. */
+interface PickedSource {
+  text: string;
+  sourceKind: "file" | "page";
+  label: string;
+}
 
 /** Longest source label sent: NAME_LIMIT of the core goals route module. */
 const SOURCE_LABEL_LIMIT = 200;
@@ -121,10 +129,13 @@ export interface TrackHandlerDeps {
   draw: () => void;
   openCourseGenerate: () => void;
   /**
-   * Reads a source's concepts as area, topic and concept rows for the confirm screen. No core route reads
-   * a source yet, so the default returns no rows: the tree is empty and Add to track stays disabled.
+   * Reads a source's concepts as area, topic and concept rows for the confirm screen. The default returns
+   * no rows: the tree is empty and Add to track stays enabled on it (addSourceFromConfirm no longer returns
+   * on empty ids), so the source is sent with no concept ids.
    */
   readSource?: (text: string) => Promise<readonly TrackTreeInput[]>;
+  /** Opens the browser file chooser for one text file; the default is pickTextFile. */
+  pickFile?: () => Promise<PickedTextFile | null>;
 }
 
 /** The track screen handlers (quiz run included) and the Tracks tab reload. */
@@ -156,6 +167,9 @@ export type TrackHandlers = Pick<
 export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
   const { state, send, draw, openCourseGenerate } = deps;
   const readSource = deps.readSource ?? (async () => []);
+  const pickFile = deps.pickFile ?? pickTextFile;
+  // A file or page pick in flight: a second click on Choose file or Use current page does nothing.
+  let pickRunning = false;
   const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(
     state,
     draw,
@@ -200,7 +214,11 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
    * sent to the track here. A track with no goal has no route to send to: it is the empty-state decision,
    * so the screen shows its failed line and sends nothing. A failed read shows the confirm screen's failed line.
    */
-  async function openSourceConfirm(text: string): Promise<void> {
+  async function openSourceConfirm(
+    text: string,
+    sourceKind: PickedSource["sourceKind"] | "text" = "text",
+    label?: string,
+  ): Promise<void> {
     const screen = state.trackScreen;
     if (screen == null || screen.kind !== "source-add") return;
     // A read already in flight: a second submit reads nothing.
@@ -224,8 +242,67 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     // Left during the read: do not force the confirm screen over the one the user opened.
     if (state.trackScreen !== screen) return;
     state.sourceAddStatus = undefined;
-    state.trackScreen = { kind: "source-confirm", trackId, text, tree, failed };
+    state.trackScreen = {
+      kind: "source-confirm",
+      trackId,
+      text,
+      tree,
+      failed,
+      sourceKind,
+      label,
+    };
     draw();
+  }
+
+  /**
+   * Runs one pick (file chooser or page read) from the add-source screen, then opens the confirm screen with
+   * its text. A cancelled pick changes nothing. A rejected pick shows the failed line and sends nothing.
+   */
+  async function pickAndOpen(pick: () => Promise<PickedSource | null>): Promise<void> {
+    const screen = state.trackScreen;
+    if (screen == null || screen.kind !== "source-add") return;
+    if (pickRunning || state.sourceAddStatus === "reading") return;
+    pickRunning = true;
+    let picked: PickedSource | null;
+    try {
+      picked = await pick();
+    } catch {
+      pickRunning = false;
+      // Left during the pick: do not show the failed line on the screen the user left.
+      if (state.trackScreen === screen) {
+        state.sourceAddStatus = "failed";
+        draw();
+      }
+      return;
+    }
+    pickRunning = false;
+    if (picked === null) return;
+    // Left during the pick: do not force the confirm screen over the one the user opened.
+    if (state.trackScreen !== screen) return;
+    await openSourceConfirm(picked.text, picked.sourceKind, picked.label);
+  }
+
+  /** Choose file: the browser chooser picks one text file; its name labels the source. */
+  function chooseFile(): Promise<void> {
+    // The chooser opens from the click: no await runs before the pick starts.
+    return pickAndOpen(async () => {
+      const file = await pickFile();
+      if (file === null) return null;
+      return { text: file.text, sourceKind: "file", label: file.name };
+    });
+  }
+
+  /**
+   * Use current page: the page text comes from a background page read through panel:pagePick, not a core
+   * route; its host and path label the source.
+   */
+  function usePage(): Promise<void> {
+    return pickAndOpen(async () => {
+      const page = await send<{ url: string; text: string }>({ type: "panel:pagePick" });
+      if (page.text.trim() === "") throw new Error("page has no text");
+      const url = new URL(page.url);
+      return { text: page.text, sourceKind: "page", label: `${url.host}${url.pathname}` };
+    });
   }
 
   /** Remove on the confirm screen: drops one area, topic or concept from the tree; sends nothing. */
@@ -246,7 +323,8 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
 
   /**
    * Add to track on the confirm screen: the only place that sends panel:addGoalSource, with the concept ids
-   * left in the tree. The label is the first non-empty line cut to the core NAME_LIMIT. A refused send keeps
+   * left in the tree. The kind is the source's kind (text, file or page); the label is the first non-empty line
+   * for pasted text, else the file name or page address, cut to the core NAME_LIMIT. A refused send keeps
    * the confirm screen open with the failed line; on success the sources reload and the detail is shown again.
    */
   async function addSourceFromConfirm(): Promise<void> {
@@ -257,9 +335,12 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     const { trackId, text } = screen;
     const goalId = state.trackGoalIds?.[trackId];
     const conceptIds = selectedConceptIds(screen.tree);
-    if (goalId === undefined || conceptIds.length === 0) return;
+    if (goalId === undefined) return;
     const firstLine =
       text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
+    const kind = screen.sourceKind ?? "text";
+    // Pasted text is labelled by its first line; a file or page is labelled by its name or address.
+    const rawLabel = kind === "text" ? firstLine : (screen.label ?? "");
     state.sourceAddStatus = "reading";
     // A new job replaces the last one's Done or Failed: the jobs line shows only the add in flight.
     state.lastJob = null;
@@ -270,11 +351,12 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
         trackId,
         goalId,
         input: {
-          kind: "text",
+          kind,
           // The core counts characters, not UTF-16 units: slicing by code point keeps a surrogate pair whole.
-          label: Array.from(firstLine).slice(0, SOURCE_LABEL_LIMIT).join(""),
+          label: Array.from(rawLabel).slice(0, SOURCE_LABEL_LIMIT).join(""),
           body: text,
-          concept_ids: [...conceptIds],
+          // An empty tree sends no concept_ids key: the core then routes the source without concepts.
+          ...(conceptIds.length > 0 ? { concept_ids: [...conceptIds] } : {}),
         },
       });
     } catch {
@@ -357,10 +439,14 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       onExamEntry: openExamEntry,
     },
     sourceAdd: {
-      // Choose file, page and course are not wired yet: the screen only routes here. Paste text reveals the box.
+      // Use a course is not wired yet: it needs a course picker screen. Paste text reveals the box.
       onPasteText: () => {},
-      onChooseFile: () => {},
-      onUsePage: () => {},
+      onChooseFile: () => {
+        void chooseFile();
+      },
+      onUsePage: () => {
+        void usePage();
+      },
       onUseCourse: () => {},
       onAddSource: (text) => {
         void openSourceConfirm(text);

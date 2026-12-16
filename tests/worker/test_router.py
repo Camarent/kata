@@ -17,11 +17,20 @@ from kata_worker.providers.base import (
     Provider,
 )
 from kata_worker.providers.client import ClientProvider
-from kata_worker.providers.router import Routed, RouteExhausted, Router, RoutingError, build_router
+from kata_worker.providers.router import (
+    Routed,
+    RouteExhausted,
+    Router,
+    RoutingError,
+    _temperatures,
+    build_router,
+)
 from kata_worker.user_context import current_job_user, get_task_class
 
 EXPLAIN = "explain"
 VISION = "vision"
+SCAN_CLASSIFY = "scan_classify"
+SCAN_EXTRACT = "scan_extract"
 SYSTEM = "You are a tutor."
 USER = "Explain TCP in one line."
 JOB_USER = 7
@@ -143,6 +152,54 @@ def test_temperature_of_the_task_class_is_passed_to_the_target() -> None:
     router.route(EXPLAIN, SYSTEM, USER)
 
     assert local.temperatures == [0.2]
+
+
+def test_scan_classify_and_extract_send_temperature_zero_from_the_example_config() -> None:
+    cfg = load_config(EXAMPLE_PATH, env={})
+    local = _TemperatureSpy("local", script=["label", "fields"])
+    router = Router(
+        {SCAN_CLASSIFY: "local", SCAN_EXTRACT: "local"},
+        {"local": local},
+        [].append,
+        temperatures=_temperatures(cfg),
+    )
+
+    router.route(SCAN_CLASSIFY, SYSTEM, USER)
+    router.route(SCAN_EXTRACT, SYSTEM, USER)
+
+    assert local.temperatures == [0.0, 0.0]
+
+
+def test_scan_classify_host_temperature_wins_over_the_example_default() -> None:
+    cfg = load_config(EXAMPLE_PATH, env={})
+    temperature = {**cfg.sections["temperature"], SCAN_CLASSIFY: 0.7}
+    sections = {**cfg.sections, "temperature": temperature}
+    local = _TemperatureSpy("local", script=["label"])
+    router = Router(
+        {SCAN_CLASSIFY: "local"},
+        {"local": local},
+        [].append,
+        temperatures=_temperatures(Config(sections=sections)),
+    )
+
+    router.route(SCAN_CLASSIFY, SYSTEM, USER)
+
+    assert local.temperatures == [0.7]
+
+
+def test_task_class_without_a_temperature_sends_none() -> None:
+    cfg = load_config(EXAMPLE_PATH, env={})
+    local = _TemperatureSpy("local", script=["reply"])
+    router = Router(
+        {EXPLAIN: "local"},
+        {"local": local},
+        [].append,
+        temperatures=_temperatures(cfg),
+    )
+
+    router.route(EXPLAIN, SYSTEM, USER)
+
+    assert local.temperatures == [None]
 
 
 def test_provider_runs_under_the_routed_task_class() -> None:

@@ -49,7 +49,7 @@ CALLS: dict[str, tuple[Any, ...]] = {
     "report_exam_import": (1, {}),
     "fail_exam_analysis": (1,),
     "serving": (1, None),
-    "serving_exam": (1,),
+    "serving_exam": (),
     "document_file": (),
     "enqueue_relay_call": (1, "r"),
     "poll_relay_call": (1, 1),
@@ -78,7 +78,7 @@ def _worker_calls(cfg: Config) -> set[tuple[str, str]]:
 
     client._exchange = record  # type: ignore[method-assign]  # reason: record calls, no network
     # The ledger calls need a bound job or exam question, as the loop binds one around every handler.
-    for binding in (client.serving(1, "lease-a"), client.serving_exam(1)):
+    for binding in (client.serving(1, "lease-a"), client.serving_exam()):
         with binding:
             for name, args in CALLS.items():
                 # The stub answer may be an error; only the recorded call matters.

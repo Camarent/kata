@@ -55,18 +55,23 @@ def shoot_widths(
 
 @contextmanager
 def signed_in_panel(
-    driver: Any, browser_name: str, color_scheme: str, routes: dict[str, Any]
+    driver: Any,
+    browser_name: str,
+    color_scheme: str,
+    routes: dict[str, Any],
+    bodies: list[str] | None = None,
 ) -> Generator[tuple[str, Any, list[str]]]:
     """Open the panel in one colour scheme, signed in against the stub core started with routes.
 
     Yields (base_url, wait, received): the stub's base URL, a WebDriverWait on the panel, and the list of
     stub request paths. The routes dict is the one the stub serves, so a caller may add routes inside the block.
+    When bodies is given, the stub appends each request body to it, in the order of received.
     """
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     force_scheme(driver, browser_name, color_scheme)
     open_panel(driver, browser_name)
     received: list[str] = []
-    with stub_core(routes, received) as base_url:
+    with stub_core(routes, received, bodies) as base_url:
         seed_session(driver, base_url)
         grant_host_permission(driver, base_url)
         wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)

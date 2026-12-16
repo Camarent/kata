@@ -150,3 +150,11 @@ def get_question(conn: psycopg.Connection[Any], question_id: int) -> dict[str, A
     if row is None:
         return None
     return {"id": int(row[0]), "choices": list(row[1]), "answer_index": int(row[2])}
+
+
+def source_text_sha256(conn: psycopg.Connection[Any], source_id: int) -> str | None:
+    """Return the stored SHA-256 of a quiz source's text, or None when no such source exists."""
+    row = conn.execute("SELECT text_sha256 FROM quiz_source WHERE id = %s", (source_id,)).fetchone()
+    if row is None:
+        return None
+    return str(row[0])

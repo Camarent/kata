@@ -314,6 +314,19 @@ def test_other_users_private_concept_of_same_name_is_not_reused(
     assert int(row[0]) == second_topic
 
 
+def test_other_users_private_concept_of_same_category_is_not_matched(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    bob = _user(conn, "bob")
+    first_topic = _topic(conn, "Networking category")
+    second_topic = _topic(conn, "Transport category")
+    bobs = create_concept(conn, first_topic, "Latency", owner_user_id=bob)
+    item = resolve_item(conn, alice, second_topic, "Latency")
+    assert item.concept_id is not None
+    assert item.concept_id != bobs
+
+
 def test_non_ascii_label_with_same_normalised_name_is_reused(
     conn: psycopg.Connection[Any],
 ) -> None:

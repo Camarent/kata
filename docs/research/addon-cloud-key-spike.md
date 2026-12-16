@@ -2,7 +2,7 @@
 
 Scope: the Chrome host grant is fixed, not optional. The optional-permission path is an open point below.
 
-Date: 2026-12-05. Test: `tests/browser/test_anthropic_direct_spike.py` (run with `-m browser`).
+Date: 2026-12-05. The browser spike test was deleted after this result was recorded; this file is the record.
 
 Question: can the add-on background page call `https://api.anthropic.com/v1/messages` directly, in Chrome and Firefox, with the user's key in extension storage? The spike uses the dummy key `sk-ant-invalid-spike`, so no real key and no cost. A readable `401` with `error.type` `authentication_error` proves the request left the browser and the body reached the page.
 

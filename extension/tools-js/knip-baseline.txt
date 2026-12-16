@@ -1,5 +1,6 @@
 # knip --production unused files, known debt (A1 unmounted modules). One path per line, relative to extension/.
 # The gate fails on any unused file not listed here. Remove a line when its module is mounted or deleted.
 # Each entry below is an unmounted module the owner keeps pending a decision: not deleted, not dead code to remove now.
-# panel module, unmounted (A1), kept pending owner decision
+# panel module src/ui/panel/examRun.tsx: imported only by the exam UI vitest file (extension/tests/uiExam.test.ts),
+# no production entry mounts it (A1), kept pending owner decision
 src/ui/panel/examRun.tsx

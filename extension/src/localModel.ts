@@ -1,5 +1,6 @@
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { isLoopbackHost } from "./loopbackHost";
+import { hasHostPermission, type HostPermissionsApi } from "./localModelPermission";
 import { defaultModelTable, TASK_CLASSES, type ModelTable } from "./modelLevels";
 import type { StorageArea } from "./tokenStore";
 
@@ -70,6 +71,12 @@ const PROBE_HOST_NOT_FOUND_TEXT = "local model host could not be found";
 
 /** Probe errorText when the host actively refuses the connection. */
 const PROBE_REFUSED_TEXT = "local model server refused the connection";
+
+/** Probe errorText when a request fails and the browser has not granted the host permission. */
+export const PROBE_NOT_GRANTED_TEXT = "Access to this host is not granted";
+
+/** Label of the console error logged for every probe request that fails before an answer, other than a timeout. */
+const PROBE_FAILED_LOG_LABEL = "local model probe failed:";
 
 /** Probe errorText when the settings fail validation; no request is sent. */
 const PROBE_INVALID_TEXT = "local model settings are invalid";
@@ -281,12 +288,30 @@ function connectFailureText(error: unknown): string {
 }
 
 /**
+ * errorText for a request that failed before any answer. With permissions given and the host not granted,
+ * the browser refused the request, so that text names the cause; a rejected permission check falls back to connectFailureText.
+ */
+async function fetchFailureText(
+  error: unknown,
+  settings: LocalModelSettings,
+  permissions: Pick<HostPermissionsApi, "contains"> | undefined,
+): Promise<string> {
+  if (permissions !== undefined) {
+    const granted = await hasHostPermission(permissions, settings).catch(() => true);
+    if (!granted) return PROBE_NOT_GRANTED_TEXT;
+  }
+  return connectFailureText(error);
+}
+
+/**
  * Asks the local model server for its model list. Sends no request for invalid settings.
  * Returns a fixed errorText on any failure, so no host or URL reaches the panel.
+ * The real error of a failed request is logged to the console, never returned in errorText.
  */
 export async function probeModel(
   settings: LocalModelSettings,
   fetchFn: typeof fetch,
+  permissions?: Pick<HostPermissionsApi, "contains">,
 ): Promise<ProbeResult> {
   try {
     assertSettings(settings);
@@ -303,12 +328,9 @@ export async function probeModel(
       signal,
     });
   } catch (error: unknown) {
-    return {
-      ok: false,
-      errorText: signal.aborted
-        ? PROBE_TIMEOUT_TEXT
-        : connectFailureText(error),
-    };
+    if (signal.aborted) return { ok: false, errorText: PROBE_TIMEOUT_TEXT };
+    console.error(PROBE_FAILED_LOG_LABEL, error);
+    return { ok: false, errorText: await fetchFailureText(error, settings, permissions) };
   }
   if (!response.ok) {
     return { ok: false, errorText: "local model server returned an error" };

@@ -59,6 +59,11 @@ function pointer(type: string, clientX: number, clientY: number): void {
   document.dispatchEvent(new MouseEvent(type, { clientX, clientY, bubbles: true }));
 }
 
+// Drag events aimed at window: the pin listens on window in the capture phase.
+function windowPointer(type: string, clientX: number, clientY: number): void {
+  window.dispatchEvent(new MouseEvent(type, { clientX, clientY, bubbles: true }));
+}
+
 describe("clampPinPosition", () => {
   const pin = { width: 100, height: 50 };
 
@@ -163,6 +168,32 @@ describe("mountPin", () => {
     expect(area.data["kata.pinPosition"]).toEqual({ x: 400, y: 300 });
     pointer("pointermove", 1, 1);
     expect(pin.element.style.left).toBe("400px");
+  });
+
+  it("keeps the drag when a page stops the drag events at window capture, and saves once", async () => {
+    const area = fakeArea();
+    const store = new PinPositionStore(area);
+    const { pin } = await mount(store);
+    const grip = pin.element.querySelector<HTMLElement>(".drag");
+    const setSpy = vi.spyOn(area, "set");
+    // A hostile page: its window capture listener stops the drag events before the document sees them.
+    const swallow = (event: Event): void => event.stopPropagation();
+    const types = ["pointermove", "pointerup"];
+    for (const type of types) window.addEventListener(type, swallow, true);
+    try {
+      grip?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true }));
+      windowPointer("pointermove", 50, 40);
+      expect(pin.element.style.left).toBe("50px");
+      expect(pin.element.style.top).toBe("40px");
+      windowPointer("pointerup", 50, 40);
+    } finally {
+      for (const type of types) window.removeEventListener(type, swallow, true);
+    }
+    expect(area.data["kata.pinPosition"]).toEqual({ x: 50, y: 40 });
+    expect(setSpy).toHaveBeenCalledTimes(1);
+    expect(setSpy).toHaveBeenCalledWith({ "kata.pinPosition": { x: 50, y: 40 } });
+    windowPointer("pointermove", 1, 1);
+    expect(pin.element.style.left).toBe("50px");
   });
 
   it("blocks text selection while the grip is dragged and restores it on release", async () => {
@@ -390,6 +421,32 @@ describe("mountPin", () => {
     pin.collapse();
     pin.element.querySelector<HTMLButtonElement>(".pinhandle .pinbtn")?.click();
     expect(calls).toEqual({ mascot: 1, open: 1 });
+    expect(pin.collapsed).toBe(false);
+  });
+
+  it("collapse and the icon press made while the stored position is still loading open the card", async () => {
+    let finishLoad: (items: Record<string, unknown>) => void = () => {};
+    const area: StorageArea = {
+      get: () =>
+        new Promise<Record<string, unknown>>((resolve) => {
+          finishLoad = resolve;
+        }),
+      async set() {},
+      async remove() {},
+    };
+    const onIconOpen = vi.fn();
+    const mounting = mountPin(parent, new PinPositionStore(area), {
+      lastAction: () => null,
+      onUndo: () => {},
+      onIconOpen,
+    });
+    // The read is still pending: the bar's collapse button, then the collapsed icon, are pressed.
+    parent.querySelector<HTMLButtonElement>(".pinwrap .x")?.click();
+    parent.querySelector<HTMLButtonElement>(".pinhandle .pinbtn")?.click();
+    expect(onIconOpen).toHaveBeenCalledTimes(1);
+    finishLoad({});
+    const pin = await mounting;
+    pins.push(pin);
     expect(pin.collapsed).toBe(false);
   });
 

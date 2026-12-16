@@ -221,7 +221,7 @@ overrides, which `pg.sh env` prints; no config file is copied or generated. The 
 
 ## Deployment checks
 
-The VM stack (Dockerfile, compose, backup, restore, provisioning) has its own runbook: [`deployment.md`](deployment.md). The local deploy command, [scripts/dev/deploy-web.sh](../scripts/dev/deploy-web.sh), ships `origin/master` to the VM; its settings and timer are in that runbook. Its scripts are tested in `tests/scripts/` (`test_*.py` for backup, restore, relocate, provision, stack, image rules and Caddyfile) with no network and no real VM; [scripts/deploy/validate_stack.py](../scripts/deploy/validate_stack.py) needs `docker compose` on the PATH.
+The VM stack (Dockerfile, compose, provisioning) has its own runbook: [`deployment.md`](deployment.md). The local deploy command, [scripts/dev/deploy-web.sh](../scripts/dev/deploy-web.sh), ships `origin/master` to the VM. The hypervisor backs up the VM; see Backup in that runbook. Its scripts are tested in `tests/scripts/` (`test_*.py` for provision, stack, image rules and Caddyfile) with no network and no real VM; [scripts/deploy/validate_stack.py](../scripts/deploy/validate_stack.py) needs `docker compose` on the PATH.
 
 ## Dev stub Ollama (dev and test only)
 

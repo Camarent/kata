@@ -177,7 +177,7 @@ class CoreClient:
             yield
 
     @contextmanager
-    def serving_exam(self, ticket: int) -> Iterator[None]:
+    def serving_exam(self) -> Iterator[None]:
         """Bind a leased exam question for the block: no document is bound inside it."""
         with self._bind(None):
             yield

@@ -12,17 +12,17 @@ from typing import Any
 
 import psycopg
 
-from kata_core.storage.concept_aliases import add_concept_alias
-from kata_core.storage.concepts import concept_visible
+from kata_core.storage.concept_aliases import add_concept_alias, remove_private_alias
+from kata_core.storage.concepts import concept_label, concept_topic_id, concept_visible
 from kata_core.storage.page_scan import remember_choice
 from kata_core.storage.taxonomy import topic_visible
 
 
 def _concept_topic(conn: psycopg.Connection[Any], concept_id: int) -> int:
-    row = conn.execute("SELECT topic_id FROM concepts WHERE id = %s", (concept_id,)).fetchone()
-    if row is None:
+    topic_id = concept_topic_id(conn, concept_id)
+    if topic_id is None:
         raise LookupError(f"concept {concept_id} does not exist")
-    return int(row[0])
+    return topic_id
 
 
 def reassign_word(
@@ -47,16 +47,10 @@ def reassign_word(
             raise ValueError(f"concept {concept_id} is not in topic {topic_id}")
 
     # Only the user's own private alias on the old concept goes; shared and other users' aliases stay.
-    conn.execute(
-        "DELETE FROM concept_aliases WHERE concept_id = %s AND topic_id = %s "
-        "AND lower(alias) = lower(%s) AND owner_user_id = %s",
-        (from_concept_id, topic_id, word, user_id),
-    )
+    remove_private_alias(conn, user_id, from_concept_id, topic_id, word)
 
-    row = conn.execute("SELECT label FROM concepts WHERE id = %s", (to_concept_id,)).fetchone()
-    if row is None:
-        raise LookupError(f"concept {to_concept_id} does not exist")
-    if word.lower() != str(row[0]).lower():
+    label = concept_label(conn, to_concept_id)
+    if word.lower() != label.lower():
         try:
             add_concept_alias(conn, to_concept_id, word, owner_user_id=user_id)
         except ValueError:

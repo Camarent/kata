@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REQUEST_TIMEOUT_MS } from "../src/config";
 import {
   DEFAULT_LOCAL_MODEL_SETTINGS,
+  PROBE_NOT_GRANTED_TEXT,
   isLoopbackHost,
   loadLocalModelSettings,
   localModelUrl,
@@ -287,6 +288,55 @@ describe("saveLocalModelSettings", () => {
       ).rejects.toThrow(/port/);
     }
     expect(area.data).toEqual({});
+  });
+});
+
+describe("probeModel when the request fails", () => {
+  const remote: LocalModelSettings = { scheme: "https", host: "nas.lan", port: 8443 };
+  const loopback: LocalModelSettings = { scheme: "http", host: "127.0.0.1", port: 11434 };
+  const connectionFailed = (() =>
+    Promise.reject(new TypeError("fetch failed"))) as typeof fetch;
+
+  /** Permission fake answering contains with the given grant. */
+  function containsAnswer(granted: boolean) {
+    return { contains: vi.fn((_request: { origins: string[] }) => Promise.resolve(granted)) };
+  }
+
+  let consoleError: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    consoleError.mockRestore();
+  });
+
+  it("says the host is not granted, and logs the real error, when a remote host has no permission", async () => {
+    const result = await probeModel(remote, connectionFailed, containsAnswer(false));
+    expect(result).toEqual({ ok: false, errorText: PROBE_NOT_GRANTED_TEXT });
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), expect.any(TypeError));
+  });
+
+  it("stays offline for a remote host the browser has granted", async () => {
+    const result = await probeModel(remote, connectionFailed, containsAnswer(true));
+    expect(result).toEqual({ ok: false, errorText: "local model server is offline" });
+  });
+
+  it("stays offline with no permissions argument", async () => {
+    const result = await probeModel(remote, connectionFailed);
+    expect(result).toEqual({ ok: false, errorText: "local model server is offline" });
+    expect(consoleError).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays offline when the permission check rejects", async () => {
+    const broken = { contains: () => Promise.reject(new Error("no permissions api")) };
+    const result = await probeModel(remote, connectionFailed, broken);
+    expect(result).toEqual({ ok: false, errorText: "local model server is offline" });
+  });
+
+  it("stays offline for loopback, which the manifest always grants", async () => {
+    const result = await probeModel(loopback, connectionFailed, containsAnswer(false));
+    expect(result).toEqual({ ok: false, errorText: "local model server is offline" });
   });
 });
 

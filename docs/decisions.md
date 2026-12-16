@@ -419,6 +419,8 @@ Caddy runs as a compose container and listens on the private network address of 
 
 ## Nightly backup by a host systemd timer, encrypted with openssl
 
+Superseded: the repo has no nightly dump timer and no passphrase file; backup is the hypervisor VM backup, see [docs/deployment.md](deployment.md) heading "Backup".
+
 The nightly dump runs from a systemd timer on the host, not from a compose sidecar. Reason: the timer survives a stack restart and needs no extra container. Encryption uses `openssl enc -aes-256-cbc -pbkdf2` with a passphrase file, because no `age` binary is in the gate image. The passphrase file path comes from config and is never committed.
 
 ## Memory and CPU profiles as env files
@@ -442,6 +444,8 @@ Files under `.notes/` are git-excluded. Reason: they hold owner-local steps (for
 The kata image is built on the dev machine as `kata:<git short sha>` ([deploy/compose.build.yaml](../deploy/compose.build.yaml)), checked, and shipped over SSH with [deploy/ship.sh](../deploy/ship.sh) (`docker save | ssh docker load`). The VM gets the deploy files ([compose.yaml](../deploy/compose.yaml), `Caddyfile`, [kata.host.toml](../deploy/kata.host.toml), `env/`, `versions.env`, scripts, `systemd/`) and runs `docker compose up -d` on the loaded tag. Compose never builds on the VM. The certificate renewal timer (`deploy/systemd/kata-cert.timer`) renews every 30 days. Reasons: a small attack surface on the VM (no toolchain, no compilers, no package builds on a host that serves the owner's data); the 3 GB VM does not have the memory for a build next to Postgres and the core; pins (base digest, gitleaks and trainer checksums) are checked where the image is built, so the VM only receives the result; and one image tag per commit makes rollback a re-ship of an image already built. Limit: the image is only as fresh as the last ship, and secrets and the Dockerfile never leave dev or the VM's `secrets/` directory. The user types the core server URL in the extension side panel.
 
 ## Cloud smoke is opt-in, Haiku only, capped by budget, run by the lead
+
+Superseded: the real-model smoke script `scripts/smoke/real_model.py` was removed; no cloud smoke runs in the repo.
 
 `scripts/smoke/real_model.py` sends the prepared cases to the Anthropic API. It runs only when `KATA_SMOKE_REAL=1` is set, the key is in the env, and the model is on `[smoke] allowed_models` (`claude-haiku-5-5`). Spend is capped by `[smoke] budget_micro_usd` (500000 micro-USD, 0.50 USD in the example config); the run stops at the cap and exits 1. The lead runs it by hand. check-all and CI never run it. Reason: a real call costs money and needs a secret, so it stays out of every automatic gate, and one model with a hard cap keeps the spend bounded. Limit: the smoke checks only that replies are non-empty and that JSON replies parse with their task shape; it does not judge answer quality.
 

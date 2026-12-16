@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CourseLink, PanelMessage, ReviewRow } from "../src/messages";
-import type { AllowedSource, Goal, GoalSource, MiniQuestion, Track } from "../src/coreClientTypes";
+import type {
+  AllowedSource,
+  Goal,
+  GoalSource,
+  MiniQuestion,
+  Track,
+} from "../src/coreClientTypes";
 import type { PanelState } from "../src/sidepanel";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
@@ -8,7 +14,12 @@ import { SETTINGS_KEYS } from "../src/settingsStore";
 import type { SettingsPageHandlers } from "../src/types";
 import type { SettingsPage } from "../src/ui/panel/settingsHome";
 import type { TokenStore } from "../src/tokenStore";
-import { buildPanelHandlers, clearPanelSession, panelSend, type PanelHandlerDeps } from "../src/sidepanelHandlers";
+import {
+  buildPanelHandlers,
+  clearPanelSession,
+  panelSend,
+  type PanelHandlerDeps,
+} from "../src/sidepanelHandlers";
 import { userMessage } from "../src/ui/userMessage";
 
 describe("clearPanelSession", () => {
@@ -50,7 +61,9 @@ describe("clearPanelSession", () => {
 });
 
 /** Settings page handlers with a given open; the other calls are never reached by these tests. */
-function settingsPageHandlers(open: (page: SettingsPage) => Promise<void>): SettingsPageHandlers {
+function settingsPageHandlers(
+  open: (page: SettingsPage) => Promise<void>,
+): SettingsPageHandlers {
   return {
     open,
     onRemoveSite: vi.fn(() => Promise.resolve()),
@@ -69,15 +82,26 @@ describe("onOpenSettingsPage", () => {
   for (const page of ["connection", "sites", "jokes", "appearance"] as const) {
     it(`opens the ${page} page through the settings page handlers`, async () => {
       const open = vi.fn((_page: SettingsPage) => Promise.resolve());
-      const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
-      const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+      const api = {
+        runtime: { sendMessage: vi.fn() },
+      } as unknown as PanelChromeLike;
+      const state: PanelState = {
+        session: null,
+        rows: [],
+        status: { kind: "idle" },
+        knownBlocks: new Set(),
+      };
       const handlers = buildPanelHandlers({
         api,
         state,
         tokens: {} as unknown as TokenStore,
         draw: vi.fn(),
         send: <T>(message: PanelMessage) => panelSend<T>(api, message),
-        examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false } as unknown as ExamModeWiring,
+        examMode: {
+          handlers: {},
+          loadExamMode: () => Promise.resolve(),
+          endInFlight: () => false,
+        } as unknown as ExamModeWiring,
         settingsPages: settingsPageHandlers(open),
       });
 
@@ -90,8 +114,15 @@ describe("onOpenSettingsPage", () => {
   for (const page of ["models", "allowlist"] as const) {
     it(`opens the ${page} page directly on the panel state, without the store page handlers`, async () => {
       const open = vi.fn((_page: SettingsPage) => Promise.resolve());
-      const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
-      const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+      const api = {
+        runtime: { sendMessage: vi.fn() },
+      } as unknown as PanelChromeLike;
+      const state: PanelState = {
+        session: null,
+        rows: [],
+        status: { kind: "idle" },
+        knownBlocks: new Set(),
+      };
       const draw = vi.fn();
       const handlers = buildPanelHandlers({
         api,
@@ -99,7 +130,11 @@ describe("onOpenSettingsPage", () => {
         tokens: {} as unknown as TokenStore,
         draw,
         send: <T>(message: PanelMessage) => panelSend<T>(api, message),
-        examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false } as unknown as ExamModeWiring,
+        examMode: {
+          handlers: {},
+          loadExamMode: () => Promise.resolve(),
+          endInFlight: () => false,
+        } as unknown as ExamModeWiring,
         settingsPages: settingsPageHandlers(open),
       });
 
@@ -262,8 +297,15 @@ describe("Allowed sources page", () => {
 
 describe("onSortCourses", () => {
   it("stores the courses sort and order on the state and redraws, so a later redraw keeps them", () => {
-    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
-    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+    const api = {
+      runtime: { sendMessage: vi.fn() },
+    } as unknown as PanelChromeLike;
+    const state: PanelState = {
+      session: null,
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+    };
     const draw = vi.fn();
     // onSortCourses never reads the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
     const handlers = buildPanelHandlers({
@@ -289,8 +331,15 @@ describe("onSortCourses", () => {
 
 describe("onShowQueue", () => {
   it("is exposed on the panel handlers and leaves the queue unset when no session is open", async () => {
-    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
-    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+    const api = {
+      runtime: { sendMessage: vi.fn() },
+    } as unknown as PanelChromeLike;
+    const state: PanelState = {
+      session: null,
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+    };
     const draw = vi.fn();
     const handlers = buildPanelHandlers({
       api,
@@ -339,7 +388,13 @@ describe("onFocusToggle", () => {
   }
 
   it("turns focus on for the default three hours when it is off, and writes the end time", async () => {
-    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set(), focusEnds: null };
+    const state: PanelState = {
+      session: null,
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+      focusEnds: null,
+    };
     const { handlers, set } = focusHandlers(state);
     const before = Date.now();
 
@@ -347,7 +402,9 @@ describe("onFocusToggle", () => {
 
     expect(state.focusEnds).toBeGreaterThanOrEqual(before + 3 * HOUR_MS);
     expect(state.focusEnds).toBeLessThanOrEqual(Date.now() + 3 * HOUR_MS);
-    expect(set).toHaveBeenCalledWith({ [SETTINGS_KEYS.focusEndsAt]: state.focusEnds });
+    expect(set).toHaveBeenCalledWith({
+      [SETTINGS_KEYS.focusEndsAt]: state.focusEnds,
+    });
   });
 
   it("turns focus off when it is on, and writes null", async () => {
@@ -369,10 +426,23 @@ describe("onFocusToggle", () => {
 
 describe("onReviewSort", () => {
   it("stores the choice, sends it as panel:review and shows the reloaded rows", async () => {
-    const row: ReviewRow = { conceptId: 3, label: "Gamma", state: "new", evidence: "", onPage: false };
-    const sendMessage = vi.fn((_message: PanelMessage) => Promise.resolve({ ok: true as const, data: [row] }));
+    const row: ReviewRow = {
+      conceptId: 3,
+      label: "Gamma",
+      state: "new",
+      evidence: "",
+      onPage: false,
+    };
+    const sendMessage = vi.fn((_message: PanelMessage) =>
+      Promise.resolve({ ok: true as const, data: [row] }),
+    );
     const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
-    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+    const state: PanelState = {
+      session: null,
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+    };
     const draw = vi.fn();
     // onReviewSort never reads the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
     const handlers = buildPanelHandlers({
@@ -390,7 +460,10 @@ describe("onReviewSort", () => {
 
     await handlers.onReviewSort?.({ sort: "added", order: "desc" });
 
-    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:review", choice: { sort: "added", order: "desc" } });
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "panel:review",
+      choice: { sort: "added", order: "desc" },
+    });
     expect(state.reviewSort).toEqual({ sort: "added", order: "desc" });
     expect(state.review).toEqual([row]);
     expect(state.tab).toBe("review");
@@ -398,7 +471,9 @@ describe("onReviewSort", () => {
   });
 
   it("keeps the previous sort choice and shows an error when the reload fails", async () => {
-    const sendMessage = vi.fn((_message: PanelMessage) => Promise.resolve({ ok: false as const, error: "down" }));
+    const sendMessage = vi.fn((_message: PanelMessage) =>
+      Promise.resolve({ ok: false as const, error: "down" }),
+    );
     const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
     const previous = { sort: "name", order: "asc" } as const;
     const state: PanelState = {
@@ -431,9 +506,186 @@ describe("onReviewSort", () => {
   });
 });
 
+describe("onReviewSort with held replies", () => {
+  const CONFIRMED = { sort: "name", order: "asc" } as const;
+  const CLICK_A = { sort: "added", order: "desc" } as const;
+  const CLICK_B = { sort: "name", order: "desc" } as const;
+
+  /** Handlers whose panel:review replies are held until the test resolves them, in send order. */
+  function heldReviewHarness() {
+    const resolvers: Array<(reply: unknown) => void> = [];
+    const sendMessage = vi.fn(
+      (_message: PanelMessage) =>
+        new Promise<unknown>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
+    const state: PanelState = {
+      session: null,
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+      reviewSort: CONFIRMED,
+    };
+    // Each draw records the review sort it shows, so a test reads what the panel displayed last.
+    const shownSorts: unknown[] = [];
+    const draw = vi.fn(() => {
+      shownSorts.push(state.reviewSort);
+    });
+    // onReviewSort never reads the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+    return { handlers, state, resolvers, shownSorts, draw };
+  }
+
+  it("keeps the last confirmed sort when both held clicks fail, and draws that sort", async () => {
+    const { handlers, state, resolvers, shownSorts } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[0]?.({ ok: false, error: "down" });
+    resolvers[1]?.({ ok: false, error: "down" });
+    await Promise.all([clickA, clickB]);
+
+    expect(state.reviewSort).toEqual(CONFIRMED);
+    expect(shownSorts.at(-1)).toEqual(CONFIRMED);
+  });
+
+  it("shows the confirmed click A when a later click B fails", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    resolvers[0]?.({ ok: true, data: [] });
+    await clickA;
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[1]?.({ ok: false, error: "down" });
+    await clickB;
+
+    expect(state.reviewSort).toEqual(CLICK_A);
+  });
+
+  it("shows click B when click A fails and a later click B succeeds", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    // Both choices show while their reloads are pending.
+    expect(state.reviewSort).toEqual(CLICK_B);
+    resolvers[0]?.({ ok: false, error: "down" });
+    await clickA;
+    resolvers[1]?.({ ok: true, data: [] });
+    await clickB;
+
+    expect(state.reviewSort).toEqual(CLICK_B);
+  });
+
+  it("keeps click B when its reply comes first and the older click A replies ok after", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[1]?.({ ok: true, data: [] });
+    await clickB;
+    resolvers[0]?.({ ok: true, data: [] });
+    await clickA;
+
+    expect(state.reviewSort).toEqual(CLICK_B);
+  });
+
+  it("keeps click B rows when its reply comes first and the older click A replies ok after", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+    const rowsA = [{ id: "row-a" }];
+    const rowsB = [{ id: "row-b" }];
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[1]?.({ ok: true, data: rowsB });
+    await clickB;
+    resolvers[0]?.({ ok: true, data: rowsA });
+    await clickA;
+
+    expect(state.review).toEqual(rowsB);
+    expect(state.tab).toBe("review");
+  });
+
+  it("keeps the status clear when the older click A fails after click B loads", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[1]?.({ ok: true, data: [] });
+    await clickB;
+    resolvers[0]?.({ ok: false, error: "down" });
+    await clickA;
+
+    expect(state.status).toEqual({ kind: "idle" });
+    expect(state.reviewSort).toEqual(CLICK_B);
+  });
+
+  it("keeps showing pending click B when the older click A fails", async () => {
+    const { handlers, state, resolvers } = heldReviewHarness();
+
+    const clickA = handlers.onReviewSort?.(CLICK_A);
+    const clickB = handlers.onReviewSort?.(CLICK_B);
+    resolvers[0]?.({ ok: false, error: "down" });
+    await clickA;
+
+    expect(state.reviewSort).toEqual(CLICK_B);
+    resolvers[1]?.({ ok: true, data: [] });
+    await clickB;
+  });
+});
+
+describe("onSortCourses draw", () => {
+  it("sets the sort and order and draws once", () => {
+    const api = {
+      runtime: { sendMessage: vi.fn() },
+    } as unknown as PanelChromeLike;
+    const state: PanelState = {
+      session: null,
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+    };
+    const draw = vi.fn();
+    // onSortCourses never reads the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+
+    handlers.onSortCourses?.("added", "inverse");
+
+    expect(state.coursesSort).toBe("added");
+    expect(state.coursesOrder).toBe("inverse");
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+});
+
 /** Panel handlers over a fake runtime whose sendMessage replies with `reply`; no track screen is open. */
 function reviewQuizHarness(reply: unknown) {
-  const api = { runtime: { sendMessage: vi.fn().mockResolvedValue(reply) } } as unknown as PanelChromeLike;
+  const api = {
+    runtime: { sendMessage: vi.fn().mockResolvedValue(reply) },
+  } as unknown as PanelChromeLike;
   const state: PanelState = {
     session: null,
     rows: [],
@@ -470,11 +722,16 @@ const miniQuestion = (id: number): MiniQuestion => ({
 describe("onReviewQuiz", () => {
   it("loads the mini quiz and opens its run on the Review tab with no track detail open", async () => {
     const questions = [miniQuestion(1), miniQuestion(2)];
-    const { api, state, draw, handlers } = reviewQuizHarness({ ok: true, data: questions });
+    const { api, state, draw, handlers } = reviewQuizHarness({
+      ok: true,
+      data: questions,
+    });
 
     await handlers.onReviewQuiz?.();
 
-    expect(api.runtime.sendMessage).toHaveBeenCalledWith({ type: "panel:miniQuiz" });
+    expect(api.runtime.sendMessage).toHaveBeenCalledWith({
+      type: "panel:miniQuiz",
+    });
     expect(state.reviewQuiz).toEqual({ status: "ready", questions, index: 0 });
     expect(state.trackScreen).toBeNull();
     expect(draw).toHaveBeenCalled();
@@ -485,7 +742,11 @@ describe("onReviewQuiz", () => {
 
     await handlers.onReviewQuiz?.();
 
-    expect(state.reviewQuiz).toEqual({ status: "empty", questions: [], index: 0 });
+    expect(state.reviewQuiz).toEqual({
+      status: "empty",
+      questions: [],
+      index: 0,
+    });
   });
 
   it("shows the error state when the mini quiz request is refused", async () => {
@@ -493,11 +754,18 @@ describe("onReviewQuiz", () => {
 
     await handlers.onReviewQuiz?.();
 
-    expect(state.reviewQuiz).toEqual({ status: "error", questions: [], index: 0 });
+    expect(state.reviewQuiz).toEqual({
+      status: "error",
+      questions: [],
+      index: 0,
+    });
   });
 
   it("closes the Review quiz run on Stop and keeps the track screen unset", async () => {
-    const { state, handlers } = reviewQuizHarness({ ok: true, data: [miniQuestion(1)] });
+    const { state, handlers } = reviewQuizHarness({
+      ok: true,
+      data: [miniQuestion(1)],
+    });
     await handlers.onReviewQuiz?.();
 
     handlers.quizRun?.onStop();
@@ -535,12 +803,20 @@ describe("onReviewQuiz", () => {
     vi.mocked(api.runtime.sendMessage).mockReturnValueOnce(first);
     const earlier = handlers.onReviewQuiz?.();
     await handlers.onReviewQuiz?.();
-    expect(state.reviewQuiz).toEqual({ status: "empty", questions: [], index: 0 });
+    expect(state.reviewQuiz).toEqual({
+      status: "empty",
+      questions: [],
+      index: 0,
+    });
 
     resolveFirst({ ok: true, data: [miniQuestion(1), miniQuestion(2)] });
     await earlier;
 
-    expect(state.reviewQuiz).toEqual({ status: "empty", questions: [], index: 0 });
+    expect(state.reviewQuiz).toEqual({
+      status: "empty",
+      questions: [],
+      index: 0,
+    });
   });
 });
 
@@ -554,8 +830,16 @@ describe("examResult onOpenItems", () => {
 
   /** Panel handlers over a listed course set; the other calls are never reached by these tests. */
   function examHarness(courses: CourseLink[]) {
-    const api = { runtime: { sendMessage: vi.fn().mockResolvedValue({ ok: true }) } } as unknown as PanelChromeLike;
-    const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set(), courses };
+    const api = {
+      runtime: { sendMessage: vi.fn().mockResolvedValue({ ok: true }) },
+    } as unknown as PanelChromeLike;
+    const state: PanelState = {
+      session: null,
+      rows: [],
+      status: { kind: "idle" },
+      knownBlocks: new Set(),
+      courses,
+    };
     const handlers = buildPanelHandlers({
       api,
       state,
@@ -572,9 +856,16 @@ describe("examResult onOpenItems", () => {
   }
 
   it("opens the first listed course that covers a wrong concept, through the open course path", () => {
-    const { api, handlers } = examHarness([course(4, [1]), course(5, [3, 9]), course(6, [3])]);
+    const { api, handlers } = examHarness([
+      course(4, [1]),
+      course(5, [3, 9]),
+      course(6, [3]),
+    ]);
     handlers.examResult?.onOpenItems?.([3]);
-    expect(api.runtime.sendMessage).toHaveBeenCalledWith({ type: "panel:openCourse", courseId: 5 });
+    expect(api.runtime.sendMessage).toHaveBeenCalledWith({
+      type: "panel:openCourse",
+      courseId: 5,
+    });
   });
 
   it("opens nothing when no listed course covers a wrong concept", () => {
@@ -586,7 +877,10 @@ describe("examResult onOpenItems", () => {
 
 describe("track list goals and source add", () => {
   it("loading the Tracks tab for 3 tracks sends one panel:trackGoals and no panel:goals", async () => {
-    const threeTracks = { items: [track(1, "Rust"), track(2, "Go"), track(3, "Zig")], next_before_id: null };
+    const threeTracks = {
+      items: [track(1, "Rust"), track(2, "Go"), track(3, "Zig")],
+      next_before_id: null,
+    };
     const { sendMessage, handlers } = trackPanel({
       "panel:tracks": { ok: true, data: threeTracks },
       "panel:trackGoals": { ok: true, data: { 1: [goal()], 2: [], 3: [] } },
@@ -597,48 +891,81 @@ describe("track list goals and source add", () => {
     const types = sendMessage.mock.calls.map(([message]) => message.type);
     expect(types.filter((type) => type === "panel:trackGoals")).toHaveLength(1);
     expect(types).not.toContain("panel:goals");
-    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:trackGoals", trackIds: [1, 2, 3] });
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "panel:trackGoals",
+      trackIds: [1, 2, 3],
+    });
   });
 
   it("source add with pasted text sends it to the track's first goal, then reloads the sources", async () => {
-    const { sendMessage, state, handlers } = trackPanel({
-      "panel:tracks": { ok: true, data: trackPage },
-      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
-      "panel:addGoalSource": { ok: true, data: {} },
-      "panel:goalSources": { ok: true, data: [] },
-    }, () => Promise.resolve([{ id: 4, label: "Ownership", topic: "Memory", area: "Rust" }]));
+    const { sendMessage, state, handlers } = trackPanel(
+      {
+        "panel:tracks": { ok: true, data: trackPage },
+        "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
+        "panel:addGoalSource": { ok: true, data: {} },
+        "panel:goalSources": { ok: true, data: [] },
+      },
+      () =>
+        Promise.resolve([
+          { id: 4, label: "Ownership", topic: "Memory", area: "Rust" },
+        ]),
+    );
     await handlers.onTab("tracks");
     state.trackScreen = { kind: "source-add", trackId: 1 };
 
     handlers.sourceAdd?.onAddSource("hello world");
-    await vi.waitFor(() => expect(state.trackScreen?.kind).toBe("source-confirm"));
+    await vi.waitFor(() =>
+      expect(state.trackScreen?.kind).toBe("source-confirm"),
+    );
     handlers.sourceConfirm?.onAddToTrack();
 
     await vi.waitFor(() =>
-      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:goalSources", trackId: 1, goalId: 7 }),
+      expect(sendMessage).toHaveBeenCalledWith({
+        type: "panel:goalSources",
+        trackId: 1,
+        goalId: 7,
+      }),
     );
     expect(sendMessage).toHaveBeenCalledWith({
       type: "panel:addGoalSource",
       trackId: 1,
       goalId: 7,
-      input: { kind: "text", label: "hello world", body: "hello world", concept_ids: [4] },
+      input: {
+        kind: "text",
+        label: "hello world",
+        body: "hello world",
+        concept_ids: [4],
+      },
     });
   });
 
   it("a refused source add keeps the confirm screen with its failed line", async () => {
-    const { state, handlers } = trackPanel({
-      "panel:tracks": { ok: true, data: trackPage },
-      "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
-      "panel:addGoalSource": { ok: false, error: "gone" },
-    }, () => Promise.resolve([{ id: 4, label: "Ownership", topic: "Memory", area: "Rust" }]));
+    const { state, handlers } = trackPanel(
+      {
+        "panel:tracks": { ok: true, data: trackPage },
+        "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
+        "panel:addGoalSource": { ok: false, error: "gone" },
+      },
+      () =>
+        Promise.resolve([
+          { id: 4, label: "Ownership", topic: "Memory", area: "Rust" },
+        ]),
+    );
     await handlers.onTab("tracks");
     state.trackScreen = { kind: "source-add", trackId: 1 };
 
     handlers.sourceAdd?.onAddSource("hello world");
-    await vi.waitFor(() => expect(state.trackScreen?.kind).toBe("source-confirm"));
+    await vi.waitFor(() =>
+      expect(state.trackScreen?.kind).toBe("source-confirm"),
+    );
     handlers.sourceConfirm?.onAddToTrack();
 
-    await vi.waitFor(() => expect(state.trackScreen).toMatchObject({ kind: "source-confirm", failed: true }));
+    await vi.waitFor(() =>
+      expect(state.trackScreen).toMatchObject({
+        kind: "source-confirm",
+        failed: true,
+      }),
+    );
   });
 
   it("a track without a goal id sends nothing and sets the failed status", async () => {
@@ -656,10 +983,20 @@ describe("track list goals and source add", () => {
 type FakeReply = { ok: true; data?: unknown } | { ok: false; error: string };
 
 /** Panel fake: each message type answers from `replies`; an unlisted type answers ok with no data. */
-function trackPanel(replies: Record<string, FakeReply>, readSource?: PanelHandlerDeps["readSource"]) {
-  const sendMessage = vi.fn((message: PanelMessage) => Promise.resolve(replies[message.type] ?? { ok: true as const }));
+function trackPanel(
+  replies: Record<string, FakeReply>,
+  readSource?: PanelHandlerDeps["readSource"],
+) {
+  const sendMessage = vi.fn((message: PanelMessage) =>
+    Promise.resolve(replies[message.type] ?? { ok: true as const }),
+  );
   const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
-  const state: PanelState = { session: null, rows: [], status: { kind: "idle" }, knownBlocks: new Set() };
+  const state: PanelState = {
+    session: null,
+    rows: [],
+    status: { kind: "idle" },
+    knownBlocks: new Set(),
+  };
   const draw = vi.fn();
   // The track handlers never read the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
   const handlers = buildPanelHandlers({
@@ -717,8 +1054,14 @@ describe("track goals", () => {
 
     await handlers.onTab("tracks");
 
-    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:trackGoals", trackIds: [1] });
-    expect(state.tracks?.rows[0]).toMatchObject({ progress: "50%", tooSlow: true });
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "panel:trackGoals",
+      trackIds: [1],
+    });
+    expect(state.tracks?.rows[0]).toMatchObject({
+      progress: "50%",
+      tooSlow: true,
+    });
     expect(state.trackViews?.[1]).toMatchObject({
       goal: "Rust basics",
       deadline: "2026-12-31",
@@ -738,7 +1081,10 @@ describe("track goals", () => {
     await handlers.onTab("tracks");
 
     expect(state.tracks?.rows[0]?.tooSlow).toBe(false);
-    expect(state.trackViews?.[1]).toMatchObject({ finishEarly: true, tooSlow: false });
+    expect(state.trackViews?.[1]).toMatchObject({
+      finishEarly: true,
+      tooSlow: false,
+    });
   });
 
   it("a refused goals call keeps the track in the list, with no goal", async () => {
@@ -752,7 +1098,11 @@ describe("track goals", () => {
     expect(state.tracks?.state).toBe("ready");
     expect(state.tracks?.rows).toHaveLength(1);
     expect(state.tracks?.rows[0]?.progress).toBe("");
-    expect(state.trackViews?.[1]).toMatchObject({ goal: "", progress: "", velocity: "" });
+    expect(state.trackViews?.[1]).toMatchObject({
+      goal: "",
+      progress: "",
+      velocity: "",
+    });
   });
 
   it("create posts a goal only when the form has a goal name or a deadline", async () => {
@@ -763,9 +1113,15 @@ describe("track goals", () => {
     if (trackCreate === undefined) throw new Error("trackCreate is not built");
 
     await trackCreate.onCreate({ name: "Rust", goal: "", deadline: "" });
-    expect(sendMessage.mock.calls.map(([message]) => message.type)).not.toContain("panel:createGoal");
+    expect(
+      sendMessage.mock.calls.map(([message]) => message.type),
+    ).not.toContain("panel:createGoal");
 
-    await trackCreate.onCreate({ name: "Rust", goal: "Ownership", deadline: "2026-12-31" });
+    await trackCreate.onCreate({
+      name: "Rust",
+      goal: "Ownership",
+      deadline: "2026-12-31",
+    });
     expect(sendMessage).toHaveBeenCalledWith({
       type: "panel:createGoal",
       trackId: 3,
@@ -780,7 +1136,11 @@ describe("track goals", () => {
     const { trackCreate } = handlers;
     if (trackCreate === undefined) throw new Error("trackCreate is not built");
 
-    await trackCreate.onCreate({ name: "Rust", goal: "  ", deadline: "2026-12-31" });
+    await trackCreate.onCreate({
+      name: "Rust",
+      goal: "  ",
+      deadline: "2026-12-31",
+    });
 
     expect(sendMessage).toHaveBeenCalledWith({
       type: "panel:createGoal",
@@ -797,7 +1157,9 @@ describe("track goals", () => {
     const { trackCreate } = handlers;
     if (trackCreate === undefined) throw new Error("trackCreate is not built");
 
-    await expect(trackCreate.onCreate({ name: "Rust", goal: "Ownership", deadline: "" })).rejects.toThrow("refused");
+    await expect(
+      trackCreate.onCreate({ name: "Rust", goal: "Ownership", deadline: "" }),
+    ).rejects.toThrow("refused");
   });
 
   it("a retry after a refused goal sends only the goal, never a second track", async () => {
@@ -828,10 +1190,14 @@ describe("track goals", () => {
     const { trackCreate } = handlers;
     if (trackCreate === undefined) throw new Error("trackCreate is not built");
 
-    await expect(trackCreate.onCreate({ name: "A", goal: "G", deadline: "" })).rejects.toThrow("refused");
+    await expect(
+      trackCreate.onCreate({ name: "A", goal: "G", deadline: "" }),
+    ).rejects.toThrow("refused");
     handlers.onNewTrack?.();
     sendMessage.mockClear();
-    await expect(trackCreate.onCreate({ name: "B", goal: "G", deadline: "" })).rejects.toThrow("refused");
+    await expect(
+      trackCreate.onCreate({ name: "B", goal: "G", deadline: "" }),
+    ).rejects.toThrow("refused");
 
     const types = sendMessage.mock.calls.map(([message]) => message.type);
     expect(types).toContain("panel:createTrack");
@@ -855,9 +1221,17 @@ describe("track goals", () => {
 
     handlers.onOpenTrack?.(1);
 
-    await vi.waitFor(() => expect(state.trackViews?.[1]?.sources).toHaveLength(1));
-    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:goalSources", trackId: 1, goalId: 7 });
-    expect(state.trackViews?.[1]?.sources).toEqual([{ label: "Chapter 1", added: "2026-02-03" }]);
+    await vi.waitFor(() =>
+      expect(state.trackViews?.[1]?.sources).toHaveLength(1),
+    );
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "panel:goalSources",
+      trackId: 1,
+      goalId: 7,
+    });
+    expect(state.trackViews?.[1]?.sources).toEqual([
+      { label: "Chapter 1", added: "2026-02-03" },
+    ]);
     expect(state.trackSourcesError).toBeUndefined();
   });
 
@@ -873,9 +1247,17 @@ describe("track goals", () => {
 
     handlers.onOpenTrack?.(1);
 
-    expect(draw.mock.invocationCallOrder[0]).toBeLessThan(sendMessage.mock.invocationCallOrder[0] ?? Infinity);
-    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:goalSources", trackId: 1, goalId: 7 });
-    await vi.waitFor(() => expect(draw.mock.calls.length).toBeGreaterThanOrEqual(2));
+    expect(draw.mock.invocationCallOrder[0]).toBeLessThan(
+      sendMessage.mock.invocationCallOrder[0] ?? Infinity,
+    );
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "panel:goalSources",
+      trackId: 1,
+      goalId: 7,
+    });
+    await vi.waitFor(() =>
+      expect(draw.mock.calls.length).toBeGreaterThanOrEqual(2),
+    );
   });
 
   it("returning to the Tracks tab with a detail open keeps that track's sources", async () => {
@@ -894,12 +1276,16 @@ describe("track goals", () => {
     });
     await handlers.onTab("tracks");
     handlers.onOpenTrack?.(1);
-    await vi.waitFor(() => expect(state.trackViews?.[1]?.sources).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(state.trackViews?.[1]?.sources).toHaveLength(1),
+    );
 
     await handlers.onTab("tracks");
 
     expect(state.trackScreen).toEqual({ kind: "detail", trackId: 1 });
-    expect(state.trackViews?.[1]?.sources).toEqual([{ label: "Chapter 1", added: "2026-02-03" }]);
+    expect(state.trackViews?.[1]?.sources).toEqual([
+      { label: "Chapter 1", added: "2026-02-03" },
+    ]);
   });
 
   it("a refused sources read marks the detail as failed instead of showing an empty list", async () => {
@@ -912,7 +1298,9 @@ describe("track goals", () => {
 
     handlers.onOpenTrack?.(1);
 
-    await vi.waitFor(() => expect(state.trackSourcesError).toEqual({ trackId: 1 }));
+    await vi.waitFor(() =>
+      expect(state.trackSourcesError).toEqual({ trackId: 1 }),
+    );
     expect(state.trackViews?.[1]?.sources).toEqual([]);
   });
 
@@ -930,7 +1318,10 @@ describe("track goals", () => {
     handlers.trackDetail?.onCreateList();
 
     await vi.waitFor(() =>
-      expect(state.status).toEqual({ kind: "notice", text: userMessage(new Error("duplicate")) }),
+      expect(state.status).toEqual({
+        kind: "notice",
+        text: userMessage(new Error("duplicate")),
+      }),
     );
   });
 
@@ -963,7 +1354,10 @@ describe("track goals", () => {
       "panel:tracks": { ok: true, data: trackPage },
       "panel:trackGoals": { ok: true, data: { 1: [goal()] } },
       "panel:goalSources": { ok: true, data: [] },
-      "panel:createGoalList": { ok: false, error: "A list with this name exists." },
+      "panel:createGoalList": {
+        ok: false,
+        error: "A list with this name exists.",
+      },
     });
     await handlers.onTab("tracks");
     handlers.onOpenTrack?.(1);

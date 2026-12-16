@@ -150,6 +150,48 @@ def concept_definition(conn: psycopg.Connection[Any], concept_id: int) -> str:
     return str(row[0])
 
 
+def concept_row(conn: psycopg.Connection[Any], concept_id: int) -> tuple[str, str, int | None]:
+    """(label, definition, owner_user_id) of concept `concept_id`; owner is None for a shared concept.
+    Raises LookupError when the concept does not exist."""
+    row = conn.execute(
+        "SELECT label, definition, owner_user_id FROM concepts WHERE id = %s", (concept_id,)
+    ).fetchone()
+    if row is None:
+        raise LookupError(f"concept {concept_id} does not exist")
+    return str(row[0]), str(row[1]), None if row[2] is None else int(row[2])
+
+
+def concept_is_ignored(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> bool:
+    """True when `user_id` ignores concept `concept_id`."""
+    row = conn.execute(
+        "SELECT 1 FROM concept_ignored WHERE user_id = %s AND concept_id = %s",
+        (user_id, concept_id),
+    ).fetchone()
+    return row is not None
+
+
+def same_scope_label_rows(
+    conn: psycopg.Connection[Any], user_id: int, topic_id: int, longest: str
+) -> list[tuple[int, str]]:
+    """(concept_id, label) by id of the concepts in any topic of the category of `topic_id` that
+    `user_id` can see. With `longest` set, only labels that are non-ASCII or contain `longest`
+    (case-insensitively) come back; the caller compares the full names."""
+    scope = (
+        "SELECT c.id, c.label FROM concepts c JOIN topics t ON t.id = c.topic_id "
+        "WHERE t.category_id = (SELECT category_id FROM topics WHERE id = %s) "
+        "AND (t.owner_user_id IS NULL OR t.owner_user_id = %s) "
+        "AND (c.owner_user_id IS NULL OR c.owner_user_id = %s) "
+    )
+    if longest:
+        rows = conn.execute(
+            scope + "AND (lower(c.label) LIKE %s OR c.label !~ '^[[:ascii:]]*$') ORDER BY c.id",
+            (topic_id, user_id, user_id, f"%{longest}%"),
+        ).fetchall()
+    else:
+        rows = conn.execute(scope + "ORDER BY c.id", (topic_id, user_id, user_id)).fetchall()
+    return [(int(concept_id), str(label)) for concept_id, label in rows]
+
+
 def _require_visible(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> None:
     """Raise LookupError when concept `concept_id` is not visible to `user_id`."""
     if not concept_visible(conn, user_id, concept_id):
@@ -257,6 +299,19 @@ def list_visible_concepts(
         VisibleConcept(int(cid), str(label), None if state is None else str(state), added, viewed)
         for cid, label, state, added, viewed in rows
     ]
+
+
+def gap_concept_rows(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[Any, ...]]:
+    """(id, label, mark state or 'new', mastery score or None) per concept visible to `user_id`, by id."""
+    return conn.execute(
+        "SELECT c.id, c.label, COALESCE(m.state, 'new'), ms.score FROM concepts c "
+        "JOIN topics t ON t.id = c.topic_id "
+        "LEFT JOIN concept_marks m ON m.concept_id = c.id AND m.user_id = %s "
+        "LEFT JOIN concept_mastery ms ON ms.concept_id = c.id AND ms.user_id = %s "
+        "WHERE (t.owner_user_id IS NULL OR t.owner_user_id = %s) "
+        "AND (c.owner_user_id IS NULL OR c.owner_user_id = %s) ORDER BY c.id",
+        (user_id, user_id, user_id, user_id),
+    ).fetchall()
 
 
 def concept_mark_states(

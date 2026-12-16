@@ -2,12 +2,14 @@
 
 The list part opens a named list from the Courses tab and reads its concepts through the list items route
 (GET /v1/lists/{id}/items). The track part pastes a source into a track with a goal and reaches the confirm
-screen. No core route reads a source yet, so its tree is empty and Add to track stays disabled. Each case
+screen. No core route reads a source yet, so its tree is empty; Add to track stays enabled and sends the pasted
+text. Each case
 runs in the colour schemes of the shot plan, against the stub core. Nothing here reaches beyond 127.0.0.1.
 """
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -145,16 +147,15 @@ def test_list_shows_its_items(browser_name: str, color_scheme: str, driver: Any)
 
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
-def test_pasted_source_shows_empty_tree_with_add_disabled(
-    browser_name: str, color_scheme: str, driver: Any
-) -> None:
+def test_pasted_source_empty_tree_adds_on_click(browser_name: str, color_scheme: str, driver: Any) -> None:
     routes: dict[str, Any] = {
         "/v1/health/deep": {"status": "ok", "checks": {}},
         TRACKS_PATH: STUB_TRACKS,
         BATCH_GOALS_PATH: STUB_BATCH_GOALS,
         SOURCES_PATH: [],
     }
-    with signed_in_panel(driver, browser_name, color_scheme, routes) as (_, wait, received):
+    bodies: list[str] = []
+    with signed_in_panel(driver, browser_name, color_scheme, routes, bodies) as (_, wait, received):
         driver.get(panel_url(browser_name))
         wait.until(lambda d: d.execute_script(_present("nav.tabs")))
         _click(driver, TAB_TRACKS)
@@ -172,6 +173,12 @@ def test_pasted_source_shows_empty_tree_with_add_disabled(
         assert driver.execute_script(_present(CONFIRM_TREE))
         assert not driver.execute_script(_present(CONFIRM_ERROR))
         assert driver.execute_script(_count(CONFIRM_TREE_ROWS)) == 0
-        assert _disabled(driver, ADD_TO_TRACK_BUTTON)
-    # The confirm screen sends nothing: the source reaches the track only on Add to track.
-    assert SOURCE_POST not in received
+        assert not _disabled(driver, ADD_TO_TRACK_BUTTON)
+        # The confirm screen sends nothing: the source reaches the track only on Add to track.
+        assert SOURCE_POST not in received
+        _click(driver, ADD_TO_TRACK_BUTTON)
+        wait.until(lambda _: SOURCE_POST in received)
+    assert received.count(SOURCE_POST) == 1, received
+    body = json.loads(bodies[received.index(SOURCE_POST)])
+    assert body["kind"] == "text", body
+    assert body["body"] == SOURCE_TEXT, body

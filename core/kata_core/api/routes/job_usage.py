@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from kata_core.api.deps import Conn
 from kata_core.api.routes.jobs import LeaseQuery, OutputCaller
 from kata_core.api.routes.usage import AddonUsageIn, UsageOut
+from kata_core.jobs.queue import leased_owner
 from kata_core.storage.usage import add_addon_usage, add_usage, get_usage
 
 router = APIRouter(prefix="/jobs")
@@ -23,19 +24,9 @@ class JobUsageIn(BaseModel):
     micro_usd: int = Field(ge=0)
 
 
-def _leased_owner(conn: Conn, job_id: int, lease: LeaseQuery) -> int | None:
-    """The owner of job `job_id` when it is leased (and, when `lease` is sent, on that lease)."""
-    row = conn.execute(
-        "SELECT user_id FROM jobs WHERE id = %s AND status = 'leased' "
-        "AND (%s::timestamptz IS NULL OR lease_expires_at = %s)",
-        (job_id, lease, lease),
-    ).fetchone()
-    return None if row is None else int(row[0])
-
-
 def caller_owner_or_404(conn: Conn, job_id: int, ctx: OutputCaller, lease: LeaseQuery) -> int:
     """The owner of the leased job the caller may act on; 404 otherwise."""
-    owner = _leased_owner(conn, job_id, lease)
+    owner = leased_owner(conn, job_id, lease)
     if owner is None or (ctx.user_id is not None and ctx.user_id != owner):
         raise HTTPException(status_code=404, detail="job not found or not leased")
     return owner

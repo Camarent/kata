@@ -32,6 +32,8 @@ DETAIL_ADD_SOURCE = "section.track-detail button.add-source"
 PASTE_TEXT_BUTTON = "section.source-add wa-button.paste-text"
 PASTE_TEXT_BOX = "section.source-add textarea.paste-text-input"
 ADD_SOURCE_BUTTON = "section.source-add wa-button.add-source"
+CONFIRM_SCREEN = "section.source-confirm"
+CONFIRM_ADD_TO_TRACK_BUTTON = "section.source-confirm wa-button.add-to-track"
 TAB_BAR_SELECTOR = "nav.tabs"
 TAB_BAR_READY_JS = "return !!document.querySelector(arguments[0]);"
 STUB_TRACKS = {
@@ -124,6 +126,8 @@ def test_pasted_source_reaches_the_goal_route(browser_name: str, driver: Any) ->
         wait_until(driver, WAIT_SECONDS, lambda d: _present(d, PASTE_TEXT_BOX))
         driver.find_element("css selector", PASTE_TEXT_BOX).send_keys(SOURCE_TEXT)
         _click(driver, ADD_SOURCE_BUTTON)
+        wait_until(driver, WAIT_SECONDS, lambda d: _present(d, CONFIRM_SCREEN))
+        _click(driver, CONFIRM_ADD_TO_TRACK_BUTTON)
         wait_until(driver, WAIT_SECONDS, lambda _: SOURCE_POST in received)
 
     assert received.count(SOURCE_POST) == 1, received

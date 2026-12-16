@@ -67,6 +67,11 @@ def _migration_files(migrations_dir: Path) -> list[Path]:
     return sorted(migrations_dir.glob(MIGRATION_GLOB), key=lambda path: path.name)
 
 
+def ping(conn: psycopg.Connection[Any]) -> None:
+    """Run the `SELECT 1` liveness probe. Raises psycopg.Error when the database cannot answer."""
+    conn.execute("SELECT 1")
+
+
 def pending_migrations(
     conn: psycopg.Connection[Any],
     migrations_dir: Path | None = None,

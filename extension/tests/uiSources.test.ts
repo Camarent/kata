@@ -149,9 +149,9 @@ describe("source and exam screens, one test per inventory state", () => {
       expect(h.onCancel).toHaveBeenCalledTimes(1);
     });
 
-    it("no concept left: Add to track is disabled", () => {
+    it("no concept left: Add to track stays enabled, so the pasted text is still sent", () => {
       root.append(renderSourceConfirm({ tree: [], failed: false }, handlersOf()));
-      expect(buttonNamed(root, ADD).hasAttribute("disabled")).toBe(true);
+      expect(buttonNamed(root, ADD).hasAttribute("disabled")).toBe(false);
     });
 
     it("concepts left: Add to track is enabled", () => {

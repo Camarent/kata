@@ -61,8 +61,13 @@ NO_KEY_TEXT = "No key saved."
 RELAY_WAIT_SECONDS = 30
 RELAY_CALL_ID = 1
 RELAY_LEASE = "2026-12-31T00:00:00Z"
+# The query of a cloud relay poll (the add-on polls GET /relay/next?target=cloud&...).
+CLOUD_POLL_QUERY = "target=cloud"
+LOCAL_POLL_QUERY = "target=local"
+# The neutral request the core relays (extension/src/neutral.ts NeutralRequest): the adapter reads images and user from it.
 RELAY_REQUEST = (
-    '{"model":"claude-haiku-5-5","max_tokens":1,"messages":[{"role":"user","content":"ping"}]}'
+    '{"v":2,"target":"cloud","task_class":"ping","system":"","user":"ping","images":[],'
+    '"temperature":null,"max_tokens":1}'
 )
 # Polls after the clear that must be seen before the poll kinds are judged (the first may be in flight).
 POLLS_AFTER_CLEAR = 2
@@ -88,11 +93,22 @@ def _port_of(base: str) -> int:
     return int(base.rsplit(":", 1)[1])
 
 
-def _gated_relay_routes(call: dict[str, Any], lease_open: threading.Event) -> dict[str, Any]:
-    """The relay routes, but the first poll leases `call` only once lease_open is set; before that, no content."""
+def _gated_relay_routes(
+    call: dict[str, Any], lease_open: threading.Event, queries: list[str]
+) -> dict[str, Any]:
+    """The relay routes, but only a cloud poll leases `call`, and only once lease_open is set.
+
+    The local lane polls too and would take the one call it does not own, so every other poll gets no content.
+    stub_core runs the route under its record lock, so queries[-1] is the query of the poll being answered.
+    """
     routes = relay_routes(call)
     lease = routes[RELAY_NEXT_PATH]
-    routes[RELAY_NEXT_PATH] = lambda: lease() if lease_open.is_set() else NO_CONTENT
+
+    def gated() -> Any:
+        is_cloud_poll = CLOUD_POLL_QUERY in queries[-1]
+        return lease() if lease_open.is_set() and is_cloud_poll else NO_CONTENT
+
+    routes[RELAY_NEXT_PATH] = gated
     return routes
 
 
@@ -154,7 +170,7 @@ def test_cloud_key_round_trip(browser_name: str, driver: Any) -> None:
         fake_local_model() as local_base,
         fake_anthropic(anthropic_requests) as anthropic_base,
         stub_core(
-            _gated_relay_routes(call, lease_open), received, bodies, queries, headers
+            _gated_relay_routes(call, lease_open, queries), received, bodies, queries, headers
         ) as core_base,
     ):
         _open_signed_in_panel(driver, browser_name, core_base, local_base)
@@ -188,10 +204,10 @@ def test_cloud_key_round_trip(browser_name: str, driver: Any) -> None:
         # bodies and received are appended under one lock in stub_core._handler_for, so the index
         # lookup stays aligned even when overlapping requests arrive on the threading server.
         result_body = bodies[received.index(f"POST /relay/{RELAY_CALL_ID}/result")]
-        # The answer is a JSON string inside the posted JSON: parse both, then check the parsed answer.
-        answer = json.loads(json.loads(result_body)["answer"])
-        assert "usage" in answer, answer
-        assert any(block.get("text") == ANSWER_TEXT for block in answer["content"]), answer
+        # The core takes the neutral result under "result" (extension/src/neutral.ts NeutralResult).
+        result = json.loads(result_body)["result"]
+        assert result.get("engine") == "cloud" and result.get("usage") is not None, result
+        assert result.get("text") == ANSWER_TEXT, result
 
         driver.find_element("css selector", CLOUD_KEY_CLEAR_SELECTOR).click()
         wait_text(driver, CLOUD_KEY_NOTICE_SELECTOR, KEY_CLEARED_TEXT)
@@ -199,8 +215,8 @@ def test_cloud_key_round_trip(browser_name: str, driver: Any) -> None:
         polls_at_clear = len(queries)
         wait.until(lambda _d: len(queries) >= polls_at_clear + POLLS_AFTER_CLEAR)
         later_polls = queries[polls_at_clear + 1 :]
-        assert later_polls and any("relay.chat" in poll for poll in later_polls), later_polls
-        assert not any("relay.cloud" in poll for poll in later_polls), later_polls
+        assert later_polls and any(LOCAL_POLL_QUERY in poll for poll in later_polls), later_polls
+        assert len(anthropic_requests) == 1, anthropic_requests
 
     assert not any(SENTINEL_KEY in text for text in [*bodies, *received, *queries]), received
     assert not any(
