@@ -6,11 +6,11 @@ Every change after the first release ships as a release made by the pipeline. Th
 
 The version lives in five files: [pyproject.toml](../pyproject.toml), [extension/package.json](../extension/package.json), the root entry of [extension/package-lock.json](../extension/package-lock.json), [extension/manifest.base.json](../extension/manifest.base.json), and the `__version__` line of [core/kata_core/__init__.py](../core/kata_core/__init__.py). The code is MIT licensed (`LICENSE`). [pyproject.toml](../pyproject.toml) and [extension/package.json](../extension/package.json) both carry `"MIT"` as their licence field. A release does not change the licence. The `PyJWT[crypto]==2.13.0` dependency in [pyproject.toml](../pyproject.toml) is MIT licensed and pinned.
 
-The repo started at `0.0.0` on purpose: the first release was `v0.1.0`, a minor bump. The current version is `0.1.10`. Audits and fix tasks must not change the version.
+The repo started at `0.0.0` on purpose: the first release was `v0.1.0`, a minor bump. The current version is the `version` in [pyproject.toml](../pyproject.toml); the other four files must match it. Audits and fix tasks must not change the version.
 
 ## Release steps
 
-The bump, the tag and the GitHub release come from the generic release step. A stage releases only when its `pr-title` line in TASKS.md has a `feat`, `fix` or `perf` type; `chore` and `docs` stages do not release.
+The bump, the tag and the GitHub release come from the generic release step. A stage releases only when its `pr-title` line in the task list has a `feat`, `fix` or `perf` type; `chore` and `docs` stages do not release.
 
 The tag triggers [.github/workflows/release-extension.yml](../.github/workflows/release-extension.yml) (see below). The VM takes the new code (see "VM" below).
 
@@ -21,7 +21,7 @@ A push of a `v*` tag runs [.github/workflows/release-extension.yml](../.github/w
 1. Runs the extension tests (`npm --prefix extension test`).
 2. Sets `KATA_EXTENSION_VERSION` from the tag (`v0.1.0` gives `0.1.0`). The build uses it in place of the manifest version.
 3. Builds both browsers (`npm --prefix extension run build`).
-4. Checks both bundles with [scripts/release/check_bundle.py](../scripts/release/check_bundle.py): the manifest version equals the tag, and no file holds `pocket-id.invalid` or a `.ts.net` name. A failing check stops the release before the zips exist.
+4. Checks both bundles with [scripts/release/check_bundle.py](../scripts/release/check_bundle.py): the manifest version equals the tag, and no file holds `pocket-id.invalid` or a tailnet host name. A failing check stops the release before the zips exist.
 5. Zips each build with [scripts/release/make_zip.py](../scripts/release/make_zip.py): `kata-extension-<version>-firefox.zip` and `kata-extension-<version>-chrome.zip`.
 6. Writes `SHA256SUMS` for the two zips.
 7. Attaches both zips and `SHA256SUMS` to the GitHub release for the tag (`gh release upload`, `--clobber`). The pipeline creates that release after the squash merge.

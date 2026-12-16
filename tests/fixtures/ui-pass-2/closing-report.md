@@ -127,7 +127,7 @@ The UI is not declared finished. Open rows are listed under Open rows.
 
 ## Shot files
 
-Per screen, the four built shot files: light 1280, dark 1280, light 390, dark 390. Files are in `.work/design-conformance/built-proto/`. Where no file exists, the cell says n/a with the cause.
+Per screen, the four built shot files: light 1280, dark 1280, light 390, dark 390. Files are in `<stage-work>/design-conformance/built-proto/`. Where no file exists, the cell says n/a with the cause.
 
 - signin: light 1280 built-proto/signin-light-chrome-1280.png; dark 1280 built-proto/signin-dark-chrome-1280.png; light 390 built-proto/signin-light-chrome-390.png; dark 390 built-proto/signin-dark-chrome-390.png
 - signed-out: light 1280 built-proto/signed-out-light-chrome-1280.png; dark 1280 built-proto/signed-out-dark-chrome-1280.png; light 390 built-proto/signed-out-light-chrome-390.png; dark 390 built-proto/signed-out-dark-chrome-390.png

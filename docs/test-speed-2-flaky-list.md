@@ -5,9 +5,9 @@ Built from evidence, not guesses. Each entry names the test id, what the evidenc
 Sources read:
 
 - `.git/gate-runs.jsonl`: one record per gate command with its exit code. It has no test ids, so it shows which browser commands failed, not which test. It gave no per-test evidence.
-- `.work/*/tmp` stage logs: `FAILED tests/...` lines and selenium timeouts, grepped across all stages.
+- `<stage-work>/*/tmp` stage logs: `FAILED tests/...` lines and selenium timeouts, grepped across all stages.
 - `.notes/later.md`: SKIP LOG entries of 2026-12-07 and 2026-12-08 and the two FLAKE entries of 2026-12-08.
-- `.work/test-speed-build/audits/audit-arch-3.md` (finding W3 and item 3 of the fix list).
+- `<stage-work>/test-speed-build/audits/audit-arch-3.md` (finding W3 and item 3 of the fix list).
 - Stage reports named in each entry.
 
 ## Known members (named in the stage brief)
