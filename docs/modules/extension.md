@@ -220,6 +220,17 @@ Settings, Allowed sources (`allowlist`, [extension/src/ui/panel/settingsAllowlis
 - Pending requests: a quiz source request for a host that is not on the list adds a pending row. The owner trusts it or removes it here; nothing is fetched before the owner trusts it.
 - Host text is set as text only, never as markup. The page sends the caller's own rows only.
 
+## Source read on the track confirm screen
+
+The add-on reader turns one pasted or picked source into tree rows for the confirm screen. The contract is in [docs/source-read.md](../source-read.md).
+
+- [extension/src/coreClientSourceRead.ts](../../extension/src/coreClientSourceRead.ts) `readTrackSource` - queues the read with `POST /v1/tracks/{id}/source-reads`, polls the job until it is done or failed, and reads the `rows` as tree input (each row needs its four tree fields). `SOURCE_READ_MAX_CHARS` (30000) is the cap the add-on keeps.
+- [extension/src/backgroundBackendLibrary.ts](../../extension/src/backgroundBackendLibrary.ts) `readTrackSource` - the background backend method that calls it.
+- [extension/src/backgroundPanel.ts](../../extension/src/backgroundPanel.ts) - the `panel:readTrackSource` request (`trackId`, `body`) runs the backend method; a refusal goes back to the panel as a refusal.
+- [extension/src/sidepanelTracks.ts](../../extension/src/sidepanelTracks.ts) `trackHandlers` - the production `readSource` default sends `panel:readTrackSource` with the body cut to `SOURCE_READ_MAX_CHARS`. A test or another caller can pass its own `readSource` dep.
+- Failure reason line: `readFailureReason` shows the fixed copy of the failure code (`failureMessage`) for a core refusal with a code, else `userMessage`. The raw error message is never shown. The confirm screen shows the reason under the failed line.
+- Tests: [extension/tests/coreClientSourceRead.test.ts](../../extension/tests/coreClientSourceRead.test.ts), [extension/tests/readSourceProduction.test.ts](../../extension/tests/readSourceProduction.test.ts), [extension/tests/sourceReadReason.test.ts](../../extension/tests/sourceReadReason.test.ts).
+
 ## Key files
 - [extension/manifest.base.json](../../extension/manifest.base.json) - shared manifest fields and permissions; change only with the feature that needs them.
 - [extension/build/manifest.mjs](../../extension/build/manifest.mjs) - per-browser keys (Chrome side panel, Firefox sidebar and gecko id). See [docs/decisions.md](../decisions.md).

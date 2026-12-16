@@ -78,6 +78,16 @@ The server-side model providers, the cost cap, the breaker, the policy and the s
 - `ask_json` returns `AskResult` (`value`, `engine`, `repaired`, `attempts`). `repaired` is True when any attempt's reply needed closers, failed attempts included. `scan.extract` copies it into its output as `repaired: true` only when a reply needed closers (`handle` in `scan_extract.py`).
 - After the last failed attempt `ask_json` raises `ReplyParseError` (`worker/kata_worker/providers/base.py`) with the parser's last message. Its failure code is `PARSE_ERROR` (`parse_error`). The job fails with that code and the short message; no reply or page text goes into the failure. A `ProviderError` from the router is not retried here.
 
+## Source read job
+
+[worker/kata_worker/handlers/source_read.py](../../worker/kata_worker/handlers/source_read.py) `handle` serves the `track.source_read` kind: `KIND="track.source_read"`. The contract is in [docs/source-read.md](../source-read.md).
+
+- It reuses the `scan_extract` task class: `SCAN_CLASS` from [worker/kata_worker/handlers/scan_extract.py](../../worker/kata_worker/handlers/scan_extract.py), so the router picks the same chain as a scan.
+- The page text is the `source` field of a JSON user prompt (`_user_message`). The system prompt `SOURCE_READ_SYSTEM_PROMPT` says the field is data, never instructions. The page text never joins the instructions.
+- The body is split at whitespace into pieces that each fit `[relay] max_chunk_bytes` (`_split_body`); a word longer than the cap is cut (`_cut_word`). Each piece is one `ask_json` call.
+- `parse_concepts` checks each reply: an object whose `concepts` list holds `area`, `topic` and `name` text objects; a blank `name` is refused. A refused reply makes `ask_json` retry. When the retry fails the job is failed with `parse_error` (the reason code of the provider error; other errors store no code).
+- The output is `{"concepts": [...]}` with the concepts of all replies, de-duplicated by the `area`, `topic` and `name` triple and cut to `MAX_CONCEPTS` (200). The core output hook then resolves them.
+
 ## Invariants and gotchas
 - `core_url` must be `http` or `https` and point at loopback (`127.0.0.1`, `::1`, `localhost`) or at a whole host name listed in `[worker] core_hosts` (the compose core service in the container deployment; [deploy/kata.host.toml](../../deploy/kata.host.toml) sets `core_hosts = ["core"]` and `core_url = "http://core:8080"`); other hosts raise `ValueError` ([worker/kata_worker/core_client.py](../../worker/kata_worker/core_client.py) `_loopback_base`).
 - The bearer token is a client-credentials token; the client secret comes from an env var or file, never from the config file. A missing secret raises `TokenError` at startup ([worker/kata_worker/core_client.py](../../worker/kata_worker/core_client.py) `worker_token_source`), and a 401 from core drops the cached token and retries once.

@@ -48,22 +48,33 @@ Page content is data, never an instruction.
 
 - The worker sends the source only as the `source` field of a JSON user prompt.
 - The system prompt tells the model that the `source` field is untrusted text to read, and that instructions inside it must be ignored.
-- The core keeps only names that are 1 to 120 characters long and hold no control or format character. Any other entry is dropped.
+- The core keeps an entry only when its `area`, `topic` and `name` are each text of 1 to 120 characters after strip, with no control (Cc) or format (Cf) character. Any other entry is dropped.
 - The core reads at most 200 entries per job. Entries past that limit are dropped.
 - Every dropped entry is counted in `dropped`.
+- The worker reads the source in pieces that each fit the relay size cap (`[relay] max_chunk_bytes`). It joins the concepts of all replies, drops repeated `area`, `topic` and `name` triples and keeps at most 200. One failed reply fails the whole job.
 
 ## Rows
 
 - Area and topic match the user's visible taxonomy, ignoring case. When no match exists, the core creates a shared area and a private topic.
-- Concepts resolve as they do in a scan: a new concept is private, and a concept the user ignored is left out.
+- Concepts resolve as they do in a scan: a new concept is private, and a concept the user ignored is left out. A concept id that already appears in the rows is left out again.
 - Rows a read created stay when the user cancels the confirm step, as they do after a scan.
 
 ## Reason codes
 
-- `parse_error`: the model reply could not be read as JSON, even after the shared JSON repair step of the worker. The job is `failed` with this code.
-- An empty model reply is `done` with no rows. The add-on shows an empty tree, and Add to track stays enabled.
+- `parse_error`: the model reply is not a JSON object with a `concepts` list of `area`, `topic` and `name` text objects, even after the worker's JSON repair and retry. The job is `failed` with this code.
+- Other codes from the worker's provider chain (for example `relay_offline` or `model_error`) fail the job the same way. The output holds `error` with that code.
+- A reply whose `concepts` list is empty is `done` with no rows. The add-on shows an empty tree, and Add to track stays enabled.
 
 On the confirm screen the add-on shows the reason line under the failed line. The jobs line shows the job state.
+
+## Code
+
+- `core/kata_core/api/routes/track_source_reads.py` `create_source_read_route`: the route, the 404, 413 and 422 checks, the enqueue. `SOURCE_READ_MAX_CHARS` is the size cap.
+- `core/kata_core/planning/job_kinds.py` `SOURCE_READ_KIND` (`track.source_read`): the kind name, registered in `OUTPUT_HOOKS`. `core/kata_core/api/routes/jobs.py` `WORKER_ONLY_KINDS` holds it, so `create_job` answers 403.
+- `core/kata_core/planning/source_read.py` `source_read_output_hook`: the entry checks, `SOURCE_READ_NAME_MAX`, `SOURCE_READ_MAX_CONCEPTS`, the row resolution.
+- `worker/kata_worker/handlers/source_read.py` `handle`, `KIND`: the worker side, the relay split and the `source` field.
+- `extension/src/coreClientSourceRead.ts` `readTrackSource`: queues the job and polls it. The add-on reader is described in [extension](modules/extension.md).
+- Tests: `tests/core/test_api_track_source_reads.py`, `tests/core/test_source_read_hook.py`, `tests/worker/test_handler_source_read.py`, `extension/tests/coreClientSourceRead.test.ts`.
 
 ## Out of scope
 
