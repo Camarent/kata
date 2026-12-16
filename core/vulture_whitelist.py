@@ -39,7 +39,7 @@ _ = (
     delete_user,
     # Device queue reader: called by tests/device/test_device_queue.py.
     read_queue,
-    # Retrieval writer: called by scripts/bench/lesson_check_bench.py.
+    # Retrieval writer: called by core tests, not core code.
     add_entry,
     # Item map writer: called by tests/core/test_progress_store.py and test_api_course_progress.py, not core.
     add_item_map,

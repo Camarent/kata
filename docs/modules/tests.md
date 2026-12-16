@@ -5,7 +5,7 @@ summary: pytest suites - core (API, repositories, auth, queue, import; needs Pos
 # tests
 
 ## Purpose
-Verify core behaviour against a real Postgres, check repo-level contracts (config keys, README and decisions text, gate list, extension scaffold), test the worker against fakes, and run the end-to-end lesson loop. Test layout: `tests/core/`, `tests/foundation/`, `tests/worker/`, `tests/fakes/` (fake core and fake model servers), `tests/e2e/`, `tests/scripts/` (lesson-check bench in `scripts/bench/`), `tests/browser/` (side panel in real Firefox and Chrome through selenium).
+Verify core behaviour against a real Postgres, check repo-level contracts (config keys, README and decisions text, gate list, extension scaffold), test the worker against fakes, and run the end-to-end lesson loop. Test layout: `tests/core/`, `tests/foundation/`, `tests/worker/`, `tests/fakes/` (fake core and fake model servers), `tests/e2e/`, `tests/scripts/` (script tests), `tests/browser/` (side panel in real Firefox and Chrome through selenium).
 
 Baseline gate timings (before the speed-up) are in [docs/testing.md](../testing.md).
 
@@ -25,7 +25,6 @@ Baseline gate timings (before the speed-up) are in [docs/testing.md](../testing.
 - `tests/core/test_repo_*.py`, [test_job_queue.py](../../tests/core/test_job_queue.py), [test_importer.py](../../tests/core/test_importer.py), [test_provision.py](../../tests/core/test_provision.py) - storage and queue units.
 - [tests/core/test_lesson_check.py](../../tests/core/test_lesson_check.py), [tests/core/test_api_lesson_check.py](../../tests/core/test_api_lesson_check.py) - lesson-check rule order (checker) and `POST /lesson-check` over HTTP.
 - `tests/foundation/` - config, docs, gates, extension, package metadata.
-- [tests/scripts/test_bench_lesson_check.py](../../tests/scripts/test_bench_lesson_check.py) - lesson-check bench runner on a scratch DB (fake embedder only); [test_bench_scoring.py](../../tests/scripts/test_bench_scoring.py) - pure three-state scoring.
 - [tests/scripts/test_install_browsers.py](../../tests/scripts/test_install_browsers.py) - [scripts/dev/install-browsers.sh](../../scripts/dev/install-browsers.sh): install dir, `--status` exit codes, sha256 check; no network.
 - [tests/scripts/test_reader_probe.py](../../tests/scripts/test_reader_probe.py) - [scripts/dev/reader_probe.py](../../scripts/dev/reader_probe.py): corpus, spool feed and result rows with a fake runner and clock, sandbox checks, report and `--check-report` exit codes.
 - [tests/scripts/test_check_all_browser.py](../../tests/scripts/test_check_all_browser.py) - `check-all.sh --browser` cannot combine with another mode; every other pytest marker excludes `browser`; a stub red job makes the merge and full runs exit 1 with `CHECK-ALL FAILED at <job>`, and a browser skip does not end the run early. It also checks that the browser pytest step carries `-n auto` and `--maxprocesses`.
