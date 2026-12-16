@@ -24,6 +24,7 @@ from typing import Any
 import pytest
 
 from browser.chrome_extension import _extension_with_loopback_grant, _load_chrome_extension
+from browser.failure_artifacts import save_failure_artifacts
 from browser.shared_browser import (
     LOOPBACK_HOST_PATTERN,
     _discard_shared,
@@ -38,6 +39,8 @@ REPO = TESTS_BROWSER.parents[1]
 # extension rebuild cannot race these cases. Unset, the cases read the built dist itself.
 EXTENSION_DIST = Path(os.environ.get("KATA_BROWSER_EXTENSION_DIST") or REPO / "extension" / "dist")
 PAGES_DIR = TESTS_BROWSER / "pages"
+# Screenshot, page source and console log of each failed driver case land here (git-ignored).
+FAILURE_ARTIFACT_ROOT = TESTS_BROWSER.parent / "browser-failures"
 INSTALL_SCRIPT = REPO / "scripts" / "dev" / "install-browsers.sh"
 PRINT_DIR_TIMEOUT_SECONDS = 10
 # The path of the Chrome extension copy a case loaded: Chrome derives the extension id from the path,
@@ -189,6 +192,20 @@ def driver(
         shared = _shared_browser(request, _open_driver, browser_name, color_scheme)
         _reset_shared(shared, browser_name)
     yield shared.driver
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(
+    item: pytest.Item, call: pytest.CallInfo[None]
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    """Save the browser artifacts of a failed driver case; the report passes through unchanged.
+
+    Runs at the end of the call phase, before a shared driver is reset for the next case.
+    """
+    report = yield
+    if call.when == "call" and report.failed and "driver" in item.funcargs:
+        save_failure_artifacts(item.funcargs["driver"], item.nodeid, FAILURE_ARTIFACT_ROOT)
+    return report
 
 
 @contextmanager
