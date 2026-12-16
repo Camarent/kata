@@ -39,11 +39,16 @@ def test_panel_track_create_save_sends_track_and_shows_row(browser_name: str, dr
     bodies: list[str] = []
 
     def tracks() -> dict[str, Any]:
+        # The stub answers the POST with the created track (its request is the last one recorded, see stub_core).
+        if received and received[-1] == "POST /v1/tracks":
+            return BETA
         # The list shows Beta once the stub has taken the POST; before that only Alpha.
         items = [ALPHA, BETA] if "POST /v1/tracks" in received else [ALPHA]
         return {"items": items, "next_before_id": None}
 
-    routes: dict[str, Any] = {"/v1/tracks": tracks}
+    # Saving a track with a deadline also creates its goal on the new track (id 2), so the stub answers that POST too.
+    goal = {"id": 1, "name": "Beta", "deadline": "2027-03-01"}
+    routes: dict[str, Any] = {"/v1/tracks": tracks, "/v1/tracks/2/goals": goal}
     with stub_core(routes, received, bodies) as base_url:
         seed_session(driver, base_url)
         grant_host_permission(driver, base_url)

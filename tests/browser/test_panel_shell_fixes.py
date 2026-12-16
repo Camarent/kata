@@ -16,7 +16,7 @@ from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
 LESSON_PATH = "/lesson.html"
-TAB_ORDER = ["scan", "review", "courses", "tracks"]
+TAB_ORDER = ["scan", "courses", "tracks", "review"]
 TAB_SELECTOR = "nav.tabs wa-tab"
 # The active flag and aria-selected of each wa-tab, in bar order (the selector is the script argument).
 TAB_STATE_SCRIPT = """
@@ -115,5 +115,5 @@ def test_scan_strip_separates_state_and_chunk(
             lambda d: d.execute_script("return !!document.querySelector('.scan-strip-chunk')")
         )
         text = driver.execute_script(STRIP_TEXT_SCRIPT)
-    # State and chunk parts must be separated by at least one non-word character, not glued together.
-    assert re.search(r"\w\W+chunk 1 of 1", text), text
+    # State and progress parts must be separated by at least one non-word character, not glued together.
+    assert re.search(r"\w\W+1 of 1 done", text), text

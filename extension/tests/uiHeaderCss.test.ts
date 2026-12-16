@@ -13,9 +13,9 @@ describe("HEADER_CSS", () => {
     expect(header).toMatch(/flex-wrap:\s*nowrap/);
   });
 
-  it("sets the tab labels to the mid text size token", () => {
+  it("sets the tab labels to the xs text size token", () => {
     const tabs = declarationsOf(HEADER_CSS, /\.tabs\s*\.tab\b/);
-    expect(tabs).toMatch(/font-size:\s*var\(--font-size-mid\)/);
+    expect(tabs).toMatch(/font-size:\s*var\(--font-size-xs\)/);
   });
 
   it("sets the Settings button and the exam mode switch to the header size", () => {

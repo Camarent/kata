@@ -1,6 +1,6 @@
 """Browser proof of the Settings home sections: named headings, their controls, and no exam control.
 
-The settings home groups its rows under a heading and a short line each. The Settings tab holds no
+The settings home is one button per page, then an About section. The Settings tab holds no
 exam mode control. Runs once per browser (browser_name param, see conftest.py). A missing browser,
 driver or selenium skips that case; nothing here reaches beyond 127.0.0.1.
 """
@@ -22,13 +22,18 @@ HOME_ROW_SELECTOR = "section.settings-home li.settings-row"
 SECTION_SELECTOR = "section.settings-section"
 EXAM_CONTROL_SELECTORS = ("wa-switch.exam-mode-switch", "button.open-exam-entry")
 
-EXPECTED_SECTIONS = {
-    "Account and server": ["Connection", "Cloud key"],
-    "Models": ["Start", "Measure", "Status", "Use engine", "Check model", "Save settings"],
-    "Scanning": ["Auto-scan sites", "Ignored words and topics"],
-    "Appearance": ["Appearance", "Jokes"],
-    "About": [],
-}
+OPEN_MODELS_SCRIPT = "document.querySelector('section.settings-home wa-button.open-models').click();"
+# The settings home is one button per page, in this order, then the About section.
+EXPECTED_HOME_BUTTONS = [
+    "Connection",
+    "Auto-scan sites",
+    "Jokes",
+    "Appearance",
+    "Allowed sources",
+    "Ignored words and topics",
+    "Models",
+    "Cloud key",
+]
 
 
 def _open_signed_in_panel(driver: Any, browser_name: str, core_base: str) -> None:
@@ -73,15 +78,19 @@ def _sections(driver: Any) -> dict[str, dict[str, Any]]:
     return {row["heading"]: row for row in rows}
 
 
+def _home_button_labels(driver: Any) -> list[str]:
+    script = "return [...document.querySelectorAll(arguments[0] + ' wa-button')].map((b) => b.textContent.trim());"
+    return driver.execute_script(script, HOME_ROW_SELECTOR)
+
+
 def test_sections_and_controls(browser_name: str, driver: Any) -> None:
     with stub_core({}) as core_base:
         _open_signed_in_panel(driver, browser_name, core_base)
         _open_settings_tab(driver)
+        assert _home_button_labels(driver) == EXPECTED_HOME_BUTTONS
         sections = _sections(driver)
-        assert {heading: row["controls"] for heading, row in sections.items()} == EXPECTED_SECTIONS
-        assert all(row["line"].strip() for row in sections.values())
-        # Dict equality ignores order, so the page order is checked on the keys.
-        assert list(sections) == list(EXPECTED_SECTIONS)
+        assert list(sections) == ["About"]
+        assert sections["About"]["line"].strip()
 
 
 def test_rows_have_no_second_box(browser_name: str, driver: Any) -> None:
@@ -111,6 +120,8 @@ def test_use_engine_on_one_row(browser_name: str, driver: Any) -> None:
     with stub_core({}) as core_base:
         _open_signed_in_panel(driver, browser_name, core_base)
         _open_settings_tab(driver)
+        # The engine select and Use engine live on the Models page, not on the settings home.
+        driver.execute_script(OPEN_MODELS_SCRIPT)
         webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
         wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
         tops = wait.until(lambda d: _engine_and_use_tops(d))
