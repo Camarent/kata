@@ -5,6 +5,31 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.31] - 2026-12-16
+
+### Fixed
+
+- reset shared browser before extension-storage reset case; close chrome side panel on reset
+- exit 2 when paths_changed cannot read the extension list
+- drop min-width 0 from header chip so the 36px control rule holds
+- keep 8px gap around tab labels at 390px with xs tab font
+- give the quiz pin tests two new concepts
+- keep running chunk label, row label width and stale scan test copy
+
+### Changed
+
+- one cdp_http helper for the CDP HTTP calls
+- describe shared browser, tier choice and public-word fixes
+- move shared-browser pool out of conftest and split _open_driver
+- merge tier and worker cap match check-all.sh
+- cite merge-gate failure record, drop unsourced relay claim
+- browser marker runs at merge and in CI, fix stale claims
+- record loaded repeats and temp and process leak check
+- record shared-browser tier time and three repeat results
+- time Firefox q-s and t-z chunks in the closing record
+- record firefox browser tier failures and run time
+- record 24 failing Chrome browser cases before red fix
+
 ## [0.4.30] - 2026-12-15
 
 ### Added
