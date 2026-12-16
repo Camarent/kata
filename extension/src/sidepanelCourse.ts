@@ -1,4 +1,4 @@
-import type { CourseLink, CourseList } from "./messages";
+import type { CourseLink, CourseList, PanelMessage } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { ListItem, NamedList } from "./coreClientTypes";
 import type { PanelHandlers } from "./types";
@@ -91,6 +91,15 @@ async function loadListItems(
     screen.itemsFailed = true;
   }
   draw();
+}
+
+/** Sends a course write; a core refusal keeps its status and code so the panel can show the matching text. */
+async function sendCourseWrite(api: Pick<PanelChromeLike, "runtime">, message: PanelMessage): Promise<void> {
+  const reply = await api.runtime.sendMessage(message);
+  if (!reply.ok) {
+    if (reply.status !== undefined) throw new CoreHttpError(reply.status, reply.code);
+    throw new Error(reply.error);
+  }
 }
 
 /** The course handlers of the Courses tab, its course preview and its course page; each change reloads the list from the core. */
@@ -203,21 +212,12 @@ export function courseHandlers(deps: {
       draw();
     },
     async onCreateCourse(title: string) {
-      const reply = await api.runtime.sendMessage({ type: "panel:createCourse", title });
-      // A core refusal keeps its status and code so the panel can show the matching text.
-      if (!reply.ok) {
-        if (reply.status !== undefined) throw new CoreHttpError(reply.status, reply.code);
-        throw new Error(reply.error);
-      }
+      await sendCourseWrite(api, { type: "panel:createCourse", title });
       await loadCourses();
       draw();
     },
     async onRegenerateCourse(courseId: number) {
-      const reply = await api.runtime.sendMessage({ type: "panel:regenerateCourse", courseId });
-      if (!reply.ok) {
-        if (reply.status !== undefined) throw new CoreHttpError(reply.status, reply.code);
-        throw new Error(reply.error);
-      }
+      await sendCourseWrite(api, { type: "panel:regenerateCourse", courseId });
       await loadCourses();
       draw();
     },
