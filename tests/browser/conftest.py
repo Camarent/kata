@@ -24,7 +24,7 @@ from typing import Any
 import pytest
 
 from browser.chrome_extension import _extension_with_loopback_grant, _load_chrome_extension
-from browser.failure_artifacts import save_failure_artifacts
+from browser.failure_artifacts import record_if_failed
 from browser.shared_browser import (
     LOOPBACK_HOST_PATTERN,
     _discard_shared,
@@ -203,9 +203,7 @@ def pytest_runtest_makereport(
     Runs at the end of the call phase, before a shared driver is reset for the next case.
     """
     report = yield
-    if call.when == "call" and report.failed and "driver" in item.funcargs:
-        save_failure_artifacts(item.funcargs["driver"], item.nodeid, FAILURE_ARTIFACT_ROOT)
-    return report
+    return record_if_failed(item, call, report, FAILURE_ARTIFACT_ROOT)
 
 
 @contextmanager

@@ -101,3 +101,98 @@ def test_hostile_test_id_stays_inside_root(tmp_path: Path, hostile_id: str) -> N
     assert folder.parent == root
     assert folder.resolve().is_relative_to(root.resolve())
     assert not (tmp_path / "escape").exists()
+
+
+CONFTEST_PATH = Path(__file__).parents[1] / "browser" / "conftest.py"
+TESTS_DIR = Path(__file__).parents[1]
+
+
+class StubItem:
+    """The pytest item fields the hook reads: nodeid and funcargs."""
+
+    def __init__(self, funcargs: dict[str, Any]) -> None:
+        self.nodeid = "tests/browser/test_x.py::test_y[chrome]"
+        self.funcargs = funcargs
+
+
+class StubCall:
+    """The pytest CallInfo field the hook reads: when."""
+
+    def __init__(self, when: str) -> None:
+        self.when = when
+
+
+class StubReport:
+    """The pytest TestReport field the hook reads: failed."""
+
+    def __init__(self, failed: bool) -> None:
+        self.failed = failed
+
+
+def _load_browser_conftest() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("browser_conftest_under_test", CONFTEST_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_failed_call_with_driver_saves_the_artifacts(tmp_path: Path) -> None:
+    item = StubItem({"driver": StubDriver()})
+    report = StubReport(failed=True)
+
+    returned = failure_artifacts.record_if_failed(item, StubCall("call"), report, tmp_path)
+
+    folder = tmp_path / failure_artifacts.artifact_folder_name(item.nodeid)
+    assert (folder / "screenshot.png").read_bytes() == PNG_BYTES
+    assert returned is report
+
+
+def test_passed_call_saves_nothing(tmp_path: Path) -> None:
+    item = StubItem({"driver": StubDriver()})
+    report = StubReport(failed=False)
+
+    returned = failure_artifacts.record_if_failed(item, StubCall("call"), report, tmp_path)
+
+    assert not any(path.is_file() for path in tmp_path.rglob("*"))
+    assert returned is report
+
+
+def test_failed_setup_saves_nothing(tmp_path: Path) -> None:
+    item = StubItem({"driver": StubDriver()})
+    report = StubReport(failed=True)
+
+    returned = failure_artifacts.record_if_failed(item, StubCall("setup"), report, tmp_path)
+
+    assert not any(path.is_file() for path in tmp_path.rglob("*"))
+    assert returned is report
+
+
+def test_failed_call_without_driver_saves_nothing(tmp_path: Path) -> None:
+    item = StubItem({})
+    report = StubReport(failed=True)
+
+    returned = failure_artifacts.record_if_failed(item, StubCall("call"), report, tmp_path)
+
+    assert not any(path.is_file() for path in tmp_path.rglob("*"))
+    assert returned is report
+
+
+def test_makereport_hook_saves_into_the_artifact_root_and_returns_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.syspath_prepend(str(TESTS_DIR))
+    conftest = _load_browser_conftest()
+    monkeypatch.setattr(conftest, "FAILURE_ARTIFACT_ROOT", tmp_path)
+    item = StubItem({"driver": StubDriver()})
+    report = StubReport(failed=True)
+    hook = conftest.pytest_runtest_makereport(item, StubCall("call"))
+
+    next(hook)
+    with pytest.raises(StopIteration) as stop:
+        hook.send(report)
+
+    assert stop.value.value is report
+    assert (
+        tmp_path / failure_artifacts.artifact_folder_name(item.nodeid) / "screenshot.png"
+    ).is_file()

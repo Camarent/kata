@@ -52,3 +52,14 @@ def save_failure_artifacts(driver: Any, test_id: str, root: Path) -> Path:
     _save_one(folder / PAGE_SOURCE_NAME, lambda: driver.page_source)
     _save_one(folder / CONSOLE_LOG_NAME, lambda: json.dumps(driver.get_log("browser"), indent=2))
     return folder
+
+
+def record_if_failed(item: Any, call: Any, report: Any, root: Path) -> Any:
+    """Save the artifacts of a failed call phase that has a driver; return report unchanged.
+
+    item needs funcargs and nodeid, call needs when, report needs failed (pytest objects in a hook).
+    Only the call phase of a failed test with a driver fixture saves anything.
+    """
+    if call.when == "call" and report.failed and "driver" in item.funcargs:
+        save_failure_artifacts(item.funcargs["driver"], item.nodeid, root)
+    return report
