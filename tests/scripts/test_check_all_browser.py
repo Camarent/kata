@@ -167,6 +167,8 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
     (root / "scripts" / "dev" / "check-all.sh").write_text(
         SCRIPT.read_text(encoding="utf-8"), encoding="utf-8"
     )
+    for rel in ("scripts/dev/paths_changed.py", "scripts/dev/extension-paths.txt"):
+        (root / rel).write_text((REPO_ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8")
     browsers = (
         STUB_BROWSERS.replace("*) exit 1", "*) exit 0") if browsers_present else STUB_BROWSERS
     )
@@ -193,17 +195,43 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
         (root / rel).mkdir(parents=True)
 
 
+def _sandbox_git_repo(root: Path, changed_path: str | None) -> None:
+    """Make the sandbox a git repo: one commit of the sandbox, then a second that adds changed_path.
+
+    The first commit is HEAD~1 for the merge base. With changed_path None there is no second commit.
+    """
+    identity = ("-c", "user.name=merge-test", "-c", "user.email=merge-test@example.invalid")
+    git = ["git", *identity, "-C", str(root)]
+    subprocess.run([*git, "init", "-q"], capture_output=True, check=True)
+    subprocess.run([*git, "add", "-A"], capture_output=True, check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "sandbox"], capture_output=True, check=True)
+    if changed_path is None:
+        return
+    target = root / changed_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("changed\n", encoding="utf-8")
+    subprocess.run([*git, "add", "-A"], capture_output=True, check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "change"], capture_output=True, check=True)
+
+
 def _run_merge_sandbox(
-    root: Path, fail_arg: str | None, mode: str | None = "--merge", editor_exit: int = 0
+    root: Path,
+    fail_arg: str | None,
+    mode: str | None = "--merge",
+    editor_exit: int = 0,
+    merge_base: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     env = dict(
         os.environ, KATA_QRUN=str(root / "qrun.py"), TMPDIR=str(root), XDG_STATE_HOME=str(root)
     )
     env.pop("STUB_FAIL", None)
+    env.pop("KATA_MERGE_BASE", None)
     env["STUB_MARK_ARG"] = "editor"
     env["STUB_MARK_EXIT"] = str(editor_exit)
     if fail_arg is not None:
         env["STUB_FAIL"] = fail_arg
+    if merge_base is not None:
+        env["KATA_MERGE_BASE"] = merge_base
     return subprocess.run(
         ["bash", str(root / "scripts" / "dev" / "check-all.sh"), *([mode] if mode else [])],
         capture_output=True,
@@ -251,6 +279,39 @@ def test_merge_green_run_skips_browser_without_ending_the_run() -> None:
     assert "CHECK-ALL OK (merge)" in result.stdout
 
 
+# In merge, the chrome engine job runs the full tier ("browser and chrome") or the smoke ("browser and smoke").
+# STUB_FAIL on "browser and chrome" turns only the full-tier job red, so the red line names the tier.
+def test_merge_runs_the_full_browser_tier_when_the_diff_touches_the_extension() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _sandbox(root)
+        _sandbox_git_repo(root, "extension/src/panel.ts")
+        result = _run_merge_sandbox(root, fail_arg="browser and chrome", merge_base="HEAD~1")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "CHECK-ALL FAILED at browser_chrome" in result.stdout
+
+
+def test_merge_keeps_the_smoke_job_when_the_diff_misses_the_extension() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _sandbox(root)
+        _sandbox_git_repo(root, "docs/notes.md")
+        result = _run_merge_sandbox(root, fail_arg="browser and chrome", merge_base="HEAD~1")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "CHECK-ALL OK (merge)" in result.stdout
+
+
+def test_merge_runs_the_full_browser_tier_when_the_base_cannot_be_diffed() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _sandbox(root)
+        _sandbox_git_repo(root, None)
+        result = _run_merge_sandbox(root, fail_arg="browser and chrome", merge_base="no-such-ref")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "running the full browser tier" in result.stderr
+    assert "CHECK-ALL FAILED at browser_chrome" in result.stdout
+
+
 def test_chrome_job_runs_without_the_firefox_gate() -> None:
     # Browsers absent, full run (no mode flag): the chrome step still runs (STUB_FAIL turns that step red), and only
     # the firefox job prints the skip line. --merge runs the smoke job instead, which needs firefox.
@@ -290,10 +351,10 @@ def test_build_runs_once_before_browser_jobs() -> None:
     # The build runs once in the parent, before the parallel jobs start; no job rebuilds extension/dist.
     script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
     body = script.split('\ncase "$MODE" in\n', 1)[1]
-    for prefix in ("merge)", "full)"):
+    for prefix, job_runner in (("merge)", "run_merge_jobs"), ("full)", "run_parallel")):
         line = next(x for x in body.splitlines() if x.lstrip().startswith(prefix))
         assert line.count("build_extension") == 1, line
-        assert line.index("build_extension") < line.index("run_parallel"), line
+        assert line.index("build_extension") < line.index(job_runner), line
     assert script.count("step extension-build") == 1, "only build_extension may build the extension"
     extension_job = script.split("run_extension_tests() {\n", 1)[1].split("\n}\n", 1)[0]
     assert "build_extension" not in extension_job, extension_job
@@ -305,7 +366,7 @@ def test_browser_step_runs_after_extension_build_in_every_mode() -> None:
     script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
     body = script.split('\ncase "$MODE" in\n', 1)[1]
     merge_line = next(line for line in body.splitlines() if line.lstrip().startswith("merge)"))
-    assert merge_line.index("build_extension") < merge_line.index("run_parallel"), merge_line
+    assert merge_line.index("build_extension") < merge_line.index("run_merge_jobs"), merge_line
     full_line = next(line for line in body.splitlines() if line.lstrip().startswith("full)"))
     assert full_line.index("build_extension") < full_line.index("run_parallel"), full_line
     browser_line = next(line for line in body.splitlines() if line.lstrip().startswith("browser)"))
@@ -317,17 +378,19 @@ def test_browser_job_runs_beside_the_extension_job_in_merge_and_full() -> None:
     script = (REPO_ROOT / "scripts" / "dev" / "check-all.sh").read_text(encoding="utf-8")
     assert "run_extension_then_browser" not in script
     body = script.split('\ncase "$MODE" in\n', 1)[1]
-    lines = {
-        prefix: next(x for x in body.splitlines() if x.lstrip().startswith(prefix))
-        for prefix in ("merge)", "full)")
-    }
-    for line in lines.values():
-        assert "extension=run_extension_tests" in line, line
-    # --merge runs only the browser smoke (one job); --full runs every browser case in two engine jobs.
-    assert "browser_smoke=run_browser_smoke" in lines["merge)"], lines["merge)"]
-    assert "browser_firefox" not in lines["merge)"], lines["merge)"]
-    assert "browser_firefox=run_browser_firefox" in lines["full)"], lines["full)"]
-    assert "browser_chrome=run_browser_chrome" in lines["full)"], lines["full)"]
+    full_line = next(x for x in body.splitlines() if x.lstrip().startswith("full)"))
+    merge_jobs = script.split("run_merge_jobs() {\n", 1)[1].split("\n}\n", 1)[0]
+    assert "extension=run_extension_tests" in merge_jobs, merge_jobs
+    assert "extension=run_extension_tests" in full_line, full_line
+    # --merge runs the browser smoke (one job) unless the diff touches the extension; then both engine jobs.
+    assert "browser_jobs=(browser_smoke=run_browser_smoke)" in merge_jobs, merge_jobs
+    assert (
+        "browser_jobs=(browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome)"
+        in merge_jobs
+    ), merge_jobs
+    # --full runs every browser case in two engine jobs.
+    assert "browser_firefox=run_browser_firefox" in full_line, full_line
+    assert "browser_chrome=run_browser_chrome" in full_line, full_line
 
 
 def test_browser_job_loads_a_copy_of_the_extension_taken_after_the_build() -> None:

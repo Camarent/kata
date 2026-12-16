@@ -146,7 +146,7 @@ def test_failed_scan_shows_failed_state_and_retry(
         assert not (isinstance(reply, dict) and "error" in reply), reply
         wait.until(
             lambda d: d.execute_script(
-                f"const s = document.querySelector('{STRIP_STATE_SELECTOR}'); return !!s && s.textContent === 'Scan failed';"
+                f"const s = document.querySelector('{STRIP_STATE_SELECTOR}'); return !!s && s.textContent === 'Failed';"
             )
         )
         buttons = driver.execute_script(

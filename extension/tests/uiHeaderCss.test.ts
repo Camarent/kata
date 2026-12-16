@@ -3,7 +3,9 @@ import { HEADER_CSS } from "../src/ui/panel/headerCss";
 
 /** The declarations of the rule whose selector list matches `selector`, as one string. */
 function declarationsOf(css: string, selector: RegExp): string {
-  const rule = css.match(new RegExp(`(${selector.source})[^{]*\\{([^}]*)\\}`, "m"));
+  const rule = css.match(
+    new RegExp(`(${selector.source})[^{]*\\{([^}]*)\\}`, "m"),
+  );
   return rule?.[2] ?? "";
 }
 
@@ -13,15 +15,21 @@ describe("HEADER_CSS", () => {
     expect(header).toMatch(/flex-wrap:\s*nowrap/);
   });
 
-  it("sets the tab labels to the mid text size token", () => {
+  it("sets the tab labels to the xs text size token", () => {
     const tabs = declarationsOf(HEADER_CSS, /\.tabs\s*\.tab\b/);
-    expect(tabs).toMatch(/font-size:\s*var\(--font-size-mid\)/);
+    expect(tabs).toMatch(/font-size:\s*var\(--font-size-xs\)/);
   });
 
   it("sets the Settings button and the exam mode switch to the header size", () => {
-    const settings = declarationsOf(HEADER_CSS, /\.panel-head\s+wa-button\.open-settings::part\(base\)/);
+    const settings = declarationsOf(
+      HEADER_CSS,
+      /\.panel-head\s+wa-button\.open-settings::part\(base\)/,
+    );
     expect(settings).toMatch(/font-size:\s*var\(--font-size-small\)/);
-    const exam = declarationsOf(HEADER_CSS, /\.panel-head\s+wa-switch\.exam-mode-switch/);
+    const exam = declarationsOf(
+      HEADER_CSS,
+      /\.panel-head\s+wa-switch\.exam-mode-switch/,
+    );
     expect(exam).toMatch(/font-size:\s*var\(--font-size-small\)/);
     expect(exam).toMatch(/min-height:\s*36px/);
   });
@@ -32,12 +40,25 @@ describe("HEADER_CSS", () => {
   });
 
   it("gives the chip, the Focus mode button and the Settings button the radius token", () => {
-    const shared = declarationsOf(HEADER_CSS, /\.panel-head\s+wa-button::part\(base\)/);
+    const shared = declarationsOf(
+      HEADER_CSS,
+      /\.panel-head\s+wa-button::part\(base\)/,
+    );
     expect(shared).toMatch(/border-radius:\s*var\(--radius\)/);
     const chip = declarationsOf(HEADER_CSS, /\.panel-head\s+\.connind/);
     expect(chip).toMatch(/border-radius:\s*var\(--radius\)/);
-    const settings = declarationsOf(HEADER_CSS, /\.panel-head\s+wa-button\.open-settings::part\(base\)/);
+    const settings = declarationsOf(
+      HEADER_CSS,
+      /\.panel-head\s+wa-button\.open-settings::part\(base\)/,
+    );
     expect(settings).toMatch(/border-radius:\s*var\(--radius\)/);
+  });
+
+  it("wraps the header below 360 px so Settings stays in the panel", () => {
+    const narrow = HEADER_CSS.match(
+      /@media\s*\(max-width:\s*359px\)\s*\{\s*\.panel-head\s*\{([^}]*)\}/,
+    );
+    expect(narrow?.[1] ?? "").toMatch(/flex-wrap:\s*wrap/);
   });
 
   it("uses no hex colour", () => {

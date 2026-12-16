@@ -107,7 +107,8 @@ def _waiter(wait: Any, driver: Any, selector: str) -> None:
 def test_tracks_show_goal_data(browser_name: str, driver: Any) -> None:
     routes: dict[str, Any] = {
         "/v1/tracks": STUB_TRACKS,
-        f"/v1/tracks/{TRACK_ID}/goals": [STUB_GOAL],
+        # The panel reads the first goal of every track in one batch request.
+        "/v1/tracks/goals": {"goals": {str(TRACK_ID): [STUB_GOAL]}},
         f"/v1/tracks/{TRACK_ID}/goals/{GOAL_ID}/sources": STUB_SOURCES,
     }
     with signed_in_panel(driver, browser_name, "light", routes) as (_, wait, received):
@@ -127,7 +128,7 @@ def test_tracks_show_goal_data(browser_name: str, driver: Any) -> None:
         source_row = _text(driver, "section.track-detail .sources li")
         assert TRACK_SOURCES[0] in source_row
         assert SOURCE_ADDED in source_row
-    assert f"GET /v1/tracks/{TRACK_ID}/goals" in received
+    assert "GET /v1/tracks/goals" in received
     assert f"GET /v1/tracks/{TRACK_ID}/goals/{GOAL_ID}/sources" in received
 
 

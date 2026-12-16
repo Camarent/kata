@@ -3,6 +3,7 @@
 The driver fixture is parametrized over firefox and chrome. A browser or driver binary that is
 missing skips that case with a message; it never fails the run. Firefox and geckodriver come from
 scripts/dev/install-browsers.sh (pinned); Chrome and chromedriver are looked up on PATH.
+The xdist worker's shared browsers live in shared_browser.py.
 """
 
 from __future__ import annotations
@@ -10,18 +11,26 @@ from __future__ import annotations
 import functools
 import json
 import os
-import shutil
 import subprocess
 import tempfile
 import threading
-import urllib.request
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from shutil import which
 from typing import Any
 
 import pytest
+
+from browser.chrome_extension import _extension_with_loopback_grant, _load_chrome_extension
+from browser.shared_browser import (
+    LOOPBACK_HOST_PATTERN,
+    _discard_shared,
+    _reset_shared,
+    _shared_browser,
+    _shareable,
+)
 
 TESTS_BROWSER = Path(__file__).resolve().parent
 REPO = TESTS_BROWSER.parents[1]
@@ -31,11 +40,9 @@ EXTENSION_DIST = Path(os.environ.get("KATA_BROWSER_EXTENSION_DIST") or REPO / "e
 PAGES_DIR = TESTS_BROWSER / "pages"
 INSTALL_SCRIPT = REPO / "scripts" / "dev" / "install-browsers.sh"
 PRINT_DIR_TIMEOUT_SECONDS = 10
-CDP_TIMEOUT_SECONDS = 20
 # The path of the Chrome extension copy a case loaded: Chrome derives the extension id from the path,
 # so panel_page.py reads it from this variable. The fixture sets it and removes it at teardown.
 CHROME_LOADED_PATH_ENV = "KATA_BROWSER_CHROME_EXTENSION_PATH"
-LOOPBACK_HOST_PATTERN = "http://127.0.0.1/*"
 FIREFOX_GECKO_ID = "kata@kata.invalid"
 # Fixed uuid for the Firefox extension origin: moz-extension://<uuid>/sidepanel.html is known.
 FIREFOX_EXTENSION_UUID = "6f1c3d2e-8a4b-4c5d-9e7f-0a1b2c3d4e5f"
@@ -151,126 +158,127 @@ def granted_hosts() -> list[str]:
     return [LOOPBACK_HOST_PATTERN]
 
 
-def _extension_with_loopback_grant(
-    source: Path, target: Path, grant: bool = True, hosts: list[str] | None = None
-) -> Path:
-    """Copy the built extension to target with 127.0.0.1 granted as a host permission.
-
-    Headless Chrome never answers permissions.request, so the tests grant the loopback origin in the
-    manifest copy instead (a match pattern ignores the port, so any stub port is covered). With grant
-    False the copy drops the loopback pattern from the built manifest's host permissions: the negative
-    control for the spike (the shipped build already lists it).
-    """
-    shutil.copytree(source, target)
-    manifest_path = target / "manifest.json"
-    manifest = json.loads(manifest_path.read_text())
-    if grant:
-        # hosts replaces the loopback grant (the Anthropic spike grants its own API host); [] grants nothing.
-        manifest["host_permissions"] = [LOOPBACK_HOST_PATTERN] if hosts is None else hosts
-    else:
-        manifest["host_permissions"] = [
-            host for host in manifest.get("host_permissions", []) if host != LOOPBACK_HOST_PATTERN
-        ]
-    manifest_path.write_text(json.dumps(manifest))
-    return target
-
-
-def _load_chrome_extension(driver: Any, path: Path) -> None:
-    """Install the unpacked extension via the browser's CDP Extensions domain; fail on an error reply."""
-    import websocket
-
-    debugger = driver.capabilities["goog:chromeOptions"]["debuggerAddress"]
-    with urllib.request.urlopen(
-        f"http://{debugger}/json/version", timeout=CDP_TIMEOUT_SECONDS
-    ) as resp:
-        ws_url = json.load(resp)["webSocketDebuggerUrl"]
-    conn = websocket.create_connection(ws_url, timeout=CDP_TIMEOUT_SECONDS)
-    try:
-        conn.send(
-            json.dumps(
-                {"id": 1, "method": "Extensions.loadUnpacked", "params": {"path": str(path)}}
-            )
-        )
-        while True:
-            reply = json.loads(conn.recv())
-            if reply.get("id") == 1:
-                break
-    finally:
-        conn.close()
-    if "error" in reply:
-        pytest.fail(f"Extensions.loadUnpacked {path} failed: {reply['error']}")
-
-
 @pytest.fixture
 def driver(
-    browser_name: str, color_scheme: str, loopback_grant: bool, granted_hosts: list[str]
+    request: pytest.FixtureRequest,
+    browser_name: str,
+    color_scheme: str,
+    loopback_grant: bool,
+    granted_hosts: list[str],
 ) -> Iterator[Any]:
-    """A headless selenium driver with the built extension loaded. Quit at teardown.
+    """A headless selenium driver with the built extension loaded. Reset or quit at teardown.
 
-    Each call owns its state, so xdist workers and cases do not share it: a profile dir, a driver
-    port (the driver service picks a free port per instance, port 0) and a temp dir, all removed at
-    teardown.
+    A case with the default grant settings reuses its worker's browser for the engine and colour
+    scheme, reset to a clean state first. A case that sets loopback_grant or granted_hosts gets its
+    own browser, closed at teardown. Each fresh browser owns its state: a profile dir, a driver port
+    (the driver service picks a free port per instance, port 0) and a temp dir, all removed at teardown.
     """
-    webdriver = pytest.importorskip("selenium.webdriver")
+    if not _shareable(loopback_grant, granted_hosts):
+        with _open_driver(browser_name, color_scheme, loopback_grant, granted_hosts) as drv:
+            yield drv
+        return
+    from selenium.common.exceptions import WebDriverException
+    from urllib3.exceptions import HTTPError
+
+    try:
+        shared = _shared_browser(request, _open_driver, browser_name, color_scheme)
+        _reset_shared(shared, browser_name)
+    except (WebDriverException, OSError, HTTPError):
+        # A crashed or hung browser fails only this case: the next case starts a fresh shared browser.
+        _discard_shared(request, browser_name, color_scheme)
+        shared = _shared_browser(request, _open_driver, browser_name, color_scheme)
+        _reset_shared(shared, browser_name)
+    yield shared.driver
+
+
+@contextmanager
+def _open_driver(
+    browser_name: str, color_scheme: str, loopback_grant: bool, granted_hosts: list[str]
+) -> Generator[Any]:
+    """Start one headless selenium driver with the built extension loaded; quit it when the block ends."""
+    pytest.importorskip("selenium.webdriver")
     if browser_name == "firefox":
-        from selenium.webdriver.firefox.options import Options as FirefoxOptions
-        from selenium.webdriver.firefox.service import Service as FirefoxService
-
-        firefox, geckodriver = _firefox_binaries()
-        extension = _require_extension("firefox")
-        with tempfile.TemporaryDirectory(prefix="kata-ff-profile-") as profile:
-            options = FirefoxOptions()
-            options.binary_location = str(firefox)
-            options.add_argument("-headless")
-            # This case's own profile: geckodriver uses it, the TemporaryDirectory removes it.
-            options.add_argument("-profile")
-            options.add_argument(profile)
-            options.set_preference(
-                "extensions.webextensions.uuids",
-                json.dumps({FIREFOX_GECKO_ID: FIREFOX_EXTENSION_UUID}),
-            )
-            # 0 = dark, 1 = light: every page this driver opens reports the scheme (see panel_page.py).
-            options.set_preference(
-                "layout.css.prefers-color-scheme.content-override",
-                FIREFOX_SCHEME_OVERRIDE[color_scheme],
-            )
-            service = FirefoxService(executable_path=str(geckodriver), port=0)
-            drv = webdriver.Firefox(service=service, options=options)
-            try:
-                # Firefox loads the built manifest: its default origins already cover loopback.
-                drv.install_web_extension(str(extension), permanent=False)
-                yield drv
-            finally:
-                drv.quit()
+        with _open_firefox(color_scheme) as drv:
+            yield drv
     else:
-        from selenium.webdriver.chrome.options import Options as ChromeOptions
-        from selenium.webdriver.chrome.service import Service as ChromeService
+        with _open_chrome(loopback_grant, granted_hosts) as drv:
+            yield drv
 
-        chrome, chromedriver = _chrome_binaries()
-        extension = _require_extension("chrome")
-        # Chrome gets its own short temp dir under CHROME_TMP_ROOT; its user-data-dir is a child of it.
-        with tempfile.TemporaryDirectory(dir=CHROME_TMP_ROOT) as chrome_tmp:
-            options = ChromeOptions()
-            options.binary_location = str(chrome)
-            options.add_argument("--headless=new")
-            options.add_argument(f"--user-data-dir={Path(chrome_tmp) / 'profile'}")
-            # Branded Chrome 137+ ignores --load-extension; the extension is installed over CDP instead.
-            options.add_argument("--enable-unsafe-extension-debugging")
-            # The CDP websocket below comes from this test process; the debugger port is local only.
-            options.add_argument("--remote-allow-origins=*")
-            service = ChromeService(
-                executable_path=str(chromedriver),
-                port=0,
-                env={**os.environ, "TMPDIR": chrome_tmp},
+
+@contextmanager
+def _open_firefox(color_scheme: str) -> Generator[Any]:
+    """Start one headless Firefox driver with the built extension; quit it when the block ends."""
+    from selenium import webdriver
+    from selenium.webdriver.firefox.options import Options as FirefoxOptions
+    from selenium.webdriver.firefox.service import Service as FirefoxService
+
+    firefox, geckodriver = _firefox_binaries()
+    extension = _require_extension("firefox")
+    with tempfile.TemporaryDirectory(prefix="kata-ff-profile-") as profile:
+        options = FirefoxOptions()
+        options.binary_location = str(firefox)
+        options.add_argument("-headless")
+        # This case's own profile: geckodriver uses it, the TemporaryDirectory removes it.
+        options.add_argument("-profile")
+        options.add_argument(profile)
+        options.set_preference(
+            "extensions.webextensions.uuids",
+            json.dumps({FIREFOX_GECKO_ID: FIREFOX_EXTENSION_UUID}),
+        )
+        # 0 = dark, 1 = light: every page this driver opens reports the scheme (see panel_page.py).
+        options.set_preference(
+            "layout.css.prefers-color-scheme.content-override",
+            FIREFOX_SCHEME_OVERRIDE[color_scheme],
+        )
+        service = FirefoxService(executable_path=str(geckodriver), port=0)
+        drv = webdriver.Firefox(service=service, options=options)
+        try:
+            # Firefox loads the built manifest: its default origins already cover loopback.
+            drv.install_web_extension(str(extension), permanent=False)
+            yield drv
+        finally:
+            drv.quit()
+
+
+@contextmanager
+def _open_chrome(loopback_grant: bool, granted_hosts: list[str]) -> Generator[Any]:
+    """Start one headless Chrome driver with the built extension copy; quit it when the block ends."""
+    from selenium import webdriver
+    from selenium.webdriver.chrome.options import Options as ChromeOptions
+    from selenium.webdriver.chrome.service import Service as ChromeService
+
+    chrome, chromedriver = _chrome_binaries()
+    extension = _require_extension("chrome")
+    # Chrome gets its own short temp dir under CHROME_TMP_ROOT; its user-data-dir is a child of it.
+    with tempfile.TemporaryDirectory(dir=CHROME_TMP_ROOT) as chrome_tmp:
+        options = ChromeOptions()
+        options.binary_location = str(chrome)
+        options.add_argument("--headless=new")
+        options.add_argument(f"--user-data-dir={Path(chrome_tmp) / 'profile'}")
+        # Branded Chrome 137+ ignores --load-extension; the extension is installed over CDP instead.
+        options.add_argument("--enable-unsafe-extension-debugging")
+        # The CDP websocket below comes from this test process; the debugger port is local only.
+        options.add_argument("--remote-allow-origins=*")
+        service = ChromeService(
+            executable_path=str(chromedriver),
+            port=0,
+            env={**os.environ, "TMPDIR": chrome_tmp},
+        )
+        drv = webdriver.Chrome(service=service, options=options)
+        try:
+            granted = _extension_with_loopback_grant(
+                extension, Path(chrome_tmp) / "extension", loopback_grant, granted_hosts
             )
-            drv = webdriver.Chrome(service=service, options=options)
+            _load_chrome_extension(drv, granted)
+            # Save the outer value: a fresh case must not clear the shared browser's path.
+            previous_path = os.environ.get(CHROME_LOADED_PATH_ENV)
+            os.environ[CHROME_LOADED_PATH_ENV] = str(granted)
             try:
-                granted = _extension_with_loopback_grant(
-                    extension, Path(chrome_tmp) / "extension", loopback_grant, granted_hosts
-                )
-                _load_chrome_extension(drv, granted)
-                os.environ[CHROME_LOADED_PATH_ENV] = str(granted)
                 yield drv
             finally:
-                os.environ.pop(CHROME_LOADED_PATH_ENV, None)
-                drv.quit()
+                if previous_path is None:
+                    os.environ.pop(CHROME_LOADED_PATH_ENV, None)
+                else:
+                    os.environ[CHROME_LOADED_PATH_ENV] = previous_path
+        finally:
+            drv.quit()

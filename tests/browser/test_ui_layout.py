@@ -16,7 +16,8 @@ from typing import Any
 
 import pytest
 
-from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
+from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url, wait_for_signed_in_panel
+from browser.shots import set_viewport
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
@@ -117,9 +118,7 @@ return out;
 
 
 def wait_for_tab_bar(driver: Any) -> None:
-    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-    wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{TAB_BAR_SELECTOR}')"))
+    wait_for_signed_in_panel(driver)
 
 
 def click_tab(driver: Any, name: str) -> None:
@@ -166,14 +165,14 @@ def visible_targets(driver: Any, browser_name: str, view: str) -> list[dict[str,
 
 @pytest.mark.parametrize("width", [PANEL_WIDTH, NARROW_WIDTH])
 def test_panel_does_not_scroll_sideways(browser_name: str, driver: Any, width: int) -> None:
-    driver.set_window_size(width, WINDOW_HEIGHT)
+    set_viewport(driver, width, WINDOW_HEIGHT)
     open_panel(driver, browser_name)
     scroll = driver.execute_script(SCROLL_JS)
     assert scroll["scrollWidth"] <= scroll["clientWidth"], f"width {width}px: {scroll}"
 
 
 def test_scan_rows_clamp_to_two_lines(browser_name: str, driver: Any) -> None:
-    driver.set_window_size(PANEL_WIDTH, WINDOW_HEIGHT)
+    set_viewport(driver, PANEL_WIDTH, WINDOW_HEIGHT)
     open_panel(driver, browser_name)
     heights = driver.execute_script(INJECT_ROW_JS, LONG_LABEL, scan_label_class())
     try:
@@ -184,7 +183,7 @@ def test_scan_rows_clamp_to_two_lines(browser_name: str, driver: Any) -> None:
 
 @pytest.mark.parametrize("view", TARGET_VIEWS)
 def test_touch_targets_are_36px(browser_name: str, driver: Any, view: str) -> None:
-    driver.set_window_size(PANEL_WIDTH, WINDOW_HEIGHT)
+    set_viewport(driver, PANEL_WIDTH, WINDOW_HEIGHT)
     targets = visible_targets(driver, browser_name, view)
     assert targets, f"{view}: no visible button or link"
     small = [t for t in targets if t["width"] < MIN_TARGET_PX or t["height"] < MIN_TARGET_PX]
@@ -193,7 +192,7 @@ def test_touch_targets_are_36px(browser_name: str, driver: Any, view: str) -> No
 
 @pytest.mark.parametrize("width", [PANEL_WIDTH, NARROW_WIDTH])
 def test_signin_form_sits_in_viewport(browser_name: str, driver: Any, width: int) -> None:
-    driver.set_window_size(width, WINDOW_HEIGHT)
+    set_viewport(driver, width, WINDOW_HEIGHT)
     open_panel(driver, browser_name)
     box = driver.execute_script(PANEL_BOX_JS)
     assert box is not None, "no sign-in form on the panel view"

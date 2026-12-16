@@ -16,12 +16,14 @@ from browser.stub_core import stub_core
 
 COURSE_ID = 4
 STUB_LIST = {
-    "items": [{"id": COURSE_ID, "title": "Algebra", "status": "ready", "version": 2, "concept_ids": []}],
+    "items": [
+        {"id": COURSE_ID, "title": "Algebra", "status": "ready", "version": 2, "concept_ids": []}
+    ],
     "limit": 5,
     "total": 1,
 }
 PREVIEW = {
-    "carried": [{"id": 11, "label": "Vectors", "state": "known"}],
+    "carried": [{"id": 11, "label": "Vectors", "state": "known", "mastery": 1.0}],
     "added": [],
     "dropped": [],
 }
@@ -44,7 +46,10 @@ def test_panel_course_page_with_version(browser_name: str, driver: Any) -> None:
     with stub_core(routes, received) as base_url:
         # The stub serves the same dict it was started with, so the course open_url can name the stub port now.
         course_url = f"{base_url}/c/{COURSE_ID}"
-        routes["/v1/courses"] = {**STUB_LIST, "items": [{**STUB_LIST["items"][0], "open_url": course_url}]}
+        routes["/v1/courses"] = {
+            **STUB_LIST,
+            "items": [{**STUB_LIST["items"][0], "open_url": course_url}],
+        }
         # The concepts of the course page come from the regenerate preview: carried and dropped concepts.
         routes[f"/v1/courses/{COURSE_ID}/regenerate-preview"] = PREVIEW
         seed_session(driver, base_url)
@@ -63,6 +68,10 @@ def test_panel_course_page_with_version(browser_name: str, driver: Any) -> None:
         panel_window = driver.current_window_handle
         opened_before = set(driver.window_handles)
         _click(driver, "section.courses-tab li button")
+        # Open course shows the course preview; its Open course page button opens the course page.
+        wait.until(present("section.course-detail li.course-concept"))
+        assert _text(driver, "section.course-detail p.course-version") == "Version 2"
+        _click(driver, "section.course-detail .course-actions button.primary")
         wait.until(present("section.course-page"))
         assert _text(driver, "section.course-page h2") == "Algebra"
         assert _text(driver, "section.course-page p.course-version") == "Version 2"

@@ -22,6 +22,8 @@ LOOPBACK = "127.0.0.1"
 LOCAL_MODEL_KEY = "kata.localModel"
 TABS_SELECTOR = "nav.tabs"
 SETTINGS_TAB_SELECTOR = ".panel-head wa-button.open-settings"
+SETTINGS_HOME_SELECTOR = "section.settings-home"
+MODELS_BUTTON_SELECTOR = "section.settings-home wa-button.open-models"
 ADDRESS_SELECTOR = ".local-model-address"
 PORT_SELECTOR = ".local-model-port"
 STATUS_SELECTOR = ".local-model-status"
@@ -99,6 +101,11 @@ def _open_settings_tab(driver: Any) -> None:
     )
     clicker.until(lambda d: d.find_element("css selector", SETTINGS_TAB_SELECTOR).click() or True)
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+    wait.until(
+        lambda d: d.execute_script(f"return !!document.querySelector('{SETTINGS_HOME_SELECTOR}')")
+    )
+    # The local model form lives on the Models page, opened from the settings home button.
+    driver.find_element("css selector", MODELS_BUTTON_SELECTOR).click()
     wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{ADDRESS_SELECTOR}')"))
 
 

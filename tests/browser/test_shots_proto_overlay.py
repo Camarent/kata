@@ -73,8 +73,23 @@ def _concept() -> dict[str, Any]:
     }
 
 
+def _second_concept() -> dict[str, Any]:
+    # The section quiz pin needs two new concepts (QUIZ_PIN_MIN_NEW_CONCEPTS); "hs" is the second new one.
+    second = CONCEPT_BY_ID["hs"]
+    return {
+        "word": "handshake",
+        "conceptId": CONCEPT_ID + 1 + len(CANDIDATES),
+        "label": second.label,
+        "definition": f"{second.label} in {second.topic}",
+        "state": second.state,
+        "candidates": [],
+    }
+
+
 def _stub_routes() -> dict[str, Any]:
-    blocks = [{"blockId": block_id, "concepts": [_concept()]} for block_id in BLOCK_IDS]
+    blocks = [
+        {"blockId": block_id, "concepts": [_concept(), _second_concept()]} for block_id in BLOCK_IDS
+    ]
     done = {"status": "done", "topic": {"id": 3, "category": "net", "label": "tcp"}, "known": False}
     lists = [
         {"id": LIST_ID, "name": LIST_NAMES[0], "item_count": 2},
@@ -192,6 +207,7 @@ def test_proto_overlay_shot(
         wait,
         _received,
     ):
+
         def prepare() -> None:
             setup(driver, wait, page_server)
             prepared.append(1)

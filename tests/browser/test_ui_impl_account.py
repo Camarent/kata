@@ -55,10 +55,10 @@ REVIEW_ROUTES: dict[str, Any] = {
 TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"
 SETTINGS_BUTTON_SELECTOR = ".panel-head wa-button.open-settings"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
-SCAN_REASON_SELECTOR = "p.server-down"
+SCAN_REASON_SELECTOR = "section.scan-results .scan-page-hint"
 QUIZ_BUTTON_SELECTOR = "button.quiz"
 REVIEW_REASON_SELECTOR = "p.server-down"
-GENERATE_BUTTON_SELECTOR = "section.courses-tab > button.btn"
+GENERATE_BUTTON_SELECTOR = "section.courses-tab .row > button.primary"
 COURSES_REASON_SELECTOR = "section.courses-tab p.notice"
 
 OPEN_CONNECTION_SELECTOR = "section.settings-home .open-connection"

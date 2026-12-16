@@ -11,9 +11,13 @@
 #   scripts/dev/check-all.sh --py     ruff, mypy, pytest (with coverage) only: the Python part of the
 #                                     full run, without the -m filter
 #   scripts/dev/check-all.sh --merge  ruff, mypy, pytest -m 'not e2e and not browser' (with coverage), extension
-#                                     build and test, editor test, and the browser smoke (-m 'browser and
-#                                     smoke', one case per engine; when browsers are installed), run as
-#                                     concurrent jobs
+#                                     build and test, editor test, and the browser tier, run as concurrent
+#                                     jobs. The browser tier is the smoke (-m 'browser and smoke', one case
+#                                     per engine) unless the diff from KATA_MERGE_BASE (default master)
+#                                     touches a path in scripts/dev/extension-paths.txt; then both engine
+#                                     jobs (browser_firefox, browser_chrome) run the full tier. The browser
+#                                     cases need browsers installed; without them the firefox job skips.
+#                                     A failed path check (exit 2) runs the full tier.
 #   merge and full: the extension build runs once, and the browser deps install once, before the
 #                                     jobs start. The jobs (pytest, extension tests and js audit, browser
 #                                     tests, editor tests) run concurrently. The browser tests read a
@@ -68,6 +72,8 @@ QRUN="${KATA_QRUN:-}"
 # and a Chrome, so a big core count would overload the box. Two workers keep the browser load below
 # the pytest and extension jobs that run alongside it.
 BROWSER_MAX_WORKERS=2
+# The base ref --merge diffs against to decide the browser tier (scripts/dev/paths_changed.py).
+KATA_MERGE_BASE="${KATA_MERGE_BASE:-master}"
 
 MODE_FLAG=""
 PYTEST_TARGETS=()
@@ -281,6 +287,31 @@ run_browser_chrome() { run_browser_engine chrome 'browser and chrome'; }
 # engines. The other browser files run in the full gate (docs/test-speed-2-gate-fit.md).
 run_browser_smoke() { run_browser_engine smoke 'browser and smoke'; }
 
+# merge_touches_extension: exit 0 when the diff from KATA_MERGE_BASE touches a path listed in
+# scripts/dev/extension-paths.txt, exit 1 when none is. Exit 2 (git cannot diff the base) counts as a
+# hit: the full browser tier runs rather than the smoke, so a broken base never hides extension tests.
+merge_touches_extension() {
+  local rc=0
+  python3 -I scripts/dev/paths_changed.py "$KATA_MERGE_BASE" || rc=$?
+  if [ "$rc" -eq 2 ]; then
+    echo "check-all: extension path check failed against $KATA_MERGE_BASE; running the full browser tier" >&2
+    return 0
+  fi
+  return "$rc"
+}
+
+# The merge jobs after the shared build: the browser tier is the full engine jobs when the diff
+# touches the extension, otherwise the smoke job alone.
+run_merge_jobs() {
+  local -a browser_jobs
+  if merge_touches_extension; then
+    browser_jobs=(browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome)
+  else
+    browser_jobs=(browser_smoke=run_browser_smoke)
+  fi
+  run_parallel pytest=run_merge_tests extension=run_extension_tests "${browser_jobs[@]}" editor=run_editor
+}
+
 # --browser mode: the firefox job prints its skip line when browsers are missing. Chrome runs
 # only with the browser build and deps prepared (the browser arm of the mode case gates it).
 run_browser() {
@@ -346,7 +377,7 @@ case "$MODE" in
   setup) ;;
   unit)  run_lint; run_tests -m 'not integration and not e2e and not smoke and not browser' ;;
   py)    start_postgres; run_python ;;
-  merge) start_postgres; run_lint; build_extension; prepare_browser; run_parallel pytest=run_merge_tests extension=run_extension_tests browser_smoke=run_browser_smoke editor=run_editor ;;
+  merge) start_postgres; run_lint; build_extension; prepare_browser; run_merge_jobs ;;
   ext)   run_extension; run_editor ;;
   editor) run_editor ;;
   browser) if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; run_browser; else run_browser_firefox; fi ;;

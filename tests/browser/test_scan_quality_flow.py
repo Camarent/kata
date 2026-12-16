@@ -14,6 +14,7 @@ panel and the page tabs are closed at the end.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -120,6 +121,8 @@ return {
   running: document.querySelector(".scan-stop") !== null,
 };
 """
+# The float's running line past chunk 1 of 3: chunks 2 and 3 are in flight together, so either may show.
+CHUNK_PAST_FIRST_RE = re.compile(r"chunk [23] of 3")
 FAILED_REASONS_SCRIPT = "return [...document.querySelectorAll('.scan-failed-chunk .scan-failed-reason')].map((n) => n.textContent);"
 # The text of every result row of the scan results, concept and topic rows alike (both carry li.rrow).
 ROW_TEXTS_SCRIPT = "return [...document.querySelectorAll('section.scan-results li.rrow')].map((n) => n.textContent);"
@@ -372,7 +375,10 @@ def test_scan_quality_streams_chunk_and_strip(
         wait_until(
             driver,
             FLOAT_WAIT_SECONDS,
-            lambda d: "chunk 2 of 3" in _float_text(d, FLOAT_SCAN_STATUS_SELECTOR),
+            # Extract chunks run in parallel (SCAN_EXTRACT_WINDOW), so the float reads the latest of chunks 2 and 3.
+            lambda d: (
+                CHUNK_PAST_FIRST_RE.search(_float_text(d, FLOAT_SCAN_STATUS_SELECTOR)) is not None
+            ),
         )
         # Provider and model come with the chunk answers: the float and the panel strip both show them.
         # The model line arrives with a chunk answer, which may land after the running chunk shows: wait for it.
@@ -390,7 +396,7 @@ def test_scan_quality_streams_chunk_and_strip(
         wait_until(
             driver,
             SCAN_WAIT_SECONDS,
-            lambda d: _strip(d, tabs)["chunk"] == "chunk 2 of 3",
+            lambda d: _strip(d, tabs)["chunk"] == "1 of 3 done",
         )
         wait_until(
             driver,
@@ -596,7 +602,7 @@ def test_rescan_keeps_a_known_concept_marked(
         wait_until(
             driver,
             SCAN_WAIT_SECONDS,
-            lambda d: (_strip(d, tabs)["state"] == "Done" and _strip(d, tabs)["running"] is False),
+            lambda d: _strip(d, tabs)["state"] == "Done" and _strip(d, tabs)["running"] is False,
         )
         # The re-scan's rows come from the core's "new" answers; only the kept mark makes one row known.
         known_rows = _in_window(driver, tabs.panel, KNOWN_ROW_TEXTS_SCRIPT)

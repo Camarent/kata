@@ -65,6 +65,33 @@ jobs:
       - run: npm --prefix editor run build
       - run: npm --prefix editor test
 
+  browser-chrome:
+    # Secretless: the Chrome browser tier only. Chrome ships on the runner image.
+    # Firefox is not installed here: scripts/dev/install-browsers.sh pins the geckodriver sha256 from the
+    # GitHub asset itself (no publisher digest), so that download is not yet proven stable. Firefox stays local.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Python environment
+        run: |
+          uv venv --python 3.14 .venv
+          python3 - > requirements-ci.txt <<'PY'
+          import tomllib
+          with open("pyproject.toml", "rb") as f:
+              d = tomllib.load(f)
+          print("\n".join(d["project"]["dependencies"] + d["dependency-groups"]["dev"]))
+          PY
+          uv pip install --python .venv/bin/python -r requirements-ci.txt -r requirements-browser.txt
+      - run: npm --prefix extension ci
+      - run: npm --prefix extension run build
+      - name: Require Chrome and chromedriver (the tests skip when they are missing)
+        run: |
+          command -v google-chrome || command -v chromium || command -v chromium-browser
+          command -v chromedriver
+      - run: .venv/bin/python -m pytest tests/browser -m 'browser and chrome' -n auto --maxprocesses 2
+
   extension-package:
     # Unsigned, generic add-on zips of the pushed commit: download them from the run's artifacts.
     # Only a master push or a manual run packages; pull requests build and test in `checks`.
