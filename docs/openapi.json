@@ -3143,6 +3143,32 @@
         "title": "SignalIn",
         "type": "object"
       },
+      "SourceReadIn": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "title": "SourceReadIn",
+        "type": "object"
+      },
+      "SourceReadQueuedOut": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "SourceReadQueuedOut",
+        "type": "object"
+      },
       "StartIn": {
         "properties": {
           "site_host": {
@@ -11736,6 +11762,74 @@
           }
         },
         "summary": "Add Source Route"
+      }
+    },
+    "/v1/tracks/{track_id}/source-reads": {
+      "post": {
+        "description": "Queue a source read for the track: 202 with the job id.\n\n404 when the track is missing or belongs to another user, 413 when the body is over\n`SOURCE_READ_MAX_CHARS`, 422 when it is blank after strip. Nothing is queued on a refusal.",
+        "operationId": "create_source_read_route_v1_tracks__track_id__source_reads_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Track Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceReadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceReadQueuedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Source Read Route"
       }
     }
   }
