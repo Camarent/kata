@@ -56,7 +56,7 @@ Each mode of `check-all.sh` runs one part of the chain:
 
 CI is [.github/workflows/ci.yml](../.github/workflows/ci.yml). Its jobs:
 
-- `browser-chrome`: the Chrome browser tier only (`-m 'browser and chrome'`), on the runner image's Chrome; Firefox is not installed there.
+- `browser-chrome`: the Chrome browser tier only (`-m 'browser and chrome'`), on the runner image's Chrome; Firefox is not installed there. On failure it uploads `tests/browser-failures/` (screenshot, page source and console log per failed case, see [docs/modules/tests.md](modules/tests.md)) as the `browser-failures` artifact.
 - `checks`: installs [pyproject.toml](../pyproject.toml) with uv, then runs ruff (`ruff check .`), mypy (`core` and the
   remaining model smoke scripts in `scripts/smoke/`), pytest (`pytest tests -m 'not flaky and not browser'`, no coverage), the extension build and
   `npm test`, then the editor steps (`npm --prefix editor ci`, `npm --prefix editor run build`,
