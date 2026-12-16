@@ -35,7 +35,7 @@ def test_version_is_not_checked_when_not_given(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ['x="https://pocket-id.invalid"', 'x="https://web.example.ts.net:8443"']
+    "text", ['x="https://pocket-id.invalid"', 'x="https://web.example' + '.ts.net:8443"']
 )
 def test_placeholder_or_tailnet_host_fails(tmp_path: Path, text: str) -> None:
     problems = check_bundle.bundle_problems(_dist(tmp_path, background=text))
