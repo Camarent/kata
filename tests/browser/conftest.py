@@ -15,7 +15,8 @@ import subprocess
 import tempfile
 import threading
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import ExitStack, contextmanager, suppress
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from shutil import which
@@ -201,16 +202,192 @@ def _load_chrome_extension(driver: Any, path: Path) -> None:
         pytest.fail(f"Extensions.loadUnpacked {path} failed: {reply['error']}")
 
 
+DEFAULT_COLOR_SCHEME = "dark"
+SHARED_HOSTS = [LOOPBACK_HOST_PATTERN]
+SHARED_BROWSERS_KEY = pytest.StashKey["_SharedBrowsers"]()
+
+
+# Plain slotted classes, not dataclasses: @dataclass resolves string annotations through
+# sys.modules[cls.__module__], which is None when tests/scripts/test_mode_coverage.py loads this
+# file by path without registering it, so the import would fail there.
+class _SharedBrowser:
+    """One browser the xdist worker reuses across cases: its driver, the window size it started at,
+    and the stack that quits it (one stack per browser, so a dead browser can be dropped alone)."""
+
+    __slots__ = ("stack", "driver", "window_size")
+
+    def __init__(self, stack: ExitStack, driver: Any, window_size: tuple[int, int]) -> None:
+        self.stack = stack
+        self.driver = driver
+        self.window_size = window_size
+
+
+class _SharedBrowsers:
+    """The worker's shared browsers by engine. close quits them when the worker's session ends."""
+
+    __slots__ = ("by_engine",)
+
+    def __init__(self) -> None:
+        self.by_engine: dict[str, _SharedBrowser] = {}
+
+    def close(self) -> None:
+        for shared in list(self.by_engine.values()):
+            shared.stack.close()
+        self.by_engine.clear()
+
+
+def _shareable(
+    request: pytest.FixtureRequest,
+    color_scheme: str,
+    loopback_grant: bool,
+    granted_hosts: list[str],
+) -> bool:
+    """Whether a case may reuse the worker's shared browser.
+
+    A case that parametrizes color_scheme or loopback_grant, or that overrides the loopback grant or
+    the granted hosts, keeps a fresh browser: those settings are fixed when the browser starts.
+    """
+    callspec = getattr(request.node, "callspec", None)
+    params = callspec.params if callspec is not None else {}
+    if "color_scheme" in params or "loopback_grant" in params:
+        return False
+    return (
+        color_scheme == DEFAULT_COLOR_SCHEME
+        and loopback_grant
+        and list(granted_hosts) == SHARED_HOSTS
+    )
+
+
+def _shared_browsers(request: pytest.FixtureRequest) -> _SharedBrowsers:
+    """The worker's shared browsers; created on first use, quit by a config cleanup at worker exit."""
+    stash = request.config.stash
+    if SHARED_BROWSERS_KEY not in stash:
+        shared = _SharedBrowsers()
+        stash[SHARED_BROWSERS_KEY] = shared
+        request.config.add_cleanup(shared.close)
+    return stash[SHARED_BROWSERS_KEY]
+
+
+def _start_shared(browser_name: str) -> _SharedBrowser:
+    """Start the default-settings browser for one engine; quit it again if its window size cannot be read."""
+    stack = ExitStack()
+    try:
+        drv = stack.enter_context(
+            _open_driver(browser_name, DEFAULT_COLOR_SCHEME, True, SHARED_HOSTS)
+        )
+        size = drv.get_window_size()
+    except BaseException:
+        stack.close()
+        raise
+    return _SharedBrowser(stack, drv, (size["width"], size["height"]))
+
+
+def _shared_browser(request: pytest.FixtureRequest, browser_name: str) -> _SharedBrowser:
+    """The worker's shared browser for one engine; started on first use."""
+    shared = _shared_browsers(request)
+    if browser_name not in shared.by_engine:
+        shared.by_engine[browser_name] = _start_shared(browser_name)
+    return shared.by_engine[browser_name]
+
+
+def _discard_shared(request: pytest.FixtureRequest, browser_name: str) -> None:
+    """Drop the worker's shared browser for one engine after it failed (a crash or a dead session).
+
+    The next case starts a fresh one. Quitting a dead browser can fail too; that is expected here.
+    """
+    from selenium.common.exceptions import WebDriverException
+    from urllib3.exceptions import HTTPError
+
+    # None when the start itself failed: nothing was stored, so the start error must surface unchanged.
+    dead = _shared_browsers(request).by_engine.pop(browser_name, None)
+    if dead is None:
+        return
+    with suppress(WebDriverException, OSError, HTTPError):
+        dead.stack.close()
+
+
+def _clear_extension_storage(drv: Any, browser_name: str) -> None:
+    """Empty chrome.storage local, sync and session (or browser.storage) and localStorage of the loaded extension panel."""
+    from browser.panel_page import panel_url
+
+    drv.get(panel_url(browser_name))
+    reply = drv.execute_async_script(
+        "const done = arguments[arguments.length - 1];"
+        "const api = typeof browser !== 'undefined' ? browser : chrome;"
+        "localStorage.clear();"
+        "const session = api.storage.session;"
+        "Promise.all([api.storage.local.clear(), api.storage.sync.clear(), session ? session.clear() : null])"
+        ".then(() => done(true), (err) => done(String(err)));"
+    )
+    if reply is not True:
+        from selenium.common.exceptions import WebDriverException
+
+        raise WebDriverException(f"extension storage clear failed: {reply}")
+
+
+def _reset_shared(shared: _SharedBrowser, browser_name: str) -> None:
+    """Give a case a clean shared browser: one new tab, no cookies (Chrome: all; Firefox: current origin only), no extension storage, start window size.
+
+    CDP media emulation is per tab, so the new tab already drops it: no separate reset call.
+    Firefox clears only cookies of the current (blank tab) origin: Firefox cases must not set page cookies.
+    Cases must not write page-origin localStorage, sessionStorage or IndexedDB: only the panel origin is cleared.
+    """
+    drv = shared.driver
+    old_handles = drv.window_handles
+    drv.switch_to.new_window("tab")
+    fresh_handle = drv.current_window_handle
+    for handle in old_handles:
+        drv.switch_to.window(handle)
+        drv.close()
+    drv.switch_to.window(fresh_handle)
+    drv.set_window_size(*shared.window_size)
+    if browser_name == "chrome":
+        # delete_all_cookies sees only the cookies of the current page origin (a blank tab here), so the
+        # Chrome reset clears every browser cookie over CDP instead.
+        drv.execute_cdp_cmd("Network.clearBrowserCookies", {})
+    else:
+        drv.delete_all_cookies()
+    _clear_extension_storage(drv, browser_name)
+
+
 @pytest.fixture
 def driver(
-    browser_name: str, color_scheme: str, loopback_grant: bool, granted_hosts: list[str]
+    request: pytest.FixtureRequest,
+    browser_name: str,
+    color_scheme: str,
+    loopback_grant: bool,
+    granted_hosts: list[str],
 ) -> Iterator[Any]:
-    """A headless selenium driver with the built extension loaded. Quit at teardown.
+    """A headless selenium driver with the built extension loaded. Reset or quit at teardown.
 
-    Each call owns its state, so xdist workers and cases do not share it: a profile dir, a driver
-    port (the driver service picks a free port per instance, port 0) and a temp dir, all removed at
-    teardown.
+    A case with the default settings reuses its worker's browser for the engine, reset to a clean
+    state first. A case that sets color_scheme, loopback_grant or granted_hosts gets its own browser,
+    closed at teardown. Each fresh browser owns its state: a profile dir, a driver port (the driver
+    service picks a free port per instance, port 0) and a temp dir, all removed at teardown.
     """
+    if not _shareable(request, color_scheme, loopback_grant, granted_hosts):
+        with _open_driver(browser_name, color_scheme, loopback_grant, granted_hosts) as drv:
+            yield drv
+        return
+    from selenium.common.exceptions import WebDriverException
+    from urllib3.exceptions import HTTPError
+
+    try:
+        shared = _shared_browser(request, browser_name)
+        _reset_shared(shared, browser_name)
+    except (WebDriverException, OSError, HTTPError):
+        # A crashed or hung browser fails only this case: the next case starts a fresh shared browser.
+        _discard_shared(request, browser_name)
+        shared = _shared_browser(request, browser_name)
+        _reset_shared(shared, browser_name)
+    yield shared.driver
+
+
+@contextmanager
+def _open_driver(
+    browser_name: str, color_scheme: str, loopback_grant: bool, granted_hosts: list[str]
+) -> Generator[Any]:
+    """Start one headless selenium driver with the built extension loaded; quit it when the block ends."""
     webdriver = pytest.importorskip("selenium.webdriver")
     if browser_name == "firefox":
         from selenium.webdriver.firefox.options import Options as FirefoxOptions
@@ -269,8 +446,15 @@ def driver(
                     extension, Path(chrome_tmp) / "extension", loopback_grant, granted_hosts
                 )
                 _load_chrome_extension(drv, granted)
+                # Save the outer value: a fresh case must not clear the shared browser's path.
+                previous_path = os.environ.get(CHROME_LOADED_PATH_ENV)
                 os.environ[CHROME_LOADED_PATH_ENV] = str(granted)
-                yield drv
+                try:
+                    yield drv
+                finally:
+                    if previous_path is None:
+                        os.environ.pop(CHROME_LOADED_PATH_ENV, None)
+                    else:
+                        os.environ[CHROME_LOADED_PATH_ENV] = previous_path
             finally:
-                os.environ.pop(CHROME_LOADED_PATH_ENV, None)
                 drv.quit()
