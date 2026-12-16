@@ -19,7 +19,8 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { SortKey, SortOrder } from "./ui/sortControl";
-import { CoreClient, CoreHttpError } from "./coreClient";
+import { CoreClient } from "./coreClient";
+export { panelSend } from "./panelSend";
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { userMessage } from "./ui/userMessage";
@@ -48,16 +49,6 @@ export interface PanelHandlerDeps {
   onRetry?: () => Promise<void>;
   /** Reads a pasted source into track tree rows; unset means no source read route (an empty tree). */
   readSource?: (text: string) => Promise<readonly TrackTreeInput[]>;
-}
-
-/** Sends one panel message and returns its data; a core refusal keeps its status and code. */
-export async function panelSend<T>(api: Pick<PanelChromeLike, "runtime">, message: PanelMessage): Promise<T> {
-  const reply = await api.runtime.sendMessage(message);
-  if (!reply.ok) {
-    if (reply.status !== undefined) throw new CoreHttpError(reply.status, reply.code);
-    throw new Error(reply.error);
-  }
-  return reply.data as T;
 }
 
 /** Drops the panel's view of the session: first-run form, no rows, no courses. */
