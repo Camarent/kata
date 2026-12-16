@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from browser import shared_browser
 from browser.panel_page import open_panel
 
 _HARNESS_PATH = Path(__file__).with_name("conftest.py")
@@ -24,12 +25,23 @@ def _harness() -> ModuleType:
     raise RuntimeError(f"browser conftest {_HARNESS_PATH} is not registered with pytest")
 
 
+def _shared(
+    request: pytest.FixtureRequest,
+    browser_name: str,
+    color_scheme: str = shared_browser.DEFAULT_COLOR_SCHEME,
+) -> shared_browser._SharedBrowser:
+    """The worker's shared browser for one engine and scheme, opened through the conftest driver opener."""
+    return shared_browser._shared_browser(
+        request, _harness()._open_driver, browser_name, color_scheme
+    )
+
+
 @pytest.mark.parametrize("browser_name", ["chrome"])
 def test_default_case_reuses_worker_browser(
     request: pytest.FixtureRequest, browser_name: str, driver: Any
 ) -> None:
     # The driver fixture hands out the worker's shared browser: same Chrome session, not a new one.
-    shared = _harness()._shared_browser(request, browser_name)
+    shared = _shared(request, browser_name)
     assert driver.session_id == shared.driver.session_id
 
 
@@ -40,9 +52,8 @@ def test_fixed_color_scheme_case_shares_its_scheme_browser(
 ) -> None:
     # color_scheme is fixed at browser start, so the worker keeps one browser per scheme: this case gets
     # the light browser, not the default dark one.
-    harness = _harness()
-    scheme_shared = harness._shared_browser(request, browser_name, color_scheme)
-    default_shared = harness._shared_browser(request, browser_name)
+    scheme_shared = _shared(request, browser_name, color_scheme)
+    default_shared = _shared(request, browser_name)
     assert driver.session_id == scheme_shared.driver.session_id
     assert driver.session_id != default_shared.driver.session_id
 
@@ -52,28 +63,27 @@ def test_fresh_chrome_case_keeps_shared_extension_path(
     request: pytest.FixtureRequest, browser_name: str
 ) -> None:
     harness = _harness()
-    shared = harness._shared_browser(request, browser_name)
+    shared = _shared(request, browser_name)
     loaded = os.environ[harness.CHROME_LOADED_PATH_ENV]
     # A fresh case (loopback grant off) loads its own copy and must restore the shared path at teardown.
     with harness._open_driver(browser_name, "dark", False, []):
         assert os.environ[harness.CHROME_LOADED_PATH_ENV] != loaded
     assert os.environ[harness.CHROME_LOADED_PATH_ENV] == loaded
     # The shared browser's storage reset opens the panel of the loaded extension: the panel must still load.
-    harness._reset_shared(shared, browser_name)
+    shared_browser._reset_shared(shared, browser_name)
     open_panel(shared.driver, browser_name)
 
 
 @pytest.mark.parametrize("browser_name", ["chrome"])
 def test_reset_clears_emulated_media(request: pytest.FixtureRequest, browser_name: str) -> None:
-    harness = _harness()
-    shared = harness._shared_browser(request, browser_name)
+    shared = _shared(request, browser_name)
     query = "return window.matchMedia('(prefers-color-scheme: dark)').matches"
     shared.driver.execute_cdp_cmd(
         "Emulation.setEmulatedMedia",
         {"features": [{"name": "prefers-color-scheme", "value": "dark"}]},
     )
     assert shared.driver.execute_script(query) is True
-    harness._reset_shared(shared, browser_name)
+    shared_browser._reset_shared(shared, browser_name)
     assert shared.driver.execute_script(query) is False
 
 
@@ -102,7 +112,7 @@ def _storage_probe(driver: Any, area: str, value: str | None = None) -> str | No
 def test_reset_clears_cookies_and_extension_storage(
     request: pytest.FixtureRequest, browser_name: str, page_server: str
 ) -> None:
-    shared = _harness()._shared_browser(request, browser_name)
+    shared = _shared(request, browser_name)
     driver = shared.driver
     # get_cookie reads only the cookies of the current page origin, so each check opens that origin first.
     driver.get(f"{page_server}/sample.html")
@@ -111,7 +121,7 @@ def test_reset_clears_cookies_and_extension_storage(
     open_panel(driver, browser_name)
     for area in STORAGE_AREAS:
         assert _storage_probe(driver, area, "set") == "set"
-    _harness()._reset_shared(shared, browser_name)
+    shared_browser._reset_shared(shared, browser_name)
     driver.get(f"{page_server}/sample.html")
     assert driver.get_cookie(PROBE_COOKIE) is None
     open_panel(driver, browser_name)
@@ -126,25 +136,24 @@ def test_failed_storage_clear_raises(
     # A rejected clear reports its error string as the reply: the reset must raise, not pass silently.
     from selenium.common.exceptions import WebDriverException
 
-    harness = _harness()
-    shared = harness._shared_browser(request, browser_name)
+    shared = _shared(request, browser_name)
     monkeypatch.setattr(shared.driver, "execute_async_script", lambda *args, **kwargs: "boom")
     with pytest.raises(WebDriverException, match="extension storage clear failed: boom"):
-        harness._reset_shared(shared, browser_name)
+        shared_browser._reset_shared(shared, browser_name)
 
 
 @pytest.mark.parametrize("browser_name", ["chrome", "firefox"])
 def test_reset_clears_extension_storage(request: pytest.FixtureRequest, browser_name: str) -> None:
     # Firefox cookies are not checked here: its delete_all_cookies sees only the blank tab origin, so
     # the Firefox cookie scope is documented in _reset_shared rather than pinned by a page-origin cookie.
-    shared = _harness()._shared_browser(request, browser_name)
+    shared = _shared(request, browser_name)
     driver = shared.driver
     # The worker's browser may hold a signed-in panel from an earlier case: start from a reset one.
-    _harness()._reset_shared(shared, browser_name)
+    shared_browser._reset_shared(shared, browser_name)
     open_panel(driver, browser_name)
     for area in STORAGE_AREAS:
         assert _storage_probe(driver, area, "set") == "set"
-    _harness()._reset_shared(shared, browser_name)
+    shared_browser._reset_shared(shared, browser_name)
     open_panel(driver, browser_name)
     for area in STORAGE_AREAS:
         assert _storage_probe(driver, area) is None
