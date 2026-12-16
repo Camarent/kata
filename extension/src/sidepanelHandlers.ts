@@ -47,8 +47,8 @@ export interface PanelHandlerDeps {
   settingsPages?: SettingsPageHandlers;
   /** Re-runs the server link probe at once (the connection detail's Retry now). */
   onRetry?: () => Promise<void>;
-  /** Reads a pasted source into track tree rows; unset means no source read route (an empty tree). */
-  readSource?: (text: string) => Promise<readonly TrackTreeInput[]>;
+  /** Reads a pasted source into track tree rows for one track; unset means the production reader (panel:readTrackSource). */
+  readSource?: (trackId: number, body: string) => Promise<readonly TrackTreeInput[]>;
 }
 
 /** Drops the panel's view of the session: first-run form, no rows, no courses. */

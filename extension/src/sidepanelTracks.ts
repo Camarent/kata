@@ -24,6 +24,7 @@ import {
 } from "./trackTree";
 import { loadTrackList, loadTrackSources } from "./trackSources";
 import { pickTextFile, type PickedTextFile } from "./sourcePickers";
+import { SOURCE_READ_MAX_CHARS } from "./coreClientSourceRead";
 
 /** A picked source before its confirm screen: the text, where it came from, and the file name or page address. */
 interface PickedSource {
@@ -129,11 +130,11 @@ export interface TrackHandlerDeps {
   draw: () => void;
   openCourseGenerate: () => void;
   /**
-   * Reads a source's concepts as area, topic and concept rows for the confirm screen. The default returns
-   * no rows: the tree is empty and Add to track stays enabled on it (addSourceFromConfirm no longer returns
-   * on empty ids), so the source is sent with no concept ids.
+   * Reads a pasted source's concepts as area, topic and concept rows for the confirm screen, for one track.
+   * The default sends panel:readTrackSource, and the core route reads the source; the body is cut to
+   * SOURCE_READ_MAX_CHARS there. A failed read rejects, and the confirm screen shows its failed line.
    */
-  readSource?: (text: string) => Promise<readonly TrackTreeInput[]>;
+  readSource?: (trackId: number, body: string) => Promise<readonly TrackTreeInput[]>;
   /** Opens the browser file chooser for one text file; the default is pickTextFile. */
   pickFile?: () => Promise<PickedTextFile | null>;
 }
@@ -166,7 +167,14 @@ export type TrackHandlers = Pick<
  */
 export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
   const { state, send, draw, openCourseGenerate } = deps;
-  const readSource = deps.readSource ?? (async () => []);
+  const readSource =
+    deps.readSource ??
+    ((trackId: number, body: string) =>
+      send<readonly TrackTreeInput[]>({
+        type: "panel:readTrackSource",
+        trackId,
+        body: body.slice(0, SOURCE_READ_MAX_CHARS),
+      }));
   const pickFile = deps.pickFile ?? pickTextFile;
   // A file or page pick in flight: a second click on Choose file or Use current page does nothing.
   let pickRunning = false;
@@ -235,7 +243,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     let tree: ReturnType<typeof buildTree> = [];
     let failed = false;
     try {
-      tree = buildTree(await readSource(text));
+      tree = buildTree(await readSource(trackId, text));
     } catch {
       failed = true;
     }
