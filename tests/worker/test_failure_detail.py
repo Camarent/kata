@@ -27,7 +27,7 @@ USER = "Explain TCP in one line."
 EXPLAIN = "explain"
 IMAGE = ("image/png", b"\x89PNG-data")
 AWS_KEY = "AKIA" + "ABCDEFGH" + "IJKLMNOP"
-HOME_DIR = "/" + "home"
+SECRETS_PATH = "/srv/kata/secrets.txt"
 
 
 def _router(targets: dict[str, str], providers: dict[str, Any]) -> Router:
@@ -123,14 +123,14 @@ def test_failure_detail_is_empty_for_a_single_provider_error() -> None:
 
 
 def test_failure_detail_holds_no_key_prompt_or_path_from_the_error_message() -> None:
-    message = f"key {AWS_KEY} prompt {USER} at {HOME_DIR}/cam/secrets.txt"
+    message = f"key {AWS_KEY} prompt {USER} at {SECRETS_PATH}"
     router = _router({EXPLAIN: "local"}, {"local": _local([ProviderError(message)])})
 
     exc = _exhausted(router, EXPLAIN, False)
     text = json.dumps(failure_detail(exc))
 
     assert failure_detail(exc) == [{"provider": "local", "outcome": "model_error"}]
-    for leaked in (AWS_KEY, USER, HOME_DIR):
+    for leaked in (AWS_KEY, USER, SECRETS_PATH):
         assert leaked not in text
 
 

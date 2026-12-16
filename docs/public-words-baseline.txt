@@ -7,8 +7,6 @@
 scripts/deploy/validate_stack.py	.ts.net	"KATA_TAILNET_NAME": "validate.example.ts.net",
 # tests/scripts/check_unreachable.py names the pipeline work folder of the design audit once; the other check scripts import it.
 tests/scripts/check_unreachable.py	.work/	CONFORM_RELATIVE = ".work/design-conformance"
-# scripts/dev/deploy-web.sh usage comment names the cs-wave run that --auto waits for; the word is the runner's process name.
-scripts/dev/deploy-web.sh	cs-wave	#   --auto            exit 0 quietly while a cs-wave run is active (for the systemd timer)
 # scripts/dev/deploy-web.sh checks for a running cs-wave process so the systemd timer skips; the process name must match.
 scripts/dev/deploy-web.sh	cs-wave	if [ "$auto" -eq 1 ] && pgrep -x cs-wave >/dev/null 2>&1; then
 # scripts/release/check_bundle.py FORBIDDEN lists the tailnet suffix the bundle must not contain; the check depends on it.
