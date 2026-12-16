@@ -17,6 +17,11 @@ PANEL_PATH = "/sidepanel.html"
 # The sign-in form is the panel's first view with no session (the "signin" route in extension/src/sidepanel.ts).
 PANEL_INPUT_SELECTOR = 'form.signin wa-input[name="baseUrl"]'
 PANEL_WAIT_SECONDS = 10
+# The signed-in panel draws twice: first the tab bar, then again with the connection detail once the link
+# state arrives. Each draw replaces every node, so a tab found before the second draw goes stale.
+SIGNED_IN_SETTLED_JS = (
+    "return !!document.querySelector('nav.tabs') && !!document.querySelector('.conn-detail');"
+)
 
 
 def _chrome_extension_id(path: Path) -> str:
@@ -48,6 +53,14 @@ def open_panel(driver: Any, browser_name: str) -> None:
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     wait.until(
         lambda d: d.execute_script(f"return !!document.querySelector('{PANEL_INPUT_SELECTOR}')")
+    )
+
+
+def wait_for_signed_in_panel(driver: Any, seconds: float = PANEL_WAIT_SECONDS) -> None:
+    """Wait until the signed-in panel has drawn its tab bar and its connection detail (the last of the first draws)."""
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    webdriver_support.WebDriverWait(driver, seconds).until(
+        lambda d: d.execute_script(SIGNED_IN_SETTLED_JS)
     )
 
 

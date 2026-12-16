@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
+from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url, wait_for_signed_in_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
@@ -126,9 +126,7 @@ def test_no_control_touches_panel_edge(
         grant_host_permission(driver, base_url)
         driver.get(panel_url(browser_name))
         wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-        wait.until(
-            lambda d: d.execute_script(f"return !!document.querySelector('{TAB_BAR_SELECTOR}')")
-        )
+        wait_for_signed_in_panel(driver)
         for name in TAB_NAMES:
             open_tab(driver, name)
             check_screen(driver, name, width, tmp_path, problems)

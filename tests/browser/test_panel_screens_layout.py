@@ -20,6 +20,7 @@ from browser.panel_page import (
     force_scheme,
     open_panel,
     panel_url,
+    wait_for_signed_in_panel,
 )
 from browser.shots import set_viewport
 from browser.signed_in import grant_host_permission, seed_session
@@ -42,9 +43,7 @@ STUB_COURSES = {
 }
 STUB_ROUTES = {"/concepts/marks": [], "/v1/courses": STUB_COURSES}
 TAB_ORDER = ["scan", "courses", "tracks", "review"]
-TAB_BAR_SELECTOR = "nav.tabs"
 TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"
-TAB_BAR_READY_JS = "return !!document.querySelector(arguments[0]);"
 HEADER_BUTTONS_JS = """
 const out = [];
 for (const el of document.querySelectorAll('.panel-head wa-button')) {
@@ -113,7 +112,7 @@ def _open_signed_in(driver: Any, browser_name: str, base_url: str) -> None:
     seed_session(driver, base_url)
     grant_host_permission(driver, base_url)
     driver.get(panel_url(browser_name))
-    wait_until(driver, WAIT_SECONDS, lambda d: d.execute_script(TAB_BAR_READY_JS, TAB_BAR_SELECTOR))
+    wait_for_signed_in_panel(driver, WAIT_SECONDS)
 
 
 def _click_tab(driver: Any, name: str) -> None:
@@ -153,7 +152,7 @@ def test_header_buttons_share_one_row_at_390(
 
 @pytest.mark.parametrize("color_scheme", ["light", "dark"], indirect=True)
 def test_tabs_are_in_order_at_390(browser_name: str, driver: Any, color_scheme: str) -> None:
-    driver.set_window_size(PANEL_WIDTH, WINDOW_HEIGHT)
+    set_viewport(driver, PANEL_WIDTH, WINDOW_HEIGHT)
     force_scheme(driver, browser_name, color_scheme)
     with stub_core(STUB_ROUTES) as base_url:
         _open_signed_in(driver, browser_name, base_url)
@@ -168,7 +167,7 @@ def test_tabs_are_in_order_at_390(browser_name: str, driver: Any, color_scheme: 
 def test_courses_tab_shows_sort_control_and_no_select_at_390(
     browser_name: str, driver: Any, color_scheme: str
 ) -> None:
-    driver.set_window_size(PANEL_WIDTH, WINDOW_HEIGHT)
+    set_viewport(driver, PANEL_WIDTH, WINDOW_HEIGHT)
     force_scheme(driver, browser_name, color_scheme)
     with stub_core(STUB_ROUTES) as base_url:
         _open_signed_in(driver, browser_name, base_url)
@@ -183,7 +182,7 @@ def test_courses_tab_shows_sort_control_and_no_select_at_390(
 def test_sign_out_confirm_danger_button_has_contrast_at_390(
     browser_name: str, driver: Any, color_scheme: str
 ) -> None:
-    driver.set_window_size(PANEL_WIDTH, WINDOW_HEIGHT)
+    set_viewport(driver, PANEL_WIDTH, WINDOW_HEIGHT)
     force_scheme(driver, browser_name, color_scheme)
     with stub_core(STUB_ROUTES) as base_url:
         _open_signed_in(driver, browser_name, base_url)
