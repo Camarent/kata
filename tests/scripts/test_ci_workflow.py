@@ -12,7 +12,7 @@ from workflow_pins import pin_failures
 
 REPO_ROOT = Path(__file__).parents[2]
 CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
-JOB_NAMES = ["checks", "extension-package", "secrets", "privacy"]
+JOB_NAMES = ["checks", "browser-chrome", "extension-package", "secrets", "privacy"]
 
 
 def _workflow() -> tuple[str, dict[Any, Any]]:
@@ -42,6 +42,17 @@ def test_checks_job_runs_the_full_pytest_suite():
     _, doc = _workflow()
     runs = [str(step.get("run", "")) for step in doc["jobs"]["checks"]["steps"]]
     assert any("pytest tests" in run for run in runs)
+
+
+def test_browser_chrome_job_is_secretless_and_runs_the_chrome_tier():
+    text, doc = _workflow()
+    job = doc["jobs"]["browser-chrome"]
+    assert (
+        "secrets." not in text[text.index("  browser-chrome:") : text.index("  extension-package:")]
+    )
+    runs = [str(step.get("run", "")) for step in job["steps"]]
+    assert any("-m 'browser and chrome'" in run for run in runs)
+    assert any("npm --prefix extension run build" in run for run in runs)
 
 
 def test_every_uses_line_is_sha_pinned():
