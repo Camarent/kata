@@ -1,54 +1,63 @@
-# Failing Chrome browser tier, before the red fix
+# Browser tier, Chrome: phase 1 closing record
 
-Stage `browser-tier/phases/01-red-fix`, task-1, run on the stage branch as it stood before any red-fix task.
+Stage `browser-tier/phases/01-red-fix`. Before numbers: task-1 record (24 failing cases, run on the stage branch before any red-fix task). After numbers: the final run on the stage branch after tasks 3 to 7 and the Firefox header fix.
 
-## Run
+## Result
 
-- Build first: `npm --prefix extension run build` (both browsers built, exit 0).
-- Selection: `-m "browser and chrome"` on `tests/browser`, 330 cases collected (350 deselected).
-- Run in three per-file-group chunks, each under 540 s, with `-n auto`:
-  - `tests/browser/test_[a-h]*.py`: 29 cases, 1 failed, 28 passed, 16.74 s.
-  - `tests/browser/test_[i-p]*.py`: 64 cases, 17 failed, 47 passed, 41.25 s.
-  - `tests/browser/test_[q-z]*.py`: 237 cases, 6 failed, 231 passed, 81.00 s.
-- Before totals: 330 cases, 24 failed, 306 passed. Run time of the three chunks: about 139 s wall (16.74 + 41.25 + 81.00 s).
-- Re-run of the 24 failing cases, serial, same selection: 24 failed again. None is flaky in this run.
+| Run | Before | After |
+|---|---|---|
+| Chrome, `-m "browser and chrome"`, `tests/browser` | 330 cases: 24 failed, 306 passed | 330 cases: 0 failed, 330 passed |
+| Chrome run time, pytest wall, three chunks (`test_[a-h]*`, `test_[i-p]*`, `test_[q-z]*`) | 138.99 s (16.74 + 41.25 + 81.00) | 126.36 s (19.37 + 33.19 + 73.80) |
+| Firefox, `-m "browser and firefox"` | 329 cases: 24 failed, 305 passed; 724.59 s over five chunks | 329 cases: 0 failed, 329 passed; see the Firefox record |
 
-## Failing cases
+Known skips after: none. The parallel flag of the after run was not recorded, so compare the two totals with care. The before run had no flaky case on serial re-run. The after run was not repeated under load (`scripts/dev/repeat-loaded.sh` is outside this record).
 
-Error is the first assertion or exception line. Cause class is suspected from the error and the failing helper; it is not yet confirmed by a fix. Each red-fix task (task-3 to task-7) confirms or corrects its own cases.
+## Causes
 
-Cause classes: `selector/text` = changed selector or text from the scan-ui-fix redesign; `product` = real product bug; `race` = test race.
+Three causes, one per fix kind:
 
-| # | Case | Error | Suspected cause class |
-|---|------|-------|-----------------------|
-| 1 | `test_float_overlay_fixes.py::test_quiz_pin_does_not_cover_page_text[chrome]` | TimeoutException in selenium `WebDriverWait.until` | race or `product` (quiz pin overlay), unverified |
-| 2 | `test_panel_header.py::test_header_compact_one_status[chrome]` | `appNameFontSize` -1 is not >= `bodyFontSize` 15 | `selector/text` (header markup), unverified |
-| 3 | `test_panel_scan_fixes.py::test_row_label_clear_of_actions_at_390px[chrome]` | `labelWidth` 23.6 below `MIN_LABEL_WIDTH_PX` at 390 px | `product` (scan row layout) |
-| 4 | `test_known_gaps_e2e.py::test_tracks_show_goal_data[chrome]` | TimeoutException in `_waiter` | `selector/text` (tracks goal text), unverified |
-| 5 | `test_panel_course.py::test_panel_course_page_with_version[chrome]` | TimeoutException in `WebDriverWait.until` | `selector/text` (course page version text), unverified |
-| 6 | `test_panel_local_model.py::test_stopped_model_shows_offline_text[chrome]` | TimeoutException in `_open_settings_tab` | `selector/text` (settings tab selector) |
-| 7 | `test_panel_settings_sections.py::test_sections_and_controls[chrome]` | sections `{'About': []}` differ from `EXPECTED_SECTIONS` | `selector/text` (settings sections from redesign) |
-| 8 | `test_panel_settings_list.py::test_host_edit_shows_after_reload[chrome]` | NoSuchElement `.local-model-host-input` | `selector/text` (host input selector) |
-| 9 | `test_panel_local_model.py::test_panel_shows_address_port_model_and_answer[chrome]` | TimeoutException in `_open_settings_tab` | `selector/text` (settings tab selector) |
-| 10 | `test_panel_shell_fixes.py::test_tab_bar_marks_only_the_current_tab_active[chrome]` | active tab list does not equal `[courses]` | `product` or `selector/text` (tab active state), unverified |
-| 11 | `test_panel_local_model.py::test_typed_host_survives_a_redraw[chrome]` | TimeoutException in `_open_settings_tab` | `selector/text` (settings tab selector) |
-| 12 | `test_panel_tabs.py::test_tab_label_gap_to_highlight_edge[chrome]` | tab label gap left 3.75 / right 3.73 px too close to highlight edge | `selector/text` (tab geometry from redesign), unverified |
-| 13 | `test_panel_scan_fixes.py::test_failed_scan_shows_failed_state_and_retry[chrome]` | TimeoutException in `WebDriverWait.until` | `selector/text` (failed scan state), unverified |
-| 14 | `test_panel_local_model.py::test_host_with_credentials_is_refused[chrome]` | TimeoutException in `_open_settings_tab` | `selector/text` (settings tab selector) |
-| 15 | `test_panel_settings_sections.py::test_use_engine_on_one_row[chrome]` | TimeoutException in `WebDriverWait.until` | `selector/text` (engine row), unverified |
-| 16 | `test_panel_shell_fixes.py::test_scan_strip_separates_state_and_chunk[chrome]` | text `Done · 1 of 1 done` has no `chunk 1 of 1` | `selector/text` (scan strip wording from scan-ui-fix redesign) |
-| 17 | `test_panel_local_model.py::test_failed_job_row_shows_reason[chrome]` | TimeoutException in `_open_settings_tab` | `selector/text` (settings tab selector) |
-| 18 | `test_panel_track_create.py::test_panel_track_create_save_sends_track_and_shows_row[chrome]` | TimeoutException in `WebDriverWait.until` | `selector/text` (track create row), unverified |
-| 19 | `test_quiz_pin.py::test_quiz_pin_shows_and_its_action_requests_mini_quiz[chrome]` | TimeoutException in `WebDriverWait.until` | `selector/text` or `race` (quiz pin), unverified |
-| 20 | `test_shots_proto_overlay.py::test_proto_overlay_shot[chrome-inline-quiz-pin-light]` | TimeoutException in `_inline_quiz_pin` | `selector/text` or `race` (quiz pin), unverified |
-| 21 | `test_ui_edges.py::test_no_control_touches_panel_edge[chrome-320]` | Settings `wa-button` right edge 333 px in a 320 px panel; sideways scroll | `product` (control overflow at 320 px) |
-| 22 | `test_scan_quality_flow.py::test_scan_quality_streams_chunk_and_strip[chrome]` | TimeoutException in `waits.wait_until` | `race` or `selector/text` (scan chunk strip), unverified |
-| 23 | `test_shots_proto_overlay.py::test_proto_overlay_shot[chrome-inline-quiz-pin-dark]` | TimeoutException in `_inline_quiz_pin` | `selector/text` or `race` (quiz pin), unverified |
-| 24 | `test_ui_impl_account.py::test_offline_probe_disables_server_actions_and_shows_the_reason[chrome]` | TimeoutException in `waits.wait_until` | `selector/text` or `race` (offline probe), unverified |
+- **Test drift from the scan-ui-fix redesign.** Selectors, copy and expected lists in the tests still named the old panel: settings sections, settings tab, scan failed copy, tab order, strip wording, tracks goal endpoint, track create POST answer.
+- **Test data missing a product rule.** The section quiz pin needs two new concepts (`QUIZ_PIN_MIN_NEW_CONCEPTS`); the quiz pin stubs gave one.
+- **Product bugs.** Four, fixed in product code (see below).
 
-## Summary by cause class (suspected)
+No failure was a race. No test was skipped, marked xfail or flaky, or given a longer timeout.
 
-- Settings-tab cluster: cases 6, 9, 11, 14 and 17 all time out in `_open_settings_tab`. One shared cause to confirm first.
-- Quiz pin cluster: cases 1, 19, 20 and 23 time out in quiz pin waits. Confirm with a repeat run whether it is a race or a selector change.
-- Product candidates, to confirm: case 3 (scan row label width at 390 px) and case 21 (control overflow at 320 px).
-- Case 10 (active tab) and case 16 (scan strip text) are left unclassified until their red-fix task reads the code.
+## Product bugs fixed
+
+1. **Scan row label squeezed at 390 px** (case 3). Label width 23.6 px, below `MIN_LABEL_WIDTH_PX`. Fix in `SCAN_ROWS_CSS`: the row wraps and the name takes `flex: 1 1 8rem`. Commit "fix(scan): keep running chunk label, row label width and stale scan test copy".
+2. **Scan chunk label moved back** when extract chunks finished out of order (chunks run in parallel). `createProgress` in `cardProgress` now keeps the latest chunk that started (case 22 product part). Same commit as item 1.
+3. **Tab label gap too small at 390 px** (case 12): 3.75 px to the highlight edge. Fix in `HEADER_CSS`: tab labels take the xs text size; `panelCss` tab padding raised to `--space-2` on both sides. Commit "fix(extension): keep 8px gap around tab labels at 390px with xs tab font".
+4. **Panel control overflow at 320 px** (case 21): Settings button right edge at 333 px in a 320 px panel, sideways scroll. Fix in `HEADER_CSS`: `.panel-head` wraps below 360 px so Settings stays in the panel. Carried by commit "test(browser): point ui account selectors at the current Scan hint and Generate button" (its subject does not name the CSS change).
+
+Also kept: commit "fix(extension): drop min-width 0 from header chip so the 36px control rule holds" changed `HEADER_CSS` (chip `min-width: 0` removed). It is a product change, not a failure fix. See the Firefox record for the header test it was first blamed for.
+
+## Failing cases and their fix
+
+| # | Case | Cause | Fix |
+|---|---|---|---|
+| 1 | `test_float_overlay_fixes.py::test_quiz_pin_does_not_cover_page_text[chrome]` | Quiz pin needs two new concepts; stub gave one | test data: second concept in stub (commit "fix(tests): give the quiz pin tests two new concepts") |
+| 2 | `test_panel_header.py::test_header_compact_one_status[chrome]` | Header draws no app name any more; test read its font size | test asserts app name count is 0 |
+| 3 | `test_panel_scan_fixes.py::test_row_label_clear_of_actions_at_390px[chrome]` | Product: scan row label squeezed | product item 1 |
+| 4 | `test_known_gaps_e2e.py::test_tracks_show_goal_data[chrome]` | Panel reads goals in one batch request | stub on `/v1/tracks/goals` |
+| 5 | `test_panel_course.py::test_panel_course_page_with_version[chrome]` | Course preview shown first; version text and page button not waited for | wait for preview, assert version, click Open course page |
+| 6 | `test_panel_local_model.py::test_stopped_model_shows_offline_text[chrome]` | Settings tab opens to a home list; model form is on Models page | `_open_settings_tab` waits for home, clicks Models |
+| 7 | `test_panel_settings_sections.py::test_sections_and_controls[chrome]` | Settings home is one button per page, then About | expected list replaced with home button list |
+| 8 | `test_panel_settings_list.py::test_host_edit_shows_after_reload[chrome]` | Host input on Models page | `_open_models_page` added |
+| 9 | `test_panel_local_model.py::test_panel_shows_address_port_model_and_answer[chrome]` | Settings tab cluster (as 6) | as 6 |
+| 10 | `test_panel_shell_fixes.py::test_tab_bar_marks_only_the_current_tab_active[chrome]` | Tab order changed by redesign | `TAB_ORDER` matches the panel |
+| 11 | `test_panel_local_model.py::test_typed_host_survives_a_redraw[chrome]` | Settings tab cluster (as 6) | as 6 |
+| 12 | `test_panel_tabs.py::test_tab_label_gap_to_highlight_edge[chrome]` | Product: tab labels too close to highlight | product item 3 |
+| 13 | `test_panel_scan_fixes.py::test_failed_scan_shows_failed_state_and_retry[chrome]` | Strip copy is `Failed`, test expected `Scan failed` | test copy |
+| 14 | `test_panel_local_model.py::test_host_with_credentials_is_refused[chrome]` | Settings tab cluster (as 6) | as 6 |
+| 15 | `test_panel_settings_sections.py::test_use_engine_on_one_row[chrome]` | Engine select is on Models page | test opens Models page first |
+| 16 | `test_panel_shell_fixes.py::test_scan_strip_separates_state_and_chunk[chrome]` | Strip reads `Done · 1 of 1 done` | regex matches `1 of 1 done` |
+| 17 | `test_panel_local_model.py::test_failed_job_row_shows_reason[chrome]` | Settings tab cluster (as 6) | as 6 |
+| 18 | `test_panel_track_create.py::test_panel_track_create_save_sends_track_and_shows_row[chrome]` | Save also creates the track goal; stub did not answer that POST | stub answers `/v1/tracks/2/goals` and the track POST |
+| 19 | `test_quiz_pin.py::test_quiz_pin_shows_and_its_action_requests_mini_quiz[chrome]` | Quiz pin needs two new concepts (as 1) | test data: second concept |
+| 20 | `test_shots_proto_overlay.py::test_proto_overlay_shot[chrome-inline-quiz-pin-light]` | Quiz pin needs two new concepts (as 1) | test data: second concept |
+| 21 | `test_ui_edges.py::test_no_control_touches_panel_edge[chrome-320]` | Product: Settings overflow at 320 px | product item 4 |
+| 22 | `test_scan_quality_flow.py::test_scan_quality_streams_chunk_and_strip[chrome]` | Parallel chunks: float shows chunk 2 or 3; label order | product item 2; test waits for chunk 2 or 3, strip ends at `1 of 3 done` |
+| 23 | `test_shots_proto_overlay.py::test_proto_overlay_shot[chrome-inline-quiz-pin-dark]` | Quiz pin needs two new concepts (as 1) | test data: second concept |
+| 24 | `test_ui_impl_account.py::test_offline_probe_disables_server_actions_and_shows_the_reason[chrome]` | Scan hint and Generate button selectors changed | `SCAN_REASON_SELECTOR`, `GENERATE_BUTTON_SELECTOR` updated |
+
+Commit "test(browser): format the panel and known gaps browser tests" also carries the test fixes for cases 2, 4, 5, 6, 8, 9, 11, 14 and 17 despite its subject.

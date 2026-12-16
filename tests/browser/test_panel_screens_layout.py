@@ -138,7 +138,8 @@ def test_scan_results_tab_does_not_scroll_sideways_at_390(
 def test_header_buttons_share_one_row_at_390(
     browser_name: str, driver: Any, color_scheme: str
 ) -> None:
-    driver.set_window_size(PANEL_WIDTH, WINDOW_HEIGHT)
+    # set_window_size leaves firefox headless at a 192px viewport (header wraps under 360px); set_viewport gives 390px.
+    set_viewport(driver, PANEL_WIDTH, WINDOW_HEIGHT)
     force_scheme(driver, browser_name, color_scheme)
     with stub_core(STUB_ROUTES) as base_url:
         _open_signed_in(driver, browser_name, base_url)
