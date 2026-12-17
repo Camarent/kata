@@ -32,7 +32,18 @@ def caller_owner_or_404(conn: Conn, job_id: int, ctx: OutputCaller, lease: Lease
     return owner
 
 
-@router.get("/{job_id}/usage", response_model=UsageOut)
+@router.get(
+    "/{job_id}/usage",
+    response_model=UsageOut,
+    responses={
+        404: {
+            "description": (
+                "job not found, not leased, lease mismatch, "
+                "or an interactive caller who does not own it"
+            )
+        }
+    },
+)
 def read_job_usage(
     job_id: int, ctx: OutputCaller, conn: Conn, lease: LeaseQuery = None
 ) -> UsageOut:
@@ -46,7 +57,19 @@ def read_job_usage(
     return UsageOut(day=today.isoformat(), micro_usd=micro_usd, calls=calls)
 
 
-@router.post("/{job_id}/usage", status_code=204)
+@router.post(
+    "/{job_id}/usage",
+    status_code=204,
+    responses={
+        404: {
+            "description": (
+                "job not found, not leased, lease mismatch, "
+                "or an interactive caller who does not own it"
+            )
+        },
+        422: {"description": "negative or non-integer micro_usd"},
+    },
+)
 def record_job_usage(
     job_id: int, body: JobUsageIn, ctx: OutputCaller, conn: Conn, lease: LeaseQuery = None
 ) -> Response:

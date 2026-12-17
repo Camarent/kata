@@ -205,15 +205,15 @@ Notes:
 | POST | /exams/{result_id}/confirm | user |  | result_id, authorization | kata_core__api__routes__exams__ConfirmIn | 200 ExamOut | 422 Validation Error |
 | POST | /exams/{result_id}/dismiss | user |  | result_id, authorization | none | 200 ExamOut | 422 Validation Error |
 | POST | /import | user |  | authorization | none | 200 ImportResponse | 422 Validation Error |
-| POST | /jobs | user |  | authorization | EnqueueRequest | 200 EnqueueResponse | 422 Validation Error |
+| POST | /jobs | user |  | authorization | EnqueueRequest | 200 EnqueueResponse | 422 a modelhost kind whose payload its allow-list refuses |
 | GET | /jobs/next | user-or-machine:jobs.pull |  | kind, authorization | none | 200 ClaimResponse; 204 none | 422 Validation Error |
-| GET | /jobs/{job_id} | user |  | job_id, authorization | none | 200 JobStatusResponse | 422 Validation Error |
-| GET | /jobs/{job_id}/document/file | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | none | 200 none | 422 Validation Error |
-| POST | /jobs/{job_id}/fail | user-or-machine:jobs.fail |  | job_id, lease_expires_at, authorization | none | 204 none | 422 Validation Error |
-| POST | /jobs/{job_id}/output | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | OutputRequest | 204 none | 422 Validation Error |
-| POST | /jobs/{job_id}/result | user-or-machine:jobs.result |  | job_id, lease_expires_at, authorization | ResultRequest | 204 none | 422 Validation Error |
-| GET | /jobs/{job_id}/usage | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | none | 200 UsageOut | 422 Validation Error |
-| POST | /jobs/{job_id}/usage | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | JobUsageIn | 204 none | 422 Validation Error |
+| GET | /jobs/{job_id} | user |  | job_id, authorization | none | 200 JobStatusResponse | 404 job not found; 422 Validation Error |
+| GET | /jobs/{job_id}/document/file | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | none | 200 none | 404 job not found, not leased, lease mismatch, not the caller's, or the job has no document or it is gone; 422 Validation Error |
+| POST | /jobs/{job_id}/fail | user-or-machine:jobs.fail |  | job_id, lease_expires_at, authorization | none | 204 none | 404 job not found or not leased by the caller; 422 an unknown error code, more than 8 detail entries, a bad provider or an outcome outside FailureOutcome |
+| POST | /jobs/{job_id}/output | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | OutputRequest | 204 none | 404 job not found or not leased by the caller; 413 output above [jobs] max_output_bytes; 422 the job kind has no output hook (nothing stored) |
+| POST | /jobs/{job_id}/result | user-or-machine:jobs.result |  | job_id, lease_expires_at, authorization | ResultRequest | 204 none | 404 job not found or not leased by the caller; 422 Validation Error |
+| GET | /jobs/{job_id}/usage | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | none | 200 UsageOut | 404 job not found, not leased, lease mismatch, or an interactive caller who does not own it; 422 Validation Error |
+| POST | /jobs/{job_id}/usage | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | JobUsageIn | 204 none | 404 job not found, not leased, lease mismatch, or an interactive caller who does not own it; 422 negative or non-integer micro_usd |
 | POST | /jobs/{job_id}/usage/addon | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | AddonUsageIn | 204 none | 422 Validation Error |
 | GET | /jokes/next | user |  | authorization | none | 200 none | 422 Validation Error |
 | GET | /jokes/sources | user |  | authorization | none | 200 list of kata_core__api__routes__jokes__SourceOut | 422 Validation Error |
@@ -231,12 +231,12 @@ Notes:
 | POST | /reader/documents | user |  | authorization | none | 202 DocumentAccepted | 422 Validation Error |
 | GET | /reader/documents/{document_id} | user |  | document_id, authorization | none | 200 DocumentOut | 422 Validation Error |
 | GET | /reader/documents/{document_id}/file | user |  | document_id, authorization | none | 200 none | 422 Validation Error |
-| POST | /relay/calls | machine |  | authorization | CallRequest | 200 CallResponse | 422 Validation Error |
-| GET | /relay/calls/{job_id} | machine |  | job_id, user_id, authorization | none | 200 CallStatusResponse | 422 Validation Error |
-| GET | /relay/next | user |  | kind, target, format, authorization | none | 200 NextResponse; 204 none | 422 Validation Error |
+| POST | /relay/calls | machine |  | authorization | CallRequest | 200 CallResponse | 413 request over [relay] max_request_bytes; 422 Validation Error |
+| GET | /relay/calls/{job_id} | machine |  | job_id, user_id, authorization | none | 200 CallStatusResponse | 404 call not found for that user; 422 Validation Error |
+| GET | /relay/next | user |  | kind, target, format, authorization | none | 200 NextResponse; 204 none | 400 format=2 missing, with a message to update the add-on; 422 target missing, or target with kind |
 | GET | /relay/presence | machine |  | user_id, kind, authorization | none | 200 PresenceResponse | 422 Validation Error |
-| POST | /relay/{job_id}/fail | user |  | job_id, lease_expires_at, authorization | FailRequest | 204 none | 422 Validation Error |
-| POST | /relay/{job_id}/result | user |  | job_id, lease_expires_at, authorization | AnswerRequest | 204 none | 422 Validation Error |
+| POST | /relay/{job_id}/fail | user |  | job_id, lease_expires_at, authorization | FailRequest | 204 none | 409 call not leased to the caller under that lease; 422 reason outside that list |
+| POST | /relay/{job_id}/result | user |  | job_id, lease_expires_at, authorization | AnswerRequest | 204 none | 400 a body with the removed answer string, with a message to update the add-on; 409 call not leased to the caller under that lease, or already answered; 413 answer over [relay] max_answer_bytes; 422 no result key |
 | POST | /scan/choice | user |  | authorization | ChoiceIn | 204 none | 422 Validation Error |
 | GET | /scan/classification | user |  | page_key, authorization | none | 200 ClassificationOut | 422 Validation Error |
 | GET | /scan/overview | user |  | topic_id, authorization | none | 200 object | 422 Validation Error |

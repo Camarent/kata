@@ -6410,14 +6410,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "a modelhost kind whose payload its allow-list refuses"
           }
         },
         "security": [
@@ -6431,7 +6424,7 @@
     },
     "/jobs/next": {
       "get": {
-        "description": "Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.\n\nrelay.chat and relay.cloud calls are leased by /relay/next only: they are left out here.",
+        "description": "Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.\n\nrelay.chat and relay.cloud calls are leased by /relay/next only: they are left out here. A 204 means nothing queued for the requested kinds.",
         "operationId": "next_job_jobs_next_get",
         "parameters": [
           {
@@ -6546,6 +6539,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6623,6 +6619,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found, not leased, lease mismatch, not the caller's, or the job has no document or it is gone"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6645,7 +6644,7 @@
     },
     "/jobs/{job_id}/fail": {
       "post": {
-        "description": "Mark a job the caller leased as failed; a `error` code is stored first as the output `{\"error\": code}`.\n\n404 when the job is not the caller's or not leased. 422 for a code outside the fixed set.",
+        "description": "Mark a job the caller leased as failed; a `error` code is stored first as the output `{\"error\": code}`.\n\nThe optional detail holds at most 8 entries, stored beside the code. 404 when the job is not the caller's or not leased. 422 for a code outside the fixed set.",
         "operationId": "report_failure_jobs__job_id__fail_post",
         "parameters": [
           {
@@ -6712,15 +6711,11 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found or not leased by the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "an unknown error code, more than 8 detail entries, a bad provider or an outcome outside FailureOutcome"
           }
         },
         "security": [
@@ -6794,15 +6789,14 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found or not leased by the caller"
+          },
+          "413": {
+            "description": "output above [jobs] max_output_bytes"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "the job kind has no output hook (nothing stored)"
           }
         },
         "security": [
@@ -6875,6 +6869,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "job not found or not leased by the caller"
           },
           "422": {
             "content": {
@@ -6954,6 +6951,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "job not found, not leased, lease mismatch, or an interactive caller who does not own it"
           },
           "422": {
             "content": {
@@ -7035,15 +7035,11 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found, not leased, lease mismatch, or an interactive caller who does not own it"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "negative or non-integer micro_usd"
           }
         },
         "security": [
@@ -8125,6 +8121,9 @@
             },
             "description": "Successful Response"
           },
+          "413": {
+            "description": "request over [relay] max_request_bytes"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8195,6 +8194,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "call not found for that user"
           },
           "422": {
             "content": {
@@ -8314,15 +8316,11 @@
           "204": {
             "description": "none queued"
           },
+          "400": {
+            "description": "format=2 missing, with a message to update the add-on"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "target missing, or target with kind"
           }
         },
         "security": [
@@ -8465,15 +8463,11 @@
           "204": {
             "description": "Successful Response"
           },
+          "409": {
+            "description": "call not leased to the caller under that lease"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "reason outside that list"
           }
         },
         "security": [
@@ -8487,7 +8481,7 @@
     },
     "/relay/{job_id}/result": {
       "post": {
-        "description": "Store the neutral `result` of a call the caller leased. 400 when the body is the removed raw `answer`\nstring, 422 without a `result`. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under\n`lease` by the caller, or is already answered.",
+        "description": "Store the neutral `result` of a call the caller leased. 400 when the body is the removed raw `answer` string, 422 without a `result`. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under `lease` by the caller, or is already answered.\n\nThe advisory usage of a v2 result is recorded for the owner's day in the same transaction.",
         "operationId": "post_answer_relay__job_id__result_post",
         "parameters": [
           {
@@ -8540,15 +8534,17 @@
           "204": {
             "description": "Successful Response"
           },
+          "400": {
+            "description": "a body with the removed answer string, with a message to update the add-on"
+          },
+          "409": {
+            "description": "call not leased to the caller under that lease, or already answered"
+          },
+          "413": {
+            "description": "answer over [relay] max_answer_bytes"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "no result key"
           }
         },
         "security": [

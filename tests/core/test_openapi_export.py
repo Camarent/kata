@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 from pathlib import Path
 
@@ -87,3 +88,43 @@ def test_main_with_arguments_prints_usage_and_writes_nothing(tmp_path: Path) -> 
     assert openapi_export.main([str(tmp_path / "out.json")], root=tmp_path) == 2
     assert not (tmp_path / "out.json").exists()
     assert not (tmp_path / "docs").exists()
+
+
+# (method, path, error statuses with a condition, distinctive phrase of a semantics fact or None)
+JOB_AND_RELAY_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | None]] = [
+    ("post", "/jobs", (422,), "nothing is queued"),
+    ("get", "/jobs/next", (), "nothing queued"),
+    ("post", "/jobs/{job_id}/result", (404,), None),
+    ("post", "/jobs/{job_id}/output", (404, 413, 422), "nothing is stored"),
+    ("post", "/jobs/{job_id}/fail", (404, 422), "at most 8 entries"),
+    ("get", "/jobs/{job_id}", (404,), None),
+    ("get", "/jobs/{job_id}/usage", (404,), None),
+    ("post", "/jobs/{job_id}/usage", (404, 422), None),
+    ("get", "/jobs/{job_id}/document/file", (404,), None),
+    ("post", "/relay/calls", (413,), None),
+    ("get", "/relay/calls/{job_id}", (404,), None),
+    ("get", "/relay/next", (400, 422), None),
+    ("post", "/relay/{job_id}/result", (400, 409, 413, 422), "is recorded"),
+    ("post", "/relay/{job_id}/fail", (409, 422), None),
+]
+
+
+@pytest.mark.parametrize(("method", "path", "statuses", "phrase"), JOB_AND_RELAY_OPERATIONS)
+def test_job_and_relay_operations_document_error_statuses_and_semantics(
+    method: str, path: str, statuses: tuple[int, ...], phrase: str | None
+) -> None:
+    operation = _schema()["paths"][path][method]
+    for status in statuses:
+        description = operation["responses"][str(status)]["description"]
+        # FastAPI fills a blank description with the HTTP reason phrase or "Validation Error": not documented.
+        fastapi_defaults = {
+            "",
+            "Additional Response",
+            "Validation Error",
+            http.client.responses.get(status, ""),
+        }
+        assert description not in fastapi_defaults, (
+            f"{method.upper()} {path} {status} has no described condition"
+        )
+    if phrase is not None:
+        assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"

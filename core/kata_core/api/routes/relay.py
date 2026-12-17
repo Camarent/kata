@@ -126,7 +126,11 @@ def _call_kind_and_payload(body: CallRequest) -> tuple[RelayKind, str]:
     return kind, body.request.model_dump_json()
 
 
-@router.post("/calls", response_model=CallResponse)
+@router.post(
+    "/calls",
+    response_model=CallResponse,
+    responses={413: {"description": "request over [relay] max_request_bytes"}},
+)
 def create_call(
     body: CallRequest, ctx: WorkerCaller, conn: Conn, cfg: Annotated[Config, Depends(get_cfg)]
 ) -> CallResponse:
@@ -141,7 +145,11 @@ def create_call(
     return CallResponse(id=job_id)
 
 
-@router.get("/calls/{job_id}", response_model=CallStatusResponse)
+@router.get(
+    "/calls/{job_id}",
+    response_model=CallStatusResponse,
+    responses={404: {"description": "call not found for that user"}},
+)
 def get_call(
     job_id: int, user_id: Annotated[int, Query()], ctx: WorkerCaller, conn: Conn
 ) -> CallStatusResponse:
@@ -152,7 +160,15 @@ def get_call(
     return CallStatusResponse(status=job.status, output=job.output)
 
 
-@router.get("/next", response_model=NextResponse, responses={204: {"description": "none queued"}})
+@router.get(
+    "/next",
+    response_model=NextResponse,
+    responses={
+        204: {"description": "none queued"},
+        400: {"description": "format=2 missing, with a message to update the add-on"},
+        422: {"description": "target missing, or target with kind"},
+    },
+)
 def next_call(
     ctx: AddonCaller,
     conn: Conn,
@@ -207,7 +223,26 @@ def presence(
     )
 
 
-@router.post("/{job_id}/result", status_code=204)
+@router.post(
+    "/{job_id}/result",
+    status_code=204,
+    responses={
+        400: {
+            "description": (
+                "a body with the removed answer string, with a message to update the add-on"
+            )
+        },
+        409: {"description": "call not leased to the caller under that lease, or already answered"},
+        413: {"description": "answer over [relay] max_answer_bytes"},
+        422: {"description": "no result key"},
+    },
+    description=(
+        "Store the neutral `result` of a call the caller leased. 400 when the body is the removed raw "
+        "`answer` string, 422 without a `result`. 413 over `[relay] max_answer_bytes`. 409 when the call "
+        "is not leased under `lease` by the caller, or is already answered.\n\n"
+        "The advisory usage of a v2 result is recorded for the owner's day in the same transaction."
+    ),
+)
 def post_answer(
     job_id: int,
     body: AnswerRequest,
@@ -232,7 +267,14 @@ def post_answer(
     return Response(status_code=204)
 
 
-@router.post("/{job_id}/fail", status_code=204)
+@router.post(
+    "/{job_id}/fail",
+    status_code=204,
+    responses={
+        409: {"description": "call not leased to the caller under that lease"},
+        422: {"description": "reason outside that list"},
+    },
+)
 def post_call_failure(
     job_id: int, body: FailRequest, ctx: AddonCaller, conn: Conn, lease: LeaseQuery
 ) -> Response:
