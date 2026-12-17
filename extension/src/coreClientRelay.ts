@@ -57,20 +57,25 @@ function isNextBody(value: unknown): value is NextBody {
   return typeof value === "object" && value !== null && "id" in value && "lease_expires_at" in value && "request" in value;
 }
 
-/** Checks the leased call at the trust boundary. Throws Error when the core sent a malformed call. */
-function toRelayCall(body: NextBody): RelayCall {
+/** Checks the id and the lease of a leased call at the trust boundary. Throws Error when either is unusable. */
+function checkLease(body: NextBody): { id: number; leaseExpiresAt: string; request: unknown } {
   if (typeof body.id !== "number" || !Number.isInteger(body.id)) throw new Error("relay call id is not an integer");
   if (typeof body.lease_expires_at !== "string") throw new Error("relay call has no lease expiry");
-  if (typeof body.request !== "string") throw new Error("relay call request is not a string");
-  const neutral = parseNeutralRequest(body.request);
-  if (neutral === null) throw new Error("relay call request is not a neutral request");
-  return { id: body.id, leaseExpiresAt: body.lease_expires_at, request: neutral, target: neutral.target };
+  return { id: body.id, leaseExpiresAt: body.lease_expires_at, request: body.request };
 }
 
 /** Builds the relay calls on top of a client's request path. */
 export function relayApi(client: CoreClient): RelayApi {
   /** The lease query every result or failure call sends, so the core can refuse a call on a re-leased job. */
   const leaseQuery = (call: Pick<RelayCall, "leaseExpiresAt">): string => `?${new URLSearchParams({ lease_expires_at: call.leaseExpiresAt })}`;
+  const failCall = async (
+    call: Pick<RelayCall, "id" | "leaseExpiresAt">,
+    reason: RelayFailureReason,
+    guard?: SecretGuard,
+  ): Promise<void> => {
+    const body = guard === undefined ? { reason } : { reason, rule: guard.rule, found_in: guard.foundIn };
+    await client.request("POST", `/relay/${call.id}/fail${leaseQuery(call)}`, body);
+  };
   return {
     async takeNext(targets) {
       // One target query value per engine asked, plus format=2 so the core answers with the neutral request.
@@ -81,16 +86,20 @@ export function relayApi(client: CoreClient): RelayApi {
       const body = await client.request<unknown>("GET", `/relay/next?${query}`);
       if (body === undefined) return null;
       if (!isNextBody(body)) throw new Error("relay next answer has no call");
-      return toRelayCall(body);
+      const { id, leaseExpiresAt, request } = checkLease(body);
+      const neutral = typeof request === "string" ? parseNeutralRequest(request) : null;
+      if (neutral === null) {
+        // The lease is good but the call cannot be read: fail it back so the core does not wait for it.
+        await failCall({ id, leaseExpiresAt }, "model_error");
+        return null;
+      }
+      return { id, leaseExpiresAt, request: neutral, target: neutral.target };
     },
 
     async postResult(call, result) {
       await client.request("POST", `/relay/${call.id}/result${leaseQuery(call)}`, { result });
     },
 
-    async postFailure(call, reason, guard) {
-      const body = guard === undefined ? { reason } : { reason, rule: guard.rule, found_in: guard.foundIn };
-      await client.request("POST", `/relay/${call.id}/fail${leaseQuery(call)}`, body);
-    },
+    postFailure: failCall,
   };
 }

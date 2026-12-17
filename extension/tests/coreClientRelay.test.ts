@@ -84,11 +84,13 @@ describe("relayApi contract v2", () => {
     expect(call).toEqual(CALL);
   });
 
-  it("takeNext throws when the request is not a neutral request", async () => {
+  it("takeNext fails back a leased call whose request is not a neutral request and returns null", async () => {
     const body = { id: 7, lease_expires_at: CALL.leaseExpiresAt, request: "{\"v\":1}" };
-    const { fetchImpl } = fakeFetch(200, body);
+    const { fetchImpl, sent } = fakeFetch(200, body);
     const relay = relayApi(clientOver(fetchImpl));
-    await expect(relay.takeNext(["cloud"])).rejects.toThrow("relay call request is not a neutral request");
+    expect(await relay.takeNext(["cloud"])).toBeNull();
+    expect(sent[1]?.url).toContain("/relay/7/fail?");
+    expect(sent[1]?.body).toEqual({ reason: "model_error" });
   });
 
   it("postResult posts the neutral result to the result path with the lease query", async () => {
