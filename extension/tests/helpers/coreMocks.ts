@@ -1,11 +1,12 @@
 import type { CoreClient } from "../../src/coreClient";
 import type { Routes } from "../../src/generated/coreApi";
 
-/** One request seen by a fake core fetch. */
+/** One request seen by a fake core fetch. `raw` is the unparsed request body, when sent. */
 export interface CoreCall {
   url: URL;
   method: string;
   body: unknown;
+  raw: string | undefined;
   headers: Headers;
 }
 
@@ -78,6 +79,7 @@ export function fakeCoreFetch(handlers: CoreHandlers): CoreFetch {
       url,
       method,
       body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
+      raw: init?.body === undefined ? undefined : String(init.body),
       headers: new Headers(init?.headers),
     };
     calls.push(req);
