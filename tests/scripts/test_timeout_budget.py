@@ -17,6 +17,8 @@ TOML_FILES = (
     REPO_ROOT / "config" / "kata.example.toml",
     REPO_ROOT / "deploy" / "kata.host.toml",
 )
+CONFIG_DOC = REPO_ROOT / "docs" / "configuration.md"
+RELAY_TIMEOUT_PARAGRAPH = "`relay.timeout_seconds` defaults to 210"
 MS_PER_S = 1000
 
 
@@ -61,3 +63,12 @@ def test_leases_outlast_two_relay_calls(path: Path) -> None:
 def test_scan_job_wait_outlasts_two_relay_calls() -> None:
     relay_timeout_ms = _toml(TOML_FILES[0])["relay"]["timeout_seconds"] * MS_PER_S
     assert _ts_constants()["SCAN_JOB_MAX_WAIT_MS"] > 2 * relay_timeout_ms
+
+
+def test_configuration_doc_states_relay_timeout_relation() -> None:
+    text = CONFIG_DOC.read_text(encoding="utf-8")
+    paragraphs = [line for line in text.splitlines() if line.startswith(RELAY_TIMEOUT_PARAGRAPH)]
+    assert len(paragraphs) == 1
+    paragraph = paragraphs[0]
+    assert "RELAY_ANSWER_BUDGET_MS" in paragraph
+    assert "must stay above" not in paragraph
