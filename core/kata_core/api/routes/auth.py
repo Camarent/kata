@@ -19,7 +19,9 @@ class MeResponse(BaseModel):
     name: str
 
 
-@router.get("/me", response_model=MeResponse)
+@router.get(
+    "/me", response_model=MeResponse, responses={401: {"description": "user no longer exists"}}
+)
 def me(ctx: Annotated[UserContext, Depends(current_user)], conn: Conn) -> MeResponse:
     user = get_user(conn, ctx.user_id)
     if user is None:

@@ -18,7 +18,16 @@ router = APIRouter(prefix="/v1/oidc")
 Cfg = Annotated[Config, Depends(get_cfg)]
 
 
-@router.get("/extension-settings")
+@router.get(
+    "/extension-settings",
+    responses={
+        503: {
+            "description": (
+                "extension sign-in is not configured when [oidc] issuer or extension_client_id is empty"
+            )
+        }
+    },
+)
 def extension_settings(cfg: Cfg) -> dict[str, str]:
     issuer = str(cfg.get("oidc", "issuer"))
     client_id = str(cfg.get("oidc", "extension_client_id"))

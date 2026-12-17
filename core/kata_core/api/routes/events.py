@@ -124,7 +124,27 @@ def _batch_user(conn: psycopg.Connection[Any], ctx: AuthContext, user_sub: str |
     return user_id
 
 
-@router.post("/v1/events", response_model=EventsOut, response_model_exclude_unset=True)
+@router.post(
+    "/v1/events",
+    response_model=EventsOut,
+    response_model_exclude_unset=True,
+    responses={
+        422: {
+            "description": (
+                "more than 100 events, body not in that shape, `user_sub` sent by an "
+                "interactive token, or `user_sub` missing from a machine token"
+            )
+        },
+        404: {"description": "machine token names a `user_sub` that no user has"},
+    },
+    description=(
+        "Ingest one batch for the caller's user (a machine token names it by `user_sub`). Only "
+        "accepted events reach the policy; its decisions are queued, then the user's pending messages "
+        "are delivered in this response. A bad event is reported in `results` and never fails the "
+        "batch. At most 100 events per batch. `reason` is only sent for rejected events, so accepted "
+        "results omit it."
+    ),
+)
 def post_events(request: Request, ctx: IngestCaller, conn: Conn, body: EventsIn) -> EventsOut:
     """Ingest one batch for the caller's user (a machine token names it by `user_sub`). Only
     accepted events reach the policy; its decisions are queued, then the user's pending messages
@@ -154,7 +174,14 @@ def post_events(request: Request, ctx: IngestCaller, conn: Conn, body: EventsIn)
     return EventsOut(results=results, messages=[_message_out(m) for m in messages])
 
 
-@router.get("/v1/messages", response_model=MessagesOut)
+@router.get(
+    "/v1/messages",
+    response_model=MessagesOut,
+    description=(
+        "Deliver and return the caller's pending messages, oldest first. Each is returned once. "
+        "At most 50 per response."
+    ),
+)
 def get_messages(request: Request, ctx: Caller, conn: Conn) -> MessagesOut:
     """Deliver and return the caller's pending messages, oldest first. Each is returned once."""
     messages = deliver_pending(conn, ctx.user_id, _clock(request)())

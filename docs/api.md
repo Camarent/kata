@@ -167,7 +167,7 @@ Notes:
 <!-- BEGIN GENERATED: routes -->
 | Method | Path | Auth | Feature | Params | Body | Success | Errors |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | /auth/me | user |  | authorization | none | 200 MeResponse | 422 Validation Error |
+| GET | /auth/me | user |  | authorization | none | 200 MeResponse | 401 user no longer exists; 422 Validation Error |
 | POST | /concepts | user |  | authorization | ConceptIn | 200 ConceptOut | 404 topic not visible to the caller; 409 label already taken in this topic; 422 Validation Error |
 | POST | /concepts/block-state | user |  | authorization | BlockStateIn | 200 BlockStateOut | 404 a concept not visible to the caller; 422 empty concept list |
 | GET | /concepts/ignored | user |  | authorization | none | 200 list of IgnoredConceptOut | 422 Validation Error |
@@ -244,8 +244,8 @@ Notes:
 | GET | /summary | user |  | url, text_sha256, authorization | none | 200 SummaryOut | 404 no summary cached for (url, text_sha256); 422 Validation Error |
 | POST | /summary | user |  | authorization | kata_core__api__routes__summary__PageIn | 200 none | 413 text over [summary] max_text_chars; 422 text holds a prompt marker |
 | GET | /topics | user |  | authorization | none | 200 list of kata_core__api__routes__topics__TopicOut | 422 Validation Error |
-| POST | /topics | user |  | authorization | TopicIn | 200 kata_core__api__routes__topics__TopicOut | 422 Validation Error |
-| POST | /topics/{topic_id}/aliases | user |  | topic_id, authorization | AliasIn | 200 AliasOut | 422 Validation Error |
+| POST | /topics | user |  | authorization | TopicIn | 200 kata_core__api__routes__topics__TopicOut | 422 empty fields |
+| POST | /topics/{topic_id}/aliases | user |  | topic_id, authorization | AliasIn | 200 AliasOut | 404 topic not found; 422 Validation Error |
 | GET | /usage | user |  | authorization | none | 200 UsageReadOut | 422 Validation Error |
 | POST | /usage | user |  | authorization | UsageIn | 204 none | 422 Validation Error |
 | GET | /v1/courses | user | trainer | limit, before_id, authorization | none | 200 CoursePageOut | 422 `limit` outside 1..100 |
@@ -258,7 +258,7 @@ Notes:
 | POST | /v1/courses/{course_id}/regenerate | user | trainer | course_id, authorization | none | 202 CourseAcceptedOut | 404 course not found or not the caller's; 409 `course_busy` while the course is queued, generating or building; 422 `nothing_to_study` when no concept is left |
 | GET | /v1/courses/{course_id}/regenerate-preview | user | trainer | course_id, authorization | none | 200 RegeneratePreviewOut | 404 course not found or not the caller's; 422 Validation Error |
 | POST | /v1/decision-points/{point_id}/decide | user | planning | point_id, authorization | DecideIn | 200 PointOut | 404 the point is missing, not the caller's, decided, or the switch is bad; 422 unknown choice |
-| POST | /v1/events | user-or-machine:events.ingest |  | authorization | EventsIn | 200 EventsOut | 422 Validation Error |
+| POST | /v1/events | user-or-machine:events.ingest |  | authorization | EventsIn | 200 EventsOut | 404 machine token names a `user_sub` that no user has; 422 more than 100 events, body not in that shape, `user_sub` sent by an interactive token, or `user_sub` missing from a machine token |
 | GET | /v1/health/deep | none |  | none | none | 200 none | none |
 | GET | /v1/journal | user |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 Validation Error |
 | GET | /v1/learn/courses/{course}/topic-stats | user |  | course, authorization | none | 200 object | 404 learn integration off (`[learn_api] base_url` empty), user has no learn identity, or learn course not found; 422 Validation Error; 502 other learn failure or a bad payload shape; 504 learn platform did not answer |
@@ -273,7 +273,7 @@ Notes:
 | GET | /v1/lists/{list_id}/items | user |  | list_id, authorization | none | 200 ListItemsOut | 404 list not found or not the caller's; 422 Validation Error |
 | POST | /v1/lists/{list_id}/topics/{topic_id} | user |  | list_id, topic_id, authorization | none | 200 AddedOut | 404 list or topic not found or not the caller's; 422 Validation Error |
 | GET | /v1/messages | user |  | authorization | none | 200 MessagesOut | 422 Validation Error |
-| GET | /v1/oidc/extension-settings | none |  | none | none | 200 object | none |
+| GET | /v1/oidc/extension-settings | none |  | none | none | 200 object | 503 extension sign-in is not configured when [oidc] issuer or extension_client_id is empty |
 | GET | /v1/plan | user | planning | authorization | none | 200 PlanOut | 422 Validation Error |
 | GET | /v1/plan/budget | user | planning | authorization | none | 200 BudgetOut | 422 Validation Error |
 | PUT | /v1/plan/budget | user | planning | authorization | BudgetIn | 200 BudgetOut | 422 negative or non-integer minutes |

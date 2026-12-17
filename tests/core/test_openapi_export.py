@@ -369,6 +369,40 @@ def test_scan_and_summary_operations_document_error_statuses_and_semantics(
     assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"
 
 
+# (method, path, error statuses with a condition, distinctive phrase of a semantics fact or None)
+AUTH_TOPICS_AND_EVENTS_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | None]] = [
+    ("get", "/auth/me", (401,), None),
+    ("get", "/v1/oidc/extension-settings", (503,), None),
+    ("post", "/topics", (422,), "private true makes it the caller's own"),
+    ("post", "/topics/{topic_id}/aliases", (404,), "the caller owns"),
+    ("post", "/v1/events", (404, 422), "never fails the batch"),
+    ("get", "/v1/messages", (), "At most 50 per response"),
+]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "statuses", "phrase"), AUTH_TOPICS_AND_EVENTS_OPERATIONS
+)
+def test_auth_topics_and_events_operations_document_error_statuses_and_semantics(
+    method: str, path: str, statuses: tuple[int, ...], phrase: str | None
+) -> None:
+    operation = _schema()["paths"][path][method]
+    for status in statuses:
+        description = operation["responses"][str(status)]["description"]
+        # FastAPI fills a blank description with the HTTP reason phrase or "Validation Error": not documented.
+        fastapi_defaults = {
+            "",
+            "Additional Response",
+            "Validation Error",
+            http.client.responses.get(status, ""),
+        }
+        assert description not in fastapi_defaults, (
+            f"{method.upper()} {path} {status} has no described condition"
+        )
+    if phrase is not None:
+        assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"
+
+
 # (method, path, error statuses with a condition, distinctive phrase of a semantics fact)
 SYLLABUS_READER_IMPORT_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] = [
     ("post", "/v1/syllabi", (413, 422), "queued in the same transaction"),

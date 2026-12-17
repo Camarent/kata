@@ -58,7 +58,7 @@ def list_topics_route(ctx: Caller, conn: Conn) -> list[TopicOut]:
     ]
 
 
-@router.post("", response_model=TopicOut)
+@router.post("", response_model=TopicOut, responses={422: {"description": "empty fields"}})
 def create_topic(body: TopicIn, ctx: Caller, conn: Conn) -> TopicOut:
     """Create (or find) a topic. private true makes it the caller's own; default is shared."""
     owner = ctx.user_id if body.private else None
@@ -67,7 +67,11 @@ def create_topic(body: TopicIn, ctx: Caller, conn: Conn) -> TopicOut:
     return TopicOut(id=topic_id, category=body.category, label=body.label, private=body.private)
 
 
-@router.post("/{topic_id}/aliases", response_model=AliasOut)
+@router.post(
+    "/{topic_id}/aliases",
+    response_model=AliasOut,
+    responses={404: {"description": "topic not found"}},
+)
 def create_alias(topic_id: int, body: AliasIn, ctx: Caller, conn: Conn) -> AliasOut:
     """Add an alias the caller owns to a topic the caller can see. 404 otherwise."""
     if not topic_visible(conn, ctx.user_id, topic_id):
