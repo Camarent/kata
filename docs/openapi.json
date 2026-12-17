@@ -5053,7 +5053,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "ticket not leased"
+            "description": "unknown ticket, or a ticket leased to another user"
           },
           "422": {
             "content": {
@@ -5121,17 +5121,10 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "ticket not leased"
+            "description": "unknown ticket, or a ticket leased to another user"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "bad reply body; the signal is marked failed and the item is dropped"
           }
         },
         "security": [
@@ -5186,7 +5179,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "ticket not leased"
+            "description": "unknown ticket, or a ticket leased to another user"
           },
           "422": {
             "content": {
@@ -5252,17 +5245,10 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "ticket not leased"
+            "description": "unknown ticket, or a ticket leased to another user"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "negative or non-integer micro_usd"
           }
         },
         "security": [
@@ -5305,15 +5291,14 @@
             },
             "description": "Successful Response"
           },
+          "413": {
+            "description": "file over max_import_chars bytes, by Content-Length or as streamed"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "body is not UTF-8 text"
+          },
+          "503": {
+            "description": "preview store or analysis lane full"
           }
         },
         "security": [
@@ -5364,6 +5349,12 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "another user's ticket, or an unknown one"
+          },
+          "410": {
+            "description": "preview past preview_ttl_seconds"
           },
           "422": {
             "content": {
@@ -5435,15 +5426,17 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's ticket, or an unknown one"
+          },
+          "409": {
+            "description": "preview pending, or an exam session is open"
+          },
+          "410": {
+            "description": "preview expired"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "kept positions empty, repeated or outside the preview"
           }
         },
         "security": [
@@ -5499,6 +5492,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "rules file cannot be read or fails its checks"
           }
         },
         "security": [
@@ -5622,6 +5618,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5683,6 +5682,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "another user's session id, or an unknown id"
           },
           "422": {
             "content": {
@@ -5754,6 +5756,15 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
+          "409": {
+            "description": "session ended"
+          },
+          "413": {
+            "description": "page over max_page_chars"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5763,6 +5774,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "analysis lane full"
           }
         },
         "security": [
@@ -5819,6 +5833,12 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
+          "409": {
+            "description": "session still open; a lazily idle session ends first"
           },
           "422": {
             "content": {
@@ -5892,15 +5912,14 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
+          "409": {
+            "description": "session still open"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "no such proposal key, a concept or topic not visible to the user, or a name proposal without topic_id"
           }
         },
         "security": [
@@ -5964,15 +5983,14 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
+          "409": {
+            "description": "session still open"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "no such proposal key in the session"
           }
         },
         "security": [
@@ -6036,15 +6054,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "score over the cap"
           }
         },
         "security": [
@@ -6106,15 +6120,17 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
+          "409": {
+            "description": "session ended"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "question over max_question_chars"
+          },
+          "503": {
+            "description": "analysis lane full; the row is marked failed"
           }
         },
         "security": [

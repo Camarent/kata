@@ -184,23 +184,23 @@ Notes:
 | PUT | /concepts/{concept_id}/mark | user |  | concept_id, authorization | ConceptMarkIn | 200 ConceptMarkOut | 422 Validation Error |
 | POST | /concepts/{concept_id}/viewed | user |  | concept_id, authorization | none | 204 none | 422 Validation Error |
 | GET | /exam-mode/analysis/next | user-or-machine:exam.analysis.next |  | import_items, authorization | none | 200 NextOut; 204 none | 422 Validation Error |
-| POST | /exam-mode/analysis/{ticket}/fail | user-or-machine:exam.analysis.fail |  | ticket, authorization | none | 204 none | 404 ticket not leased; 422 Validation Error |
-| POST | /exam-mode/analysis/{ticket}/output | user-or-machine:exam.analysis.output |  | ticket, authorization | none | 204 none | 404 ticket not leased; 422 Validation Error |
-| GET | /exam-mode/analysis/{ticket}/usage | user-or-machine:exam.analysis.output |  | ticket, authorization | none | 200 UsageOut | 404 ticket not leased; 422 Validation Error |
-| POST | /exam-mode/analysis/{ticket}/usage | user-or-machine:exam.analysis.output |  | ticket, authorization | JobUsageIn | 204 none | 404 ticket not leased; 422 Validation Error |
-| POST | /exam-mode/import | user |  | authorization | none | 200 none | 422 Validation Error |
-| GET | /exam-mode/import/{ticket} | user |  | ticket, authorization | none | 200 none | 422 Validation Error |
-| POST | /exam-mode/import/{ticket}/confirm | user |  | ticket, authorization | kata_core__api__routes__exam_mode_import__ConfirmIn | 200 none | 422 Validation Error |
-| GET | /exam-mode/rules | user |  | authorization | none | 200 object | 422 Validation Error |
+| POST | /exam-mode/analysis/{ticket}/fail | user-or-machine:exam.analysis.fail |  | ticket, authorization | none | 204 none | 404 unknown ticket, or a ticket leased to another user; 422 Validation Error |
+| POST | /exam-mode/analysis/{ticket}/output | user-or-machine:exam.analysis.output |  | ticket, authorization | none | 204 none | 404 unknown ticket, or a ticket leased to another user; 422 bad reply body; the signal is marked failed and the item is dropped |
+| GET | /exam-mode/analysis/{ticket}/usage | user-or-machine:exam.analysis.output |  | ticket, authorization | none | 200 UsageOut | 404 unknown ticket, or a ticket leased to another user; 422 Validation Error |
+| POST | /exam-mode/analysis/{ticket}/usage | user-or-machine:exam.analysis.output |  | ticket, authorization | JobUsageIn | 204 none | 404 unknown ticket, or a ticket leased to another user; 422 negative or non-integer micro_usd |
+| POST | /exam-mode/import | user |  | authorization | none | 200 none | 413 file over max_import_chars bytes, by Content-Length or as streamed; 422 body is not UTF-8 text; 503 preview store or analysis lane full |
+| GET | /exam-mode/import/{ticket} | user |  | ticket, authorization | none | 200 none | 404 another user's ticket, or an unknown one; 410 preview past preview_ttl_seconds; 422 Validation Error |
+| POST | /exam-mode/import/{ticket}/confirm | user |  | ticket, authorization | kata_core__api__routes__exam_mode_import__ConfirmIn | 200 none | 404 another user's ticket, or an unknown one; 409 preview pending, or an exam session is open; 410 preview expired; 422 kept positions empty, repeated or outside the preview |
+| GET | /exam-mode/rules | user |  | authorization | none | 200 object | 422 Validation Error; 503 rules file cannot be read or fails its checks |
 | POST | /exam-mode/sessions | user |  | authorization | none | 200 SessionOut | 422 Validation Error |
-| GET | /exam-mode/sessions/{session_id} | user |  | session_id, authorization | none | 200 SessionOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/end | user |  | session_id, authorization | none | 200 SessionOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/pages | user |  | session_id, authorization | kata_core__api__routes__exam_mode__PageIn | 200 none | 422 Validation Error |
-| GET | /exam-mode/sessions/{session_id}/proposals | user |  | session_id, authorization | none | 200 list of ProposalOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/proposals/confirm | user |  | session_id, authorization | kata_core__api__routes__exam_mode_proposals__ConfirmIn | 200 DecisionOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/proposals/dismiss | user |  | session_id, authorization | DismissIn | 200 DecisionOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/result | user |  | session_id, authorization | ResultIn | 200 SessionOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/signals | user |  | session_id, authorization | SignalIn | 200 none | 422 Validation Error |
+| GET | /exam-mode/sessions/{session_id} | user |  | session_id, authorization | none | 200 SessionOut | 404 another user's session id, or an unknown id; 422 Validation Error |
+| POST | /exam-mode/sessions/{session_id}/end | user |  | session_id, authorization | none | 200 SessionOut | 404 another user's session id, or an unknown id; 422 Validation Error |
+| POST | /exam-mode/sessions/{session_id}/pages | user |  | session_id, authorization | kata_core__api__routes__exam_mode__PageIn | 200 none | 404 another user's session id, or an unknown id; 409 session ended; 413 page over max_page_chars; 422 Validation Error; 503 analysis lane full |
+| GET | /exam-mode/sessions/{session_id}/proposals | user |  | session_id, authorization | none | 200 list of ProposalOut | 404 another user's session id, or an unknown id; 409 session still open; a lazily idle session ends first; 422 Validation Error |
+| POST | /exam-mode/sessions/{session_id}/proposals/confirm | user |  | session_id, authorization | kata_core__api__routes__exam_mode_proposals__ConfirmIn | 200 DecisionOut | 404 another user's session id, or an unknown id; 409 session still open; 422 no such proposal key, a concept or topic not visible to the user, or a name proposal without topic_id |
+| POST | /exam-mode/sessions/{session_id}/proposals/dismiss | user |  | session_id, authorization | DismissIn | 200 DecisionOut | 404 another user's session id, or an unknown id; 409 session still open; 422 no such proposal key in the session |
+| POST | /exam-mode/sessions/{session_id}/result | user |  | session_id, authorization | ResultIn | 200 SessionOut | 404 another user's session id, or an unknown id; 422 score over the cap |
+| POST | /exam-mode/sessions/{session_id}/signals | user |  | session_id, authorization | SignalIn | 200 none | 404 another user's session id, or an unknown id; 409 session ended; 422 question over max_question_chars; 503 analysis lane full; the row is marked failed |
 | POST | /exams/import | user |  | authorization | none | 200 ExamOut | 422 Validation Error |
 | POST | /exams/{result_id}/confirm | user |  | result_id, authorization | kata_core__api__routes__exams__ConfirmIn | 200 ExamOut | 422 Validation Error |
 | POST | /exams/{result_id}/dismiss | user |  | result_id, authorization | none | 200 ExamOut | 422 Validation Error |

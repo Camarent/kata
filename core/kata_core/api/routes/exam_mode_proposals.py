@@ -77,7 +77,14 @@ def _decision_out(stored: StoredDecision | None) -> DecisionOut | None:
     return DecisionOut(decision=stored.decision, concept_id=stored.concept_id)
 
 
-@router.get("/sessions/{session_id}/proposals", response_model=list[ProposalOut])
+@router.get(
+    "/sessions/{session_id}/proposals",
+    response_model=list[ProposalOut],
+    responses={
+        404: {"description": "another user's session id, or an unknown id"},
+        409: {"description": "session still open; a lazily idle session ends first"},
+    },
+)
 def proposals(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> list[ProposalOut]:
     """The closed session's proposals with their stored decision. 409 while the session is open."""
     _settle(conn, ctx, cfg, session_id)
@@ -100,7 +107,20 @@ def proposals(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> list[Propos
     ]
 
 
-@router.post("/sessions/{session_id}/proposals/confirm", response_model=DecisionOut)
+@router.post(
+    "/sessions/{session_id}/proposals/confirm",
+    response_model=DecisionOut,
+    responses={
+        404: {"description": "another user's session id, or an unknown id"},
+        409: {"description": "session still open"},
+        422: {
+            "description": (
+                "no such proposal key, a concept or topic not visible to the user, "
+                "or a name proposal without topic_id"
+            )
+        },
+    },
+)
 def confirm_proposal(
     session_id: int, body: ConfirmIn, ctx: Caller, conn: Conn, cfg: Cfg
 ) -> DecisionOut:
@@ -117,7 +137,15 @@ def confirm_proposal(
     return DecisionOut(decision=stored.decision, concept_id=stored.concept_id)
 
 
-@router.post("/sessions/{session_id}/proposals/dismiss", response_model=DecisionOut)
+@router.post(
+    "/sessions/{session_id}/proposals/dismiss",
+    response_model=DecisionOut,
+    responses={
+        404: {"description": "another user's session id, or an unknown id"},
+        409: {"description": "session still open"},
+        422: {"description": "no such proposal key in the session"},
+    },
+)
 def dismiss_proposal(
     session_id: int, body: DismissIn, ctx: Caller, conn: Conn, cfg: Cfg
 ) -> DecisionOut:

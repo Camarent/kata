@@ -128,3 +128,65 @@ def test_job_and_relay_operations_document_error_statuses_and_semantics(
         )
     if phrase is not None:
         assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"
+
+
+# (method, path, error statuses with a condition, distinctive phrase of a semantics fact or None)
+EXAM_MODE_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | None]] = [
+    ("post", "/exam-mode/sessions/{session_id}/end", (404,), "Idempotent"),
+    ("get", "/exam-mode/sessions/{session_id}", (404,), None),
+    ("post", "/exam-mode/sessions/{session_id}/result", (404, 422), None),
+    ("post", "/exam-mode/sessions/{session_id}/signals", (404, 409, 422, 503), "already recorded"),
+    (
+        "post",
+        "/exam-mode/sessions/{session_id}/pages",
+        (404, 409, 413, 503),
+        "nothing enters the lane",
+    ),
+    ("get", "/exam-mode/rules", (503,), "does not name the file"),
+    ("post", "/exam-mode/import", (413, 422, 503), "Nothing is written to a table"),
+    ("get", "/exam-mode/import/{ticket}", (404, 410), "while pending"),
+    (
+        "post",
+        "/exam-mode/import/{ticket}/confirm",
+        (404, 409, 410, 422),
+        "a repeat confirm returns the same id",
+    ),
+    ("get", "/exam-mode/sessions/{session_id}/proposals", (404, 409), "while the session is open"),
+    (
+        "post",
+        "/exam-mode/sessions/{session_id}/proposals/confirm",
+        (404, 409, 422),
+        "A repeat call returns the stored decision",
+    ),
+    (
+        "post",
+        "/exam-mode/sessions/{session_id}/proposals/dismiss",
+        (404, 409, 422),
+        "A repeat call returns the stored decision",
+    ),
+    ("post", "/exam-mode/analysis/{ticket}/output", (404, 422), "drops it as failed"),
+    ("post", "/exam-mode/analysis/{ticket}/fail", (404,), "retried once"),
+    ("get", "/exam-mode/analysis/{ticket}/usage", (404,), "for a question the caller leased"),
+    ("post", "/exam-mode/analysis/{ticket}/usage", (404, 422), "for a question the caller leased"),
+]
+
+
+@pytest.mark.parametrize(("method", "path", "statuses", "phrase"), EXAM_MODE_OPERATIONS)
+def test_exam_mode_operations_document_error_statuses_and_semantics(
+    method: str, path: str, statuses: tuple[int, ...], phrase: str | None
+) -> None:
+    operation = _schema()["paths"][path][method]
+    for status in statuses:
+        description = operation["responses"][str(status)]["description"]
+        # FastAPI fills a blank description with the HTTP reason phrase or "Validation Error": not documented.
+        fastapi_defaults = {
+            "",
+            "Additional Response",
+            "Validation Error",
+            http.client.responses.get(status, ""),
+        }
+        assert description not in fastapi_defaults, (
+            f"{method.upper()} {path} {status} has no described condition"
+        )
+    if phrase is not None:
+        assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"

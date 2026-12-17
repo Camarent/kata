@@ -64,7 +64,14 @@ def _check_positions(cfg: Config, positions: list[int], count: int) -> None:
         )
 
 
-@router.post("/import")
+@router.post(
+    "/import",
+    responses={
+        413: {"description": "file over max_import_chars bytes, by Content-Length or as streamed"},
+        422: {"description": "body is not UTF-8 text"},
+        503: {"description": "preview store or analysis lane full"},
+    },
+)
 async def post_import(
     request: Request, ctx: Caller, cfg: Cfg, lane: Lane, store: Store
 ) -> JSONResponse:
@@ -108,7 +115,13 @@ async def post_import(
     return JSONResponse(status_code=202, content={"ticket": ticket, "status": STATUS_PENDING})
 
 
-@router.get("/import/{ticket}")
+@router.get(
+    "/import/{ticket}",
+    responses={
+        404: {"description": "another user's ticket, or an unknown one"},
+        410: {"description": "preview past preview_ttl_seconds"},
+    },
+)
 def get_import(ticket: int, ctx: Caller, store: Store) -> JSONResponse:
     """The preview for `ticket`: 202 while pending, 200 when ready, 410 after its TTL, 404 for another user."""
     entry = store.get(ticket, ctx.user_id, request_time().timestamp())
@@ -126,7 +139,15 @@ def get_import(ticket: int, ctx: Caller, store: Store) -> JSONResponse:
     )
 
 
-@router.post("/import/{ticket}/confirm")
+@router.post(
+    "/import/{ticket}/confirm",
+    responses={
+        404: {"description": "another user's ticket, or an unknown one"},
+        409: {"description": "preview pending, or an exam session is open"},
+        410: {"description": "preview expired"},
+        422: {"description": "kept positions empty, repeated or outside the preview"},
+    },
+)
 def confirm_import(
     ticket: int, body: ConfirmIn, ctx: Caller, conn: Conn, cfg: Cfg, store: Store
 ) -> JSONResponse:
