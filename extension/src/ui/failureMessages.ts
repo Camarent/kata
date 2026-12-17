@@ -1,5 +1,5 @@
 import { FAILURE_PENDING_COPY, SCAN_STATUS_COPY, TEXT_CLOUD_KEY } from "./strings";
-import { isFoundIn, isSecretKind, type FoundIn, type SecretKind } from "../secretScan";
+import { isFoundIn, isSecretKind, scanSecrets, type FoundIn, type SecretKind } from "../secretScan";
 import type { EngineMissing } from "../engineStatus";
 
 /**
@@ -76,6 +76,11 @@ const COPY_BY_CODE: ReadonlyMap<string, FailureCopy> = new Map(
     .map(([code, copy]): [string, FailureCopy] => [code, copyOf(copy)]),
 );
 
+/** True when the failure code has its own copy; a code without one falls to the unknown copy. */
+export function hasFailureCopy(code: string): boolean {
+  return COPY_BY_CODE.has(code);
+}
+
 /** A placeholder line is the whole message: it has no cause or next part. */
 function copyOf(entry: CopyEntry): FailureCopy {
   if (typeof entry === "string") return { happened: entry, cause: "", next: "" };
@@ -122,6 +127,28 @@ export function providerOutcomes(
 
 export function isFailureOutcome(value: string): value is FailureOutcome {
   return FAILURE_OUTCOMES.some((known) => known === value);
+}
+
+/** The error of a failed scan that carries no code: its class name and its message. */
+export interface FailureError {
+  readonly name: string;
+  readonly message: string;
+}
+
+/** Longest error name the copyable text shows; a longer name is cut to this length. */
+const ERROR_NAME_LIMIT = 80;
+
+/** Start of the copyable text that replaces a message holding a secret; the secret kind follows it. */
+const WITHHELD_PREFIX = "[withheld: contains ";
+
+/**
+ * Copyable line of a failed scan's error: `<name>: <message>`. The message is withheld when the secret
+ * scan finds a secret in it; the name is not scanned, only cut to ERROR_NAME_LIMIT characters.
+ */
+export function errorDetailLine(error: FailureError): string {
+  const found = scanSecrets(error.message);
+  const message = found.length > 0 ? `${WITHHELD_PREFIX}${found[0].kind}]` : error.message;
+  return `${error.name.slice(0, ERROR_NAME_LIMIT)}: ${message}`;
 }
 
 /** Where a secret was found, as the copyable text names it. */
