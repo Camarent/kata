@@ -168,21 +168,21 @@ Notes:
 | Method | Path | Auth | Feature | Params | Body | Success | Errors |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | /auth/me | user |  | authorization | none | 200 MeResponse | 422 Validation Error |
-| POST | /concepts | user |  | authorization | ConceptIn | 200 ConceptOut | 422 Validation Error |
-| POST | /concepts/block-state | user |  | authorization | BlockStateIn | 200 BlockStateOut | 422 Validation Error |
+| POST | /concepts | user |  | authorization | ConceptIn | 200 ConceptOut | 404 topic not visible to the caller; 409 label already taken in this topic; 422 Validation Error |
+| POST | /concepts/block-state | user |  | authorization | BlockStateIn | 200 BlockStateOut | 404 a concept not visible to the caller; 422 empty concept list |
 | GET | /concepts/ignored | user |  | authorization | none | 200 list of IgnoredConceptOut | 422 Validation Error |
 | GET | /concepts/marks | user |  | authorization | none | 200 list of ConceptMarkOut | 422 Validation Error |
-| POST | /concepts/merges/{merge_id}/undo | user |  | merge_id, authorization | none | 204 none | 422 Validation Error |
-| GET | /concepts/sorted | user |  | sort, order, authorization | none | 200 list of ConceptListOut | 422 Validation Error |
-| DELETE | /concepts/{concept_id} | user |  | concept_id, authorization | none | 204 none | 422 Validation Error |
-| GET | /concepts/{concept_id}/aliases | user |  | concept_id, authorization | none | 200 list of ConceptAliasOut | 422 Validation Error |
-| POST | /concepts/{concept_id}/aliases | user |  | concept_id, authorization | ConceptAliasIn | 200 ConceptAliasOut | 422 Validation Error |
-| PUT | /concepts/{concept_id}/definition | user |  | concept_id, authorization | ConceptDefinitionIn | 204 none | 422 Validation Error |
-| DELETE | /concepts/{concept_id}/ignore | user |  | concept_id, authorization | none | 204 none | 422 Validation Error |
-| PUT | /concepts/{concept_id}/ignore | user |  | concept_id, authorization | none | 204 none | 422 Validation Error |
-| DELETE | /concepts/{concept_id}/mark | user |  | concept_id, authorization | none | 204 none | 422 Validation Error |
-| PUT | /concepts/{concept_id}/mark | user |  | concept_id, authorization | ConceptMarkIn | 200 ConceptMarkOut | 422 Validation Error |
-| POST | /concepts/{concept_id}/viewed | user |  | concept_id, authorization | none | 204 none | 422 Validation Error |
+| POST | /concepts/merges/{merge_id}/undo | user |  | merge_id, authorization | none | 204 none | 404 merge not found or not the caller's; 422 Validation Error |
+| GET | /concepts/sorted | user |  | sort, order, authorization | none | 200 list of ConceptListOut | 422 unknown sort field or order |
+| DELETE | /concepts/{concept_id} | user |  | concept_id, authorization | none | 204 none | 403 concept is shared, so it cannot be deleted; 404 concept not visible to the caller; 422 Validation Error |
+| GET | /concepts/{concept_id}/aliases | user |  | concept_id, authorization | none | 200 list of ConceptAliasOut | 404 concept not visible to the caller; 422 Validation Error |
+| POST | /concepts/{concept_id}/aliases | user |  | concept_id, authorization | ConceptAliasIn | 200 ConceptAliasOut | 404 concept not visible to the caller; 409 alias already exists; 422 Validation Error |
+| PUT | /concepts/{concept_id}/definition | user |  | concept_id, authorization | ConceptDefinitionIn | 204 none | 403 concept is shared, so its owner alone edits it; 404 concept not visible to the caller; 422 Validation Error |
+| DELETE | /concepts/{concept_id}/ignore | user |  | concept_id, authorization | none | 204 none | 404 caller does not ignore the concept; 422 Validation Error |
+| PUT | /concepts/{concept_id}/ignore | user |  | concept_id, authorization | none | 204 none | 404 concept not visible to the caller; 422 Validation Error |
+| DELETE | /concepts/{concept_id}/mark | user |  | concept_id, authorization | none | 204 none | 404 caller has no mark on the concept; 422 Validation Error |
+| PUT | /concepts/{concept_id}/mark | user |  | concept_id, authorization | ConceptMarkIn | 200 ConceptMarkOut | 404 concept not visible to the caller; 422 unknown mark state |
+| POST | /concepts/{concept_id}/viewed | user |  | concept_id, authorization | none | 204 none | 404 concept not visible to the caller; 422 Validation Error |
 | GET | /exam-mode/analysis/next | user-or-machine:exam.analysis.next |  | import_items, authorization | none | 200 NextOut; 204 none | 422 Validation Error |
 | POST | /exam-mode/analysis/{ticket}/fail | user-or-machine:exam.analysis.fail |  | ticket, authorization | none | 204 none | 404 unknown ticket, or a ticket leased to another user; 422 Validation Error |
 | POST | /exam-mode/analysis/{ticket}/output | user-or-machine:exam.analysis.output |  | ticket, authorization | none | 204 none | 404 unknown ticket, or a ticket leased to another user; 422 bad reply body; the signal is marked failed and the item is dropped |
@@ -219,8 +219,8 @@ Notes:
 | GET | /jokes/sources | user |  | authorization | none | 200 list of kata_core__api__routes__jokes__SourceOut | 422 Validation Error |
 | POST | /lesson-check | user |  | authorization | LessonCheckIn | 200 LessonCheckOut | 404 a concept is not visible to the caller (nothing partial is returned); 422 empty or non-integer list of concept ids |
 | GET | /marks | user |  | authorization | none | 200 list of MarkOut | 422 Validation Error |
-| DELETE | /marks/{topic_id} | user |  | topic_id, authorization | none | 204 none | 422 Validation Error |
-| PUT | /marks/{topic_id} | user |  | topic_id, authorization | MarkIn | 200 MarkOut | 422 Validation Error |
+| DELETE | /marks/{topic_id} | user |  | topic_id, authorization | none | 204 none | 404 caller has no mark on the topic; 422 Validation Error |
+| PUT | /marks/{topic_id} | user |  | topic_id, authorization | MarkIn | 200 MarkOut | 404 topic not visible to the caller; 422 Validation Error |
 | POST | /mcp | user |  | authorization | none | 200 none | 422 Validation Error |
 | POST | /quiz/answer | user |  | authorization | AnswerIn | 200 AnswerOut | 422 Validation Error |
 | GET | /quiz/mini | user |  | limit, authorization | none | 200 list of QuestionOut | 422 Validation Error |
@@ -263,15 +263,15 @@ Notes:
 | GET | /v1/journal | user |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 Validation Error |
 | GET | /v1/learn/courses/{course}/topic-stats | user |  | course, authorization | none | 200 object | 404 learn integration off (`[learn_api] base_url` empty), user has no learn identity, or learn course not found; 422 Validation Error; 502 other learn failure or a bad payload shape; 504 learn platform did not answer |
 | GET | /v1/lists | user |  | authorization | none | 200 list of ListOut | 422 Validation Error |
-| POST | /v1/lists | user |  | authorization | ListNameIn | 200 ListOut | 422 Validation Error |
-| GET | /v1/lists/concept/{concept_id} | user |  | concept_id, authorization | none | 200 list of ListOut | 422 Validation Error |
-| DELETE | /v1/lists/{list_id} | user |  | list_id, authorization | none | 204 none | 422 Validation Error |
-| PATCH | /v1/lists/{list_id} | user |  | list_id, authorization | ListNameIn | 200 ListOut | 422 Validation Error |
-| POST | /v1/lists/{list_id}/concepts | user |  | list_id, authorization | ConceptIdsIn | 200 AddedOut | 422 Validation Error |
-| DELETE | /v1/lists/{list_id}/concepts/{concept_id} | user |  | list_id, concept_id, authorization | none | 204 none | 422 Validation Error |
-| POST | /v1/lists/{list_id}/course | user | trainer | list_id, authorization | CourseFromListIn | 202 CourseAcceptedOut | 422 Validation Error |
-| GET | /v1/lists/{list_id}/items | user |  | list_id, authorization | none | 200 ListItemsOut | 422 Validation Error |
-| POST | /v1/lists/{list_id}/topics/{topic_id} | user |  | list_id, topic_id, authorization | none | 200 AddedOut | 422 Validation Error |
+| POST | /v1/lists | user |  | authorization | ListNameIn | 200 ListOut | 409 the caller already has a list with this name; 422 blank list name |
+| GET | /v1/lists/concept/{concept_id} | user |  | concept_id, authorization | none | 200 list of ListOut | 404 concept not visible to the caller; 422 Validation Error |
+| DELETE | /v1/lists/{list_id} | user |  | list_id, authorization | none | 204 none | 404 list not found or not the caller's; 422 Validation Error |
+| PATCH | /v1/lists/{list_id} | user |  | list_id, authorization | ListNameIn | 200 ListOut | 404 list not found or not the caller's; 409 the caller already has a list with the new name; 422 blank list name |
+| POST | /v1/lists/{list_id}/concepts | user |  | list_id, authorization | ConceptIdsIn | 200 AddedOut | 404 list not found or not the caller's; 422 a concept is unknown or not visible (nothing added) |
+| DELETE | /v1/lists/{list_id}/concepts/{concept_id} | user |  | list_id, concept_id, authorization | none | 204 none | 404 list not the caller's, or concept not in the list; 422 Validation Error |
+| POST | /v1/lists/{list_id}/course | user | trainer | list_id, authorization | CourseFromListIn | 202 CourseAcceptedOut | 404 list not found or not the caller's; 422 list has no concepts, a concept is not visible, or the title is empty |
+| GET | /v1/lists/{list_id}/items | user |  | list_id, authorization | none | 200 ListItemsOut | 404 list not found or not the caller's; 422 Validation Error |
+| POST | /v1/lists/{list_id}/topics/{topic_id} | user |  | list_id, topic_id, authorization | none | 200 AddedOut | 404 list or topic not found or not the caller's; 422 Validation Error |
 | GET | /v1/messages | user |  | authorization | none | 200 MessagesOut | 422 Validation Error |
 | GET | /v1/oidc/extension-settings | none |  | none | none | 200 object | none |
 | GET | /v1/plan | user | planning | authorization | none | 200 PlanOut | 422 Validation Error |

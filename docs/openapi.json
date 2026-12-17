@@ -4068,6 +4068,12 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "topic not visible to the caller"
+          },
+          "409": {
+            "description": "label already taken in this topic"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4131,15 +4137,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "a concept not visible to the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "empty concept list"
           }
         },
         "security": [
@@ -4300,6 +4302,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "merge not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4388,14 +4393,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "unknown sort field or order"
           }
         },
         "security": [
@@ -4441,6 +4439,12 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "concept is shared, so it cannot be deleted"
+          },
+          "404": {
+            "description": "concept not visible to the caller"
           },
           "422": {
             "content": {
@@ -4507,6 +4511,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "concept not visible to the caller"
           },
           "422": {
             "content": {
@@ -4578,6 +4585,12 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
+          "409": {
+            "description": "alias already exists"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4643,6 +4656,12 @@
           "204": {
             "description": "Successful Response"
           },
+          "403": {
+            "description": "concept is shared, so its owner alone edits it"
+          },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4698,6 +4717,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "caller does not ignore the concept"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4750,6 +4772,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "concept not visible to the caller"
           },
           "422": {
             "content": {
@@ -4805,6 +4830,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "caller has no mark on the concept"
           },
           "422": {
             "content": {
@@ -4876,15 +4904,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "unknown mark state"
           }
         },
         "security": [
@@ -4930,6 +4954,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "concept not visible to the caller"
           },
           "422": {
             "content": {
@@ -7408,6 +7435,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "caller has no mark on the topic"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7477,6 +7507,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "topic not visible to the caller"
           },
           "422": {
             "content": {
@@ -10287,15 +10320,11 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "the caller already has a list with this name"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "blank list name"
           }
         },
         "security": [
@@ -10353,6 +10382,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10407,6 +10439,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "list not found or not the caller's"
           },
           "422": {
             "content": {
@@ -10478,15 +10513,14 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "list not found or not the caller's"
+          },
+          "409": {
+            "description": "the caller already has a list with the new name"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "blank list name"
           }
         },
         "security": [
@@ -10550,15 +10584,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "list not found or not the caller's"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "a concept is unknown or not visible (nothing added)"
           }
         },
         "security": [
@@ -10613,6 +10643,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "list not the caller's, or concept not in the list"
           },
           "422": {
             "content": {
@@ -10686,15 +10719,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "list not found or not the caller's"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "list has no concepts, a concept is not visible, or the title is empty"
           }
         },
         "security": [
@@ -10748,6 +10777,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "list not found or not the caller's"
           },
           "422": {
             "content": {
@@ -10819,6 +10851,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "list or topic not found or not the caller's"
           },
           "422": {
             "content": {

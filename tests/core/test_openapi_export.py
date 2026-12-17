@@ -242,6 +242,66 @@ def test_plan_and_track_operations_document_error_statuses_and_semantics(
 
 
 # (method, path, error statuses with a condition, distinctive phrase of a semantics fact or None)
+CONCEPT_LIST_AND_MARK_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | None]] = [
+    ("post", "/concepts", (404, 409), "under a topic the caller can see"),
+    ("post", "/concepts/merges/{merge_id}/undo", (404,), "204 again on repeat"),
+    ("put", "/concepts/{concept_id}/mark", (404, 422), "visible concept"),
+    ("delete", "/concepts/{concept_id}/mark", (404,), "Remove the caller's mark"),
+    ("post", "/concepts/{concept_id}/aliases", (404, 409), "private alias the caller owns"),
+    ("get", "/concepts/{concept_id}/aliases", (404,), "Shared aliases"),
+    ("put", "/concepts/{concept_id}/definition", (404, 403), "a concept the caller owns"),
+    ("put", "/concepts/{concept_id}/ignore", (404,), "Its marks stay"),
+    ("delete", "/concepts/{concept_id}/ignore", (404,), "lists again"),
+    ("delete", "/concepts/{concept_id}", (404, 403), "with its marks, aliases and ignore rows"),
+    ("get", "/concepts/sorted", (422,), "does not ignore"),
+    ("post", "/concepts/block-state", (404, 422), "from the caller's marks"),
+    ("post", "/concepts/{concept_id}/viewed", (404,), "Stamp the last-viewed time"),
+    ("put", "/marks/{topic_id}", (404,), "visible topic"),
+    ("delete", "/marks/{topic_id}", (404,), "Remove the caller's mark on a topic"),
+    ("post", "/v1/lists", (409, 422), "Create an empty list"),
+    ("get", "/v1/lists/concept/{concept_id}", (404,), "that hold"),
+    ("get", "/v1/lists/{list_id}/items", (404,), "in label order"),
+    ("patch", "/v1/lists/{list_id}", (404, 409, 422), "Rename the caller's list"),
+    ("delete", "/v1/lists/{list_id}", (404,), "Courses made from it are kept"),
+    ("post", "/v1/lists/{list_id}/concepts", (404, 422), "nothing is added then"),
+    (
+        "post",
+        "/v1/lists/{list_id}/topics/{topic_id}",
+        (404,),
+        "Add every concept of a visible topic",
+    ),
+    ("post", "/v1/lists/{list_id}/course", (404, 422), "The list is kept"),
+    (
+        "delete",
+        "/v1/lists/{list_id}/concepts/{concept_id}",
+        (404,),
+        "Remove a concept from the caller's list",
+    ),
+]
+
+
+@pytest.mark.parametrize(("method", "path", "statuses", "phrase"), CONCEPT_LIST_AND_MARK_OPERATIONS)
+def test_concept_list_and_mark_operations_document_error_statuses_and_semantics(
+    method: str, path: str, statuses: tuple[int, ...], phrase: str | None
+) -> None:
+    operation = _schema()["paths"][path][method]
+    for status in statuses:
+        description = operation["responses"][str(status)]["description"]
+        # FastAPI fills a blank description with the HTTP reason phrase or "Validation Error": not documented.
+        fastapi_defaults = {
+            "",
+            "Additional Response",
+            "Validation Error",
+            http.client.responses.get(status, ""),
+        }
+        assert description not in fastapi_defaults, (
+            f"{method.upper()} {path} {status} has no described condition"
+        )
+    if phrase is not None:
+        assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"
+
+
+# (method, path, error statuses with a condition, distinctive phrase of a semantics fact or None)
 COURSE_AND_LEARN_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | None]] = [
     ("post", "/v1/courses", (409, 422), "case, spaces and ends ignored"),
     ("get", "/v1/courses", (422,), None),
