@@ -77,13 +77,13 @@ Control config (C3), `tmp/tsconfig.control.json`, verbatim:
 
 ```json
 {
-  "extends": "/home/cam/workspace/kata/.wt/api-contract/phases/01-inventory/task-3/kata/extension/tsconfig.test.json",
+  "extends": "<worktree>/kata/extension/tsconfig.test.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": "/home/cam/workspace/kata/.wt/api-contract/phases/01-inventory/task-3/kata/extension",
-    "typeRoots": ["/home/cam/workspace/kata/.wt/api-contract/phases/01-inventory/task-3/kata/extension/node_modules/@types"]
+    "rootDir": "<worktree>/kata/extension",
+    "typeRoots": ["<worktree>/kata/extension/node_modules/@types"]
   },
-  "include": ["/home/cam/workspace/kata/.wt/api-contract/phases/01-inventory/task-3/kata/extension/src", "/home/cam/workspace/kata/.wt/api-contract/phases/01-inventory/task-3/kata/extension/tests/secretScan.test.ts"]
+  "include": ["<worktree>/kata/extension/src", "<worktree>/kata/extension/tests/secretScan.test.ts"]
 }
 ```
 
@@ -91,16 +91,16 @@ Full config (C2), `tmp/tsconfig.full.json`, verbatim:
 
 ```json
 {
-  "extends": "/home/cam/workspace/kata/.wt/api-contract/phases/01-inventory/task-3/kata/extension/tsconfig.test.json",
+  "extends": "<worktree>/kata/extension/tsconfig.test.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": "/home/cam/workspace/kata/.wt/api-contract/phases/01-inventory/task-3/kata/extension",
-    "typeRoots": ["/home/cam/workspace/kata/.wt/api-contract/phases/01-inventory/task-3/kata/extension/node_modules/@types"]
+    "rootDir": "<worktree>/kata/extension",
+    "typeRoots": ["<worktree>/kata/extension/node_modules/@types"]
   },
   "include": [
-    "/home/cam/workspace/kata/.wt/api-contract/phases/01-inventory/task-3/kata/extension/src",
-    "/home/cam/workspace/kata/.wt/api-contract/phases/01-inventory/task-3/kata/extension/tests/**/*.ts",
-    "/home/cam/workspace/kata/.wt/api-contract/phases/01-inventory/task-3/kata/extension/tests/**/*.tsx"
+    "<worktree>/kata/extension/src",
+    "<worktree>/kata/extension/tests/**/*.ts",
+    "<worktree>/kata/extension/tests/**/*.tsx"
   ]
 }
 ```
