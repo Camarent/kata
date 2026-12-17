@@ -51,9 +51,21 @@ def _evidence_out(check: ConceptCheck) -> str | list[EvidenceOut]:
     return [EvidenceOut(source_ref=hit.source_ref, score=hit.score) for hit in check.evidence]
 
 
-@router.post("", response_model=LessonCheckOut)
+@router.post(
+    "",
+    response_model=LessonCheckOut,
+    responses={
+        404: {
+            "description": "a concept is not visible to the caller (nothing partial is returned)"
+        },
+        422: {"description": "empty or non-integer list of concept ids"},
+    },
+)
 def lesson_check_route(body: LessonCheckIn, ctx: Caller, conn: Conn, cfg: Cfg) -> LessonCheckOut:
-    """State of each concept for the caller. 404 when any concept is not visible to the caller."""
+    """State of each concept for the caller, in input order; at least one concept id is needed.
+
+    404 when any concept is not visible to the caller: nothing partial is returned.
+    """
     retriever = Retriever.from_config(conn, cfg)
     try:
         checks = check_lesson(conn, retriever, cfg, ctx.user_id, body.concept_ids)

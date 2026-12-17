@@ -42,6 +42,7 @@ MIN_COURSE_LIMIT = 1
 MAX_COURSE_LIMIT = 100
 DEFAULT_COURSE_LIMIT = 50
 MAX_BIGINT = 2**63 - 1  # Postgres bigint ceiling: a larger before_id would raise a DB error
+_COURSE_NOT_FOUND = "course not found or not the caller's"
 REGENERATE_BUSY_STATUSES = (
     "queued",
     "generating",
@@ -352,14 +353,28 @@ def regenerate_course(
     return updated, job_id
 
 
-@router.post("", status_code=202, response_model=CourseAcceptedOut)
+@router.post(
+    "",
+    status_code=202,
+    response_model=CourseAcceptedOut,
+    responses={
+        409: {
+            "description": "`course_limit` at the limit, or `course_name_taken` for a title "
+            "the user already has"
+        },
+        422: {
+            "description": "`course_title_empty`, the gap rule finds nothing to study, or a "
+            "named concept is not visible to the caller"
+        },
+    },
+)
 def create_course_route(body: CourseIn, ctx: Caller, conn: Conn, cfg: Cfg) -> CourseAcceptedOut:
     """Queue a course for the given concepts, or for the caller's gaps when none are named.
 
     The course row and its `course.generate` job are written in one transaction. 422 when the title
     is empty, the rule finds nothing to study, or names a concept the caller cannot see. 409
-    `course_limit` when the caller is at the limit, 409 `course_name_taken` when the title is taken.
-    Errors return before the job is queued, so nothing is written.
+    `course_limit` when the caller is at the limit, 409 `course_name_taken` when the title is taken
+    (case, spaces and ends ignored). Errors return before the job is queued, so nothing is written.
     """
     course, job_id = queue_course(
         conn, ctx.user_id, body.title, body.concept_ids, body.learning_rung, cfg
@@ -367,13 +382,18 @@ def create_course_route(body: CourseIn, ctx: Caller, conn: Conn, cfg: Cfg) -> Co
     return CourseAcceptedOut(**_course_out(course, cfg).model_dump(), job_id=job_id)
 
 
-@router.get("/{course_id}/regenerate-preview", response_model=RegeneratePreviewOut)
+@router.get(
+    "/{course_id}/regenerate-preview",
+    response_model=RegeneratePreviewOut,
+    responses={404: {"description": _COURSE_NOT_FOUND}},
+)
 def regenerate_preview_route(
     course_id: int, ctx: Caller, conn: Conn, cfg: Cfg
 ) -> RegeneratePreviewOut:
     """What regenerating the course would keep, add and drop, against the caller's current marks.
 
-    404 when the course is missing or belongs to another user. Nothing is written.
+    `dropped` lists the concepts that leave the course. 404 when the course is missing or belongs
+    to another user. Nothing is written.
     """
     course = get_course(conn, ctx.user_id, course_id)
     if course is None:
@@ -386,7 +406,16 @@ def regenerate_preview_route(
     )
 
 
-@router.post("/{course_id}/regenerate", status_code=202, response_model=CourseAcceptedOut)
+@router.post(
+    "/{course_id}/regenerate",
+    status_code=202,
+    response_model=CourseAcceptedOut,
+    responses={
+        404: {"description": _COURSE_NOT_FOUND},
+        409: {"description": "`course_busy` while the course is queued, generating or building"},
+        422: {"description": "`nothing_to_study` when no concept is left"},
+    },
+)
 def regenerate_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> CourseAcceptedOut:
     """Regenerate a course in place: same id, version+1, concepts carried over plus new gaps.
 
@@ -397,7 +426,11 @@ def regenerate_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -
     return CourseAcceptedOut(**_course_out(course, cfg).model_dump(), job_id=job_id)
 
 
-@router.get("", response_model=CoursePageOut)
+@router.get(
+    "",
+    response_model=CoursePageOut,
+    responses={422: {"description": "`limit` outside 1..100"}},
+)
 def list_courses_route(
     ctx: Caller,
     conn: Conn,
@@ -420,7 +453,11 @@ def list_courses_route(
     )
 
 
-@router.get("/{course_id}", response_model=CourseOut)
+@router.get(
+    "/{course_id}",
+    response_model=CourseOut,
+    responses={404: {"description": _COURSE_NOT_FOUND}},
+)
 def get_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> CourseOut:
     """One course of the caller. 404 when it is missing or belongs to another user."""
     course = get_course(conn, ctx.user_id, course_id)
@@ -429,7 +466,11 @@ def get_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> Cours
     return _course_out(course, cfg)
 
 
-@router.delete("/{course_id}", status_code=204)
+@router.delete(
+    "/{course_id}",
+    status_code=204,
+    responses={404: {"description": _COURSE_NOT_FOUND}},
+)
 def delete_course_route(course_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> Response:
     """Delete one course of the caller. 404 when it is missing or belongs to another user.
 

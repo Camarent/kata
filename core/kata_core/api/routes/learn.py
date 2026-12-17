@@ -76,7 +76,17 @@ def _upstream_error(exc: LearnError) -> HTTPException:
     return HTTPException(status_code=502, detail="learn platform error")
 
 
-@router.get("/courses/{course}/topic-stats")
+@router.get(
+    "/courses/{course}/topic-stats",
+    responses={
+        404: {
+            "description": "learn integration off (`[learn_api] base_url` empty), user has no "
+            "learn identity, or learn course not found"
+        },
+        504: {"description": "learn platform did not answer"},
+        502: {"description": "other learn failure or a bad payload shape"},
+    },
+)
 def topic_stats(
     course: str, ctx: Caller, conn: Conn, cfg: Annotated[Config, Depends(get_cfg)]
 ) -> dict[str, dict[str, str]]:

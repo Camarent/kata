@@ -7259,7 +7259,7 @@
     },
     "/lesson-check": {
       "post": {
-        "description": "State of each concept for the caller. 404 when any concept is not visible to the caller.",
+        "description": "State of each concept for the caller, in input order; at least one concept id is needed.\n\n404 when any concept is not visible to the caller: nothing partial is returned.",
         "operationId": "lesson_check_route_lesson_check_post",
         "parameters": [
           {
@@ -7300,15 +7300,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "a concept is not visible to the caller (nothing partial is returned)"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "empty or non-integer list of concept ids"
           }
         },
         "security": [
@@ -9305,14 +9301,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "`limit` outside 1..100"
           }
         },
         "security": [
@@ -9325,7 +9314,7 @@
         "x-kata-feature": "trainer"
       },
       "post": {
-        "description": "Queue a course for the given concepts, or for the caller's gaps when none are named.\n\nThe course row and its `course.generate` job are written in one transaction. 422 when the title\nis empty, the rule finds nothing to study, or names a concept the caller cannot see. 409\n`course_limit` when the caller is at the limit, 409 `course_name_taken` when the title is taken.\nErrors return before the job is queued, so nothing is written.",
+        "description": "Queue a course for the given concepts, or for the caller's gaps when none are named.\n\nThe course row and its `course.generate` job are written in one transaction. 422 when the title\nis empty, the rule finds nothing to study, or names a concept the caller cannot see. 409\n`course_limit` when the caller is at the limit, 409 `course_name_taken` when the title is taken\n(case, spaces and ends ignored). Errors return before the job is queued, so nothing is written.",
         "operationId": "create_course_route_v1_courses_post",
         "parameters": [
           {
@@ -9366,15 +9355,11 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "`course_limit` at the limit, or `course_name_taken` for a title the user already has"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "`course_title_empty`, the gap rule finds nothing to study, or a named concept is not visible to the caller"
           }
         },
         "security": [
@@ -9421,6 +9406,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "course not found or not the caller's"
           },
           "422": {
             "content": {
@@ -9483,6 +9471,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "course not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9543,6 +9534,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "course not found or not the caller's"
           },
           "422": {
             "content": {
@@ -9619,6 +9613,21 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "description": "`If-Match` not a revision number, or body malformed"
+          },
+          "404": {
+            "description": "course not found or not the caller's"
+          },
+          "409": {
+            "description": "course not ready"
+          },
+          "412": {
+            "description": "revision mismatch, or no document stored yet (revision 0, `doc` null): PUT first"
+          },
+          "413": {
+            "description": "body above `[trainer] max_progress_bytes`"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9628,6 +9637,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "428": {
+            "description": "no `If-Match` header"
           }
         },
         "security": [
@@ -9704,6 +9716,21 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "description": "`If-Match` not a revision number, or body malformed"
+          },
+          "404": {
+            "description": "course not found or not the caller's"
+          },
+          "409": {
+            "description": "course not ready"
+          },
+          "412": {
+            "description": "revision mismatch; the body's `revision` and `doc` hold the current document"
+          },
+          "413": {
+            "description": "body above `[trainer] max_progress_bytes`"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9713,6 +9740,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "428": {
+            "description": "no `If-Match` header"
           }
         },
         "security": [
@@ -9767,15 +9797,14 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "course not found or not the caller's"
+          },
+          "409": {
+            "description": "`course_busy` while the course is queued, generating or building"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "`nothing_to_study` when no concept is left"
           }
         },
         "security": [
@@ -9790,7 +9819,7 @@
     },
     "/v1/courses/{course_id}/regenerate-preview": {
       "get": {
-        "description": "What regenerating the course would keep, add and drop, against the caller's current marks.\n\n404 when the course is missing or belongs to another user. Nothing is written.",
+        "description": "What regenerating the course would keep, add and drop, against the caller's current marks.\n\n`dropped` lists the concepts that leave the course. 404 when the course is missing or belongs\nto another user. Nothing is written.",
         "operationId": "regenerate_preview_route_v1_courses__course_id__regenerate_preview_get",
         "parameters": [
           {
@@ -9829,6 +9858,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "course not found or not the caller's"
           },
           "422": {
             "content": {
@@ -10132,6 +10164,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "learn integration off (`[learn_api] base_url` empty), user has no learn identity, or learn course not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10141,6 +10176,12 @@
               }
             },
             "description": "Validation Error"
+          },
+          "502": {
+            "description": "other learn failure or a bad payload shape"
+          },
+          "504": {
+            "description": "learn platform did not answer"
           }
         },
         "security": [

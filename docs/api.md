@@ -217,7 +217,7 @@ Notes:
 | POST | /jobs/{job_id}/usage/addon | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | AddonUsageIn | 204 none | 422 Validation Error |
 | GET | /jokes/next | user |  | authorization | none | 200 none | 422 Validation Error |
 | GET | /jokes/sources | user |  | authorization | none | 200 list of kata_core__api__routes__jokes__SourceOut | 422 Validation Error |
-| POST | /lesson-check | user |  | authorization | LessonCheckIn | 200 LessonCheckOut | 422 Validation Error |
+| POST | /lesson-check | user |  | authorization | LessonCheckIn | 200 LessonCheckOut | 404 a concept is not visible to the caller (nothing partial is returned); 422 empty or non-integer list of concept ids |
 | GET | /marks | user |  | authorization | none | 200 list of MarkOut | 422 Validation Error |
 | DELETE | /marks/{topic_id} | user |  | topic_id, authorization | none | 204 none | 422 Validation Error |
 | PUT | /marks/{topic_id} | user |  | topic_id, authorization | MarkIn | 200 MarkOut | 422 Validation Error |
@@ -248,20 +248,20 @@ Notes:
 | POST | /topics/{topic_id}/aliases | user |  | topic_id, authorization | AliasIn | 200 AliasOut | 422 Validation Error |
 | GET | /usage | user |  | authorization | none | 200 UsageReadOut | 422 Validation Error |
 | POST | /usage | user |  | authorization | UsageIn | 204 none | 422 Validation Error |
-| GET | /v1/courses | user | trainer | limit, before_id, authorization | none | 200 CoursePageOut | 422 Validation Error |
-| POST | /v1/courses | user | trainer | authorization | CourseIn | 202 CourseAcceptedOut | 422 Validation Error |
-| DELETE | /v1/courses/{course_id} | user | trainer | course_id, authorization | none | 204 none | 422 Validation Error |
-| GET | /v1/courses/{course_id} | user | trainer | course_id, authorization | none | 200 CourseOut | 422 Validation Error |
-| GET | /v1/courses/{course_id}/progress | user | trainer | course_id, authorization | none | 200 none | 422 Validation Error |
-| PATCH | /v1/courses/{course_id}/progress | user | trainer | course_id, if-match, authorization | none | 200 none | 422 Validation Error |
-| PUT | /v1/courses/{course_id}/progress | user | trainer | course_id, import, if-match, authorization | none | 200 none | 422 Validation Error |
-| POST | /v1/courses/{course_id}/regenerate | user | trainer | course_id, authorization | none | 202 CourseAcceptedOut | 422 Validation Error |
-| GET | /v1/courses/{course_id}/regenerate-preview | user | trainer | course_id, authorization | none | 200 RegeneratePreviewOut | 422 Validation Error |
+| GET | /v1/courses | user | trainer | limit, before_id, authorization | none | 200 CoursePageOut | 422 `limit` outside 1..100 |
+| POST | /v1/courses | user | trainer | authorization | CourseIn | 202 CourseAcceptedOut | 409 `course_limit` at the limit, or `course_name_taken` for a title the user already has; 422 `course_title_empty`, the gap rule finds nothing to study, or a named concept is not visible to the caller |
+| DELETE | /v1/courses/{course_id} | user | trainer | course_id, authorization | none | 204 none | 404 course not found or not the caller's; 422 Validation Error |
+| GET | /v1/courses/{course_id} | user | trainer | course_id, authorization | none | 200 CourseOut | 404 course not found or not the caller's; 422 Validation Error |
+| GET | /v1/courses/{course_id}/progress | user | trainer | course_id, authorization | none | 200 none | 404 course not found or not the caller's; 422 Validation Error |
+| PATCH | /v1/courses/{course_id}/progress | user | trainer | course_id, if-match, authorization | none | 200 none | 400 `If-Match` not a revision number, or body malformed; 404 course not found or not the caller's; 409 course not ready; 412 revision mismatch, or no document stored yet (revision 0, `doc` null): PUT first; 413 body above `[trainer] max_progress_bytes`; 422 Validation Error; 428 no `If-Match` header |
+| PUT | /v1/courses/{course_id}/progress | user | trainer | course_id, import, if-match, authorization | none | 200 none | 400 `If-Match` not a revision number, or body malformed; 404 course not found or not the caller's; 409 course not ready; 412 revision mismatch; the body's `revision` and `doc` hold the current document; 413 body above `[trainer] max_progress_bytes`; 422 Validation Error; 428 no `If-Match` header |
+| POST | /v1/courses/{course_id}/regenerate | user | trainer | course_id, authorization | none | 202 CourseAcceptedOut | 404 course not found or not the caller's; 409 `course_busy` while the course is queued, generating or building; 422 `nothing_to_study` when no concept is left |
+| GET | /v1/courses/{course_id}/regenerate-preview | user | trainer | course_id, authorization | none | 200 RegeneratePreviewOut | 404 course not found or not the caller's; 422 Validation Error |
 | POST | /v1/decision-points/{point_id}/decide | user | planning | point_id, authorization | DecideIn | 200 PointOut | 422 Validation Error |
 | POST | /v1/events | user-or-machine:events.ingest |  | authorization | EventsIn | 200 EventsOut | 422 Validation Error |
 | GET | /v1/health/deep | none |  | none | none | 200 none | none |
 | GET | /v1/journal | user |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 Validation Error |
-| GET | /v1/learn/courses/{course}/topic-stats | user |  | course, authorization | none | 200 object | 422 Validation Error |
+| GET | /v1/learn/courses/{course}/topic-stats | user |  | course, authorization | none | 200 object | 404 learn integration off (`[learn_api] base_url` empty), user has no learn identity, or learn course not found; 422 Validation Error; 502 other learn failure or a bad payload shape; 504 learn platform did not answer |
 | GET | /v1/lists | user |  | authorization | none | 200 list of ListOut | 422 Validation Error |
 | POST | /v1/lists | user |  | authorization | ListNameIn | 200 ListOut | 422 Validation Error |
 | GET | /v1/lists/concept/{concept_id} | user |  | concept_id, authorization | none | 200 list of ListOut | 422 Validation Error |

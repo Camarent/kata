@@ -190,3 +190,40 @@ def test_exam_mode_operations_document_error_statuses_and_semantics(
         )
     if phrase is not None:
         assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"
+
+
+# (method, path, error statuses with a condition, distinctive phrase of a semantics fact or None)
+COURSE_AND_LEARN_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | None]] = [
+    ("post", "/v1/courses", (409, 422), "case, spaces and ends ignored"),
+    ("get", "/v1/courses", (422,), None),
+    ("get", "/v1/courses/{course_id}", (404,), None),
+    ("delete", "/v1/courses/{course_id}", (404,), None),
+    ("get", "/v1/courses/{course_id}/regenerate-preview", (404,), "lists the concepts that leave"),
+    ("post", "/v1/courses/{course_id}/regenerate", (404, 409, 422), None),
+    ("get", "/v1/courses/{course_id}/progress", (404,), None),
+    ("put", "/v1/courses/{course_id}/progress", (400, 404, 409, 412, 413, 428), None),
+    ("patch", "/v1/courses/{course_id}/progress", (400, 404, 409, 412, 413, 428), None),
+    ("get", "/v1/learn/courses/{course}/topic-stats", (404, 502, 504), None),
+    ("post", "/lesson-check", (404, 422), "nothing partial"),
+]
+
+
+@pytest.mark.parametrize(("method", "path", "statuses", "phrase"), COURSE_AND_LEARN_OPERATIONS)
+def test_course_and_learn_operations_document_error_statuses_and_semantics(
+    method: str, path: str, statuses: tuple[int, ...], phrase: str | None
+) -> None:
+    operation = _schema()["paths"][path][method]
+    for status in statuses:
+        description = operation["responses"][str(status)]["description"]
+        # FastAPI fills a blank description with the HTTP reason phrase or "Validation Error": not documented.
+        fastapi_defaults = {
+            "",
+            "Additional Response",
+            "Validation Error",
+            http.client.responses.get(status, ""),
+        }
+        assert description not in fastapi_defaults, (
+            f"{method.upper()} {path} {status} has no described condition"
+        )
+    if phrase is not None:
+        assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"
