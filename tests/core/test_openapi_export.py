@@ -193,6 +193,55 @@ def test_exam_mode_operations_document_error_statuses_and_semantics(
 
 
 # (method, path, error statuses with a condition, distinctive phrase of a semantics fact or None)
+PLAN_AND_TRACK_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | None]] = [
+    ("get", "/v1/plan/budget", (), None),
+    ("put", "/v1/plan/budget", (422,), "in one transaction"),
+    ("get", "/v1/plan", (), "writes no journal entry"),
+    ("post", "/v1/tracks", (422,), "foreign module"),
+    ("get", "/v1/tracks", (422,), "newest first"),
+    ("get", "/v1/tracks/{track_id}", (404,), "belongs to another user"),
+    ("patch", "/v1/tracks/{track_id}", (404, 422), "replaces all"),
+    ("delete", "/v1/tracks/{track_id}", (404,), "it deletes the track"),
+    ("post", "/v1/tracks/{track_id}/decision-points", (404, 422), "Writes no journal entry"),
+    ("post", "/v1/decision-points/{point_id}/decide", (404, 422), "a bad switch"),
+    ("get", "/v1/tracks/goals", (422,), "Other tracks are omitted"),
+    ("post", "/v1/tracks/{track_id}/goals", (404,), "belongs to another user"),
+    ("get", "/v1/tracks/{track_id}/goals", (404,), "not the caller's"),
+    ("get", "/v1/tracks/{track_id}/goals/{goal_id}/sources", (404,), "not on the track"),
+    ("delete", "/v1/tracks/{track_id}/goals/{goal_id}", (404,), "not on the track"),
+    ("post", "/v1/tracks/{track_id}/goals/{goal_id}/sources", (404, 422), "nothing stored"),
+    (
+        "delete",
+        "/v1/tracks/{track_id}/goals/{goal_id}/concepts/{concept_id}",
+        (404,),
+        "not on the track",
+    ),
+    ("post", "/v1/tracks/{track_id}/goals/{goal_id}/list", (404, 409, 422), "already has a list"),
+]
+
+
+@pytest.mark.parametrize(("method", "path", "statuses", "phrase"), PLAN_AND_TRACK_OPERATIONS)
+def test_plan_and_track_operations_document_error_statuses_and_semantics(
+    method: str, path: str, statuses: tuple[int, ...], phrase: str | None
+) -> None:
+    operation = _schema()["paths"][path][method]
+    for status in statuses:
+        description = operation["responses"][str(status)]["description"]
+        # FastAPI fills a blank description with the HTTP reason phrase or "Validation Error": not documented.
+        fastapi_defaults = {
+            "",
+            "Additional Response",
+            "Validation Error",
+            http.client.responses.get(status, ""),
+        }
+        assert description not in fastapi_defaults, (
+            f"{method.upper()} {path} {status} has no described condition"
+        )
+    if phrase is not None:
+        assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"
+
+
+# (method, path, error statuses with a condition, distinctive phrase of a semantics fact or None)
 COURSE_AND_LEARN_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | None]] = [
     ("post", "/v1/courses", (409, 422), "case, spaces and ends ignored"),
     ("get", "/v1/courses", (422,), None),

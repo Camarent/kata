@@ -76,7 +76,11 @@ def get_budget_route(ctx: Caller, conn: Conn) -> BudgetOut:
     return BudgetOut(minutes_per_week=get_budget(conn, ctx.user_id))
 
 
-@router.put("/budget", response_model=BudgetOut)
+@router.put(
+    "/budget",
+    response_model=BudgetOut,
+    responses={422: {"description": "negative or non-integer minutes"}},
+)
 def put_budget_route(body: BudgetIn, ctx: Caller, conn: Conn, now: Clock) -> BudgetOut:
     """Set the weekly budget and journal the change in one transaction."""
     at = now()
@@ -88,6 +92,9 @@ def put_budget_route(body: BudgetIn, ctx: Caller, conn: Conn, now: Clock) -> Bud
 
 @router.get("", response_model=PlanOut)
 def get_plan_route(ctx: Caller, conn: Conn, now: Clock) -> PlanOut:
-    """The caller's allocation as of the clock: per track, the placed items and the deferred positions."""
+    """The caller's allocation as of the clock: per track, the placed items and the deferred positions.
+
+    Read only: it writes no journal entry. The budget and track changes it reflects are journaled.
+    """
     plan = build_plan(conn, ctx.user_id, now)
     return _plan_out(plan)

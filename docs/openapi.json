@@ -9935,15 +9935,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the point is missing, not the caller's, decided, or the switch is bad"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "unknown choice"
           }
         },
         "security": [
@@ -10921,7 +10917,7 @@
     },
     "/v1/plan": {
       "get": {
-        "description": "The caller's allocation as of the clock: per track, the placed items and the deferred positions.",
+        "description": "The caller's allocation as of the clock: per track, the placed items and the deferred positions.\n\nRead only: it writes no journal entry. The budget and track changes it reflects are journaled.",
         "operationId": "get_plan_route_v1_plan_get",
         "parameters": [
           {
@@ -11068,14 +11064,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "negative or non-integer minutes"
           }
         },
         "security": [
@@ -11681,14 +11670,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "limit outside 1..100"
           }
         },
         "security": [
@@ -11743,14 +11725,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "an item names a module the caller cannot see (nothing is stored)"
           }
         },
         "security": [
@@ -11806,14 +11781,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "more than 50 ids, or an id that is not a positive integer"
           }
         },
         "security": [
@@ -11828,7 +11796,7 @@
     },
     "/v1/tracks/{track_id}": {
       "delete": {
-        "description": "Delete a track with its items and points, and journal `plan.track_changed`. 404 when not the caller's.",
+        "description": "Delete a track: it deletes the track with its items and points, and journals `plan.track_changed`.\n\n404 when not the caller's.",
         "operationId": "delete_track_route_v1_tracks__track_id__delete",
         "parameters": [
           {
@@ -11860,6 +11828,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "the track is missing or not the caller's"
           },
           "422": {
             "content": {
@@ -11921,6 +11892,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "the track is missing or belongs to another user"
           },
           "422": {
             "content": {
@@ -11993,15 +11967,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the track is missing or not the caller's"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "an item names a module the caller cannot see (nothing is stored)"
           }
         },
         "security": [
@@ -12016,7 +11986,7 @@
     },
     "/v1/tracks/{track_id}/decision-points": {
       "post": {
-        "description": "Open a decision point on a track of the caller. 404 when the track is missing or foreign.",
+        "description": "Open a decision point on a track of the caller. 404 when the track is missing or foreign.\n\nWrites no journal entry: the decision that closes the point journals `plan.decision`.",
         "operationId": "open_point_route_v1_tracks__track_id__decision_points_post",
         "parameters": [
           {
@@ -12066,15 +12036,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the track is missing or belongs to another user"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "invalid body"
           }
         },
         "security": [
@@ -12134,6 +12100,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "the track is missing or not the caller's"
           },
           "422": {
             "content": {
@@ -12208,6 +12177,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the track is missing or belongs to another user"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -12276,6 +12248,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "the goal is missing or not on the track"
           },
           "422": {
             "content": {
@@ -12356,6 +12331,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "the goal is missing or not on the track"
           },
           "422": {
             "content": {
@@ -12443,15 +12421,14 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the goal is missing or not on the track"
+          },
+          "409": {
+            "description": "the user already has a list with that name"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "the list name is blank"
           }
         },
         "security": [
@@ -12522,6 +12499,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "the goal is missing or not on the track"
           },
           "422": {
             "content": {
@@ -12607,15 +12587,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the goal is missing or not on the track"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "a concept id is unknown or private (nothing is stored)"
           }
         },
         "security": [

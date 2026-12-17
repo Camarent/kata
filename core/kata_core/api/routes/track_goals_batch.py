@@ -51,7 +51,13 @@ def _parse_track_ids(raw: str) -> list[int]:
     return ids
 
 
-@router.get("/goals", response_model=GoalsBatchOut)
+@router.get(
+    "/goals",
+    response_model=GoalsBatchOut,
+    responses={
+        422: {"description": "more than 50 ids, or an id that is not a positive integer"},
+    },
+)
 def list_goals_batch_route(
     ctx: Caller, conn: Conn, cfg: Cfg, track_ids: Annotated[str, Query()]
 ) -> GoalsBatchOut:

@@ -257,7 +257,7 @@ Notes:
 | PUT | /v1/courses/{course_id}/progress | user | trainer | course_id, import, if-match, authorization | none | 200 none | 400 `If-Match` not a revision number, or body malformed; 404 course not found or not the caller's; 409 course not ready; 412 revision mismatch; the body's `revision` and `doc` hold the current document; 413 body above `[trainer] max_progress_bytes`; 422 Validation Error; 428 no `If-Match` header |
 | POST | /v1/courses/{course_id}/regenerate | user | trainer | course_id, authorization | none | 202 CourseAcceptedOut | 404 course not found or not the caller's; 409 `course_busy` while the course is queued, generating or building; 422 `nothing_to_study` when no concept is left |
 | GET | /v1/courses/{course_id}/regenerate-preview | user | trainer | course_id, authorization | none | 200 RegeneratePreviewOut | 404 course not found or not the caller's; 422 Validation Error |
-| POST | /v1/decision-points/{point_id}/decide | user | planning | point_id, authorization | DecideIn | 200 PointOut | 422 Validation Error |
+| POST | /v1/decision-points/{point_id}/decide | user | planning | point_id, authorization | DecideIn | 200 PointOut | 404 the point is missing, not the caller's, decided, or the switch is bad; 422 unknown choice |
 | POST | /v1/events | user-or-machine:events.ingest |  | authorization | EventsIn | 200 EventsOut | 422 Validation Error |
 | GET | /v1/health/deep | none |  | none | none | 200 none | none |
 | GET | /v1/journal | user |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 Validation Error |
@@ -276,27 +276,27 @@ Notes:
 | GET | /v1/oidc/extension-settings | none |  | none | none | 200 object | none |
 | GET | /v1/plan | user | planning | authorization | none | 200 PlanOut | 422 Validation Error |
 | GET | /v1/plan/budget | user | planning | authorization | none | 200 BudgetOut | 422 Validation Error |
-| PUT | /v1/plan/budget | user | planning | authorization | BudgetIn | 200 BudgetOut | 422 Validation Error |
+| PUT | /v1/plan/budget | user | planning | authorization | BudgetIn | 200 BudgetOut | 422 negative or non-integer minutes |
 | GET | /v1/review/concepts | user |  | q, state, ids, sort, order, authorization | none | 200 list of ReviewConceptOut | 422 Validation Error |
 | GET | /v1/review/tree | user |  | q, state, ids, authorization | none | 200 list of AreaOut | 422 Validation Error |
 | GET | /v1/syllabi | user | syllabus | limit, before_id, authorization | none | 200 SyllabusPageOut | 422 Validation Error |
 | POST | /v1/syllabi | user | syllabus | authorization | SyllabusIn | 201 SyllabusOut; 202 SyllabusOut | 422 Validation Error |
 | DELETE | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 204 none | 422 Validation Error |
 | GET | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 200 SyllabusOut | 422 Validation Error |
-| GET | /v1/tracks | user | planning | limit, before_id, authorization | none | 200 TrackPageOut | 422 Validation Error |
-| POST | /v1/tracks | user | planning | authorization | TrackIn | 201 TrackOut | 422 Validation Error |
-| GET | /v1/tracks/goals | user | planning | track_ids, authorization | none | 200 GoalsBatchOut | 422 Validation Error |
-| DELETE | /v1/tracks/{track_id} | user | planning | track_id, authorization | none | 204 none | 422 Validation Error |
-| GET | /v1/tracks/{track_id} | user | planning | track_id, authorization | none | 200 TrackOut | 422 Validation Error |
-| PATCH | /v1/tracks/{track_id} | user | planning | track_id, authorization | TrackPatch | 200 TrackOut | 422 Validation Error |
-| POST | /v1/tracks/{track_id}/decision-points | user | planning | track_id, authorization | PointIn | 201 PointOut | 422 Validation Error |
-| GET | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | none | 200 list of GoalOut | 422 Validation Error |
-| POST | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | GoalIn | 201 GoalOut | 422 Validation Error |
-| DELETE | /v1/tracks/{track_id}/goals/{goal_id} | user | planning | track_id, goal_id, authorization | none | 204 none | 422 Validation Error |
-| DELETE | /v1/tracks/{track_id}/goals/{goal_id}/concepts/{concept_id} | user | planning | track_id, goal_id, concept_id, authorization | none | 204 none | 422 Validation Error |
-| POST | /v1/tracks/{track_id}/goals/{goal_id}/list | user | planning | track_id, goal_id, authorization | ListIn | 201 GoalListOut | 422 Validation Error |
-| GET | /v1/tracks/{track_id}/goals/{goal_id}/sources | user | planning | track_id, goal_id, authorization | none | 200 list of kata_core__api__routes__track_goals__SourceOut | 422 Validation Error |
-| POST | /v1/tracks/{track_id}/goals/{goal_id}/sources | user | planning | track_id, goal_id, authorization | kata_core__api__routes__track_goals__SourceIn | 201 kata_core__api__routes__track_goals__SourceOut | 422 Validation Error |
+| GET | /v1/tracks | user | planning | limit, before_id, authorization | none | 200 TrackPageOut | 422 limit outside 1..100 |
+| POST | /v1/tracks | user | planning | authorization | TrackIn | 201 TrackOut | 422 an item names a module the caller cannot see (nothing is stored) |
+| GET | /v1/tracks/goals | user | planning | track_ids, authorization | none | 200 GoalsBatchOut | 422 more than 50 ids, or an id that is not a positive integer |
+| DELETE | /v1/tracks/{track_id} | user | planning | track_id, authorization | none | 204 none | 404 the track is missing or not the caller's; 422 Validation Error |
+| GET | /v1/tracks/{track_id} | user | planning | track_id, authorization | none | 200 TrackOut | 404 the track is missing or belongs to another user; 422 Validation Error |
+| PATCH | /v1/tracks/{track_id} | user | planning | track_id, authorization | TrackPatch | 200 TrackOut | 404 the track is missing or not the caller's; 422 an item names a module the caller cannot see (nothing is stored) |
+| POST | /v1/tracks/{track_id}/decision-points | user | planning | track_id, authorization | PointIn | 201 PointOut | 404 the track is missing or belongs to another user; 422 invalid body |
+| GET | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | none | 200 list of GoalOut | 404 the track is missing or not the caller's; 422 Validation Error |
+| POST | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | GoalIn | 201 GoalOut | 404 the track is missing or belongs to another user; 422 Validation Error |
+| DELETE | /v1/tracks/{track_id}/goals/{goal_id} | user | planning | track_id, goal_id, authorization | none | 204 none | 404 the goal is missing or not on the track; 422 Validation Error |
+| DELETE | /v1/tracks/{track_id}/goals/{goal_id}/concepts/{concept_id} | user | planning | track_id, goal_id, concept_id, authorization | none | 204 none | 404 the goal is missing or not on the track; 422 Validation Error |
+| POST | /v1/tracks/{track_id}/goals/{goal_id}/list | user | planning | track_id, goal_id, authorization | ListIn | 201 GoalListOut | 404 the goal is missing or not on the track; 409 the user already has a list with that name; 422 the list name is blank |
+| GET | /v1/tracks/{track_id}/goals/{goal_id}/sources | user | planning | track_id, goal_id, authorization | none | 200 list of kata_core__api__routes__track_goals__SourceOut | 404 the goal is missing or not on the track; 422 Validation Error |
+| POST | /v1/tracks/{track_id}/goals/{goal_id}/sources | user | planning | track_id, goal_id, authorization | kata_core__api__routes__track_goals__SourceIn | 201 kata_core__api__routes__track_goals__SourceOut | 404 the goal is missing or not on the track; 422 a concept id is unknown or private (nothing is stored) |
 | POST | /v1/tracks/{track_id}/source-reads | user | planning | track_id, authorization | SourceReadIn | 202 SourceReadQueuedOut | 422 Validation Error |
 <!-- END GENERATED: routes -->
 
