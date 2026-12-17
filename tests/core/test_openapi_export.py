@@ -336,3 +336,34 @@ def test_course_and_learn_operations_document_error_statuses_and_semantics(
         )
     if phrase is not None:
         assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"
+
+
+# (method, path, error statuses with a condition, distinctive phrase of a semantics fact)
+SCAN_AND_SUMMARY_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] = [
+    ("get", "/scan/classification", (404,), "a candidate with no visible topic is dropped"),
+    ("post", "/scan/choice", (404, 422), "belongs to another topic"),
+    ("post", "/scan/reassign", (404, 422), "Marks are not changed"),
+    ("get", "/scan/overview", (404,), "404 when the topic is not visible"),
+    ("post", "/summary", (413, 422), "prompt marker"),
+    ("get", "/summary", (404,), "404 when none is cached"),
+]
+
+
+@pytest.mark.parametrize(("method", "path", "statuses", "phrase"), SCAN_AND_SUMMARY_OPERATIONS)
+def test_scan_and_summary_operations_document_error_statuses_and_semantics(
+    method: str, path: str, statuses: tuple[int, ...], phrase: str
+) -> None:
+    operation = _schema()["paths"][path][method]
+    for status in statuses:
+        description = operation["responses"][str(status)]["description"]
+        # FastAPI fills a blank description with the HTTP reason phrase or "Validation Error": not documented.
+        fastapi_defaults = {
+            "",
+            "Additional Response",
+            "Validation Error",
+            http.client.responses.get(status, ""),
+        }
+        assert description not in fastapi_defaults, (
+            f"{method.upper()} {path} {status} has no described condition"
+        )
+    assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"

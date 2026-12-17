@@ -8637,15 +8637,11 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "topic or concept not visible to the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "concept belongs to another topic"
           }
         },
         "security": [
@@ -8698,6 +8694,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "no cached classification for the page, or its topic not visible"
           },
           "422": {
             "content": {
@@ -8763,6 +8762,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "topic not visible to the caller"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8819,15 +8821,11 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "topic or a concept not visible to the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "concept is not in the topic"
           }
         },
         "security": [
@@ -8894,6 +8892,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "no summary cached for (url, text_sha256)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8953,15 +8954,11 @@
             },
             "description": "Successful Response"
           },
+          "413": {
+            "description": "text over [summary] max_text_chars"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "text holds a prompt marker"
           }
         },
         "security": [

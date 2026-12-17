@@ -41,7 +41,13 @@ class ChoiceIn(BaseModel):
     concept_id: int
 
 
-@router.get("/classification", response_model=ClassificationOut)
+@router.get(
+    "/classification",
+    response_model=ClassificationOut,
+    responses={
+        404: {"description": "no cached classification for the page, or its topic not visible"}
+    },
+)
 def get_page_classification(page_key: str, ctx: Caller, conn: Conn) -> ClassificationOut:
     """The caller's cached classification of a page. 404 when the caller has none for it.
 
@@ -55,7 +61,9 @@ def get_page_classification(page_key: str, ctx: Caller, conn: Conn) -> Classific
     by_name: dict[tuple[str, str], tuple[int, str, str]] = {}
     for vid, area, label, private in visible:
         key = (area.lower(), label.lower())
-        if key not in by_name or private:  # the caller's own topic wins over a shared one with the same name
+        if (
+            key not in by_name or private
+        ):  # the caller's own topic wins over a shared one with the same name
             by_name[key] = (vid, area, label)
     by_id = {vid: (area, label) for vid, area, label, _ in visible}
     area_id = topic_area_id(conn, topic_id)
@@ -72,7 +80,14 @@ def get_page_classification(page_key: str, ctx: Caller, conn: Conn) -> Classific
     )
 
 
-@router.post("/choice", status_code=204)
+@router.post(
+    "/choice",
+    status_code=204,
+    responses={
+        404: {"description": "topic or concept not visible to the caller"},
+        422: {"description": "concept belongs to another topic"},
+    },
+)
 def post_choice(body: ChoiceIn, ctx: Caller, conn: Conn) -> Response:
     """Remember the concept the caller picked for a word in a visible topic.
 

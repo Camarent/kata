@@ -40,7 +40,13 @@ class SummaryOut(BaseModel):
     summary: str
 
 
-@router.post("")
+@router.post(
+    "",
+    responses={
+        413: {"description": "text over [summary] max_text_chars"},
+        422: {"description": "text holds a prompt marker"},
+    },
+)
 def request_summary(body: PageIn, ctx: Caller, conn: Conn, cfg: Cfg) -> JSONResponse:
     """Return the cached summary (200 `{status: done, summary}`), or queue one (202 `{id}`).
 
@@ -60,7 +66,11 @@ def request_summary(body: PageIn, ctx: Caller, conn: Conn, cfg: Cfg) -> JSONResp
     return JSONResponse(status_code=202, content=EnqueueResponse(id=job_id).model_dump())
 
 
-@router.get("", response_model=SummaryOut)
+@router.get(
+    "",
+    response_model=SummaryOut,
+    responses={404: {"description": "no summary cached for (url, text_sha256)"}},
+)
 def get_cached_summary(
     _caller: Caller,
     conn: Conn,

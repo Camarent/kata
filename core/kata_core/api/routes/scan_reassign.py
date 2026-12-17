@@ -27,11 +27,20 @@ class ReassignIn(BaseModel):
     to_concept_id: int
 
 
-@router.post("/reassign", status_code=204)
+@router.post(
+    "/reassign",
+    status_code=204,
+    responses={
+        404: {"description": "topic or a concept not visible to the caller"},
+        422: {"description": "concept is not in the topic"},
+    },
+)
 def reassign_route(body: ReassignIn, ctx: Caller, conn: Conn) -> Response:
     """Move the caller's word from one concept to another and teach the alias. Marks are not changed."""
     try:
-        reassign_word(conn, ctx.user_id, body.topic_id, body.word, body.from_concept_id, body.to_concept_id)
+        reassign_word(
+            conn, ctx.user_id, body.topic_id, body.word, body.from_concept_id, body.to_concept_id
+        )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="not found") from exc
     except ValueError as exc:

@@ -18,7 +18,7 @@ router = APIRouter(prefix="/scan")
 Caller = Annotated[UserContext, Depends(current_user)]
 
 
-@router.get("/overview")
+@router.get("/overview", responses={404: {"description": "topic not visible to the caller"}})
 def get_scan_overview(topic_id: int, ctx: Caller, conn: Conn) -> dict[str, Any]:
     """Concepts of a visible topic with the caller's mark state and counts. 404 when the topic is not visible."""
     overview = topic_overview(conn, ctx.user_id, topic_id)

@@ -237,12 +237,12 @@ Notes:
 | GET | /relay/presence | machine |  | user_id, kind, authorization | none | 200 PresenceResponse | 422 Validation Error |
 | POST | /relay/{job_id}/fail | user |  | job_id, lease_expires_at, authorization | FailRequest | 204 none | 409 call not leased to the caller under that lease; 422 reason outside that list |
 | POST | /relay/{job_id}/result | user |  | job_id, lease_expires_at, authorization | AnswerRequest | 204 none | 400 a body with the removed answer string, with a message to update the add-on; 409 call not leased to the caller under that lease, or already answered; 413 answer over [relay] max_answer_bytes; 422 no result key |
-| POST | /scan/choice | user |  | authorization | ChoiceIn | 204 none | 422 Validation Error |
-| GET | /scan/classification | user |  | page_key, authorization | none | 200 ClassificationOut | 422 Validation Error |
-| GET | /scan/overview | user |  | topic_id, authorization | none | 200 object | 422 Validation Error |
-| POST | /scan/reassign | user |  | authorization | ReassignIn | 204 none | 422 Validation Error |
-| GET | /summary | user |  | url, text_sha256, authorization | none | 200 SummaryOut | 422 Validation Error |
-| POST | /summary | user |  | authorization | kata_core__api__routes__summary__PageIn | 200 none | 422 Validation Error |
+| POST | /scan/choice | user |  | authorization | ChoiceIn | 204 none | 404 topic or concept not visible to the caller; 422 concept belongs to another topic |
+| GET | /scan/classification | user |  | page_key, authorization | none | 200 ClassificationOut | 404 no cached classification for the page, or its topic not visible; 422 Validation Error |
+| GET | /scan/overview | user |  | topic_id, authorization | none | 200 object | 404 topic not visible to the caller; 422 Validation Error |
+| POST | /scan/reassign | user |  | authorization | ReassignIn | 204 none | 404 topic or a concept not visible to the caller; 422 concept is not in the topic |
+| GET | /summary | user |  | url, text_sha256, authorization | none | 200 SummaryOut | 404 no summary cached for (url, text_sha256); 422 Validation Error |
+| POST | /summary | user |  | authorization | kata_core__api__routes__summary__PageIn | 200 none | 413 text over [summary] max_text_chars; 422 text holds a prompt marker |
 | GET | /topics | user |  | authorization | none | 200 list of kata_core__api__routes__topics__TopicOut | 422 Validation Error |
 | POST | /topics | user |  | authorization | TopicIn | 200 kata_core__api__routes__topics__TopicOut | 422 Validation Error |
 | POST | /topics/{topic_id}/aliases | user |  | topic_id, authorization | AliasIn | 200 AliasOut | 422 Validation Error |
