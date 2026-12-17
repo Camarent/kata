@@ -1,6 +1,10 @@
-// @ts-nocheck
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CourseLink, PanelMessage, ReviewRow } from "../src/messages";
+import type {
+  CourseLink,
+  PanelMessage,
+  PanelReply,
+  ReviewRow,
+} from "../src/messages";
 import type {
   AllowedSource,
   Goal,
@@ -23,6 +27,7 @@ import {
   type PanelHandlerDeps,
 } from "../src/sidepanelHandlers";
 import { userMessage } from "../src/ui/userMessage";
+import { coreReply } from "./helpers/coreMocks";
 
 describe("clearPanelSession", () => {
   it("forgets the blocks marked known in the dropped session", () => {
@@ -77,6 +82,8 @@ function settingsPageHandlers(
     onSignOutCancel: vi.fn(),
     onSignOutConfirm: vi.fn(() => Promise.resolve()),
     onBack: vi.fn(),
+    onChangeServer: vi.fn(),
+    onDisconnect: vi.fn(() => Promise.resolve()),
   };
 }
 
@@ -168,14 +175,6 @@ describe("Allowed sources page", () => {
     vi.unstubAllGlobals();
   });
 
-  /** A JSON reply with status 200. */
-  function jsonReply(body: unknown): Response {
-    return new Response(JSON.stringify(body), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    });
-  }
-
   /** Stubs fetch: each "METHOD /path" key returns its reply; the spy records every call. */
   function stubCore(replies: Record<string, () => Response>) {
     const fetchSpy = vi.fn((input: string, init?: RequestInit) => {
@@ -218,7 +217,8 @@ describe("Allowed sources page", () => {
 
   it("loads the allowed sources into the state when the page opens", async () => {
     const fetchSpy = stubCore({
-      "GET /quiz/sources": () => jsonReply([TRUSTED, PENDING]),
+      "GET /quiz/sources": () =>
+        coreReply("GET /quiz/sources", [TRUSTED, PENDING]),
     });
     const { handlers, state } = allowlistHandlers(undefined);
 
@@ -232,8 +232,10 @@ describe("Allowed sources page", () => {
   it("trusts a pending source, then reloads the list", async () => {
     const trustedNow: AllowedSource = { ...PENDING, status: "trusted" };
     const fetchSpy = stubCore({
-      "POST /quiz/sources/2/trust": () => new Response(null, { status: 204 }),
-      "GET /quiz/sources": () => jsonReply([TRUSTED, trustedNow]),
+      "POST /quiz/sources/2/trust": () =>
+        coreReply("POST /quiz/sources/{source_id}/trust", undefined),
+      "GET /quiz/sources": () =>
+        coreReply("GET /quiz/sources", [TRUSTED, trustedNow]),
     });
     const { handlers, state } = allowlistHandlers([PENDING]);
 
@@ -248,8 +250,9 @@ describe("Allowed sources page", () => {
 
   it("removes a source, then reloads the list", async () => {
     const fetchSpy = stubCore({
-      "POST /quiz/sources/1/revoke": () => new Response(null, { status: 204 }),
-      "GET /quiz/sources": () => jsonReply([]),
+      "POST /quiz/sources/1/revoke": () =>
+        coreReply("POST /quiz/sources/{source_id}/revoke", undefined),
+      "GET /quiz/sources": () => coreReply("GET /quiz/sources", []),
     });
     const { handlers, state } = allowlistHandlers([TRUSTED]);
 
@@ -264,7 +267,7 @@ describe("Allowed sources page", () => {
 
   it("shows the failed status and keeps the list when signed out", async () => {
     const fetchSpy = stubCore({
-      "GET /quiz/sources": () => jsonReply([TRUSTED]),
+      "GET /quiz/sources": () => coreReply("GET /quiz/sources", [TRUSTED]),
     });
     const { handlers, state, draw } = allowlistHandlers([TRUSTED]);
     state.session = null;
@@ -279,9 +282,10 @@ describe("Allowed sources page", () => {
 
   it("keeps the last list and shows the failed status when trust is refused", async () => {
     const fetchSpy = stubCore({
+      // A 500 refusal stays a raw Response: the route declares only status 204, so coreReply cannot type it.
       "POST /quiz/sources/2/trust": () =>
         new Response(JSON.stringify({ error: "refused" }), { status: 500 }),
-      "GET /quiz/sources": () => jsonReply([]),
+      "GET /quiz/sources": () => coreReply("GET /quiz/sources", []),
     });
     const { handlers, state, draw } = allowlistHandlers([PENDING]);
 
@@ -813,8 +817,8 @@ describe("onReviewQuiz", () => {
   });
 
   it("the last Quiz press wins when an earlier mini quiz reply arrives after it", async () => {
-    let resolveFirst: (value: unknown) => void = () => {};
-    const first = new Promise((resolve) => {
+    let resolveFirst: (value: PanelReply) => void = () => {};
+    const first = new Promise<PanelReply>((resolve) => {
       resolveFirst = resolve;
     });
     const { api, state, handlers } = reviewQuizHarness({ ok: true, data: [] });
@@ -1393,12 +1397,20 @@ describe("panelSend", () => {
     const api = {
       runtime: {
         sendMessage: vi.fn(() =>
-          Promise.resolve({ ok: false, error: "refused", status: 409, code: "exists" }),
+          Promise.resolve({
+            ok: false,
+            error: "refused",
+            status: 409,
+            code: "exists",
+          }),
         ),
       },
     };
 
-    const failure = await panelSend<void>(api, { type: "panel:createCourse", title: "Algebra" }).then(
+    const failure = await panelSend<void>(api, {
+      type: "panel:createCourse",
+      title: "Algebra",
+    }).then(
       () => undefined,
       (error: unknown) => error,
     );
