@@ -21,7 +21,14 @@ class ImportResponse(BaseModel):
     marked: int
 
 
-@router.post("", response_model=ImportResponse)
+@router.post(
+    "",
+    response_model=ImportResponse,
+    responses={
+        413: {"description": "body over [importing] max_bytes"},
+        422: {"description": "bad line or body not UTF-8; nothing changes"},
+    },
+)
 async def import_skill_list(
     request: Request,
     ctx: Annotated[UserContext, Depends(current_user)],

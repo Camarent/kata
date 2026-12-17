@@ -43,7 +43,17 @@ class DocumentOut(BaseModel):
     error: str | None
 
 
-@router.post("/documents", status_code=202, response_model=DocumentAccepted)
+@router.post(
+    "/documents",
+    status_code=202,
+    response_model=DocumentAccepted,
+    responses={
+        400: {"description": "magic bytes do not match the type"},
+        409: {"description": "reader_disabled: [reader] enabled is off"},
+        413: {"description": "body over [reader] max_file_bytes"},
+        415: {"description": "content type not accepted"},
+    },
+)
 async def upload_document(request: Request, ctx: Caller, conn: Conn, cfg: Cfg) -> DocumentAccepted:
     """Store one raw document and queue its `reader.extract` job. The job input is the document id only.
 
@@ -87,7 +97,11 @@ async def upload_document(request: Request, ctx: Caller, conn: Conn, cfg: Cfg) -
     return DocumentAccepted(id=job_id, document_id=document_id)
 
 
-@router.get("/documents/{document_id}", response_model=DocumentOut)
+@router.get(
+    "/documents/{document_id}",
+    response_model=DocumentOut,
+    responses={404: {"description": "document not found or not the caller's"}},
+)
 def get_document_status(document_id: int, ctx: Caller, conn: Conn) -> DocumentOut:
     """Status, page count, text and error of the caller's document. 404 for other users' documents."""
     row = get_document(conn, document_id, ctx.user_id)
@@ -96,7 +110,12 @@ def get_document_status(document_id: int, ctx: Caller, conn: Conn) -> DocumentOu
     return DocumentOut(**row)
 
 
-@router.get("/documents/{document_id}/file")
+@router.get(
+    "/documents/{document_id}/file",
+    responses={
+        404: {"description": "document not found, not the caller's, or its content is already gone"}
+    },
+)
 def get_document_file(document_id: int, ctx: Caller, conn: Conn) -> Response:
     """The raw bytes of the caller's document, for the worker, with its stored media type.
 

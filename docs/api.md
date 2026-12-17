@@ -204,7 +204,7 @@ Notes:
 | POST | /exams/import | user |  | authorization | none | 200 ExamOut | 422 Validation Error |
 | POST | /exams/{result_id}/confirm | user |  | result_id, authorization | kata_core__api__routes__exams__ConfirmIn | 200 ExamOut | 422 Validation Error |
 | POST | /exams/{result_id}/dismiss | user |  | result_id, authorization | none | 200 ExamOut | 422 Validation Error |
-| POST | /import | user |  | authorization | none | 200 ImportResponse | 422 Validation Error |
+| POST | /import | user |  | authorization | none | 200 ImportResponse | 413 body over [importing] max_bytes; 422 bad line or body not UTF-8; nothing changes |
 | POST | /jobs | user |  | authorization | EnqueueRequest | 200 EnqueueResponse | 422 a modelhost kind whose payload its allow-list refuses |
 | GET | /jobs/next | user-or-machine:jobs.pull |  | kind, authorization | none | 200 ClaimResponse; 204 none | 422 Validation Error |
 | GET | /jobs/{job_id} | user |  | job_id, authorization | none | 200 JobStatusResponse | 404 job not found; 422 Validation Error |
@@ -228,9 +228,9 @@ Notes:
 | POST | /quiz/sources | user |  | authorization | kata_core__api__routes__quiz__SourceIn | 202 EnqueueResponse | 422 Validation Error |
 | POST | /quiz/sources/{source_id}/revoke | user |  | source_id, authorization | none | 204 none | 422 Validation Error |
 | POST | /quiz/sources/{source_id}/trust | user |  | source_id, authorization | none | 204 none | 422 Validation Error |
-| POST | /reader/documents | user |  | authorization | none | 202 DocumentAccepted | 422 Validation Error |
-| GET | /reader/documents/{document_id} | user |  | document_id, authorization | none | 200 DocumentOut | 422 Validation Error |
-| GET | /reader/documents/{document_id}/file | user |  | document_id, authorization | none | 200 none | 422 Validation Error |
+| POST | /reader/documents | user |  | authorization | none | 202 DocumentAccepted | 400 magic bytes do not match the type; 409 reader_disabled: [reader] enabled is off; 413 body over [reader] max_file_bytes; 415 content type not accepted; 422 Validation Error |
+| GET | /reader/documents/{document_id} | user |  | document_id, authorization | none | 200 DocumentOut | 404 document not found or not the caller's; 422 Validation Error |
+| GET | /reader/documents/{document_id}/file | user |  | document_id, authorization | none | 200 none | 404 document not found, not the caller's, or its content is already gone; 422 Validation Error |
 | POST | /relay/calls | machine |  | authorization | CallRequest | 200 CallResponse | 413 request over [relay] max_request_bytes; 422 Validation Error |
 | GET | /relay/calls/{job_id} | machine |  | job_id, user_id, authorization | none | 200 CallStatusResponse | 404 call not found for that user; 422 Validation Error |
 | GET | /relay/next | user |  | kind, target, format, authorization | none | 200 NextResponse; 204 none | 400 format=2 missing, with a message to update the add-on; 422 target missing, or target with kind |
@@ -279,10 +279,10 @@ Notes:
 | PUT | /v1/plan/budget | user | planning | authorization | BudgetIn | 200 BudgetOut | 422 negative or non-integer minutes |
 | GET | /v1/review/concepts | user |  | q, state, ids, sort, order, authorization | none | 200 list of ReviewConceptOut | 422 Validation Error |
 | GET | /v1/review/tree | user |  | q, state, ids, authorization | none | 200 list of AreaOut | 422 Validation Error |
-| GET | /v1/syllabi | user | syllabus | limit, before_id, authorization | none | 200 SyllabusPageOut | 422 Validation Error |
-| POST | /v1/syllabi | user | syllabus | authorization | SyllabusIn | 201 SyllabusOut; 202 SyllabusOut | 422 Validation Error |
-| DELETE | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 204 none | 422 Validation Error |
-| GET | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 200 SyllabusOut | 422 Validation Error |
+| GET | /v1/syllabi | user | syllabus | limit, before_id, authorization | none | 200 SyllabusPageOut | 422 limit outside 1..100 |
+| POST | /v1/syllabi | user | syllabus | authorization | SyllabusIn | 201 SyllabusOut; 202 SyllabusOut | 413 text over [syllabus] max_bytes; 422 blank text or parse error |
+| DELETE | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 204 none | 404 syllabus not found or not the caller's; 422 Validation Error |
+| GET | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 200 SyllabusOut | 404 syllabus not found or not the caller's; 422 Validation Error |
 | GET | /v1/tracks | user | planning | limit, before_id, authorization | none | 200 TrackPageOut | 422 limit outside 1..100 |
 | POST | /v1/tracks | user | planning | authorization | TrackIn | 201 TrackOut | 422 an item names a module the caller cannot see (nothing is stored) |
 | GET | /v1/tracks/goals | user | planning | track_ids, authorization | none | 200 GoalsBatchOut | 422 more than 50 ids, or an id that is not a positive integer |
@@ -297,7 +297,7 @@ Notes:
 | POST | /v1/tracks/{track_id}/goals/{goal_id}/list | user | planning | track_id, goal_id, authorization | ListIn | 201 GoalListOut | 404 the goal is missing or not on the track; 409 the user already has a list with that name; 422 the list name is blank |
 | GET | /v1/tracks/{track_id}/goals/{goal_id}/sources | user | planning | track_id, goal_id, authorization | none | 200 list of kata_core__api__routes__track_goals__SourceOut | 404 the goal is missing or not on the track; 422 Validation Error |
 | POST | /v1/tracks/{track_id}/goals/{goal_id}/sources | user | planning | track_id, goal_id, authorization | kata_core__api__routes__track_goals__SourceIn | 201 kata_core__api__routes__track_goals__SourceOut | 404 the goal is missing or not on the track; 422 a concept id is unknown or private (nothing is stored) |
-| POST | /v1/tracks/{track_id}/source-reads | user | planning | track_id, authorization | SourceReadIn | 202 SourceReadQueuedOut | 422 Validation Error |
+| POST | /v1/tracks/{track_id}/source-reads | user | planning | track_id, authorization | SourceReadIn | 202 SourceReadQueuedOut | 404 track not found or not the caller's; 413 body over 30000 characters; 422 body blank after strip |
 <!-- END GENERATED: routes -->
 
 ## Events and messages

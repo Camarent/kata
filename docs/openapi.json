@@ -6389,15 +6389,11 @@
             },
             "description": "Successful Response"
           },
+          "413": {
+            "description": "body over [importing] max_bytes"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "bad line or body not UTF-8; nothing changes"
           }
         },
         "security": [
@@ -7981,6 +7977,18 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "description": "magic bytes do not match the type"
+          },
+          "409": {
+            "description": "reader_disabled: [reader] enabled is off"
+          },
+          "413": {
+            "description": "body over [reader] max_file_bytes"
+          },
+          "415": {
+            "description": "content type not accepted"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8043,6 +8051,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "document not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8102,6 +8113,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "document not found, not the caller's, or its content is already gone"
           },
           "422": {
             "content": {
@@ -11429,14 +11443,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "limit outside 1..100"
           }
         },
         "security": [
@@ -11500,15 +11507,11 @@
             },
             "description": "Accepted"
           },
+          "413": {
+            "description": "text over [syllabus] max_bytes"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "blank text or parse error"
           }
         },
         "security": [
@@ -11555,6 +11558,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "syllabus not found or not the caller's"
           },
           "422": {
             "content": {
@@ -11616,6 +11622,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "syllabus not found or not the caller's"
           },
           "422": {
             "content": {
@@ -12690,15 +12699,14 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "track not found or not the caller's"
+          },
+          "413": {
+            "description": "body over 30000 characters"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "body blank after strip"
           }
         },
         "security": [

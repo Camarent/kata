@@ -367,3 +367,44 @@ def test_scan_and_summary_operations_document_error_statuses_and_semantics(
             f"{method.upper()} {path} {status} has no described condition"
         )
     assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"
+
+
+# (method, path, error statuses with a condition, distinctive phrase of a semantics fact)
+SYLLABUS_READER_IMPORT_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] = [
+    ("post", "/v1/syllabi", (413, 422), "queued in the same transaction"),
+    ("get", "/v1/syllabi", (422,), "newest first"),
+    ("get", "/v1/syllabi/{syllabus_id}", (404,), "belongs to another user"),
+    ("delete", "/v1/syllabi/{syllabus_id}", (404,), "Delete one syllabus of the caller"),
+    ("post", "/reader/documents", (400, 409, 413, 415), "Nothing is stored on a refusal"),
+    ("get", "/reader/documents/{document_id}", (404,), "404 for other users' documents"),
+    ("get", "/reader/documents/{document_id}/file", (404,), "already gone"),
+    ("post", "/import", (413, 422), "changes nothing"),
+    (
+        "post",
+        "/v1/tracks/{track_id}/source-reads",
+        (404, 413, 422),
+        "Nothing is queued on a refusal",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "statuses", "phrase"), SYLLABUS_READER_IMPORT_OPERATIONS
+)
+def test_syllabus_reader_and_import_operations_document_error_statuses_and_semantics(
+    method: str, path: str, statuses: tuple[int, ...], phrase: str
+) -> None:
+    operation = _schema()["paths"][path][method]
+    for status in statuses:
+        description = operation["responses"][str(status)]["description"]
+        # FastAPI fills a blank description with the HTTP reason phrase or "Validation Error": not documented.
+        fastapi_defaults = {
+            "",
+            "Additional Response",
+            "Validation Error",
+            http.client.responses.get(status, ""),
+        }
+        assert description not in fastapi_defaults, (
+            f"{method.upper()} {path} {status} has no described condition"
+        )
+    assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"

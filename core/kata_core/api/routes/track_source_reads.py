@@ -40,7 +40,16 @@ class SourceReadQueuedOut(BaseModel):
     job_id: int
 
 
-@router.post("", status_code=202, response_model=SourceReadQueuedOut)
+@router.post(
+    "",
+    status_code=202,
+    response_model=SourceReadQueuedOut,
+    responses={
+        404: {"description": "track not found or not the caller's"},
+        413: {"description": "body over 30000 characters"},
+        422: {"description": "body blank after strip"},
+    },
+)
 def create_source_read_route(
     track_id: Ident, body: SourceReadIn, ctx: Caller, conn: Conn
 ) -> SourceReadQueuedOut:

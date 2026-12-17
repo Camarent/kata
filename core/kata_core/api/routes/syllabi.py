@@ -111,7 +111,14 @@ def _has_no_structure(syllabus: Syllabus, text: str) -> bool:
 
 
 @router.post(
-    "", status_code=201, response_model=SyllabusOut, responses={202: {"model": SyllabusOut}}
+    "",
+    status_code=201,
+    response_model=SyllabusOut,
+    responses={
+        202: {"model": SyllabusOut},
+        413: {"description": "text over [syllabus] max_bytes"},
+        422: {"description": "blank text or parse error"},
+    },
 )
 def create_syllabus_route(
     body: SyllabusIn, ctx: Caller, conn: Conn, cfg: Cfg
@@ -144,7 +151,11 @@ def create_syllabus_route(
     return JSONResponse(status_code=202, content={**out.model_dump(), "job_id": job_id})
 
 
-@router.get("", response_model=SyllabusPageOut)
+@router.get(
+    "",
+    response_model=SyllabusPageOut,
+    responses={422: {"description": "limit outside 1..100"}},
+)
 def list_syllabi_route(
     ctx: Caller,
     conn: Conn,
@@ -160,7 +171,11 @@ def list_syllabi_route(
     return SyllabusPageOut(items=items, next_before_id=next_before_id)
 
 
-@router.get("/{syllabus_id}", response_model=SyllabusOut)
+@router.get(
+    "/{syllabus_id}",
+    response_model=SyllabusOut,
+    responses={404: {"description": "syllabus not found or not the caller's"}},
+)
 def get_syllabus_route(syllabus_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> SyllabusOut:
     """One syllabus of the caller with its triage. 404 when it is missing or belongs to another user."""
     out = _detail(conn, ctx.user_id, syllabus_id, cfg)
@@ -169,7 +184,11 @@ def get_syllabus_route(syllabus_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> S
     return out
 
 
-@router.delete("/{syllabus_id}", status_code=204)
+@router.delete(
+    "/{syllabus_id}",
+    status_code=204,
+    responses={404: {"description": "syllabus not found or not the caller's"}},
+)
 def delete_syllabus_route(syllabus_id: int, ctx: Caller, conn: Conn) -> Response:
     """Delete one syllabus of the caller. 404 when it is missing or belongs to another user."""
     if not delete_syllabus(conn, ctx.user_id, syllabus_id):
