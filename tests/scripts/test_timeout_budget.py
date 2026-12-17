@@ -60,8 +60,9 @@ def test_leases_outlast_two_relay_calls(path: Path) -> None:
     assert data["exam_mode"]["analysis_lease_seconds"] > twice_relay_timeout_s
 
 
-def test_scan_job_wait_outlasts_two_relay_calls() -> None:
-    relay_timeout_ms = _toml(TOML_FILES[0])["relay"]["timeout_seconds"] * MS_PER_S
+@pytest.mark.parametrize("path", TOML_FILES, ids=lambda p: p.name)
+def test_scan_job_wait_outlasts_two_relay_calls(path: Path) -> None:
+    relay_timeout_ms = _toml(path)["relay"]["timeout_seconds"] * MS_PER_S
     assert _ts_constants()["SCAN_JOB_MAX_WAIT_MS"] > 2 * relay_timeout_ms
 
 
