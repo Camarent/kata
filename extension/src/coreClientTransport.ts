@@ -85,11 +85,20 @@ function fillPath(
   });
 }
 
-/** The `?query` suffix of a typed route call, undefined values skipped; empty when there is no query. */
+/**
+ * The `?query` suffix of a typed route call, undefined values skipped; empty when there is no query.
+ * An array value repeats the parameter, one entry per element: the core reads list query params
+ * (e.g. the review routes' `state`) as repeated keys, not as one comma-joined value.
+ */
 function queryString(query: Record<string, unknown> | undefined): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query ?? {})) {
-    if (value !== undefined) params.append(key, String(value));
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) params.append(key, String(item));
+    } else {
+      params.append(key, String(value));
+    }
   }
   const text = params.toString();
   return text === "" ? "" : `?${text}`;

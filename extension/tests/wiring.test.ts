@@ -411,7 +411,8 @@ describe("background wiring", () => {
 
   it("setConcept PUTs the new state of one concept mark", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({}), { status: 200 })) as unknown as typeof fetch;
+    const markReply = JSON.stringify({ concept_id: 3, label: "x", state: "known", evidence: "", created_at: "", updated_at: "" });
+    const fetchImpl = vi.fn(async () => new Response(markReply, { status: 200 })) as unknown as typeof fetch;
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
     const reply = (await chrome.send({ type: "panel:setConcept", conceptId: 3, state: "known" })) as PanelReply;
@@ -429,7 +430,8 @@ describe("background wiring", () => {
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       if (!online) throw new TypeError("fetch failed");
       sent.push(String(input));
-      return new Response(JSON.stringify({}), { status: 200 });
+      const markReply = { concept_id: 3, label: "x", state: "known", evidence: "", created_at: "", updated_at: "" };
+      return new Response(JSON.stringify(markReply), { status: 200 });
     }) as unknown as typeof fetch;
     const chrome = fakeChrome();
     const backend = createBackend(chrome.api, area, fetchImpl);

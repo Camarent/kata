@@ -809,7 +809,7 @@ describe("CoreClient review calls", () => {
     expect(await client.reviewTree({ ids: [] })).toEqual([]);
     expect(calls[0].url).toBe(`${BASE}/v1/review/tree?ids=`);
     await client.reviewTree();
-    expect(calls[1].url).toBe(`${BASE}/v1/review/tree?`);
+    expect(calls[1].url).toBe(`${BASE}/v1/review/tree`);
   });
 
   it("reviewConcepts gets /v1/review/concepts with filters, sort and order, and returns the rows", async () => {
