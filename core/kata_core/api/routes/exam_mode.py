@@ -114,6 +114,35 @@ class PageIn(BaseModel):
     text: str
 
 
+class RuleOut(BaseModel):
+    id: str
+    container: str
+    option: str
+    question: str
+    picked: str
+    groupBy: str | None
+
+
+class RulesOut(BaseModel):
+    version: int
+    rules: list[RuleOut]
+
+
+class SignalAcceptedOut(BaseModel):
+    position: int
+    status: str
+
+
+class SignalRepeatOut(BaseModel):
+    position: int
+    recorded: bool
+
+
+class PageAcceptedOut(BaseModel):
+    status: str
+    queued: bool
+
+
 class SessionOut(BaseModel):
     id: int
     site_host: str
@@ -168,6 +197,7 @@ def _rules_path(cfg: Config) -> Path:
 @router.get(
     "/rules",
     dependencies=[Depends(current_user)],
+    response_model=RulesOut,
     responses={503: {"description": "rules file cannot be read or fails its checks"}},
 )
 def get_rules(cfg: Cfg) -> dict[str, Any]:
@@ -230,7 +260,10 @@ def post_result(session_id: int, body: ResultIn, ctx: Caller, conn: Conn, cfg: C
 
 @router.post(
     "/sessions/{session_id}/signals",
+    status_code=202,
     responses={
+        200: {"model": SignalRepeatOut},
+        202: {"model": SignalAcceptedOut},
         404: {"description": "another user's session id, or an unknown id"},
         409: {"description": "session ended"},
         422: {"description": "question over max_question_chars"},
@@ -291,7 +324,9 @@ def post_signal(
 
 @router.post(
     "/sessions/{session_id}/pages",
+    status_code=202,
     responses={
+        202: {"model": PageAcceptedOut},
         404: {"description": "another user's session id, or an unknown id"},
         409: {"description": "session ended"},
         413: {"description": "page over max_page_chars"},

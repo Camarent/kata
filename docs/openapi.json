@@ -2516,6 +2516,24 @@
         "title": "OutputRequest",
         "type": "object"
       },
+      "PageAcceptedOut": {
+        "properties": {
+          "queued": {
+            "title": "Queued",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "queued"
+        ],
+        "title": "PageAcceptedOut",
+        "type": "object"
+      },
       "PlacedOut": {
         "properties": {
           "minutes": {
@@ -3003,6 +3021,72 @@
         "title": "ReviewConceptOut",
         "type": "object"
       },
+      "RuleOut": {
+        "properties": {
+          "container": {
+            "title": "Container",
+            "type": "string"
+          },
+          "groupBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Groupby"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "option": {
+            "title": "Option",
+            "type": "string"
+          },
+          "picked": {
+            "title": "Picked",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "container",
+          "option",
+          "question",
+          "picked",
+          "groupBy"
+        ],
+        "title": "RuleOut",
+        "type": "object"
+      },
+      "RulesOut": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleOut"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "rules"
+        ],
+        "title": "RulesOut",
+        "type": "object"
+      },
       "SessionOut": {
         "properties": {
           "end_reason": {
@@ -3108,6 +3192,24 @@
         "title": "SessionOut",
         "type": "object"
       },
+      "SignalAcceptedOut": {
+        "properties": {
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "status"
+        ],
+        "title": "SignalAcceptedOut",
+        "type": "object"
+      },
       "SignalIn": {
         "properties": {
           "choices": {
@@ -3146,6 +3248,24 @@
           "choices"
         ],
         "title": "SignalIn",
+        "type": "object"
+      },
+      "SignalRepeatOut": {
+        "properties": {
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "recorded": {
+            "title": "Recorded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "position",
+          "recorded"
+        ],
+        "title": "SignalRepeatOut",
         "type": "object"
       },
       "SourceReadIn": {
@@ -5505,9 +5625,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Rules Exam Mode Rules Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RulesOut"
                 }
               }
             },
@@ -5778,10 +5896,12 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PageAcceptedOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -6145,7 +6265,19 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SignalRepeatOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalAcceptedOut"
+                }
               }
             },
             "description": "Successful Response"
