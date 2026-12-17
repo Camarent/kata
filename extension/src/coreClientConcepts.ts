@@ -10,13 +10,7 @@ import type { ConceptMark, ScanClassification, TopicOverview } from "./coreClien
 /** The stored classification of a page, or null when the core has none (404). */
 export async function getClassification(client: CoreClient, pageKey: string): Promise<ScanClassification | null> {
   try {
-    const res = await client.request<{
-      area_id?: number;
-      topic_id: number;
-      area: string;
-      topic: string;
-      candidates: { topic_id: number; area: string; topic: string }[];
-    }>("GET", `/scan/classification?page_key=${encodeURIComponent(pageKey)}`);
+    const res = await client.request("GET /scan/classification", { query: { page_key: pageKey } });
     return {
       areaId: res.area_id,
       topicId: res.topic_id,
@@ -32,18 +26,12 @@ export async function getClassification(client: CoreClient, pageKey: string): Pr
 
 /** Concept counts and concept list of one topic. */
 export async function topicOverview(client: CoreClient, topicId: number): Promise<TopicOverview> {
-  const res = await client.request<{
-    topicId: number;
-    area: string;
-    topic: string;
-    counts: { new: number; learning: number; known: number };
-    concepts: { conceptId: number; label: string; state: ConceptMark["state"] }[];
-  }>("GET", `/scan/overview?topic_id=${encodeURIComponent(topicId)}`);
+  const res = await client.request("GET /scan/overview", { query: { topic_id: topicId } });
   return {
     topicId: res.topicId,
     area: res.area,
     topic: res.topic,
     counts: res.counts,
-    concepts: res.concepts.map((c) => ({ conceptId: c.conceptId, label: c.label, state: c.state })),
+    concepts: res.concepts.map((c) => ({ conceptId: c.conceptId, label: c.label, state: c.state as ConceptMark["state"] })),
   };
 }
