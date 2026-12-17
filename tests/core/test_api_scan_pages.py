@@ -67,7 +67,11 @@ def test_classification_200_with_candidates(
     )
     resp = client.get("/scan/classification", params={"page_key": "https://ex.test/p1"}, headers=a)
     assert resp.status_code == 200
+    with db.connect() as conn:
+        row = conn.execute("SELECT category_id FROM topics WHERE id = %s", (python,)).fetchone()
+    assert row is not None
     assert resp.json() == {
+        "area_id": int(row[0]),
         "topic_id": python,
         "area": "lang",
         "topic": "python",

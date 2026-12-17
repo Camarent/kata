@@ -80,6 +80,12 @@ def topic_visible(conn: psycopg.Connection[Any], user_id: int, topic_id: int) ->
     return row is not None
 
 
+def topic_area_id(conn: psycopg.Connection[Any], topic_id: int) -> int | None:
+    """Id of the area (category) of topic `topic_id`, or None when the topic does not exist."""
+    row = conn.execute("SELECT category_id FROM topics WHERE id = %s", (topic_id,)).fetchone()
+    return None if row is None else int(row[0])
+
+
 def topic_area_label(conn: psycopg.Connection[Any], topic_id: int) -> tuple[str, str] | None:
     """(area name, topic label) of topic `topic_id`, or None when the topic does not exist."""
     row = conn.execute(
