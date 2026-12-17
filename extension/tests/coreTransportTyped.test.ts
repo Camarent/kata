@@ -81,6 +81,21 @@ describe("typed request", () => {
     expect(sent[0]?.url).toBe(`${BASE}/v1/journal?limit=5`);
   });
 
+  it("repeats an array query value once per element", async () => {
+    const { fetchImpl, sent } = recordingFetch(() => new Response(null, { status: 204 }));
+    const transport = new CoreTransport({
+      baseUrl: BASE,
+      timeoutMs: 1000,
+      fetchImpl,
+    });
+
+    await transport.request("GET /relay/next", {
+      query: { target: ["local", "cloud"], format: 2 },
+    });
+
+    expect(sent[0]?.url).toBe(`${BASE}/relay/next?target=local&target=cloud&format=2`);
+  });
+
   it("returns the body of a 200 answer", async () => {
     const { fetchImpl } = recordingFetch(() =>
       json(200, { id: 7, title: "Algebra" }),

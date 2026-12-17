@@ -66,24 +66,24 @@ function checkLease(body: NextBody): { id: number; leaseExpiresAt: string; reque
 
 /** Builds the relay calls on top of a client's request path. */
 export function relayApi(client: CoreClient): RelayApi {
-  /** The lease query every result or failure call sends, so the core can refuse a call on a re-leased job. */
-  const leaseQuery = (call: Pick<RelayCall, "leaseExpiresAt">): string => `?${new URLSearchParams({ lease_expires_at: call.leaseExpiresAt })}`;
   const failCall = async (
     call: Pick<RelayCall, "id" | "leaseExpiresAt">,
     reason: RelayFailureReason,
     guard?: SecretGuard,
   ): Promise<void> => {
     const body = guard === undefined ? { reason } : { reason, rule: guard.rule, found_in: guard.foundIn };
-    await client.request("POST", `/relay/${call.id}/fail${leaseQuery(call)}`, body);
+    await client.request("POST /relay/{job_id}/fail", {
+      path: { job_id: call.id },
+      query: { lease_expires_at: call.leaseExpiresAt },
+      body,
+    });
   };
   return {
     async takeNext(targets) {
       // One target query value per engine asked, plus format=2 so the core answers with the neutral request.
-      const query = new URLSearchParams();
-      for (const target of targets) query.append("target", target);
-      query.append("format", "2");
       // The core answers 204 when no call waits; the client then resolves undefined.
-      const body = await client.request<unknown>("GET", `/relay/next?${query}`);
+      const answer = await client.request("GET /relay/next", { query: { target: [...targets], format: 2 } });
+      const body = answer;
       if (body === undefined) return null;
       if (!isNextBody(body)) throw new Error("relay next answer has no call");
       const { id, leaseExpiresAt, request } = checkLease(body);
@@ -97,7 +97,11 @@ export function relayApi(client: CoreClient): RelayApi {
     },
 
     async postResult(call, result) {
-      await client.request("POST", `/relay/${call.id}/result${leaseQuery(call)}`, { result });
+      await client.request("POST /relay/{job_id}/result", {
+        path: { job_id: call.id },
+        query: { lease_expires_at: call.leaseExpiresAt },
+        body: { result },
+      });
     },
 
     postFailure: failCall,
