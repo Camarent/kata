@@ -204,6 +204,17 @@ describe("activate", () => {
   });
 });
 
+describe("manifest", () => {
+  it("has no main entry, since the build (tsc --noEmit) emits no dist/extension.js", () => {
+    const manifest = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8")) as Record<
+      string,
+      unknown
+    >;
+
+    expect(manifest).not.toHaveProperty("main");
+  });
+});
+
 describe("deactivate", () => {
   it("runs without throwing", () => {
     expect(() => deactivate()).not.toThrow();
