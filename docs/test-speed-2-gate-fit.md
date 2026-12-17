@@ -1,5 +1,7 @@
 # Test speed 2: gate fit
 
+This document is a snapshot of the tree at its stage (test-speed-2); the test file names in it may no longer exist.
+
 Stage test-speed-2, task-2. Inventory of every test file by mode, the measured seconds this repo already records, a proposed gate per group, the browser smoke kept in `--merge`, and the baseline `--merge` time and coverage.
 
 This task did not run `check-all.sh --merge` or the full gate. Its numbers come from the last measured runs in `docs/test-speed-report.md` (after the `browser_firefox` / `browser_chrome` split). Re-measure before the gate moves.
