@@ -42,6 +42,8 @@ export interface Schemas {
   CoursePageOut: { items: Schemas["CourseOut"][]; limit: number; next_before_id: number | null; total: number; };
   DecideIn: { choice: "continue" | "switch" | "drop"; target_track_id?: number | null; };
   DecisionOut: { concept_id: number | null; decision: string; };
+  DeepHealthFailOut: { checks: Schemas["HealthChecksOut"]; failed: string[]; status: "fail"; };
+  DeepHealthOkOut: { checks: Schemas["HealthChecksOut"]; status: "ok"; };
   DismissIn: { key: string; };
   DocumentAccepted: { document_id: number; id: number; };
   DocumentOut: { error: string | null; page_count: number | null; status: string; text: string | null; };
@@ -53,6 +55,7 @@ export interface Schemas {
   EvidenceOut: { score: number; source_ref: string; };
   ExamConceptOut: { concept_id: number; confirmed: boolean; correct: boolean; };
   ExamOut: { concepts: Schemas["ExamConceptOut"][]; id: number; origin: string; passed: boolean | null; score: number | null; status: string; taken_at: string; };
+  ExtensionSettingsOut: { client_id: string; issuer: string; };
   FailRequest: { found_in?: "system" | "user" | null; reason: Schemas["FailureReason"]; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
   FailureReason: "model_error" | "timeout" | "refused" | "no_key" | "auth" | "model_rejected" | "no_engine" | "secret_blocked";
   GoalIn: { deadline?: string | null; name: string; };
@@ -60,6 +63,7 @@ export interface Schemas {
   GoalOut: { created_at: string; deadline: string | null; id: number; known: number; name: string; pace: string; progress: number; projected_finish: string | null; total: number; track_id: number; velocity_per_day: number; };
   GoalsBatchOut: { goals: { [key: string]: Schemas["GoalOut"][]; }; };
   HTTPValidationError: { detail?: Schemas["ValidationError"][]; };
+  HealthChecksOut: { db: boolean; migrations: boolean; };
   IgnoredConceptOut: { concept_id: number; label: string; };
   ImportConfirmedOut: { session_id: number; };
   ImportPendingOut: { status: string; ticket: number; };
@@ -112,6 +116,9 @@ export interface Schemas {
   ReviewConceptOut: { added_at: string; concept_id: number; label: string; last_viewed_at: string | null; relevance: number; state: string; };
   RuleOut: { container: string; groupBy: string | null; id: string; option: string; picked: string; question: string; };
   RulesOut: { rules: Schemas["RuleOut"][]; version: number; };
+  ScanConceptOut: { conceptId: number; label: string; state: "new" | "learning" | "known"; };
+  ScanCountsOut: { known: number; learning: number; new: number; };
+  ScanOverviewOut: { area: string; concepts: Schemas["ScanConceptOut"][]; counts: Schemas["ScanCountsOut"]; topic: string; topicId: number; };
   SessionOut: { end_reason: string | null; ended_at: string | null; id: number; idle_timeout_seconds: number; last_activity_at: string; passed: boolean | null; picked_topic_ids: number[]; result_date: string | null; score: string | null; site_host: string; started_at: string; };
   SignalAcceptedOut: { position: number; status: string; };
   SignalIn: { choices: string[]; picked?: number | null; position: number; question: string; };
@@ -187,7 +194,7 @@ export interface Routes {
   "GET /relay/next": { path: Record<string, never>; query: { kind?: ("relay.chat" | "relay.cloud")[] | null; target?: ("local" | "cloud")[] | null; format?: number | null; }; body: never; response: Schemas["NextResponse"]; status: 200 | 204; };
   "GET /relay/presence": { path: Record<string, never>; query: { user_id: number; kind?: "relay.chat" | "relay.cloud"; }; body: never; response: Schemas["PresenceResponse"]; status: 200; };
   "GET /scan/classification": { path: Record<string, never>; query: { page_key: string; }; body: never; response: Schemas["ClassificationOut"]; status: 200; };
-  "GET /scan/overview": { path: Record<string, never>; query: { topic_id: number; }; body: never; response: { [key: string]: unknown; }; status: 200; };
+  "GET /scan/overview": { path: Record<string, never>; query: { topic_id: number; }; body: never; response: Schemas["ScanOverviewOut"]; status: 200; };
   "GET /summary": { path: Record<string, never>; query: { url: string; text_sha256: string; }; body: never; response: Schemas["SummaryOut"]; status: 200; };
   "GET /topics": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["kata_core__api__routes__topics__TopicOut"][]; status: 200; };
   "GET /usage": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["UsageReadOut"]; status: 200; };
@@ -195,14 +202,14 @@ export interface Routes {
   "GET /v1/courses/{course_id}": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["CourseOut"]; status: 200; };
   "GET /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["ProgressGetOut"]; status: 200; };
   "GET /v1/courses/{course_id}/regenerate-preview": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["RegeneratePreviewOut"]; status: 200; };
-  "GET /v1/health/deep": { path: Record<string, never>; query: Record<string, never>; body: never; response: unknown; status: 200; };
+  "GET /v1/health/deep": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["DeepHealthOkOut"]; status: 200; };
   "GET /v1/journal": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["JournalPageOut"]; status: 200; };
   "GET /v1/learn/courses/{course}/topic-stats": { path: { course: string; }; query: Record<string, never>; body: never; response: { [key: string]: { [key: string]: string; }; }; status: 200; };
   "GET /v1/lists": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ListOut"][]; status: 200; };
   "GET /v1/lists/concept/{concept_id}": { path: { concept_id: number; }; query: Record<string, never>; body: never; response: Schemas["ListOut"][]; status: 200; };
   "GET /v1/lists/{list_id}/items": { path: { list_id: number; }; query: Record<string, never>; body: never; response: Schemas["ListItemsOut"]; status: 200; };
   "GET /v1/messages": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["MessagesOut"]; status: 200; };
-  "GET /v1/oidc/extension-settings": { path: Record<string, never>; query: Record<string, never>; body: never; response: { [key: string]: string; }; status: 200; };
+  "GET /v1/oidc/extension-settings": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ExtensionSettingsOut"]; status: 200; };
   "GET /v1/plan": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["PlanOut"]; status: 200; };
   "GET /v1/plan/budget": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["BudgetOut"]; status: 200; };
   "GET /v1/review/concepts": { path: Record<string, never>; query: { q?: string | null; state?: ("new" | "learning" | "known")[] | null; ids?: string | null; sort?: "name" | "added" | "viewed" | "relevance"; order?: "asc" | "desc"; }; body: never; response: Schemas["ReviewConceptOut"][]; status: 200; };

@@ -239,7 +239,7 @@ Notes:
 | POST | /relay/{job_id}/result | user |  | job_id, lease_expires_at, authorization | AnswerRequest | 204 none | 400 a body with the removed answer string, with a message to update the add-on; 409 call not leased to the caller under that lease, or already answered; 413 answer over [relay] max_answer_bytes; 422 no result key |
 | POST | /scan/choice | user |  | authorization | ChoiceIn | 204 none | 404 topic or concept not visible to the caller; 422 concept belongs to another topic |
 | GET | /scan/classification | user |  | page_key, authorization | none | 200 ClassificationOut | 404 no cached classification for the page, or its topic not visible; 422 Validation Error |
-| GET | /scan/overview | user |  | topic_id, authorization | none | 200 object | 404 topic not visible to the caller; 422 Validation Error |
+| GET | /scan/overview | user |  | topic_id, authorization | none | 200 ScanOverviewOut | 404 topic not visible to the caller; 422 Validation Error |
 | POST | /scan/reassign | user |  | authorization | ReassignIn | 204 none | 404 topic or a concept not visible to the caller; 422 concept is not in the topic |
 | GET | /summary | user |  | url, text_sha256, authorization | none | 200 SummaryOut | 404 no summary cached for (url, text_sha256); 422 Validation Error |
 | POST | /summary | user |  | authorization | kata_core__api__routes__summary__PageIn | 200 SummaryDoneOut; 202 EnqueueResponse | 413 text over [summary] max_text_chars; 422 text holds a prompt marker |
@@ -259,7 +259,7 @@ Notes:
 | GET | /v1/courses/{course_id}/regenerate-preview | user | trainer | course_id, authorization | none | 200 RegeneratePreviewOut | 404 course not found or not the caller's; 422 Validation Error |
 | POST | /v1/decision-points/{point_id}/decide | user | planning | point_id, authorization | DecideIn | 200 PointOut | 404 the point is missing, not the caller's, decided, or the switch is bad; 422 unknown choice |
 | POST | /v1/events | user-or-machine:events.ingest |  | authorization | EventsIn | 200 EventsOut | 404 machine token names a `user_sub` that no user has; 422 more than 100 events, body not in that shape, `user_sub` sent by an interactive token, or `user_sub` missing from a machine token |
-| GET | /v1/health/deep | none |  | none | none | 200 none | 503 the database is unreachable or migrations are pending |
+| GET | /v1/health/deep | none |  | none | none | 200 DeepHealthOkOut | 503 the database is unreachable or migrations are pending |
 | GET | /v1/journal | user |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 `limit` outside 1..200 |
 | GET | /v1/learn/courses/{course}/topic-stats | user |  | course, authorization | none | 200 object | 404 learn integration off (`[learn_api] base_url` empty), user has no learn identity, or learn course not found; 422 Validation Error; 502 other learn failure or a bad payload shape; 504 learn platform did not answer |
 | GET | /v1/lists | user |  | authorization | none | 200 list of ListOut | 422 Validation Error |
@@ -273,7 +273,7 @@ Notes:
 | GET | /v1/lists/{list_id}/items | user |  | list_id, authorization | none | 200 ListItemsOut | 404 list not found or not the caller's; 422 Validation Error |
 | POST | /v1/lists/{list_id}/topics/{topic_id} | user |  | list_id, topic_id, authorization | none | 200 AddedOut | 404 list or topic not found or not the caller's; 422 Validation Error |
 | GET | /v1/messages | user |  | authorization | none | 200 MessagesOut | 422 Validation Error |
-| GET | /v1/oidc/extension-settings | none |  | none | none | 200 object | 503 extension sign-in is not configured when [oidc] issuer or extension_client_id is empty |
+| GET | /v1/oidc/extension-settings | none |  | none | none | 200 ExtensionSettingsOut | 503 extension sign-in is not configured when [oidc] issuer or extension_client_id is empty |
 | GET | /v1/plan | user | planning | authorization | none | 200 PlanOut | 422 Validation Error |
 | GET | /v1/plan/budget | user | planning | authorization | none | 200 BudgetOut | 422 Validation Error |
 | PUT | /v1/plan/budget | user | planning | authorization | BudgetIn | 200 BudgetOut | 422 negative or non-integer minutes |

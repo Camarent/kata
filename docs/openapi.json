@@ -1161,6 +1161,52 @@
         "title": "DecisionOut",
         "type": "object"
       },
+      "DeepHealthFailOut": {
+        "description": "503: `failed` names the checks that did not pass.",
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/HealthChecksOut"
+          },
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "status": {
+            "const": "fail",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "failed",
+          "checks"
+        ],
+        "title": "DeepHealthFailOut",
+        "type": "object"
+      },
+      "DeepHealthOkOut": {
+        "description": "200: every check passes.",
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/HealthChecksOut"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "DeepHealthOkOut",
+        "type": "object"
+      },
       "DismissIn": {
         "properties": {
           "key": {
@@ -1467,6 +1513,25 @@
         "title": "ExamOut",
         "type": "object"
       },
+      "ExtensionSettingsOut": {
+        "description": "GET 200: the public OIDC issuer and the extension's client id. Nothing else.",
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "issuer": {
+            "title": "Issuer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuer",
+          "client_id"
+        ],
+        "title": "ExtensionSettingsOut",
+        "type": "object"
+      },
       "FailRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1688,6 +1753,25 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthChecksOut": {
+        "description": "Each check by name: true when it passes.",
+        "properties": {
+          "db": {
+            "title": "Db",
+            "type": "boolean"
+          },
+          "migrations": {
+            "title": "Migrations",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "db",
+          "migrations"
+        ],
+        "title": "HealthChecksOut",
         "type": "object"
       },
       "IgnoredConceptOut": {
@@ -3251,6 +3335,95 @@
           "rules"
         ],
         "title": "RulesOut",
+        "type": "object"
+      },
+      "ScanConceptOut": {
+        "description": "One visible concept of the topic with the caller's mark state.",
+        "properties": {
+          "conceptId": {
+            "title": "Conceptid",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "new",
+              "learning",
+              "known"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conceptId",
+          "label",
+          "state"
+        ],
+        "title": "ScanConceptOut",
+        "type": "object"
+      },
+      "ScanCountsOut": {
+        "description": "Concept count per mark state; an unmarked concept counts as new.",
+        "properties": {
+          "known": {
+            "title": "Known",
+            "type": "integer"
+          },
+          "learning": {
+            "title": "Learning",
+            "type": "integer"
+          },
+          "new": {
+            "title": "New",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "new",
+          "learning",
+          "known"
+        ],
+        "title": "ScanCountsOut",
+        "type": "object"
+      },
+      "ScanOverviewOut": {
+        "description": "GET 200: one visible topic with its area and topic labels, counts and concepts ordered by label.",
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/ScanConceptOut"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ScanCountsOut"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "topicId": {
+            "title": "Topicid",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "topicId",
+          "area",
+          "topic",
+          "counts",
+          "concepts"
+        ],
+        "title": "ScanOverviewOut",
         "type": "object"
       },
       "SessionOut": {
@@ -9128,9 +9301,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Scan Overview Scan Overview Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ScanOverviewOut"
                 }
               }
             },
@@ -10434,12 +10605,21 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DeepHealthOkOut"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "every check passes"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeepHealthFailOut"
+                }
+              }
+            },
             "description": "the database is unreachable or migrations are pending"
           }
         },
@@ -11311,11 +11491,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Extension Settings V1 Oidc Extension Settings Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ExtensionSettingsOut"
                 }
               }
             },
