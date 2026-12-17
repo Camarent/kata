@@ -1708,6 +1708,61 @@
         "title": "IgnoredConceptOut",
         "type": "object"
       },
+      "ImportConfirmedOut": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "title": "ImportConfirmedOut",
+        "type": "object"
+      },
+      "ImportPendingOut": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "ticket": {
+            "title": "Ticket",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket",
+          "status"
+        ],
+        "title": "ImportPendingOut",
+        "type": "object"
+      },
+      "ImportReadyOut": {
+        "properties": {
+          "preview": {
+            "additionalProperties": true,
+            "title": "Preview",
+            "type": "object"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "ticket": {
+            "title": "Ticket",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket",
+          "status",
+          "preview"
+        ],
+        "title": "ImportReadyOut",
+        "type": "object"
+      },
       "ImportResponse": {
         "properties": {
           "created_topics": {
@@ -5433,10 +5488,12 @@
           }
         ],
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPendingOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -5495,10 +5552,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReadyOut"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPendingOut"
+                }
+              }
+            },
+            "description": "Accepted"
           },
           "404": {
             "description": "another user's ticket, or an unknown one"
@@ -5571,7 +5640,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ImportConfirmedOut"
+                }
               }
             },
             "description": "Successful Response"

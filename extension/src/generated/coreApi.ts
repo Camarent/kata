@@ -61,6 +61,9 @@ export interface Schemas {
   GoalsBatchOut: { goals: { [key: string]: Schemas["GoalOut"][]; }; };
   HTTPValidationError: { detail?: Schemas["ValidationError"][]; };
   IgnoredConceptOut: { concept_id: number; label: string; };
+  ImportConfirmedOut: { session_id: number; };
+  ImportPendingOut: { status: string; ticket: number; };
+  ImportReadyOut: { preview: { [key: string]: unknown; }; status: string; ticket: number; };
   ImportResponse: { created_topics: number; marked: number; };
   ItemIn: { action?: string; label?: string | null; minutes?: number | null; module_id?: number | null; };
   ItemOut: { action: string; label: string; minutes: number; module_id: number | null; position: number; };
@@ -160,7 +163,7 @@ export interface Routes {
   "GET /concepts/{concept_id}/aliases": { path: { concept_id: number; }; query: Record<string, never>; body: never; response: Schemas["ConceptAliasOut"][]; status: 200; };
   "GET /exam-mode/analysis/next": { path: Record<string, never>; query: { import_items?: boolean; }; body: never; response: Schemas["NextOut"]; status: 200 | 204; };
   "GET /exam-mode/analysis/{ticket}/usage": { path: { ticket: number; }; query: Record<string, never>; body: never; response: Schemas["UsageOut"]; status: 200; };
-  "GET /exam-mode/import/{ticket}": { path: { ticket: number; }; query: Record<string, never>; body: never; response: unknown; status: 200; };
+  "GET /exam-mode/import/{ticket}": { path: { ticket: number; }; query: Record<string, never>; body: never; response: Schemas["ImportReadyOut"] | Schemas["ImportPendingOut"]; status: 200 | 202; };
   "GET /exam-mode/rules": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["RulesOut"]; status: 200; };
   "GET /exam-mode/sessions/{session_id}": { path: { session_id: number; }; query: Record<string, never>; body: never; response: Schemas["SessionOut"]; status: 200; };
   "GET /exam-mode/sessions/{session_id}/proposals": { path: { session_id: number; }; query: Record<string, never>; body: never; response: Schemas["ProposalOut"][]; status: 200; };
@@ -217,8 +220,8 @@ export interface Routes {
   "POST /exam-mode/analysis/{ticket}/fail": { path: { ticket: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "POST /exam-mode/analysis/{ticket}/output": { path: { ticket: number; }; query: Record<string, never>; body: unknown; response: void; status: 204; };
   "POST /exam-mode/analysis/{ticket}/usage": { path: { ticket: number; }; query: Record<string, never>; body: Schemas["JobUsageIn"]; response: void; status: 204; };
-  "POST /exam-mode/import": { path: Record<string, never>; query: Record<string, never>; body: never; response: unknown; status: 200; };
-  "POST /exam-mode/import/{ticket}/confirm": { path: { ticket: number; }; query: Record<string, never>; body: Schemas["kata_core__api__routes__exam_mode_import__ConfirmIn"]; response: unknown; status: 200; };
+  "POST /exam-mode/import": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ImportPendingOut"]; status: 202; };
+  "POST /exam-mode/import/{ticket}/confirm": { path: { ticket: number; }; query: Record<string, never>; body: Schemas["kata_core__api__routes__exam_mode_import__ConfirmIn"]; response: Schemas["ImportConfirmedOut"]; status: 200; };
   "POST /exam-mode/sessions": { path: Record<string, never>; query: Record<string, never>; body: Schemas["StartIn"] | null; response: Schemas["SessionOut"]; status: 200; };
   "POST /exam-mode/sessions/{session_id}/end": { path: { session_id: number; }; query: Record<string, never>; body: never; response: Schemas["SessionOut"]; status: 200; };
   "POST /exam-mode/sessions/{session_id}/pages": { path: { session_id: number; }; query: Record<string, never>; body: Schemas["kata_core__api__routes__exam_mode__PageIn"]; response: Schemas["PageAcceptedOut"]; status: 202; };
