@@ -18,7 +18,7 @@ import pytest
 from browser.panel_page import deep_exists, panel_url
 from browser.signed_in import seed_session
 from tests.browser.proto_seed import CONCEPT_BY_ID
-from tests.browser.proto_shots import shoot_widths, signed_in_panel
+from tests.browser.proto_shots import assert_group_ids_covered, shoot_widths, signed_in_panel
 from tests.browser.shots import load_shot_plan
 
 PLAN = load_shot_plan()
@@ -181,14 +181,7 @@ UNREACHABLE: dict[str, str] = {}
 
 
 def test_group_ids_are_covered() -> None:
-    reached = set(SCREEN_SETUPS)
-    unreachable = set(UNREACHABLE)
-    assert not reached & unreachable, (
-        f"both reached and unreachable: {sorted(reached & unreachable)}"
-    )
-    assert reached | unreachable == GROUP_IDS, (
-        f"missing: {sorted(GROUP_IDS - reached - unreachable)}; extra: {sorted(reached - GROUP_IDS)}"
-    )
+    assert_group_ids_covered(SCREEN_SETUPS, UNREACHABLE, GROUP_IDS)
 
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)

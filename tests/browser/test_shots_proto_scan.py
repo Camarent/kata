@@ -25,7 +25,7 @@ from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 from browser.waits import wait_until
 from tests.browser.proto_seed import AREAS, CONCEPT_BY_ID
-from tests.browser.proto_shots import shoot_widths
+from tests.browser.proto_shots import assert_group_ids_covered, shoot_widths
 from tests.browser.shots import load_shot_plan, set_viewport
 
 LESSON_PATH = "/lesson.html"
@@ -293,8 +293,7 @@ UNREACHABLE: dict[str, str] = {
 
 def test_group_ids_are_covered() -> None:
     # Each group id is shot or listed unreachable, never both and never neither.
-    assert not set(SCREEN_SETUPS) & set(UNREACHABLE)
-    assert set(SCREEN_SETUPS) | set(UNREACHABLE) == GROUP_IDS
+    assert_group_ids_covered(SCREEN_SETUPS, UNREACHABLE, GROUP_IDS)
 
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
