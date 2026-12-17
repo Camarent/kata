@@ -21,6 +21,10 @@ from kata_core.storage.provision import connect
 from kata_core.storage.users import get_or_create_by_sub
 
 BEARER_PREFIX = "Bearer "
+# Attribute names that a guard sets on its dependency callable; openapi_meta reads them from the
+# dependant tree of each route. They are schema facts only: no request path reads them.
+AUTH_MARKER = "kata_auth"
+FEATURE_MARKER = "kata_feature"
 # Guards the lazy `app.state` builds below (and in routes): sync routes run in a threadpool.
 APP_STATE_LOCK = threading.Lock()
 
@@ -64,6 +68,11 @@ def get_registry(request: Request) -> Registry:
         return registry
 
 
+def mark_guard(dependency: Callable[..., Any], marker: str, value: str) -> None:
+    """Record a guard fact (`marker` = `value`) on the dependency callable for the OpenAPI walk."""
+    setattr(dependency, marker, value)
+
+
 def require_feature(name: str) -> Callable[[Config], None]:
     """Dependency: 404 `feature disabled: <name>` when `[<name>] enabled` is off in the config."""
 
@@ -71,6 +80,7 @@ def require_feature(name: str) -> Callable[[Config], None]:
         if not cfg.get(name, "enabled"):
             raise HTTPException(status_code=404, detail=f"feature disabled: {name}")
 
+    mark_guard(_check, FEATURE_MARKER, name)
     return _check
 
 
@@ -131,6 +141,9 @@ def current_user(
     return UserContext(user_id=ctx.user_id, client_id=ctx.client_id)
 
 
+mark_guard(current_user, AUTH_MARKER, "user")
+
+
 def machine_or_user(route_name: str) -> Callable[..., AuthContext]:
     """Dependency factory: a machine token passes only on a route in `oidc.machine_routes`.
 
@@ -148,6 +161,7 @@ def machine_or_user(route_name: str) -> Callable[..., AuthContext]:
             raise HTTPException(status_code=403, detail="machine token not allowed here")
         return ctx
 
+    mark_guard(_dependency, AUTH_MARKER, f"user-or-machine:{route_name}")
     return _dependency
 
 
@@ -165,4 +179,5 @@ def machine_only() -> Callable[..., AuthContext]:
             raise HTTPException(status_code=403, detail="interactive token not allowed here")
         return ctx
 
+    mark_guard(_dependency, AUTH_MARKER, "machine")
     return _dependency

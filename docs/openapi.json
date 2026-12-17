@@ -3959,6 +3959,12 @@
         "title": "SourceOut",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -4010,7 +4016,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Me"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Me",
+        "x-kata-auth": "user"
       }
     },
     "/concepts": {
@@ -4067,7 +4079,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Concept Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/block-state": {
@@ -4124,7 +4142,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Block State Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Block State Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/ignored": {
@@ -4175,7 +4199,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Ignored Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Ignored Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/marks": {
@@ -4226,7 +4256,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Concept Marks Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Concept Marks Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/merges/{merge_id}/undo": {
@@ -4275,7 +4311,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Undo Concept Merge Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo Concept Merge Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/sorted": {
@@ -4356,7 +4398,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Sorted Concepts Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sorted Concepts Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}": {
@@ -4405,7 +4453,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Concept Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}/aliases": {
@@ -4465,7 +4519,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Concept Aliases Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Concept Aliases Route",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Add a private alias the caller owns to a visible concept. 404 otherwise, 409 when the alias exists.",
@@ -4529,7 +4589,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Concept Alias Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Concept Alias Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}/definition": {
@@ -4588,7 +4654,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Put Concept Definition"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Concept Definition",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}/ignore": {
@@ -4637,7 +4709,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Concept Ignore"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Concept Ignore",
+        "x-kata-auth": "user"
       },
       "put": {
         "description": "Hide a visible concept from the caller's lists. Its marks stay. 404 when not visible.",
@@ -4684,7 +4762,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Put Concept Ignore"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Concept Ignore",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}/mark": {
@@ -4733,7 +4817,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Concept Mark"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Concept Mark",
+        "x-kata-auth": "user"
       },
       "put": {
         "description": "Set the caller's mark on a visible concept. 404 when the concept is not visible to the caller.",
@@ -4797,7 +4887,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Put Concept Mark"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Concept Mark",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}/viewed": {
@@ -4846,7 +4942,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Viewed Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Viewed Concept Route",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/analysis/next": {
@@ -4906,7 +5008,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Next Item"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Next Item",
+        "x-kata-auth": "user-or-machine:exam.analysis.next"
       }
     },
     "/exam-mode/analysis/{ticket}/fail": {
@@ -4958,7 +5066,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Fail"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Fail",
+        "x-kata-auth": "user-or-machine:exam.analysis.fail"
       }
     },
     "/exam-mode/analysis/{ticket}/output": {
@@ -5020,7 +5134,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Output"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Output",
+        "x-kata-auth": "user-or-machine:exam.analysis.output"
       }
     },
     "/exam-mode/analysis/{ticket}/usage": {
@@ -5079,7 +5199,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Read Exam Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read Exam Usage",
+        "x-kata-auth": "user-or-machine:exam.analysis.output"
       },
       "post": {
         "description": "Add spend to the question owner's row for today (UTC), for a question the caller leased.",
@@ -5139,7 +5265,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Record Exam Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record Exam Usage",
+        "x-kata-auth": "user-or-machine:exam.analysis.output"
       }
     },
     "/exam-mode/import": {
@@ -5184,7 +5316,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Import"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Import",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/import/{ticket}": {
@@ -5238,7 +5376,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Import"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Import",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/import/{ticket}/confirm": {
@@ -5302,7 +5446,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Confirm Import"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm Import",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/rules": {
@@ -5351,7 +5501,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Rules"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Rules",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions": {
@@ -5415,7 +5571,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Start"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}": {
@@ -5471,7 +5633,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get One"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get One",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/end": {
@@ -5527,7 +5695,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "End"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/pages": {
@@ -5591,7 +5765,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Page"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Page",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/proposals": {
@@ -5651,7 +5831,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Proposals"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Proposals",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/proposals/confirm": {
@@ -5717,7 +5903,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Confirm Proposal"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm Proposal",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/proposals/dismiss": {
@@ -5783,7 +5975,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Dismiss Proposal"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Dismiss Proposal",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/result": {
@@ -5849,7 +6047,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Result"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Result",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/signals": {
@@ -5913,7 +6117,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Signal"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Signal",
+        "x-kata-auth": "user"
       }
     },
     "/exams/import": {
@@ -5960,7 +6170,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Import Exam"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Import Exam",
+        "x-kata-auth": "user"
       }
     },
     "/exams/{result_id}/confirm": {
@@ -6026,7 +6242,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Confirm Exam"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm Exam",
+        "x-kata-auth": "user"
       }
     },
     "/exams/{result_id}/dismiss": {
@@ -6082,7 +6304,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Dismiss Exam"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Dismiss Exam",
+        "x-kata-auth": "user"
       }
     },
     "/import": {
@@ -6129,7 +6357,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Import Skill List"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Import Skill List",
+        "x-kata-auth": "user"
       }
     },
     "/jobs": {
@@ -6186,7 +6420,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Job"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Job",
+        "x-kata-auth": "user"
       }
     },
     "/jobs/next": {
@@ -6255,7 +6495,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Next Job"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Next Job",
+        "x-kata-auth": "user-or-machine:jobs.pull"
       }
     },
     "/jobs/{job_id}": {
@@ -6311,7 +6557,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Job Status"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Job Status",
+        "x-kata-auth": "user"
       }
     },
     "/jobs/{job_id}/document/file": {
@@ -6382,7 +6634,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Read Job Document File"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read Job Document File",
+        "x-kata-auth": "user-or-machine:jobs.output"
       }
     },
     "/jobs/{job_id}/fail": {
@@ -6465,7 +6723,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Report Failure"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report Failure",
+        "x-kata-auth": "user-or-machine:jobs.fail"
       }
     },
     "/jobs/{job_id}/output": {
@@ -6541,7 +6805,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Report Output"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report Output",
+        "x-kata-auth": "user-or-machine:jobs.output"
       }
     },
     "/jobs/{job_id}/result": {
@@ -6617,7 +6887,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Report Result"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report Result",
+        "x-kata-auth": "user-or-machine:jobs.result"
       }
     },
     "/jobs/{job_id}/usage": {
@@ -6690,7 +6966,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Read Job Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read Job Usage",
+        "x-kata-auth": "user-or-machine:jobs.output"
       },
       "post": {
         "description": "Add spend to the owner's row for today (UTC) for a job the caller leased.\n\n404 when the job is not leased, the lease does not match, or a user caller does not own the job.",
@@ -6764,7 +7046,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Record Job Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record Job Usage",
+        "x-kata-auth": "user-or-machine:jobs.output"
       }
     },
     "/jobs/{job_id}/usage/addon": {
@@ -6840,7 +7128,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Record Job Addon Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record Job Addon Usage",
+        "x-kata-auth": "user-or-machine:jobs.output"
       }
     },
     "/jokes/next": {
@@ -6885,7 +7179,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Next Joke"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Next Joke",
+        "x-kata-auth": "user"
       }
     },
     "/jokes/sources": {
@@ -6936,7 +7236,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Sources"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Sources",
+        "x-kata-auth": "user"
       }
     },
     "/lesson-check": {
@@ -6993,7 +7299,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Lesson Check Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lesson Check Route",
+        "x-kata-auth": "user"
       }
     },
     "/marks": {
@@ -7044,7 +7356,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Marks"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Marks",
+        "x-kata-auth": "user"
       }
     },
     "/marks/{topic_id}": {
@@ -7093,7 +7411,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Mark"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Mark",
+        "x-kata-auth": "user"
       },
       "put": {
         "description": "Set the caller's mark on a visible topic. 404 when the topic is not visible to the caller.",
@@ -7157,7 +7481,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Put Mark"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Mark",
+        "x-kata-auth": "user"
       }
     },
     "/mcp": {
@@ -7202,7 +7532,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Mcp Post"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mcp Post",
+        "x-kata-auth": "user"
       }
     },
     "/quiz/answer": {
@@ -7259,7 +7595,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Answer"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Answer",
+        "x-kata-auth": "user"
       }
     },
     "/quiz/mini": {
@@ -7328,7 +7670,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Mini Quiz"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Mini Quiz",
+        "x-kata-auth": "user"
       }
     },
     "/quiz/sources": {
@@ -7379,7 +7727,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Allowed Sources"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Allowed Sources",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Queue a fetch of a source the caller trusts. An unknown host becomes a pending row and 400, before any fetch.",
@@ -7434,7 +7788,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Request Source"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request Source",
+        "x-kata-auth": "user"
       }
     },
     "/quiz/sources/{source_id}/revoke": {
@@ -7483,7 +7843,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Revoke Allowed Source"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke Allowed Source",
+        "x-kata-auth": "user"
       }
     },
     "/quiz/sources/{source_id}/trust": {
@@ -7532,7 +7898,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Trust Allowed Source"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Trust Allowed Source",
+        "x-kata-auth": "user"
       }
     },
     "/reader/documents": {
@@ -7579,7 +7951,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Upload Document"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload Document",
+        "x-kata-auth": "user"
       }
     },
     "/reader/documents/{document_id}": {
@@ -7635,7 +8013,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Document Status"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Document Status",
+        "x-kata-auth": "user"
       }
     },
     "/reader/documents/{document_id}/file": {
@@ -7689,7 +8073,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Document File"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Document File",
+        "x-kata-auth": "user"
       }
     },
     "/relay/calls": {
@@ -7746,7 +8136,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Call"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Call",
+        "x-kata-auth": "machine"
       }
     },
     "/relay/calls/{job_id}": {
@@ -7811,7 +8207,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Call"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Call",
+        "x-kata-auth": "machine"
       }
     },
     "/relay/next": {
@@ -7923,7 +8325,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Next Call"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Next Call",
+        "x-kata-auth": "user"
       }
     },
     "/relay/presence": {
@@ -7993,7 +8401,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Presence"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Presence",
+        "x-kata-auth": "machine"
       }
     },
     "/relay/{job_id}/fail": {
@@ -8062,7 +8476,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Call Failure"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Call Failure",
+        "x-kata-auth": "user"
       }
     },
     "/relay/{job_id}/result": {
@@ -8131,7 +8551,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Answer"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Answer",
+        "x-kata-auth": "user"
       }
     },
     "/scan/choice": {
@@ -8181,7 +8607,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Choice"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Choice",
+        "x-kata-auth": "user"
       }
     },
     "/scan/classification": {
@@ -8237,7 +8669,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Page Classification"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Page Classification",
+        "x-kata-auth": "user"
       }
     },
     "/scan/overview": {
@@ -8295,7 +8733,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Scan Overview"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Scan Overview",
+        "x-kata-auth": "user"
       }
     },
     "/scan/reassign": {
@@ -8345,7 +8789,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Reassign Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reassign Route",
+        "x-kata-auth": "user"
       }
     },
     "/summary": {
@@ -8414,7 +8864,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Cached Summary"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Cached Summary",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Return the cached summary (200 `{status: done, summary}`), or queue one (202 `{id}`).\n\n413 when the text is longer than `[summary] max_text_chars`; 422 when the text holds a prompt marker.",
@@ -8467,7 +8923,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Request Summary"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request Summary",
+        "x-kata-auth": "user"
       }
     },
     "/topics": {
@@ -8518,7 +8980,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Topics Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Topics Route",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Create (or find) a topic. private true makes it the caller's own; default is shared.",
@@ -8573,7 +9041,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Topic"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Topic",
+        "x-kata-auth": "user"
       }
     },
     "/topics/{topic_id}/aliases": {
@@ -8639,7 +9113,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Alias"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Alias",
+        "x-kata-auth": "user"
       }
     },
     "/usage": {
@@ -8686,7 +9166,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Read Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read Usage",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Add spend to the caller's row for today (UTC) and count one call.",
@@ -8734,7 +9220,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Record Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record Usage",
+        "x-kata-auth": "user"
       }
     },
     "/v1/courses": {
@@ -8811,7 +9303,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Courses Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Courses Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       },
       "post": {
         "description": "Queue a course for the given concepts, or for the caller's gaps when none are named.\n\nThe course row and its `course.generate` job are written in one transaction. 422 when the title\nis empty, the rule finds nothing to study, or names a concept the caller cannot see. 409\n`course_limit` when the caller is at the limit, 409 `course_name_taken` when the title is taken.\nErrors return before the job is queued, so nothing is written.",
@@ -8866,7 +9365,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Course Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Course Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/courses/{course_id}": {
@@ -8915,7 +9421,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Course Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Course Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       },
       "get": {
         "description": "One course of the caller. 404 when it is missing or belongs to another user.",
@@ -8969,7 +9482,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Course Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Course Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/courses/{course_id}/progress": {
@@ -9023,7 +9543,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Progress Doc"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Progress Doc",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       },
       "patch": {
         "description": "Merge a delta (`items` by id) into the stored document when `If-Match` is the stored revision.\n\nSame codes as PUT. 412 also when no document is stored yet (revision 0, `doc` null): PUT first.\nEvidence is written for the delta's items only.",
@@ -9091,7 +9618,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Patch Progress Doc"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Patch Progress Doc",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       },
       "put": {
         "description": "Save the progress document when `If-Match` is the stored revision.\n\n428 without `If-Match`, 400 when malformed, 413 above `[trainer] max_progress_bytes`,\n412 with the current document on a revision mismatch, 409 when the course is not ready,\n404 for a missing or foreign course. `?import=1` stores the document without writing evidence.",
@@ -9169,7 +9703,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Put Progress Doc"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Progress Doc",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/courses/{course_id}/regenerate": {
@@ -9225,7 +9766,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Regenerate Course Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Regenerate Course Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/courses/{course_id}/regenerate-preview": {
@@ -9281,7 +9829,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Regenerate Preview Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Regenerate Preview Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/decision-points/{point_id}/decide": {
@@ -9347,7 +9902,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Decide Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Decide Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/events": {
@@ -9404,7 +9966,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Events"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Events",
+        "x-kata-auth": "user-or-machine:events.ingest"
       }
     },
     "/v1/health/deep": {
@@ -9495,7 +10063,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Journal"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Journal",
+        "x-kata-auth": "user"
       }
     },
     "/v1/learn/courses/{course}/topic-stats": {
@@ -9557,7 +10131,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Topic Stats"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Topic Stats",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists": {
@@ -9608,7 +10188,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List All Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List All Route",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Create an empty list. 409 when the user already has a list with the same name; 422 when blank.",
@@ -9663,7 +10249,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create List Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create List Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/concept/{concept_id}": {
@@ -9723,7 +10315,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Lists Of Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lists Of Concept Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/{list_id}": {
@@ -9772,7 +10370,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete List Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete List Route",
+        "x-kata-auth": "user"
       },
       "patch": {
         "description": "Rename the caller's list. 404 when not owned; 409 when the new name is taken; 422 when blank.",
@@ -9836,7 +10440,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Rename List Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rename List Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/{list_id}/concepts": {
@@ -9902,7 +10512,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Add Concepts Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add Concepts Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/{list_id}/concepts/{concept_id}": {
@@ -9960,7 +10576,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Remove Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove Concept Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/{list_id}/course": {
@@ -10026,7 +10648,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Course From List Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Course From List Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/lists/{list_id}/items": {
@@ -10082,7 +10711,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get List Items Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get List Items Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/{list_id}/topics/{topic_id}": {
@@ -10147,7 +10782,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Add Topic Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add Topic Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/messages": {
@@ -10194,7 +10835,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Messages"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Messages",
+        "x-kata-auth": "user"
       }
     },
     "/v1/oidc/extension-settings": {
@@ -10263,7 +10910,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Plan Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Plan Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/plan/budget": {
@@ -10309,7 +10963,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Budget Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Budget Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "put": {
         "description": "Set the weekly budget and journal the change in one transaction.",
@@ -10364,7 +11025,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Put Budget Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Budget Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/review/concepts": {
@@ -10501,7 +11169,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Review Concepts Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Review Concepts Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/review/tree": {
@@ -10608,7 +11282,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Review Tree Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Review Tree Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/syllabi": {
@@ -10685,7 +11365,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Syllabi Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Syllabi Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "syllabus"
       },
       "post": {
         "description": "Import a syllabus: parse it into modules, link them to visible concepts, return the triage.\n\n413 when the text is over `[syllabus] max_bytes`, 422 when it is blank. With `model_extract` on and\nno structure found, a `syllabus.extract` job is queued in the same transaction and the answer is 202\nwith its `job_id`.",
@@ -10750,7 +11437,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Syllabus Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Syllabus Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "syllabus"
       }
     },
     "/v1/syllabi/{syllabus_id}": {
@@ -10799,7 +11493,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Syllabus Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Syllabus Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "syllabus"
       },
       "get": {
         "description": "One syllabus of the caller with its triage. 404 when it is missing or belongs to another user.",
@@ -10853,7 +11554,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Syllabus Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Syllabus Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "syllabus"
       }
     },
     "/v1/tracks": {
@@ -10930,7 +11638,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Tracks Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Tracks Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "post": {
         "description": "Create an active track with its items and journal `plan.track_changed`. 422 on a foreign module.",
@@ -10985,7 +11700,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Track Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Track Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/goals": {
@@ -11041,7 +11763,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Goals Batch Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Goals Batch Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}": {
@@ -11090,7 +11819,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Track Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Track Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "get": {
         "description": "One track of the caller. 404 when it is missing or belongs to another user.",
@@ -11144,7 +11880,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Track Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Track Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "patch": {
         "description": "Change the given fields (`items` replaces all) and journal `plan.track_changed`. 404 when not the caller's.",
@@ -11208,7 +11951,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Patch Track Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Patch Track Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/decision-points": {
@@ -11274,7 +12024,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Open Point Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Open Point Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/goals": {
@@ -11336,7 +12093,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Goals Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Goals Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "post": {
         "description": "Create a goal on the track. 404 when the track is missing or belongs to another user.",
@@ -11402,7 +12166,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Goal Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Goal Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/goals/{goal_id}": {
@@ -11464,7 +12235,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Goal Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Goal Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/goals/{goal_id}/concepts/{concept_id}": {
@@ -11537,7 +12315,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Detach Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Detach Concept Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/goals/{goal_id}/list": {
@@ -11616,7 +12401,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Goal List Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Goal List Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/goals/{goal_id}/sources": {
@@ -11689,7 +12481,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Sources Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Sources Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "post": {
         "description": "Add a text source and link its concept ids to the goal. 422, nothing stored, when a concept is unknown or private.",
@@ -11766,7 +12565,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Add Source Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add Source Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/source-reads": {
@@ -11834,7 +12640,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Source Read Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Source Read Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     }
   }

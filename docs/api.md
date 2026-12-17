@@ -167,137 +167,137 @@ Notes:
 <!-- BEGIN GENERATED: routes -->
 | Method | Path | Auth | Feature | Params | Body | Success | Errors |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | /auth/me | none |  | authorization | none | 200 MeResponse | 422 Validation Error |
-| POST | /concepts | none |  | authorization | ConceptIn | 200 ConceptOut | 422 Validation Error |
-| POST | /concepts/block-state | none |  | authorization | BlockStateIn | 200 BlockStateOut | 422 Validation Error |
-| GET | /concepts/ignored | none |  | authorization | none | 200 list of IgnoredConceptOut | 422 Validation Error |
-| GET | /concepts/marks | none |  | authorization | none | 200 list of ConceptMarkOut | 422 Validation Error |
-| POST | /concepts/merges/{merge_id}/undo | none |  | merge_id, authorization | none | 204 none | 422 Validation Error |
-| GET | /concepts/sorted | none |  | sort, order, authorization | none | 200 list of ConceptListOut | 422 Validation Error |
-| DELETE | /concepts/{concept_id} | none |  | concept_id, authorization | none | 204 none | 422 Validation Error |
-| GET | /concepts/{concept_id}/aliases | none |  | concept_id, authorization | none | 200 list of ConceptAliasOut | 422 Validation Error |
-| POST | /concepts/{concept_id}/aliases | none |  | concept_id, authorization | ConceptAliasIn | 200 ConceptAliasOut | 422 Validation Error |
-| PUT | /concepts/{concept_id}/definition | none |  | concept_id, authorization | ConceptDefinitionIn | 204 none | 422 Validation Error |
-| DELETE | /concepts/{concept_id}/ignore | none |  | concept_id, authorization | none | 204 none | 422 Validation Error |
-| PUT | /concepts/{concept_id}/ignore | none |  | concept_id, authorization | none | 204 none | 422 Validation Error |
-| DELETE | /concepts/{concept_id}/mark | none |  | concept_id, authorization | none | 204 none | 422 Validation Error |
-| PUT | /concepts/{concept_id}/mark | none |  | concept_id, authorization | ConceptMarkIn | 200 ConceptMarkOut | 422 Validation Error |
-| POST | /concepts/{concept_id}/viewed | none |  | concept_id, authorization | none | 204 none | 422 Validation Error |
-| GET | /exam-mode/analysis/next | none |  | import_items, authorization | none | 200 NextOut; 204 none | 422 Validation Error |
-| POST | /exam-mode/analysis/{ticket}/fail | none |  | ticket, authorization | none | 204 none | 404 ticket not leased; 422 Validation Error |
-| POST | /exam-mode/analysis/{ticket}/output | none |  | ticket, authorization | none | 204 none | 404 ticket not leased; 422 Validation Error |
-| GET | /exam-mode/analysis/{ticket}/usage | none |  | ticket, authorization | none | 200 UsageOut | 404 ticket not leased; 422 Validation Error |
-| POST | /exam-mode/analysis/{ticket}/usage | none |  | ticket, authorization | JobUsageIn | 204 none | 404 ticket not leased; 422 Validation Error |
-| POST | /exam-mode/import | none |  | authorization | none | 200 none | 422 Validation Error |
-| GET | /exam-mode/import/{ticket} | none |  | ticket, authorization | none | 200 none | 422 Validation Error |
-| POST | /exam-mode/import/{ticket}/confirm | none |  | ticket, authorization | kata_core__api__routes__exam_mode_import__ConfirmIn | 200 none | 422 Validation Error |
-| GET | /exam-mode/rules | none |  | authorization | none | 200 object | 422 Validation Error |
-| POST | /exam-mode/sessions | none |  | authorization | none | 200 SessionOut | 422 Validation Error |
-| GET | /exam-mode/sessions/{session_id} | none |  | session_id, authorization | none | 200 SessionOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/end | none |  | session_id, authorization | none | 200 SessionOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/pages | none |  | session_id, authorization | kata_core__api__routes__exam_mode__PageIn | 200 none | 422 Validation Error |
-| GET | /exam-mode/sessions/{session_id}/proposals | none |  | session_id, authorization | none | 200 list of ProposalOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/proposals/confirm | none |  | session_id, authorization | kata_core__api__routes__exam_mode_proposals__ConfirmIn | 200 DecisionOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/proposals/dismiss | none |  | session_id, authorization | DismissIn | 200 DecisionOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/result | none |  | session_id, authorization | ResultIn | 200 SessionOut | 422 Validation Error |
-| POST | /exam-mode/sessions/{session_id}/signals | none |  | session_id, authorization | SignalIn | 200 none | 422 Validation Error |
-| POST | /exams/import | none |  | authorization | none | 200 ExamOut | 422 Validation Error |
-| POST | /exams/{result_id}/confirm | none |  | result_id, authorization | kata_core__api__routes__exams__ConfirmIn | 200 ExamOut | 422 Validation Error |
-| POST | /exams/{result_id}/dismiss | none |  | result_id, authorization | none | 200 ExamOut | 422 Validation Error |
-| POST | /import | none |  | authorization | none | 200 ImportResponse | 422 Validation Error |
-| POST | /jobs | none |  | authorization | EnqueueRequest | 200 EnqueueResponse | 422 Validation Error |
-| GET | /jobs/next | none |  | kind, authorization | none | 200 ClaimResponse; 204 none | 422 Validation Error |
-| GET | /jobs/{job_id} | none |  | job_id, authorization | none | 200 JobStatusResponse | 422 Validation Error |
-| GET | /jobs/{job_id}/document/file | none |  | job_id, lease_expires_at, authorization | none | 200 none | 422 Validation Error |
-| POST | /jobs/{job_id}/fail | none |  | job_id, lease_expires_at, authorization | none | 204 none | 422 Validation Error |
-| POST | /jobs/{job_id}/output | none |  | job_id, lease_expires_at, authorization | OutputRequest | 204 none | 422 Validation Error |
-| POST | /jobs/{job_id}/result | none |  | job_id, lease_expires_at, authorization | ResultRequest | 204 none | 422 Validation Error |
-| GET | /jobs/{job_id}/usage | none |  | job_id, lease_expires_at, authorization | none | 200 UsageOut | 422 Validation Error |
-| POST | /jobs/{job_id}/usage | none |  | job_id, lease_expires_at, authorization | JobUsageIn | 204 none | 422 Validation Error |
-| POST | /jobs/{job_id}/usage/addon | none |  | job_id, lease_expires_at, authorization | AddonUsageIn | 204 none | 422 Validation Error |
-| GET | /jokes/next | none |  | authorization | none | 200 none | 422 Validation Error |
-| GET | /jokes/sources | none |  | authorization | none | 200 list of kata_core__api__routes__jokes__SourceOut | 422 Validation Error |
-| POST | /lesson-check | none |  | authorization | LessonCheckIn | 200 LessonCheckOut | 422 Validation Error |
-| GET | /marks | none |  | authorization | none | 200 list of MarkOut | 422 Validation Error |
-| DELETE | /marks/{topic_id} | none |  | topic_id, authorization | none | 204 none | 422 Validation Error |
-| PUT | /marks/{topic_id} | none |  | topic_id, authorization | MarkIn | 200 MarkOut | 422 Validation Error |
-| POST | /mcp | none |  | authorization | none | 200 none | 422 Validation Error |
-| POST | /quiz/answer | none |  | authorization | AnswerIn | 200 AnswerOut | 422 Validation Error |
-| GET | /quiz/mini | none |  | limit, authorization | none | 200 list of QuestionOut | 422 Validation Error |
-| GET | /quiz/sources | none |  | authorization | none | 200 list of AllowedSourceOut | 422 Validation Error |
-| POST | /quiz/sources | none |  | authorization | kata_core__api__routes__quiz__SourceIn | 202 EnqueueResponse | 422 Validation Error |
-| POST | /quiz/sources/{source_id}/revoke | none |  | source_id, authorization | none | 204 none | 422 Validation Error |
-| POST | /quiz/sources/{source_id}/trust | none |  | source_id, authorization | none | 204 none | 422 Validation Error |
-| POST | /reader/documents | none |  | authorization | none | 202 DocumentAccepted | 422 Validation Error |
-| GET | /reader/documents/{document_id} | none |  | document_id, authorization | none | 200 DocumentOut | 422 Validation Error |
-| GET | /reader/documents/{document_id}/file | none |  | document_id, authorization | none | 200 none | 422 Validation Error |
-| POST | /relay/calls | none |  | authorization | CallRequest | 200 CallResponse | 422 Validation Error |
-| GET | /relay/calls/{job_id} | none |  | job_id, user_id, authorization | none | 200 CallStatusResponse | 422 Validation Error |
-| GET | /relay/next | none |  | kind, target, format, authorization | none | 200 NextResponse; 204 none | 422 Validation Error |
-| GET | /relay/presence | none |  | user_id, kind, authorization | none | 200 PresenceResponse | 422 Validation Error |
-| POST | /relay/{job_id}/fail | none |  | job_id, lease_expires_at, authorization | FailRequest | 204 none | 422 Validation Error |
-| POST | /relay/{job_id}/result | none |  | job_id, lease_expires_at, authorization | AnswerRequest | 204 none | 422 Validation Error |
-| POST | /scan/choice | none |  | authorization | ChoiceIn | 204 none | 422 Validation Error |
-| GET | /scan/classification | none |  | page_key, authorization | none | 200 ClassificationOut | 422 Validation Error |
-| GET | /scan/overview | none |  | topic_id, authorization | none | 200 object | 422 Validation Error |
-| POST | /scan/reassign | none |  | authorization | ReassignIn | 204 none | 422 Validation Error |
-| GET | /summary | none |  | url, text_sha256, authorization | none | 200 SummaryOut | 422 Validation Error |
-| POST | /summary | none |  | authorization | kata_core__api__routes__summary__PageIn | 200 none | 422 Validation Error |
-| GET | /topics | none |  | authorization | none | 200 list of kata_core__api__routes__topics__TopicOut | 422 Validation Error |
-| POST | /topics | none |  | authorization | TopicIn | 200 kata_core__api__routes__topics__TopicOut | 422 Validation Error |
-| POST | /topics/{topic_id}/aliases | none |  | topic_id, authorization | AliasIn | 200 AliasOut | 422 Validation Error |
-| GET | /usage | none |  | authorization | none | 200 UsageReadOut | 422 Validation Error |
-| POST | /usage | none |  | authorization | UsageIn | 204 none | 422 Validation Error |
-| GET | /v1/courses | none |  | limit, before_id, authorization | none | 200 CoursePageOut | 422 Validation Error |
-| POST | /v1/courses | none |  | authorization | CourseIn | 202 CourseAcceptedOut | 422 Validation Error |
-| DELETE | /v1/courses/{course_id} | none |  | course_id, authorization | none | 204 none | 422 Validation Error |
-| GET | /v1/courses/{course_id} | none |  | course_id, authorization | none | 200 CourseOut | 422 Validation Error |
-| GET | /v1/courses/{course_id}/progress | none |  | course_id, authorization | none | 200 none | 422 Validation Error |
-| PATCH | /v1/courses/{course_id}/progress | none |  | course_id, if-match, authorization | none | 200 none | 422 Validation Error |
-| PUT | /v1/courses/{course_id}/progress | none |  | course_id, import, if-match, authorization | none | 200 none | 422 Validation Error |
-| POST | /v1/courses/{course_id}/regenerate | none |  | course_id, authorization | none | 202 CourseAcceptedOut | 422 Validation Error |
-| GET | /v1/courses/{course_id}/regenerate-preview | none |  | course_id, authorization | none | 200 RegeneratePreviewOut | 422 Validation Error |
-| POST | /v1/decision-points/{point_id}/decide | none |  | point_id, authorization | DecideIn | 200 PointOut | 422 Validation Error |
-| POST | /v1/events | none |  | authorization | EventsIn | 200 EventsOut | 422 Validation Error |
+| GET | /auth/me | user |  | authorization | none | 200 MeResponse | 422 Validation Error |
+| POST | /concepts | user |  | authorization | ConceptIn | 200 ConceptOut | 422 Validation Error |
+| POST | /concepts/block-state | user |  | authorization | BlockStateIn | 200 BlockStateOut | 422 Validation Error |
+| GET | /concepts/ignored | user |  | authorization | none | 200 list of IgnoredConceptOut | 422 Validation Error |
+| GET | /concepts/marks | user |  | authorization | none | 200 list of ConceptMarkOut | 422 Validation Error |
+| POST | /concepts/merges/{merge_id}/undo | user |  | merge_id, authorization | none | 204 none | 422 Validation Error |
+| GET | /concepts/sorted | user |  | sort, order, authorization | none | 200 list of ConceptListOut | 422 Validation Error |
+| DELETE | /concepts/{concept_id} | user |  | concept_id, authorization | none | 204 none | 422 Validation Error |
+| GET | /concepts/{concept_id}/aliases | user |  | concept_id, authorization | none | 200 list of ConceptAliasOut | 422 Validation Error |
+| POST | /concepts/{concept_id}/aliases | user |  | concept_id, authorization | ConceptAliasIn | 200 ConceptAliasOut | 422 Validation Error |
+| PUT | /concepts/{concept_id}/definition | user |  | concept_id, authorization | ConceptDefinitionIn | 204 none | 422 Validation Error |
+| DELETE | /concepts/{concept_id}/ignore | user |  | concept_id, authorization | none | 204 none | 422 Validation Error |
+| PUT | /concepts/{concept_id}/ignore | user |  | concept_id, authorization | none | 204 none | 422 Validation Error |
+| DELETE | /concepts/{concept_id}/mark | user |  | concept_id, authorization | none | 204 none | 422 Validation Error |
+| PUT | /concepts/{concept_id}/mark | user |  | concept_id, authorization | ConceptMarkIn | 200 ConceptMarkOut | 422 Validation Error |
+| POST | /concepts/{concept_id}/viewed | user |  | concept_id, authorization | none | 204 none | 422 Validation Error |
+| GET | /exam-mode/analysis/next | user-or-machine:exam.analysis.next |  | import_items, authorization | none | 200 NextOut; 204 none | 422 Validation Error |
+| POST | /exam-mode/analysis/{ticket}/fail | user-or-machine:exam.analysis.fail |  | ticket, authorization | none | 204 none | 404 ticket not leased; 422 Validation Error |
+| POST | /exam-mode/analysis/{ticket}/output | user-or-machine:exam.analysis.output |  | ticket, authorization | none | 204 none | 404 ticket not leased; 422 Validation Error |
+| GET | /exam-mode/analysis/{ticket}/usage | user-or-machine:exam.analysis.output |  | ticket, authorization | none | 200 UsageOut | 404 ticket not leased; 422 Validation Error |
+| POST | /exam-mode/analysis/{ticket}/usage | user-or-machine:exam.analysis.output |  | ticket, authorization | JobUsageIn | 204 none | 404 ticket not leased; 422 Validation Error |
+| POST | /exam-mode/import | user |  | authorization | none | 200 none | 422 Validation Error |
+| GET | /exam-mode/import/{ticket} | user |  | ticket, authorization | none | 200 none | 422 Validation Error |
+| POST | /exam-mode/import/{ticket}/confirm | user |  | ticket, authorization | kata_core__api__routes__exam_mode_import__ConfirmIn | 200 none | 422 Validation Error |
+| GET | /exam-mode/rules | user |  | authorization | none | 200 object | 422 Validation Error |
+| POST | /exam-mode/sessions | user |  | authorization | none | 200 SessionOut | 422 Validation Error |
+| GET | /exam-mode/sessions/{session_id} | user |  | session_id, authorization | none | 200 SessionOut | 422 Validation Error |
+| POST | /exam-mode/sessions/{session_id}/end | user |  | session_id, authorization | none | 200 SessionOut | 422 Validation Error |
+| POST | /exam-mode/sessions/{session_id}/pages | user |  | session_id, authorization | kata_core__api__routes__exam_mode__PageIn | 200 none | 422 Validation Error |
+| GET | /exam-mode/sessions/{session_id}/proposals | user |  | session_id, authorization | none | 200 list of ProposalOut | 422 Validation Error |
+| POST | /exam-mode/sessions/{session_id}/proposals/confirm | user |  | session_id, authorization | kata_core__api__routes__exam_mode_proposals__ConfirmIn | 200 DecisionOut | 422 Validation Error |
+| POST | /exam-mode/sessions/{session_id}/proposals/dismiss | user |  | session_id, authorization | DismissIn | 200 DecisionOut | 422 Validation Error |
+| POST | /exam-mode/sessions/{session_id}/result | user |  | session_id, authorization | ResultIn | 200 SessionOut | 422 Validation Error |
+| POST | /exam-mode/sessions/{session_id}/signals | user |  | session_id, authorization | SignalIn | 200 none | 422 Validation Error |
+| POST | /exams/import | user |  | authorization | none | 200 ExamOut | 422 Validation Error |
+| POST | /exams/{result_id}/confirm | user |  | result_id, authorization | kata_core__api__routes__exams__ConfirmIn | 200 ExamOut | 422 Validation Error |
+| POST | /exams/{result_id}/dismiss | user |  | result_id, authorization | none | 200 ExamOut | 422 Validation Error |
+| POST | /import | user |  | authorization | none | 200 ImportResponse | 422 Validation Error |
+| POST | /jobs | user |  | authorization | EnqueueRequest | 200 EnqueueResponse | 422 Validation Error |
+| GET | /jobs/next | user-or-machine:jobs.pull |  | kind, authorization | none | 200 ClaimResponse; 204 none | 422 Validation Error |
+| GET | /jobs/{job_id} | user |  | job_id, authorization | none | 200 JobStatusResponse | 422 Validation Error |
+| GET | /jobs/{job_id}/document/file | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | none | 200 none | 422 Validation Error |
+| POST | /jobs/{job_id}/fail | user-or-machine:jobs.fail |  | job_id, lease_expires_at, authorization | none | 204 none | 422 Validation Error |
+| POST | /jobs/{job_id}/output | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | OutputRequest | 204 none | 422 Validation Error |
+| POST | /jobs/{job_id}/result | user-or-machine:jobs.result |  | job_id, lease_expires_at, authorization | ResultRequest | 204 none | 422 Validation Error |
+| GET | /jobs/{job_id}/usage | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | none | 200 UsageOut | 422 Validation Error |
+| POST | /jobs/{job_id}/usage | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | JobUsageIn | 204 none | 422 Validation Error |
+| POST | /jobs/{job_id}/usage/addon | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | AddonUsageIn | 204 none | 422 Validation Error |
+| GET | /jokes/next | user |  | authorization | none | 200 none | 422 Validation Error |
+| GET | /jokes/sources | user |  | authorization | none | 200 list of kata_core__api__routes__jokes__SourceOut | 422 Validation Error |
+| POST | /lesson-check | user |  | authorization | LessonCheckIn | 200 LessonCheckOut | 422 Validation Error |
+| GET | /marks | user |  | authorization | none | 200 list of MarkOut | 422 Validation Error |
+| DELETE | /marks/{topic_id} | user |  | topic_id, authorization | none | 204 none | 422 Validation Error |
+| PUT | /marks/{topic_id} | user |  | topic_id, authorization | MarkIn | 200 MarkOut | 422 Validation Error |
+| POST | /mcp | user |  | authorization | none | 200 none | 422 Validation Error |
+| POST | /quiz/answer | user |  | authorization | AnswerIn | 200 AnswerOut | 422 Validation Error |
+| GET | /quiz/mini | user |  | limit, authorization | none | 200 list of QuestionOut | 422 Validation Error |
+| GET | /quiz/sources | user |  | authorization | none | 200 list of AllowedSourceOut | 422 Validation Error |
+| POST | /quiz/sources | user |  | authorization | kata_core__api__routes__quiz__SourceIn | 202 EnqueueResponse | 422 Validation Error |
+| POST | /quiz/sources/{source_id}/revoke | user |  | source_id, authorization | none | 204 none | 422 Validation Error |
+| POST | /quiz/sources/{source_id}/trust | user |  | source_id, authorization | none | 204 none | 422 Validation Error |
+| POST | /reader/documents | user |  | authorization | none | 202 DocumentAccepted | 422 Validation Error |
+| GET | /reader/documents/{document_id} | user |  | document_id, authorization | none | 200 DocumentOut | 422 Validation Error |
+| GET | /reader/documents/{document_id}/file | user |  | document_id, authorization | none | 200 none | 422 Validation Error |
+| POST | /relay/calls | machine |  | authorization | CallRequest | 200 CallResponse | 422 Validation Error |
+| GET | /relay/calls/{job_id} | machine |  | job_id, user_id, authorization | none | 200 CallStatusResponse | 422 Validation Error |
+| GET | /relay/next | user |  | kind, target, format, authorization | none | 200 NextResponse; 204 none | 422 Validation Error |
+| GET | /relay/presence | machine |  | user_id, kind, authorization | none | 200 PresenceResponse | 422 Validation Error |
+| POST | /relay/{job_id}/fail | user |  | job_id, lease_expires_at, authorization | FailRequest | 204 none | 422 Validation Error |
+| POST | /relay/{job_id}/result | user |  | job_id, lease_expires_at, authorization | AnswerRequest | 204 none | 422 Validation Error |
+| POST | /scan/choice | user |  | authorization | ChoiceIn | 204 none | 422 Validation Error |
+| GET | /scan/classification | user |  | page_key, authorization | none | 200 ClassificationOut | 422 Validation Error |
+| GET | /scan/overview | user |  | topic_id, authorization | none | 200 object | 422 Validation Error |
+| POST | /scan/reassign | user |  | authorization | ReassignIn | 204 none | 422 Validation Error |
+| GET | /summary | user |  | url, text_sha256, authorization | none | 200 SummaryOut | 422 Validation Error |
+| POST | /summary | user |  | authorization | kata_core__api__routes__summary__PageIn | 200 none | 422 Validation Error |
+| GET | /topics | user |  | authorization | none | 200 list of kata_core__api__routes__topics__TopicOut | 422 Validation Error |
+| POST | /topics | user |  | authorization | TopicIn | 200 kata_core__api__routes__topics__TopicOut | 422 Validation Error |
+| POST | /topics/{topic_id}/aliases | user |  | topic_id, authorization | AliasIn | 200 AliasOut | 422 Validation Error |
+| GET | /usage | user |  | authorization | none | 200 UsageReadOut | 422 Validation Error |
+| POST | /usage | user |  | authorization | UsageIn | 204 none | 422 Validation Error |
+| GET | /v1/courses | user | trainer | limit, before_id, authorization | none | 200 CoursePageOut | 422 Validation Error |
+| POST | /v1/courses | user | trainer | authorization | CourseIn | 202 CourseAcceptedOut | 422 Validation Error |
+| DELETE | /v1/courses/{course_id} | user | trainer | course_id, authorization | none | 204 none | 422 Validation Error |
+| GET | /v1/courses/{course_id} | user | trainer | course_id, authorization | none | 200 CourseOut | 422 Validation Error |
+| GET | /v1/courses/{course_id}/progress | user | trainer | course_id, authorization | none | 200 none | 422 Validation Error |
+| PATCH | /v1/courses/{course_id}/progress | user | trainer | course_id, if-match, authorization | none | 200 none | 422 Validation Error |
+| PUT | /v1/courses/{course_id}/progress | user | trainer | course_id, import, if-match, authorization | none | 200 none | 422 Validation Error |
+| POST | /v1/courses/{course_id}/regenerate | user | trainer | course_id, authorization | none | 202 CourseAcceptedOut | 422 Validation Error |
+| GET | /v1/courses/{course_id}/regenerate-preview | user | trainer | course_id, authorization | none | 200 RegeneratePreviewOut | 422 Validation Error |
+| POST | /v1/decision-points/{point_id}/decide | user | planning | point_id, authorization | DecideIn | 200 PointOut | 422 Validation Error |
+| POST | /v1/events | user-or-machine:events.ingest |  | authorization | EventsIn | 200 EventsOut | 422 Validation Error |
 | GET | /v1/health/deep | none |  | none | none | 200 none | none |
-| GET | /v1/journal | none |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 Validation Error |
-| GET | /v1/learn/courses/{course}/topic-stats | none |  | course, authorization | none | 200 object | 422 Validation Error |
-| GET | /v1/lists | none |  | authorization | none | 200 list of ListOut | 422 Validation Error |
-| POST | /v1/lists | none |  | authorization | ListNameIn | 200 ListOut | 422 Validation Error |
-| GET | /v1/lists/concept/{concept_id} | none |  | concept_id, authorization | none | 200 list of ListOut | 422 Validation Error |
-| DELETE | /v1/lists/{list_id} | none |  | list_id, authorization | none | 204 none | 422 Validation Error |
-| PATCH | /v1/lists/{list_id} | none |  | list_id, authorization | ListNameIn | 200 ListOut | 422 Validation Error |
-| POST | /v1/lists/{list_id}/concepts | none |  | list_id, authorization | ConceptIdsIn | 200 AddedOut | 422 Validation Error |
-| DELETE | /v1/lists/{list_id}/concepts/{concept_id} | none |  | list_id, concept_id, authorization | none | 204 none | 422 Validation Error |
-| POST | /v1/lists/{list_id}/course | none |  | list_id, authorization | CourseFromListIn | 202 CourseAcceptedOut | 422 Validation Error |
-| GET | /v1/lists/{list_id}/items | none |  | list_id, authorization | none | 200 ListItemsOut | 422 Validation Error |
-| POST | /v1/lists/{list_id}/topics/{topic_id} | none |  | list_id, topic_id, authorization | none | 200 AddedOut | 422 Validation Error |
-| GET | /v1/messages | none |  | authorization | none | 200 MessagesOut | 422 Validation Error |
+| GET | /v1/journal | user |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 Validation Error |
+| GET | /v1/learn/courses/{course}/topic-stats | user |  | course, authorization | none | 200 object | 422 Validation Error |
+| GET | /v1/lists | user |  | authorization | none | 200 list of ListOut | 422 Validation Error |
+| POST | /v1/lists | user |  | authorization | ListNameIn | 200 ListOut | 422 Validation Error |
+| GET | /v1/lists/concept/{concept_id} | user |  | concept_id, authorization | none | 200 list of ListOut | 422 Validation Error |
+| DELETE | /v1/lists/{list_id} | user |  | list_id, authorization | none | 204 none | 422 Validation Error |
+| PATCH | /v1/lists/{list_id} | user |  | list_id, authorization | ListNameIn | 200 ListOut | 422 Validation Error |
+| POST | /v1/lists/{list_id}/concepts | user |  | list_id, authorization | ConceptIdsIn | 200 AddedOut | 422 Validation Error |
+| DELETE | /v1/lists/{list_id}/concepts/{concept_id} | user |  | list_id, concept_id, authorization | none | 204 none | 422 Validation Error |
+| POST | /v1/lists/{list_id}/course | user | trainer | list_id, authorization | CourseFromListIn | 202 CourseAcceptedOut | 422 Validation Error |
+| GET | /v1/lists/{list_id}/items | user |  | list_id, authorization | none | 200 ListItemsOut | 422 Validation Error |
+| POST | /v1/lists/{list_id}/topics/{topic_id} | user |  | list_id, topic_id, authorization | none | 200 AddedOut | 422 Validation Error |
+| GET | /v1/messages | user |  | authorization | none | 200 MessagesOut | 422 Validation Error |
 | GET | /v1/oidc/extension-settings | none |  | none | none | 200 object | none |
-| GET | /v1/plan | none |  | authorization | none | 200 PlanOut | 422 Validation Error |
-| GET | /v1/plan/budget | none |  | authorization | none | 200 BudgetOut | 422 Validation Error |
-| PUT | /v1/plan/budget | none |  | authorization | BudgetIn | 200 BudgetOut | 422 Validation Error |
-| GET | /v1/review/concepts | none |  | q, state, ids, sort, order, authorization | none | 200 list of ReviewConceptOut | 422 Validation Error |
-| GET | /v1/review/tree | none |  | q, state, ids, authorization | none | 200 list of AreaOut | 422 Validation Error |
-| GET | /v1/syllabi | none |  | limit, before_id, authorization | none | 200 SyllabusPageOut | 422 Validation Error |
-| POST | /v1/syllabi | none |  | authorization | SyllabusIn | 201 SyllabusOut; 202 SyllabusOut | 422 Validation Error |
-| DELETE | /v1/syllabi/{syllabus_id} | none |  | syllabus_id, authorization | none | 204 none | 422 Validation Error |
-| GET | /v1/syllabi/{syllabus_id} | none |  | syllabus_id, authorization | none | 200 SyllabusOut | 422 Validation Error |
-| GET | /v1/tracks | none |  | limit, before_id, authorization | none | 200 TrackPageOut | 422 Validation Error |
-| POST | /v1/tracks | none |  | authorization | TrackIn | 201 TrackOut | 422 Validation Error |
-| GET | /v1/tracks/goals | none |  | track_ids, authorization | none | 200 GoalsBatchOut | 422 Validation Error |
-| DELETE | /v1/tracks/{track_id} | none |  | track_id, authorization | none | 204 none | 422 Validation Error |
-| GET | /v1/tracks/{track_id} | none |  | track_id, authorization | none | 200 TrackOut | 422 Validation Error |
-| PATCH | /v1/tracks/{track_id} | none |  | track_id, authorization | TrackPatch | 200 TrackOut | 422 Validation Error |
-| POST | /v1/tracks/{track_id}/decision-points | none |  | track_id, authorization | PointIn | 201 PointOut | 422 Validation Error |
-| GET | /v1/tracks/{track_id}/goals | none |  | track_id, authorization | none | 200 list of GoalOut | 422 Validation Error |
-| POST | /v1/tracks/{track_id}/goals | none |  | track_id, authorization | GoalIn | 201 GoalOut | 422 Validation Error |
-| DELETE | /v1/tracks/{track_id}/goals/{goal_id} | none |  | track_id, goal_id, authorization | none | 204 none | 422 Validation Error |
-| DELETE | /v1/tracks/{track_id}/goals/{goal_id}/concepts/{concept_id} | none |  | track_id, goal_id, concept_id, authorization | none | 204 none | 422 Validation Error |
-| POST | /v1/tracks/{track_id}/goals/{goal_id}/list | none |  | track_id, goal_id, authorization | ListIn | 201 GoalListOut | 422 Validation Error |
-| GET | /v1/tracks/{track_id}/goals/{goal_id}/sources | none |  | track_id, goal_id, authorization | none | 200 list of kata_core__api__routes__track_goals__SourceOut | 422 Validation Error |
-| POST | /v1/tracks/{track_id}/goals/{goal_id}/sources | none |  | track_id, goal_id, authorization | kata_core__api__routes__track_goals__SourceIn | 201 kata_core__api__routes__track_goals__SourceOut | 422 Validation Error |
-| POST | /v1/tracks/{track_id}/source-reads | none |  | track_id, authorization | SourceReadIn | 202 SourceReadQueuedOut | 422 Validation Error |
+| GET | /v1/plan | user | planning | authorization | none | 200 PlanOut | 422 Validation Error |
+| GET | /v1/plan/budget | user | planning | authorization | none | 200 BudgetOut | 422 Validation Error |
+| PUT | /v1/plan/budget | user | planning | authorization | BudgetIn | 200 BudgetOut | 422 Validation Error |
+| GET | /v1/review/concepts | user |  | q, state, ids, sort, order, authorization | none | 200 list of ReviewConceptOut | 422 Validation Error |
+| GET | /v1/review/tree | user |  | q, state, ids, authorization | none | 200 list of AreaOut | 422 Validation Error |
+| GET | /v1/syllabi | user | syllabus | limit, before_id, authorization | none | 200 SyllabusPageOut | 422 Validation Error |
+| POST | /v1/syllabi | user | syllabus | authorization | SyllabusIn | 201 SyllabusOut; 202 SyllabusOut | 422 Validation Error |
+| DELETE | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 204 none | 422 Validation Error |
+| GET | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 200 SyllabusOut | 422 Validation Error |
+| GET | /v1/tracks | user | planning | limit, before_id, authorization | none | 200 TrackPageOut | 422 Validation Error |
+| POST | /v1/tracks | user | planning | authorization | TrackIn | 201 TrackOut | 422 Validation Error |
+| GET | /v1/tracks/goals | user | planning | track_ids, authorization | none | 200 GoalsBatchOut | 422 Validation Error |
+| DELETE | /v1/tracks/{track_id} | user | planning | track_id, authorization | none | 204 none | 422 Validation Error |
+| GET | /v1/tracks/{track_id} | user | planning | track_id, authorization | none | 200 TrackOut | 422 Validation Error |
+| PATCH | /v1/tracks/{track_id} | user | planning | track_id, authorization | TrackPatch | 200 TrackOut | 422 Validation Error |
+| POST | /v1/tracks/{track_id}/decision-points | user | planning | track_id, authorization | PointIn | 201 PointOut | 422 Validation Error |
+| GET | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | none | 200 list of GoalOut | 422 Validation Error |
+| POST | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | GoalIn | 201 GoalOut | 422 Validation Error |
+| DELETE | /v1/tracks/{track_id}/goals/{goal_id} | user | planning | track_id, goal_id, authorization | none | 204 none | 422 Validation Error |
+| DELETE | /v1/tracks/{track_id}/goals/{goal_id}/concepts/{concept_id} | user | planning | track_id, goal_id, concept_id, authorization | none | 204 none | 422 Validation Error |
+| POST | /v1/tracks/{track_id}/goals/{goal_id}/list | user | planning | track_id, goal_id, authorization | ListIn | 201 GoalListOut | 422 Validation Error |
+| GET | /v1/tracks/{track_id}/goals/{goal_id}/sources | user | planning | track_id, goal_id, authorization | none | 200 list of kata_core__api__routes__track_goals__SourceOut | 422 Validation Error |
+| POST | /v1/tracks/{track_id}/goals/{goal_id}/sources | user | planning | track_id, goal_id, authorization | kata_core__api__routes__track_goals__SourceIn | 201 kata_core__api__routes__track_goals__SourceOut | 422 Validation Error |
+| POST | /v1/tracks/{track_id}/source-reads | user | planning | track_id, authorization | SourceReadIn | 202 SourceReadQueuedOut | 422 Validation Error |
 <!-- END GENERATED: routes -->
 
 ## Events and messages
