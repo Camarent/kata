@@ -136,6 +136,11 @@ class JobFailed extends Error {
   }
 }
 
+/** The stored failure code and detail of a job error; empty when the error is not a failed job or the job stored none. */
+export function jobFailureFields(err: unknown): Pick<ScanChunkStatus, "code" | "detail"> {
+  return err instanceof JobFailed ? err.failure : {};
+}
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -377,7 +382,7 @@ export async function runConceptScan(
       } catch (err) {
         if (opts.signal?.aborted) throw err;
         const reason = err instanceof Error ? err.message : String(err);
-        emit(outcome.index, "failed", err instanceof JobFailed ? { reason, ...err.failure } : { reason });
+        emit(outcome.index, "failed", { reason, ...jobFailureFields(err) });
       }
     };
     let reported = 0;
@@ -402,7 +407,7 @@ export async function runConceptScan(
 
     return { ...target, blocks, chunks };
   } catch (err) {
-    const failure = err instanceof JobFailed ? err.failure : {};
+    const failure = jobFailureFields(err);
     const job = err instanceof JobFailed ? { jobId: err.jobId, time: err.time } : {};
     return { error: err instanceof Error ? err.message : String(err), ...job, ...failure };
   }

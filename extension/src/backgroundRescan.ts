@@ -3,6 +3,7 @@ import type { CoreClient } from "./coreClient";
 import {
   extractConceptChunk,
   extractedChunks,
+  jobFailureFields,
   runConceptScan,
   type ConceptScanError,
   type ConceptScanResult,
@@ -32,14 +33,25 @@ function isSamePage(url: string, pageKey: string): boolean {
   }
 }
 
-/** Merges a rescan into the previous result: concepts known before keep their state, the rest take the new one. */
-function mergeScanResult(prev: ConceptScanResult, next: ConceptScanResult): ConceptScanResult {
+/**
+ * Merges a rescan into the previous result: concepts known before keep their state, the rest take the new one.
+ * A chunk that failed in the rescan keeps the blocks it had; `oldBlockIds` (index = chunk id) names them.
+ */
+function mergeScanResult(prev: ConceptScanResult, next: ConceptScanResult, oldBlockIds: readonly string[]): ConceptScanResult {
+  const failedBlockIds = new Set<string>();
+  for (const status of next.chunks) {
+    const blockId = oldBlockIds[status.chunkId];
+    if (status.state === "failed" && blockId !== undefined) failedBlockIds.add(blockId);
+  }
+  const nextBlockIds = new Set(next.blocks.map((block) => block.blockId));
+  const kept = prev.blocks.filter((block) => failedBlockIds.has(block.blockId) && !nextBlockIds.has(block.blockId));
+  const allBlocks = [...next.blocks, ...kept];
   const merged = mergeMarks(
     prev.blocks.flatMap((block) => block.concepts),
-    next.blocks.flatMap((block) => block.concepts),
+    allBlocks.flatMap((block) => block.concepts),
   );
   let at = 0;
-  const blocks = next.blocks.map((block) => ({
+  const blocks = allBlocks.map((block) => ({
     ...block,
     concepts: block.concepts.map(() => merged[at++]),
   }));
@@ -57,7 +69,9 @@ function withChunkEvent(
   event: ScanChunkEvent,
 ): ConceptScanResult {
   const chunks = last.chunks.map((status) =>
-    status.chunkId === event.chunkId ? { chunkId: event.chunkId, state: event.state, reason: event.reason } : status,
+    status.chunkId === event.chunkId
+      ? { chunkId: event.chunkId, state: event.state, reason: event.reason, code: event.code, detail: event.detail }
+      : status,
   );
   if (event.state !== "done") return { ...last, chunks };
   const blocks = last.blocks.filter((item) => item.blockId !== oldBlockId).concat(event.blocks ?? []);
@@ -214,7 +228,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       // A cancelled retry still ends the chunk: its `running` state gets a `failed` event, then the error reply.
       cancelled = signal?.aborted === true;
       const reason = cancelled ? "cancelled" : err instanceof Error ? err.message : String(err);
-      event = { chunkId, state: "failed", index: chunkId, total, position, reason };
+      event = { chunkId, state: "failed", index: chunkId, total, position, reason, ...jobFailureFields(err) };
     }
     if (watched === current) {
       current.last = withChunkEvent(current.last, oldBlockId, event);
@@ -233,8 +247,13 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     if (!session || !current || current.tabId !== tabId) return;
     const next = await scanPage(session, tabId, current.pageKey);
     if ("error" in next || watched !== current) return;
-    current.last = mergeScanResult(current.last, next);
-    current.blockIds = blockIdsByTab.get(tabId) ?? current.blockIds;
+    current.last = mergeScanResult(current.last, next, current.blockIds);
+    const fresh = blockIdsByTab.get(tabId);
+    if (fresh) {
+      // A failed chunk keeps its old block id: its old blocks stay in the merged result under that id.
+      const failed = new Set(next.chunks.filter((status) => status.state === "failed").map((status) => status.chunkId));
+      current.blockIds = fresh.map((id, chunkId) => (failed.has(chunkId) ? (current.blockIds[chunkId] ?? id) : id));
+    }
   };
 
   const startRescan = (tabId: number, pageKey: string, first: ConceptScanResult): void => {
