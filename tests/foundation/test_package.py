@@ -3,6 +3,7 @@ import tomllib
 from pathlib import Path
 
 import kata_core
+from starlette import testclient
 
 ROOT = Path(__file__).resolve().parents[2]
 SEMVER = r"\d+\.\d+\.\d+"  # the version moves with every release; tests/scripts checks that the files agree
@@ -46,3 +47,18 @@ def test_tool_sections_present() -> None:
 
 def test_version_exposed() -> None:
     assert re.fullmatch(SEMVER, kata_core.__version__)
+
+
+def test_test_client_uses_httpx2() -> None:
+    # Starlette's test client warns (StarletteDeprecationWarning) when it runs on plain httpx.
+    assert testclient.httpx.__name__ == "httpx2"
+
+
+def test_dev_group_pins_httpx2() -> None:
+    dev = _pyproject()["dependency-groups"]["dev"]
+    assert [dep for dep in dev if dep.startswith("httpx2")] == ["httpx2==2.18.1"]
+
+
+def test_real_dojo_marker_removed() -> None:
+    markers = _pyproject()["tool"]["pytest"]["ini_options"]["markers"]
+    assert not any(marker.startswith("real_dojo:") for marker in markers)

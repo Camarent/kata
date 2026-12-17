@@ -11,7 +11,7 @@ dependencies = ["fastapi==0.165.2", "psycopg[binary]==3.3.10", "httpx==0.29.0", 
 reader = ["pypdfium2==5.15.2", "pillow==13.0.0"]
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "pytest-cov==7.1.0", "pytest-xdist==3.8.0","coverage==7.18.0", "ruff==0.17.6", "mypy==2.4.1", "pyyaml==6.0.4", "pypdfium2==5.15.2", "pillow==13.0.0"]
+dev = ["pytest==9.2.0", "pytest-cov==7.1.0", "pytest-xdist==3.8.0","coverage==7.18.0", "ruff==0.17.6", "mypy==2.4.1", "pyyaml==6.0.4", "pypdfium2==5.15.2", "pillow==13.0.0", "httpx2==2.18.1"]
 
 [tool.ruff]
 line-length = 100
@@ -40,7 +40,6 @@ markers = [
     "browser: real Firefox/Chrome through selenium (tests/browser), needs scripts/dev/install-browsers.sh",
     "firefox: a browser case that runs in Firefox, set by tests/browser/conftest.py",
     "chrome: a browser case that runs in Chrome, set by tests/browser/conftest.py",
-    "real_dojo: runs the real dojo binary named by KATA_TEST_DOJO, deselected when that is not an executable",
 ]
 
 [tool.vulture]
