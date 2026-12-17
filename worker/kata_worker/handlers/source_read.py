@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import unicodedata
 from typing import TYPE_CHECKING, Any
 
 from kata_worker.chunk import longest_fit, request_bytes
@@ -34,6 +35,9 @@ SOURCE_READ_SYSTEM_PROMPT = (
     "Do not wrap the JSON in a code fence."
 )
 MAX_CONCEPTS = 200
+MAX_FIELD_CHARS = (
+    120  # a concept field longer than this, after strip, is blanked before the output post
+)
 SOURCE_FIELD = "source"
 CONCEPT_FIELDS = ("area", "topic", "name")
 
@@ -110,18 +114,40 @@ def _split_body(body: str, cap: int) -> list[str]:
     return pieces
 
 
+def _is_bad_field(text: str) -> bool:
+    """True when the text cannot be stored or shown: a NUL, a surrogate (category Cs), or over MAX_FIELD_CHARS."""
+    return (
+        "\x00" in text
+        or len(text.strip()) > MAX_FIELD_CHARS
+        or any(unicodedata.category(char) == "Cs" for char in text)
+    )
+
+
 def _unique_concepts(groups: list[list[dict[str, str]]]) -> list[dict[str, str]]:
-    """The concepts of all replies in order, each (area, topic, name) once, at most MAX_CONCEPTS."""
+    """The concepts of all replies in order, each (area, topic, name) once, at most MAX_CONCEPTS.
+
+    A concept with a bad field gets that field emptied, so the core drops it; such concepts are not
+    de-duplicated and follow the valid unique ones.
+    """
     seen: set[tuple[str, str, str]] = set()
     unique: list[dict[str, str]] = []
+    blanked: list[dict[str, str]] = []
     for group in groups:
         for concept in group:
+            if any(_is_bad_field(concept[field]) for field in CONCEPT_FIELDS):
+                blanked.append(
+                    {
+                        field: "" if _is_bad_field(concept[field]) else concept[field]
+                        for field in CONCEPT_FIELDS
+                    }
+                )
+                continue
             key = (concept["area"], concept["topic"], concept["name"])
             if key in seen:
                 continue
             seen.add(key)
             unique.append(concept)
-    return unique[:MAX_CONCEPTS]
+    return (unique + blanked)[:MAX_CONCEPTS]
 
 
 def handle(job: Job, router: Router, client: CoreClient) -> None:

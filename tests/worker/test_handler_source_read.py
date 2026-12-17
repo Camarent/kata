@@ -240,3 +240,67 @@ def test_word_longer_than_the_cap_is_cut_into_requests_that_fit(
     sent = "".join(json.loads(user)["source"] for _, user in local.calls)
     assert sent == long_word
     assert client.failed == []
+
+
+def _reply_with(concepts: list[dict[str, str]]) -> str:
+    return json.dumps({"concepts": concepts})
+
+
+def test_name_with_nul_is_blanked_and_valid_sibling_kept() -> None:
+    bad = {"area": "Networks", "topic": "Transport", "name": "TCP\x00handshake"}
+    local = FakeProvider(name="local", script=[_reply_with([bad, *CONCEPTS])])
+    client = FakeClient()
+
+    source_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    blanked = {"area": "Networks", "topic": "Transport", "name": ""}
+    assert client.outputs == [(21, {"concepts": [*CONCEPTS, blanked]})]
+
+
+def test_lone_surrogate_is_blanked_and_output_encodes_as_utf8() -> None:
+    bad = {"area": "Networks", "topic": "Transport", "name": chr(0xD800)}
+    local = FakeProvider(name="local", script=[_reply_with([bad, *CONCEPTS])])
+    client = FakeClient()
+
+    source_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    blanked = {"area": "Networks", "topic": "Transport", "name": ""}
+    assert client.outputs == [(21, {"concepts": [*CONCEPTS, blanked]})]
+    json.dumps(client.outputs[0][1], ensure_ascii=False).encode("utf-8")
+
+
+def test_topic_over_the_field_limit_is_blanked_and_valid_sibling_kept() -> None:
+    bad = {"area": "Networks", "topic": "T" * 121, "name": "UDP datagrams"}
+    local = FakeProvider(name="local", script=[_reply_with([*CONCEPTS, bad])])
+    client = FakeClient()
+
+    source_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    blanked = {"area": "Networks", "topic": "", "name": "UDP datagrams"}
+    assert client.outputs == [(21, {"concepts": [*CONCEPTS, blanked]})]
+
+
+def test_two_bad_entries_are_both_posted_after_the_valid_ones() -> None:
+    first = {"area": "Networks", "topic": "Transport", "name": "bad\x00one"}
+    second = {"area": "Networks", "topic": "Transport", "name": "bad\x00two"}
+    local = FakeProvider(name="local", script=[_reply_with([first, *CONCEPTS, second])])
+    client = FakeClient()
+
+    source_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    blanked = {"area": "Networks", "topic": "Transport", "name": ""}
+    assert client.outputs == [(21, {"concepts": [*CONCEPTS, blanked, blanked]})]
+
+
+def test_bad_entries_count_toward_the_maximum_after_valid_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(source_handler, "MAX_CONCEPTS", 2)
+    bad = {"area": "A", "topic": "T", "name": "x\x00"}
+    good = [{"area": "A", "topic": "T", "name": f"n{i}"} for i in range(2)]
+    local = FakeProvider(name="local", script=[_reply_with([bad, *good])])
+    client = FakeClient()
+
+    source_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    assert client.outputs == [(21, {"concepts": good})]
