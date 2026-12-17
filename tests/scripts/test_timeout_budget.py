@@ -1,0 +1,63 @@
+"""One timeout budget end to end: the relay answer budget, the relay timeout and lease, the job and
+analysis leases and the extension job waits must nest in order. Reads the two config templates and
+extension/src/config.ts. No network."""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO_ROOT = Path(__file__).parents[2]
+CONFIG_TS = REPO_ROOT / "extension" / "src" / "config.ts"
+TOML_FILES = (
+    REPO_ROOT / "config" / "kata.example.toml",
+    REPO_ROOT / "deploy" / "kata.host.toml",
+)
+MS_PER_S = 1000
+
+
+def _ts_constants() -> dict[str, int]:
+    """Return every `export const NAME = <integer>;` of CONFIG_TS, in milliseconds."""
+    text = CONFIG_TS.read_text(encoding="utf-8")
+    pairs = re.findall(r"^export const (\w+) = (\d+);", text, re.MULTILINE)
+    return {name: int(value) for name, value in pairs}
+
+
+def _toml(path: Path) -> dict[str, Any]:
+    """Return the parsed TOML document at PATH."""
+    return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("path", TOML_FILES, ids=lambda p: p.name)
+def test_relay_timeout_fits_answer_budget_and_lease(path: Path) -> None:
+    relay = _toml(path)["relay"]
+    budget_ms = _ts_constants()["RELAY_ANSWER_BUDGET_MS"]
+    relay_timeout_ms = relay["timeout_seconds"] * MS_PER_S
+    relay_lease_ms = relay["lease_seconds"] * MS_PER_S
+    assert budget_ms < relay_timeout_ms < relay_lease_ms
+
+
+@pytest.mark.parametrize("path", TOML_FILES, ids=lambda p: p.name)
+def test_local_and_cloud_calls_fit_answer_budget(path: Path) -> None:
+    constants = _ts_constants()
+    budget_ms = constants["RELAY_ANSWER_BUDGET_MS"]
+    local_plus_cloud_ms = constants["LOCAL_MODEL_TIMEOUT_MS"] + constants["CLOUD_CALL_TIMEOUT_MS"]
+    assert local_plus_cloud_ms <= budget_ms
+    assert _toml(path)["relay"]["timeout_seconds"] * MS_PER_S > budget_ms
+
+
+@pytest.mark.parametrize("path", TOML_FILES, ids=lambda p: p.name)
+def test_leases_outlast_two_relay_calls(path: Path) -> None:
+    data = _toml(path)
+    twice_relay_timeout_s = 2 * data["relay"]["timeout_seconds"]
+    assert data["jobs"]["lease_seconds"] > twice_relay_timeout_s
+    assert data["exam_mode"]["analysis_lease_seconds"] > twice_relay_timeout_s
+
+
+def test_scan_job_wait_outlasts_two_relay_calls() -> None:
+    relay_timeout_ms = _toml(TOML_FILES[0])["relay"]["timeout_seconds"] * MS_PER_S
+    assert _ts_constants()["SCAN_JOB_MAX_WAIT_MS"] > 2 * relay_timeout_ms
