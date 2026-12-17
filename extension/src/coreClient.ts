@@ -62,7 +62,8 @@ export type {
   SummaryReply,
 } from "./coreClientTypes";
 
-import { CoreTransport, type CoreClientOptions, type HealthReport, type RequestOptions } from "./coreClientTransport";
+import { CoreTransport, type CoreClientOptions, type HealthReport, type RequestOptions, type RouteArgs } from "./coreClientTransport";
+import type { Routes } from "./generated/coreApi";
 export type { BearerSource, CoreClientOptions, HealthReport } from "./coreClientTransport";
 
 /** Answer of `GET /jobs/{id}`. `topic` and `known` are null until the job has a result. */
@@ -105,6 +106,10 @@ export interface ModelhostFailure {
 
 /** Engine named by a `modelhost.use` job. */
 export type ModelhostEngine = "ollama" | "strata" | "none";
+
+/** The transport's two request forms as one loose signature; CoreClient forwards either form through it. */
+type LooseRequest = (first: string, second: unknown, third?: unknown, fourth?: RequestOptions) => Promise<unknown>;
+type LooseRequestStatus = (first: string, second: unknown, third?: unknown) => Promise<{ status: number; body?: unknown }>;
 
 export class CoreClient {
   private readonly transport: CoreTransport;
@@ -238,13 +243,25 @@ export class CoreClient {
     return marks.blockState(this, conceptIds);
   }
 
-  /** The one request path; public so coreClientTracks.ts can call it. */
-  request<T>(method: string, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
-    return this.transport.request<T>(method, path, body, options);
+  /** Typed form: `request("GET /v1/x/{id}", { path, query, body }, opts)`. Legacy form: `request("GET", "/v1/x", body, opts)`. */
+  request<K extends keyof Routes>(
+    route: K,
+    args: RouteArgs<K>,
+    opts?: RequestOptions,
+  ): Promise<Routes[K]["response"]>;
+  request<T>(method: string, path: string, body?: unknown, options?: RequestOptions): Promise<T>;
+  /** The one request path; public so coreClientTracks.ts can call it. Forwards both forms to the transport unchanged. */
+  request(first: string, second: unknown, third?: unknown, fourth?: RequestOptions): Promise<unknown> {
+    return (this.transport.request as LooseRequest).call(this.transport, first, second, third, fourth);
   }
 
   /** Like `request`, but a non-2xx answer comes back as its status; see CoreTransport.requestStatus. */
-  requestStatus<T>(method: string, path: string, body?: unknown): Promise<{ status: number; body?: T }> {
-    return this.transport.requestStatus<T>(method, path, body);
+  requestStatus<K extends keyof Routes>(
+    route: K,
+    args: RouteArgs<K>,
+  ): Promise<{ status: number; body?: Routes[K]["response"] }>;
+  requestStatus<T>(method: string, path: string, body?: unknown): Promise<{ status: number; body?: T }>;
+  requestStatus(first: string, second: unknown, third?: unknown): Promise<{ status: number; body?: unknown }> {
+    return (this.transport.requestStatus as LooseRequestStatus).call(this.transport, first, second, third);
   }
 }
