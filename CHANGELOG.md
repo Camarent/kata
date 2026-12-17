@@ -5,6 +5,36 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.34] - 2026-12-17
+
+### Fixed
+
+- failed chunk keeps its old blocks by matched block id
+- local sends stay inside the relay answer budget
+- source read lease reads its key directly, add C5 test for example value
+- keep single-flight diff to the rescan logic, add blocked and page-change tests
+- keep failed chunk block ids so a retry leaves one block
+- correct ScanChunkState failed doc comment
+- drop manifest main that points at an unbuilt entry
+- skip cloud call that cannot finish inside the relay answer budget
+- run checks pytest step with -n auto
+- idle pass polls the exam lane at once, wait only after both routes idle
+- sleep runner round only when no job was handled or it raised
+- drop a concept with a blank name instead of failing the source read
+- failed add shows on the open confirm screen and clears the status
+- retry failed chunks inside the scan extract window
+- retry a dropped local connection once, then treat local as unusable
+- parse image wire data in the add-on and fail back unparsable calls
+
+### Changed
+
+- state relay timeout relation, pin it in timeout budget test
+- fix stale test ids, mark snapshot and superseded rows, state add-on timeout budget
+- runner also sleeps when a round raises
+- share shot group coverage assertion in last four proto files
+- share shot group coverage assertion across four proto files
+- match the new timeout budget defaults in the config rows
+
 ## [0.4.33] - 2026-12-17
 
 ### Added
