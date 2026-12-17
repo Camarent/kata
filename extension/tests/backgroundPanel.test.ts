@@ -1,12 +1,11 @@
-// @ts-nocheck
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireBackground } from "../src/background";
 import { createBackend, reportChunks, shownHighlights, type Backend } from "../src/backgroundBackend";
-import type { ConceptScanClient, ConceptScanError, ConceptScanResult, ScanChunkEvent } from "../src/conceptScan";
+import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "../src/conceptScan";
 import { createConceptScanner } from "../src/backgroundRescan";
 import { createPublishBackend } from "../src/backgroundBackendPublish";
-import type { CoreClient } from "../src/coreClient";
-import type { RegeneratePreview } from "../src/coreClientCourses";
+import { fakeCoreClient } from "./helpers/coreMocks";
+import type { CoursesApi, RegeneratePreview } from "../src/coreClientCourses";
 import { handlePanelMessage, isPanelMessage } from "../src/backgroundPanel";
 import { CoreHttpError } from "../src/coreClientErrors";
 import type { ChromeLike, PanelMessage, ScanResponse } from "../src/messages";
@@ -59,7 +58,7 @@ function pageWithChunks(blocks: { id: string; text: string }[]) {
     },
   } as unknown as ChromeLike;
   let jobs = 0;
-  const client = {
+  const client = fakeCoreClient({
     getClassification: () => Promise.resolve(CLASSIFICATION),
     scanExtract(input: { blocks: { id: number; text: string }[] }) {
       extracted.push(input.blocks.map((block) => ({ id: block.id, text: block.text })));
@@ -84,7 +83,7 @@ function pageWithChunks(blocks: { id: string; text: string }[]) {
         output: outputs.get(id),
       });
     },
-  } as unknown as ConceptScanClient;
+  });
   const scanner = createConceptScanner({
     api,
     tokens: {} as TokenStore,
@@ -155,7 +154,7 @@ describe("card:openPanel message wiring", () => {
       },
       runtime: {
         onMessage: {
-          addListener(listener) {
+          addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void) {
             messageListener = listener;
           },
         },
@@ -537,14 +536,14 @@ describe("panel:courseConcepts", () => {
   /** A publish backend over a fake core whose regenerate preview is `preview`; `requested` lists the course ids asked. */
   function courseBackend(preview: RegeneratePreview) {
     const requested: number[] = [];
-    const client = {
-      courses: {
-        regeneratePreview: async (courseId: number) => {
-          requested.push(courseId);
-          return preview;
-        },
+    // Only regeneratePreview is called here; the other courses members are not needed by this test.
+    const courses = {
+      regeneratePreview: async (courseId: number) => {
+        requested.push(courseId);
+        return preview;
       },
-    } as unknown as CoreClient;
+    } as unknown as CoursesApi;
+    const client = fakeCoreClient({ courses });
     const backend = createPublishBackend({
       api: {} as ChromeLike,
       requireSession: async () => SESSION,
@@ -566,7 +565,9 @@ describe("panel:courseConcepts", () => {
         { id: 5, label: "", state: "missing", mastery: 0 },
       ],
     });
-    const reply = await handlePanelMessage(backend, { type: "panel:courseConcepts", courseId: 7 });
+    // The handler reads only courseConcepts, the one Backend member the publish backend (a Pick of Backend) holds.
+    // A single downcast: Backend extends PublishBackend, so a type mismatch on a shared member still fails tsc.
+    const reply = await handlePanelMessage(backend as Backend, { type: "panel:courseConcepts", courseId: 7 });
     expect(requested).toEqual([7]);
     expect(reply).toEqual({
       ok: true,
@@ -695,7 +696,7 @@ describe("fallback panel tab per window", () => {
       },
       runtime: {
         onMessage: {
-          addListener(listener) {
+          addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void) {
             messageListener = listener;
           },
         },

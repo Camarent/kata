@@ -1,6 +1,5 @@
-// @ts-nocheck
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConceptScanClient } from "../src/conceptScan";
+import { fakeCoreClient } from "./helpers/coreMocks";
 import { createConceptScanner } from "../src/backgroundRescan";
 import type { ChromeLike, ScanResponse } from "../src/messages";
 import type { TokenStore } from "../src/tokenStore";
@@ -54,7 +53,7 @@ function gatedScanner() {
       sendMessage: () => Promise.resolve(undefined),
     },
   } as unknown as ChromeLike;
-  const client = {
+  const client = fakeCoreClient({
     getClassification: () => Promise.resolve(CLASSIFICATION),
     scanExtract(input: { blocks: { id: number; text: string }[] }) {
       jobs += 1;
@@ -77,7 +76,7 @@ function gatedScanner() {
         },
       });
     },
-  } as unknown as ConceptScanClient;
+  });
   const scanner = createConceptScanner({
     api,
     tokens: {
