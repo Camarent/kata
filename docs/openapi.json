@@ -2765,6 +2765,84 @@
         "title": "PresenceResponse",
         "type": "object"
       },
+      "ProgressGetOut": {
+        "description": "GET 200: `doc` is the stored progress document, null before any save. Passed through as stored.",
+        "properties": {
+          "doc": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "doc"
+        ],
+        "title": "ProgressGetOut",
+        "type": "object"
+      },
+      "ProgressPutOut": {
+        "description": "PUT 200: the new revision, whether evidence was written, and the items it skipped.",
+        "properties": {
+          "evidence_written": {
+            "title": "Evidence Written",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "skipped_items": {
+            "title": "Skipped Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "evidence_written",
+          "skipped_items"
+        ],
+        "title": "ProgressPutOut",
+        "type": "object"
+      },
+      "ProgressRevisionConflictOut": {
+        "description": "PUT 412: the current revision and document; the client merges from these and retries.",
+        "properties": {
+          "doc": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "doc"
+        ],
+        "title": "ProgressRevisionConflictOut",
+        "type": "object"
+      },
       "ProposalOut": {
         "properties": {
           "concept_id": {
@@ -9857,7 +9935,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressGetOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -10038,7 +10118,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressPutOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -10053,6 +10135,13 @@
             "description": "course not ready"
           },
           "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressRevisionConflictOut"
+                }
+              }
+            },
             "description": "revision mismatch; the body's `revision` and `doc` hold the current document"
           },
           "413": {

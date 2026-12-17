@@ -99,6 +99,9 @@ export interface Schemas {
   PointIn: { after_position: number; due_on: string; };
   PointOut: { after_position: number; choice: string | null; created_at: string; decided_at: string | null; due_on: string; id: number; status: string; target_track_id: number | null; track_id: number; };
   PresenceResponse: { polled_recently: boolean; };
+  ProgressGetOut: { doc: { [key: string]: unknown; } | null; revision: number; };
+  ProgressPutOut: { evidence_written: number; revision: number; skipped_items: number; };
+  ProgressRevisionConflictOut: { doc: { [key: string]: unknown; } | null; revision: number; };
   ProposalOut: { concept_id: number | null; decision: Schemas["DecisionOut"] | null; key: string; name: string | null; target: string; topic_id: number | null; };
   ProviderOutcome: { found_in?: "system" | "user" | null; message?: string | null; outcome: "not_configured" | "class_not_allowed" | "skipped" | "no_vision" | "timeout" | "unreachable" | "model_error" | "parse_error" | "no_cloud_key" | "unavailable" | "no_engine" | "secret_blocked"; provider: string; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
   QuestionOut: { choices: string[]; id: number; licence: string; question: string; source_url: string; tier: number; };
@@ -190,7 +193,7 @@ export interface Routes {
   "GET /usage": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["UsageReadOut"]; status: 200; };
   "GET /v1/courses": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["CoursePageOut"]; status: 200; };
   "GET /v1/courses/{course_id}": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["CourseOut"]; status: 200; };
-  "GET /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: Record<string, never>; body: never; response: unknown; status: 200; };
+  "GET /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["ProgressGetOut"]; status: 200; };
   "GET /v1/courses/{course_id}/regenerate-preview": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["RegeneratePreviewOut"]; status: 200; };
   "GET /v1/health/deep": { path: Record<string, never>; query: Record<string, never>; body: never; response: unknown; status: 200; };
   "GET /v1/journal": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["JournalPageOut"]; status: 200; };
@@ -276,6 +279,6 @@ export interface Routes {
   "PUT /concepts/{concept_id}/ignore": { path: { concept_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "PUT /concepts/{concept_id}/mark": { path: { concept_id: number; }; query: Record<string, never>; body: Schemas["ConceptMarkIn"]; response: Schemas["ConceptMarkOut"]; status: 200; };
   "PUT /marks/{topic_id}": { path: { topic_id: number; }; query: Record<string, never>; body: Schemas["MarkIn"]; response: Schemas["MarkOut"]; status: 200; };
-  "PUT /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: { import?: boolean; }; body: never; response: unknown; status: 200; };
+  "PUT /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: { import?: boolean; }; body: never; response: Schemas["ProgressPutOut"]; status: 200; };
   "PUT /v1/plan/budget": { path: Record<string, never>; query: Record<string, never>; body: Schemas["BudgetIn"]; response: Schemas["BudgetOut"]; status: 200; };
 }

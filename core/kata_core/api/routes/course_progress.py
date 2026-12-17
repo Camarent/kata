@@ -19,6 +19,7 @@ import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user, get_cfg, require_feature
 from kata_core.auth.service import UserContext
@@ -33,6 +34,29 @@ from kata_core.trainer.progress import (
 from kata_core.trainer.store import get_course
 
 router = APIRouter(prefix="/v1/courses", dependencies=[Depends(require_feature("trainer"))])
+
+
+class ProgressGetOut(BaseModel):
+    """GET 200: `doc` is the stored progress document, null before any save. Passed through as stored."""
+
+    revision: int
+    doc: dict[str, Any] | None
+
+
+class ProgressPutOut(BaseModel):
+    """PUT 200: the new revision, whether evidence was written, and the items it skipped."""
+
+    revision: int
+    evidence_written: int
+    skipped_items: int
+
+
+class ProgressRevisionConflictOut(BaseModel):
+    """PUT 412: the current revision and document; the client merges from these and retries."""
+
+    revision: int
+    doc: dict[str, Any] | None
+
 
 # Error statuses of PUT and PATCH progress; PATCH adds its own 412 wording.
 _PROGRESS_WRITE_RESPONSES: dict[int | str, dict[str, Any]] = {
@@ -167,7 +191,10 @@ def _save(
 
 @router.get(
     "/{course_id}/progress",
-    responses={404: {"description": "course not found or not the caller's"}},
+    responses={
+        200: {"model": ProgressGetOut},
+        404: {"description": "course not found or not the caller's"},
+    },
 )
 def get_progress_doc(course_id: int, ctx: Caller, conn: Conn) -> JSONResponse:
     """The course's progress document and its revision. 404 for a missing or foreign course."""
@@ -181,7 +208,14 @@ def get_progress_doc(course_id: int, ctx: Caller, conn: Conn) -> JSONResponse:
 
 @router.put(
     "/{course_id}/progress",
-    responses=_PROGRESS_WRITE_RESPONSES,
+    responses={
+        200: {"model": ProgressPutOut},
+        **_PROGRESS_WRITE_RESPONSES,
+        412: {
+            "model": ProgressRevisionConflictOut,
+            "description": "revision mismatch; the body's `revision` and `doc` hold the current document",
+        },
+    },
 )
 async def put_progress_doc(
     course_id: int,
