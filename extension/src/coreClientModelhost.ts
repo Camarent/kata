@@ -60,7 +60,7 @@ export interface ModelhostApi {
 export function modelhostApi(client: CoreClient): ModelhostApi {
   /** Queue a modelhost job of `kind` with a JSON `payload`; returns the job id. Throws CoreHttpError (422) when refused. */
   const queue = async (kind: string, payload: string): Promise<number> => {
-    const res = await client.request<{ id: number }>("POST", "/jobs", { payload, kind });
+    const res = await client.request("POST /jobs", { body: { payload, kind } });
     return res.id;
   };
   return {

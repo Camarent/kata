@@ -17,6 +17,6 @@ export interface AddonModelUsage {
 
 /** `GET /usage`: today's add-on rows, one per model. Empty when the add-on spent nothing today. */
 export async function getAddonUsage(client: CoreClient): Promise<AddonModelUsage[]> {
-  const reply = await client.request<{ addon?: AddonModelUsage[] }>("GET", "/usage");
+  const reply = await client.request("GET /usage", {});
   return reply.addon ?? [];
 }
