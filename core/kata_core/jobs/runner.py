@@ -156,22 +156,25 @@ def serve(
     rounds: Iterable[None],
     database: str | None = None,
 ) -> None:
-    """Poll core-run jobs once per round, one transaction per round, sleeping between rounds.
+    """Poll core-run jobs once per round, one transaction per round.
 
+    A round that handled a job does not sleep, so a queue backlog drains without pauses. A round
+    that found no job, or raised (for example a database restart), sleeps `runner_poll_seconds`.
     `rounds` yields once per poll; the loop ends when it is exhausted (the process runs
     until stopped when it never ends). `database` overrides `[database] name` (tests).
-    A round that raises (for example a database restart) is logged and the loop goes on.
     """
     lease_seconds = cfg.get("jobs", "lease_seconds")
     max_attempts = int(cfg.get("jobs", "max_attempts"))
     poll_seconds = cfg.get("jobs", "runner_poll_seconds")
     for _ in rounds:
+        handled = False
         try:
             with connect(cfg, database) as conn:
-                run_once(conn, registry, clock(), lease_seconds, max_attempts)
+                handled = run_once(conn, registry, clock(), lease_seconds, max_attempts) is not None
         except Exception:
             log.exception("job runner round failed; retrying after the poll interval")
-        sleep(poll_seconds)
+        if not handled:
+            sleep(poll_seconds)
 
 
 def run_forever(cfg: Config, registry: Registry) -> None:
