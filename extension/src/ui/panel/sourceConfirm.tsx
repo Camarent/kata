@@ -4,7 +4,7 @@ import "../jsx/webAwesomeTags";
 import { TEXT_SOURCE_CONFIRM_TREE } from "../strings";
 import type { TrackTree, TrackTreePath } from "../../trackTree";
 
-const [TITLE, NOTE, REMOVE, ADD, CANCEL, FAILED] = TEXT_SOURCE_CONFIRM_TREE;
+const [TITLE, NOTE, REMOVE, ADD, CANCEL, FAILED, ADD_FAILED] = TEXT_SOURCE_CONFIRM_TREE;
 
 /** Props of the confirm-new-topics screen: the area > topic > concept tree and whether the read failed. */
 export interface SourceConfirmProps {
@@ -12,6 +12,8 @@ export interface SourceConfirmProps {
   failed: boolean;
   /** Why the read failed, shown as plain text under the failed line; unset when the read did not fail. */
   reason?: string | undefined;
+  /** The last Add to track was refused: the failed-add line shows under the tree; the tree stays. */
+  addFailed?: boolean | undefined;
 }
 
 /** Actions of the confirm-new-topics screen; each runs only on a click. */
@@ -91,6 +93,7 @@ function SourceConfirm({ props, handlers }: SourceConfirmScreenProps): JSX.Eleme
             ))}
           </ul>
           <p class="note">{NOTE}</p>
+          {props.addFailed === true && <p class="status error">{ADD_FAILED}</p>}
         </>
       )}
       <wa-button

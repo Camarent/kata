@@ -224,12 +224,15 @@ export function sourceAddHandlers(
     } catch {
       // The add failed whatever screen is open: the jobs line shows it on every tab.
       state.lastJob = { kind: "quiz-source", outcome: "failed" };
-      // Only the screen that sent may show the failure: the user may have left it during the send.
-      if (state.trackScreen === screen) {
-        state.sourceAddStatus = undefined;
-        state.trackScreen = { ...screen, failed: true };
-        draw();
+      // Clears the in-flight status on every path, so Add to track is never stuck on "reading".
+      state.sourceAddStatus = undefined;
+      // The failure shows on the confirm screen open now, if it is still this track's: the user may have
+      // pressed Remove or left during the send, and then the screen the send started from is gone.
+      const current = state.trackScreen;
+      if (current?.kind === "source-confirm" && current.trackId === trackId) {
+        state.trackScreen = { ...current, addFailed: true };
       }
+      draw();
       return;
     }
     // The add ended ok: the jobs line shows it as done on every tab, even when the user left the screen.
