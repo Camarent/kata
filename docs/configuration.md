@@ -65,6 +65,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `term.client_secret_env` | "KATA_TERM_CLIENT_SECRET" | `KATA_TERM_CLIENT_SECRET_ENV` |
 | `term.client_secret_file` | "" | `KATA_TERM_CLIENT_SECRET_FILE` |
 | `jobs.lease_seconds` | 900 | `KATA_JOBS_LEASE_SECONDS` |
+| `jobs.source_read_lease_seconds` | 7200 | `KATA_JOBS_SOURCE_READ_LEASE_SECONDS` |
 | `jobs.max_attempts` | 5 | `KATA_JOBS_MAX_ATTEMPTS` |
 | `jobs.runner_poll_seconds` | 5 | `KATA_JOBS_RUNNER_POLL_SECONDS` |
 | `jobs.max_output_bytes` | 262144 | `KATA_JOBS_MAX_OUTPUT_BYTES` |

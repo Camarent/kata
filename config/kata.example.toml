@@ -95,6 +95,8 @@ client_secret_file = ""
 
 [jobs]
 lease_seconds = 900
+# Seconds a track.source_read job stays leased: 17 pieces, 2 attempts, 210 s each.
+source_read_lease_seconds = 7200
 # Times a job may be leased (a handler process that dies on each run) before it is marked failed.
 max_attempts = 5
 # Seconds between polls of the job runner (python -m kata_core.jobs).
