@@ -14,7 +14,7 @@ from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
 from kata_core.storage.concepts import concept_topic_id, concept_visible
 from kata_core.storage.page_scan import get_classification, remember_choice
-from kata_core.storage.taxonomy import list_visible_topics, topic_visible
+from kata_core.storage.taxonomy import list_visible_topics, topic_area_id, topic_visible
 
 router = APIRouter(prefix="/scan")
 
@@ -28,6 +28,7 @@ class CandidateOut(BaseModel):
 
 
 class ClassificationOut(BaseModel):
+    area_id: int
     topic_id: int
     area: str
     topic: str
@@ -57,7 +58,8 @@ def get_page_classification(page_key: str, ctx: Caller, conn: Conn) -> Classific
         if key not in by_name or private:  # the caller's own topic wins over a shared one with the same name
             by_name[key] = (vid, area, label)
     by_id = {vid: (area, label) for vid, area, label, _ in visible}
-    if topic_id not in by_id:
+    area_id = topic_area_id(conn, topic_id)
+    if topic_id not in by_id or area_id is None:
         raise HTTPException(status_code=404, detail="classification not found")
     area, label = by_id[topic_id]
     candidates: list[CandidateOut] = []
@@ -65,7 +67,9 @@ def get_page_classification(page_key: str, ctx: Caller, conn: Conn) -> Classific
         match = by_name.get((str(raw["area"]).lower(), str(raw["topic"]).lower()))
         if match is not None:
             candidates.append(CandidateOut(topic_id=match[0], area=match[1], topic=match[2]))
-    return ClassificationOut(topic_id=topic_id, area=area, topic=label, candidates=candidates)
+    return ClassificationOut(
+        area_id=area_id, topic_id=topic_id, area=area, topic=label, candidates=candidates
+    )
 
 
 @router.post("/choice", status_code=204)

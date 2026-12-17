@@ -522,6 +522,10 @@
             "title": "Area",
             "type": "string"
           },
+          "area_id": {
+            "title": "Area Id",
+            "type": "integer"
+          },
           "candidates": {
             "items": {
               "$ref": "#/components/schemas/CandidateOut"
@@ -539,6 +543,7 @@
           }
         },
         "required": [
+          "area_id",
           "topic_id",
           "area",
           "topic",
