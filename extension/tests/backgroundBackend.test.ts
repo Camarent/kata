@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBackend, reportChunks } from "../src/backgroundBackend";
 import type { ChromeLike } from "../src/messages";
 import type { ConceptMark, ReviewConcept } from "../src/coreClientTypes";
@@ -555,5 +555,74 @@ describe("review", () => {
     const rows = await backend.review();
     expect(rows.map((row) => row.conceptId)).toEqual([1, 2, 3]);
     expect(core.mock.calls.some(([input]) => String(input).includes("/v1/review/concepts"))).toBe(false);
+  });
+});
+
+/** Fake core for the scan path: the cached classification, and one extract job that runs for `runMs`. */
+function slowExtractFetch(runMs: number) {
+  let extractJobs = 0;
+  const startedAt = new Map<number, number>();
+  const outputs = new Map<number, unknown>();
+  const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (method === "POST" && url === `${BASE_URL}/jobs`) {
+      const body = JSON.parse(String(init?.body)) as { payload: string };
+      const payload = JSON.parse(body.payload) as { blocks?: { id: number }[] };
+      if (payload.blocks === undefined) return json({ id: 1 });
+      extractJobs += 1;
+      startedAt.set(2, Date.now());
+      outputs.set(2, {
+        area_id: 3,
+        topic_id: 7,
+        blocks: payload.blocks.map((block) => ({ blockId: block.id, concepts: [] })),
+      });
+      return json({ id: 2 });
+    }
+    const status = /\/jobs\/(\d+)$/.exec(url);
+    if (method === "GET" && status) {
+      const id = Number(status[1]);
+      const start = startedAt.get(id) ?? Date.now();
+      if (Date.now() - start < runMs) return json({ status: "running", topic: null, known: null });
+      return json({ status: "done", topic: null, known: null, output: outputs.get(id) });
+    }
+    if (method === "GET" && url.includes("/scan/classification")) {
+      return json({ area_id: 3, topic_id: 7, area: "Networking", topic: "Transport", candidates: [] });
+    }
+    return json({ detail: "not in fake" }, 404);
+  });
+  return { fetchImpl, extractJobs: () => extractJobs };
+}
+
+describe("scanConcepts waits for a slow extract job", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a 45 s extract job is waited for on the scan path: one extract job, chunk done", async () => {
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage: (_tabId: number, message: { type: string }) =>
+          Promise.resolve(message.type === "scan" ? { blocks: PAGE_BLOCKS.slice(0, 1) } : undefined),
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const core = slowExtractFetch(45_000);
+    const backend = createBackend(api, area, core.fetchImpl as unknown as typeof fetch);
+    try {
+      const scan = backend.scanConcepts();
+      await vi.advanceTimersByTimeAsync(50_000);
+      const result = await scan;
+      if (!("chunks" in result)) throw new Error(`unexpected error ${result.error}`);
+      expect(result.chunks).toEqual([{ chunkId: 0, state: "done" }]);
+      expect(core.extractJobs()).toBe(1);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
   });
 });

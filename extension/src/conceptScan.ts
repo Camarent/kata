@@ -25,7 +25,7 @@ export interface ConceptScanPage {
 
 /**
  * `waiting`: not started yet. `running`: its extract job is out. `done`: extracted.
- * `failed`: its job failed or timed out twice. `skipped`: not extracted (not picked, or over the cap).
+ * `failed`: its job failed or timed out. `skipped`: not extracted (not picked, or over the cap).
  */
 export type ScanChunkState = "waiting" | "running" | "done" | "failed" | "skipped";
 
@@ -113,7 +113,7 @@ export interface ConceptScanError {
   time?: string;
 }
 
-/** Thrown by `waitForOutput` when a job runs past `maxWaitMs`; a chunk retries on it, other failures do not. */
+/** Thrown by `waitForOutput` when a job runs past `maxWaitMs`; the chunk fails on it, the user retries it. */
 class JobTimedOut extends Error {}
 
 /**
@@ -267,20 +267,13 @@ function readProvenance(out: Record<string, unknown>): { provider?: string; mode
   return provenance;
 }
 
-/** Extract one chunk; a job that times out is retried once with a new job, a second timeout throws. */
+/** Extract one chunk with one job; a job that times out throws, and the user's Retry button is the retry. */
 async function extractChunk(
   client: ConceptScanClient,
   input: ScanExtractInput,
   opts: ConceptScanOptions,
 ): Promise<Record<string, unknown>> {
-  const extractOnce = async (): Promise<Record<string, unknown>> =>
-    waitForOutput(client, await client.scanExtract(input), opts);
-  try {
-    return await extractOnce();
-  } catch (err) {
-    if (!(err instanceof JobTimedOut)) throw err;
-    return extractOnce();
-  }
+  return waitForOutput(client, await client.scanExtract(input), opts);
 }
 
 /** The output of one extracted chunk: its blocks and, when the core reports them, the provider and model. */
