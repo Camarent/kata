@@ -215,7 +215,7 @@ Notes:
 | GET | /jobs/{job_id}/usage | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | none | 200 UsageOut | 404 job not found, not leased, lease mismatch, or an interactive caller who does not own it; 422 Validation Error |
 | POST | /jobs/{job_id}/usage | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | JobUsageIn | 204 none | 404 job not found, not leased, lease mismatch, or an interactive caller who does not own it; 422 negative or non-integer micro_usd |
 | POST | /jobs/{job_id}/usage/addon | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | AddonUsageIn | 204 none | 422 Validation Error |
-| GET | /jokes/next | user |  | authorization | none | 200 none | 422 Validation Error |
+| GET | /jokes/next | user |  | authorization | none | 200 none | 404 `jokes disabled` when `[jokes] enabled` is false, or `no joke cached` when the cache is empty; 422 Validation Error |
 | GET | /jokes/sources | user |  | authorization | none | 200 list of kata_core__api__routes__jokes__SourceOut | 422 Validation Error |
 | POST | /lesson-check | user |  | authorization | LessonCheckIn | 200 LessonCheckOut | 404 a concept is not visible to the caller (nothing partial is returned); 422 empty or non-integer list of concept ids |
 | GET | /marks | user |  | authorization | none | 200 list of MarkOut | 422 Validation Error |
@@ -247,7 +247,7 @@ Notes:
 | POST | /topics | user |  | authorization | TopicIn | 200 kata_core__api__routes__topics__TopicOut | 422 empty fields |
 | POST | /topics/{topic_id}/aliases | user |  | topic_id, authorization | AliasIn | 200 AliasOut | 404 topic not found; 422 Validation Error |
 | GET | /usage | user |  | authorization | none | 200 UsageReadOut | 422 Validation Error |
-| POST | /usage | user |  | authorization | UsageIn | 204 none | 422 Validation Error |
+| POST | /usage | user |  | authorization | UsageIn | 204 none | 422 negative or non-integer `micro_usd` |
 | GET | /v1/courses | user | trainer | limit, before_id, authorization | none | 200 CoursePageOut | 422 `limit` outside 1..100 |
 | POST | /v1/courses | user | trainer | authorization | CourseIn | 202 CourseAcceptedOut | 409 `course_limit` at the limit, or `course_name_taken` for a title the user already has; 422 `course_title_empty`, the gap rule finds nothing to study, or a named concept is not visible to the caller |
 | DELETE | /v1/courses/{course_id} | user | trainer | course_id, authorization | none | 204 none | 404 course not found or not the caller's; 422 Validation Error |
@@ -259,8 +259,8 @@ Notes:
 | GET | /v1/courses/{course_id}/regenerate-preview | user | trainer | course_id, authorization | none | 200 RegeneratePreviewOut | 404 course not found or not the caller's; 422 Validation Error |
 | POST | /v1/decision-points/{point_id}/decide | user | planning | point_id, authorization | DecideIn | 200 PointOut | 404 the point is missing, not the caller's, decided, or the switch is bad; 422 unknown choice |
 | POST | /v1/events | user-or-machine:events.ingest |  | authorization | EventsIn | 200 EventsOut | 404 machine token names a `user_sub` that no user has; 422 more than 100 events, body not in that shape, `user_sub` sent by an interactive token, or `user_sub` missing from a machine token |
-| GET | /v1/health/deep | none |  | none | none | 200 none | none |
-| GET | /v1/journal | user |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 Validation Error |
+| GET | /v1/health/deep | none |  | none | none | 200 none | 503 the database is unreachable or migrations are pending |
+| GET | /v1/journal | user |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 `limit` outside 1..200 |
 | GET | /v1/learn/courses/{course}/topic-stats | user |  | course, authorization | none | 200 object | 404 learn integration off (`[learn_api] base_url` empty), user has no learn identity, or learn course not found; 422 Validation Error; 502 other learn failure or a bad payload shape; 504 learn platform did not answer |
 | GET | /v1/lists | user |  | authorization | none | 200 list of ListOut | 422 Validation Error |
 | POST | /v1/lists | user |  | authorization | ListNameIn | 200 ListOut | 409 the caller already has a list with this name; 422 blank list name |

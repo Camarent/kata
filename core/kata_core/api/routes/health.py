@@ -39,7 +39,10 @@ def _run_checks(cfg: Config) -> dict[str, bool]:
         return {"db": False, "migrations": False}
 
 
-@router.get("/deep")
+@router.get(
+    "/deep",
+    responses={503: {"description": "the database is unreachable or migrations are pending"}},
+)
 def deep_health(cfg: Cfg) -> JSONResponse:
     checks = _run_checks(cfg)
     failed = sorted(name for name, passed in checks.items() if not passed)

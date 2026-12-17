@@ -7185,7 +7185,7 @@
     },
     "/jokes/next": {
       "get": {
-        "description": "The oldest unserved cached joke, marked served. Every call also refills the cache for the caller.\n\n404 `jokes disabled` when `[jokes] enabled` is false; 404 `no joke cached` when the cache is empty.\nThe 404 after a refill is a response, not an exception, so the queued refill still commits.",
+        "description": "The oldest unserved cached joke, marked served. Every call also queues a refill of the cache for the caller.\n\n404 `jokes disabled` when `[jokes] enabled` is false; 404 `no joke cached` when the cache is empty.\nThe 404 after a refill is a response, not an exception, so the queued refill still commits.",
         "operationId": "get_next_joke_jokes_next_get",
         "parameters": [
           {
@@ -7213,6 +7213,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "`jokes disabled` when `[jokes] enabled` is false, or `no joke cached` when the cache is empty"
           },
           "422": {
             "content": {
@@ -9280,14 +9283,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "negative or non-integer `micro_usd`"
           }
         },
         "security": [
@@ -10084,6 +10080,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "description": "the database is unreachable or migrations are pending"
           }
         },
         "summary": "Deep Health"
@@ -10091,7 +10090,7 @@
     },
     "/v1/journal": {
       "get": {
-        "description": "One page of the caller's entries below `before_id`. `next_before_id` is set when the page is full.",
+        "description": "One page of the caller's entries below `before_id`, newest first. `next_before_id` is set when the page is full.",
         "operationId": "list_journal_v1_journal_get",
         "parameters": [
           {
@@ -10151,14 +10150,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "`limit` outside 1..200"
           }
         },
         "security": [
