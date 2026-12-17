@@ -95,6 +95,16 @@ async function recordModelFallback(area: StorageArea, fallback: ModelFallback | 
   await saveModelFallback(area, fallback);
 }
 
+/** One chat call to the local server, through the OpenAI-style adapter with no key. */
+function sendLocal(request: NeutralRequest, ctx: EngineContext, model: string): Promise<AdapterOutcome> {
+  return adaptersByKind.openai.call(
+    request,
+    { baseUrl: localModelUrl(ctx.settings, "/v1"), model, key: "" },
+    ctx.deps.fetch,
+    AbortSignal.timeout(LOCAL_MODEL_TIMEOUT_MS),
+  );
+}
+
 async function attemptLocal(request: NeutralRequest, ctx: EngineContext): Promise<Attempt> {
   // The local model takes text only: an image request skips it and goes to the cloud engine, or fails with "images".
   if (request.images.length > 0) return { kind: "unusable", missing: "images" };
@@ -107,12 +117,14 @@ async function attemptLocal(request: NeutralRequest, ctx: EngineContext): Promis
   if (!(await localUsable(ctx.settings, ctx.deps))) return { kind: "unusable", missing: "local" };
   const resolved = await resolveLocalModel(level, ctx.settings, ctx.deps.fetch, ctx.deps.cache.model, REQUEST_TIMEOUT_MS);
   if (resolved === null) return { kind: "unusable", missing: "local" };
-  const posted = await adaptersByKind.openai.call(
-    request,
-    { baseUrl: localModelUrl(ctx.settings, "/v1"), model: resolved.name, key: "" },
-    ctx.deps.fetch,
-    AbortSignal.timeout(LOCAL_MODEL_TIMEOUT_MS),
-  );
+  let posted = await sendLocal(request, ctx, resolved.name);
+  if (posted.kind === "failure" && posted.connectionDropped === true) {
+    // The connection was refused or dropped: probe again, then send the same call once more. A second drop is unusable.
+    delete ctx.deps.cache.probe;
+    if (!(await localUsable(ctx.settings, ctx.deps))) return { kind: "unusable", missing: "local" };
+    posted = await sendLocal(request, ctx, resolved.name);
+    if (posted.kind === "failure" && posted.connectionDropped === true) return { kind: "unusable", missing: "local" };
+  }
   // Written only for an answer: a failed call writes nothing (see runEngine).
   if (posted.kind === "ok") await recordModelFallback(ctx.deps.storage, resolved.fallback);
   return { kind: "ran", outcome: toOutcome("local", posted) };
