@@ -2,14 +2,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { runEngine, type EngineDeps } from "../src/engine";
 import { saveCloudKey } from "../src/cloudKey";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, saveLocalModelSettings } from "../src/localModel";
+import { saveEngineOrder, type EngineOrder } from "../src/engineOrder";
+import { LOCAL_MODEL_TIMEOUT_MS, RELAY_ANSWER_BUDGET_MS, REQUEST_TIMEOUT_MS } from "../src/config";
 import type { NeutralRequest } from "../src/neutral";
 import type { StorageArea } from "../src/tokenStore";
 
 const CLOUD_BASE = "https://cloud.test/v1";
 const LOCAL_CHAT_PREFIX = "http://127.0.0.1:";
 
-/** One local chat answer: a reply, an HTTP status, or a dropped connection; thenDown takes the local server down after it. */
-type LocalChat = { kind: "ok" } | { kind: "status"; status: number } | { kind: "drop"; thenDown?: boolean };
+/** One local chat answer: a reply, an HTTP status, or a dropped connection. afterMs advances the clock before the drop; thenDown takes the local server down after it. */
+type LocalChat =
+  | { kind: "ok" }
+  | { kind: "status"; status: number }
+  | { kind: "drop"; thenDown?: boolean; afterMs?: number };
 
 interface Script {
   /** Whether the local server lists its model when probed, at the start of the run. */
@@ -17,6 +22,12 @@ interface Script {
   /** Local chat answers in call order; the last one repeats. */
   local: readonly LocalChat[];
   cloudKey: boolean;
+  /** Saved engine order; absent keeps the default order. */
+  order?: EngineOrder;
+  /** Each cloud fetch advances the clock by this many milliseconds before answering. */
+  cloudCostMs?: number;
+  /** A cloud fetch answers with an HTTP 500 instead of a reply. */
+  cloudFails?: boolean;
 }
 
 function memoryArea(): StorageArea {
@@ -59,21 +70,27 @@ async function harness(script: Script): Promise<Harness> {
   const storage = memoryArea();
   await saveLocalModelSettings(storage, DEFAULT_LOCAL_MODEL_SETTINGS);
   if (script.cloudKey) await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, { kind: "openai", model: "cloud-model" });
+  if (script.order !== undefined) await saveEngineOrder(storage, script.order);
   const urls: string[] = [];
   let localUp = script.localUp;
   let localCall = 0;
+  let clockMs = 0;
   const fetchFn = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
     urls.push(url);
     if (url.endsWith("/v1/models")) {
       return localUp ? json({ data: [{ id: "kata-l" }] }) : new Response("down", { status: 503 });
     }
-    if (url.startsWith(CLOUD_BASE)) return chatOk();
+    if (url.startsWith(CLOUD_BASE)) {
+      clockMs += script.cloudCostMs ?? 0;
+      return script.cloudFails === true ? new Response("error", { status: 500 }) : chatOk();
+    }
     if (init?.signal?.aborted === true) throw new DOMException("The operation timed out.", "TimeoutError");
     const answer = nth(script.local, localCall);
     localCall += 1;
     if (answer.kind === "ok") return chatOk();
     if (answer.kind === "status") return new Response("error", { status: answer.status });
+    clockMs += answer.afterMs ?? 0;
     if (answer.thenDown === true) localUp = false;
     throw new TypeError("fetch failed");
   };
@@ -81,7 +98,7 @@ async function harness(script: Script): Promise<Harness> {
     fetch: fetchFn,
     storage,
     permissions: { contains: () => Promise.resolve(true) },
-    clock: { now: () => 1000 },
+    clock: { now: () => clockMs },
     cache: { model: {} },
   };
   return { deps, urls };
@@ -144,5 +161,46 @@ describe("runEngine local connection", () => {
     const outcome = await runEngine("local", request(), deps);
     expect(outcome).toEqual({ kind: "failure", reason: "timeout" });
     expect(urls.filter(isLocalChat)).toHaveLength(1);
+  });
+
+  it("second local send times out after only the answer budget left by the dropped first call", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const { deps, urls } = await harness({
+      localUp: true,
+      local: [{ kind: "drop", afterMs: 110000 }, { kind: "ok" }],
+      cloudKey: false,
+    });
+    const outcome = await runEngine("local", request(), deps);
+    expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
+    expect(urls.filter(isLocalChat)).toHaveLength(2);
+    // The probe timeouts (REQUEST_TIMEOUT_MS) are not chat sends; only the two chat timeouts count.
+    const chatTimeouts = timeout.mock.calls.map(([ms]) => ms).filter((ms) => ms !== REQUEST_TIMEOUT_MS);
+    expect(chatTimeouts).toEqual([LOCAL_MODEL_TIMEOUT_MS, RELAY_ANSWER_BUDGET_MS - 110000]);
+  });
+
+  it("no second local chat request when the dropped first call leaves no answer budget", async () => {
+    const { deps, urls } = await harness({
+      localUp: true,
+      local: [{ kind: "drop", afterMs: RELAY_ANSWER_BUDGET_MS }, { kind: "ok" }],
+      cloudKey: false,
+    });
+    const outcome = await runEngine("local", request(), deps);
+    expect(outcome).toEqual({ kind: "failure", reason: "timeout" });
+    expect(urls.filter(isLocalChat)).toHaveLength(1);
+  });
+
+  it("local chat is not sent after a cloud call that ended at the answer budget", async () => {
+    const { deps, urls } = await harness({
+      localUp: true,
+      local: [{ kind: "ok" }],
+      cloudKey: true,
+      order: "cloud",
+      cloudCostMs: RELAY_ANSWER_BUDGET_MS,
+      cloudFails: true,
+    });
+    const outcome = await runEngine("local", request(), deps);
+    expect(outcome.kind).toBe("failure");
+    expect(urls.some(isCloud)).toBe(true);
+    expect(urls.filter(isLocalChat)).toHaveLength(0);
   });
 });

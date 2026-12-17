@@ -136,17 +136,23 @@ async function recordModelFallback(
   await saveModelFallback(area, fallback);
 }
 
-/** One chat call to the local server, through the OpenAI-style adapter with no key. */
+/**
+ * One chat call to the local server, through the OpenAI-style adapter with no key. Checked at each send, so probe
+ * time counts: with no answer budget left it sends nothing and fails as a timeout; otherwise the timeout is the
+ * smaller of LOCAL_MODEL_TIMEOUT_MS and the budget left.
+ */
 function sendLocal(
   request: NeutralRequest,
   ctx: EngineContext,
   model: string,
 ): Promise<AdapterOutcome> {
+  const left = ctx.startedAt + RELAY_ANSWER_BUDGET_MS - ctx.deps.clock.now();
+  if (left <= 0) return Promise.resolve({ kind: "failure", reason: "timeout" });
   return adaptersByKind.openai.call(
     request,
     { baseUrl: localModelUrl(ctx.settings, "/v1"), model, key: "" },
     ctx.deps.fetch,
-    AbortSignal.timeout(LOCAL_MODEL_TIMEOUT_MS),
+    AbortSignal.timeout(Math.min(LOCAL_MODEL_TIMEOUT_MS, left)),
   );
 }
 
@@ -224,6 +230,7 @@ async function attemptCloud(
       kind: "ran",
       outcome: { kind: "failure", reason: "secret_blocked", guard },
     };
+  // Checked when the gate hands over the turn, not earlier: a call that waited for the cloud lane may no longer fit the budget.
   // Checked when the gate hands over the turn, not earlier: a call that waited for the cloud lane may no longer fit the budget.
   const send = (): ReturnType<
     (typeof adaptersByKind)[typeof key.kind]["call"]

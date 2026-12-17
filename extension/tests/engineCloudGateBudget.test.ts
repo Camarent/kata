@@ -62,6 +62,8 @@ interface Fake {
   cloudCostMs: number;
   /** Each local chat call advances the fake clock by this many milliseconds before answering. */
   localCostMs: number;
+  /** Moves the fake clock without a fetch, as time spent waiting does. */
+  advanceMs(ms: number): void;
 }
 
 /** Fake clock and fake host: local server is down, cloud host answers after cloudCostMs on the clock. */
@@ -82,6 +84,9 @@ async function fake(options: {
     cloudFetchEnds,
     cloudCostMs: options.cloudCostMs,
     localCostMs: options.localCostMs,
+    advanceMs: (ms) => {
+      clockMs += ms;
+    },
     deps: {
       fetch: async (input: RequestInfo | URL): Promise<Response> => {
         const url = String(input);
@@ -152,5 +157,46 @@ describe("runEngine cloud gate and relay answer budget", () => {
     expect(outcome.kind).toBe("ok");
     expect(world.cloudFetchEnds).toHaveLength(1);
     expect(world.cloudFetchEnds[0]).toBeLessThanOrEqual(RELAY_ANSWER_BUDGET_MS);
+  });
+
+  it("does not send a queued cloud call whose turn comes after the budget ran out while it waited", async () => {
+    const world = await fake({ localUp: false, cloudCostMs: 0, localCostMs: 0 });
+    // A serialising gate, same shape as the one startRelayLoop builds.
+    let cloudTail: Promise<unknown> = Promise.resolve();
+    let gateCalls = 0;
+    let markSecondQueued!: () => void;
+    const secondQueued = new Promise<void>((resolve) => {
+      markSecondQueued = resolve;
+    });
+    const cloudGate = <T>(run: () => Promise<T>): Promise<T> => {
+      gateCalls += 1;
+      if (gateCalls === 2) markSecondQueued();
+      const next = cloudTail.then(run, run);
+      cloudTail = next.catch(() => undefined);
+      return next;
+    };
+    // The first cloud fetch holds its turn until the test releases it.
+    let releaseFirst!: () => void;
+    const firstHeld = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let firstCloudFetch = true;
+    const holdingFetch: typeof fetch = async (input, init) => {
+      if (String(input).startsWith(CLOUD_BASE) && firstCloudFetch) {
+        firstCloudFetch = false;
+        await firstHeld;
+      }
+      return world.deps.fetch(input, init);
+    };
+    const deps: EngineDeps = { ...world.deps, fetch: holdingFetch, cloudGate };
+    const first = runEngine("local", request(), deps);
+    const second = runEngine("local", request(), deps);
+    await secondQueued;
+    world.advanceMs(150000);
+    releaseFirst();
+    const outcomes = await Promise.all([first, second]);
+    expect(outcomes[0]?.kind).toBe("ok");
+    expect(outcomes[1]).toEqual({ kind: "failure", reason: "timeout" });
+    expect(world.cloudFetchEnds).toHaveLength(1);
   });
 });
