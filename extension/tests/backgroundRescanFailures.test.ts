@@ -179,4 +179,30 @@ describe("rescan keeps the blocks of failed chunks", () => {
     });
     page.scanner.stopRescan();
   });
+
+  it("a failed chunk keeps its old block when a block is inserted above it", async () => {
+    const page = await watched();
+    page.setPage([{ id: "b0", text: "A new intro line." }, ...PAGE_BLOCKS]);
+    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    await rescanAfterChange(page.scanner);
+    expect(blockIdsOf(page.scanner)).toEqual(["b0", "b1", "b2"]);
+    page.scanner.stopRescan();
+  });
+
+  it("a retry after a block inserted above a failed chunk keeps the other chunks and leaves one set for the chunk", async () => {
+    const page = await watched([...PAGE_BLOCKS, { id: "b3", text: "Routing uses the IP header." }]);
+    page.setPage([
+      { id: "b0", text: "A new intro line." },
+      ...PAGE_BLOCKS,
+      { id: "b3", text: "Routing uses the IP header." },
+    ]);
+    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    await rescanAfterChange(page.scanner);
+    expect(blockIdsOf(page.scanner)).toEqual(["b0", "b1", "b2", "b3"]);
+    page.faults.texts.clear();
+    const event = await page.scanner.retryChunk(SESSION, 2, () => () => undefined);
+    expect(event).toMatchObject({ chunkId: 2, state: "done" });
+    expect(blockIdsOf(page.scanner)).toEqual(["b0", "b1", "b2", "b3"]);
+    page.scanner.stopRescan();
+  });
 });

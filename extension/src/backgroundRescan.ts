@@ -34,13 +34,31 @@ function isSamePage(url: string, pageKey: string): boolean {
 }
 
 /**
- * Merges a rescan into the previous result: concepts known before keep their state, the rest take the new one.
- * A chunk that failed in the rescan keeps the blocks it had; `oldBlockIds` (index = chunk id) names them.
+ * The page block id each chunk of a rescan is stored under (index = chunk id). A chunk that did not fail takes its
+ * fresh id. A failed chunk keeps the id its old blocks were stored under: its fresh id when the old scan had that
+ * block; else its old id when the fresh page no longer has that block (same chunk, edited text); else its fresh id.
  */
-function mergeScanResult(prev: ConceptScanResult, next: ConceptScanResult, oldBlockIds: readonly string[]): ConceptScanResult {
+function keptBlockIds(fresh: readonly string[], old: readonly string[], next: ConceptScanResult): string[] {
+  const failed = new Set(next.chunks.filter((status) => status.state === "failed").map((status) => status.chunkId));
+  return fresh.map((id, chunkId) => {
+    if (!failed.has(chunkId) || old.includes(id)) return id;
+    const oldId = old[chunkId];
+    return oldId !== undefined && !fresh.includes(oldId) ? oldId : id;
+  });
+}
+
+/**
+ * Merges a rescan into the previous result: concepts known before keep their state, the rest take the new one.
+ * A chunk that failed in the rescan keeps the previous blocks under its id in `keptIds` (index = chunk id).
+ */
+function mergeScanResult(
+  prev: ConceptScanResult,
+  next: ConceptScanResult,
+  keptIds: readonly string[],
+): ConceptScanResult {
   const failedBlockIds = new Set<string>();
   for (const status of next.chunks) {
-    const blockId = oldBlockIds[status.chunkId];
+    const blockId = keptIds[status.chunkId];
     if (status.state === "failed" && blockId !== undefined) failedBlockIds.add(blockId);
   }
   const nextBlockIds = new Set(next.blocks.map((block) => block.blockId));
@@ -250,13 +268,10 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     if (!session) return;
     const next = await scanPage(session, current.tabId, current.pageKey);
     if ("error" in next || watched !== current) return;
-    current.last = mergeScanResult(current.last, next, current.blockIds);
     const fresh = blockIdsByTab.get(current.tabId);
-    if (fresh) {
-      // A failed chunk keeps its old block id: its old blocks stay in the merged result under that id.
-      const failed = new Set(next.chunks.filter((status) => status.state === "failed").map((status) => status.chunkId));
-      current.blockIds = fresh.map((id, chunkId) => (failed.has(chunkId) ? (current.blockIds[chunkId] ?? id) : id));
-    }
+    const kept = fresh ? keptBlockIds(fresh, current.blockIds, next) : current.blockIds;
+    current.last = mergeScanResult(current.last, next, kept);
+    current.blockIds = kept;
   };
 
   /**
