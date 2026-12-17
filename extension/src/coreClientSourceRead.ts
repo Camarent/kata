@@ -3,7 +3,7 @@
  * until the rows come back. Each function takes the CoreClient and goes through its one request path.
  */
 
-import { MAX_WAIT_MS, POLL_MS } from "./config";
+import { POLL_MS, SOURCE_READ_MAX_WAIT_MS } from "./config";
 import type { CoreClient, JobStatus } from "./coreClient";
 import { CoreHttpError } from "./coreClientErrors";
 import type { TrackTreeInput } from "./trackTree";
@@ -45,7 +45,7 @@ export async function readTrackSource(
   const jobId = await startSourceRead(client, trackId, body);
   const output = await waitForSourceRead(client, jobId, {
     pollMs: opts.pollMs ?? POLL_MS,
-    maxWaitMs: opts.maxWaitMs ?? MAX_WAIT_MS,
+    maxWaitMs: opts.maxWaitMs ?? SOURCE_READ_MAX_WAIT_MS,
   });
   return readRows(output);
 }

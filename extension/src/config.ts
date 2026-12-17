@@ -15,6 +15,9 @@ export const POLL_MS = 500;
 /** Time after which an unfinished tagging job counts as timed out, in milliseconds. */
 export const MAX_WAIT_MS = 30000;
 
+/** Time after which an unfinished source read counts as timed out, in milliseconds. One read makes one model request per piece, one after another, each up to the 90 s relay timeout: five pieces at this cap, plus queue time. */
+export const SOURCE_READ_MAX_WAIT_MS = 600000;
+
 /** Largest model answer the relay reads, in UTF-8 bytes. Must match `[relay] max_answer_bytes` in the core config. */
 export const RELAY_MAX_ANSWER_BYTES = 65536;
 
