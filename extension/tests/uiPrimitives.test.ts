@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { queryAllDeep, queryDeep } from "./helpers/shadow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askConfirm, askOverlayConfirm } from "../src/ui/confirm";

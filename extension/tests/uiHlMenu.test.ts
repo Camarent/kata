@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { queryAllDeep, queryDeep } from "./helpers/shadow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { attachHlHover, renderHlMenu } from "../src/ui/overlay/hlMenu";

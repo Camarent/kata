@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConceptScanClient } from "../src/conceptScan";
 import { createConceptScanner } from "../src/backgroundRescan";

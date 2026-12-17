@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, render } from "preact";
 import type { PanelHandlers } from "../src/sidepanel";

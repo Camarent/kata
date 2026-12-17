@@ -4,7 +4,7 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "build": "tsc --noEmit && node build/build.mjs",
+    "build": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json && node build/build.mjs",
     "test": "vitest run",
     "test:cov": "vitest run --coverage"
   },

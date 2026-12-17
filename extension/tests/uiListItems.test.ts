@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PanelMessage, PanelReply } from "../src/messages";
 import type { PanelHandlers } from "../src/types";

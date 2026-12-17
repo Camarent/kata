@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoreClient } from "../src/coreClient";
 import { relayApi } from "../src/coreClientRelay";

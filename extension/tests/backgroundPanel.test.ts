@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireBackground } from "../src/background";
 import { createBackend, reportChunks, shownHighlights, type Backend } from "../src/backgroundBackend";

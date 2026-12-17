@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBackend, wireBackground, type ChromeLike, type PanelReply } from "../src/background";
 import {

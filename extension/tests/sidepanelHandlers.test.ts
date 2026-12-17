@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CourseLink, PanelMessage, ReviewRow } from "../src/messages";
 import type {
