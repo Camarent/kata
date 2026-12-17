@@ -50,8 +50,8 @@ log = logging.getLogger(__name__)
 def parse_concepts(data: Any) -> list[dict[str, str]]:
     """Check the decoded reply: an object whose `concepts` list holds {area, topic, name} text objects.
 
-    An empty list is valid. Raise TypeError on any other shape, so ask_json asks again. The JSON decode
-    and the closer repair happen in ask_json.
+    An empty list is valid. An entry whose name is blank is dropped. Raise TypeError on any other shape,
+    so ask_json asks again. The JSON decode and the closer repair happen in ask_json.
     """
     if not isinstance(data, dict) or not isinstance(data.get("concepts"), list):
         raise TypeError("reply is not an object with a concepts list")
@@ -63,7 +63,7 @@ def parse_concepts(data: Any) -> list[dict[str, str]]:
             if not isinstance(concept.get(field), str):
                 raise TypeError(f"a concept in the reply lacks a text {field}")
         if not concept["name"].strip():
-            raise TypeError("a concept in the reply has a blank name")
+            continue  # a blank name is not a concept: drop it, keep the rest of the reply
         concepts.append({field: concept[field] for field in CONCEPT_FIELDS})
     return concepts
 
