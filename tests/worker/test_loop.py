@@ -388,27 +388,28 @@ def test_run_forever_polls_the_lane_only_after_an_empty_job_route(
     fake_core: FakeCore, fake_model: FakeModel, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     passes: list[bool] = []
-    third_pass = threading.Event()
+    stop = threading.Event()
 
     def idle_run_once(
         client: CoreClient, router: Router, handlers: object = None, poll_lane: bool = False
     ) -> bool:
         passes.append(poll_lane)
         if len(passes) >= 3:
-            third_pass.set()
+            # stop here, so the loop cannot start a fourth pass before the test stops it
+            stop.set()
         return False
 
     monkeypatch.setattr(loop_module, "run_once", idle_run_once)
     cfg = _config(fake_core.url, poll_seconds=1)
-    stop = threading.Event()
     worker = threading.Thread(target=run_forever, args=(cfg, stop), daemon=True)
     worker.start()
     try:
-        assert third_pass.wait(timeout=WAIT_CEILING_S)
+        worker.join(timeout=WAIT_CEILING_S)
     finally:
         stop.set()
         worker.join(timeout=WAIT_CEILING_S)
-    # job pass idle -> lane pass -> job pass: each idle pass polls one route
+    assert not worker.is_alive()
+    # job pass idle -> lane pass at once -> wait -> job pass: the lane follows an idle job route
     assert passes == [False, True, False]
 
 
