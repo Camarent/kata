@@ -5,7 +5,7 @@ summary: Editor extension (VS Code API, TypeScript) - save poster with local sto
 # editor
 
 ## Purpose
-Client for the editor signal: a VS Code extension that posts one `editor.save` event to the core each time a document is saved, and shows a quiet mark from the server as an Information diagnostic. It also runs the device hook installer on command. Sources in `editor/src/`; the entry is [editor/src/extension.ts](../../editor/src/extension.ts) (`main` in [editor/package.json](../../editor/package.json) points at `dist/extension.js`). The build is `tsc --noEmit` ([editor/package.json](../../editor/package.json)); tests are vitest ([editor/package.json](../../editor/package.json)).
+Client for the editor signal: a VS Code extension that posts one `editor.save` event to the core each time a document is saved, and shows a quiet mark from the server as an Information diagnostic. It also runs the device hook installer on command. Sources in `editor/src/`; the entry is [editor/src/extension.ts](../../editor/src/extension.ts) ([editor/package.json](../../editor/package.json) has no `main` key; the build writes no `dist`). The build is `tsc --noEmit` ([editor/package.json](../../editor/package.json)); tests are vitest ([editor/package.json](../../editor/package.json)).
 
 ## Public surface
 - [editor/src/extension.ts](../../editor/src/extension.ts) `activate` registers the install command, the info view, the diagnostics collection and the save listener; `deactivate` (nothing to release).
