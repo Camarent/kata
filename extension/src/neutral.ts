@@ -34,8 +34,11 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isImage(value: unknown): value is NeutralImage {
-  return isRecord(value) && typeof value.media_type === "string" && typeof value.base64 === "string";
+/** One image as the core sends it on the wire: the base64 payload under the key data. */
+type WireImage = { media_type: string; data: string };
+
+function isWireImage(value: unknown): value is WireImage {
+  return isRecord(value) && typeof value.media_type === "string" && typeof value.data === "string";
 }
 
 /**
@@ -54,7 +57,7 @@ export function parseNeutralRequest(text: string): NeutralRequest | null {
   if (v !== 2) return null;
   if (target !== "local" && target !== "cloud") return null;
   if (typeof task_class !== "string" || typeof system !== "string" || typeof user !== "string") return null;
-  if (!Array.isArray(images) || !images.every(isImage)) return null;
+  if (!Array.isArray(images) || !images.every(isWireImage)) return null;
   if (temperature !== null && typeof temperature !== "number") return null;
   if (typeof max_tokens !== "number") return null;
   return {
@@ -63,7 +66,7 @@ export function parseNeutralRequest(text: string): NeutralRequest | null {
     task_class,
     system,
     user,
-    images,
+    images: images.map((image): NeutralImage => ({ media_type: image.media_type, base64: image.data })),
     temperature,
     max_tokens,
   };

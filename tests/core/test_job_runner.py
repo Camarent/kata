@@ -250,12 +250,12 @@ def test_serve_polls_each_round_and_sleeps_the_configured_interval(
         registry,
         clock=lambda: T0,
         sleep=sleeps.append,
-        rounds=[None, None],
+        rounds=[None, None, None],
         database=db.name,
     )
 
     assert calls == [first, second]
-    assert sleeps == [db.cfg.get("jobs", "runner_poll_seconds")] * 2
+    assert sleeps == [db.cfg.get("jobs", "runner_poll_seconds")]
 
 
 def test_serve_survives_a_failing_round(db: ScratchDatabase) -> None:

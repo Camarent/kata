@@ -126,7 +126,7 @@ HTTP routes are listed in [docs/api.md](../api.md) (Routes table). Code entry po
 - Sign-in is OIDC only: the bearer is a Pocket ID access token checked by [core/kata_core/auth/oidc.py](../../core/kata_core/auth/oidc.py). Kata issues no token and stores no code; a machine token gets 403 outside `[oidc] machine_routes`.
 - `users.oidc_sub` (migration [core/migrations/0026_oidc_publish.sql](../../core/migrations/0026_oidc_publish.sql)) holds the `sub` claim, unique per user. The learn topic-stats call sends it as the learner id; kata never invents a learner id.
 - User id always comes from the bearer token, never from body or path.
-- Job leases: `claim_next` sets `lease_expires_at = now + lease_seconds` (`[jobs] lease_seconds = 300`); expired leases are reclaimable. `complete`/`fail` return False for a job not leased by that user.
+- Job leases: `claim_next` sets `lease_expires_at = now + lease_seconds` (`[jobs] lease_seconds = 900`); expired leases are reclaimable. `complete`/`fail` return False for a job not leased by that user.
 - Import is atomic: a bad line returns 422 with line number and changes nothing ([docs/api.md](../api.md)).
 - Cross-user access returns "not found", not "forbidden" (`get_job`, `complete`).
 - Private topics and aliases belong to their creator; shared topics are visible to all users.
@@ -180,7 +180,7 @@ Flow:
 6. Evidence: each item whose `ok` or `bad` rose writes one `trainer_evidence` row (dedup by the new counters) and calls `apply_evidence_delta` ([core/kata_core/knowledge/store.py](../../core/kata_core/knowledge/store.py)). A falling counter writes nothing.
 7. Mastery ([knowledge/mastery.py](../../core/kata_core/knowledge/mastery.py), pure): start from the stored score, or `[knowledge] base_*` for the concept's mark state (`base_score`); delta `trainer_step * (ok - bad)` clamped to `trainer_max_step` (`step_delta`); clamp to [0, 1]; state by `known_threshold` and `learning_threshold` (`state_for`).
 8. Marks: the trainer writes the concept mark with source `trainer` when the concept has no mark or a trainer mark. A user mark that disagrees is kept until `[knowledge] assertion_hold` contrary trainer updates, then overwritten (`hold_overrides`). Every update journals `knowledge.trainer_update` (`TRAINER_UPDATE_KIND`, [core/kata_core/knowledge/store.py](../../core/kata_core/knowledge/store.py)).
-9. Job runner: `python -m kata_core.jobs` ([core/kata_core/jobs/__main__.py](../../core/kata_core/jobs/__main__.py)) runs `run_forever` ([core/kata_core/jobs/runner.py](../../core/kata_core/jobs/runner.py)). `load_registry` imports every `kata_core.<pkg>.job_kinds` module; [trainer/job_kinds.py](../../core/kata_core/trainer/job_kinds.py) provides `HANDLERS` (`course.publish`, `course.unpublish`) and `OUTPUT_HOOKS` (`course.generate`). `run_once` leases one core-run job, runs it in a savepoint, and marks it done or failed. Poll `[jobs] runner_poll_seconds`.
+9. Job runner: `python -m kata_core.jobs` ([core/kata_core/jobs/__main__.py](../../core/kata_core/jobs/__main__.py)) runs `run_forever` ([core/kata_core/jobs/runner.py](../../core/kata_core/jobs/runner.py)). `load_registry` imports every `kata_core.<pkg>.job_kinds` module; [trainer/job_kinds.py](../../core/kata_core/trainer/job_kinds.py) provides `HANDLERS` (`course.publish`, `course.unpublish`) and `OUTPUT_HOOKS` (`course.generate`). `run_once` leases one core-run job, runs it in a savepoint, and marks it done or failed. Poll `[jobs] runner_poll_seconds`: the runner sleeps that long only when a round finds no job or raises; after a handled job it polls again at once.
 
 Invariants and gotchas (trainer):
 - Course and progress routes are per user: `course.user_id` comes from the token; another user's course is 404.
@@ -297,7 +297,7 @@ Purpose: the queue for model calls that a client's add-on answers. The worker qu
 - [core/kata_core/jobs/failure.py](../../core/kata_core/jobs/failure.py): the fixed failure reason codes, now including `no_engine` and `secret_blocked`. A code never carries a host or URL.
 
 - Presence: `GET /relay/presence` reports whether the user's add-on polled `/relay/next` for the asked `kind` within `relay.presence_window_seconds`; the two kinds are tracked apart. Poll times live in process memory, so a core restart reads false until the next poll. Presence lives in core process memory in core/kata_core/relay/service.py. It is right only with one core process. With several workers a false negative sends the call to the cloud, which is the safe fallback.
-- Model table and fallback: core names no model. The task-class targets come from `[targets]` (default `local`, `vision` `cloud`); a relay caller waits `relay.timeout_seconds` (90 in [config/kata.example.toml](../../config/kata.example.toml)) before the cloud fallback starts.
+- Model table and fallback: core names no model. The task-class targets come from `[targets]` (default `local`, `vision` `cloud`); a relay caller waits `relay.timeout_seconds` (210 in [config/kata.example.toml](../../config/kata.example.toml)) before the cloud fallback starts.
 - Guard report and failure Details: `POST /relay/{job_id}/fail` stores the fixed `reason`, and optionally `rule` and `found_in` (the `FailRequest` body, [core/kata_core/api/routes/relay.py](../../core/kata_core/api/routes/relay.py)). The stored values come from fixed vocabularies and never carry matched text.
 - No breaker: the worker has none. The presence check above finds an offline add-on, and the call fails at once with `relay_offline`.
 
@@ -487,7 +487,7 @@ Modules (`core/kata_core/`):
 - [storage/exam_mode.py](../../core/kata_core/storage/exam_mode.py) - table access; functions take the connection and never commit.
 - Routes: [api/routes/exam_mode.py](../../core/kata_core/api/routes/exam_mode.py) (sessions, result, signals; request-size caps are the `MAX_*` constants there, over-cap bodies are 422), [api/routes/exam_mode_analysis.py](../../core/kata_core/api/routes/exam_mode_analysis.py) (`/exam-mode/analysis`: next, output, fail), [api/routes/exam_mode_proposals.py](../../core/kata_core/api/routes/exam_mode_proposals.py) (proposals, confirm, dismiss).
 
-Settings (`[exam_mode]` in [config/kata.example.toml](../../config/kata.example.toml)): `idle_timeout_seconds` (10800), `analysis_lease_seconds` (120), `lane_max_items` (200), `max_question_chars` (4000), `max_name_chars` (80). Each has an env override `KATA_EXAM_MODE_<KEY>`; see [configuration](../configuration.md).
+Settings (`[exam_mode]` in [config/kata.example.toml](../../config/kata.example.toml)): `idle_timeout_seconds` (10800), `analysis_lease_seconds` (900), `lane_max_items` (200), `max_question_chars` (4000), `max_name_chars` (80). Each has an env override `KATA_EXAM_MODE_<KEY>`; see [configuration](../configuration.md).
 
 Failure modes:
 

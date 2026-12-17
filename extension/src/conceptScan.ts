@@ -25,7 +25,7 @@ export interface ConceptScanPage {
 
 /**
  * `waiting`: not started yet. `running`: its extract job is out. `done`: extracted.
- * `failed`: its job failed or timed out twice. `skipped`: not extracted (not picked, or over the cap).
+ * `failed`: its job failed or timed out. `skipped`: not extracted (not picked, or over the cap).
  */
 export type ScanChunkState = "waiting" | "running" | "done" | "failed" | "skipped";
 
@@ -113,7 +113,7 @@ export interface ConceptScanError {
   time?: string;
 }
 
-/** Thrown by `waitForOutput` when a job runs past `maxWaitMs`; a chunk retries on it, other failures do not. */
+/** Thrown by `waitForOutput` when a job runs past `maxWaitMs`; the chunk fails on it, the user retries it. */
 class JobTimedOut extends Error {}
 
 /**
@@ -134,6 +134,11 @@ class JobFailed extends Error {
     this.jobId = jobId;
     this.time = new Date().toISOString();
   }
+}
+
+/** The stored failure code and detail of a job error; empty when the error is not a failed job or the job stored none. */
+export function jobFailureFields(err: unknown): Pick<ScanChunkStatus, "code" | "detail"> {
+  return err instanceof JobFailed ? err.failure : {};
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -267,20 +272,13 @@ function readProvenance(out: Record<string, unknown>): { provider?: string; mode
   return provenance;
 }
 
-/** Extract one chunk; a job that times out is retried once with a new job, a second timeout throws. */
+/** Extract one chunk with one job; a job that times out throws, and the user's Retry button is the retry. */
 async function extractChunk(
   client: ConceptScanClient,
   input: ScanExtractInput,
   opts: ConceptScanOptions,
 ): Promise<Record<string, unknown>> {
-  const extractOnce = async (): Promise<Record<string, unknown>> =>
-    waitForOutput(client, await client.scanExtract(input), opts);
-  try {
-    return await extractOnce();
-  } catch (err) {
-    if (!(err instanceof JobTimedOut)) throw err;
-    return extractOnce();
-  }
+  return waitForOutput(client, await client.scanExtract(input), opts);
 }
 
 /** The output of one extracted chunk: its blocks and, when the core reports them, the provider and model. */
@@ -384,7 +382,7 @@ export async function runConceptScan(
       } catch (err) {
         if (opts.signal?.aborted) throw err;
         const reason = err instanceof Error ? err.message : String(err);
-        emit(outcome.index, "failed", err instanceof JobFailed ? { reason, ...err.failure } : { reason });
+        emit(outcome.index, "failed", { reason, ...jobFailureFields(err) });
       }
     };
     let reported = 0;
@@ -409,7 +407,7 @@ export async function runConceptScan(
 
     return { ...target, blocks, chunks };
   } catch (err) {
-    const failure = err instanceof JobFailed ? err.failure : {};
+    const failure = jobFailureFields(err);
     const job = err instanceof JobFailed ? { jobId: err.jobId, time: err.time } : {};
     return { error: err instanceof Error ? err.message : String(err), ...job, ...failure };
   }

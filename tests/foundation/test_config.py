@@ -115,6 +115,7 @@ def test_example_has_required_sections() -> None:
     }
     assert set(data["jobs"]) == {
         "lease_seconds",
+        "source_read_lease_seconds",
         "max_attempts",
         "runner_poll_seconds",
         "max_output_bytes",

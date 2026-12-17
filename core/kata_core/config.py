@@ -51,6 +51,7 @@ OPTIONAL_KEYS = frozenset(
         ("exam_mode", "preview_max_items"),
         ("exam_mode", "preview_ttl_seconds"),
         ("worker", "extract_concurrency"),
+        ("jobs", "source_read_lease_seconds"),
     }
 )
 

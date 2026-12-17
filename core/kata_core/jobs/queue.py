@@ -8,8 +8,9 @@ concurrent workers never claim the same job until the lock is released.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 import psycopg
@@ -79,6 +80,20 @@ def fail_exhausted(
     )
 
 
+def _lease_length_sql(
+    lease_seconds: int, lease_seconds_by_kind: Mapping[str, int] | None
+) -> tuple[str, list[Any]]:
+    """SQL for the lease length as an interval, with its parameters, in claim order.
+
+    The SQL text holds placeholders only; every kind and length is a parameter.
+    """
+    if not lease_seconds_by_kind:
+        return "(%s * INTERVAL '1 second')", [lease_seconds]
+    whens = " ".join("WHEN %s THEN %s" for _ in lease_seconds_by_kind)
+    params: list[Any] = [item for pair in lease_seconds_by_kind.items() for item in pair]
+    return f"((CASE kind {whens} ELSE %s END) * INTERVAL '1 second')", [*params, lease_seconds]
+
+
 def claim_next(
     conn: psycopg.Connection[Any],
     user_id: int | None,
@@ -86,12 +101,14 @@ def claim_next(
     lease_seconds: int,
     kinds: tuple[str, ...] = (DEFAULT_KIND,),
     max_attempts: int | None = None,
+    lease_seconds_by_kind: Mapping[str, int] | None = None,
 ) -> Job | None:
     """Lease the oldest job of `user_id` with a kind in `kinds`: queued, or lease expired.
 
     `user_id` None leases across all users (a machine worker).
     A queued job with run_after later than `now` is not yet claimable.
-    The claimed job is set to leased with lease_expires_at = now + lease_seconds and
+    The claimed job is set to leased with lease_expires_at = now + lease, where lease is
+    `lease_seconds_by_kind[kind]` when the job's kind is a key there, else `lease_seconds`.
     attempts + 1. With `max_attempts`, an expired lease that used them all is marked failed first.
     Returns None when no job is claimable.
     """
@@ -107,10 +124,12 @@ def claim_next(
     ).fetchone()
     if picked is None:
         return None
+    lease_sql, lease_params = _lease_length_sql(lease_seconds, lease_seconds_by_kind)
     row = conn.execute(
-        f"UPDATE jobs SET status = 'leased', lease_expires_at = %s, attempts = attempts + 1 "  # nosec B608 - JOB_COLUMNS is a module constant, no user input reaches the SQL text
+        f"UPDATE jobs SET status = 'leased', lease_expires_at = %s + {lease_sql}, "  # nosec B608 - lease_sql holds only the placeholders built by _lease_length_sql, the values are parameters
+        "attempts = attempts + 1 "
         f"WHERE id = %s RETURNING {JOB_COLUMNS}",
-        (now + timedelta(seconds=lease_seconds), picked[0]),
+        (now, *lease_params, picked[0]),
     ).fetchone()
     if row is None:
         raise RuntimeError("claim_next: UPDATE ... RETURNING returned no row for the picked job")

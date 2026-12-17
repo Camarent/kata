@@ -2677,7 +2677,8 @@
       "Remove",
       "Add to track",
       "Cancel",
-      "Could not read this source."
+      "Could not read this source.",
+      "Adding to the track failed. Try again."
     ]
   },
   {

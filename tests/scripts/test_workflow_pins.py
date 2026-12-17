@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import yaml
 from workflow_pins import USES_LINE, pin_failures
 
 REPO_ROOT = Path(__file__).parents[2]
@@ -28,6 +29,24 @@ def test_a_tag_only_uses_line_turns_the_pin_check_red():
     assert match
     mutated = text[: match.start(1)] + "actions/checkout@v7" + text[match.end(1) :]
     assert pin_failures(mutated) == ["actions/checkout@v7"]
+
+
+def _run_steps(job_name: str) -> list[str]:
+    jobs = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]
+    return [step["run"] for step in jobs[job_name]["steps"] if "run" in step]
+
+
+def test_checks_pytest_step_runs_in_parallel_with_auto_workers():
+    runs = [r for r in _run_steps("checks") if "pytest tests -m" in r]
+    assert runs == [".venv/bin/python -m pytest tests -m 'not flaky and not browser' -n auto"]
+
+
+def test_browser_chrome_pytest_step_keeps_its_own_command():
+    # Decoy: the browser tier keeps its own worker cap; the checks change must not touch it.
+    runs = [r for r in _run_steps("browser-chrome") if "pytest tests/browser" in r]
+    assert runs == [
+        ".venv/bin/python -m pytest tests/browser -m 'browser and chrome' -n auto --maxprocesses 2"
+    ]
 
 
 def test_gitleaks_step_reads_versions_env_and_verifies_the_tarball():

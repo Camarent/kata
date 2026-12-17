@@ -64,7 +64,8 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `term.resource` | "" | `KATA_TERM_RESOURCE` |
 | `term.client_secret_env` | "KATA_TERM_CLIENT_SECRET" | `KATA_TERM_CLIENT_SECRET_ENV` |
 | `term.client_secret_file` | "" | `KATA_TERM_CLIENT_SECRET_FILE` |
-| `jobs.lease_seconds` | 300 | `KATA_JOBS_LEASE_SECONDS` |
+| `jobs.lease_seconds` | 900 | `KATA_JOBS_LEASE_SECONDS` |
+| `jobs.source_read_lease_seconds` | 7200 | `KATA_JOBS_SOURCE_READ_LEASE_SECONDS` |
 | `jobs.max_attempts` | 5 | `KATA_JOBS_MAX_ATTEMPTS` |
 | `jobs.runner_poll_seconds` | 5 | `KATA_JOBS_RUNNER_POLL_SECONDS` |
 | `jobs.max_output_bytes` | 262144 | `KATA_JOBS_MAX_OUTPUT_BYTES` |
@@ -185,16 +186,16 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `jokes.max_joke_chars` | 300 | `KATA_JOKES_MAX_JOKE_CHARS` |
 | `jokes.cache_size` | 50 | `KATA_JOKES_CACHE_SIZE` |
 | `jokes.refill_interval_seconds` | 7200 | `KATA_JOKES_REFILL_INTERVAL_SECONDS` |
-| `relay.lease_seconds` | 120 | `KATA_RELAY_LEASE_SECONDS` |
+| `relay.lease_seconds` | 240 | `KATA_RELAY_LEASE_SECONDS` |
 | `relay.max_attempts` | 3 | `KATA_RELAY_MAX_ATTEMPTS` |
 | `relay.max_request_bytes` | 8192 | `KATA_RELAY_MAX_REQUEST_BYTES` |
 | `relay.max_chunk_bytes` | 6144 | `KATA_RELAY_MAX_CHUNK_BYTES` |
 | `relay.max_answer_bytes` | 65536 | `KATA_RELAY_MAX_ANSWER_BYTES` |
-| `relay.timeout_seconds` | 90 | `KATA_RELAY_TIMEOUT_SECONDS` |
+| `relay.timeout_seconds` | 210 | `KATA_RELAY_TIMEOUT_SECONDS` |
 | `relay.max_tokens` | 4096 | `KATA_RELAY_MAX_TOKENS` |
 | `relay.presence_window_seconds` | 20 | `KATA_RELAY_PRESENCE_WINDOW_SECONDS` |
 | `exam_mode.idle_timeout_seconds` | 10800 | `KATA_EXAM_MODE_IDLE_TIMEOUT_SECONDS` |
-| `exam_mode.analysis_lease_seconds` | 120 | `KATA_EXAM_MODE_ANALYSIS_LEASE_SECONDS` |
+| `exam_mode.analysis_lease_seconds` | 900 | `KATA_EXAM_MODE_ANALYSIS_LEASE_SECONDS` |
 | `exam_mode.lane_max_items` | 200 | `KATA_EXAM_MODE_LANE_MAX_ITEMS` |
 | `exam_mode.max_question_chars` | 4000 | `KATA_EXAM_MODE_MAX_QUESTION_CHARS` |
 | `exam_mode.max_page_chars` | 20000 | `KATA_EXAM_MODE_MAX_PAGE_CHARS` |
@@ -208,7 +209,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `exam_mode.max_rules` | 50 | `KATA_EXAM_MODE_MAX_RULES` |
 | `exam_mode.max_selector_chars` | 300 | `KATA_EXAM_MODE_MAX_SELECTOR_CHARS` |
 
-`relay.timeout_seconds` defaults to 90 in [config/kata.example.toml](../config/kata.example.toml). A relay caller waits this long for an answer before the cloud fallback starts. 90 covers a local model swap, which takes about 50 s. The add-on's `LOCAL_MODEL_TIMEOUT_MS` must stay above this value, or the add-on gives up before the relay does.
+`relay.timeout_seconds` defaults to 210 in [config/kata.example.toml](../config/kata.example.toml). The local attempt and the cloud fallback both run inside one relay call and must answer within `RELAY_ANSWER_BUDGET_MS`, which is below `relay.timeout_seconds`, which is below `relay.lease_seconds` (240).
 
 When `learn_api.token_endpoint` is set it beats discovery: the deployed Pocket ID discovery document lists an internal container URL that a caller outside the compose network cannot reach, so the owner's host config sets the public `<IdP public URL>/api/oidc/token`. Either way the endpoint is checked before any request (`checked_endpoint` in [core/kata_core/learn/credentials.py](../core/kata_core/learn/credentials.py)): it must be an absolute `https` URL with a host and no user info; plain `http` is accepted only for a loopback host (tests, local dev). Anything else raises `TokenError`. A token endpoint taken from the discovery document must also be on the same host as `oidc.issuer`; otherwise core refuses it, because the client secret is sent there. A configured `learn_api.token_endpoint` may name another host (for example the internal Pocket ID URL). The same check (`checked_endpoint`) also runs on `oidc.issuer` before the discovery request and on `learn_api.base_url` before each learn call, so the bearer token is never sent over plain `http` to a non-loopback host; a bad `base_url` raises `Misconfigured`.
 

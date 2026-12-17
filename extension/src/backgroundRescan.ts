@@ -3,6 +3,7 @@ import type { CoreClient } from "./coreClient";
 import {
   extractConceptChunk,
   extractedChunks,
+  jobFailureFields,
   runConceptScan,
   type ConceptScanError,
   type ConceptScanResult,
@@ -32,14 +33,43 @@ function isSamePage(url: string, pageKey: string): boolean {
   }
 }
 
-/** Merges a rescan into the previous result: concepts known before keep their state, the rest take the new one. */
-function mergeScanResult(prev: ConceptScanResult, next: ConceptScanResult): ConceptScanResult {
+/**
+ * The page block id each chunk of a rescan is stored under (index = chunk id). A chunk that did not fail takes its
+ * fresh id. A failed chunk keeps the id its old blocks were stored under: its fresh id when the old scan had that
+ * block; else its old id when the fresh page no longer has that block (same chunk, edited text); else its fresh id.
+ */
+function keptBlockIds(fresh: readonly string[], old: readonly string[], next: ConceptScanResult): string[] {
+  const failed = new Set(next.chunks.filter((status) => status.state === "failed").map((status) => status.chunkId));
+  return fresh.map((id, chunkId) => {
+    if (!failed.has(chunkId) || old.includes(id)) return id;
+    const oldId = old[chunkId];
+    return oldId !== undefined && !fresh.includes(oldId) ? oldId : id;
+  });
+}
+
+/**
+ * Merges a rescan into the previous result: concepts known before keep their state, the rest take the new one.
+ * A chunk that failed in the rescan keeps the previous blocks under its id in `keptIds` (index = chunk id).
+ */
+function mergeScanResult(
+  prev: ConceptScanResult,
+  next: ConceptScanResult,
+  keptIds: readonly string[],
+): ConceptScanResult {
+  const failedBlockIds = new Set<string>();
+  for (const status of next.chunks) {
+    const blockId = keptIds[status.chunkId];
+    if (status.state === "failed" && blockId !== undefined) failedBlockIds.add(blockId);
+  }
+  const nextBlockIds = new Set(next.blocks.map((block) => block.blockId));
+  const kept = prev.blocks.filter((block) => failedBlockIds.has(block.blockId) && !nextBlockIds.has(block.blockId));
+  const allBlocks = [...next.blocks, ...kept];
   const merged = mergeMarks(
     prev.blocks.flatMap((block) => block.concepts),
-    next.blocks.flatMap((block) => block.concepts),
+    allBlocks.flatMap((block) => block.concepts),
   );
   let at = 0;
-  const blocks = next.blocks.map((block) => ({
+  const blocks = allBlocks.map((block) => ({
     ...block,
     concepts: block.concepts.map(() => merged[at++]),
   }));
@@ -57,7 +87,9 @@ function withChunkEvent(
   event: ScanChunkEvent,
 ): ConceptScanResult {
   const chunks = last.chunks.map((status) =>
-    status.chunkId === event.chunkId ? { chunkId: event.chunkId, state: event.state, reason: event.reason } : status,
+    status.chunkId === event.chunkId
+      ? { chunkId: event.chunkId, state: event.state, reason: event.reason, code: event.code, detail: event.detail }
+      : status,
   );
   if (event.state !== "done") return { ...last, chunks };
   const blocks = last.blocks.filter((item) => item.blockId !== oldBlockId).concat(event.blocks ?? []);
@@ -123,7 +155,10 @@ export interface ConceptScanner {
 export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   const { api, tokens, clientFor, pollMs, maxWaitMs, blocked } = deps;
 
-  /** The rescan in progress: its tab, page key, last merged result and stop function. */
+  /**
+   * The rescan in progress: its tab, page key, last merged result, stop function, and the single-flight flags:
+   * `running` while a scan is unresolved, `pending` when a trigger arrived during that scan.
+   */
   let watched:
     | {
         tabId: number;
@@ -131,6 +166,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         last: ConceptScanResult;
         blockIds: string[];
         rescanner: Rescanner;
+        running: boolean;
+        pending: boolean;
       }
     | undefined;
   /** Mutation callbacks of the watched pages, by tab id. */
@@ -214,7 +251,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       // A cancelled retry still ends the chunk: its `running` state gets a `failed` event, then the error reply.
       cancelled = signal?.aborted === true;
       const reason = cancelled ? "cancelled" : err instanceof Error ? err.message : String(err);
-      event = { chunkId, state: "failed", index: chunkId, total, position, reason };
+      event = { chunkId, state: "failed", index: chunkId, total, position, reason, ...jobFailureFields(err) };
     }
     if (watched === current) {
       current.last = withChunkEvent(current.last, oldBlockId, event);
@@ -225,16 +262,37 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     return cancelled ? { error: "scan cancelled" } : event;
   };
 
-  /** One rescan: scans the watched page again and keeps the states known before. */
+  /** One scan of the watched page; keeps the states known before. */
+  const scanWatched = async (current: NonNullable<typeof watched>): Promise<void> => {
+    const session = await tokens.loadSession();
+    if (!session) return;
+    const next = await scanPage(session, current.tabId, current.pageKey);
+    if ("error" in next || watched !== current) return;
+    const fresh = blockIdsByTab.get(current.tabId);
+    const kept = fresh ? keptBlockIds(fresh, current.blockIds, next) : current.blockIds;
+    current.last = mergeScanResult(current.last, next, kept);
+    current.blockIds = kept;
+  };
+
+  /**
+   * One rescan, single-flight: a trigger during a running scan only sets `pending`. When the scan ends (also a
+   * failed one), one trailing rescan runs if `pending` is set, the watched page is still the same and not blocked.
+   */
   const rescanOnce = async (tabId: number): Promise<void> => {
     if (blocked?.()) return;
-    const session = await tokens.loadSession();
     const current = watched;
-    if (!session || !current || current.tabId !== tabId) return;
-    const next = await scanPage(session, tabId, current.pageKey);
-    if ("error" in next || watched !== current) return;
-    current.last = mergeScanResult(current.last, next);
-    current.blockIds = blockIdsByTab.get(tabId) ?? current.blockIds;
+    if (!current || current.tabId !== tabId) return;
+    if (current.running) {
+      current.pending = true;
+      return;
+    }
+    current.running = true;
+    await scanWatched(current).catch(() => undefined);
+    current.running = false;
+    if (current.pending && watched === current) {
+      current.pending = false;
+      await rescanOnce(tabId);
+    }
   };
 
   const startRescan = (tabId: number, pageKey: string, first: ConceptScanResult): void => {
@@ -260,6 +318,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       last: first,
       blockIds: blockIdsByTab.get(tabId) ?? [],
       rescanner,
+      running: false,
+      pending: false,
     };
   };
 

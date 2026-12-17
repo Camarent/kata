@@ -122,6 +122,8 @@ export type TrackScreen =
       failed: boolean;
       /** Why the read failed, as fixed user copy; set only when failed. */
       reason?: string;
+      /** The last Add to track was refused; the tree stays and Add to track can be pressed again. */
+      addFailed?: boolean;
     }
   | { kind: "quiz"; trackId: number };
 

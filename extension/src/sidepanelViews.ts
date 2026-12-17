@@ -9,7 +9,26 @@ import type { SummaryTopicView } from "./ui/panel/summaryPanel";
 import { errorBanner, renderScanStrip } from "./ui/panel/scanStrip";
 import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
 import type { PanelRow, PanelState, PanelStatus, ScanFailure } from "./sidepanelState";
+import { SCAN_EXTRACT_WINDOW } from "./conceptScan";
 import type { FailureDetailsContext } from "./ui/panel/failureDetails";
+
+/**
+ * Runs the single-chunk retry for each id with at most SCAN_EXTRACT_WINDOW calls in flight. A rejected
+ * retry is skipped so the rest still run; the chunk's own row shows whether its retry failed.
+ */
+async function retryChunksInWindow(chunkIds: readonly number[], retry: (chunkId: number) => void | Promise<void>): Promise<void> {
+  const queue = chunkIds.values();
+  const worker = async (): Promise<void> => {
+    for (const chunkId of queue) {
+      try {
+        await retry(chunkId);
+      } catch {
+        // Skipped on purpose: the next chunk still gets its retry.
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SCAN_EXTRACT_WINDOW, chunkIds.length) }, worker));
+}
 
 /** True for a block whose scan failed: no topic, with the reason the scan gave. Failed blocks are counted, not listed. */
 function isFailedRow(row: PanelRow): boolean {
@@ -121,9 +140,8 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
       onRetryScan: () => void handlers.onScan(),
       // Each failed chunk gets the single-chunk retry; no new scan and no classify call.
       onRetryFailed: () => {
-        for (const chunk of state.scan?.chunks ?? []) {
-          if (chunk.state === "failed") void handlers.onScanRetryChunk?.(chunk.chunkId);
-        }
+        const failedIds = (state.scan?.chunks ?? []).filter((chunk) => chunk.state === "failed").map((chunk) => chunk.chunkId);
+        void retryChunksInWindow(failedIds, (chunkId) => handlers.onScanRetryChunk?.(chunkId));
       },
       ...(failure?.details === undefined ? {} : { failureDetails: failure.details }),
       ...(state.status.kind === "error" && state.status.failure !== undefined ? { failureContext: failureContextOf(state.status.failure) } : {}),

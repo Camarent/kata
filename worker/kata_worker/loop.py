@@ -173,10 +173,11 @@ def _one_pass(
 
 
 def run_forever(cfg: Config, stop_event: threading.Event) -> None:
-    """Pull and tag jobs until stop_event is set; wait the poll interval only when idle.
+    """Pull and tag jobs until stop_event is set; wait the poll interval only after two idle passes.
 
     Each pass polls one route, so an idle pass costs one HTTP request: the job route by default,
-    the exam lane on the pass after the job route came back empty. scan.extract jobs run on a pool
+    and when the job route is idle the exam lane runs at once. The loop waits the poll interval
+    after both routes came back empty, or after a pass raised. scan.extract jobs run on a pool
     of extract_concurrency threads only when the scan_extract target is local; a cloud target keeps
     one job at a time.
     """
@@ -190,16 +191,22 @@ def run_forever(cfg: Config, stop_event: threading.Event) -> None:
     poll_lane = False
     try:
         while not stop_event.is_set():
+            raised = False
             try:
                 handled = _one_pass(client, router, handlers, pool, poll_lane)
             except (CoreError, OSError, http.client.HTTPException) as exc:
                 log.warning("core call failed: %s", exc)
                 handled = False
-            if not handled:
-                poll_lane = not poll_lane
-                stop_event.wait(poll_interval)
-            else:
+                raised = True
+            if handled:
                 poll_lane = False
+            elif not poll_lane and not raised:
+                # job route idle: the exam lane is polled at once, with no wait in between
+                poll_lane = True
+            else:
+                # both routes idle, or a pass raised: wait, then poll the job route again
+                poll_lane = False
+                stop_event.wait(poll_interval)
     finally:
         if pool is not None:
             pool.shutdown()

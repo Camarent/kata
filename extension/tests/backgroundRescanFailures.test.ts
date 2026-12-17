@@ -1,0 +1,208 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ConceptScanClient, ScanChunkEvent } from "../src/conceptScan";
+import { createConceptScanner } from "../src/backgroundRescan";
+import type { ChromeLike, ScanResponse } from "../src/messages";
+import type { TokenStore } from "../src/tokenStore";
+import type { Session } from "../src/types";
+
+const TAB = 7;
+const PAGE_URL = "https://ex.test/lesson";
+const SESSION = {} as Session;
+/** The rescan debounce after a page change, in milliseconds (the value the scanner uses). */
+const RESCAN_DEBOUNCE_MS = 1500;
+const CLASSIFICATION = {
+  areaId: 3,
+  topicId: 7,
+  area: "Networking",
+  topic: "Transport",
+  candidates: [],
+};
+const PAGE_BLOCKS = [
+  { id: "b1", text: "The TCP handshake has three steps." },
+  { id: "b2", text: "Call 555-0100." },
+];
+
+/**
+ * A tab whose blocks can change, and a fake core. An extract job fails when one of its blocks has a text in
+ * `faults.texts`; a failed job stores `faults.failure` as its output (undefined stores no code).
+ */
+function failingPage(initial: { id: string; text: string }[]) {
+  let blocks = initial;
+  const faults: { texts: Set<string>; failure?: { error: string; detail: unknown[] } } = { texts: new Set() };
+  const inputs = new Map<number, { id: number; text: string }[]>();
+  let jobs = 0;
+  const api = {
+    tabs: {
+      query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+      sendMessage(_tabId: number, message: { type: string }) {
+        if (message.type === "scan") return Promise.resolve({ blocks } as ScanResponse);
+        return Promise.resolve(undefined);
+      },
+    },
+    runtime: {
+      sendMessage: () => Promise.resolve(undefined),
+    },
+  } as unknown as ChromeLike;
+  const client = {
+    getClassification: () => Promise.resolve(CLASSIFICATION),
+    scanExtract(input: { blocks: { id: number; text: string }[] }) {
+      jobs += 1;
+      inputs.set(
+        jobs,
+        input.blocks.map((block) => ({ id: block.id, text: block.text })),
+      );
+      return Promise.resolve(jobs);
+    },
+    jobStatus(id: number) {
+      const sent = inputs.get(id) ?? [];
+      if (sent.some((block) => faults.texts.has(block.text))) {
+        return Promise.resolve({ status: "failed", topic: null, known: null, output: faults.failure });
+      }
+      return Promise.resolve({
+        status: "done",
+        topic: null,
+        known: null,
+        output: {
+          areaId: 3,
+          topicId: 7,
+          blocks: sent.map((block) => ({ blockId: block.id, concepts: [] })),
+        },
+      });
+    },
+  } as unknown as ConceptScanClient;
+  const scanner = createConceptScanner({
+    api,
+    tokens: { loadSession: () => Promise.resolve(SESSION) } as unknown as TokenStore,
+    clientFor: () => client,
+    pollMs: 0,
+    maxWaitMs: 1000,
+  });
+  return {
+    scanner,
+    faults,
+    setPage(next: { id: string; text: string }[]) {
+      blocks = next;
+    },
+  };
+}
+
+/** Fires one page change and lets the debounced rescan finish. */
+async function rescanAfterChange(scanner: ReturnType<typeof createConceptScanner>): Promise<void> {
+  scanner.pageMutated(TAB);
+  await vi.advanceTimersByTimeAsync(RESCAN_DEBOUNCE_MS);
+}
+
+function blockIdsOf(scanner: ReturnType<typeof createConceptScanner>): string[] {
+  return (scanner.current()?.result.blocks ?? []).map((block) => block.blockId).sort();
+}
+
+describe("rescan keeps the blocks of failed chunks", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function watched(initial = PAGE_BLOCKS) {
+    const page = failingPage(initial);
+    const first = await page.scanner.scanPage(SESSION, TAB, PAGE_URL);
+    if ("error" in first) throw new Error(first.error);
+    page.scanner.startRescan(TAB, PAGE_URL, first);
+    return page;
+  }
+
+  it("a rescan whose second chunk job fails keeps that chunk's old block", async () => {
+    const page = await watched();
+    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    await rescanAfterChange(page.scanner);
+    expect(blockIdsOf(page.scanner)).toEqual(["b1", "b2"]);
+    expect(page.scanner.current()?.result.chunks.find((status) => status.chunkId === 1)?.state).toBe("failed");
+    page.scanner.stopRescan();
+  });
+
+  it("a rescan where every extract fails keeps all previous blocks", async () => {
+    const page = await watched();
+    page.faults.texts.add(PAGE_BLOCKS[0].text);
+    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    await rescanAfterChange(page.scanner);
+    expect(blockIdsOf(page.scanner)).toEqual(["b1", "b2"]);
+    page.scanner.stopRescan();
+  });
+
+  it("a retry after a failed rescan with a changed block id leaves one block for that chunk", async () => {
+    const page = await watched();
+    page.setPage([PAGE_BLOCKS[0], { id: "b2x", text: PAGE_BLOCKS[1].text }]);
+    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    await rescanAfterChange(page.scanner);
+    expect(blockIdsOf(page.scanner)).toEqual(["b1", "b2"]);
+    page.faults.texts.clear();
+    const event = await page.scanner.retryChunk(SESSION, 1, () => () => undefined);
+    expect(event).toMatchObject({ chunkId: 1, state: "done" });
+    expect(blockIdsOf(page.scanner)).toEqual(["b1", "b2x"]);
+    page.scanner.stopRescan();
+  });
+
+  it("a chunk that is done with a new block does not keep the old block of its chunk", async () => {
+    const page = await watched();
+    page.setPage([PAGE_BLOCKS[0], { id: "b3", text: "Call 555-0199." }]);
+    await rescanAfterChange(page.scanner);
+    expect(blockIdsOf(page.scanner)).toEqual(["b1", "b3"]);
+    page.scanner.stopRescan();
+  });
+
+  it("a chunk no longer on the page does not keep its old block", async () => {
+    const page = await watched();
+    page.setPage([PAGE_BLOCKS[0]]);
+    await rescanAfterChange(page.scanner);
+    expect(blockIdsOf(page.scanner)).toEqual(["b1"]);
+    page.scanner.stopRescan();
+  });
+
+  it("a retry that fails with a stored failure code reports and keeps that code", async () => {
+    const page = await watched();
+    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    page.faults.failure = { error: "no_cloud_key", detail: [{ provider: "cloud", outcome: "no_key" }] };
+    const event = await page.scanner.retryChunk(SESSION, 1, () => () => undefined);
+    const expected: Partial<ScanChunkEvent> = {
+      chunkId: 1,
+      state: "failed",
+      code: "no_cloud_key",
+      detail: [{ provider: "cloud", outcome: "no_key" }],
+    };
+    expect(event).toMatchObject(expected);
+    expect(page.scanner.current()?.result.chunks.find((status) => status.chunkId === 1)).toMatchObject({
+      state: "failed",
+      code: "no_cloud_key",
+      detail: [{ provider: "cloud", outcome: "no_key" }],
+    });
+    page.scanner.stopRescan();
+  });
+
+  it("a failed chunk keeps its old block when a block is inserted above it", async () => {
+    const page = await watched();
+    page.setPage([{ id: "b0", text: "A new intro line." }, ...PAGE_BLOCKS]);
+    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    await rescanAfterChange(page.scanner);
+    expect(blockIdsOf(page.scanner)).toEqual(["b0", "b1", "b2"]);
+    page.scanner.stopRescan();
+  });
+
+  it("a retry after a block inserted above a failed chunk keeps the other chunks and leaves one set for the chunk", async () => {
+    const page = await watched([...PAGE_BLOCKS, { id: "b3", text: "Routing uses the IP header." }]);
+    page.setPage([
+      { id: "b0", text: "A new intro line." },
+      ...PAGE_BLOCKS,
+      { id: "b3", text: "Routing uses the IP header." },
+    ]);
+    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    await rescanAfterChange(page.scanner);
+    expect(blockIdsOf(page.scanner)).toEqual(["b0", "b1", "b2", "b3"]);
+    page.faults.texts.clear();
+    const event = await page.scanner.retryChunk(SESSION, 2, () => () => undefined);
+    expect(event).toMatchObject({ chunkId: 2, state: "done" });
+    expect(blockIdsOf(page.scanner)).toEqual(["b0", "b1", "b2", "b3"]);
+    page.scanner.stopRescan();
+  });
+});

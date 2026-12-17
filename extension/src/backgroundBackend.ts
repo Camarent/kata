@@ -1,4 +1,4 @@
-import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS } from "./config";
+import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
 import { CoreAuthError, CoreClient, type BearerSource } from "./coreClient";
 import { OidcSession, type IdentityArea } from "./oidcAuth";
 import { createExamModeBackend } from "./backgroundBackendExamMode";
@@ -141,7 +141,7 @@ export function createBackend(
     tokens,
     clientFor,
     pollMs: POLL_MS,
-    maxWaitMs: MAX_WAIT_MS,
+    maxWaitMs: SCAN_JOB_MAX_WAIT_MS,
     blocked: () => examFlag.isOn(),
   });
   const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());

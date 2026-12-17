@@ -240,15 +240,15 @@ describe("runConceptScan", () => {
     expect(client.scanExtract).toHaveBeenCalledTimes(2);
   });
 
-  it("marks a chunk failed with reason timed out after a second timeout, and the scan goes on", async () => {
-    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [running, running] } });
+  it("marks a timed-out chunk failed with reason timed out, without a second job, and the scan goes on", async () => {
+    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [running] } });
     const out = await runConceptScan(asClient(client), PAGE, { pollMs: 0, maxWaitMs: 0 });
     if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
     expect(out.chunks).toEqual([
       { chunkId: 0, state: "failed", reason: "timed out" },
       { chunkId: 1, state: "done" },
     ]);
-    expect(client.scanExtract).toHaveBeenCalledTimes(3);
+    expect(client.scanExtract).toHaveBeenCalledTimes(2);
   });
 
   it("fails a chunk whose output carries an unsent block id", async () => {
@@ -259,12 +259,12 @@ describe("runConceptScan", () => {
     expect(out.blocks.some((block) => block.blockId === "b1")).toBe(false);
   });
 
-  it("retries a timed-out chunk once with a new job", async () => {
-    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [running, done(EXTRACT_OUT_CHUNK0)] } });
+  it("does not queue a second job for a timed-out chunk: the chunk fails and the scan goes on", async () => {
+    const client = fakeClient({ cached: CACHED, extractJobs: { 0: [running] } });
     const out = await runConceptScan(asClient(client), PAGE, { pollMs: 0, maxWaitMs: 0 });
     if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
-    expect(client.scanExtract).toHaveBeenCalledTimes(3);
-    expect(out.chunks.map((chunk) => chunk.state)).toEqual(["done", "done"]);
+    expect(client.scanExtract).toHaveBeenCalledTimes(2);
+    expect(out.chunks.map((chunk) => chunk.state)).toEqual(["failed", "done"]);
   });
 
   it("sends a chunk-local extract job per picked chunk, in page order", async () => {

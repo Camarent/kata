@@ -73,7 +73,7 @@ The test tiers are markers in [pyproject.toml](../pyproject.toml):
 | `integration` | needs the database (`tests/core`) |
 | `e2e` | runs a live core, worker and fake model (`tests/e2e`) |
 | `smoke` | quick end-to-end sanity check, selected by hand |
-| `flaky` | known intermittent test, kept out of the gate until fixed |
+| `flaky` | known intermittent test, kept out of the gate until fixed. The quarantine is currently empty: no test carries the mark, so the `not flaky` selection excludes nothing |
 | `browser` | real Firefox and Chrome through selenium (`tests/browser`), run by `--browser` and the full run; `--merge` runs its `smoke` subset, or the full tier when the extension paths changed |
 
 Which [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) flag runs which tier:

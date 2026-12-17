@@ -7,7 +7,7 @@ against the stub core. Both leave the shot naming to browser.shots.shoot.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from typing import Any
 
@@ -26,6 +26,20 @@ INVENTORY_ALIASES = {
     "exam-result": "exam",
     "scan-results": "results",
 }
+
+
+def assert_group_ids_covered(
+    setups: Iterable[str], unreachable: Iterable[str], group_ids: frozenset[str]
+) -> None:
+    """Assert the reachable and unreachable screen ids are disjoint and together cover group_ids exactly.
+
+    setups are the ids with a SCREEN_SETUPS entry, unreachable the ids with a reason in UNREACHABLE; a
+    dict passed here contributes its keys.
+    """
+    setup_ids = set(setups)
+    unreachable_ids = set(unreachable)
+    assert setup_ids.isdisjoint(unreachable_ids)
+    assert setup_ids | unreachable_ids == group_ids
 
 
 def shoot_widths(

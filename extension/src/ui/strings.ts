@@ -860,6 +860,7 @@ export const TEXT_SOURCE_CONFIRM_TREE = [
   "Add to track",
   "Cancel",
   "Could not read this source.",
+  "Adding to the track failed. Try again.",
 ] as const;
 
 export const TEXT_EXAM_RESULT_ENTRY = [

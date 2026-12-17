@@ -30,7 +30,7 @@ def test_env_overrides_worker_core_hosts_as_comma_list() -> None:
     assert cfg.get("worker", "core_hosts") == ["core", "other"]
 
 
-@pytest.mark.parametrize("line", ["lease_seconds = 300\n"])
+@pytest.mark.parametrize("line", ["\nlease_seconds = 900\n"])
 def test_missing_new_key_raises_config_error(tmp_path: Path, line: str) -> None:
     text = EXAMPLE_PATH.read_text(encoding="utf-8")
     assert text.count(line) == 1

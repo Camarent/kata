@@ -51,7 +51,6 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 - The node name variable and `KATA_BIND_ADDR` must be in the env file compose reads on the VM (`KATA_SHIP_ENV_FILE`; a file on the VM, outside the repo, e.g. `env/vm.env`): [ship.sh](../../deploy/ship.sh) exports neither.
 - Secrets are mounted under `/run/secrets/`; core reads env vars only, so each service command exports them with `$$(cat ...)`. Never write a secret value into a file in the repo.
 - `deploy/Caddyfile` has one catch-all `reverse_proxy core:8080` with no path matcher. A path matcher added there must still cover `/c/*`; [tests/scripts/test_caddyfile_rules.py](../../tests/scripts/test_caddyfile_rules.py) checks it (core no longer serves `/c/*`).
-- `KATA_CORE_PUBLIC_URL` (host env, never a tracked file) sets `[core] public_url` for the open link ([deploy/compose.yaml](../../deploy/compose.yaml)). Unset, the link uses the URL the request came in on.
 - `deploy/Dockerfile` header comment names `kata-migrate`; no such entry point exists. Migrate runs as the compose command above.
 - Pins: `GITLEAKS_SHA256` and `TRAINER_SHA256` are checked at build; `PY_BASE_DIGEST`, `EMBED_MODEL_*` are not checked by the Dockerfile.
 - [provision-vm.sh](../../deploy/provision-vm.sh) ends with ufw allowing SSH only from the private network: join the network before logging out.

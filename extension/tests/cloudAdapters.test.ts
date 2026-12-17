@@ -264,7 +264,7 @@ describe("anthropic adapter", () => {
 
   it("maps a thrown fetch to model_error while the signal is live", async () => {
     const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, failingFetch(), new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "model_error" });
+    expect(outcome).toEqual({ kind: "failure", reason: "model_error", connectionDropped: true });
   });
 
   it("maps a thrown fetch to timeout once the signal aborted", async () => {
@@ -371,7 +371,7 @@ describe("openai adapter", () => {
 
   it("maps a thrown fetch to model_error while the signal is live", async () => {
     const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, failingFetch(), new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "model_error" });
+    expect(outcome).toEqual({ kind: "failure", reason: "model_error", connectionDropped: true });
   });
 
   it("maps a thrown fetch to timeout once the signal aborted", async () => {

@@ -4,8 +4,13 @@ import { isRecord, type CloudKind, type NeutralRequest, type NeutralUsage } from
 
 export type AdapterFailureReason = "model_error" | "timeout" | "refused" | "auth" | "model_rejected";
 
+/**
+ * A failure. connectionDropped is set only when the fetch or the body read threw while the signal was
+ * not aborted: the server refused or dropped the connection, so the same call may succeed on a retry.
+ */
 export type AdapterOutcome =
-  { kind: "ok"; text: string; usage: NeutralUsage | null } | { kind: "failure"; reason: AdapterFailureReason };
+  | { kind: "ok"; text: string; usage: NeutralUsage | null }
+  | { kind: "failure"; reason: AdapterFailureReason; connectionDropped?: true };
 
 /** What an adapter needs to reach its provider. The key goes into request headers only. */
 export type AdapterConfig = { baseUrl: string; model: string; key: string };
@@ -22,7 +27,7 @@ export interface CloudAdapter {
 
 type Posted =
   | { kind: "body"; text: string }
-  | { kind: "failure"; reason: AdapterFailureReason; temperatureRejected?: boolean };
+  | { kind: "failure"; reason: AdapterFailureReason; temperatureRejected?: boolean; connectionDropped?: true };
 
 /** A 400 reply whose body contains this text says the model refuses the temperature field. */
 const TEMPERATURE_REJECTED_MARKER = "temperature";
@@ -68,8 +73,8 @@ export async function readCapped(response: Response): Promise<string | null> {
 
 /**
  * POSTs the JSON payload and returns the raw body text. A thrown fetch or read is timeout when the
- * signal aborted, model_error otherwise. Status 401/403 is auth, 400/404 model_rejected, other non-ok
- * model_error, and a body over the cap refused.
+ * signal aborted, else model_error with connectionDropped set. Status 401/403 is auth, 400/404
+ * model_rejected, other non-ok model_error, and a body over the cap refused.
  */
 async function post(
   fetchFn: CloudFetch,
@@ -98,11 +103,15 @@ async function post(
     if (text === null) return { kind: "failure", reason: "refused" };
     return { kind: "body", text };
   } catch {
-    return {
-      kind: "failure",
-      reason: signal.aborted ? "timeout" : "model_error",
-    };
+    if (signal.aborted) return { kind: "failure", reason: "timeout" };
+    return { kind: "failure", reason: "model_error", connectionDropped: true };
   }
+}
+
+/** The adapter outcome of a failed post; the connection-level flag is kept only when set. */
+function failedOutcome(posted: Extract<Posted, { kind: "failure" }>): AdapterOutcome {
+  if (posted.connectionDropped === true) return { kind: "failure", reason: posted.reason, connectionDropped: true };
+  return { kind: "failure", reason: posted.reason };
 }
 
 /** Parses a reply text as a JSON object; null when it is not valid JSON or not an object. */
@@ -203,7 +212,7 @@ const anthropicAdapter: CloudAdapter = {
       modelsRefusingTemperature.add(config.model);
       posted = await post(fetchFn, url, headers, anthropicBody({ ...request, temperature: null }, config.model), signal);
     }
-    if (posted.kind === "failure") return { kind: "failure", reason: posted.reason };
+    if (posted.kind === "failure") return failedOutcome(posted);
     return parseAnthropicReply(posted.text, config.model);
   },
 };
@@ -261,7 +270,7 @@ const openaiAdapter: CloudAdapter = {
       openaiBody(request, config.model),
       signal,
     );
-    return posted.kind === "failure" ? posted : parseOpenAiReply(posted.text, config.model);
+    return posted.kind === "failure" ? failedOutcome(posted) : parseOpenAiReply(posted.text, config.model);
   },
 };
 

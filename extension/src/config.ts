@@ -3,7 +3,7 @@
 /** Longest a single core request may take, in milliseconds. */
 export const REQUEST_TIMEOUT_MS = 5000;
 
-/** Longest a single local model chat request may take, in milliseconds. A local model answers far slower than the core. Must stay above the `[relay] timeout_seconds` setting in the core config (90 s). */
+/** Longest a single local model chat request may take, in milliseconds. A local model answers far slower than the core. Inside one relay call it runs first, then the cloud call, so it and CLOUD_CALL_TIMEOUT_MS together must fit RELAY_ANSWER_BUDGET_MS. */
 export const LOCAL_MODEL_TIMEOUT_MS = 120000;
 
 /** Delay between two probes of the server link by the open side panel, in milliseconds. */
@@ -18,11 +18,24 @@ export const MAX_WAIT_MS = 30000;
 /**
  * Time after which an unfinished source read counts as timed out, in milliseconds.
  * One read makes one model request per piece, one after another, each up to the
- * 90 s relay timeout, so the piece count sets the wait. At the example cap of
+ * 210 s relay timeout, so the piece count sets the wait. At the example cap of
  * 6144 bytes a 30000-character body makes about 6 pieces of Latin text, about
- * 12 of Cyrillic and about 17 of CJK text. 17 pieces at 90 s, plus queue time.
+ * 12 of Cyrillic and about 17 of CJK text. 17 pieces at 210 s is 3570 s, rounded up to 3600 s.
  */
-export const SOURCE_READ_MAX_WAIT_MS = 1800000;
+export const SOURCE_READ_MAX_WAIT_MS = 3600000;
+
+/**
+ * Time from the lease of one relay call by which the add-on must post its answer, in milliseconds.
+ * The add-on runs the local model, then the cloud fallback, inside that one call. Must stay below
+ * the `[relay] timeout_seconds` setting in the core config (210 s).
+ */
+export const RELAY_ANSWER_BUDGET_MS = 195000;
+
+/**
+ * Time after which an unfinished concept scan job counts as timed out, in milliseconds.
+ * One job queued ahead, plus two attempts at the 210 s relay timeout, plus 30 s.
+ */
+export const SCAN_JOB_MAX_WAIT_MS = 660000;
 
 /** Largest model answer the relay reads, in UTF-8 bytes. Must match `[relay] max_answer_bytes` in the core config. */
 export const RELAY_MAX_ANSWER_BYTES = 65536;

@@ -956,7 +956,7 @@ describe("track list goals and source add", () => {
     });
   });
 
-  it("a refused source add keeps the confirm screen with its failed line", async () => {
+  it("a refused source add keeps the confirm screen with its add-failed line", async () => {
     const { state, handlers } = trackPanel(
       {
         "panel:tracks": { ok: true, data: trackPage },
@@ -980,7 +980,8 @@ describe("track list goals and source add", () => {
     await vi.waitFor(() =>
       expect(state.trackScreen).toMatchObject({
         kind: "source-confirm",
-        failed: true,
+        failed: false,
+        addFailed: true,
       }),
     );
   });

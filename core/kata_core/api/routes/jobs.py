@@ -167,7 +167,16 @@ def next_job(
     kinds = tuple(k for k in requested if k not in (RELAY_KIND, RELAY_CLOUD_KIND))
     if not kinds:
         return Response(status_code=204)
-    job = claim_next(conn, ctx.user_id, datetime.now(UTC), lease_seconds, kinds, max_attempts)
+    lease_by_kind = {SOURCE_READ_KIND: int(cfg.get("jobs", "source_read_lease_seconds"))}
+    job = claim_next(
+        conn,
+        ctx.user_id,
+        datetime.now(UTC),
+        lease_seconds,
+        kinds,
+        max_attempts,
+        lease_seconds_by_kind=lease_by_kind,
+    )
     # Commit the lease before the response starts: the worker may call /result at once,
     # and a commit that runs after the response can leave that call seeing no lease (404).
     conn.commit()
