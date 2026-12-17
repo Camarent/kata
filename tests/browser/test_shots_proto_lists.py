@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from browser.panel_page import panel_url
-from tests.browser.proto_shots import shoot_widths, signed_in_panel
+from tests.browser.proto_shots import assert_group_ids_covered, shoot_widths, signed_in_panel
 from tests.browser.shots import load_shot_plan
 
 PLAN = load_shot_plan()
@@ -96,8 +96,7 @@ UNREACHABLE: dict[str, str] = {
 
 
 def test_group_ids_are_covered() -> None:
-    assert set(SCREEN_SETUPS).isdisjoint(UNREACHABLE)
-    assert set(SCREEN_SETUPS) | set(UNREACHABLE) == GROUP_IDS
+    assert_group_ids_covered(SCREEN_SETUPS, UNREACHABLE, GROUP_IDS)
 
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
@@ -116,4 +115,6 @@ def test_proto_lists_shot(browser_name: str, color_scheme: str, screen: str, dri
             SCREEN_SETUPS[screen](driver, wait)
 
         results = shoot_widths(driver, screen, color_scheme, browser_name, prepare)
-        assert len(results) == len(PLAN.sizes), f"{screen}: {len(results)} shoots for {len(PLAN.sizes)} sizes"
+        assert len(results) == len(PLAN.sizes), (
+            f"{screen}: {len(results)} shoots for {len(PLAN.sizes)} sizes"
+        )

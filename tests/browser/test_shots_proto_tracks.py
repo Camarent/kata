@@ -16,7 +16,7 @@ import pytest
 
 from browser.panel_page import panel_url
 from tests.browser.proto_seed import TRACK_DEADLINE, TRACK_NAME
-from tests.browser.proto_shots import shoot_widths, signed_in_panel
+from tests.browser.proto_shots import assert_group_ids_covered, shoot_widths, signed_in_panel
 from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan
 
 PLAN = load_shot_plan()
@@ -100,8 +100,7 @@ UNREACHABLE: dict[str, str] = {
 
 
 def test_group_ids_are_covered() -> None:
-    assert set(SCREEN_SETUPS).isdisjoint(UNREACHABLE)
-    assert set(SCREEN_SETUPS) | set(UNREACHABLE) == GROUP_IDS
+    assert_group_ids_covered(SCREEN_SETUPS, UNREACHABLE, GROUP_IDS)
 
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)

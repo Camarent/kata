@@ -17,7 +17,7 @@ import pytest
 from browser.panel_page import panel_url
 from browser.signed_in import OIDC_KEY, seed_session
 from browser.stub_core import NO_CONTENT
-from tests.browser.proto_shots import shoot_widths, signed_in_panel
+from tests.browser.proto_shots import assert_group_ids_covered, shoot_widths, signed_in_panel
 from tests.browser.shots import load_shot_plan
 
 PLAN = load_shot_plan()
@@ -154,8 +154,7 @@ assert set(SCREEN_SETUPS) | set(UNREACHABLE) == GROUP_IDS, (
 
 
 def test_group_ids_are_covered() -> None:
-    assert not (set(SCREEN_SETUPS) & set(UNREACHABLE))
-    assert set(SCREEN_SETUPS) | set(UNREACHABLE) == GROUP_IDS
+    assert_group_ids_covered(SCREEN_SETUPS, UNREACHABLE, GROUP_IDS)
 
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
