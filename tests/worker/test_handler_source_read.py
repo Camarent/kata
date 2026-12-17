@@ -75,7 +75,7 @@ def _job(payload: str = PAYLOAD) -> Job:
 
 
 def _user(source: str) -> str:
-    return json.dumps({"source": source})
+    return json.dumps({"source": source}, ensure_ascii=False)
 
 
 def test_registry_discovers_source_read_handler() -> None:
@@ -240,6 +240,69 @@ def test_word_longer_than_the_cap_is_cut_into_requests_that_fit(
     sent = "".join(json.loads(user)["source"] for _, user in local.calls)
     assert sent == long_word
     assert client.failed == []
+
+
+EXAMPLE_CAP = 6144  # the [relay] max_chunk_bytes of the example config
+CYRILLIC_WORD = "слово"
+CYRILLIC_BODY = (CYRILLIC_WORD + " ") * 5000  # 30000 characters, two UTF-8 bytes each
+CJK_BODY = "漢" * 30000  # 30000 characters without spaces, three UTF-8 bytes each
+
+
+def _requests_for(
+    monkeypatch: pytest.MonkeyPatch, body: str
+) -> tuple[list[tuple[str, str]], FakeClient]:
+    _cap_relay_chunks(monkeypatch, EXAMPLE_CAP)
+    local = FakeProvider(name="local", script=[json.dumps({"concepts": []})] * 100)
+    client = FakeClient()
+
+    source_handler.handle(
+        _job(json.dumps({"body": body})), fake_router({"local": local}), cast(CoreClient, client)
+    )
+
+    return local.calls, client
+
+
+def test_cyrillic_body_at_example_cap_goes_out_in_at_most_12_requests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls, client = _requests_for(monkeypatch, CYRILLIC_BODY)
+
+    assert client.failed == []
+    assert len(calls) <= 12
+    assert all(request_bytes(system, user) <= EXAMPLE_CAP for system, user in calls)
+    sent = "".join(json.loads(user)["source"] for _, user in calls)
+    assert "".join(sent.split()) == "".join(CYRILLIC_BODY.split())
+
+
+def test_cjk_body_without_spaces_at_example_cap_goes_out_in_at_most_17_requests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls, client = _requests_for(monkeypatch, CJK_BODY)
+
+    assert client.failed == []
+    assert len(calls) <= 17
+    assert all(request_bytes(system, user) <= EXAMPLE_CAP for system, user in calls)
+    sent = "".join(json.loads(user)["source"] for _, user in calls)
+    assert "".join(sent.split()) == CJK_BODY
+
+
+def test_lone_surrogate_in_body_completes_and_every_message_is_utf8(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _cap_relay_chunks(monkeypatch, EXAMPLE_CAP)
+    local = FakeProvider(name="local", script=[json.dumps({"concepts": []})])
+    client = FakeClient()
+
+    source_handler.handle(
+        _job(json.dumps({"body": "Intro \ud800 text"})),
+        fake_router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert client.failed == []
+    assert client.outputs == [(21, {"concepts": []})]
+    assert all(user.encode("utf-8").decode("utf-8") == user for _, user in local.calls)
+    assert "\ufffd" in local.calls[0][1]
 
 
 def _reply_with(concepts: list[dict[str, str]]) -> str:

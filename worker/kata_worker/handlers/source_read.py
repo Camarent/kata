@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import unicodedata
 from typing import TYPE_CHECKING, Any
 
@@ -41,6 +42,8 @@ MAX_FIELD_CHARS = (
 SOURCE_FIELD = "source"
 CONCEPT_FIELDS = ("area", "topic", "name")
 
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+
 log = logging.getLogger(__name__)
 
 
@@ -66,7 +69,12 @@ def parse_concepts(data: Any) -> list[dict[str, str]]:
 
 
 def _user_message(source: str) -> str:
-    return json.dumps({SOURCE_FIELD: source})
+    """The user message as UTF-8 JSON text: non-ASCII stays as is, so request_bytes measures the bytes sent.
+
+    A lone surrogate is replaced by U+FFFD, since it cannot be encoded as UTF-8.
+    """
+    text = _LONE_SURROGATE.sub("\ufffd", source)
+    return json.dumps({SOURCE_FIELD: text}, ensure_ascii=False)
 
 
 def _fits(cap: int) -> Callable[[str], bool]:
