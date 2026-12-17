@@ -1,5 +1,6 @@
 import type { CoreClient } from "./coreClient";
 import type { Backend } from "./backgroundBackendTypes";
+import * as sourceReadApi from "./coreClientSourceRead";
 import * as trackApi from "./coreClientTracks";
 import { getAddonUsage } from "./coreClientUsage";
 import type { Session } from "./types";
@@ -18,6 +19,7 @@ export type LibraryBackend = Pick<
   | "createTrack"
   | "patchTrack"
   | "deleteTrack"
+  | "readTrackSource"
   | "goals"
   | "createGoal"
   | "trackGoals"
@@ -69,6 +71,10 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async deleteTrack(trackId) {
       await trackApi.deleteTrack(clientFor(await requireSession()), trackId);
+    },
+
+    async readTrackSource(trackId, body) {
+      return sourceReadApi.readTrackSource(clientFor(await requireSession()), trackId, body);
     },
 
     async goals(trackId) {

@@ -25,6 +25,15 @@ def ensure_category(conn: psycopg.Connection[Any], name: str) -> int:
     return int(row[0])
 
 
+def find_category(conn: psycopg.Connection[Any], name: str) -> tuple[int, str] | None:
+    """Return (id, stored name) of the lowest-id category whose name equals `name` ignoring case, or None."""
+    row = conn.execute(
+        "SELECT id, name FROM categories WHERE lower(name) = lower(%s) ORDER BY id LIMIT 1",
+        (name,),
+    ).fetchone()
+    return None if row is None else (int(row[0]), str(row[1]))
+
+
 def ensure_topic(
     conn: psycopg.Connection[Any],
     category_id: int,

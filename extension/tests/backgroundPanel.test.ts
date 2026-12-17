@@ -630,6 +630,32 @@ describe("panel goal messages", () => {
     expect(isPanelMessage({ type: "panel:trackGoals", trackIds: [4, 5] })).toBe(true);
     expect(isPanelMessage({ type: "panel:addGoalSource", trackId: 4, goalId: 21, input: { kind: "text", label: "x", body: "y" } })).toBe(true);
   });
+
+  it("a source read returns its rows as the reply data", async () => {
+    const rows = [{ id: 7, label: "Loops", topic: "Control", area: "Programming" }];
+    const calls: unknown[][] = [];
+    const backend = {
+      readTrackSource: (...args: unknown[]) => {
+        calls.push(args);
+        return Promise.resolve(rows);
+      },
+    } as unknown as Backend;
+    const reply = await handlePanelMessage(backend, { type: "panel:readTrackSource", trackId: 4, body: "page text" });
+    expect(calls).toEqual([[4, "page text"]]);
+    expect(reply).toEqual({ ok: true, data: rows });
+  });
+
+  it("a source read the core refuses replies with the reason code", async () => {
+    const backend = {
+      readTrackSource: () => Promise.reject(new CoreHttpError(502, "parse_error")),
+    } as unknown as Backend;
+    const reply = await handlePanelMessage(backend, { type: "panel:readTrackSource", trackId: 4, body: "x" });
+    expect(reply).toEqual({ ok: false, error: "core answered HTTP 502", status: 502, code: "parse_error" });
+  });
+
+  it("accepts the source read message as a panel message", () => {
+    expect(isPanelMessage({ type: "panel:readTrackSource", trackId: 4, body: "x" })).toBe(true);
+  });
 });
 
 describe("fallback panel tab per window", () => {

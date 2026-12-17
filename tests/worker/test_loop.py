@@ -38,6 +38,7 @@ from kata_worker.handlers import quiz as quiz_handler
 from kata_worker.handlers import reader_extract as reader_extract_handler
 from kata_worker.handlers import scan_classify as scan_classify_handler
 from kata_worker.handlers import scan_extract as scan_extract_handler
+from kata_worker.handlers import source_read as source_read_handler
 from kata_worker.handlers import summary as summary_handler
 from kata_worker.handlers import syllabus as syllabus_handler
 from kata_worker.handlers import tag as tag_handler
@@ -270,6 +271,7 @@ def test_handler_registry_discovers_every_kind() -> None:
         reader_extract_handler.KIND: reader_extract_handler.handle,
         scan_classify_handler.KIND: scan_classify_handler.handle,
         scan_extract_handler.KIND: scan_extract_handler.handle,
+        source_read_handler.KIND: source_read_handler.handle,
         modelhost_up.KIND: modelhost_up.handle,
         modelhost_use.KIND: modelhost_use.handle,
         modelhost_measure.KIND: modelhost_measure.handle,

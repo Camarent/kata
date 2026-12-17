@@ -134,6 +134,8 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:createTrack": (backend, message) => refusable(() => backend.createTrack(message.input)),
   "panel:patchTrack": (backend, message) => refusable(() => backend.patchTrack(message.trackId, message.patch)),
   "panel:deleteTrack": (backend, message) => refusable(() => backend.deleteTrack(message.trackId)),
+  "panel:readTrackSource": (backend, message) =>
+    refusable(() => backend.readTrackSource(message.trackId, message.body)),
   "panel:goals": (backend, message) => refusable(() => backend.goals(message.trackId)),
   "panel:createGoal": (backend, message) => refusable(() => backend.createGoal(message.trackId, message.input)),
   "panel:trackGoals": (backend, message) => refusable(() => backend.trackGoals(message.trackIds)),

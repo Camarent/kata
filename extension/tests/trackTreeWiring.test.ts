@@ -11,7 +11,7 @@ const rows: TrackTreeInput[] = [
 ];
 
 /** Track handlers on a fake state with an open add-source screen and a reader that returns `rows`. */
-function setup(readSource: (text: string) => Promise<readonly TrackTreeInput[]> = () => Promise.resolve(rows)) {
+function setup(readSource: (trackId: number, body: string) => Promise<readonly TrackTreeInput[]> = () => Promise.resolve(rows)) {
   const send = vi.fn((message: PanelMessage) => Promise.resolve(message.type === "panel:goalSources" ? [] : {}));
   const state = {
     session: null,

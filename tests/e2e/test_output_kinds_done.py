@@ -88,6 +88,10 @@ def _syllabus_payload(conn: Any, uid: int) -> str:
     return json.dumps({"syllabus_id": syllabus.id, "text": ITEM_TEXT})
 
 
+def _source_read_payload(_conn: Any, _uid: int) -> str:
+    return json.dumps({"track_id": 1, "body": ITEM_TEXT})
+
+
 def _quiz_payload(conn: Any, _uid: int) -> str:
     digest = hashlib.sha256(ITEM_TEXT.encode("utf-8")).hexdigest()
     source = put_source(conn, "https://example.test/fractions", 1, "CC-BY-SA-4.0", None, digest)
@@ -113,6 +117,11 @@ OUTPUT_CASES: list[OutputCase] = [
         "syllabus.extract",
         _syllabus_payload,
         {"modules": [{"title": "Fractions", "body": ITEM_TEXT}]},
+    ),
+    (
+        "track.source_read",
+        _source_read_payload,
+        {"concepts": [{"area": "Maths", "topic": "Fractions", "name": "Fraction"}]},
     ),
     ("quiz.generate", _quiz_payload, {"raw": json.dumps({"questions": [QUESTION]})}),
     ("course.generate", _course_payload, {"items": [COURSE_ITEM]}),

@@ -10,6 +10,8 @@ const [TITLE, NOTE, REMOVE, ADD, CANCEL, FAILED] = TEXT_SOURCE_CONFIRM_TREE;
 export interface SourceConfirmProps {
   tree: TrackTree;
   failed: boolean;
+  /** Why the read failed, shown as plain text under the failed line; unset when the read did not fail. */
+  reason?: string | undefined;
 }
 
 /** Actions of the confirm-new-topics screen; each runs only on a click. */
@@ -33,7 +35,10 @@ function SourceConfirm({ props, handlers }: SourceConfirmScreenProps): JSX.Eleme
     <section class="source-confirm">
       <h2>{TITLE}</h2>
       {props.failed ? (
-        <p class="status error">{FAILED}</p>
+        <>
+          <p class="status error">{FAILED}</p>
+          {props.reason !== undefined && <p class="status reason">{props.reason}</p>}
+        </>
       ) : (
         <>
           <ul class="tree">

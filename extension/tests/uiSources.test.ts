@@ -166,6 +166,13 @@ describe("source and exam screens, one test per inventory state", () => {
       expect(buttonNamed(root, ADD).hasAttribute("disabled")).toBe(true);
     });
 
+    it("failed with a reason: shows the reason line under the failed line, Add to track still disabled", () => {
+      root.append(renderSourceConfirm({ tree, failed: true, reason: "The source could not be read." }, handlersOf()));
+      expect(textsOf(root, ".error")).toEqual([FAILED]);
+      expect(textsOf(root, "p.reason")).toEqual(["The source could not be read."]);
+      expect(buttonNamed(root, ADD).hasAttribute("disabled")).toBe(true);
+    });
+
     it("a label holding a script tag renders as text, not markup", () => {
       const hostile = buildTree([{ id: 4, label: "<script>alert(1)</script>", topic: "T", area: "A" }]);
       root.append(renderSourceConfirm({ tree: hostile, failed: false }, handlersOf()));

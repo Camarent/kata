@@ -402,6 +402,21 @@ Invariants and gotchas:
 - The worker's reply is untrusted: shape and caps are checked, and control characters are removed before storage.
 - Tests: [tests/core/test_api_summary.py](../../tests/core/test_api_summary.py), [tests/core/test_summary_service.py](../../tests/core/test_summary_service.py), [tests/core/test_api_reader.py](../../tests/core/test_api_reader.py), [tests/core/test_reader_service.py](../../tests/core/test_reader_service.py); worker side in [tests/worker/test_handler_summary.py](../../tests/worker/test_handler_summary.py) and [tests/worker/test_handler_reader_extract.py](../../tests/worker/test_handler_reader_extract.py).
 
+## Source reads
+
+A track's pasted source becomes area, topic and concept rows. The contract is in [docs/source-read.md](../source-read.md).
+
+- [core/kata_core/api/routes/track_source_reads.py](../../core/kata_core/api/routes/track_source_reads.py) `create_source_read_route` - `POST /v1/tracks/{track_id}/source-reads`; checks the track (404), the size cap `SOURCE_READ_MAX_CHARS` (413) and the blank body (422), then queues the job in one transaction. Needs the `planning` feature.
+- [core/kata_core/planning/job_kinds.py](../../core/kata_core/planning/job_kinds.py) `SOURCE_READ_KIND` = `track.source_read`; `OUTPUT_HOOKS` maps it to `source_read_output_hook`.
+- [core/kata_core/planning/source_read.py](../../core/kata_core/planning/source_read.py) `source_read_output_hook` - reads the worker's `concepts` list, keeps the valid `area`, `topic` and `name` entries (`SOURCE_READ_NAME_MAX`, at most `SOURCE_READ_MAX_CONCEPTS` read, the rest counted as dropped), matches the visible taxonomy ignoring case, creates a private topic on a miss, resolves each concept and rewrites the output to `{"rows", "dropped"}`.
+
+Invariants:
+- Worker-only: `WORKER_ONLY_KINDS` in [core/kata_core/api/routes/jobs.py](../../core/kata_core/api/routes/jobs.py) holds `SOURCE_READ_KIND`, so the generic `create_job` route answers 403. A client cannot skip the size cap or the track check.
+- The user id comes from `current_user`; a track of another user reads as 404.
+- The hook raises `LookupError` when the job is not leased by the caller (same as the other output hooks).
+- Nothing joins the track in this step; the rows wait for the user's confirm.
+- Tests: [tests/core/test_api_track_source_reads.py](../../tests/core/test_api_track_source_reads.py), [tests/core/test_source_read_hook.py](../../tests/core/test_source_read_hook.py).
+
 ## Jokes
 
 Joke fetch as a core-only job. Migration [core/migrations/0024_joke_cache.sql](../../core/migrations/0024_joke_cache.sql) adds the `joke_cache` table; [storage/jokes.py](../../core/kata_core/storage/jokes.py) is its store. The job runs in core and no worker is involved. Contracts in [api](../api.md).

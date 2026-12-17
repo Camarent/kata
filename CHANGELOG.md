@@ -5,6 +5,32 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.33] - 2026-12-17
+
+### Added
+
+- show the read failure reason on the source confirm screen
+- POST source-reads route queues track.source_read with cap, blank and ownership checks
+- add source-read client and panel:readTrackSource request
+- track.source_read output hook validates names and resolves concepts
+
+### Fixed
+
+- send pieces as UTF-8 and size the read wait for non-Latin text
+- regenerate openapi.json after merge
+- fail unstorable source-read output, drop Cs names, match area ignoring case
+- give source read its own wait limit for sequential model requests
+- blank NUL, surrogate and over-long concept fields before the output post
+- stub the source-reads route in the browser e2e tests
+- keep readSource seam only, revert unrelated reflow
+
+### Changed
+
+- move add-source flow to sidepanelSourceAdd
+- list track.source_read kind, refresh confirm line refs
+- align source-read contract with code and describe route, job kind, handler and add-on reader
+- source-read contract for route, cap and untrusted text
+
 ## [0.4.32] - 2026-12-16
 
 ### Added
