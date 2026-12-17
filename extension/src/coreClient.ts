@@ -134,13 +134,13 @@ export class CoreClient {
 
   /** Queue a tagging job for `payload`; returns the job id. */
   async enqueue(payload: string): Promise<number> {
-    const res = await this.request<{ id: number }>("POST", "/jobs", { payload });
+    const res = await this.request("POST /jobs", { body: { payload } });
     return res.id;
   }
 
   /** Queue a modelhost job of `kind` with a JSON `payload`; returns the job id. Throws CoreHttpError (422) when refused. */
   private async enqueueKind(kind: string, payload: string): Promise<number> {
-    const res = await this.request<{ id: number }>("POST", "/jobs", { payload, kind });
+    const res = await this.request("POST /jobs", { body: { payload, kind } });
     return res.id;
   }
 
@@ -210,22 +210,19 @@ export class CoreClient {
 
   /** Remember the concept the caller picked for a written word in a topic. */
   async chooseConcept(topicId: number, word: string, conceptId: number): Promise<void> {
-    await this.request("POST", "/scan/choice", { topic_id: topicId, word, concept_id: conceptId });
+    await this.request("POST /scan/choice", { body: { topic_id: topicId, word, concept_id: conceptId } });
   }
 
   /** Move a written word from one concept to another and teach the alias. */
   async reassignConcept(topicId: number, word: string, fromConceptId: number, toConceptId: number): Promise<void> {
-    await this.request("POST", "/scan/reassign", {
-      topic_id: topicId,
-      word,
-      from_concept_id: fromConceptId,
-      to_concept_id: toConceptId,
+    await this.request("POST /scan/reassign", {
+      body: { topic_id: topicId, word, from_concept_id: fromConceptId, to_concept_id: toConceptId },
     });
   }
 
   /** Undo one concept merge by its merge id (`POST /concepts/merges/{id}/undo`). */
   async undoConceptMerge(mergeId: number): Promise<void> {
-    await this.request("POST", `/concepts/merges/${encodeURIComponent(mergeId)}/undo`);
+    await this.request("POST /concepts/merges/{merge_id}/undo", { path: { merge_id: mergeId } });
   }
 
   /** Concept counts and concept list of one topic. */
@@ -234,8 +231,8 @@ export class CoreClient {
   }
 
   /** Visible concepts the caller does not ignore, sorted (`GET /concepts/sorted`). */
-  sortedConcepts(sort: ConceptSortField = "name", order: ConceptSortOrder = "asc"): Promise<ConceptListRow[]> {
-    return this.request<ConceptListRow[]>("GET", `/concepts/sorted?${new URLSearchParams({ sort, order }).toString()}`);
+  sortedConcepts(sort: ConceptSortField = "name", order: ConceptSortOrder = "asc") {
+    return this.request("GET /concepts/sorted", { query: { sort, order } });
   }
 
   /** Derived state of a block of concepts from the caller's marks (`POST /concepts/block-state`). */

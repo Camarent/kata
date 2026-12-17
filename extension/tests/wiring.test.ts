@@ -1257,7 +1257,7 @@ describe("background concept scan and rescan", () => {
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/scan/overview?topic_id=5")) {
-        const body = { topic_id: 5, area: "a", topic: "t", counts: { new: 1, learning: 0, known: 1 }, concepts: [] };
+        const body = { topicId: 5, area: "a", topic: "t", counts: { new: 1, learning: 0, known: 1 }, concepts: [] };
         return new Response(JSON.stringify(body), { status: 200 });
       }
       return new Response(null, { status: 204 });

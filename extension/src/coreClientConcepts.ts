@@ -33,17 +33,17 @@ export async function getClassification(client: CoreClient, pageKey: string): Pr
 /** Concept counts and concept list of one topic. */
 export async function topicOverview(client: CoreClient, topicId: number): Promise<TopicOverview> {
   const res = await client.request<{
-    topic_id: number;
+    topicId: number;
     area: string;
     topic: string;
     counts: { new: number; learning: number; known: number };
-    concepts: { concept_id: number; label: string; state: ConceptMark["state"] }[];
+    concepts: { conceptId: number; label: string; state: ConceptMark["state"] }[];
   }>("GET", `/scan/overview?topic_id=${encodeURIComponent(topicId)}`);
   return {
-    topicId: res.topic_id,
+    topicId: res.topicId,
     area: res.area,
     topic: res.topic,
     counts: res.counts,
-    concepts: res.concepts.map((c) => ({ conceptId: c.concept_id, label: c.label, state: c.state })),
+    concepts: res.concepts.map((c) => ({ conceptId: c.conceptId, label: c.label, state: c.state })),
   };
 }
