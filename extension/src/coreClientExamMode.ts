@@ -73,27 +73,27 @@ export interface ExamModeProposalDecision {
 /** `POST /exam-mode/sessions`: the caller's open session, or a new one. */
 export function startSession(client: CoreClient, siteHost?: string): Promise<ExamModeSession> {
   const body = siteHost === undefined ? {} : { site_host: siteHost };
-  return client.request<ExamModeSession>("POST", "/exam-mode/sessions", body);
+  return client.request("POST /exam-mode/sessions", { body });
 }
 
 /** `GET /exam-mode/sessions/{id}`: one of the caller's sessions. */
 export function getSession(client: CoreClient, sessionId: number): Promise<ExamModeSession> {
-  return client.request<ExamModeSession>("GET", `/exam-mode/sessions/${encodeURIComponent(sessionId)}`);
+  return client.request("GET /exam-mode/sessions/{session_id}", { path: { session_id: sessionId } });
 }
 
 /** `GET /exam-mode/rules`: the answer-detection rules file as the core serves it (untrusted, parse before use). */
 export function getRules(client: CoreClient): Promise<unknown> {
-  return client.request<unknown>("GET", "/exam-mode/rules");
+  return client.request("GET /exam-mode/rules", {});
 }
 
 /** `POST /exam-mode/sessions/{id}/end`: end the session by the user's button. Idempotent. */
 export function endSession(client: CoreClient, sessionId: number): Promise<ExamModeSession> {
-  return client.request<ExamModeSession>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/end`);
+  return client.request("POST /exam-mode/sessions/{session_id}/end", { path: { session_id: sessionId } });
 }
 
 /** `POST /exam-mode/sessions/{id}/result`: store the exam result on the session. */
 export function saveResult(client: CoreClient, sessionId: number, result: ExamModeResultIn): Promise<ExamModeSession> {
-  return client.request<ExamModeSession>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/result`, result);
+  return client.request("POST /exam-mode/sessions/{session_id}/result", { path: { session_id: sessionId }, body: result });
 }
 
 /**
@@ -105,7 +105,7 @@ export function postSignal(
   sessionId: number,
   signal: ExamModeSignalIn,
 ): Promise<ExamModeSignalOutcome> {
-  return client.requestStatus<ExamModeSignalReply>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/signals`, signal);
+  return client.requestStatus("POST /exam-mode/sessions/{session_id}/signals", { path: { session_id: sessionId }, body: signal });
 }
 
 /** Reply body of a page call: 202 `{status, queued}`; `queued` is false when the analysis goes to the cloud. */
@@ -123,12 +123,12 @@ export function postPage(
   sessionId: number,
   text: string,
 ): Promise<{ status: number; body?: ExamModePageReply }> {
-  return client.requestStatus<ExamModePageReply>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/pages`, { text });
+  return client.requestStatus("POST /exam-mode/sessions/{session_id}/pages", { path: { session_id: sessionId }, body: { text } });
 }
 
 /** `GET /exam-mode/sessions/{id}/proposals`: the topic proposals of a closed session. */
 export function listProposals(client: CoreClient, sessionId: number): Promise<ExamModeProposal[]> {
-  return client.request<ExamModeProposal[]>("GET", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/proposals`);
+  return client.request("GET /exam-mode/sessions/{session_id}/proposals", { path: { session_id: sessionId } });
 }
 
 /** `POST /exam-mode/sessions/{id}/proposals/confirm`: confirm a proposal; `topicId` is needed for a name proposal. */
@@ -139,12 +139,12 @@ export function confirmProposal(
   topicId?: number,
 ): Promise<ExamModeProposalDecision> {
   const body = topicId === undefined ? { key } : { key, topic_id: topicId };
-  return client.request<ExamModeProposalDecision>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/proposals/confirm`, body);
+  return client.request("POST /exam-mode/sessions/{session_id}/proposals/confirm", { path: { session_id: sessionId }, body });
 }
 
 /** `POST /exam-mode/sessions/{id}/proposals/dismiss`: dismiss a proposal. */
 export function dismissProposal(client: CoreClient, sessionId: number, key: string): Promise<ExamModeProposalDecision> {
-  return client.request<ExamModeProposalDecision>("POST", `/exam-mode/sessions/${encodeURIComponent(sessionId)}/proposals/dismiss`, { key });
+  return client.request("POST /exam-mode/sessions/{session_id}/proposals/dismiss", { path: { session_id: sessionId }, body: { key } });
 }
 
 /** One parsed question of an import preview: its text, choices, answer and right or wrong mark, with the matched concepts. */
@@ -182,18 +182,22 @@ export interface ExamImportPreviewBody {
  * Returns the ticket (202). Throws on a refusal (413 over the cap, 422 not UTF-8, 503 full).
  */
 export function postImport(client: CoreClient, text: string): Promise<ExamImportTicket> {
-  return client.request<ExamImportTicket>("POST", "/exam-mode/import", undefined, { rawBody: text });
+  return client.request("POST /exam-mode/import", {}, { rawBody: text });
 }
 
 /**
  * `GET /exam-mode/import/{ticket}`: 202 while pending, 200 with the preview when ready. Returns the status
  * instead of throwing on it (404, 410, 500 included).
  */
-export function getImport(client: CoreClient, ticket: number): Promise<{ status: number; body?: ExamImportPreviewBody }> {
-  return client.requestStatus<ExamImportPreviewBody>("GET", `/exam-mode/import/${encodeURIComponent(ticket)}`);
+export async function getImport(client: CoreClient, ticket: number): Promise<{ status: number; body?: ExamImportPreviewBody }> {
+  const reply = await client.requestStatus("GET /exam-mode/import/{ticket}", { path: { ticket } });
+  // MISMATCH, server-side (reported as `ESCALATE: MISMATCH GET /exam-mode/import/{ticket} preview`):
+  // the schema types `ImportReadyOut.preview` as `{ [key: string]: unknown }` and declares neither
+  // `title` nor `questions`, which the caller reads. Unverified server gap: narrow the dict here.
+  return reply as { status: number; body?: ExamImportPreviewBody };
 }
 
 /** `POST /exam-mode/import/{ticket}/confirm`: save the kept positions as a finished session; returns its id. */
 export function confirmImport(client: CoreClient, ticket: number, positions: number[]): Promise<{ session_id: number }> {
-  return client.request<{ session_id: number }>("POST", `/exam-mode/import/${encodeURIComponent(ticket)}/confirm`, { positions });
+  return client.request("POST /exam-mode/import/{ticket}/confirm", { path: { ticket }, body: { positions } });
 }
