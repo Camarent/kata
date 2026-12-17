@@ -335,11 +335,13 @@ describe("typed request", () => {
     });
 
     await expect(
+      // @ts-expect-error course_id is a string at runtime; Routes types it as number, and the dot guard must still reject it
       transport.request("GET /v1/courses/{course_id}", {
         path: { course_id: ".." },
       }),
     ).rejects.toThrow('Unsafe path value "..", for course_id');
     await expect(
+      // @ts-expect-error course_id is a string at runtime; Routes types it as number, and the dot guard must still reject it
       transport.request("GET /v1/courses/{course_id}", {
         path: { course_id: "." },
       }),
