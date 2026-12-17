@@ -70,6 +70,7 @@ export interface Schemas {
   JobFailRequest: { detail?: Schemas["ProviderOutcome"][] | null; error?: "relay_offline" | "relay_timeout" | "model_error" | "parse_error" | "provider_unavailable" | "no_cloud_key" | "no_engine" | "secret_blocked" | null; };
   JobStatusResponse: { known: boolean | null; output?: { [key: string]: unknown; } | null; status: string; topic: Schemas["TopicRef"] | null; };
   JobUsageIn: { micro_usd: number; };
+  JokeOut: { attribution: string; licence_name: string; licence_url: string; source_id: string; text: string; };
   JournalItemOut: { created_at: string; detail: { [key: string]: unknown; }; id: number; kind: string; };
   JournalPageOut: { items: Schemas["JournalItemOut"][]; next_before_id: number | null; };
   LessonCheckIn: { concept_ids: number[]; };
@@ -115,6 +116,7 @@ export interface Schemas {
   SourceReadIn: { body: string; };
   SourceReadQueuedOut: { job_id: number; };
   StartIn: { site_host?: string; };
+  SummaryDoneOut: { status: "done"; summary: string; };
   SummaryOut: { summary: string; };
   SyllabusIn: { text: string; title: string; };
   SyllabusOut: { created_at: string; id: number; modules: Schemas["ModuleOut"][]; status: string; title: string; };
@@ -171,7 +173,7 @@ export interface Routes {
   "GET /jobs/{job_id}": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["JobStatusResponse"]; status: 200; };
   "GET /jobs/{job_id}/document/file": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: never; response: unknown; status: 200; };
   "GET /jobs/{job_id}/usage": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: never; response: Schemas["UsageOut"]; status: 200; };
-  "GET /jokes/next": { path: Record<string, never>; query: Record<string, never>; body: never; response: unknown; status: 200; };
+  "GET /jokes/next": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["JokeOut"]; status: 200; };
   "GET /jokes/sources": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["kata_core__api__routes__jokes__SourceOut"][]; status: 200; };
   "GET /marks": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["MarkOut"][]; status: 200; };
   "GET /quiz/mini": { path: Record<string, never>; query: { limit?: number | null; }; body: never; response: Schemas["QuestionOut"][]; status: 200; };
@@ -251,7 +253,7 @@ export interface Routes {
   "POST /relay/{job_id}/result": { path: { job_id: number; }; query: { lease_expires_at: string; }; body: Schemas["AnswerRequest"]; response: void; status: 204; };
   "POST /scan/choice": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ChoiceIn"]; response: void; status: 204; };
   "POST /scan/reassign": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ReassignIn"]; response: void; status: 204; };
-  "POST /summary": { path: Record<string, never>; query: Record<string, never>; body: Schemas["kata_core__api__routes__summary__PageIn"]; response: unknown; status: 200; };
+  "POST /summary": { path: Record<string, never>; query: Record<string, never>; body: Schemas["kata_core__api__routes__summary__PageIn"]; response: Schemas["SummaryDoneOut"] | Schemas["EnqueueResponse"]; status: 200 | 202; };
   "POST /topics": { path: Record<string, never>; query: Record<string, never>; body: Schemas["TopicIn"]; response: Schemas["kata_core__api__routes__topics__TopicOut"]; status: 200; };
   "POST /topics/{topic_id}/aliases": { path: { topic_id: number; }; query: Record<string, never>; body: Schemas["AliasIn"]; response: Schemas["AliasOut"]; status: 200; };
   "POST /usage": { path: Record<string, never>; query: Record<string, never>; body: Schemas["UsageIn"]; response: void; status: 204; };

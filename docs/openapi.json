@@ -1973,6 +1973,39 @@
         "title": "JobUsageIn",
         "type": "object"
       },
+      "JokeOut": {
+        "properties": {
+          "attribution": {
+            "title": "Attribution",
+            "type": "string"
+          },
+          "licence_name": {
+            "title": "Licence Name",
+            "type": "string"
+          },
+          "licence_url": {
+            "title": "Licence Url",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "source_id",
+          "attribution",
+          "licence_name",
+          "licence_url"
+        ],
+        "title": "JokeOut",
+        "type": "object"
+      },
       "JournalItemOut": {
         "properties": {
           "created_at": {
@@ -3359,6 +3392,25 @@
           }
         },
         "title": "StartIn",
+        "type": "object"
+      },
+      "SummaryDoneOut": {
+        "properties": {
+          "status": {
+            "const": "done",
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "summary"
+        ],
+        "title": "SummaryDoneOut",
         "type": "object"
       },
       "SummaryOut": {
@@ -7412,7 +7464,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/JokeOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -9191,10 +9245,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryDoneOut"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnqueueResponse"
+                }
+              }
+            },
+            "description": "Accepted"
           },
           "413": {
             "description": "text over [summary] max_text_chars"

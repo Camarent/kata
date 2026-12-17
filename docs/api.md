@@ -215,7 +215,7 @@ Notes:
 | GET | /jobs/{job_id}/usage | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | none | 200 UsageOut | 404 job not found, not leased, lease mismatch, or an interactive caller who does not own it; 422 Validation Error |
 | POST | /jobs/{job_id}/usage | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | JobUsageIn | 204 none | 404 job not found, not leased, lease mismatch, or an interactive caller who does not own it; 422 negative or non-integer micro_usd |
 | POST | /jobs/{job_id}/usage/addon | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | AddonUsageIn | 204 none | 422 Validation Error |
-| GET | /jokes/next | user |  | authorization | none | 200 none | 404 `jokes disabled` when `[jokes] enabled` is false, or `no joke cached` when the cache is empty; 422 Validation Error |
+| GET | /jokes/next | user |  | authorization | none | 200 JokeOut | 404 `jokes disabled` when `[jokes] enabled` is false, or `no joke cached` when the cache is empty; 422 Validation Error |
 | GET | /jokes/sources | user |  | authorization | none | 200 list of kata_core__api__routes__jokes__SourceOut | 422 Validation Error |
 | POST | /lesson-check | user |  | authorization | LessonCheckIn | 200 LessonCheckOut | 404 a concept is not visible to the caller (nothing partial is returned); 422 empty or non-integer list of concept ids |
 | GET | /marks | user |  | authorization | none | 200 list of MarkOut | 422 Validation Error |
@@ -242,7 +242,7 @@ Notes:
 | GET | /scan/overview | user |  | topic_id, authorization | none | 200 object | 404 topic not visible to the caller; 422 Validation Error |
 | POST | /scan/reassign | user |  | authorization | ReassignIn | 204 none | 404 topic or a concept not visible to the caller; 422 concept is not in the topic |
 | GET | /summary | user |  | url, text_sha256, authorization | none | 200 SummaryOut | 404 no summary cached for (url, text_sha256); 422 Validation Error |
-| POST | /summary | user |  | authorization | kata_core__api__routes__summary__PageIn | 200 none | 413 text over [summary] max_text_chars; 422 text holds a prompt marker |
+| POST | /summary | user |  | authorization | kata_core__api__routes__summary__PageIn | 200 SummaryDoneOut; 202 EnqueueResponse | 413 text over [summary] max_text_chars; 422 text holds a prompt marker |
 | GET | /topics | user |  | authorization | none | 200 list of kata_core__api__routes__topics__TopicOut | 422 Validation Error |
 | POST | /topics | user |  | authorization | TopicIn | 200 kata_core__api__routes__topics__TopicOut | 422 empty fields |
 | POST | /topics/{topic_id}/aliases | user |  | topic_id, authorization | AliasIn | 200 AliasOut | 404 topic not found; 422 Validation Error |

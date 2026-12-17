@@ -43,10 +43,11 @@ class SourceOut(BaseModel):
 @router.get(
     "/next",
     responses={
+        200: {"model": JokeOut},
         404: {
             "description": "`jokes disabled` when `[jokes] enabled` is false, "
             "or `no joke cached` when the cache is empty",
-        }
+        },
     },
 )
 def get_next_joke(ctx: Caller, conn: Conn, cfg: Cfg) -> JSONResponse:

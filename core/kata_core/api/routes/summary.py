@@ -7,7 +7,7 @@ queued job belongs to the caller.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -36,6 +36,11 @@ class PageIn(BaseModel):
     text: str = Field(min_length=1)
 
 
+class SummaryDoneOut(BaseModel):
+    status: Literal["done"]
+    summary: str
+
+
 class SummaryOut(BaseModel):
     summary: str
 
@@ -43,6 +48,8 @@ class SummaryOut(BaseModel):
 @router.post(
     "",
     responses={
+        200: {"model": SummaryDoneOut},
+        202: {"model": EnqueueResponse},
         413: {"description": "text over [summary] max_text_chars"},
         422: {"description": "text holds a prompt marker"},
     },
