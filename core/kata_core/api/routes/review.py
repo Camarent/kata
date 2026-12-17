@@ -66,7 +66,11 @@ def _ids(raw: str | None) -> list[int] | None:
         raise HTTPException(status_code=422, detail="ids must be a comma list of integers") from exc
 
 
-@router.get("/tree", response_model=list[AreaOut])
+@router.get(
+    "/tree",
+    response_model=list[AreaOut],
+    responses={422: {"description": "ids is not a comma list of integers"}},
+)
 def review_tree_route(
     ctx: Caller,
     conn: Conn,
@@ -78,7 +82,11 @@ def review_tree_route(
     return review_tree(conn, ctx.user_id, q=q, states=state, concept_ids=_ids(ids))
 
 
-@router.get("/concepts", response_model=list[ReviewConceptOut])
+@router.get(
+    "/concepts",
+    response_model=list[ReviewConceptOut],
+    responses={422: {"description": "a bad sort or order, or an ids item that is not an integer"}},
+)
 def review_concepts_route(
     ctx: Caller,
     conn: Conn,
@@ -89,7 +97,9 @@ def review_concepts_route(
     order: Annotated[SortOrder, Query()] = "asc",
 ) -> list[ReviewConceptOut]:
     """The caller's concepts matching the filters, sorted by `sort` in `order`. A bad sort or order gives 422."""
-    rows = review_concepts(conn, ctx.user_id, q=q, states=state, concept_ids=_ids(ids), sort=sort, order=order)
+    rows = review_concepts(
+        conn, ctx.user_id, q=q, states=state, concept_ids=_ids(ids), sort=sort, order=order
+    )
     return [
         ReviewConceptOut(
             concept_id=row.concept.concept_id,

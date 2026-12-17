@@ -201,9 +201,9 @@ Notes:
 | POST | /exam-mode/sessions/{session_id}/proposals/dismiss | user |  | session_id, authorization | DismissIn | 200 DecisionOut | 404 another user's session id, or an unknown id; 409 session still open; 422 no such proposal key in the session |
 | POST | /exam-mode/sessions/{session_id}/result | user |  | session_id, authorization | ResultIn | 200 SessionOut | 404 another user's session id, or an unknown id; 422 score over the cap |
 | POST | /exam-mode/sessions/{session_id}/signals | user |  | session_id, authorization | SignalIn | 200 none | 404 another user's session id, or an unknown id; 409 session ended; 422 question over max_question_chars; 503 analysis lane full; the row is marked failed |
-| POST | /exams/import | user |  | authorization | none | 200 ExamOut | 422 Validation Error |
-| POST | /exams/{result_id}/confirm | user |  | result_id, authorization | kata_core__api__routes__exams__ConfirmIn | 200 ExamOut | 422 Validation Error |
-| POST | /exams/{result_id}/dismiss | user |  | result_id, authorization | none | 200 ExamOut | 422 Validation Error |
+| POST | /exams/import | user |  | authorization | none | 200 ExamOut | 413 the body is over [exams] max_import_bytes; 422 the payload is malformed, not UTF-8, or names a concept the caller cannot see |
+| POST | /exams/{result_id}/confirm | user |  | result_id, authorization | kata_core__api__routes__exams__ConfirmIn | 200 ExamOut | 404 the result or a concept is not the caller's or not visible; 409 the result is not pending; 422 Validation Error |
+| POST | /exams/{result_id}/dismiss | user |  | result_id, authorization | none | 200 ExamOut | 404 the result is not the caller's; 409 the result is not pending; 422 Validation Error |
 | POST | /import | user |  | authorization | none | 200 ImportResponse | 413 body over [importing] max_bytes; 422 bad line or body not UTF-8; nothing changes |
 | POST | /jobs | user |  | authorization | EnqueueRequest | 200 EnqueueResponse | 422 a modelhost kind whose payload its allow-list refuses |
 | GET | /jobs/next | user-or-machine:jobs.pull |  | kind, authorization | none | 200 ClaimResponse; 204 none | 422 Validation Error |
@@ -221,13 +221,13 @@ Notes:
 | GET | /marks | user |  | authorization | none | 200 list of MarkOut | 422 Validation Error |
 | DELETE | /marks/{topic_id} | user |  | topic_id, authorization | none | 204 none | 404 caller has no mark on the topic; 422 Validation Error |
 | PUT | /marks/{topic_id} | user |  | topic_id, authorization | MarkIn | 200 MarkOut | 404 topic not visible to the caller; 422 Validation Error |
-| POST | /mcp | user |  | authorization | none | 200 none | 422 Validation Error |
-| POST | /quiz/answer | user |  | authorization | AnswerIn | 200 AnswerOut | 422 Validation Error |
+| POST | /mcp | user |  | authorization | none | 200 none | 401 the bearer token is missing or invalid; 403 a machine token is refused; 422 Validation Error |
+| POST | /quiz/answer | user |  | authorization | AnswerIn | 200 AnswerOut | 404 the question, or the concept, is not visible to the caller; 422 the choice is not one of the question's choices |
 | GET | /quiz/mini | user |  | limit, authorization | none | 200 list of QuestionOut | 422 Validation Error |
 | GET | /quiz/sources | user |  | authorization | none | 200 list of AllowedSourceOut | 422 Validation Error |
-| POST | /quiz/sources | user |  | authorization | kata_core__api__routes__quiz__SourceIn | 202 EnqueueResponse | 422 Validation Error |
-| POST | /quiz/sources/{source_id}/revoke | user |  | source_id, authorization | none | 204 none | 422 Validation Error |
-| POST | /quiz/sources/{source_id}/trust | user |  | source_id, authorization | none | 204 none | 422 Validation Error |
+| POST | /quiz/sources | user |  | authorization | kata_core__api__routes__quiz__SourceIn | 202 EnqueueResponse | 400 the URL has no host, or the host is pending: the owner must trust it first (nothing is fetched); 422 Validation Error |
+| POST | /quiz/sources/{source_id}/revoke | user |  | source_id, authorization | none | 204 none | 404 the row is not the caller's; 422 Validation Error |
+| POST | /quiz/sources/{source_id}/trust | user |  | source_id, authorization | none | 204 none | 404 the row is not the caller's; 422 Validation Error |
 | POST | /reader/documents | user |  | authorization | none | 202 DocumentAccepted | 400 magic bytes do not match the type; 409 reader_disabled: [reader] enabled is off; 413 body over [reader] max_file_bytes; 415 content type not accepted; 422 Validation Error |
 | GET | /reader/documents/{document_id} | user |  | document_id, authorization | none | 200 DocumentOut | 404 document not found or not the caller's; 422 Validation Error |
 | GET | /reader/documents/{document_id}/file | user |  | document_id, authorization | none | 200 none | 404 document not found, not the caller's, or its content is already gone; 422 Validation Error |
@@ -277,8 +277,8 @@ Notes:
 | GET | /v1/plan | user | planning | authorization | none | 200 PlanOut | 422 Validation Error |
 | GET | /v1/plan/budget | user | planning | authorization | none | 200 BudgetOut | 422 Validation Error |
 | PUT | /v1/plan/budget | user | planning | authorization | BudgetIn | 200 BudgetOut | 422 negative or non-integer minutes |
-| GET | /v1/review/concepts | user |  | q, state, ids, sort, order, authorization | none | 200 list of ReviewConceptOut | 422 Validation Error |
-| GET | /v1/review/tree | user |  | q, state, ids, authorization | none | 200 list of AreaOut | 422 Validation Error |
+| GET | /v1/review/concepts | user |  | q, state, ids, sort, order, authorization | none | 200 list of ReviewConceptOut | 422 a bad sort or order, or an ids item that is not an integer |
+| GET | /v1/review/tree | user |  | q, state, ids, authorization | none | 200 list of AreaOut | 422 ids is not a comma list of integers |
 | GET | /v1/syllabi | user | syllabus | limit, before_id, authorization | none | 200 SyllabusPageOut | 422 limit outside 1..100 |
 | POST | /v1/syllabi | user | syllabus | authorization | SyllabusIn | 201 SyllabusOut; 202 SyllabusOut | 413 text over [syllabus] max_bytes; 422 blank text or parse error |
 | DELETE | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 204 none | 404 syllabus not found or not the caller's; 422 Validation Error |

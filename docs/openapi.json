@@ -6205,15 +6205,11 @@
             },
             "description": "Successful Response"
           },
+          "413": {
+            "description": "the body is over [exams] max_import_bytes"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "the payload is malformed, not UTF-8, or names a concept the caller cannot see"
           }
         },
         "security": [
@@ -6277,6 +6273,12 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the result or a concept is not the caller's or not visible"
+          },
+          "409": {
+            "description": "the result is not pending"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6338,6 +6340,12 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "the result is not the caller's"
+          },
+          "409": {
+            "description": "the result is not pending"
           },
           "422": {
             "content": {
@@ -7561,6 +7569,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "the bearer token is missing or invalid"
+          },
+          "403": {
+            "description": "a machine token is refused"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7624,15 +7638,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the question, or the concept, is not visible to the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "the choice is not one of the question's choices"
           }
         },
         "security": [
@@ -7817,6 +7827,9 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "description": "the URL has no host, or the host is pending: the owner must trust it first (nothing is fetched)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7872,6 +7885,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the row is not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7926,6 +7942,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "the row is not the caller's"
           },
           "422": {
             "content": {
@@ -11245,14 +11264,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "a bad sort or order, or an ids item that is not an integer"
           }
         },
         "security": [
@@ -11358,14 +11370,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "ids is not a comma list of integers"
           }
         },
         "security": [

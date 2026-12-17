@@ -89,13 +89,21 @@ def list_allowed_sources(ctx: Caller, conn: Conn) -> list[AllowedSourceOut]:
     ]
 
 
-@router.post("/sources/{source_id}/trust", status_code=204)
+@router.post(
+    "/sources/{source_id}/trust",
+    status_code=204,
+    responses={404: {"description": "the row is not the caller's"}},
+)
 def trust_allowed_source(source_id: int, ctx: Caller, conn: Conn) -> None:
     """Mark the caller's row `source_id` trusted. 404 when the row is not the caller's."""
     _set_source_status_or_404(conn, ctx.user_id, source_id, TRUSTED)
 
 
-@router.post("/sources/{source_id}/revoke", status_code=204)
+@router.post(
+    "/sources/{source_id}/revoke",
+    status_code=204,
+    responses={404: {"description": "the row is not the caller's"}},
+)
 def revoke_allowed_source(source_id: int, ctx: Caller, conn: Conn) -> None:
     """Mark the caller's row `source_id` removed. 404 when the row is not the caller's."""
     _set_source_status_or_404(conn, ctx.user_id, source_id, REMOVED)
@@ -108,7 +116,19 @@ def _set_source_status_or_404(
         raise HTTPException(status_code=404, detail="source not found")
 
 
-@router.post("/sources", status_code=202, response_model=EnqueueResponse)
+@router.post(
+    "/sources",
+    status_code=202,
+    response_model=EnqueueResponse,
+    responses={
+        400: {
+            "description": (
+                "the URL has no host, or the host is pending: the owner must trust it "
+                "first (nothing is fetched)"
+            )
+        }
+    },
+)
 def request_source(body: SourceIn, ctx: Caller, conn: Conn) -> EnqueueResponse:
     """Queue a fetch of a source the caller trusts. An unknown host becomes a pending row and 400, before any fetch."""
     host = url_host(body.url)
@@ -142,7 +162,14 @@ def get_mini_quiz(
     return [QuestionOut(**row) for row in list_mini_questions(conn, ctx.user_id, size)]
 
 
-@router.post("/answer", response_model=AnswerOut)
+@router.post(
+    "/answer",
+    response_model=AnswerOut,
+    responses={
+        404: {"description": "the question, or the concept, is not visible to the caller"},
+        422: {"description": "the choice is not one of the question's choices"},
+    },
+)
 def post_answer(body: AnswerIn, ctx: Caller, conn: Conn) -> AnswerOut:
     """Check one answer in core. A correct answer moves the concept from New to Learning only.
 

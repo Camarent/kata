@@ -404,6 +404,47 @@ def test_auth_topics_and_events_operations_document_error_statuses_and_semantics
 
 
 # (method, path, error statuses with a condition, distinctive phrase of a semantics fact)
+QUIZ_EXAMS_REVIEW_AND_MCP_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] = [
+    ("get", "/quiz/mini", (), "No answer index"),
+    ("get", "/quiz/sources", (), "Default hosts are seeded"),
+    ("post", "/quiz/sources", (400,), "before any fetch"),
+    ("post", "/quiz/sources/{source_id}/trust", (404,), "is not the caller's"),
+    ("post", "/quiz/sources/{source_id}/revoke", (404,), "removed."),
+    ("post", "/quiz/answer", (404, 422), "moves the concept from New to Learning only"),
+    ("post", "/exams/import", (413, 422), "changes no mark"),
+    ("post", "/exams/{result_id}/confirm", (404, 409), "correct ones are marked Known"),
+    ("post", "/exams/{result_id}/dismiss", (404, 409), "Marks are unchanged"),
+    ("get", "/v1/review/tree", (422,), "new, learning and known counts"),
+    ("get", "/v1/review/concepts", (422,), "A bad sort or order gives 422"),
+    ("post", "/mcp", (401, 403), "no reply is due"),
+]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "statuses", "phrase"), QUIZ_EXAMS_REVIEW_AND_MCP_OPERATIONS
+)
+def test_quiz_exams_review_and_mcp_operations_document_error_statuses_and_semantics(
+    method: str, path: str, statuses: tuple[int, ...], phrase: str
+) -> None:
+    operation = _schema()["paths"][path][method]
+    for status in statuses:
+        description = operation["responses"][str(status)]["description"]
+        # FastAPI fills a blank description with the HTTP reason phrase or "Validation Error": not documented.
+        fastapi_defaults = {
+            "",
+            "Additional Response",
+            "Validation Error",
+            http.client.responses.get(status, ""),
+        }
+        assert description not in fastapi_defaults, (
+            f"{method.upper()} {path} {status} has no described condition"
+        )
+    assert phrase in operation["description"], f"{method.upper()} {path} lacks {phrase!r}"
+    # The mcp guide row claims a scope no code checks: the description must not repeat it.
+    assert "scope" not in operation["description"], f"{method.upper()} {path} claims a scope"
+
+
+# (method, path, error statuses with a condition, distinctive phrase of a semantics fact)
 SYLLABUS_READER_IMPORT_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] = [
     ("post", "/v1/syllabi", (413, 422), "queued in the same transaction"),
     ("get", "/v1/syllabi", (422,), "newest first"),

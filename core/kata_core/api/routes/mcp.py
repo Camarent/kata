@@ -23,7 +23,13 @@ router = APIRouter(prefix="/mcp")
 Caller = Annotated[UserContext, Depends(current_user)]
 
 
-@router.post("")
+@router.post(
+    "",
+    responses={
+        401: {"description": "the bearer token is missing or invalid"},
+        403: {"description": "a machine token is refused"},
+    },
+)
 async def mcp_post(
     request: Request,
     ctx: Caller,
