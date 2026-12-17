@@ -213,12 +213,20 @@ def report_output(
 
     413 above `[jobs] max_output_bytes`. 404 when the job is not the caller's or not leased.
     422 when its kind has no output hook (nothing is stored). 422 when the hook rejects the reply
-    (ValueError or TypeError): nothing is stored and the job is marked failed.
+    (ValueError or TypeError): nothing is stored and the job is marked failed. 422 when Postgres cannot store
+    the output (psycopg DataError): the job is marked failed and the detail holds none of the output text.
     """
     max_bytes = int(cfg.get("jobs", "max_output_bytes"))
     if len(json.dumps(body.output).encode()) > max_bytes:
         raise HTTPException(status_code=413, detail="output too large")
-    job = store_output(conn, job_id, ctx.user_id, body.output, lease)
+    try:
+        job = store_output(conn, job_id, ctx.user_id, body.output, lease)
+    except psycopg.DataError as exc:
+        # Postgres cannot store the reply (a NUL or a lone surrogate in a string): fail the job, never leak the text.
+        conn.rollback()
+        fail(conn, job_id, ctx.user_id, lease)
+        conn.commit()
+        raise HTTPException(status_code=422, detail="output cannot be stored") from exc
     if job is None:
         conn.rollback()
         raise HTTPException(status_code=404, detail="job not found or not leased")

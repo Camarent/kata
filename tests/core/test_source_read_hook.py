@@ -102,6 +102,7 @@ def test_existing_visible_topic_in_other_case_reuses_its_id(conn: psycopg.Connec
         pytest.param("Cell\x07wall", id="control-character"),
         pytest.param("Zero\u200bwidth", id="format-character"),
         pytest.param("   ", id="blank"),
+        pytest.param("Cell\ud800wall", id="lone-surrogate"),
         pytest.param("a" * 121, id="over-120-characters"),
         pytest.param(42, id="non-string"),
     ],
@@ -118,6 +119,25 @@ def test_entry_with_missing_field_is_dropped_and_counted(conn: psycopg.Connectio
     user = _user(conn, "source-missing")
     output = _run(conn, user, {"concepts": [{"area": "Biology", "topic": "Cells"}]})
     assert output == {"rows": [], "dropped": 1}
+
+
+def test_empty_string_field_is_dropped_and_counted(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "source-empty-field")
+    entries = [_concept("", "Cells", "Mitosis"), _concept("Biology", "Cells", "Meiosis")]
+    output = _run(conn, user, {"concepts": entries})
+    assert output["dropped"] == 1
+    assert [row["label"] for row in output["rows"]] == ["Meiosis"]
+
+
+def test_area_matches_stored_category_ignoring_case(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "source-area-case")
+    ensure_category(conn, "Biology")
+    output = _run(conn, user, {"concepts": [_concept("biology", "Genetics", "Mitosis")]})
+    categories = conn.execute(
+        "SELECT count(*) FROM categories WHERE lower(name) = 'biology'"
+    ).fetchone()
+    assert categories is not None and categories[0] == 1
+    assert [row["area"] for row in output["rows"]] == ["Biology"]
 
 
 def test_more_than_cap_gives_at_most_cap_rows(conn: psycopg.Connection[Any]) -> None:

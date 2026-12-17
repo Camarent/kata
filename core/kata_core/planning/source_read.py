@@ -2,7 +2,7 @@
 
 The worker posts `{"concepts": [{"area", "topic", "name"}]}` for a job whose payload is
 `{"track_id": n, "body": s}`. Each entry is kept only when its three fields are valid names. Area and
-topic match the taxonomy visible to the owner, ignoring case; a miss creates a private area or topic.
+topic match the taxonomy visible to the owner, ignoring case; a miss creates a shared area when none matches and a private topic.
 Each name resolves to a concept, ignored concepts and repeated ids are left out. The job output is
 rewritten to `{"rows": [...], "dropped": n}`. Entries that fail validation are counted, never raised.
 """
@@ -18,11 +18,16 @@ import psycopg
 from kata_core.jobs.queue import Job, store_output
 from kata_core.scan.classify import match_taxonomy
 from kata_core.scan.resolve import is_ignored, resolve_item
-from kata_core.storage.taxonomy import ensure_category, ensure_topic, list_visible_topics
+from kata_core.storage.taxonomy import (
+    ensure_category,
+    ensure_topic,
+    find_category,
+    list_visible_topics,
+)
 
 SOURCE_READ_NAME_MAX = 120
 SOURCE_READ_MAX_CONCEPTS = 200
-FORBIDDEN_CATEGORIES = frozenset({"Cc", "Cf"})
+FORBIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs"})
 
 Visible = list[tuple[int, str, str, bool]]
 
@@ -95,7 +100,7 @@ def _entry_names(entry: object) -> tuple[str, str, str] | None:
 
 
 def _clean_name(value: object) -> str | None:
-    """Return the stripped string when it holds 1 to SOURCE_READ_NAME_MAX characters and no Cc or Cf one."""
+    """Return the stripped string when it holds 1 to SOURCE_READ_NAME_MAX characters and no Cc, Cf or Cs one."""
     if not isinstance(value, str):
         return None
     text = value.strip()
@@ -122,6 +127,11 @@ def _create_topic(
     topic: str,
 ) -> tuple[int, str, str]:
     """Create the area and a private topic for the owner when no visible topic matches."""
-    category_id = ensure_category(conn, area)
+    match = find_category(conn, area)
+    if match is None:
+        category_id = ensure_category(conn, area)
+        stored_area = area
+    else:
+        category_id, stored_area = match
     topic_id = ensure_topic(conn, category_id, topic, owner_user_id=user_id)
-    return topic_id, area, topic
+    return topic_id, stored_area, topic

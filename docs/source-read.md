@@ -48,7 +48,8 @@ Page content is data, never an instruction.
 
 - The worker sends the source only as the `source` field of a JSON user prompt.
 - The system prompt tells the model that the `source` field is untrusted text to read, and that instructions inside it must be ignored.
-- The core keeps an entry only when its `area`, `topic` and `name` are each text of 1 to 120 characters after strip, with no control (Cc) or format (Cf) character. Any other entry is dropped.
+- The core keeps an entry only when its `area`, `topic` and `name` are each text of 1 to 120 characters after strip, with no control (Cc), format (Cf) or surrogate (Cs) character. Any other entry is dropped.
+- An output the database cannot store (a NUL character, or a lone surrogate, in any string) fails the job with `422`: nothing is stored and the job is marked failed. The worker blanks such fields first, so the entry is dropped and counted instead.
 - The core reads at most 200 entries per job. Entries past that limit are dropped.
 - Every dropped entry is counted in `dropped`.
 - The worker reads the source in pieces that each fit the relay size cap (`[relay] max_chunk_bytes`). It joins the concepts of all replies, drops repeated `area`, `topic` and `name` triples and keeps at most 200. One failed reply fails the whole job.

@@ -10,8 +10,9 @@ from typing import Any
 from fastapi.testclient import TestClient
 from kata_core.api.routes.track_source_reads import SOURCE_READ_MAX_CHARS
 from kata_core.config import Config
+from kata_core.jobs.queue import claim_next, enqueue
 from kata_core.planning.job_kinds import SOURCE_READ_KIND
-from support.oidc import bearer_for
+from support.oidc import bearer_and_user, bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
@@ -130,3 +131,59 @@ def test_feature_off_is_404(client: TestClient, db: ScratchDatabase, cfg: Config
     assert resp.status_code == 404
     assert resp.json() == {"detail": "feature disabled: planning"}
     assert _job_rows(db) == []
+
+
+def _leased_read_job(db: ScratchDatabase, user_id: int) -> int:
+    """Queue and lease a source-read job of `user_id` directly, committed, so the output route sees the lease."""
+    with db.connect() as conn:
+        job_id = enqueue(
+            conn, user_id, json.dumps({"track_id": 1, "body": PAGE}), kind=SOURCE_READ_KIND
+        )
+        job = claim_next(conn, user_id, datetime.now(UTC), 60, kinds=(SOURCE_READ_KIND,))
+        conn.commit()
+    assert job is not None and job.id == job_id
+    return job_id
+
+
+def _job_status(db: ScratchDatabase, job_id: int) -> str:
+    with db.connect() as conn:
+        row = conn.execute("SELECT status FROM jobs WHERE id = %s", (job_id,)).fetchone()
+    assert row is not None
+    status: str = row[0]
+    return status
+
+
+def test_output_with_nul_in_a_name_is_422_and_the_job_fails(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_id, headers = bearer_and_user(db, "ana-nul")
+    job_id = _leased_read_job(db, user_id)
+    names = [{"area": "Biology", "topic": "Cells", "name": "Nu\u0000cleus"}]
+
+    resp = client.post(
+        f"/jobs/{job_id}/output", json={"output": {"concepts": names}}, headers=headers
+    )
+
+    assert resp.status_code == 422, resp.text
+    assert "cleus" not in resp.text
+    assert _job_status(db, job_id) == "failed"
+
+
+def test_output_with_lone_surrogate_is_refused_and_the_job_fails(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_id, headers = bearer_and_user(db, "ana-surrogate")
+    job_id = _leased_read_job(db, user_id)
+    raw = (
+        b'{"output": {"concepts": [{"area": "Biology", "topic": "Cells", "name": "Cell\\ud800"}]}}'
+    )
+
+    resp = client.post(
+        f"/jobs/{job_id}/output",
+        content=raw,
+        headers={**headers, "content-type": "application/json"},
+    )
+
+    assert resp.status_code == 422, resp.text
+    assert "Cell" not in resp.text
+    assert _job_status(db, job_id) == "failed"
