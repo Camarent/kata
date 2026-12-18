@@ -64,6 +64,15 @@ export interface Schemas {
   GoalListOut: { id: number; item_count: number; name: string; };
   GoalOut: { created_at: string; deadline: string | null; id: number; known: number; name: string; pace: string; progress: number; projected_finish: string | null; total: number; track_id: number; velocity_per_day: number; };
   GoalsBatchOut: { goals: { [key: string]: Schemas["GoalOut"][]; }; };
+  GraphConceptOut: { contexts: Schemas["GraphContextOut"][]; edges: Schemas["GraphEdgeOut"][]; id: number; name: string; points: Schemas["GraphPointOut"][]; trust: string; };
+  GraphConceptRefOut: { id: number; name: string; trust: string; };
+  GraphContextOut: { id: number; text: string; };
+  GraphEdgeOut: { concept_id: number; direction: string; kind: string; name: string; };
+  GraphMentionOut: { concept_id: number | null; id: number; name: string; };
+  GraphPageContextOut: { concept_id: number | null; id: number; text: string; topic_id: number | null; };
+  GraphPageOut: { concepts: Schemas["GraphConceptRefOut"][]; contexts: Schemas["GraphPageContextOut"][]; mentions: Schemas["GraphMentionOut"][]; page_key: string; points: Schemas["GraphPointOut"][]; };
+  GraphPointOut: { answer: string; claim_source: string | null; id: number; priority: string; private: boolean; qtype: string; question: string; quote: string; trust: string; };
+  GraphTopicOut: { children: Schemas["GraphTopicOut"][]; concepts: Schemas["GraphConceptRefOut"][]; id: number; name: string; };
   HTTPValidationError: { detail?: Schemas["ValidationError"][]; };
   HealthChecksOut: { db: boolean; migrations: boolean; };
   IgnoredConceptOut: { concept_id: number; label: string; };
@@ -206,6 +215,9 @@ export interface Routes {
   "GET /v1/courses/{course_id}": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["CourseOut"]; status: 200; };
   "GET /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["ProgressGetOut"]; status: 200; };
   "GET /v1/courses/{course_id}/regenerate-preview": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["RegeneratePreviewOut"]; status: 200; };
+  "GET /v1/graph/concepts/{concept_id}": { path: { concept_id: number; }; query: Record<string, never>; body: never; response: Schemas["GraphConceptOut"]; status: 200; };
+  "GET /v1/graph/pages": { path: Record<string, never>; query: { page_key: string; }; body: never; response: Schemas["GraphPageOut"]; status: 200; };
+  "GET /v1/graph/topics": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["GraphTopicOut"][]; status: 200; };
   "GET /v1/health/deep": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["DeepHealthOkOut"]; status: 200; };
   "GET /v1/journal": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["JournalPageOut"]; status: 200; };
   "GET /v1/learn/courses/{course}/topic-stats": { path: { course: string; }; query: Record<string, never>; body: never; response: { [key: string]: { [key: string]: string; }; }; status: 200; };

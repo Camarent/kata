@@ -143,6 +143,9 @@ Notes:
 | GET | /v1/courses/{course_id}/regenerate-preview | user | trainer | course_id, authorization | none | 200 RegeneratePreviewOut | 404 course not found or not the caller's; 422 Validation Error |
 | POST | /v1/decision-points/{point_id}/decide | user | planning | point_id, authorization | DecideIn | 200 PointOut | 404 the point is missing, not the caller's, decided, or the switch is bad; 422 unknown choice |
 | POST | /v1/events | user-or-machine:events.ingest |  | authorization | EventsIn | 200 EventsOut | 404 machine token names a `user_sub` that no user has; 422 more than 100 events, body not in that shape, `user_sub` sent by an interactive token, or `user_sub` missing from a machine token |
+| GET | /v1/graph/concepts/{concept_id} | user |  | concept_id, authorization | none | 200 GraphConceptOut | 404 concept not found; 422 Validation Error |
+| GET | /v1/graph/pages | user |  | page_key, authorization | none | 200 GraphPageOut | 422 Validation Error |
+| GET | /v1/graph/topics | user |  | authorization | none | 200 list of GraphTopicOut | 422 Validation Error |
 | GET | /v1/health/deep | none |  | none | none | 200 DeepHealthOkOut | 503 the database is unreachable or migrations are pending |
 | GET | /v1/journal | user |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 `limit` outside 1..200 |
 | GET | /v1/learn/courses/{course}/topic-stats | user |  | course, authorization | none | 200 object | 404 learn integration off (`[learn_api] base_url` empty), user has no learn identity, or learn course not found; 422 Validation Error; 502 other learn failure or a bad payload shape; 504 learn platform did not answer |
