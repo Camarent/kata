@@ -21,6 +21,7 @@ from kata_core.config import Config
 from kata_core.jobs.failure import FoundIn, SecretRule
 from kata_core.jobs.queue import Job, claim_next, complete, enqueue, fail, get_job, store_output
 from kata_core.relay.contract import NeutralResult, Target
+from kata_core.relay.cost_guard import warn_on_soft_limit_crossing
 from kata_core.storage.usage import add_addon_usage
 
 RelayKind = Literal["relay.chat", "relay.cloud"]
@@ -143,11 +144,22 @@ def post_neutral_result(
         if not complete(conn, job_id, user_id, None, lease_expires_at):
             return False
         if result.usage is not None:
+            day = datetime.now(UTC).date()
+            model = result.usage.model or result.engine
             add_addon_usage(
                 conn,
                 user_id,
-                datetime.now(UTC).date(),
-                result.usage.model or result.engine,
+                day,
+                model,
+                result.usage.input_tokens,
+                result.usage.output_tokens,
+            )
+            warn_on_soft_limit_crossing(
+                conn,
+                cfg,
+                user_id,
+                day,
+                model,
                 result.usage.input_tokens,
                 result.usage.output_tokens,
             )

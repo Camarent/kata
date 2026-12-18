@@ -25,6 +25,7 @@ export interface Schemas {
   ChoiceIn: { concept_id: number; topic_id: number; word: string; };
   ClaimResponse: { id: number; kind: string; lease_expires_at?: string | null; payload: string; user_id: number; };
   ClassificationOut: { area: string; area_id: number; candidates: Schemas["CandidateOut"][]; topic: string; topic_id: number; };
+  CloudTierUsageOut: { calls: number; input_tokens: number; output_tokens: number; over_soft_limit: boolean; };
   ConceptAliasIn: { alias: string; };
   ConceptAliasOut: { alias: string; concept_id: number; id: number; private: boolean; };
   ConceptCheckOut: { concept_id: number; evidence: string | Schemas["EvidenceOut"][]; label: string; source: string; state: string; };
@@ -43,8 +44,8 @@ export interface Schemas {
   CoursePageOut: { items: Schemas["CourseOut"][]; limit: number; next_before_id: number | null; total: number; };
   DecideIn: { choice: "continue" | "switch" | "drop"; target_track_id?: number | null; };
   DecisionOut: { concept_id: number | null; decision: string; };
-  DeepHealthFailOut: { checks: Schemas["HealthChecksOut"]; failed: string[]; status: "fail"; };
-  DeepHealthOkOut: { checks: Schemas["HealthChecksOut"]; status: "ok"; };
+  DeepHealthFailOut: { checks: Schemas["HealthChecksOut"]; cloud_usage: { [key: string]: Schemas["CloudTierUsageOut"]; }; failed: string[]; status: "fail"; };
+  DeepHealthOkOut: { checks: Schemas["HealthChecksOut"]; cloud_usage: { [key: string]: Schemas["CloudTierUsageOut"]; }; status: "ok"; };
   DismissIn: { key: string; };
   DocumentAccepted: { document_id: number; id: number; };
   DocumentOut: { error: string | null; page_count: number | null; status: string; text: string | null; };

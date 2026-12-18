@@ -1,4 +1,5 @@
-"""Per-user daily usage: spend in micro-USD and call count. Every query filters by user_id.
+"""Per-user daily usage: spend in micro-USD and call count. Every query filters by user_id,
+except sum_addon_usage_by_model (cloud usage counts for deep health, no user id returned).
 
 Money is integer micro-USD. add_usage is one atomic upsert: no read-then-write.
 """
@@ -70,6 +71,22 @@ def get_addon_usage(
         (str(row[0]), int(row[1]), int(row[2]), int(row[3]), int(row[4]), int(row[5]))
         for row in rows
     ]
+
+
+def sum_addon_usage_by_model(
+    conn: psycopg.Connection[Any], day: date
+) -> list[tuple[str, int, int, int]]:
+    """Return (model, input, output, calls) sums over all users on `day`, by model.
+
+    The one exception to the user_id rule: it reads every user's add-on rows and returns no user id.
+    Deep health uses it for cloud usage counts only.
+    """
+    rows = conn.execute(
+        "SELECT model, sum(input_tokens), sum(output_tokens), sum(calls) "
+        "FROM usage_addon_daily WHERE day = %s GROUP BY model ORDER BY model",
+        (day,),
+    ).fetchall()
+    return [(str(row[0]), int(row[1]), int(row[2]), int(row[3])) for row in rows]
 
 
 def get_usage(conn: psycopg.Connection[Any], user_id: int, day: date) -> tuple[int, int]:

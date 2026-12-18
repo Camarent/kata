@@ -588,6 +588,35 @@
         "title": "ClassificationOut",
         "type": "object"
       },
+      "CloudTierUsageOut": {
+        "description": "One cloud tier today (UTC), summed over all users: call and token counts, and whether a soft limit is reached.",
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "over_soft_limit": {
+            "title": "Over Soft Limit",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "calls",
+          "input_tokens",
+          "output_tokens",
+          "over_soft_limit"
+        ],
+        "title": "CloudTierUsageOut",
+        "type": "object"
+      },
       "ConceptAliasIn": {
         "properties": {
           "alias": {
@@ -1203,6 +1232,13 @@
           "checks": {
             "$ref": "#/components/schemas/HealthChecksOut"
           },
+          "cloud_usage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CloudTierUsageOut"
+            },
+            "title": "Cloud Usage",
+            "type": "object"
+          },
           "failed": {
             "items": {
               "type": "string"
@@ -1219,16 +1255,24 @@
         "required": [
           "status",
           "failed",
-          "checks"
+          "checks",
+          "cloud_usage"
         ],
         "title": "DeepHealthFailOut",
         "type": "object"
       },
       "DeepHealthOkOut": {
-        "description": "200: every check passes.",
+        "description": "200: every check passes. `cloud_usage` is keyed by tier name; empty when the usage cannot be read.",
         "properties": {
           "checks": {
             "$ref": "#/components/schemas/HealthChecksOut"
+          },
+          "cloud_usage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CloudTierUsageOut"
+            },
+            "title": "Cloud Usage",
+            "type": "object"
           },
           "status": {
             "const": "ok",
@@ -1238,7 +1282,8 @@
         },
         "required": [
           "status",
-          "checks"
+          "checks",
+          "cloud_usage"
         ],
         "title": "DeepHealthOkOut",
         "type": "object"
