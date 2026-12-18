@@ -42,6 +42,7 @@ HTTP_TIMEOUT_SECONDS = 10.0
 WORKER_USER = "worker"
 WORKER_DEVICE_LABEL = "worker-device"
 WORKER_SECRET_ENV = "KATA_WORKER_CLIENT_SECRET"
+LOCAL_ENABLED_ENV = "KATA_MODELS_LOCAL_ENABLED"
 WORKER_SECRET = "e2e-worker-client-secret"
 WORKER_TOKEN_ENDPOINT = "https://idp.example.test/token"
 # The add-on's side of the relay: it leases the local engine's calls and answers each one.
@@ -283,6 +284,7 @@ def running_worker(
     cfg: Config,
     fake_model: FakeModel,
     monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> Iterator[threading.Thread]:
     """The worker pull loop in a thread, using its machine token. Yields the worker thread.
 
@@ -298,6 +300,10 @@ def running_worker(
         monkeypatch.setattr(credentials.httpx, "post", _token_endpoint(token))
         worker_cfg = load_config(
             env={
+                # The example config ships local_enabled off, which drops every local tier. A test with the
+                # `relay_addon` fixture runs the local path, so the worker turns it on; a test that sets the
+                # variable itself keeps its value.
+                **({LOCAL_ENABLED_ENV: "true"} if "relay_addon" in request.fixturenames else {}),
                 **os.environ,
                 "KATA_LEARN_API_TOKEN_ENDPOINT": WORKER_TOKEN_ENDPOINT,
                 "KATA_WORKER_CORE_URL": live_core,
