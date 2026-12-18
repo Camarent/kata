@@ -41,7 +41,7 @@ Run [scripts/db/kata_db.py](../../scripts/db/kata_db.py) from repo root: `PYTHON
 - [scripts/deploy/replay_tombstone.py](../../scripts/deploy/replay_tombstone.py), [scripts/deploy/verify_counts.py](../../scripts/deploy/verify_counts.py) - restore drill helpers.
 
 ## scripts/smoke
-The real-model smoke (`scripts/smoke/real_model.py`, Anthropic API, cost cap) is removed in client-cloud phase 2. The server calls no model. The local smoke scripts below answer through the model object of [scripts/dev/dev_client.py](../../scripts/dev/dev_client.py), not a provider. `scripts/smoke/data/cases.json` and [scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py) (case loader, `shape_ok`, masking) stay.
+The real-model smoke (Anthropic API, cost cap) is removed in client-cloud phase 2. The server calls no model. The local smoke scripts below answer through the model object of [scripts/dev/dev_client.py](../../scripts/dev/dev_client.py), not a provider. `scripts/smoke/data/cases.json` and [scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py) (case loader, `shape_ok`, masking) stay.
 
 ## scripts/smoke: local capability audit
 [scripts/smoke/local_audit.py](../../scripts/smoke/local_audit.py) runs the audit cases against a local OpenAI-compatible model and prints a markdown table. It is opt-in and run by hand by a maintainer; check-all and CI never run it. Its verdicts feed `[local_capability]` ([config/kata.example.toml](../../config/kata.example.toml)): `kata-l`, `kata-m` or `cloud-only` per task class. The audit cases in [scripts/smoke/data/audit_cases.json](../../scripts/smoke/data/audit_cases.json) include one `exam_analyse` case.
