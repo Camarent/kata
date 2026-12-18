@@ -19,6 +19,7 @@ import { sortTrackRows } from "./trackViews";
 import type { TrackTreeInput } from "./trackTree";
 import { loadTrackList, loadTrackSources } from "./trackSources";
 import { pickTextFile, type PickedTextFile } from "./sourcePickers";
+import { applyThenReload } from "./panelApply";
 
 /** Steps between the track screens: back to the list, open add-source or quiz from the detail, back to the detail. */
 export function trackScreenNav(
@@ -233,14 +234,17 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     },
 
     onSortTracks(sort: TrackSortKey, order: SortOrder) {
-      if (state.tracks === undefined) return;
-      state.tracks = {
-        ...state.tracks,
-        sort,
-        order,
-        rows: sortTrackRows(state.tracks.rows, sort, order),
-      };
-      draw();
+      const tracks = state.tracks;
+      if (tracks === undefined) return;
+      // No reload: the apply and draw run synchronously before the helper returns.
+      void applyThenReload(draw, () => {
+        state.tracks = {
+          ...tracks,
+          sort,
+          order,
+          rows: sortTrackRows(tracks.rows, sort, order),
+        };
+      });
     },
 
     trackDetail: {

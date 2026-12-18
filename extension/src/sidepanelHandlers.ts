@@ -33,6 +33,7 @@ import { listAllowedSources, removeAllowedSource, trustAllowedSource } from "./c
 import { scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
 import { focusEndsAt, isFocusOn } from "./ui/card/focus";
+import { applyThenReload } from "./panelApply";
 
 /** Everything the handlers read or change; bootPanel owns each of them. */
 export interface PanelHandlerDeps {
@@ -85,29 +86,6 @@ export function clearPanelSession(state: PanelState): void {
 /** One queue row: a queued mark keeps no name, so its kind and id label it; it is not synced yet. */
 function queuedMarkView(mark: QueuedMark): QueuedMarkView {
   return { label: `${mark.kind} ${mark.id}`, state: mark.state, time: "", synced: false };
-}
-
-/**
- * Applies a panel change and draws it, then runs the optional reload and draws its result. A reload that
- * resolves false or throws runs the optional revert and draws again; with no revert the applied change stays.
- */
-async function applyThenReload(
-  draw: () => void,
-  apply: () => void,
-  reload?: () => Promise<boolean>,
-  revert?: () => void,
-): Promise<void> {
-  apply();
-  draw();
-  if (reload === undefined) return;
-  let ok: boolean;
-  try {
-    ok = await reload();
-  } catch {
-    ok = false;
-  }
-  if (!ok && revert !== undefined) revert();
-  draw();
 }
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
