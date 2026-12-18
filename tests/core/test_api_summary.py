@@ -174,7 +174,7 @@ def test_empty_reply_is_422_fails_the_job_and_stores_nothing(
 def _client_for_class(db: ScratchDatabase, cfg: Config, summary_class: str) -> TestClient:
     """A test client whose config copy sets the summary task class to `summary_class`."""
     sections = {section: dict(values) for section, values in cfg.sections.items()}
-    sections["targets"]["summary"] = "cloud" if summary_class == "cloud-only" else "local"
+    sections["model_chains"]["summary"] = ["low"] if summary_class == "cloud-only" else ["kata-l"]
     app = create_app(Config(sections=sections))
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:

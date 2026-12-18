@@ -11,8 +11,14 @@ import {
   RELAY_ANSWER_BUDGET_MS,
   REQUEST_TIMEOUT_MS,
 } from "./config";
-import type { RelayFailureReason, SecretGuard } from "./coreClientRelay";
+import type {
+  RelayAttempt,
+  RelayCall,
+  RelayFailureReason,
+  SecretGuard,
+} from "./coreClientRelay";
 import { loadCloudKey, type StoredCloudKey } from "./cloudKey";
+import { runRoute, type RouteDeps } from "./engineRoute";
 import { loadEngineOrder, type EngineOrder } from "./engineOrder";
 import {
   loadModelFallback,
@@ -40,13 +46,15 @@ import type { StorageArea } from "./tokenStore";
 /** How long a local probe answer is reused before the server is probed again. */
 const PROBE_CACHE_MS = 30000;
 
+/** attempts is set only on a routed call: the chain entries that ran and failed, in order. */
 export type EngineOutcome =
-  | { kind: "ok"; result: NeutralResult }
+  | { kind: "ok"; result: NeutralResult; attempts?: readonly RelayAttempt[] }
   | {
       kind: "failure";
       reason: RelayFailureReason;
       missing?: EngineMissing;
       guard?: SecretGuard;
+      attempts?: readonly RelayAttempt[];
     };
 
 export interface EngineClock {
@@ -251,16 +259,49 @@ async function attemptCloud(
 }
 
 /**
+ * Runs a leased call that carries a route through its add-on chain (runRoute). The outcome keeps the
+ * attempts that failed, so the relay can post them with the answer.
+ */
+async function runRouted(
+  call: RelayCall,
+  request: NeutralRequest,
+  deps: EngineDeps,
+  startedAt: number,
+): Promise<EngineOutcome> {
+  const routeDeps: RouteDeps = {
+    fetch: deps.fetch,
+    permissions: deps.permissions,
+    clock: deps.clock,
+    cache: deps.cache,
+    settings: await loadLocalModelSettings(deps.storage),
+    key: await loadCloudKey(deps.storage),
+    startedAt,
+    ...(deps.cloudGate === undefined ? {} : { cloudGate: deps.cloudGate }),
+  };
+  const run = await runRoute(call, request, routeDeps);
+  if (run.outcome.kind === "ok") {
+    await saveLastEngine(deps.storage, {
+      engine: run.outcome.result.engine,
+      at: deps.clock.now(),
+    });
+  }
+  return { ...run.outcome, attempts: run.attempts };
+}
+
+/**
  * Runs one relay call on the first usable engine in order. A failure of a usable engine falls through
  * to the next one; secret_blocked returns at once. Nothing is written to storage on a failure.
+ * A call with a route (the 4th argument) runs the route instead; the legacy order is then not read.
  */
 export async function runEngine(
   target: EngineName,
   request: NeutralRequest,
   deps: EngineDeps,
+  call?: RelayCall,
 ): Promise<EngineOutcome> {
   // Read before the first await: the answer budget starts at the lease, not after the storage reads.
   const startedAt = deps.clock.now();
+  if (call?.route !== undefined) return runRouted(call, request, deps, startedAt);
   const order = await loadEngineOrder(deps.storage);
   const ctx: EngineContext = {
     settings: await loadLocalModelSettings(deps.storage),

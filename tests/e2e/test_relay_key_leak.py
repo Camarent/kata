@@ -74,6 +74,8 @@ def fresh_poll_times(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def cloud_only(monkeypatch: pytest.MonkeyPatch) -> None:
     """Send the tag class to the cloud target alone. Set before running_worker loads its config."""
+    # The route table sends a class to the cloud alone when local is off ([models] local_enabled).
+    monkeypatch.setenv("KATA_MODELS_LOCAL_ENABLED", "false")
     monkeypatch.setenv(TARGETS_TAG_ENV, CLOUD_TARGET)
 
 

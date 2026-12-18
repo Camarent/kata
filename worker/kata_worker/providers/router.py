@@ -2,8 +2,9 @@
 
 `Router.route` and `route_vision` look up the target of the task class and call that provider
 once. The client engine does the fall-through between engines, so the router has no chain, no
-breaker, no policy and no cost cap. A `ProviderError` becomes `RouteExhausted` carrying the provider's code and one attempt. `build_router` reads the [targets]
-section and builds the two client providers over the relay.
+breaker, no policy and no cost cap. A `ProviderError` becomes `RouteExhausted` carrying the provider's code and one attempt. `build_router`
+takes each task class's target from the engine of the first tier in its model chain, and builds the
+two client providers over the relay.
 """
 
 from __future__ import annotations
@@ -13,13 +14,12 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from kata_core.config import (
-    TARGET_VALUES,
-    TARGETS_SECTION,
     TEMPERATURE_SECTION,
     TEMPERATURE_UNSET,
     Config,
 )
 from kata_core.jobs.failure import FailureCode, FailureOutcome
+from kata_core.model_routing import RoutingError, load_routing, require_classes, resolve_chain
 
 from kata_worker.core_client import CoreClient
 from kata_worker.providers.base import (
@@ -41,10 +41,6 @@ logger = logging.getLogger(__name__)
 
 NO_VISION: FailureOutcome = "no_vision"
 NOT_CONFIGURED: FailureOutcome = "not_configured"
-
-
-class RoutingError(Exception):
-    """The [routing] config or a Router chain is bad: unknown class or provider, or an empty chain."""
 
 
 class RouteExhausted(ProviderError):
@@ -115,15 +111,25 @@ class Router:
         task_class: str,
         system: str,
         user: str,
+        *,
+        skip_local: bool = False,
     ) -> Routed:
+        """Call the chain target of the task class; `skip_local` sends the call to the cloud target instead."""
         temperature = self._temperatures.get(task_class)
         return self._call(
             task_class,
             lambda provider: with_temperature(provider.complete, temperature, system, user),
+            skip_local=skip_local,
         )
 
     def route_vision(
-        self, task_class: str, system: str, user: str, images: Sequence[ImageInput]
+        self,
+        task_class: str,
+        system: str,
+        user: str,
+        images: Sequence[ImageInput],
+        *,
+        skip_local: bool = False,
     ) -> Routed:
         """Like `route`, but the target must take images; a text-only target is refused."""
         temperature = self._temperatures.get(task_class)
@@ -135,6 +141,7 @@ class Router:
                 ).text
             ),
             needs_vision=True,
+            skip_local=skip_local,
         )
 
     def _call(
@@ -143,9 +150,12 @@ class Router:
         call: Callable[[Provider], str],
         *,
         needs_vision: bool = False,
+        skip_local: bool = False,
     ) -> Routed:
         """Call the target provider once; a ProviderError becomes RouteExhausted."""
         target = self.target_of(task_class)
+        if skip_local:
+            target = CLOUD_TARGET
         provider = self._providers.get(target)
         if provider is None:
             self._log(f"route {task_class}: {target}={NOT_CONFIGURED}")
@@ -183,21 +193,15 @@ class Router:
         return Routed(reply=reply, engine=target)
 
 
-def _read_targets(cfg: Config) -> dict[str, str]:
-    """Task class -> target for every class in TASK_CLASSES; a missing or unknown value raises."""
-    table = cfg.sections.get(TARGETS_SECTION)
-    if table is None:
-        raise RoutingError(f"no [{TARGETS_SECTION}] section in config")
-    missing = [task_class for task_class in TASK_CLASSES if task_class not in table]
-    if missing:
-        raise RoutingError(f"no target in [{TARGETS_SECTION}] for task class: {', '.join(missing)}")
-    targets: dict[str, str] = {}
-    for task_class in TASK_CLASSES:
-        target = str(cfg.get(TARGETS_SECTION, task_class))
-        if target not in TARGET_VALUES:
-            raise RoutingError(f"unknown target {target} for task class {task_class}")
-        targets[task_class] = target
-    return targets
+def _targets_from_chains(cfg: Config) -> dict[str, str]:
+    """Task class -> target for every class in TASK_CLASSES: the engine of the first tier its chain calls.
+
+    With local_enabled false the local tiers are dropped, so every class targets "cloud". A chain
+    or config that does not load raises RoutingError from the model_routing checks.
+    """
+    routing = load_routing(cfg)
+    require_classes(routing, TASK_CLASSES)
+    return {task_class: resolve_chain(routing, task_class)[0].engine for task_class in TASK_CLASSES}
 
 
 def _temperatures(cfg: Config) -> dict[str, float]:
@@ -211,9 +215,9 @@ def _temperatures(cfg: Config) -> dict[str, float]:
 
 
 def build_router(cfg: Config, relay: CoreClient) -> Router:
-    """Build the Router from [targets] and the two client providers, local and cloud, over `relay`."""
+    """Build the Router from the model chains and the two client providers, local and cloud, over `relay`."""
     providers: dict[str, Provider] = {
         LOCAL_TARGET: ClientProvider(cfg, relay, LOCAL_TARGET),
         CLOUD_TARGET: ClientProvider(cfg, relay, CLOUD_TARGET),
     }
-    return Router(_read_targets(cfg), providers, logger.info, _temperatures(cfg))
+    return Router(_targets_from_chains(cfg), providers, logger.info, _temperatures(cfg))

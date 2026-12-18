@@ -39,7 +39,7 @@ def test_next_carries_only_id_lease_and_request(
 
     assert resp.status_code == 200
     body = resp.json()
-    assert set(body) == {"id", "lease_expires_at", "request", "kind", "target"}
+    assert set(body) == {"id", "lease_expires_at", "request", "kind", "target", "route"}
     assert (body["id"], body["request"], body["kind"]) == (job_id, "hello model", "relay.chat")
     assert body["target"] == "local"
     assert body["lease_expires_at"] is not None

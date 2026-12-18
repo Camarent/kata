@@ -314,7 +314,7 @@ def test_regenerate_cloud_only_without_token_still_queues_job(
     _set_ready(db, course_id)
     jobs_before = _job_count(db)
     sections = {name: dict(values) for name, values in cfg.sections.items()}
-    sections["targets"]["generate_course"] = "cloud"
+    sections["model_chains"]["generate_course"] = ["low"]
     monkeypatch.setattr(client.app.state, "cfg", Config(sections=sections))
 
     resp = client.post(f"/v1/courses/{course_id}/regenerate", headers=headers)

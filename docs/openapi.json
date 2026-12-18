@@ -207,6 +207,21 @@
       "AnswerRequest": {
         "description": "The neutral `result` of a call. A body with the removed raw `answer` string is refused with 400.",
         "properties": {
+          "attempts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Attempt"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempts"
+          },
           "result": {
             "$ref": "#/components/schemas/NeutralResult"
           }
@@ -240,6 +255,27 @@
           "topics"
         ],
         "title": "AreaOut",
+        "type": "object"
+      },
+      "Attempt": {
+        "additionalProperties": false,
+        "description": "One tier the add-on tried before it gave up: the tier name and why that tier failed.",
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/FailureReason"
+          },
+          "tier": {
+            "maxLength": 40,
+            "pattern": "^[a-z0-9-]+$",
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier",
+          "reason"
+        ],
+        "title": "Attempt",
         "type": "object"
       },
       "BlockStateIn": {
@@ -550,6 +586,20 @@
           "candidates"
         ],
         "title": "ClassificationOut",
+        "type": "object"
+      },
+      "CloudTierUsageOut": {
+        "description": "One cloud tier today (UTC): whether its soft limit is reached. No counts: they would show every user's usage.",
+        "properties": {
+          "over_soft_limit": {
+            "title": "Over Soft Limit",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "over_soft_limit"
+        ],
+        "title": "CloudTierUsageOut",
         "type": "object"
       },
       "ConceptAliasIn": {
@@ -1167,6 +1217,13 @@
           "checks": {
             "$ref": "#/components/schemas/HealthChecksOut"
           },
+          "cloud_usage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CloudTierUsageOut"
+            },
+            "title": "Cloud Usage",
+            "type": "object"
+          },
           "failed": {
             "items": {
               "type": "string"
@@ -1183,16 +1240,24 @@
         "required": [
           "status",
           "failed",
-          "checks"
+          "checks",
+          "cloud_usage"
         ],
         "title": "DeepHealthFailOut",
         "type": "object"
       },
       "DeepHealthOkOut": {
-        "description": "200: every check passes.",
+        "description": "200: every check passes. `cloud_usage` is keyed by tier name; empty when the usage cannot be read.",
         "properties": {
           "checks": {
             "$ref": "#/components/schemas/HealthChecksOut"
+          },
+          "cloud_usage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CloudTierUsageOut"
+            },
+            "title": "Cloud Usage",
+            "type": "object"
           },
           "status": {
             "const": "ok",
@@ -1202,7 +1267,8 @@
         },
         "required": [
           "status",
-          "checks"
+          "checks",
+          "cloud_usage"
         ],
         "title": "DeepHealthOkOut",
         "type": "object"
@@ -1535,6 +1601,21 @@
       "FailRequest": {
         "additionalProperties": false,
         "properties": {
+          "attempts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Attempt"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempts"
+          },
           "found_in": {
             "anyOf": [
               {
@@ -1588,7 +1669,12 @@
           "auth",
           "model_rejected",
           "no_engine",
-          "secret_blocked"
+          "secret_blocked",
+          "local_unreachable",
+          "local_timeout",
+          "local_busy",
+          "cloud_error",
+          "all_failed"
         ],
         "title": "FailureReason",
         "type": "string"
@@ -1981,7 +2067,12 @@
                   "provider_unavailable",
                   "no_cloud_key",
                   "no_engine",
-                  "secret_blocked"
+                  "secret_blocked",
+                  "local_unreachable",
+                  "local_timeout",
+                  "local_busy",
+                  "cloud_error",
+                  "all_failed"
                 ],
                 "type": "string"
               },
@@ -2649,6 +2740,16 @@
             "title": "Request",
             "type": "string"
           },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "target": {
             "anyOf": [
               {
@@ -3269,6 +3370,57 @@
           "relevance"
         ],
         "title": "ReviewConceptOut",
+        "type": "object"
+      },
+      "RouteEntry": {
+        "description": "One tier of a call's chain, in call order: the tier name, its engine, its model and its deadline.",
+        "properties": {
+          "deadline_ms": {
+            "title": "Deadline Ms",
+            "type": "integer"
+          },
+          "engine": {
+            "title": "Engine",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "tier": {
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier",
+          "engine",
+          "model",
+          "deadline_ms"
+        ],
+        "title": "RouteEntry",
+        "type": "object"
+      },
+      "RouteResponse": {
+        "description": "The chain a call runs through, with the one cloud retry backoff of the routing table.",
+        "properties": {
+          "cloud_retry_backoff_ms": {
+            "title": "Cloud Retry Backoff Ms",
+            "type": "integer"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/RouteEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries",
+          "cloud_retry_backoff_ms"
+        ],
+        "title": "RouteResponse",
         "type": "object"
       },
       "RuleOut": {
@@ -6230,7 +6382,7 @@
     },
     "/exam-mode/sessions/{session_id}/pages": {
       "post": {
-        "description": "Queue one page of text that no rule read, for the model fallback. 202 with `queued` true or false.\n\n409 when the session has ended. 413 when the text is over `max_page_chars`. `queued` is false,\nand nothing enters the lane, when `[targets] exam_analyse` is \"cloud\". The lane holds the text in\nRAM only and writes no row for it. 503 when the lane is full. The text is never logged or returned.",
+        "description": "Queue one page of text that no rule read, for the model fallback. 202 with `queued` true or false.\n\n409 when the session has ended. 413 when the text is over `max_page_chars`. `queued` is false,\nand nothing enters the lane, when the first tier of the `exam_analyse` model chain is \"cloud\".\nThe lane holds the text in RAM only and writes no row for it. 503 when the lane is full. The text is never logged or returned.",
         "operationId": "post_page_exam_mode_sessions__session_id__pages_post",
         "parameters": [
           {

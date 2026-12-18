@@ -7,13 +7,24 @@ export type AdapterFailureReason = "model_error" | "timeout" | "refused" | "auth
 /**
  * A failure. connectionDropped is set only when the fetch or the body read threw while the signal was
  * not aborted: the server refused or dropped the connection, so the same call may succeed on a retry.
+ * status is the HTTP status when the provider sent a reply.
  */
 export type AdapterOutcome =
   | { kind: "ok"; text: string; usage: NeutralUsage | null }
-  | { kind: "failure"; reason: AdapterFailureReason; connectionDropped?: true };
+  | { kind: "failure"; reason: AdapterFailureReason; connectionDropped?: true; status?: number };
 
 /** What an adapter needs to reach its provider. The key goes into request headers only. */
 export type AdapterConfig = { baseUrl: string; model: string; key: string };
+
+/** Optional behaviour of one call. A call that passes none behaves as before. */
+export type AdapterCallOptions = {
+  /** One retry after backoffMs when the reply is HTTP 429 or 5xx. Never after an aborted signal. */
+  retry?: { backoffMs: number };
+  /** Waits the backoff before the retry. Default: a setTimeout promise. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Leaves the temperature key out of the request body. */
+  omitTemperature?: boolean;
+};
 
 /** One cloud wire protocol: turns a neutral request into a provider call and back. */
 export interface CloudAdapter {
@@ -22,16 +33,25 @@ export interface CloudAdapter {
     config: AdapterConfig,
     fetchFn: CloudFetch,
     signal: AbortSignal,
+    options?: AdapterCallOptions,
   ): Promise<AdapterOutcome>;
 }
 
 type Posted =
-  | { kind: "body"; text: string }
-  | { kind: "failure"; reason: AdapterFailureReason; temperatureRejected?: boolean; connectionDropped?: true };
+  | { kind: "body"; text: string; status: number }
+  | {
+      kind: "failure";
+      reason: AdapterFailureReason;
+      status?: number;
+      temperatureRejected?: boolean;
+      connectionDropped?: true;
+    };
 
 /** A 400 reply whose body contains this text says the model refuses the temperature field. */
 const TEMPERATURE_REJECTED_MARKER = "temperature";
 const BAD_REQUEST_STATUS = 400;
+const RATE_LIMITED_STATUS = 429;
+const SERVER_ERROR_MIN_STATUS = 500;
 
 /** Models that answered 400 about temperature: later calls leave the field out. Lives while the worker lives. */
 const modelsRefusingTemperature = new Set<string>();
@@ -74,7 +94,8 @@ export async function readCapped(response: Response): Promise<string | null> {
 /**
  * POSTs the JSON payload and returns the raw body text. A thrown fetch or read is timeout when the
  * signal aborted, else model_error with connectionDropped set. Status 401/403 is auth, 400/404
- * model_rejected, other non-ok model_error, and a body over the cap refused.
+ * model_rejected, other non-ok model_error, and a body over the cap refused. Every failure after a
+ * reply carries that reply's status.
  */
 async function post(
   fetchFn: CloudFetch,
@@ -91,27 +112,52 @@ async function post(
       redirect: "error",
       signal,
     });
-    const statusReason = STATUS_REASONS.get(response.status);
+    const status = response.status;
+    const statusReason = STATUS_REASONS.get(status);
     if (statusReason !== undefined) {
-      if (response.status !== BAD_REQUEST_STATUS) return { kind: "failure", reason: statusReason };
+      if (status !== BAD_REQUEST_STATUS) return { kind: "failure", reason: statusReason, status };
       const errorText = await readCapped(response).catch(() => null);
       const rejected = errorText !== null && errorText.includes(TEMPERATURE_REJECTED_MARKER);
-      return { kind: "failure", reason: statusReason, temperatureRejected: rejected };
+      return { kind: "failure", reason: statusReason, status, temperatureRejected: rejected };
     }
-    if (!response.ok) return { kind: "failure", reason: "model_error" };
+    if (!response.ok) return { kind: "failure", reason: "model_error", status };
     const text = await readCapped(response);
-    if (text === null) return { kind: "failure", reason: "refused" };
-    return { kind: "body", text };
+    if (text === null) return { kind: "failure", reason: "refused", status };
+    return { kind: "body", text, status };
   } catch {
     if (signal.aborted) return { kind: "failure", reason: "timeout" };
     return { kind: "failure", reason: "model_error", connectionDropped: true };
   }
 }
 
-/** The adapter outcome of a failed post; the connection-level flag is kept only when set. */
+const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** One post, plus the single retry the options ask for: only on HTTP 429 or 5xx, never after an abort. */
+async function postWithRetry(
+  fetchFn: CloudFetch,
+  url: string,
+  headers: Record<string, string>,
+  payload: Record<string, unknown>,
+  signal: AbortSignal,
+  options: AdapterCallOptions,
+): Promise<Posted> {
+  const posted = await post(fetchFn, url, headers, payload, signal);
+  if (options.retry === undefined || posted.kind !== "failure" || signal.aborted) return posted;
+  const status = posted.status;
+  if (status !== RATE_LIMITED_STATUS && (status === undefined || status < SERVER_ERROR_MIN_STATUS)) return posted;
+  await (options.sleep ?? defaultSleep)(options.retry.backoffMs);
+  // The signal may have aborted during the backoff: then the retry is not sent.
+  if (signal.aborted) return posted;
+  return post(fetchFn, url, headers, payload, signal);
+}
+
+/** The adapter outcome of a failed post; the connection-level flag and the HTTP status are kept only when set. */
 function failedOutcome(posted: Extract<Posted, { kind: "failure" }>): AdapterOutcome {
-  if (posted.connectionDropped === true) return { kind: "failure", reason: posted.reason, connectionDropped: true };
-  return { kind: "failure", reason: posted.reason };
+  const status = posted.status === undefined ? {} : { status: posted.status };
+  if (posted.connectionDropped === true) {
+    return { kind: "failure", reason: posted.reason, connectionDropped: true, ...status };
+  }
+  return { kind: "failure", reason: posted.reason, ...status };
 }
 
 /** Parses a reply text as a JSON object; null when it is not valid JSON or not an object. */
@@ -181,14 +227,14 @@ function anthropicBody(request: NeutralRequest, model: string): Record<string, u
   };
 }
 
-function parseAnthropicReply(text: string, requestedModel: string): AdapterOutcome {
+function parseAnthropicReply(text: string, requestedModel: string, status: number): AdapterOutcome {
   const reply = parseJsonObject(text);
-  if (reply === null || !Array.isArray(reply.content)) return { kind: "failure", reason: "model_error" };
+  if (reply === null || !Array.isArray(reply.content)) return { kind: "failure", reason: "model_error", status };
   const replyText = reply.content
     .filter(isTextBlock)
     .map((block) => block.text)
     .join("");
-  if (replyText === "") return { kind: "failure", reason: "model_error" };
+  if (replyText === "") return { kind: "failure", reason: "model_error", status };
   return {
     kind: "ok",
     text: replyText,
@@ -197,7 +243,7 @@ function parseAnthropicReply(text: string, requestedModel: string): AdapterOutco
 }
 
 const anthropicAdapter: CloudAdapter = {
-  async call(request, config, fetchFn, signal) {
+  async call(request, config, fetchFn, signal, options = {}) {
     const headers: Record<string, string> = {
       "x-api-key": config.key,
       "anthropic-version": ANTHROPIC_API_VERSION,
@@ -205,15 +251,30 @@ const anthropicAdapter: CloudAdapter = {
       "Content-Type": "application/json",
     };
     const url = `${config.baseUrl}/v1/messages`;
-    const first = modelsRefusingTemperature.has(config.model) ? { ...request, temperature: null } : request;
-    let posted = await post(fetchFn, url, headers, anthropicBody(first, config.model), signal);
+    const omit = options.omitTemperature === true || modelsRefusingTemperature.has(config.model);
+    const first = omit ? { ...request, temperature: null } : request;
+    let posted = await postWithRetry(
+      fetchFn,
+      url,
+      headers,
+      anthropicBody(first, config.model),
+      signal,
+      options,
+    );
     if (posted.kind === "failure" && posted.temperatureRejected === true && first.temperature !== null) {
       // Newer models refuse the temperature field: remember that, and ask once more without it.
       modelsRefusingTemperature.add(config.model);
-      posted = await post(fetchFn, url, headers, anthropicBody({ ...request, temperature: null }, config.model), signal);
+      posted = await postWithRetry(
+        fetchFn,
+        url,
+        headers,
+        anthropicBody({ ...request, temperature: null }, config.model),
+        signal,
+        options,
+      );
     }
     if (posted.kind === "failure") return failedOutcome(posted);
-    return parseAnthropicReply(posted.text, config.model);
+    return parseAnthropicReply(posted.text, config.model, posted.status);
   },
 };
 
@@ -242,13 +303,13 @@ function openaiBody(request: NeutralRequest, model: string): Record<string, unkn
   };
 }
 
-function parseOpenAiReply(text: string, requestedModel: string): AdapterOutcome {
+function parseOpenAiReply(text: string, requestedModel: string, status: number): AdapterOutcome {
   const reply = parseJsonObject(text);
-  if (reply === null || !Array.isArray(reply.choices)) return { kind: "failure", reason: "model_error" };
+  if (reply === null || !Array.isArray(reply.choices)) return { kind: "failure", reason: "model_error", status };
   const first: unknown = reply.choices[0];
   const message = isRecord(first) ? first.message : undefined;
   if (!isRecord(message) || typeof message.content !== "string" || message.content === "") {
-    return { kind: "failure", reason: "model_error" };
+    return { kind: "failure", reason: "model_error", status };
   }
   return {
     kind: "ok",
@@ -258,19 +319,23 @@ function parseOpenAiReply(text: string, requestedModel: string): AdapterOutcome 
 }
 
 const openaiAdapter: CloudAdapter = {
-  async call(request, config, fetchFn, signal) {
+  async call(request, config, fetchFn, signal, options = {}) {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       ...(config.key === "" ? {} : { Authorization: `Bearer ${config.key}` }),
     };
-    const posted = await post(
+    const body = options.omitTemperature === true ? { ...request, temperature: null } : request;
+    const posted = await postWithRetry(
       fetchFn,
       `${config.baseUrl}/chat/completions`,
       headers,
-      openaiBody(request, config.model),
+      openaiBody(body, config.model),
       signal,
+      options,
     );
-    return posted.kind === "failure" ? failedOutcome(posted) : parseOpenAiReply(posted.text, config.model);
+    return posted.kind === "failure"
+      ? failedOutcome(posted)
+      : parseOpenAiReply(posted.text, config.model, posted.status);
   },
 };
 

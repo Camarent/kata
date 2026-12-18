@@ -14,6 +14,7 @@ const OIDC_TOKENS = {
 const HEALTH_OK = {
   status: "ok",
   checks: { db: true, migrations: true },
+  cloud_usage: {},
 } as const;
 
 /** In-memory storage area with the StorageArea shape. */

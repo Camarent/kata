@@ -29,11 +29,18 @@ class _StrictChecks(BaseModel):
     migrations: bool
 
 
+class _StrictCloudTier(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    over_soft_limit: bool
+
+
 class _StrictHealthOk(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["ok"]
     checks: _StrictChecks
+    cloud_usage: dict[str, _StrictCloudTier]
 
 
 class _StrictHealthFail(BaseModel):
@@ -42,6 +49,7 @@ class _StrictHealthFail(BaseModel):
     status: Literal["fail"]
     failed: list[str]
     checks: _StrictChecks
+    cloud_usage: dict[str, _StrictCloudTier]
 
 
 # The 13 operations of the Untyped routes inventory (docs/research/api-contract-routes.md).
@@ -96,8 +104,9 @@ def test_deep_health_200_has_no_failed_key(
 
     assert resp.status_code == 200
     body: dict[str, Any] = resp.json()
-    assert set(body) == {"status", "checks"}
-    assert body == {"status": "ok", "checks": {"db": True, "migrations": True}}
+    assert set(body) == {"status", "checks", "cloud_usage"}
+    assert body["status"] == "ok"
+    assert body["checks"] == {"db": True, "migrations": True}
 
 
 def test_deep_health_503_carries_failed_names(
@@ -115,6 +124,7 @@ def test_deep_health_503_carries_failed_names(
         "status": "fail",
         "failed": ["db", "migrations"],
         "checks": {"db": False, "migrations": False},
+        "cloud_usage": {},
     }
 
 

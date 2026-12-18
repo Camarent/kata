@@ -60,7 +60,10 @@ def fake_router(
 
     Every task class targets the first provider of the mapping, so a test that needs another
     target builds its Router directly. Each class's temperature comes from `temperatures`.
+    The cloud target answers from the same script as the first provider when the mapping names
+    no cloud provider: a retry after a bad local reply goes to the cloud, and the script goes on.
     """
-    first = next(iter(providers))
-    targets = {task_class: first for task_class in TASK_CLASSES}
-    return Router(targets, providers, log or [].append, temperatures=temperatures)
+    first_name = next(iter(providers))
+    targets = {task_class: first_name for task_class in TASK_CLASSES}
+    routed_providers = {"cloud": providers[first_name], **providers}
+    return Router(targets, routed_providers, log or [].append, temperatures=temperatures)

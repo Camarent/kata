@@ -9,17 +9,19 @@ so a worker whose lease expired cannot answer a call another worker now holds.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
 import psycopg
+from pydantic import BaseModel, ConfigDict, Field
 
 from kata_core.config import Config
 from kata_core.jobs.failure import FoundIn, SecretRule
 from kata_core.jobs.queue import Job, claim_next, complete, enqueue, fail, get_job, store_output
 from kata_core.relay.contract import NeutralResult, Target
+from kata_core.relay.cost_guard import warn_on_soft_limit_crossing
 from kata_core.storage.usage import add_addon_usage
 
 RelayKind = Literal["relay.chat", "relay.cloud"]
@@ -53,6 +55,26 @@ class FailureReason(StrEnum):
     MODEL_REJECTED = "model_rejected"
     NO_ENGINE = "no_engine"
     SECRET_BLOCKED = "secret_blocked"
+    LOCAL_UNREACHABLE = "local_unreachable"
+    LOCAL_TIMEOUT = "local_timeout"
+    LOCAL_BUSY = "local_busy"
+    CLOUD_ERROR = "cloud_error"
+    ALL_FAILED = "all_failed"
+
+
+# A tier name is a routing-table key: lowercase letters, digits and dashes. The pattern keeps a newline
+# or other control character out of the one log line each attempt trail is written to.
+MAX_TIER_NAME_CHARS = 40
+TIER_NAME_PATTERN = r"^[a-z0-9-]+$"
+
+
+class Attempt(BaseModel):
+    """One tier the add-on tried before it gave up: the tier name and why that tier failed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tier: str = Field(max_length=MAX_TIER_NAME_CHARS, pattern=TIER_NAME_PATTERN)
+    reason: FailureReason
 
 
 def enqueue_call(
@@ -122,11 +144,22 @@ def post_neutral_result(
         if not complete(conn, job_id, user_id, None, lease_expires_at):
             return False
         if result.usage is not None:
+            day = datetime.now(UTC).date()
+            model = result.usage.model or result.engine
             add_addon_usage(
                 conn,
                 user_id,
-                datetime.now(UTC).date(),
-                result.usage.model or result.engine,
+                day,
+                model,
+                result.usage.input_tokens,
+                result.usage.output_tokens,
+            )
+            warn_on_soft_limit_crossing(
+                conn,
+                cfg,
+                user_id,
+                day,
+                model,
                 result.usage.input_tokens,
                 result.usage.output_tokens,
             )
@@ -144,17 +177,20 @@ def post_failure(
     *,
     rule: SecretRule | None = None,
     found_in: FoundIn | None = None,
+    attempts: Sequence[Attempt] = (),
 ) -> bool:
     """Record `reason` as the failure of a leased relay call and mark it failed.
 
-    `rule` and `found_in` are stored beside `reason` when given; a call with only `reason` stores only
-    `reason`. Returns False when the call is not leased by `user_id` under `lease_expires_at`.
+    `rule`, `found_in` and non-empty `attempts` are stored beside `reason` when given; a call with only
+    `reason` stores only `reason`. Returns False when the call is not leased by `user_id` under `lease_expires_at`.
     """
     output: dict[str, Any] = {"reason": FailureReason(reason).value}
     if rule is not None:
         output["rule"] = rule
     if found_in is not None:
         output["found_in"] = found_in
+    if attempts:
+        output["attempts"] = [{"tier": item.tier, "reason": item.reason.value} for item in attempts]
     return _store_and_finish(
         conn,
         job_id,

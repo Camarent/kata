@@ -102,10 +102,11 @@ def test_cloud_target_answers_from_the_cloud_provider_only() -> None:
     assert local.calls == []
 
 
-def test_vision_class_defaults_to_the_cloud_target_in_the_example_config() -> None:
+def test_vision_class_targets_the_cloud_in_the_example_config() -> None:
     config = load_config(EXAMPLE_PATH, env={})
+    router = build_router(config, cast(CoreClient, _RelayAbsent()))
 
-    assert config.get("targets", VISION) == "cloud"
+    assert router.target_of(VISION) == "cloud"
 
 
 def test_failing_target_is_called_once_and_becomes_route_exhausted() -> None:
@@ -256,20 +257,23 @@ def test_build_router_reads_one_target_per_task_class_from_the_example_config() 
     assert isinstance(router, Router)
 
 
-def test_build_router_missing_target_section_raises() -> None:
+def test_build_router_task_class_without_chain_raises() -> None:
     cfg = load_config(EXAMPLE_PATH, env={})
-    sections = {name: value for name, value in cfg.sections.items() if name != "targets"}
+    chains = {
+        name: value for name, value in cfg.sections["model_chains"].items() if name != EXPLAIN
+    }
+    sections = {**cfg.sections, "model_chains": chains}
 
-    with pytest.raises(RoutingError, match=r"no \[targets\] section"):
+    with pytest.raises(RoutingError, match="task class explain has no model chain"):
         build_router(Config(sections=sections), cast(CoreClient, _RelayAbsent()))
 
 
-def test_build_router_unknown_target_value_raises() -> None:
+def test_build_router_chain_with_unknown_tier_raises() -> None:
     cfg = load_config(EXAMPLE_PATH, env={})
-    targets = {**cfg.sections["targets"], EXPLAIN: "moon"}
-    sections = {**cfg.sections, "targets": targets}
+    chains = {**cfg.sections["model_chains"], EXPLAIN: ["kata-x"]}
+    sections = {**cfg.sections, "model_chains": chains}
 
-    with pytest.raises(RoutingError):
+    with pytest.raises(RoutingError, match="names unknown tier 'kata-x'"):
         build_router(Config(sections=sections), cast(CoreClient, _RelayAbsent()))
 
 

@@ -47,7 +47,7 @@ class FakeClient:
 class CoreErrorRouter:
     """A router whose ledger call fails: route raises CoreError."""
 
-    def route(self, task_class: str, system: str, user: str) -> None:
+    def route(self, task_class: str, system: str, user: str, *, skip_local: bool = False) -> None:
         raise CoreError("ledger down")
 
 

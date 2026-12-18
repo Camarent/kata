@@ -55,6 +55,11 @@ REASONING_ONLY_MESSAGE = (
 # Failure reasons the core reports for the engine chooser, with their fixed message and error code.
 ENGINE_FAILURES: dict[str, tuple[str, FailureCode]] = {
     NO_ENGINE_REASON: (NO_ENGINE_MESSAGE, "no_engine"),
+    "local_unreachable": ("the local engine could not be reached", "local_unreachable"),
+    "local_timeout": ("the local engine did not answer in time", "local_timeout"),
+    "local_busy": ("the local engine is busy", "local_busy"),
+    "cloud_error": ("the cloud engine failed the call", "cloud_error"),
+    "all_failed": ("every engine failed the call", "all_failed"),
 }
 NO_KEY_REASON = "no_key"
 AUTH_REASON = "auth"

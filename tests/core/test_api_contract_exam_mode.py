@@ -32,9 +32,12 @@ RULE_FIELDS = ("id", "container", "option", "question", "picked", "groupBy")
 
 
 def _config(cfg: Config, exam_analyse: str) -> Config:
-    """A copy of `cfg` with the exam analysis task class set to `exam_analyse`."""
+    """A copy of `cfg` whose `exam_analyse` chain starts at a cloud tier ("cloud") or a local tier."""
     sections = {section: dict(values) for section, values in cfg.sections.items()}
-    sections["targets"]["exam_analyse"] = exam_analyse
+    sections["model_chains"]["exam_analyse"] = (
+        ["low"] if exam_analyse == "cloud" else ["kata-l", "low"]
+    )
+    sections["models"]["local_enabled"] = True  # the example sets false, which drops local tiers
     return Config(sections=sections)
 
 

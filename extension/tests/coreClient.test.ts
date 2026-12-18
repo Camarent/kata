@@ -508,7 +508,7 @@ describe("CoreClient course create, delete and limits", () => {
 });
 
 describe("CoreClient health probe", () => {
-  const KATA_OK: Routes["GET /v1/health/deep"]["response"] = { status: "ok", checks: { db: true, migrations: true } };
+  const KATA_OK: Routes["GET /v1/health/deep"]["response"] = { status: "ok", checks: { db: true, migrations: true }, cloud_usage: {} };
 
   it("GETs /v1/health/deep without an Authorization header and resolves with the report", async () => {
     const { fn, calls } = fakeRoute("GET /v1/health/deep", KATA_OK);
@@ -520,7 +520,7 @@ describe("CoreClient health probe", () => {
   });
 
   it("resolves for a kata 503 'fail' report, so the caller can show the failed checks", async () => {
-    const failed = { status: "fail", failed: ["db"], checks: { db: false, migrations: false } };
+    const failed = { status: "fail", failed: ["db"], checks: { db: false, migrations: false }, cloud_usage: {} };
     const { fn } = fakeUndeclared(503, failed);
     const client = new CoreClient({ baseUrl: BASE, timeoutMs: 500, fetchImpl: fn });
     await expect(client.probe()).resolves.toMatchObject({ status: "fail", checks: { db: false } });

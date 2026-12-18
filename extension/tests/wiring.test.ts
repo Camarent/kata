@@ -689,7 +689,7 @@ function signInIdentity(): NonNullable<ChromeLike["identity"]> {
  * endpoint; each answer can be replaced.
  */
 function signInFetch(
-  health: () => Response = () => coreReply("GET /v1/health/deep", { status: "ok", checks: { db: true, migrations: true } }),
+  health: () => Response = () => coreReply("GET /v1/health/deep", { status: "ok", checks: { db: true, migrations: true }, cloud_usage: {} }),
   token: () => Response = () =>
     new Response(JSON.stringify({ access_token: "acc-new", refresh_token: "ref-new", expires_in: 3600 }), { status: 200 }),
 ): typeof fetch {

@@ -193,7 +193,7 @@ describe("anthropic adapter", () => {
   it("maps 401 to auth", async () => {
     const { fetchFn } = fakeFetch(() => new Response("denied", { status: 401 }));
     const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "auth" });
+    expect(outcome).toEqual({ kind: "failure", reason: "auth", status: 401 });
   });
 
   it("retries once without temperature when the model refuses it", async () => {
@@ -236,7 +236,7 @@ describe("anthropic adapter", () => {
       return new Response('{"error":{"message":"bad model"}}', { status: 400 });
     };
     const outcome = await adapter.call(makeRequest({ temperature: 0 }), { ...ANTHROPIC_CONFIG, model: "claude-other400-test" }, fetchFn, new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected" });
+    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected", status: 400 });
     expect(n).toBe(1);
   });
 
@@ -247,20 +247,20 @@ describe("anthropic adapter", () => {
       return new Response('{"error":{"message":"temperature bad"}}', { status: 400 });
     };
     const outcome = await adapter.call(makeRequest({ temperature: 0 }), { ...ANTHROPIC_CONFIG, model: "claude-retryfail-test" }, fetchFn, new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected" });
+    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected", status: 400 });
     expect(n).toBe(2);
   });
 
   it("maps 404 to model_rejected", async () => {
     const { fetchFn } = fakeFetch(() => new Response("no such model", { status: 404 }));
     const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected" });
+    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected", status: 404 });
   });
 
   it("maps empty content to model_error", async () => {
     const { fetchFn } = fakeFetch(jsonResponse({ content: [] }));
     const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "model_error" });
+    expect(outcome).toEqual({ kind: "failure", reason: "model_error", status: 200 });
   });
 
   it("maps a thrown fetch to model_error while the signal is live", async () => {
@@ -355,19 +355,19 @@ describe("openai adapter", () => {
   it("maps 401 to auth", async () => {
     const { fetchFn } = fakeFetch(() => new Response("denied", { status: 401 }));
     const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "auth" });
+    expect(outcome).toEqual({ kind: "failure", reason: "auth", status: 401 });
   });
 
   it("maps 404 to model_rejected", async () => {
     const { fetchFn } = fakeFetch(() => new Response("no such model", { status: 404 }));
     const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected" });
+    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected", status: 404 });
   });
 
   it("maps empty content to model_error", async () => {
     const { fetchFn } = fakeFetch(jsonResponse({ choices: [{ message: { content: "" } }] }));
     const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "model_error" });
+    expect(outcome).toEqual({ kind: "failure", reason: "model_error", status: 200 });
   });
 
   it("maps a thrown fetch to model_error while the signal is live", async () => {
@@ -444,7 +444,7 @@ describe("openai adapter on saved model server samples", () => {
 
   it("maps the 404 sample to model_rejected", async () => {
     const outcomes = await sampleOutcomes();
-    expect(outcomes["model_not_found"]).toEqual({ kind: "failure", reason: "model_rejected" });
+    expect(outcomes["model_not_found"]).toEqual({ kind: "failure", reason: "model_rejected", status: 404 });
   });
 
   it("matches the golden results file; UPDATE_GOLDEN=1 rewrites it", async () => {

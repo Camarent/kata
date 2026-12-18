@@ -10,8 +10,9 @@ export interface Schemas {
   AllowedSourceOut: { host: string; id: number; status: string; tier: number; };
   AnswerIn: { choice: number; concept_id: number; question_id: number; };
   AnswerOut: { correct: boolean; state: string; };
-  AnswerRequest: { result: Schemas["NeutralResult"]; };
+  AnswerRequest: { attempts?: Schemas["Attempt"][] | null; result: Schemas["NeutralResult"]; };
   AreaOut: { area: string; counts: Schemas["CountsOut"]; topics: Schemas["kata_core__api__routes__review__TopicOut"][]; };
+  Attempt: { reason: Schemas["FailureReason"]; tier: string; };
   BlockStateIn: { concept_ids: number[]; };
   BlockStateOut: { state: string; };
   BudgetIn: { minutes_per_week: number; };
@@ -24,6 +25,7 @@ export interface Schemas {
   ChoiceIn: { concept_id: number; topic_id: number; word: string; };
   ClaimResponse: { id: number; kind: string; lease_expires_at?: string | null; payload: string; user_id: number; };
   ClassificationOut: { area: string; area_id: number; candidates: Schemas["CandidateOut"][]; topic: string; topic_id: number; };
+  CloudTierUsageOut: { over_soft_limit: boolean; };
   ConceptAliasIn: { alias: string; };
   ConceptAliasOut: { alias: string; concept_id: number; id: number; private: boolean; };
   ConceptCheckOut: { concept_id: number; evidence: string | Schemas["EvidenceOut"][]; label: string; source: string; state: string; };
@@ -42,8 +44,8 @@ export interface Schemas {
   CoursePageOut: { items: Schemas["CourseOut"][]; limit: number; next_before_id: number | null; total: number; };
   DecideIn: { choice: "continue" | "switch" | "drop"; target_track_id?: number | null; };
   DecisionOut: { concept_id: number | null; decision: string; };
-  DeepHealthFailOut: { checks: Schemas["HealthChecksOut"]; failed: string[]; status: "fail"; };
-  DeepHealthOkOut: { checks: Schemas["HealthChecksOut"]; status: "ok"; };
+  DeepHealthFailOut: { checks: Schemas["HealthChecksOut"]; cloud_usage: { [key: string]: Schemas["CloudTierUsageOut"]; }; failed: string[]; status: "fail"; };
+  DeepHealthOkOut: { checks: Schemas["HealthChecksOut"]; cloud_usage: { [key: string]: Schemas["CloudTierUsageOut"]; }; status: "ok"; };
   DismissIn: { key: string; };
   DocumentAccepted: { document_id: number; id: number; };
   DocumentOut: { error: string | null; page_count: number | null; status: string; text: string | null; };
@@ -56,8 +58,8 @@ export interface Schemas {
   ExamConceptOut: { concept_id: number; confirmed: boolean; correct: boolean; };
   ExamOut: { concepts: Schemas["ExamConceptOut"][]; id: number; origin: string; passed: boolean | null; score: number | null; status: string; taken_at: string; };
   ExtensionSettingsOut: { client_id: string; issuer: string; };
-  FailRequest: { found_in?: "system" | "user" | null; reason: Schemas["FailureReason"]; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
-  FailureReason: "model_error" | "timeout" | "refused" | "no_key" | "auth" | "model_rejected" | "no_engine" | "secret_blocked";
+  FailRequest: { attempts?: Schemas["Attempt"][] | null; found_in?: "system" | "user" | null; reason: Schemas["FailureReason"]; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
+  FailureReason: "model_error" | "timeout" | "refused" | "no_key" | "auth" | "model_rejected" | "no_engine" | "secret_blocked" | "local_unreachable" | "local_timeout" | "local_busy" | "cloud_error" | "all_failed";
   GoalIn: { deadline?: string | null; name: string; };
   GoalListOut: { id: number; item_count: number; name: string; };
   GoalOut: { created_at: string; deadline: string | null; id: number; known: number; name: string; pace: string; progress: number; projected_finish: string | null; total: number; track_id: number; velocity_per_day: number; };
@@ -71,7 +73,7 @@ export interface Schemas {
   ImportResponse: { created_topics: number; marked: number; };
   ItemIn: { action?: string; label?: string | null; minutes?: number | null; module_id?: number | null; };
   ItemOut: { action: string; label: string; minutes: number; module_id: number | null; position: number; };
-  JobFailRequest: { detail?: Schemas["ProviderOutcome"][] | null; error?: "relay_offline" | "relay_timeout" | "model_error" | "parse_error" | "provider_unavailable" | "no_cloud_key" | "no_engine" | "secret_blocked" | null; };
+  JobFailRequest: { detail?: Schemas["ProviderOutcome"][] | null; error?: "relay_offline" | "relay_timeout" | "model_error" | "parse_error" | "provider_unavailable" | "no_cloud_key" | "no_engine" | "secret_blocked" | "local_unreachable" | "local_timeout" | "local_busy" | "cloud_error" | "all_failed" | null; };
   JobStatusResponse: { known: boolean | null; output?: { [key: string]: unknown; } | null; status: string; topic: Schemas["TopicRef"] | null; };
   JobUsageIn: { micro_usd: number; };
   JokeOut: { attribution: string; licence_name: string; licence_url: string; source_id: string; text: string; };
@@ -95,7 +97,7 @@ export interface Schemas {
   NeutralResult: { engine: "local" | "cloud"; text: string; usage?: Schemas["NeutralUsage"] | null; v: 2; };
   NeutralUsage: { input_tokens: number; model: string; output_tokens: number; };
   NextOut: { choices: string[]; kind: string; picked: number | null; position: number; question: string; session_id: number; ticket: number; user_id: number; };
-  NextResponse: { id: number; kind: string; lease_expires_at: string | null; request: string; target?: "local" | "cloud" | null; };
+  NextResponse: { id: number; kind: string; lease_expires_at: string | null; request: string; route?: Schemas["RouteResponse"] | null; target?: "local" | "cloud" | null; };
   OutputRequest: { output: { [key: string]: unknown; }; };
   PageAcceptedOut: { queued: boolean; status: string; };
   PlacedOut: { minutes: number; position: number; };
@@ -114,6 +116,8 @@ export interface Schemas {
   ResultIn: { passed: boolean; picked_topic_ids: number[]; result_date: string; score: string; };
   ResultRequest: { category: string; topic: string; };
   ReviewConceptOut: { added_at: string; concept_id: number; label: string; last_viewed_at: string | null; relevance: number; state: string; };
+  RouteEntry: { deadline_ms: number; engine: string; model: string; tier: string; };
+  RouteResponse: { cloud_retry_backoff_ms: number; entries: Schemas["RouteEntry"][]; };
   RuleOut: { container: string; groupBy: string | null; id: string; option: string; picked: string; question: string; };
   RulesOut: { rules: Schemas["RuleOut"][]; version: number; };
   ScanConceptOut: { conceptId: number; label: string; state: "new" | "learning" | "known"; };

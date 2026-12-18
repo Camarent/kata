@@ -35,7 +35,7 @@ def _table_rows(text: str) -> dict[str, list[str]]:
         if not line.startswith("|"):
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        match = re.fullmatch(r"`([a-z_]+\.[a-z_]+)`", cells[0])
+        match = re.fullmatch(r"`([a-z_]+\.[a-z0-9_-]+)`", cells[0])
         if match:
             rows[match.group(1)] = cells
     return rows

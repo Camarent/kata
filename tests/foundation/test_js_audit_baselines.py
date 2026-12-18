@@ -52,7 +52,7 @@ def test_knip_baseline_entries_are_justified():
     text = (TOOLS / "knip-baseline.txt").read_text(encoding="utf-8")
     assert _unjustified_entries(text) == []
     assert "localModel" not in text
-    # exactly one entry: examRun.tsx (unmounted, pending owner decision)
+    # exactly one entry: examRun.tsx (unmounted: pending owner decision); engineRoute.ts is mounted by task-11
     assert len(_entries(TOOLS / "knip-baseline.txt")) == 1
 
 
