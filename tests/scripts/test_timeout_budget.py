@@ -53,6 +53,16 @@ def test_local_and_cloud_calls_fit_answer_budget(path: Path) -> None:
 
 
 @pytest.mark.parametrize("path", TOML_FILES, ids=lambda p: p.name)
+def test_every_chain_fits_answer_budget(path: Path) -> None:
+    data = _toml(path)
+    budget_ms = _ts_constants()["RELAY_ANSWER_BUDGET_MS"]
+    deadlines_s = {name: tier["deadline_seconds"] for name, tier in data["model_tiers"].items()}
+    for task_class, names in data["model_chains"].items():
+        chain_ms = sum(deadlines_s[name] for name in names) * MS_PER_S
+        assert chain_ms <= budget_ms, task_class
+
+
+@pytest.mark.parametrize("path", TOML_FILES, ids=lambda p: p.name)
 def test_leases_outlast_two_relay_calls(path: Path) -> None:
     data = _toml(path)
     twice_relay_timeout_s = 2 * data["relay"]["timeout_seconds"]

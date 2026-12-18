@@ -110,6 +110,23 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `targets.exam_analyse` | "local" | `KATA_TARGETS_EXAM_ANALYSE` |
 | `targets.quiz_generate` | "local" | `KATA_TARGETS_QUIZ_GENERATE` |
 | `targets.vision` | "cloud" | `KATA_TARGETS_VISION` |
+| `models.local_enabled` | false | `KATA_MODELS_LOCAL_ENABLED` |
+| `models.cloud_retry_backoff_seconds` | 2 | `KATA_MODELS_CLOUD_RETRY_BACKOFF_SECONDS` |
+| `model_tiers.kata-l` | {"engine": "local", "model": "", "deadline_seconds": 45, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_KATA-L` |
+| `model_tiers.kata-m` | {"engine": "local", "model": "", "deadline_seconds": 90, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_KATA-M` |
+| `model_tiers.low` | {"engine": "cloud", "model": "claude-haiku-5-5", "deadline_seconds": 60, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_LOW` |
+| `model_tiers.mid` | {"engine": "cloud", "model": "claude-sonnet-5-5", "deadline_seconds": 90, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_MID` |
+| `model_chains.tag` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_TAG` |
+| `model_chains.summary` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_SUMMARY` |
+| `model_chains.batch` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_BATCH` |
+| `model_chains.scan_classify` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_SCAN_CLASSIFY` |
+| `model_chains.explain` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXPLAIN` |
+| `model_chains.generate_course` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_GENERATE_COURSE` |
+| `model_chains.extract_syllabus` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXTRACT_SYLLABUS` |
+| `model_chains.scan_extract` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_SCAN_EXTRACT` |
+| `model_chains.quiz_generate` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_QUIZ_GENERATE` |
+| `model_chains.exam_analyse` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXAM_ANALYSE` |
+| `model_chains.vision` | ["mid"] | `KATA_MODEL_CHAINS_VISION` |
 | `policy.quiet_mark_enabled` | true | `KATA_POLICY_QUIET_MARK_ENABLED` |
 | `policy.quiet_mark_idle_seconds` | 600 | `KATA_POLICY_QUIET_MARK_IDLE_SECONDS` |
 | `policy.nudge_enabled` | true | `KATA_POLICY_NUDGE_ENABLED` |

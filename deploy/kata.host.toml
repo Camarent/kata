@@ -359,3 +359,26 @@ rules_path = ""
 max_rules = 50
 # Cap on the characters of one rule selector.
 max_selector_chars = 300
+
+[models]
+local_enabled = false
+cloud_retry_backoff_seconds = 2
+
+[model_tiers]
+kata-l = { engine = "local", model = "", deadline_seconds = 45, soft_limit_tokens = 0, soft_limit_calls = 0 }
+kata-m = { engine = "local", model = "", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
+low = { engine = "cloud", model = "claude-haiku-5-5", deadline_seconds = 60, soft_limit_tokens = 0, soft_limit_calls = 0 }
+mid = { engine = "cloud", model = "claude-sonnet-5-5", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
+
+[model_chains]
+tag = ["kata-l", "low"]
+summary = ["kata-l", "low"]
+batch = ["kata-l", "low"]
+scan_classify = ["kata-l", "low"]
+explain = ["kata-m", "mid"]
+generate_course = ["kata-m", "mid"]
+extract_syllabus = ["kata-m", "mid"]
+scan_extract = ["kata-m", "mid"]
+quiz_generate = ["kata-m", "mid"]
+exam_analyse = ["kata-m", "mid"]
+vision = ["mid"]

@@ -378,3 +378,33 @@ scan_extract = "local"
 exam_analyse = "local"
 quiz_generate = "local"
 vision = "cloud"
+
+# [models]: the model routing switch and retry backoff. local_enabled = false sends every task to its cloud tier alone.
+[models]
+local_enabled = false
+# Seconds the add-on waits before its one retry of a cloud call that failed with 429 or 5xx.
+cloud_retry_backoff_seconds = 2
+
+# [model_tiers]: one entry per tier. engine "local" (the client's own model, model "") or "cloud" (a named cloud model).
+# deadline_seconds: longest one call on the tier may take. soft_limit_tokens and soft_limit_calls: cloud usage level
+# that deep health reports as a warning; 0 means no limit.
+[model_tiers]
+kata-l = { engine = "local", model = "", deadline_seconds = 45, soft_limit_tokens = 0, soft_limit_calls = 0 }
+kata-m = { engine = "local", model = "", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
+low = { engine = "cloud", model = "claude-haiku-5-5", deadline_seconds = 60, soft_limit_tokens = 0, soft_limit_calls = 0 }
+mid = { engine = "cloud", model = "claude-sonnet-5-5", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
+
+# [model_chains]: per task class, the tiers in call order. Local tiers first, the cloud tier last.
+# Each chain's deadlines must add up to no more than the add-on's answer budget (195 s).
+[model_chains]
+tag = ["kata-l", "low"]
+summary = ["kata-l", "low"]
+batch = ["kata-l", "low"]
+scan_classify = ["kata-l", "low"]
+explain = ["kata-m", "mid"]
+generate_course = ["kata-m", "mid"]
+extract_syllabus = ["kata-m", "mid"]
+scan_extract = ["kata-m", "mid"]
+quiz_generate = ["kata-m", "mid"]
+exam_analyse = ["kata-m", "mid"]
+vision = ["mid"]

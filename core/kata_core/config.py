@@ -36,8 +36,16 @@ TEMPERATURE_MAX = 2
 # [targets]: per task class, where the answer is made: "local" (the client's model) or "cloud".
 TARGETS_SECTION = "targets"
 TARGET_VALUES = frozenset({"local", "cloud"})
+MODELS_SECTION = "models"
+MODEL_TIERS_SECTION = "model_tiers"
+MODEL_CHAINS_SECTION = "model_chains"
 # A section a host file may leave out (or leave partly out): its missing keys take the example value.
-OPTIONAL_SECTIONS = frozenset({TARGETS_SECTION})
+OPTIONAL_SECTIONS = frozenset(
+    {TARGETS_SECTION, MODELS_SECTION, MODEL_TIERS_SECTION, MODEL_CHAINS_SECTION}
+)
+# Sections whose keys are names the host file picks (tier and task class names): every key the host
+# file gives is read, not only the keys the example defines. load_routing checks their values.
+DYNAMIC_SECTIONS = frozenset({MODEL_TIERS_SECTION, MODEL_CHAINS_SECTION})
 # Single keys a host file may leave out (a host file written before the key existed): each takes its example value.
 OPTIONAL_KEYS = frozenset(
     {
@@ -81,6 +89,14 @@ def _read_toml(path: Path) -> dict[str, Any]:
         raise ConfigError(f"cannot read config {path}: {exc}") from exc
 
 
+def _inline_table(raw: str) -> dict[str, Any]:
+    """Parse one inline TOML table from an env value. Raises ValueError (TOMLDecodeError too) if not one."""
+    doc = tomllib.loads(f"value = {raw}")
+    if list(doc) != ["value"] or not isinstance(doc["value"], dict):
+        raise ValueError(raw)
+    return doc["value"]
+
+
 def _cast(raw: str, template: Any, name: str) -> Any:
     try:
         if isinstance(template, bool):
@@ -97,6 +113,9 @@ def _cast(raw: str, template: Any, name: str) -> Any:
         if isinstance(template, list):
             # Comma-separated list; an unsplit string would make list membership a substring test.
             return [item.strip() for item in raw.split(",") if item.strip()]
+        if isinstance(template, dict):
+            # A table (a [model_tiers] entry) takes one inline TOML table: {engine = "cloud", ...}.
+            return _inline_table(raw)
         return raw
     except ValueError as exc:
         raise ConfigError(f"env override {name} is not a valid {type(template).__name__}") from exc
@@ -154,7 +173,8 @@ def _section_values(
 ) -> Mapping[str, Any]:
     """The checked values of one section: each key from the file, its env override applied."""
     values: dict[str, Any] = {}
-    for field in keys:
+    fields = given if section in DYNAMIC_SECTIONS else keys
+    for field in fields:
         if field in given:
             value = given[field]
         elif (section, field) in OPTIONAL_KEYS:

@@ -35,6 +35,10 @@ def _toml_value(v: object) -> str:
         return '"' + v.replace('"', '\\"') + '"'
     if isinstance(v, bool):
         return "true" if v else "false"
+    if isinstance(v, list):
+        return "[" + ", ".join(_toml_value(item) for item in v) + "]"
+    if isinstance(v, dict):
+        return "{ " + ", ".join(f"{k} = {_toml_value(item)}" for k, item in v.items()) + " }"
     return str(v)
 
 
@@ -53,6 +57,9 @@ def test_example_has_required_sections() -> None:
     assert set(data) == {
         "core",
         "targets",
+        "models",
+        "model_tiers",
+        "model_chains",
         "database",
         "worker",
         "jobs",
