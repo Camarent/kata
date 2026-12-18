@@ -127,7 +127,13 @@ Invariant: a relay call runs only for the user that queued it. Without a user co
 The cap lives in these two handlers, not in the relay: the relay's own `[relay] max_request_bytes` still refuses a call over its cap with HTTP 413.
 
 ## Anthropic add-on name (`anthropic_addon`)
-`anthropic_addon` was the old name of the cloud model provider. Its `[provider_anthropic_addon]` config section is no longer read, and the worker has no provider module of that name. A cloud call now takes the same path as a local call: `ClientProvider` in `worker/kata_worker/providers/client.py` sends the request through the relay to the cloud key of the browser add-on, the extension that answers relay calls from the core. The config side is explained in [configuration](../configuration.md).
+`anthropic_addon` is the old name of the cloud model provider. It is not a provider any more: the worker has no module of that name, and the `[provider_anthropic_addon]` config section is no longer read.
+
+What it was, and what replaced it: the add-on is the browser extension that holds the user's Anthropic key and answers relay calls from the core. The worker never calls Anthropic itself. The `cloud` target of `Router` (the target a chain names for a task class) is served by `ClientProvider` in `worker/kata_worker/providers/client.py`, the same class that serves the `local` target. It queues a neutral request on the cloud relay kind (`CLOUD_KIND`, `relay.cloud`) for the job's user, polls until the add-on answers, and returns the reply text. A missing or rejected key comes back as a fixed message (`NO_CLOUD_KEY_MESSAGE`, `AUTH_MESSAGE`) that names the add-on settings.
+
+Who calls it: the job handlers, through `Router.route` and `Router.route_vision` only. The handler does not pick a cloud route itself; the first tier of the task class's chain decides whether the call goes to the `local` or the `cloud` target. `Router.route` with `skip_local=True` sends a call to the `cloud` target instead. A handler that uses `ask_json` (in `model_retry.py`) moves its retry attempts to the `cloud` target (`skip_local=True`) once a local reply fails to parse; the chain tier decides only the first attempt.
+
+How it differs from a direct cloud provider: a direct provider would hold the API key in the worker's config and call the API from the worker process. Here the key stays in the add-on, the worker only sees the answer, and the cloud call uses the same relay and polling code as the local call. The config side is explained in [configuration](../configuration.md).
 
 ## Depends on / used by
 - Depends on: `core/` (`kata_core.config.Config`) for settings; `kata_core.egress.scanner` (`scan`) on the core side; the core HTTP API (`/jobs/next` with `kind` query, `/jobs/{id}/result`, `/jobs/{id}/output`, `/jobs/{id}/fail`, and the relay routes the client providers use).
