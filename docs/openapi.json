@@ -6352,7 +6352,7 @@
     },
     "/exam-mode/sessions/{session_id}/pages": {
       "post": {
-        "description": "Queue one page of text that no rule read, for the model fallback. 202 with `queued` true or false.\n\n409 when the session has ended. 413 when the text is over `max_page_chars`. `queued` is false,\nand nothing enters the lane, when `[targets] exam_analyse` is \"cloud\". The lane holds the text in\nRAM only and writes no row for it. 503 when the lane is full. The text is never logged or returned.",
+        "description": "Queue one page of text that no rule read, for the model fallback. 202 with `queued` true or false.\n\n409 when the session has ended. 413 when the text is over `max_page_chars`. `queued` is false,\nand nothing enters the lane, when the first tier of the `exam_analyse` model chain is \"cloud\".\nThe lane holds the text in RAM only and writes no row for it. 503 when the lane is full. The text is never logged or returned.",
         "operationId": "post_page_exam_mode_sessions__session_id__pages_post",
         "parameters": [
           {

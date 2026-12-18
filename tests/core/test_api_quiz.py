@@ -143,7 +143,9 @@ def test_source_request_needs_bearer(client: TestClient, db: ScratchDatabase, cf
 def _client_for_class(db: ScratchDatabase, cfg: Config, quiz_class: str) -> TestClient:
     """A test client whose config copy sets the quiz generate task class to `quiz_class`."""
     sections = {section: dict(values) for section, values in cfg.sections.items()}
-    sections["targets"]["quiz_generate"] = "cloud" if quiz_class == "cloud-only" else "local"
+    sections["model_chains"]["quiz_generate"] = (
+        ["low"] if quiz_class == "cloud-only" else ["kata-l"]
+    )
     app = create_app(Config(sections=sections))
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:

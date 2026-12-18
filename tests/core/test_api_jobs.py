@@ -108,7 +108,7 @@ def test_cloud_only_kind_is_queued_without_a_token(
 ) -> None:
     """A kind whose class is cloud-only, with no token set, is queued: create_job never refuses it."""
     sections = {name: dict(values) for name, values in cfg.sections.items()}
-    sections["targets"]["summary"] = "cloud"  # page.summary maps to class summary
+    sections["model_chains"]["summary"] = ["low"]  # page.summary maps to class summary
     app = create_app(Config(sections=sections))
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:

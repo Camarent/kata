@@ -32,7 +32,10 @@ CLOCK: dict[str, datetime] = {"now": T0}
 def _config(cfg: Config, exam_analyse: str) -> Config:
     """A copy of `cfg` with the exam analysis task class set to `exam_analyse`."""
     sections = {section: dict(values) for section, values in cfg.sections.items()}
-    sections["targets"]["exam_analyse"] = "cloud" if exam_analyse == "cloud-only" else "local"
+    sections["model_chains"]["exam_analyse"] = (
+        ["low"] if exam_analyse == "cloud-only" else ["kata-l", "low"]
+    )
+    sections["models"]["local_enabled"] = True  # the example sets false, which drops local tiers
     return Config(sections=sections)
 
 

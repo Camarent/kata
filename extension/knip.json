@@ -6,7 +6,8 @@
     "src/background.ts!",
     "src/content.ts!",
     "src/bridge.ts!",
-    "src/sidepanelBoot.ts!"
+    "src/sidepanelBoot.ts!",
+    "vitest.live.config.mts!"
   ],
   "ignore": [
     "tests/helpers/preact.ts",

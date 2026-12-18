@@ -36,7 +36,7 @@ def _client_with(
     sections = {section: dict(values) for section, values in cfg.sections.items()}
     sections["reader"]["enabled"] = True
     sections["reader"].update(reader or {})
-    sections["targets"]["vision"] = "cloud" if vision_class == "cloud-only" else "local"
+    sections["model_chains"]["vision"] = ["low"] if vision_class == "cloud-only" else ["kata-l"]
     app = create_app(Config(sections=sections))
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:
