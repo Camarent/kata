@@ -115,6 +115,17 @@ def test_main_and_worktree_see_same_output(checkouts) -> None:
     assert _run(main, tool, home).stdout == _run(worktree, tool, home).stdout
 
 
+def test_repeat_run_gives_same_output(checkouts) -> None:
+    main, worktree, tool, home = checkouts
+    _write_config(main, ["kata-word", "other-word"])
+    first = _run(worktree, tool, home)
+    second = _run(worktree, tool, home)
+    assert first.returncode == 0
+    assert second.returncode == 0
+    assert json.loads(first.stdout) == ["kata-word", "other-word"]
+    assert json.loads(second.stdout) == ["kata-word", "other-word"]
+
+
 def test_worktree_copy_is_removed_after_fail(checkouts) -> None:
     main, worktree, tool, home = checkouts
     _write_config(main, ["blocked-word"])
