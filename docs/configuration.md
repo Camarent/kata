@@ -99,17 +99,6 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `temperature.quiz_generate` | "" | `KATA_TEMPERATURE_QUIZ_GENERATE` |
 | `temperature.vision` | "" | `KATA_TEMPERATURE_VISION` |
 | `temperature.exam_analyse` | "" | `KATA_TEMPERATURE_EXAM_ANALYSE` |
-| `targets.tag` | "local" | `KATA_TARGETS_TAG` |
-| `targets.explain` | "local" | `KATA_TARGETS_EXPLAIN` |
-| `targets.summary` | "local" | `KATA_TARGETS_SUMMARY` |
-| `targets.batch` | "local" | `KATA_TARGETS_BATCH` |
-| `targets.generate_course` | "local" | `KATA_TARGETS_GENERATE_COURSE` |
-| `targets.extract_syllabus` | "local" | `KATA_TARGETS_EXTRACT_SYLLABUS` |
-| `targets.scan_classify` | "local" | `KATA_TARGETS_SCAN_CLASSIFY` |
-| `targets.scan_extract` | "local" | `KATA_TARGETS_SCAN_EXTRACT` |
-| `targets.exam_analyse` | "local" | `KATA_TARGETS_EXAM_ANALYSE` |
-| `targets.quiz_generate` | "local" | `KATA_TARGETS_QUIZ_GENERATE` |
-| `targets.vision` | "cloud" | `KATA_TARGETS_VISION` |
 | `models.local_enabled` | false | `KATA_MODELS_LOCAL_ENABLED` |
 | `models.cloud_retry_backoff_seconds` | 2 | `KATA_MODELS_CLOUD_RETRY_BACKOFF_SECONDS` |
 | `model_tiers.kata-l` | {"engine": "local", "model": "", "deadline_seconds": 45, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_KATA-L` |
@@ -246,24 +235,25 @@ Pocket ID OIDC is the only sign-in method. Config holds names and ids only; a cl
 
 ## Removed sections
 
-The sections `[model]`, `[models]`, `[routing]`, `[local_capability]`, `[provider_*]`, `[model_vision]`
-and `[cost]` are removed and no longer described as current. A host file that still holds one of them
+The sections `[model]`, `[routing]`, `[local_capability]`, `[provider_*]`, `[model_vision]`, `[cost]` and `[targets]` are removed and no longer described as current. `[models]`, `[model_tiers]` and `[model_chains]` replace them (see below). A host file that still holds one of them
 is accepted and its sections are ignored without a warning.
 
-## Targets: local or cloud per task class
+## Model routing: tiers, chains and deadlines
 
-`[targets]` sets where each task class is answered: one key per task class, value `local` (the model
-on your own machine) or `cloud` (a hosted model service). The section is optional: an absent section
-or key takes the default. The defaults are `local` for every task class except `vision`, which
-defaults to `cloud`; they are the values in [config/kata.example.toml](../config/kata.example.toml).
-Each key can be overridden with the env var `KATA_TARGETS_<KEY>` (for example `KATA_TARGETS_VISION`).
+`[models]` holds the routing switch. `local_enabled` (default `false`) drops every local tier from every chain, so each task class calls its cloud tier alone. `cloud_retry_backoff_seconds` (default 2) is the wait before the add-on's one retry of a cloud call that failed with 429 or 5xx.
+
+`[model_tiers]` has one entry per tier, an inline table with `engine` (`local`: the client's own model, `model` ""; `cloud`: a named cloud model), `model`, `deadline_seconds` (the longest one call on the tier may take), and `soft_limit_tokens` and `soft_limit_calls` (the cloud usage level that deep health reports as a warning; 0 means no limit). Each key takes its env name from the table row.
+
+`[model_chains]` gives each task class its tiers in call order: local tiers first, the cloud tier last. A chain must name only known tiers, must end in a cloud tier, and its deadlines must add to no more than the answer budget of 195 s (`ANSWER_BUDGET_SECONDS`). An unusable table raises `RoutingError`: the core then leases the call without a route, and the worker refuses to start its router.
+
+The worker's target for a task class is the engine of the first tier of its chain (`_targets_from_chains`): `local` or `cloud`. The old `[targets]` table is removed and no key in it is read. The fallback rules and reason codes are in [docs/models.md](models.md).
 
 ## The anthropic_addon path: the add-on's cloud key
 
 `anthropic_addon` was the old config name of the cloud provider. Its `[provider_anthropic_addon]` section is in the removed sections above and is no longer read. The cloud path is now the cloud key of the browser add-on, the extension that answers relay calls from the core.
 
 - What it is: the owner's own model key, with a kind (`anthropic` or `openai`), a model, a base URL and the key. It is set in the add-on under Settings, Cloud key.
-- When it is chosen: a task class whose `[targets]` value is `cloud` (`vision` by default) goes to the add-on's cloud engine. The worker router picks the target; the request names no model, provider or URL.
+- When it is chosen: a task class whose chain's first tier is `cloud` (see `[model_chains]`) goes to the add-on's cloud engine. The worker router picks the target; the request names no model, provider or URL.
 - Where the key lives: in the add-on's local storage on the owner's machine, under the `cloudKey` item. It is never synced. It is plain text there, so anyone who can read that browser profile can read it.
 - The key never goes to the core. The core receives only the answer or a failure reason.
 - Without a key, a cloud job fails with the code `no_cloud_key`. Testing a key in Settings, Cloud key: a refusal (401 or 403) shows "The Anthropic key was refused", with a pointer to Settings. A cloud job the provider refuses is recorded by the core as `model_error`.
@@ -271,7 +261,7 @@ Each key can be overridden with the env var `KATA_TARGETS_<KEY>` (for example `K
 ## Concurrency and attempts
 
 - `worker.model_attempts` (default 2) is the number of model calls one worker job makes when its JSON reply does not parse; the second call adds a retry hint. It must be at least 1 (`ask_json` in `worker/kata_worker/model_retry.py`).
-- `worker.extract_concurrency` (default 3) is how many `scan.extract` jobs the worker runs at once when the `scan_extract` target is `local`. `extract_concurrency` clamps the value to 1 to 4 (`EXTRACT_CONCURRENCY_CAP`). A `cloud` target runs one at a time.
+- `worker.extract_concurrency` (default 3) is how many `scan.extract` jobs the worker runs at once when the `scan_extract` chain's first tier is `local`. `extract_concurrency` clamps the value to 1 to 4 (`EXTRACT_CONCURRENCY_CAP`). A `cloud` first tier runs one at a time.
 - `localConcurrency` is the add-on's setting `kata.localConcurrency` (extension, `SettingsStore`): the number of local-model calls the relay loop runs at once. Default 3, cap 4 (`LOCAL_CALL_CONCURRENCY_DEFAULT`, `LOCAL_CALL_CONCURRENCY_CAP`); a value that is not an integer gets the default.
 - The scan window is `SCAN_EXTRACT_WINDOW` = 4 (extension `conceptScan`): the number of `scan.extract` jobs the side panel keeps in flight at once. It is a constant, not a setting.
 
@@ -279,7 +269,7 @@ Each key can be overridden with the env var `KATA_TARGETS_<KEY>` (for example `K
 
 - `trainer.max_courses_per_user` caps the courses one user can hold. `POST /v1/courses` refuses a new course above the cap. `0` means unlimited.
 - Course names are unique per user. The side panel lists, creates and deletes courses.
-- Each task class is answered where its `[targets]` key says: `local` or `cloud`.
+- Each task class is answered where its `[model_chains]` entry says: the first tier's engine, `local` or `cloud`.
 - One worker program runs on the owner's machine and holds no model; model calls go to the owner's add-on. It polls core over outbound HTTP every `worker.poll_interval_seconds`, using the URL in `worker.core_url` and an OAuth bearer token fetched with `worker.client_id` and the secret from the env var `worker.client_secret_env` or the file `worker.client_secret_file` (token source: `kata_core.learn.credentials`).
 - The worker runs as the owning user, never as root. It accepts only a fixed allow-list of subcommands.
 - The control jobs `modelhost.up`, `modelhost.use`, `modelhost.measure` and `modelhost.status` go through the same job queue as the other jobs.

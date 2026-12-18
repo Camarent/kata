@@ -120,7 +120,7 @@ HTTP routes are listed in [docs/api.md](../api.md) (Routes table). Code entry po
 - [core/migrations/0024_joke_cache.sql](../../core/migrations/0024_joke_cache.sql) - `joke_cache`.
 - [core/migrations/0025_exam_mode.sql](../../core/migrations/0025_exam_mode.sql) - `exam_mode_session`, `exam_mode_signal`, `exam_mode_proposal_decision` (exam mode recorder core; see "Exam mode (recorder core)").
 - `core/kata_core/summary/`, `core/kata_core/reader/` and `core/kata_core/jokes/` - page summary, reader document and joke jobs.
-- No cloud check on the server: the job routes take no cloud token and answer no 409 for a missing one. Where a model call runs is set by the worker's `[targets]` table, not by the core.
+- No cloud check on the server: the job routes take no cloud token and answer no 409 for a missing one. Where a model call runs is set by the task class's chain in `[model_chains]`, not by the core.
 
 ## Invariants and gotchas
 - Sign-in is OIDC only: the bearer is a Pocket ID access token checked by [core/kata_core/auth/oidc.py](../../core/kata_core/auth/oidc.py). Kata issues no token and stores no code; a machine token gets 403 outside `[oidc] machine_routes`.
@@ -297,7 +297,7 @@ Purpose: the queue for model calls that a client's add-on answers. The worker qu
 - [core/kata_core/jobs/failure.py](../../core/kata_core/jobs/failure.py): the fixed failure reason codes, now including `no_engine` and `secret_blocked`. A code never carries a host or URL.
 
 - Presence: `GET /relay/presence` reports whether the user's add-on polled `/relay/next` for the asked `kind` within `relay.presence_window_seconds`; the two kinds are tracked apart. Poll times live in process memory, so a core restart reads false until the next poll. Presence lives in core process memory in core/kata_core/relay/service.py. It is right only with one core process. With several workers a false negative sends the call to the cloud, which is the safe fallback.
-- Model table and fallback: core names no model. The task-class targets come from `[targets]` (default `local`, `vision` `cloud`); a relay caller waits `relay.timeout_seconds` (210 in [config/kata.example.toml](../../config/kata.example.toml)) before the cloud fallback starts.
+- Model table and fallback: core names no model. The route on lease (`_route_for`) carries the task class's tiers with their deadlines, with local tiers dropped when `local_enabled` is off; the answer's `attempts` are stored with a failure, and the cost guard's per-tier totals feed deep health `cloud_usage`. A relay caller waits `relay.timeout_seconds` (210 in [config/kata.example.toml](../../config/kata.example.toml)) before the cloud fallback starts.
 - Guard report and failure Details: `POST /relay/{job_id}/fail` stores the fixed `reason`, and optionally `rule` and `found_in` (the `FailRequest` body, [core/kata_core/api/routes/relay.py](../../core/kata_core/api/routes/relay.py)). The stored values come from fixed vocabularies and never carry matched text.
 - No breaker: the worker has none. The presence check above finds an offline add-on, and the call fails at once with `relay_offline`.
 
