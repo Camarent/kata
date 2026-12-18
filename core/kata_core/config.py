@@ -8,6 +8,7 @@ the loaded file, and env vars override the file value, cast to its type.
 from __future__ import annotations
 
 import functools
+import logging
 import os
 import tomllib
 from collections.abc import Mapping
@@ -16,6 +17,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+logger = logging.getLogger(__name__)
 CONFIG_ENV = "KATA_CONFIG"
 ENV_PREFIX = "KATA"
 EXAMPLE_PATH = Path(__file__).resolve().parents[2] / "config" / "kata.example.toml"
@@ -33,16 +35,13 @@ TEMPERATURE_UNSET = ""
 TEMPERATURE_MIN = 0
 TEMPERATURE_MAX = 2
 
-# [targets]: per task class, where the answer is made: "local" (the client's model) or "cloud".
+# Removed [targets] section: a host file that still holds it loads, and load_config logs one warning.
 TARGETS_SECTION = "targets"
-TARGET_VALUES = frozenset({"local", "cloud"})
 MODELS_SECTION = "models"
 MODEL_TIERS_SECTION = "model_tiers"
 MODEL_CHAINS_SECTION = "model_chains"
 # A section a host file may leave out (or leave partly out): its missing keys take the example value.
-OPTIONAL_SECTIONS = frozenset(
-    {TARGETS_SECTION, MODELS_SECTION, MODEL_TIERS_SECTION, MODEL_CHAINS_SECTION}
-)
+OPTIONAL_SECTIONS = frozenset({MODELS_SECTION, MODEL_TIERS_SECTION, MODEL_CHAINS_SECTION})
 # Sections whose keys are names the host file picks (tier and task class names): every key the host
 # file gives is read, not only the keys the example defines. load_routing checks their values.
 DYNAMIC_SECTIONS = frozenset({MODEL_TIERS_SECTION, MODEL_CHAINS_SECTION})
@@ -191,11 +190,6 @@ def _section_values(
                 f"{section}.{field} must be an integer >= {MAX_COURSES_UNLIMITED} "
                 f"(0 = unlimited), got a {type(value).__name__}"
             )
-        if section == TARGETS_SECTION and not (isinstance(value, str) and value in TARGET_VALUES):
-            raise ConfigError(
-                f"{section}.{field} must be one of {sorted(TARGET_VALUES)}, "
-                f"got a {type(value).__name__}"
-            )
         values[field] = value
     return MappingProxyType(values)
 
@@ -223,6 +217,13 @@ def load_config(
             # Example values first: a key the host file leaves out takes its example value.
             given = {**keys, **given}
         sections[section] = _section_values(section, keys, given, env, file_arg)
+    if TARGETS_SECTION in file_data:
+        logger.warning(
+            "[%s] in %s is ignored: each task class takes its target from [%s] now",
+            TARGETS_SECTION,
+            file_arg,
+            MODEL_CHAINS_SECTION,
+        )
     return Config(sections=MappingProxyType(sections))
 
 

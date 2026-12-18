@@ -139,19 +139,6 @@ quiz_generate = ""
 vision = ""
 exam_analyse = ""
 
-[targets]
-tag = "local"
-explain = "local"
-summary = "local"
-batch = "local"
-generate_course = "local"
-extract_syllabus = "local"
-scan_classify = "local"
-scan_extract = "local"
-exam_analyse = "local"
-quiz_generate = "local"
-vision = "cloud"
-
 [policy]
 quiet_mark_enabled = true
 quiet_mark_idle_seconds = 600

@@ -56,7 +56,6 @@ def test_example_has_required_sections() -> None:
     data = tomllib.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
     assert set(data) == {
         "core",
-        "targets",
         "models",
         "model_tiers",
         "model_chains",
@@ -241,30 +240,6 @@ def test_env_overrides_each_key_with_cast(tmp_path: Path) -> None:
     assert cfg.get("worker", "request_timeout_seconds") == 90
 
 
-@pytest.mark.parametrize("value", ["local", "cloud"])
-def test_targets_accepts_known_values(tmp_path: Path, value: str) -> None:
-    path = _copy_example(tmp_path)
-    cfg = load_config(path, env={"KATA_TARGETS_SUMMARY": value})
-    assert cfg.get("targets", "summary") == value
-
-
-@pytest.mark.parametrize("bad", ["kata-l", "", "Cloud"])
-def test_targets_bad_env_value_raises(tmp_path: Path, bad: str) -> None:
-    path = _copy_example(tmp_path)
-    with pytest.raises(ConfigError, match="targets.summary"):
-        load_config(path, env={"KATA_TARGETS_SUMMARY": bad})
-
-
-def test_targets_error_does_not_echo_env_value(tmp_path: Path) -> None:
-    path = _copy_example(tmp_path)
-    with pytest.raises(ConfigError) as info:
-        load_config(path, env={"KATA_TARGETS_SUMMARY": "s3cret-x"})
-    message = str(info.value)
-    assert "s3cret-x" not in message
-    assert "got a str" in message
-    assert "targets.summary" in message
-
-
 def test_course_limit_error_does_not_echo_file_value(tmp_path: Path) -> None:
     path = _copy_example(tmp_path)
     text = path.read_text(encoding="utf-8")
@@ -324,34 +299,27 @@ def test_decoy_unknown_env_key_ignored(tmp_path: Path) -> None:
         cfg.get("unknown", "key")
 
 
-def test_host_file_without_targets_takes_example_values(tmp_path: Path) -> None:
+def test_host_file_without_targets_loads_without_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     path = _copy_example(tmp_path)
-    _cut_section(path, "targets")
-    cfg = load_config(path, env={})
-    assert cfg.get("targets", "vision") == "cloud"
-    assert cfg.get("targets", "tag") == "local"
+    with caplog.at_level(logging.WARNING, logger="kata_core.config"):
+        cfg = load_config(path, env={})
+    assert "targets" not in cfg.sections
+    assert _config_warnings(caplog) == []
 
 
-def test_host_targets_key_overrides_and_rest_take_example_values(tmp_path: Path) -> None:
+def test_host_targets_section_loads_with_one_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     path = _copy_example(tmp_path)
-    _cut_section(path, "targets")
     path.write_text(
         path.read_text(encoding="utf-8") + '[targets]\ntag = "cloud"\n', encoding="utf-8"
     )
-    cfg = load_config(path, env={})
-    assert cfg.get("targets", "tag") == "cloud"
-    assert cfg.get("targets", "explain") == "local"
-    assert cfg.get("targets", "vision") == "cloud"
-
-
-def test_targets_value_outside_allowed_raises_naming_key(tmp_path: Path) -> None:
-    path = _copy_example(tmp_path)
-    _cut_section(path, "targets")
-    path.write_text(
-        path.read_text(encoding="utf-8") + '[targets]\ntag = "maybe"\n', encoding="utf-8"
-    )
-    with pytest.raises(ConfigError, match="targets.tag"):
-        load_config(path, env={})
+    with caplog.at_level(logging.WARNING, logger="kata_core.config"):
+        cfg = load_config(path, env={})
+    assert "targets" not in cfg.sections
+    assert len(_config_warnings(caplog)) == 1
 
 
 def test_host_file_missing_core_still_raises(tmp_path: Path) -> None:
@@ -411,6 +379,5 @@ def test_old_host_file_loads_and_ignores_every_old_section(
     assert old
     with caplog.at_level(logging.WARNING, logger="kata_core.config"):
         cfg = load_config(OLD_HOST, env={})
-    assert _config_warnings(caplog) == []
+    assert len(_config_warnings(caplog)) == 1
     assert not old & set(cfg.sections)
-    assert cfg.get("targets", "vision") == "cloud"
