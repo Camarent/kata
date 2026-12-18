@@ -37,6 +37,7 @@ def _text(driver: Any, selector: str) -> str:
     return driver.execute_script(f"return document.querySelector('{selector}').textContent")
 
 
+@pytest.mark.core
 def test_panel_course_page_with_version(browser_name: str, driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     open_panel(driver, browser_name)

@@ -8,20 +8,30 @@ The gate levels must fit these wall-time limits:
 | merge | `scripts/dev/check-all.sh --merge` | 5 min (300 s) |
 | full | [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) | 9 min (540 s) |
 
-The merge level runs the browser smoke (or the full browser tier when the diff touches scripts/dev/extension-paths.txt) as one concurrent job with pytest, the extension and the editor. The final level runs every browser case in the same way. The browser cases run under pytest-xdist, `-n auto` capped at 2 workers (BROWSER_MAX_WORKERS in scripts/dev/check-all.sh). The browser job runs only when Firefox and geckodriver are installed ([scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh)); otherwise it prints a skip line. `--setup` on a fresh `.venv` also installs [requirements-browser.txt](../requirements-browser.txt) when that file exists.
+The merge and final levels run their browser jobs concurrently with pytest, the extension and the editor. The browser cases run under pytest-xdist, `-n auto` capped at 2 workers (BROWSER_MAX_WORKERS in scripts/dev/check-all.sh). The browser job runs only when Firefox and geckodriver are installed ([scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh)); otherwise it prints a skip line. `--setup` on a fresh `.venv` also installs [requirements-browser.txt](../requirements-browser.txt) when that file exists.
 
 Which gate runs what:
 
 - The task gate runs the unit level plus the task's own tests. It does not run browser tests.
-- The merge level runs once per stage. It runs the browser smoke, or the full browser tier when the diff touches scripts/dev/extension-paths.txt.
+- The merge level runs once per stage. It runs the browser smoke only.
 - The final gate (the full level) runs once per stage. It runs every suite, including all browser tests.
-- Browser tests run at merge (smoke only, or the full tier when extension paths changed) and at the final gate. The unit level excludes them (`-m 'not browser'`).
+- Browser tests run at merge (smoke only), at the final level (core cases) and at the full level (every browser case). The unit level excludes them (`-m 'not browser'`).
+
+The three levels, with the exact command and what each runs:
+
+| Level | Command | Contents |
+|---|---|---|
+| merge | `scripts/dev/check-all.sh --merge` | Lint (ruff, mypy), then the shared extension build and browser deps, then concurrent jobs: pytest `-m 'not e2e and not browser'` with coverage; extension build and test; editor test; browser smoke `-m 'browser and smoke'`, one job per engine (firefox, chrome). |
+| final | `scripts/dev/check-all.sh --final` | The merge jobs, plus one browser job per engine: firefox `-m 'browser and firefox and core'` and chrome `-m 'browser and chrome and core'`. |
+| CI | [ci.yml](../.github/workflows/ci.yml), on pull request, push to master and manual dispatch | Jobs: `checks` (ruff, mypy, pytest `-m 'not flaky and not browser' -n auto`, extension build and test, editor build and test); `browser-chrome` (full Chrome tier, `pytest tests/browser -m 'browser and chrome' -n auto --maxprocesses 2`; Firefox is not run in CI, it stays local); `extension-package` (build, bundle check, zip); `secrets` (gitleaks over the full history); `privacy` (personal-address blocklist). |
+
+Each browser run keeps its profiles and Chrome temp dirs under one per-run root, `kata-browser-<pid>-<rand>` in `RUN_ROOT_BASE` (`/tmp`); the run removes it on SIGTERM, and the next run sweeps roots whose pid is dead.
 
 Gate purposes:
 
 - Task gate: checks the files the task touched, fast. It runs the unit level plus the task's own tests.
 - Unit level (`scripts/dev/check-all.sh --unit`): checks pure logic. It excludes integration, e2e, smoke and browser tests.
-- Merge level (`scripts/dev/check-all.sh --merge`): checks that the merged tasks work together, fast enough to run per stage. Its browser part is the smoke `tests/browser/test_panel_flow.py::test_panel_flow` (marked `smoke`), one case per engine, or the full tier when the diff from KATA_MERGE_BASE touches scripts/dev/extension-paths.txt.
+- Merge level (`scripts/dev/check-all.sh --merge`): checks that the merged tasks work together, fast enough to run per stage. Its browser part is the smoke `tests/browser/test_panel_flow.py::test_panel_flow` (marked `smoke`), one case per engine.
 - Final gate (full level, `scripts/dev/check-all.sh`): checks the whole system and runs all browser tests, once per stage.
 
 Targets are set for an 8-core Linux machine. Measure a level as one bare run of `check-all.sh` at that level, wall time, on an idle machine.

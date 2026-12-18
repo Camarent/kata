@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from browser.panel_page import (
     deep_click,
     deep_click_collapsed_icon,
@@ -77,6 +79,7 @@ def _stub_routes() -> dict[str, Any]:
     }
 
 
+@pytest.mark.core
 def test_block_menu_opens_on_hover_and_ignore_sends_request(
     browser_name: str, driver: Any, page_server: str
 ) -> None:

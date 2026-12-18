@@ -11,6 +11,8 @@ from __future__ import annotations
 import functools
 import json
 import os
+import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -25,6 +27,7 @@ import pytest
 
 from browser.chrome_extension import _extension_with_loopback_grant, _load_chrome_extension
 from browser.failure_artifacts import record_if_failed
+from browser.profile_root import install_sigterm_cleanup, make_run_root, sweep_dead_roots
 from browser.shared_browser import (
     LOOPBACK_HOST_PATTERN,
     _discard_shared,
@@ -49,9 +52,10 @@ CHROME_LOADED_PATH_ENV = "KATA_BROWSER_CHROME_EXTENSION_PATH"
 FIREFOX_GECKO_ID = "kata@kata.invalid"
 # Fixed uuid for the Firefox extension origin: moz-extension://<uuid>/sidepanel.html is known.
 FIREFOX_EXTENSION_UUID = "6f1c3d2e-8a4b-4c5d-9e7f-0a1b2c3d4e5f"
+# Every browser profile and Chrome temp dir lives under one per-run root (profile_root.py) in this base.
 # Chrome creates its singleton socket under TMPDIR; unix socket paths are limited to 108 bytes, so a
-# long TMPDIR (a scratch dir) makes Chrome exit at start. Chrome gets its own short temp dir here.
-CHROME_TMP_ROOT = "/tmp"
+# long TMPDIR (a scratch dir) makes Chrome exit at start. The base stays short for that reason.
+RUN_ROOT_BASE = Path("/tmp")
 BROWSER_NAMES = ["firefox", "chrome"]
 # Firefox content-override value per colour scheme: 0 forces dark, 1 forces light.
 FIREFOX_SCHEME_OVERRIDE = {"dark": 0, "light": 1}
@@ -60,6 +64,28 @@ FIREFOX_SCHEME_OVERRIDE = {"dark": 0, "light": 1}
 class _QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         return
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Register the core marker: strict markers reject a marker that is not registered."""
+    config.addinivalue_line("markers", "core: a browser case of the core set, selected by hand")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def browser_run_root() -> Iterator[Path]:
+    """This run's root for browser profiles and temp dirs. Dead runs' roots are swept at start.
+
+    A SIGTERM to this process removes the root too (install_sigterm_cleanup); teardown removes it
+    and restores the previous SIGTERM handler.
+    """
+    sweep_dead_roots(RUN_ROOT_BASE)
+    root = make_run_root(RUN_ROOT_BASE)
+    previous = install_sigterm_cleanup(root)
+    try:
+        yield root
+    finally:
+        signal.signal(signal.SIGTERM, previous if previous is not None else signal.SIG_DFL)
+        shutil.rmtree(root, ignore_errors=True)
 
 
 @pytest.fixture(params=BROWSER_NAMES)
@@ -168,6 +194,7 @@ def driver(
     color_scheme: str,
     loopback_grant: bool,
     granted_hosts: list[str],
+    browser_run_root: Path,
 ) -> Iterator[Any]:
     """A headless selenium driver with the built extension loaded. Reset or quit at teardown.
 
@@ -176,20 +203,21 @@ def driver(
     own browser, closed at teardown. Each fresh browser owns its state: a profile dir, a driver port
     (the driver service picks a free port per instance, port 0) and a temp dir, all removed at teardown.
     """
+    open_driver = functools.partial(_open_driver, run_root=browser_run_root)
     if not _shareable(loopback_grant, granted_hosts):
-        with _open_driver(browser_name, color_scheme, loopback_grant, granted_hosts) as drv:
+        with open_driver(browser_name, color_scheme, loopback_grant, granted_hosts) as drv:
             yield drv
         return
     from selenium.common.exceptions import WebDriverException
     from urllib3.exceptions import HTTPError
 
     try:
-        shared = _shared_browser(request, _open_driver, browser_name, color_scheme)
+        shared = _shared_browser(request, open_driver, browser_name, color_scheme)
         _reset_shared(shared, browser_name)
     except (WebDriverException, OSError, HTTPError):
         # A crashed or hung browser fails only this case: the next case starts a fresh shared browser.
         _discard_shared(request, browser_name, color_scheme)
-        shared = _shared_browser(request, _open_driver, browser_name, color_scheme)
+        shared = _shared_browser(request, open_driver, browser_name, color_scheme)
         _reset_shared(shared, browser_name)
     yield shared.driver
 
@@ -208,28 +236,36 @@ def pytest_runtest_makereport(
 
 @contextmanager
 def _open_driver(
-    browser_name: str, color_scheme: str, loopback_grant: bool, granted_hosts: list[str]
+    browser_name: str,
+    color_scheme: str,
+    loopback_grant: bool,
+    granted_hosts: list[str],
+    *,
+    run_root: Path,
 ) -> Generator[Any]:
     """Start one headless selenium driver with the built extension loaded; quit it when the block ends."""
     pytest.importorskip("selenium.webdriver")
     if browser_name == "firefox":
-        with _open_firefox(color_scheme) as drv:
+        with _open_firefox(color_scheme, run_root) as drv:
             yield drv
     else:
-        with _open_chrome(loopback_grant, granted_hosts) as drv:
+        with _open_chrome(loopback_grant, granted_hosts, run_root) as drv:
             yield drv
 
 
 @contextmanager
-def _open_firefox(color_scheme: str) -> Generator[Any]:
-    """Start one headless Firefox driver with the built extension; quit it when the block ends."""
+def _open_firefox(color_scheme: str, run_root: Path) -> Generator[Any]:
+    """Start one headless Firefox driver with the built extension; quit it when the block ends.
+
+    The profile is a temp dir under run_root, removed when the block ends.
+    """
     from selenium import webdriver
     from selenium.webdriver.firefox.options import Options as FirefoxOptions
     from selenium.webdriver.firefox.service import Service as FirefoxService
 
     firefox, geckodriver = _firefox_binaries()
     extension = _require_extension("firefox")
-    with tempfile.TemporaryDirectory(prefix="kata-ff-profile-") as profile:
+    with tempfile.TemporaryDirectory(prefix="kata-ff-profile-", dir=run_root) as profile:
         options = FirefoxOptions()
         options.binary_location = str(firefox)
         options.add_argument("-headless")
@@ -256,7 +292,7 @@ def _open_firefox(color_scheme: str) -> Generator[Any]:
 
 
 @contextmanager
-def _open_chrome(loopback_grant: bool, granted_hosts: list[str]) -> Generator[Any]:
+def _open_chrome(loopback_grant: bool, granted_hosts: list[str], run_root: Path) -> Generator[Any]:
     """Start one headless Chrome driver with the built extension copy; quit it when the block ends."""
     from selenium import webdriver
     from selenium.webdriver.chrome.options import Options as ChromeOptions
@@ -264,8 +300,8 @@ def _open_chrome(loopback_grant: bool, granted_hosts: list[str]) -> Generator[An
 
     chrome, chromedriver = _chrome_binaries()
     extension = _require_extension("chrome")
-    # Chrome gets its own short temp dir under CHROME_TMP_ROOT; its user-data-dir is a child of it.
-    with tempfile.TemporaryDirectory(dir=CHROME_TMP_ROOT) as chrome_tmp:
+    # Chrome gets its own temp dir under run_root; its user-data-dir is a child of it.
+    with tempfile.TemporaryDirectory(dir=run_root) as chrome_tmp:
         options = ChromeOptions()
         options.binary_location = str(chrome)
         options.add_argument("--headless=new")

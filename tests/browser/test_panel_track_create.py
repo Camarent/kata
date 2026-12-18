@@ -32,6 +32,7 @@ def _click(driver: Any, selector: str) -> None:
     driver.execute_script(f"document.querySelector('{selector}').click()")
 
 
+@pytest.mark.core
 def test_panel_track_create_save_sends_track_and_shows_row(browser_name: str, driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     open_panel(driver, browser_name)
@@ -93,4 +94,7 @@ def test_panel_track_create_save_sends_track_and_shows_row(browser_name: str, dr
         wait.until(tab_text_has("Beta"))
         assert not driver.execute_script("return !!document.querySelector('form.track-create')")
     assert "POST /v1/tracks" in received
-    assert json.loads(bodies[received.index("POST /v1/tracks")]) == {"name": "Beta", "deadline": "2027-03-01"}
+    assert json.loads(bodies[received.index("POST /v1/tracks")]) == {
+        "name": "Beta",
+        "deadline": "2027-03-01",
+    }

@@ -34,7 +34,8 @@ Each mode of `check-all.sh` runs one part of the chain:
 - `full` (no flag): the whole chain: ruff, mypy, smoke tests, the extension and editor steps, and the parallel pytest, extension, browser and editor jobs.
 - `--unit`: ruff, mypy and the pytest tests that need no database, end-to-end or browser setup.
 - `--py`: ruff, mypy and pytest with coverage, the Python part of the full run.
-- `--merge`: the merge gate: ruff, mypy, the extension and editor build, then the parallel pytest, browser tier (the `browser_smoke` job, or both engine jobs when the extension paths changed), extension and editor jobs.
+- `--merge`: the merge gate: ruff, mypy, the extension and editor build, then the parallel pytest, the browser smoke (the `browser_smoke` job), extension and editor jobs.
+- `--final`: the final gate: the `--merge` jobs, plus one browser job per engine (`browser_firefox` with `-m 'browser and firefox and core'`, `browser_chrome` with `-m 'browser and chrome and core'`).
 - `--ext`: the extension build and tests, then the editor build and tests.
 - `--editor`: the editor build and tests only.
 - `--browser`: the browser tests (`tests/browser`) through selenium, as their own job.
@@ -74,7 +75,7 @@ The test tiers are markers in [pyproject.toml](../pyproject.toml):
 | `e2e` | runs a live core, worker and fake model (`tests/e2e`) |
 | `smoke` | quick end-to-end sanity check, selected by hand |
 | `flaky` | known intermittent test, kept out of the gate until fixed. The quarantine is currently empty: no test carries the mark, so the `not flaky` selection excludes nothing |
-| `browser` | real Firefox and Chrome through selenium (`tests/browser`), run by `--browser` and the full run; `--merge` runs its `smoke` subset, or the full tier when the extension paths changed |
+| `browser` | real Firefox and Chrome through selenium (`tests/browser`), run by `--browser` and the full run; `--merge` runs its `smoke` subset, `--final` the `core` subset per engine |
 
 Which [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) flag runs which tier:
 
@@ -82,10 +83,10 @@ Which [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) flag runs which ti
   extension build, then pytest, extension tests, editor tests and the `browser_firefox` and `browser_chrome` jobs as concurrent jobs, then the jscpd report. The closest local run to CI, plus the extras.
 - `--unit`: ruff, mypy, pytest without the `integration`, `e2e`, `smoke` and `browser` tiers.
 - `--py`: ruff, mypy, pytest with every test except `browser`, `flaky` included.
-- `--merge`: ruff and mypy, extension build, then pytest `-m 'not e2e and not browser'` with coverage, extension and editor tests, and the `browser_smoke` job (`-m 'browser and smoke'`, one case per engine) as concurrent jobs. The full browser tier runs here only when the diff from `KATA_MERGE_BASE` touches a path in `scripts/dev/extension-paths.txt` (or the path check fails); then `browser_firefox` and `browser_chrome` run instead of `browser_smoke`.
+- `--merge`: ruff and mypy, extension build, then pytest `-m 'not e2e and not browser'` with coverage, extension and editor tests, and the `browser_smoke` job (`-m 'browser and smoke'`, one case per engine) as concurrent jobs.
 - `--ext`: extension build and tests, then editor build and tests.
 - `--editor`: editor build and tests only.
-- `--browser`: the `browser` tier only, through selenium, as two jobs: `browser_firefox` (`-m 'browser and firefox'`) then `browser_chrome` (`-m 'browser and chrome'`); in full they run beside the other jobs; `--merge` runs the `browser_smoke` job, or both engine jobs when the extension paths changed. It needs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh);
+- `--browser`: the `browser` tier only, through selenium, as two jobs: `browser_firefox` (`-m 'browser and firefox'`) then `browser_chrome` (`-m 'browser and chrome'`); in full they run beside the other jobs; `--merge` runs the `browser_smoke` job, `--final` both engine jobs with `core`. It needs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh);
   without it the step prints a skip line and exits 0. See "Browser tests" in [docs/modules/tests.md](modules/tests.md) (a11y, contrast and layout checks; the layout test probes the page body, no `.panel` host). The tier runs under pytest-xdist: `-n auto`, capped by `BROWSER_MAX_WORKERS` in [scripts/dev/check-all.sh](../scripts/dev/check-all.sh).
 
 [tools/gates.json](../tools/gates.json) lists the same gates as the full chain (ruff, mypy, smoke, pytest with

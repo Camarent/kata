@@ -48,7 +48,13 @@ M_ARG = re.compile(r"(?<!python)\s-m\s+('[^']*'|\S+)")
 BROWSER_VALUE = "browser"
 # The -m value of the browser engine step: a shell variable filled by run_browser_engine's caller.
 ENGINE_STEP_VALUE = '"$expr"'
-ENGINE_EXPRESSIONS = ("browser and firefox", "browser and chrome", "browser and smoke")
+ENGINE_EXPRESSIONS = (
+    "browser and firefox",
+    "browser and chrome",
+    "browser and smoke",
+    "browser and firefox and core",
+    "browser and chrome and core",
+)
 
 
 def _m_args(text: str) -> list[str]:
@@ -167,8 +173,6 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
     (root / "scripts" / "dev" / "check-all.sh").write_text(
         SCRIPT.read_text(encoding="utf-8"), encoding="utf-8"
     )
-    for rel in ("scripts/dev/paths_changed.py", "scripts/dev/extension-paths.txt"):
-        (root / rel).write_text((REPO_ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8")
     browsers = (
         STUB_BROWSERS.replace("*) exit 1", "*) exit 0") if browsers_present else STUB_BROWSERS
     )
@@ -195,43 +199,20 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
         (root / rel).mkdir(parents=True)
 
 
-def _sandbox_git_repo(root: Path, changed_path: str | None) -> None:
-    """Make the sandbox a git repo: one commit of the sandbox, then a second that adds changed_path.
-
-    The first commit is HEAD~1 for the merge base. With changed_path None there is no second commit.
-    """
-    identity = ("-c", "user.name=merge-test", "-c", "user.email=merge-test@example.invalid")
-    git = ["git", *identity, "-C", str(root)]
-    subprocess.run([*git, "init", "-q"], capture_output=True, check=True)
-    subprocess.run([*git, "add", "-A"], capture_output=True, check=True)
-    subprocess.run([*git, "commit", "-q", "-m", "sandbox"], capture_output=True, check=True)
-    if changed_path is None:
-        return
-    target = root / changed_path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("changed\n", encoding="utf-8")
-    subprocess.run([*git, "add", "-A"], capture_output=True, check=True)
-    subprocess.run([*git, "commit", "-q", "-m", "change"], capture_output=True, check=True)
-
-
 def _run_merge_sandbox(
     root: Path,
     fail_arg: str | None,
     mode: str | None = "--merge",
     editor_exit: int = 0,
-    merge_base: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     env = dict(
         os.environ, KATA_QRUN=str(root / "qrun.py"), TMPDIR=str(root), XDG_STATE_HOME=str(root)
     )
     env.pop("STUB_FAIL", None)
-    env.pop("KATA_MERGE_BASE", None)
     env["STUB_MARK_ARG"] = "editor"
     env["STUB_MARK_EXIT"] = str(editor_exit)
     if fail_arg is not None:
         env["STUB_FAIL"] = fail_arg
-    if merge_base is not None:
-        env["KATA_MERGE_BASE"] = merge_base
     return subprocess.run(
         ["bash", str(root / "scripts" / "dev" / "check-all.sh"), *([mode] if mode else [])],
         capture_output=True,
@@ -279,37 +260,48 @@ def test_merge_green_run_skips_browser_without_ending_the_run() -> None:
     assert "CHECK-ALL OK (merge)" in result.stdout
 
 
-# In merge, the chrome engine job runs the full tier ("browser and chrome") or the smoke ("browser and smoke").
-# STUB_FAIL on "browser and chrome" turns only the full-tier job red, so the red line names the tier.
-def test_merge_runs_the_full_browser_tier_when_the_diff_touches_the_extension() -> None:
+# In merge, the browser tier is always the smoke ("browser and smoke"): no diff adds the full engine
+# jobs. STUB_FAIL on "browser and chrome" would turn a full engine job red, so this test pins that
+# no such job runs.
+def test_merge_runs_only_the_smoke_whatever_the_diff() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         _sandbox(root)
-        _sandbox_git_repo(root, "extension/src/panel.ts")
-        result = _run_merge_sandbox(root, fail_arg="browser and chrome", merge_base="HEAD~1")
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert "CHECK-ALL FAILED at browser_chrome" in result.stdout
-
-
-def test_merge_keeps_the_smoke_job_when_the_diff_misses_the_extension() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        _sandbox(root)
-        _sandbox_git_repo(root, "docs/notes.md")
-        result = _run_merge_sandbox(root, fail_arg="browser and chrome", merge_base="HEAD~1")
+        result = _run_merge_sandbox(root, fail_arg="browser and chrome")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "CHECK-ALL OK (merge)" in result.stdout
+    assert "running the full browser tier" not in result.stderr
 
 
-def test_merge_runs_the_full_browser_tier_when_the_base_cannot_be_diffed() -> None:
+def test_final_runs_the_core_engine_jobs_and_fails_on_a_red_core_job() -> None:
+    # STUB_FAIL on "browser and chrome and core" turns only the final chrome core job red.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         _sandbox(root)
-        _sandbox_git_repo(root, None)
-        result = _run_merge_sandbox(root, fail_arg="browser and chrome", merge_base="no-such-ref")
+        result = _run_merge_sandbox(root, fail_arg="browser and chrome and core", mode="--final")
     assert result.returncode == 1, result.stdout + result.stderr
-    assert "running the full browser tier" in result.stderr
     assert "CHECK-ALL FAILED at browser_chrome" in result.stdout
+
+
+def test_final_green_run_passes_the_core_engine_jobs() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _sandbox(root)
+        result = _run_merge_sandbox(root, fail_arg=None, mode="--final")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "CHECK-ALL OK (final)" in result.stdout
+
+
+def test_final_cannot_combine_with_another_mode() -> None:
+    result = subprocess.run(
+        ["bash", str(SCRIPT), "--final", "--merge"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 2, result.stderr
+    assert "mode flags cannot be combined" in result.stderr
 
 
 def test_chrome_job_runs_without_the_firefox_gate() -> None:
@@ -382,12 +374,11 @@ def test_browser_job_runs_beside_the_extension_job_in_merge_and_full() -> None:
     merge_jobs = script.split("run_merge_jobs() {\n", 1)[1].split("\n}\n", 1)[0]
     assert "extension=run_extension_tests" in merge_jobs, merge_jobs
     assert "extension=run_extension_tests" in full_line, full_line
-    # --merge runs the browser smoke (one job) unless the diff touches the extension; then both engine jobs.
-    assert "browser_jobs=(browser_smoke=run_browser_smoke)" in merge_jobs, merge_jobs
-    assert (
-        "browser_jobs=(browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome)"
-        in merge_jobs
-    ), merge_jobs
+    # --merge runs the browser smoke job alone, whatever the diff touches: no merge_touches_extension.
+    assert "browser_smoke=run_browser_smoke" in merge_jobs, merge_jobs
+    assert "run_browser_firefox" not in merge_jobs, merge_jobs
+    assert "run_browser_chrome" not in merge_jobs, merge_jobs
+    assert "merge_touches_extension" not in script, "merge must not check the diff"
     # --full runs every browser case in two engine jobs.
     assert "browser_firefox=run_browser_firefox" in full_line, full_line
     assert "browser_chrome=run_browser_chrome" in full_line, full_line

@@ -6,7 +6,7 @@ Stages: `browser-tier/phases/01-red-fix`, `02-shared-browser`, `03-ci-browser`. 
 
 - The Chrome and Firefox browser tiers went from 24 failing cases each to 0 failing cases. Causes were test drift, missing test data, and four product bugs.
 - The shared browser cut no time. The Chrome tier ran slower after it on the measured host, and the phase 2 goal of a shorter gate time was not met. The cause is not isolated.
-- Chrome now runs in a secretless CI job. The merge gate runs the full browser tier when extension paths change.
+- Chrome now runs in a secretless CI job. The merge gate runs the browser smoke only. `--final` runs the browser tier per engine with `core` (owner ruling 2026-12-17).
 - One merge-gate run (a35, for task-2) was red: `browser_firefox` had 5 browser failures (phase 03-ci-browser, fixes/fix-task-1.md). The cause is unconfirmed. No later full merge-gate run is recorded in this stage. That item is open.
 
 ## Failures fixed in phase 1
@@ -88,10 +88,8 @@ Leak check (phase 2): the temp-entry count in `/tmp` did not grow across the tie
 
 ### Merge gate (`scripts/dev/check-all.sh --merge`)
 
-- Default: the browser smoke, `-m 'browser and smoke'`, one case per engine.
-- When the diff from `KATA_MERGE_BASE` touches a path in `scripts/dev/extension-paths.txt`: the full browser tier, both engines, with the worker count bounded.
-- If git cannot diff the base, the path check exits 2 and the full tier runs.
-- The path decision is made by `scripts/dev/paths_changed.py`.
+- Always the browser smoke, `-m 'browser and smoke'`, one case per engine. No diff check decides the tier (owner ruling 2026-12-17, see the merge-gate entry in docs/decisions.md).
+- `--final` runs the browser tier per engine with `core`, with the worker count bounded.
 - Every other mode excludes the marker with `-m 'not browser'`.
 
 ## Open items

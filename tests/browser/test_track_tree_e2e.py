@@ -11,6 +11,8 @@ track. Each case runs in the colour schemes of the shot plan, against the stub c
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -206,8 +208,9 @@ def test_pasted_source_tree_shows_rows_and_adds_concepts(
         _paste_source_to_confirm(driver, wait)
         wait.until(lambda d: len(_labels(d, TREE_LABELS)) == len(TREE_LABEL_TEXTS))
         assert _labels(driver, TREE_LABELS) == TREE_LABEL_TEXTS
+        # The labels land before the confirm state settles: wait for Add to track to enable, then read the error strip.
+        wait.until(lambda d: not _disabled(d, ADD_TO_TRACK_BUTTON))
         assert not driver.execute_script(_present(CONFIRM_ERROR))
-        assert not _disabled(driver, ADD_TO_TRACK_BUTTON)
         # The confirm screen sends nothing: the source reaches the track only on Add to track.
         assert SOURCE_POST not in received
         _click(driver, ADD_TO_TRACK_BUTTON)
@@ -217,6 +220,11 @@ def test_pasted_source_tree_shows_rows_and_adds_concepts(
     assert body["kind"] == "text", body
     assert body["body"] == SOURCE_TEXT, body
     assert body["concept_ids"] == CONCEPT_IDS, body
+
+
+def test_file_waits_on_events_not_fixed_sleep() -> None:
+    source = Path(__file__).read_text(encoding="utf-8")
+    assert re.search(r"\bsleep\s*\(", source) is None
 
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
@@ -233,7 +241,7 @@ def test_pasted_source_failed_read_shows_reason_and_blocks_add(
         _paste_source_to_confirm(driver, wait)
         wait.until(lambda d: d.execute_script(_present(CONFIRM_ERROR)))
         wait.until(lambda d: d.execute_script(_present(CONFIRM_REASON)))
+        wait.until(lambda d: _disabled(d, ADD_TO_TRACK_BUTTON))
         assert _text(driver, CONFIRM_REASON) != ""
-        assert _disabled(driver, ADD_TO_TRACK_BUTTON)
         assert SOURCE_POST not in received
     assert SOURCE_POST not in received, received

@@ -5,6 +5,23 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.36] - 2026-12-18
+
+### Added
+
+- merge always smoke, add --final mode
+
+### Fixed
+
+- revert opt-in rule; sweep own roots, chain SIGTERM handler, bounded child read
+- wait on confirm state before reading it in track tree e2e
+
+### Changed
+
+- drop diff-based merge rule, list --final
+- drop links to the removed browser path files
+- table of the merge, final and CI gate levels
+
 ## [0.4.35] - 2026-12-18
 
 ### Added

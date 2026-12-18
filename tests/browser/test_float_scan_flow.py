@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from browser.panel_page import deep_exists, deep_find, open_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
@@ -85,6 +87,7 @@ def _start_scan(browser_name: str, wait: Any) -> None:
     wait.until(lambda d: _mouse_click(d, browser_name, SCAN_BUTTON_SELECTOR))
 
 
+@pytest.mark.core
 def test_float_scan_runs_then_stop_returns_to_idle(
     driver: Any, page_server: str, browser_name: str
 ) -> None:
