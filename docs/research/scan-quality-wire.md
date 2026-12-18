@@ -1,6 +1,6 @@
 # Scan wire path: payloads, call sizes, ids, provider choice, panel rows
 
-Research note, no code change. Read: `runConceptScan` (extension/src/conceptScan.ts), `scanClassify` and `scanExtract` (extension/src/coreClient.ts), `_extract_payload` and `extract_output_hook` (core/kata_core/scan/extract.py), `handle` and `_split_payload` (worker/kata_worker/handlers/scan_extract.py), `Router.route` and `_walk` (worker/kata_worker/providers/router.py), `needs_cloud` (removed; was core/kata_core/jobs/needs_cloud.py), `runScan` (extension/src/scanSession.ts), `renderScanTab` (extension/src/sidepanelViews.ts), `ScanResultsView` (removed; was extension/src/ui/panel/scanResults.ts).
+Research note, no code change. Read: `runConceptScan` (extension/src/conceptScan.ts), `scanClassify` and `scanExtract` (extension/src/coreClient.ts), `_extract_payload` and `extract_output_hook` (core/kata_core/scan/extract.py), `handle` and `_split_payload` (worker/kata_worker/handlers/scan_extract.py), `Router.route` (worker/kata_worker/providers/router.py), `needs_cloud` (removed; was core/kata_core/jobs/needs_cloud.py), `runScan` (extension/src/scanSession.ts), `renderScanTab` (extension/src/sidepanelViews.ts), `ScanResultsView` (removed; was extension/src/ui/panel/scanResults.ts).
 
 ## C1: payload fields and call size
 
