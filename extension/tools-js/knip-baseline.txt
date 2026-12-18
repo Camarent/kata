@@ -4,3 +4,6 @@
 # panel module src/ui/panel/examRun.tsx: imported only by the exam UI vitest file (extension/tests/uiExam.test.ts),
 # no production entry mounts it (A1), kept pending owner decision
 src/ui/panel/examRun.tsx
+# engineRoute module src/engineRoute.ts: new add-on chain runner (model-router task 7), imported only by its vitest file;
+# the stage plan leaves it unmounted until task 11 mounts it, so it is listed here until then.
+src/engineRoute.ts
