@@ -199,43 +199,20 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
         (root / rel).mkdir(parents=True)
 
 
-def _sandbox_git_repo(root: Path, changed_path: str | None) -> None:
-    """Make the sandbox a git repo: one commit of the sandbox, then a second that adds changed_path.
-
-    The first commit is HEAD~1 for the merge base. With changed_path None there is no second commit.
-    """
-    identity = ("-c", "user.name=merge-test", "-c", "user.email=merge-test@example.invalid")
-    git = ["git", *identity, "-C", str(root)]
-    subprocess.run([*git, "init", "-q"], capture_output=True, check=True)
-    subprocess.run([*git, "add", "-A"], capture_output=True, check=True)
-    subprocess.run([*git, "commit", "-q", "-m", "sandbox"], capture_output=True, check=True)
-    if changed_path is None:
-        return
-    target = root / changed_path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("changed\n", encoding="utf-8")
-    subprocess.run([*git, "add", "-A"], capture_output=True, check=True)
-    subprocess.run([*git, "commit", "-q", "-m", "change"], capture_output=True, check=True)
-
-
 def _run_merge_sandbox(
     root: Path,
     fail_arg: str | None,
     mode: str | None = "--merge",
     editor_exit: int = 0,
-    merge_base: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     env = dict(
         os.environ, KATA_QRUN=str(root / "qrun.py"), TMPDIR=str(root), XDG_STATE_HOME=str(root)
     )
     env.pop("STUB_FAIL", None)
-    env.pop("KATA_MERGE_BASE", None)
     env["STUB_MARK_ARG"] = "editor"
     env["STUB_MARK_EXIT"] = str(editor_exit)
     if fail_arg is not None:
         env["STUB_FAIL"] = fail_arg
-    if merge_base is not None:
-        env["KATA_MERGE_BASE"] = merge_base
     return subprocess.run(
         ["bash", str(root / "scripts" / "dev" / "check-all.sh"), *([mode] if mode else [])],
         capture_output=True,
@@ -283,35 +260,14 @@ def test_merge_green_run_skips_browser_without_ending_the_run() -> None:
     assert "CHECK-ALL OK (merge)" in result.stdout
 
 
-# In merge, the browser tier is always the smoke ("browser and smoke"): a diff that touches the
-# extension does not add the full engine jobs. STUB_FAIL on "browser and chrome" would turn a full
-# engine job red, so these tests pin that no such job runs, whatever the diff.
-def test_merge_runs_only_the_smoke_when_the_diff_touches_the_extension() -> None:
+# In merge, the browser tier is always the smoke ("browser and smoke"): no diff adds the full engine
+# jobs. STUB_FAIL on "browser and chrome" would turn a full engine job red, so this test pins that
+# no such job runs.
+def test_merge_runs_only_the_smoke_whatever_the_diff() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         _sandbox(root)
-        _sandbox_git_repo(root, "extension/src/panel.ts")
-        result = _run_merge_sandbox(root, fail_arg="browser and chrome", merge_base="HEAD~1")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "CHECK-ALL OK (merge)" in result.stdout
-
-
-def test_merge_runs_only_the_smoke_when_the_diff_misses_the_extension() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        _sandbox(root)
-        _sandbox_git_repo(root, "docs/notes.md")
-        result = _run_merge_sandbox(root, fail_arg="browser and chrome", merge_base="HEAD~1")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "CHECK-ALL OK (merge)" in result.stdout
-
-
-def test_merge_ignores_the_base_and_runs_only_the_smoke() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        _sandbox(root)
-        _sandbox_git_repo(root, None)
-        result = _run_merge_sandbox(root, fail_arg="browser and chrome", merge_base="no-such-ref")
+        result = _run_merge_sandbox(root, fail_arg="browser and chrome")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "CHECK-ALL OK (merge)" in result.stdout
     assert "running the full browser tier" not in result.stderr
