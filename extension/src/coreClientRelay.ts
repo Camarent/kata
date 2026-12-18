@@ -4,6 +4,7 @@
  * user's access token is the only credential sent.
  */
 
+import { RELAY_ANSWER_BUDGET_MS } from "./config";
 import type { CoreClient } from "./coreClient";
 import type { EngineName, NeutralRequest, NeutralResult } from "./neutral";
 import { parseNeutralRequest } from "./neutral";
@@ -75,7 +76,6 @@ interface NextBody {
 
 /** Limits of a routed call, as the core enforces them. */
 const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
-const MAX_DEADLINE_MS = 195000;
 const MAX_ROUTE_ENTRIES = 4;
 const MAX_CLOUD_RETRY_BACKOFF_MS = 10000;
 
@@ -139,7 +139,7 @@ function isRouteEntry(value: unknown): value is Schemas["RouteEntry"] {
     typeof value.model === "string" &&
     MODEL_ID_PATTERN.test(value.model) &&
     "deadline_ms" in value &&
-    isIntegerInRange(value.deadline_ms, 1, MAX_DEADLINE_MS)
+    isIntegerInRange(value.deadline_ms, 1, RELAY_ANSWER_BUDGET_MS)
   );
 }
 

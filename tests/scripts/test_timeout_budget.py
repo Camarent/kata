@@ -18,6 +18,7 @@ TOML_FILES = (
     REPO_ROOT / "deploy" / "kata.host.toml",
 )
 CONFIG_DOC = REPO_ROOT / "docs" / "configuration.md"
+MODEL_ROUTING_PY = REPO_ROOT / "core" / "kata_core" / "model_routing.py"
 RELAY_TIMEOUT_PARAGRAPH = "`relay.timeout_seconds` defaults to 210"
 MS_PER_S = 1000
 
@@ -74,6 +75,15 @@ def test_leases_outlast_two_relay_calls(path: Path) -> None:
 def test_scan_job_wait_outlasts_two_relay_calls(path: Path) -> None:
     relay_timeout_ms = _toml(path)["relay"]["timeout_seconds"] * MS_PER_S
     assert _ts_constants()["SCAN_JOB_MAX_WAIT_MS"] > 2 * relay_timeout_ms
+
+
+def test_core_answer_budget_equals_addon_answer_budget() -> None:
+    """The core chain check and the add-on deadline cap read one budget: same value in both."""
+    text = MODEL_ROUTING_PY.read_text(encoding="utf-8")
+    match = re.search(r"^ANSWER_BUDGET_SECONDS = (\d+)$", text, re.MULTILINE)
+    assert match is not None
+    core_budget_ms = int(match.group(1)) * MS_PER_S
+    assert core_budget_ms == _ts_constants()["RELAY_ANSWER_BUDGET_MS"]
 
 
 def test_configuration_doc_states_relay_timeout_relation() -> None:
