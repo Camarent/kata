@@ -43,19 +43,19 @@ export type RelayPass = "served" | "idle" | "signed-out";
  * The missing note of the call is saved for the status line before the answer goes out.
  */
 async function answerCall(deps: RelayDeps, relay: RelayApi, call: RelayCall): Promise<void> {
-  const outcome: EngineOutcome = await runEngine(call.target, call.request, deps.engine);
+  const outcome: EngineOutcome = await runEngine(call.target, call.request, deps.engine, call);
   await saveEngineMissing(deps.engine.storage, outcome.kind === "failure" ? (outcome.missing ?? null) : null);
   if (outcome.kind === "failure") {
-    await relay.postFailure(call, outcome.reason, outcome.guard);
+    await relay.postFailure(call, outcome.reason, outcome.guard, outcome.attempts);
     return;
   }
   try {
-    await relay.postResult(call, outcome.result);
+    await relay.postResult(call, outcome.result, outcome.attempts);
   } catch (err) {
     if (!(err instanceof CoreHttpError)) throw err;
     // The core answers 413 when the answer is over its cap: report that, not the answer.
     if (err.status === 413) {
-      await relay.postFailure(call, "refused");
+      await relay.postFailure(call, "refused", undefined, outcome.attempts);
       return;
     }
     // Any other 4xx except 409 (lease conflict, rethrown) means the core rejected the result: fail the call.
