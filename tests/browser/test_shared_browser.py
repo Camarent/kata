@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import os
 import sys
 from collections.abc import Generator
@@ -35,9 +36,9 @@ def _shared(
     color_scheme: str = shared_browser.DEFAULT_COLOR_SCHEME,
 ) -> shared_browser._SharedBrowser:
     """The worker's shared browser for one engine and scheme, opened through the conftest driver opener."""
-    return shared_browser._shared_browser(
-        request, _harness()._open_driver, browser_name, color_scheme
-    )
+    run_root: Path = request.getfixturevalue("browser_run_root")
+    open_driver = functools.partial(_harness()._open_driver, run_root=run_root)
+    return shared_browser._shared_browser(request, open_driver, browser_name, color_scheme)
 
 
 @pytest.mark.parametrize("browser_name", ["chrome"])
@@ -64,13 +65,13 @@ def test_fixed_color_scheme_case_shares_its_scheme_browser(
 
 @pytest.mark.parametrize("browser_name", ["chrome"])
 def test_fresh_chrome_case_keeps_shared_extension_path(
-    request: pytest.FixtureRequest, browser_name: str
+    request: pytest.FixtureRequest, browser_name: str, browser_run_root: Path
 ) -> None:
     harness = _harness()
     shared = _shared(request, browser_name)
     loaded = os.environ[harness.CHROME_LOADED_PATH_ENV]
     # A fresh case (loopback grant off) loads its own copy and must restore the shared path at teardown.
-    with harness._open_driver(browser_name, "dark", False, []):
+    with harness._open_driver(browser_name, "dark", False, [], run_root=browser_run_root):
         assert os.environ[harness.CHROME_LOADED_PATH_ENV] != loaded
     assert os.environ[harness.CHROME_LOADED_PATH_ENV] == loaded
     # The shared browser's storage reset opens the panel of the loaded extension: the panel must still load.
