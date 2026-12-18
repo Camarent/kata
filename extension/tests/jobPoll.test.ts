@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoreClient, JobStatus } from "../src/coreClient";
-import { pollJob } from "../src/jobPoll";
+import { JobPollFailed, JobPollTimedOut, pollJob } from "../src/jobPoll";
 
 function jobStatusOf(status: string): JobStatus {
   return { status, known: null, topic: null };
@@ -15,21 +15,35 @@ function clientAnswering(statuses: string[]): Pick<CoreClient, "jobStatus"> & { 
 }
 
 describe("pollJob", () => {
-  it("resolves once the job reports done, after polling through running", async () => {
+  it("returns the done status once the job reports done, after polling through running", async () => {
     const client = clientAnswering(["queued", "running", "done"]);
-    await pollJob(client, 7, 0, 60_000);
+    const status = await pollJob(client, 7, 0, 60_000);
+    expect(status).toEqual(jobStatusOf("done"));
     expect(client.jobStatus).toHaveBeenCalledTimes(3);
     expect(client.jobStatus).toHaveBeenCalledWith(7);
   });
 
-  it("throws job failed when the job reports failed", async () => {
+  it("throws JobPollFailed carrying the failed status when the job reports failed", async () => {
     const client = clientAnswering(["running", "failed"]);
-    await expect(pollJob(client, 7, 0, 60_000)).rejects.toThrow("job failed");
+    const err = await pollJob(client, 7, 0, 60_000).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(JobPollFailed);
+    expect((err as JobPollFailed).message).toBe("job failed");
+    expect((err as JobPollFailed).status).toEqual(jobStatusOf("failed"));
     expect(client.jobStatus).toHaveBeenCalledTimes(2);
   });
 
-  it("throws job timed out when the job still runs past maxWaitMs", async () => {
+  it("throws JobPollTimedOut when the job still runs past maxWaitMs", async () => {
     const client = clientAnswering(["running"]);
-    await expect(pollJob(client, 7, 0, 0)).rejects.toThrow("job timed out");
+    const err = await pollJob(client, 7, 0, 0).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(JobPollTimedOut);
+    expect((err as JobPollTimedOut).message).toBe("job timed out");
+  });
+
+  it("throws scan cancelled without a status check when the signal is already aborted", async () => {
+    const client = clientAnswering(["running", "done"]);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(pollJob(client, 7, 0, 60_000, { signal: controller.signal })).rejects.toThrow("scan cancelled");
+    expect(client.jobStatus).not.toHaveBeenCalled();
   });
 });

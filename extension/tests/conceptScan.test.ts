@@ -241,6 +241,20 @@ describe("runConceptScan", () => {
     expect(client.scanExtract).toHaveBeenCalledTimes(2);
   });
 
+  it("polls an extract job through running to its done output with pollMs 0", async () => {
+    const client = fakeClient({
+      cached: CACHED,
+      extractJobs: { 0: [running, running, done(EXTRACT_OUT_CHUNK0)] },
+    });
+    const out = await runConceptScan(asClient(client), PAGE, { pollMs: 0, maxWaitMs: 60_000 });
+    if (!("blocks" in out)) throw new Error(`unexpected error ${out.error}`);
+    expect(out.chunks).toEqual([
+      { chunkId: 0, state: "done" },
+      { chunkId: 1, state: "done" },
+    ]);
+    expect(client.scanExtract).toHaveBeenCalledTimes(2);
+  });
+
   it("marks a timed-out chunk failed with reason timed out, without a second job, and the scan goes on", async () => {
     const client = fakeClient({ cached: CACHED, extractJobs: { 0: [running] } });
     const out = await runConceptScan(asClient(client), PAGE, { pollMs: 0, maxWaitMs: 0 });
