@@ -210,4 +210,4 @@ def test_cloud_usage_in_deep_health(
     health = httpx.get(f"{live_core}/v1/health/deep", timeout=HTTP_TIMEOUT_SECONDS)
 
     assert health.status_code == 200, health.text
-    assert health.json()["cloud_usage"][LOW_TIER]["calls"] == 1, health.json()
+    assert health.json()["cloud_usage"][LOW_TIER] == {"over_soft_limit": False}, health.json()

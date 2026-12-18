@@ -32,9 +32,6 @@ class _StrictChecks(BaseModel):
 class _StrictCloudTier(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    calls: int
-    input_tokens: int
-    output_tokens: int
     over_soft_limit: bool
 
 

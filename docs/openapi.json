@@ -589,29 +589,14 @@
         "type": "object"
       },
       "CloudTierUsageOut": {
-        "description": "One cloud tier today (UTC), summed over all users: call and token counts, and whether a soft limit is reached.",
+        "description": "One cloud tier today (UTC): whether its soft limit is reached. No counts: they would show every user's usage.",
         "properties": {
-          "calls": {
-            "title": "Calls",
-            "type": "integer"
-          },
-          "input_tokens": {
-            "title": "Input Tokens",
-            "type": "integer"
-          },
-          "output_tokens": {
-            "title": "Output Tokens",
-            "type": "integer"
-          },
           "over_soft_limit": {
             "title": "Over Soft Limit",
             "type": "boolean"
           }
         },
         "required": [
-          "calls",
-          "input_tokens",
-          "output_tokens",
           "over_soft_limit"
         ],
         "title": "CloudTierUsageOut",

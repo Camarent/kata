@@ -50,7 +50,7 @@ def _user(conn: psycopg.Connection[Any], name: str) -> int:
     return user_id
 
 
-def test_cloud_usage_sums_mid_rows_of_two_users_and_holds_no_ids(
+def test_cloud_usage_of_two_users_reports_only_the_flag_and_holds_no_ids_or_counts(
     client: TestClient, db: ScratchDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(health, "connect", lambda _cfg: db.connect())
@@ -65,11 +65,7 @@ def test_cloud_usage_sums_mid_rows_of_two_users_and_holds_no_ids(
     resp = client.get("/v1/health/deep")
 
     assert resp.status_code == 200
-    mid = resp.json()["cloud_usage"]["mid"]
-    assert set(mid) == {"calls", "input_tokens", "output_tokens", "over_soft_limit"}
-    assert resp.json()["cloud_usage"] == {
-        "mid": {"calls": 2, "input_tokens": 11, "output_tokens": 22, "over_soft_limit": False}
-    }
+    assert resp.json()["cloud_usage"] == {"mid": {"over_soft_limit": False}}
     assert "alice-health" not in resp.text
     assert "bob-health" not in resp.text
     assert MID_MODEL not in resp.text
@@ -103,9 +99,7 @@ def test_deep_health_ok_without_auth(
     assert resp.json() == {
         "status": "ok",
         "checks": {"db": True, "migrations": True},
-        "cloud_usage": {
-            "mid": {"calls": 0, "input_tokens": 0, "output_tokens": 0, "over_soft_limit": False}
-        },
+        "cloud_usage": {"mid": {"over_soft_limit": False}},
     }
 
 
@@ -148,7 +142,5 @@ def test_deep_health_unapplied_migration_gives_503(
         "status": "fail",
         "failed": ["migrations"],
         "checks": {"db": True, "migrations": False},
-        "cloud_usage": {
-            "mid": {"calls": 0, "input_tokens": 0, "output_tokens": 0, "over_soft_limit": False}
-        },
+        "cloud_usage": {"mid": {"over_soft_limit": False}},
     }

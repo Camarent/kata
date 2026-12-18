@@ -1,8 +1,9 @@
 """Deep health: GET /v1/health/deep checks the database and that every migration file is applied.
 
-Unauthenticated, so the answer carries only check names, booleans and cloud usage counts: never row
-content, user or model ids, config values or driver error text. 200 when every check passes, 503 with
-the failed check names otherwise. Only the checks decide the status code; cloud usage is informative.
+Unauthenticated, so the answer carries only check names, booleans and cloud soft-limit flags: never
+row content, user or model ids, config values or driver error text. 200 when every check passes, 503
+with the failed check names otherwise. Only the checks decide the status code; cloud usage is
+informative.
 """
 
 from __future__ import annotations
@@ -35,11 +36,8 @@ class HealthChecksOut(BaseModel):
 
 
 class CloudTierUsageOut(BaseModel):
-    """One cloud tier today (UTC), summed over all users: call and token counts, and whether a soft limit is reached."""
+    """One cloud tier today (UTC): whether its soft limit is reached. No counts: they would show every user's usage."""
 
-    calls: int
-    input_tokens: int
-    output_tokens: int
     over_soft_limit: bool
 
 
@@ -68,8 +66,9 @@ def _migrations_current(conn: psycopg.Connection[Any]) -> bool:
         return False
 
 
-def _cloud_usage_today(conn: psycopg.Connection[Any], cfg: Config) -> dict[str, dict[str, Any]]:
-    """Cloud usage of today (UTC) per cloud tier. Empty when the routing or the usage cannot be read.
+def _cloud_usage_today(conn: psycopg.Connection[Any], cfg: Config) -> dict[str, dict[str, bool]]:
+    """Per cloud tier today (UTC): only whether its soft limit is reached. Empty when the routing or
+    the usage cannot be read.
 
     A failed read rolls back its savepoint only, so the checks already run keep their result.
     """
@@ -81,13 +80,7 @@ def _cloud_usage_today(conn: psycopg.Connection[Any], cfg: Config) -> dict[str, 
         return {}
     totals = sum_by_tier(tiers, rows)
     return {
-        tier.name: {
-            "calls": totals[tier.name].calls,
-            "input_tokens": totals[tier.name].input_tokens,
-            "output_tokens": totals[tier.name].output_tokens,
-            "over_soft_limit": over_soft_limit(tier, totals[tier.name]),
-        }
-        for tier in tiers
+        tier.name: {"over_soft_limit": over_soft_limit(tier, totals[tier.name])} for tier in tiers
     }
 
 
