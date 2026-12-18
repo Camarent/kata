@@ -1,0 +1,15 @@
+TOPIC: Software engineering > Debugging > Debugging techniques
+CONCEPT: Rubber duck debugging | alias: rubberducking, rubber ducking
+CONTEXT: The name comes from a book anecdote about a programmer who carried a duck
+POINT: What is rubber duck debugging? | Debugging by explaining code step by step in natural language. | the programmer explains their code step by step in natural language to reveal mistakes and misunderstandings | core | type: recall
+POINT: Can the explanation be spoken or written? | It can be spoken aloud or written. | The explanation can be spoken aloud or written | detail | type: recall
+POINT: Does the listener need to know programming? | No; the listener does not need to say anything or know programming. | The listener does not need to say anything, or even know programming | detail | type: why
+POINT: Why does explaining help? | Describing what the code should do and comparing it with what it actually does exposes inconsistencies. | describing what the code should do and comparing it with what it actually does exposes inconsistencies | core | type: why
+POINT: How does explaining deepen understanding? | It forces the programmer to look at the problem from new perspectives. | explaining forces the programmer to look at the problem from new perspectives | detail | type: why
+POINT: Does the explanation need a person? | No; an inanimate object such as a rubber duck will do. | Explaining to an inanimate object (such as a rubber duck) needs no other person | detail | type: recall
+POINT: According to the page, is it better than thinking aloud? | According to the page, it works better than thinking aloud with no audience. | According to the page, it works better than thinking aloud with no audience | detail | type: compare | claim: the page
+MENTIONED: Code review
+MENTIONED: Pair programming
+MENTIONED: Socratic method
+MENTIONED: Duck test
+MENTIONED: Duck typing

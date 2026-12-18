@@ -1,0 +1,11 @@
+{
+  "page_id": "a-07",
+  "source": "Wikipedia, Rubber duck debugging",
+  "url": "https://en.wikipedia.org/wiki/Rubber_duck_debugging",
+  "topic_path": ["Software engineering", "Debugging", "Debugging techniques"],
+  "concepts": ["Rubber duck debugging"],
+  "points": {"min": 5, "max": 9},
+  "claims": {"count": 1, "claim_source": "the page"},
+  "mentions": ["Code review", "Pair programming", "Socratic method", "Duck test", "Duck typing"],
+  "history_contexts": ["The name comes from a book anecdote about a programmer who carried a duck"]
+}
