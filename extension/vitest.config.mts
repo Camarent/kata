@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   // Test files compile JSX with Preact's automatic runtime, as the build does (build/build.mjs).
@@ -11,6 +11,8 @@ export default defineConfig({
     // Stubs the jsdom gaps Web Awesome calls on connect (dialog modal API, ElementInternals.setValidity).
     setupFiles: ["extension/tests/setupWebAwesome.ts"],
     include: ["extension/tests/**/*.test.{ts,tsx}"],
+    // Live tests reach real services; they run only with vitest.live.config.mts.
+    exclude: [...configDefaults.exclude, "extension/tests/live/**"],
     // Test files run the shared build (it rm's dist/<browser> first); run them one at a time so builds do not race.
     fileParallelism: false,
     coverage: {
