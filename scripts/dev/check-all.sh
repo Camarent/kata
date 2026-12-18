@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every gate for one checkout, safe to run in several worktrees at the same time.
-# Sequential modes stop at the first red step; merge and full run their concurrent jobs to the end,
+# Sequential modes stop at the first red step; merge, final and full run their concurrent jobs to the end,
 # then exit 1 for the first red job.
 #
 #   scripts/dev/check-all.sh          full chain: ruff, mypy, smoke tests (-m smoke), extension build,
@@ -11,14 +11,16 @@
 #   scripts/dev/check-all.sh --py     ruff, mypy, pytest (with coverage) only: the Python part of the
 #                                     full run, without the -m filter
 #   scripts/dev/check-all.sh --merge  ruff, mypy, pytest -m 'not e2e and not browser' (with coverage), extension
-#                                     build and test, editor test, and the browser tier, run as concurrent
-#                                     jobs. The browser tier is the smoke (-m 'browser and smoke', one case
-#                                     per engine) unless the diff from KATA_MERGE_BASE (default master)
-#                                     touches a path in scripts/dev/extension-paths.txt; then both engine
-#                                     jobs (browser_firefox, browser_chrome) run the full tier. The browser
-#                                     cases need browsers installed; without them the firefox job skips.
-#                                     A failed path check (exit 2) runs the full tier.
-#   merge and full: the extension build runs once, and the browser deps install once, before the
+#                                     build and test, editor test, and the browser smoke (-m 'browser and
+#                                     smoke', one case per engine), run as concurrent jobs. The browser tier
+#                                     is always the smoke, whatever the diff touches; the full browser tier
+#                                     runs in the full gate. The browser cases need browsers installed;
+#                                     without them the firefox job skips.
+#   scripts/dev/check-all.sh --final  the merge jobs plus one browser job per engine selecting the core
+#                                     marker (-m 'browser and firefox and core', -m 'browser and chrome and
+#                                     core'). Same build and browser deps as merge; the core cases add to
+#                                     the smoke, so the final gate runs more of the browser tier than merge.
+#   merge, final and full: the extension build runs once, and the browser deps install once, before the
 #                                     jobs start. The jobs (pytest, extension tests and js audit, browser
 #                                     tests, editor tests) run concurrently. The browser tests read a
 #                                     private copy of the built extension/dist, so the extension tests'
@@ -37,10 +39,10 @@
 #                                     tests/e2e/test_relay_stub_cases.py, -m browser) through the browser
 #                                     opt-in. Builds the extension and starts the shared Postgres. Without
 #                                     firefox or geckodriver it exits 1 (never a skip: a relay gate with no run is red).
-#                                     Not part of merge, unit, py or full: the relay changes gate it by path
+#                                     Not part of merge, final, unit, py or full: the relay changes gate it by path
 #                                     (scripts/dev/relay_changed.py, scripts/dev/relay-paths.txt).
 #   Modes unit and py, and the smoke and pytest steps of full, exclude the browser marker
-#   (-m 'not browser'); only merge, full, --browser and --relay run the browser tests.
+#   (-m 'not browser'); only merge, final, full, --browser and --relay run the browser tests.
 #   Coverage prints term tables into the log. The jscpd report prints a duplicate summary and
 #   never fails the gate: it has no threshold and its exit code is ignored.
 #   scripts/dev/check-all.sh --setup  create .venv and extension/node_modules when missing, run nothing
@@ -72,14 +74,12 @@ QRUN="${KATA_QRUN:-}"
 # and a Chrome, so a big core count would overload the box. Two workers keep the browser load below
 # the pytest and extension jobs that run alongside it.
 BROWSER_MAX_WORKERS=2
-# The base ref --merge diffs against to decide the browser tier (scripts/dev/paths_changed.py).
-KATA_MERGE_BASE="${KATA_MERGE_BASE:-master}"
 
 MODE_FLAG=""
 PYTEST_TARGETS=()
 for arg in "$@"; do
   case "$arg" in
-    --unit|--py|--merge|--ext|--editor|--setup|--browser|--relay)
+    --unit|--py|--merge|--final|--ext|--editor|--setup|--browser|--relay)
       if [ -n "$MODE_FLAG" ]; then
         echo "check-all: mode flags cannot be combined: $MODE_FLAG $arg" >&2
         exit 2
@@ -287,29 +287,15 @@ run_browser_chrome() { run_browser_engine chrome 'browser and chrome'; }
 # engines. The other browser files run in the full gate (docs/test-speed-2-gate-fit.md).
 run_browser_smoke() { run_browser_engine smoke 'browser and smoke'; }
 
-# merge_touches_extension: exit 0 when the diff from KATA_MERGE_BASE touches a path listed in
-# scripts/dev/extension-paths.txt, exit 1 when none is. Exit 2 (git cannot diff the base) counts as a
-# hit: the full browser tier runs rather than the smoke, so a broken base never hides extension tests.
-merge_touches_extension() {
-  local rc=0
-  python3 -I scripts/dev/paths_changed.py "$KATA_MERGE_BASE" || rc=$?
-  if [ "$rc" -eq 2 ]; then
-    echo "check-all: extension path check failed against $KATA_MERGE_BASE; running the full browser tier" >&2
-    return 0
-  fi
-  return "$rc"
-}
+# The final-gate browser jobs: the core-marked cases of one engine (tests/browser/conftest.py adds
+# the engine marker and the core marker is set by hand on a case).
+run_final_browser_firefox() { run_browser_engine firefox 'browser and firefox and core'; }
+run_final_browser_chrome() { run_browser_engine chrome 'browser and chrome and core'; }
 
-# The merge jobs after the shared build: the browser tier is the full engine jobs when the diff
-# touches the extension, otherwise the smoke job alone.
+# The merge jobs after the shared build, plus any extra job passed as label=function (final adds
+# its engine jobs this way). The browser tier of merge is the smoke alone, whatever the diff touches.
 run_merge_jobs() {
-  local -a browser_jobs
-  if merge_touches_extension; then
-    browser_jobs=(browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome)
-  else
-    browser_jobs=(browser_smoke=run_browser_smoke)
-  fi
-  run_parallel pytest=run_merge_tests extension=run_extension_tests "${browser_jobs[@]}" editor=run_editor
+  run_parallel pytest=run_merge_tests extension=run_extension_tests browser_smoke=run_browser_smoke editor=run_editor "$@"
 }
 
 # --browser mode: the firefox job prints its skip line when browsers are missing. Chrome runs
@@ -378,6 +364,7 @@ case "$MODE" in
   unit)  run_lint; run_tests -m 'not integration and not e2e and not smoke and not browser' ;;
   py)    start_postgres; run_python ;;
   merge) start_postgres; run_lint; build_extension; prepare_browser; run_merge_jobs ;;
+  final) start_postgres; run_lint; build_extension; prepare_browser; run_merge_jobs browser_firefox=run_final_browser_firefox browser_chrome=run_final_browser_chrome ;;
   ext)   run_extension; run_editor ;;
   editor) run_editor ;;
   browser) if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; run_browser; else run_browser_firefox; fi ;;

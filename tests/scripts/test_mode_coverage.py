@@ -58,6 +58,11 @@ ENGINE_JOBS = (("firefox", FIREFOX_M_EXPR), ("chrome", CHROME_M_EXPR))
 BROWSER_ENGINES = tuple(job for job, _ in ENGINE_JOBS)
 # The -m expression of the merge browser job (run_browser_smoke): the one browser case in --merge.
 MERGE_BROWSER_M_EXPR = _expression(r"run_browser_smoke\(\) \{ run_browser_engine \w+ '([^']*)'")
+# The -m expressions of the final mode's engine jobs (run_final_browser_firefox, run_final_browser_chrome).
+FINAL_ENGINE_M_EXPRS = (
+    _expression(r"run_final_browser_firefox\(\) \{ run_browser_engine \w+ '([^']*)'"),
+    _expression(r"run_final_browser_chrome\(\) \{ run_browser_engine \w+ '([^']*)'"),
+)
 
 
 def _registered_markers() -> frozenset[str]:
@@ -256,6 +261,41 @@ def test_full_mode_check_rejects_decoy_line_without_chrome():
     decoy = mode_line.replace("browser_chrome=run_browser_chrome", "")
     assert decoy != mode_line
     assert not _runs_both_engines(decoy)
+
+
+def _decorator_marks(node: ast.FunctionDef) -> frozenset[str]:
+    """Return the names of the pytest.mark.<name> decorators on one test function."""
+    names = set()
+    for decorator in node.decorator_list:
+        target = decorator.func if isinstance(decorator, ast.Call) else decorator
+        if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Attribute):
+            if target.value.attr == "mark":
+                names.add(target.attr)
+    return frozenset(names)
+
+
+def test_final_engine_jobs_select_exactly_the_core_browser_cases():
+    """The final gate's engine jobs run a browser case only when the case carries the core marker.
+
+    A case's marks are its file's registered marks, its own decorators and its engine marks. The
+    core marker is not registered in pyproject.toml, so it comes from the decorators.
+    """
+    registered = _registered_markers()
+    engine_marks = _engine_marks()
+    problems = []
+    for path in sorted(BROWSER_DIR.rglob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        file_marks = _file_marks(path, registered)
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.FunctionDef) and node.name.startswith("test_")):
+                continue
+            decorators = _decorator_marks(node)
+            for engine in BROWSER_ENGINES:
+                marks = file_marks | decorators | engine_marks[engine]
+                selected = any(_selects(expr, marks) for expr in FINAL_ENGINE_M_EXPRS)
+                if selected != ("core" in decorators):
+                    problems.append(f"{path.name}::{node.name}[{engine}] final selected={selected}")
+    assert not problems, "\n".join(problems)
 
 
 def test_each_non_smoke_browser_file_is_selected_by_an_engine_job():
