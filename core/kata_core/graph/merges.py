@@ -4,6 +4,9 @@ A merge moves and deletes nothing: it sets `merged_into` on the loser, inserts o
 one `kg_versions` merge row. Undo clears `merged_into`, sets `undone_at` and writes an undo version row.
 Refusals raise ValueError before any write. A demoted process step is a concept merged into its process
 concept; promoting it undoes that merge, so the step's points keep their ids and concept_id.
+
+No production caller of merge, undo_merge, demote_step or promote_step exists yet. Only canonical_of is
+read in production, by the graph reads module. A graph-management view will call the write functions.
 """
 
 from __future__ import annotations
