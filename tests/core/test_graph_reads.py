@@ -317,7 +317,7 @@ def test_concept_detail_keeps_edge_to_concept_the_reader_sees(db: ScratchDatabas
     ]
 
 
-def test_concept_detail_keeps_edge_to_concept_with_no_points_or_contexts(
+def test_concept_detail_hides_edge_to_concept_with_no_points_or_contexts(
     db: ScratchDatabase,
 ) -> None:
     with db.connect() as conn:
@@ -336,9 +336,7 @@ def test_concept_detail_keeps_edge_to_concept_with_no_points_or_contexts(
         upsert_edge(conn, bare, mitosis, "related", alice_source)
         bob_view = concept_detail(conn, BOB, mitosis)
     assert bob_view is not None
-    assert bob_view["edges"] == [
-        {"direction": "in", "kind": "related", "concept_id": bare, "name": "Bare"}
-    ]
+    assert bob_view["edges"] == []
 
 
 def test_concept_detail_hides_edge_to_concept_whose_only_point_is_private_and_merged(

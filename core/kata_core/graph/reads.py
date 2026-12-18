@@ -160,8 +160,8 @@ def _has_hidden_rows(conn: psycopg.Connection[Any], self_set: str, params: dict[
 def _other_side_visible(other: str) -> str:
     """Return an SQL condition on the edge's other concept column `other`, bound to `%(user_id)s`.
 
-    The other concept passes when this reader sees one of its points or contexts, or when it has
-    no point row (merged or not) and no context at all. A concept hidden from this reader is not
+    The other concept passes only when this reader sees one of its points or contexts. A concept
+    with no visible row, including a bare concept with no row at all (it has no owner), is not
     listed on an edge.
     """
     own_set = _SELF_AND_MERGED.format(c=other)
@@ -170,11 +170,7 @@ def _other_side_visible(other: str) -> str:
         f"AND p.concept_id IN {own_set} AND {_VISIBLE}) "
         f"OR EXISTS (SELECT 1 FROM kg_contexts x WHERE x.concept_id IN {own_set} AND {_VISIBLE})"
     )
-    no_rows = (
-        f"NOT EXISTS (SELECT 1 FROM kg_points p WHERE p.concept_id IN {own_set}) "
-        f"AND NOT EXISTS (SELECT 1 FROM kg_contexts x WHERE x.concept_id IN {own_set})"
-    )
-    return f"AND (({visible}) OR ({no_rows}))"
+    return f"AND ({visible})"
 
 
 def page_view(conn: psycopg.Connection[Any], user_id: int, page_key: str) -> dict[str, Any]:
