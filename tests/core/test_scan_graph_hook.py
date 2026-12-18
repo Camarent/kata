@@ -233,6 +233,19 @@ def test_malformed_output_raises_and_stores_nothing(
     assert {table: _count(conn, table) for table in KG_TABLES} == dict.fromkeys(KG_TABLES, 0)
 
 
+def test_point_naming_concept_absent_from_scan_raises_and_stores_nothing(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user = _user(conn, "owner")
+    job = _job(conn, user)
+    output = _output([_point(concept="Mitosis")])
+
+    with pytest.raises(ValueError, match="no concept row in this scan"):
+        scan_graph_output_hook(conn, job, output)
+
+    assert {table: _count(conn, table) for table in KG_TABLES} == dict.fromkeys(KG_TABLES, 0)
+
+
 def test_edge_end_resolves_by_norm_name_and_missing_end_is_counted(
     conn: psycopg.Connection[Any],
 ) -> None:

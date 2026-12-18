@@ -44,11 +44,11 @@ COUNT_KEYS = ("topics", "concepts", "points", "contexts", "mentions", "edges")
 _NONE = type(None)
 
 
+class ScanOutputTypeError(ValueError):
+    """A scan graph output with the wrong shape or types: a ValueError, the hook contract."""
+
+
 # Field name and accepted types per row kind. A list field holds strings only.
-class ScanOutputTypeError(ValueError, TypeError):
-    """A scan graph output with the wrong shape or types: a ValueError (the hook contract) that is also a TypeError."""
-
-
 _ROW_FIELDS: dict[str, dict[str, tuple[type, ...]]] = {
     "topic": {"path": (list,)},
     "concept": {"name": (str,), "aliases": (list,), "topic": (list,)},
