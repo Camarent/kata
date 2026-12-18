@@ -173,8 +173,6 @@ def _sandbox(root: Path, browsers_present: bool = False) -> None:
     (root / "scripts" / "dev" / "check-all.sh").write_text(
         SCRIPT.read_text(encoding="utf-8"), encoding="utf-8"
     )
-    for rel in ("scripts/dev/paths_changed.py", "scripts/dev/extension-paths.txt"):
-        (root / rel).write_text((REPO_ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8")
     browsers = (
         STUB_BROWSERS.replace("*) exit 1", "*) exit 0") if browsers_present else STUB_BROWSERS
     )
