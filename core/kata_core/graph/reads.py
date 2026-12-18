@@ -125,11 +125,11 @@ def concept_detail(
         conn,
         "SELECT 'out', e.kind, c.id, c.name FROM kg_edges e "
         "JOIN kg_concepts c ON c.id = e.to_concept_id "
-        f"WHERE e.from_concept_id IN {self_set} "
+        f"WHERE e.from_concept_id IN {self_set} {_other_side_visible('c.id')} "
         "UNION ALL "
         "SELECT 'in', e.kind, c.id, c.name FROM kg_edges e "
         "JOIN kg_concepts c ON c.id = e.from_concept_id "
-        f"WHERE e.to_concept_id IN {self_set} "
+        f"WHERE e.to_concept_id IN {self_set} {_other_side_visible('c.id')} "
         "ORDER BY 1, 2, 4, 3",
         params,
     )
@@ -155,6 +155,26 @@ def _has_hidden_rows(conn: psycopg.Connection[Any], self_set: str, params: dict[
         params,
     ).fetchone()
     return bool(row and row[0])
+
+
+def _other_side_visible(other: str) -> str:
+    """Return an SQL condition on the edge's other concept column `other`, bound to `%(user_id)s`.
+
+    The other concept passes when this reader sees one of its points or contexts, or when it has
+    no live point and no context at all. A concept hidden from this reader is not listed on an edge.
+    """
+    own_set = _SELF_AND_MERGED.format(c=other)
+    visible = (
+        f"EXISTS (SELECT 1 FROM kg_points p WHERE p.merged_into IS NULL "
+        f"AND p.concept_id IN {own_set} AND {_VISIBLE}) "
+        f"OR EXISTS (SELECT 1 FROM kg_contexts x WHERE x.concept_id IN {own_set} AND {_VISIBLE})"
+    )
+    no_rows = (
+        f"NOT EXISTS (SELECT 1 FROM kg_points p WHERE p.merged_into IS NULL "
+        f"AND p.concept_id IN {own_set}) "
+        f"AND NOT EXISTS (SELECT 1 FROM kg_contexts x WHERE x.concept_id IN {own_set})"
+    )
+    return f"AND (({visible}) OR ({no_rows}))"
 
 
 def page_view(conn: psycopg.Connection[Any], user_id: int, page_key: str) -> dict[str, Any]:

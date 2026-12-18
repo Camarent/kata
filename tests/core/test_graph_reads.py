@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 import psycopg
-from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
+from kata_core.graph.concepts import upsert_concept, upsert_edge, upsert_source, upsert_topic_path
 from kata_core.graph.contexts import upsert_mention
 from kata_core.graph.merges import merge, undo_merge
 from kata_core.graph.points import upsert_point
@@ -251,3 +251,91 @@ def test_concept_detail_hides_concept_that_only_another_users_private_point_uses
         bob_view = concept_detail(conn, BOB, concept)
     assert _questions(alice_view) == ["Alice private Q"]
     assert bob_view is None
+
+
+def test_concept_detail_drops_edge_to_concept_only_another_users_private_point_uses(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        topic, mitosis = _topic_and_concept(conn)
+        meiosis = upsert_concept(conn, "Meiosis", [], topic, MODEL, PROMPT)
+        alice_source = upsert_source(conn, ALICE, PAGE, "https://example.test/a", "A")
+        bob_source = upsert_source(conn, BOB, PAGE, "https://example.test/b", "B")
+        upsert_point(
+            conn,
+            BOB,
+            mitosis,
+            _point_row(question="Bob public Q", scope="public"),
+            bob_source,
+            MODEL,
+            PROMPT,
+        )
+        upsert_point(
+            conn,
+            ALICE,
+            meiosis,
+            _point_row(question="Alice private Q"),
+            alice_source,
+            MODEL,
+            PROMPT,
+        )
+        upsert_edge(conn, mitosis, meiosis, "related", alice_source)
+        bob_view = concept_detail(conn, BOB, mitosis)
+    assert _questions(bob_view) == ["Bob public Q"]
+    assert bob_view is not None
+    assert bob_view["edges"] == []
+
+
+def test_concept_detail_keeps_edge_to_concept_the_reader_sees(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic, mitosis = _topic_and_concept(conn)
+        meiosis = upsert_concept(conn, "Meiosis", [], topic, MODEL, PROMPT)
+        alice_source = upsert_source(conn, ALICE, PAGE, "https://example.test/a", "A")
+        upsert_point(
+            conn,
+            ALICE,
+            mitosis,
+            _point_row(question="Public Q", scope="public"),
+            alice_source,
+            MODEL,
+            PROMPT,
+        )
+        upsert_point(
+            conn,
+            ALICE,
+            meiosis,
+            _point_row(question="Meiosis public Q", scope="public"),
+            alice_source,
+            MODEL,
+            PROMPT,
+        )
+        upsert_edge(conn, mitosis, meiosis, "related", alice_source)
+        bob_view = concept_detail(conn, BOB, mitosis)
+    assert bob_view is not None
+    assert bob_view["edges"] == [
+        {"direction": "out", "kind": "related", "concept_id": meiosis, "name": "Meiosis"}
+    ]
+
+
+def test_concept_detail_keeps_edge_to_concept_with_no_points_or_contexts(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        topic, mitosis = _topic_and_concept(conn)
+        bare = upsert_concept(conn, "Bare", [], topic, MODEL, PROMPT)
+        alice_source = upsert_source(conn, ALICE, PAGE, "https://example.test/a", "A")
+        upsert_point(
+            conn,
+            ALICE,
+            mitosis,
+            _point_row(question="Public Q", scope="public"),
+            alice_source,
+            MODEL,
+            PROMPT,
+        )
+        upsert_edge(conn, bare, mitosis, "related", alice_source)
+        bob_view = concept_detail(conn, BOB, mitosis)
+    assert bob_view is not None
+    assert bob_view["edges"] == [
+        {"direction": "in", "kind": "related", "concept_id": bare, "name": "Bare"}
+    ]
