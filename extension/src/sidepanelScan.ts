@@ -3,6 +3,7 @@ import type { CoreClient } from "./coreClient";
 import { scanEnded, startsScan, type PanelReply, type ScanPageInfo, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
+import { pollJob } from "./jobPoll";
 import type { JobEnd, PanelState, ScanFailure } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import { POLL_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
@@ -173,25 +174,6 @@ function isScanPageInfo(data: unknown): data is ScanPageInfo {
   );
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Polls one scan.graph job until it is done, as the scan code polls scan.extract. Throws when it failed or ran past `maxWaitMs`. */
-async function waitForGraphJob(
-  client: Pick<CoreClient, "jobStatus">,
-  jobId: number,
-  pollMs: number,
-  maxWaitMs: number,
-): Promise<void> {
-  const started = Date.now();
-  for (;;) {
-    const status = await client.jobStatus(jobId);
-    if (status.status === "done") return;
-    if (status.status === "failed") throw new Error("graph job failed");
-    if (Date.now() - started >= maxWaitMs) throw new Error("graph job timed out");
-    await sleep(pollMs);
-  }
-}
-
 export function scanHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
   /** The local storage area where the engine note is kept; absent in tests that never store one. */
@@ -247,7 +229,11 @@ export function scanHandlers(deps: {
       const page = reply.data;
       const jobId = await client.scanGraph({ pageKey: page.pageKey, url: page.url, title: page.title, text: page.text });
       if (run !== graphRun) return;
-      await waitForGraphJob(client, jobId, graph.pollMs ?? POLL_MS, graph.maxWaitMs ?? SCAN_JOB_MAX_WAIT_MS);
+      await pollJob(client, jobId, graph.pollMs ?? POLL_MS, graph.maxWaitMs ?? SCAN_JOB_MAX_WAIT_MS).catch((err: unknown) => {
+        // Keep the graph wording of the poll errors ("graph job failed", "graph job timed out").
+        if (err instanceof Error) throw new Error(`graph ${err.message}`);
+        throw err;
+      });
       if (run !== graphRun) return;
       const graphPage = await client.graphPage(page.pageKey);
       if (run !== graphRun) return;
