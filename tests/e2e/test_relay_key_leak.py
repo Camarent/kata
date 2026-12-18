@@ -34,9 +34,6 @@ ADD_ON_POLL_SECONDS = 0.1
 THREAD_JOIN_TIMEOUT_SECONDS = 10.0
 TAG_KIND = "tag"
 CLOUD_KIND = "relay.cloud"
-# The worker reads [targets] tag from this env override (KATA_<SECTION>_<FIELD>): "cloud" sends the call to the add-on.
-TARGETS_TAG_ENV = "KATA_TARGETS_TAG"
-CLOUD_TARGET = "cloud"
 LESSON_TEXT = "A ratio compares two quantities by dividing one by the other."
 RELAY_TOPIC = {"category": "Maths", "topic": "Ratios"}
 TERMINAL_STATUSES = frozenset({"done", "failed"})
@@ -76,7 +73,6 @@ def cloud_only(monkeypatch: pytest.MonkeyPatch) -> None:
     """Send the tag class to the cloud target alone. Set before running_worker loads its config."""
     # The route table sends a class to the cloud alone when local is off ([models] local_enabled).
     monkeypatch.setenv("KATA_MODELS_LOCAL_ENABLED", "false")
-    monkeypatch.setenv(TARGETS_TAG_ENV, CLOUD_TARGET)
 
 
 def _result_body(text: str) -> dict[str, Any]:
@@ -127,7 +123,7 @@ class KeyedAddon:
                 self._serve_one(client)
 
     def _serve_one(self, client: httpx.Client) -> None:
-        polled = client.get("/relay/next", params={"target": CLOUD_TARGET, "format": 2})
+        polled = client.get("/relay/next", params={"target": "cloud", "format": 2})
         if polled.status_code == 204:
             self._stop.wait(ADD_ON_POLL_SECONDS)
             return
