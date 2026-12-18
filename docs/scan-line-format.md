@@ -15,6 +15,8 @@ Each line is `TAG: body`. The tag is the text before the first colon. Fields in 
 | `MENTIONED` | `name` | A concept named in the page, with no point of its own. Exactly one field. |
 | `EDGE` | `from \| relation \| to` | A link between two concepts. |
 
+A `POINT` whose quote is on the page, or a `CONTEXT` naming a concept, whose concept has no `CONCEPT` row in the same scan fails the page job. The output hook raises, and nothing from the page is stored.
+
 Rules for the fields:
 
 - `level` is `core` or `detail`.
