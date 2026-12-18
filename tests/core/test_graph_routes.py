@@ -100,8 +100,7 @@ def test_other_user_never_sees_private_point(db: ScratchDatabase, client: TestCl
         concept, _ = _seed_ana_private_claim(conn, ana_id)
 
     detail = client.get(f"/v1/graph/concepts/{concept}", headers=bob)
-    assert detail.status_code == 200
-    assert detail.json()["points"] == []
+    assert detail.status_code == 404
     assert ANA_PRIVATE_Q not in detail.text
 
     page = client.get("/v1/graph/pages", params={"page_key": PAGE}, headers=bob)

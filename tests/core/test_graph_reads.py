@@ -208,3 +208,46 @@ def test_topic_tree_nests_topics_and_lists_concepts_with_visible_points(
 def test_unknown_concept_id_returns_none(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         assert concept_detail(conn, ALICE, 999_999) is None
+
+
+def test_page_view_hides_concept_that_only_another_users_private_point_uses(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        _, concept = _topic_and_concept(conn)
+        alice_source = upsert_source(conn, ALICE, PAGE, "https://example.test/a", "A")
+        upsert_point(
+            conn,
+            ALICE,
+            concept,
+            _point_row(question="Alice private Q"),
+            alice_source,
+            MODEL,
+            PROMPT,
+        )
+        alice_view = page_view(conn, ALICE, PAGE)
+        bob_view = page_view(conn, BOB, PAGE)
+    assert [row["id"] for row in alice_view["concepts"]] == [concept]
+    assert bob_view["concepts"] == []
+    assert bob_view["points"] == []
+
+
+def test_concept_detail_hides_concept_that_only_another_users_private_point_uses(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        _, concept = _topic_and_concept(conn)
+        alice_source = upsert_source(conn, ALICE, PAGE, "https://example.test/a", "A")
+        upsert_point(
+            conn,
+            ALICE,
+            concept,
+            _point_row(question="Alice private Q"),
+            alice_source,
+            MODEL,
+            PROMPT,
+        )
+        alice_view = concept_detail(conn, ALICE, concept)
+        bob_view = concept_detail(conn, BOB, concept)
+    assert _questions(alice_view) == ["Alice private Q"]
+    assert bob_view is None

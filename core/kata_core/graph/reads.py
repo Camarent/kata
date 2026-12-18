@@ -97,7 +97,8 @@ def concept_detail(
     """Return the canonical concept for `concept_id` with its visible points, contexts and edges.
 
     Points come core first, then detail, each by id. Edges list both directions with the other
-    concept's name. Returns None when no concept has `concept_id`.
+    concept's name. Returns None when no concept has `concept_id`, or when the concept has points or
+    contexts and this reader sees none of them.
     """
     if conn.execute("SELECT 1 FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone() is None:
         return None
@@ -118,6 +119,8 @@ def concept_detail(
         f"SELECT id, text FROM kg_contexts WHERE concept_id IN {self_set} AND {_VISIBLE} ORDER BY id",
         params,
     )
+    if not points and not contexts and _has_hidden_rows(conn, self_set, params):
+        return None
     edges = _rows(
         conn,
         "SELECT 'out', e.kind, c.id, c.name FROM kg_edges e "
@@ -141,6 +144,17 @@ def concept_detail(
             for row in edges
         ],
     }
+
+
+def _has_hidden_rows(conn: psycopg.Connection[Any], self_set: str, params: dict[str, Any]) -> bool:
+    """Return True when the concept has a live point or any context that this reader may not see."""
+    row = conn.execute(
+        f"SELECT EXISTS (SELECT 1 FROM kg_points WHERE merged_into IS NULL "
+        f"AND concept_id IN {self_set}) OR EXISTS (SELECT 1 FROM kg_contexts "
+        f"WHERE concept_id IN {self_set})",
+        params,
+    ).fetchone()
+    return bool(row and row[0])
 
 
 def page_view(conn: psycopg.Connection[Any], user_id: int, page_key: str) -> dict[str, Any]:
@@ -184,8 +198,8 @@ def page_view(conn: psycopg.Connection[Any], user_id: int, page_key: str) -> dic
         conn,
         "SELECT c.id, c.name, c.trust FROM kg_concepts c "
         "WHERE c.merged_into IS NULL AND c.id IN ("
-        f"  SELECT concept_id FROM kg_points WHERE id IN ({page_points})"
-        f"  UNION SELECT concept_id FROM kg_contexts WHERE id IN ({page_contexts})"
+        f"  SELECT concept_id FROM kg_points WHERE id IN ({page_points}) AND {_VISIBLE}"
+        f"  UNION SELECT concept_id FROM kg_contexts WHERE id IN ({page_contexts}) AND {_VISIBLE}"
         "  UNION SELECT m.concept_id FROM kg_mentions m JOIN kg_sources s ON s.id = m.source_id "
         "  WHERE s.page_key = %(page_key)s AND s.user_id = %(user_id)s"
         ") ORDER BY c.name, c.id",
