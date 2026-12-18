@@ -56,6 +56,7 @@ def _core_status(core: str, token: str) -> int:
     ).status_code
 
 
+@pytest.mark.core
 def test_oidc_sign_in_refresh_and_sign_out(
     browser_name: str, driver: Any, fake_idp: FakeIdp, oidc_core: str
 ) -> None:

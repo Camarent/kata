@@ -50,6 +50,7 @@ def _click(driver: Any, selector: str) -> None:
     driver.execute_script(f"document.querySelector('{selector}').click()")
 
 
+@pytest.mark.core
 def test_panel_exam_result_screen(browser_name: str, driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     open_panel(driver, browser_name)
