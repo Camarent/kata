@@ -177,7 +177,7 @@ async function runLocal(
 }
 
 /** Origin pattern of a cloud base URL for the host permission; null when the URL does not parse. */
-function cloudOriginPattern(baseUrl: string): string | null {
+export function cloudOriginPattern(baseUrl: string): string | null {
   try {
     return `${new URL(baseUrl).origin}/*`;
   } catch {
@@ -186,7 +186,7 @@ function cloudOriginPattern(baseUrl: string): string | null {
 }
 
 /** The first secret finding in the system text, else in the user text; null when neither has one. */
-function guardBlocks(request: NeutralRequest): SecretGuard | null {
+export function guardBlocks(request: NeutralRequest): SecretGuard | null {
   const inSystem = scanSecrets(request.system)[0];
   if (inSystem !== undefined) return { rule: inSystem.rule, foundIn: "system" };
   const inUser = scanSecrets(request.user)[0];

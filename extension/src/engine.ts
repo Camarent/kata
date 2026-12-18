@@ -18,7 +18,12 @@ import type {
   SecretGuard,
 } from "./coreClientRelay";
 import { loadCloudKey, type StoredCloudKey } from "./cloudKey";
-import { runRoute, type RouteDeps } from "./engineRoute";
+import {
+  cloudOriginPattern,
+  guardBlocks,
+  runRoute,
+  type RouteDeps,
+} from "./engineRoute";
 import { loadEngineOrder, type EngineOrder } from "./engineOrder";
 import {
   loadModelFallback,
@@ -40,7 +45,6 @@ import {
 import { CLOUD_ONLY_LEVEL, modelForClass } from "./modelLevels";
 import type { EngineName, NeutralRequest, NeutralResult } from "./neutral";
 import { resolveLocalModel, type ModelCache } from "./relayModel";
-import { scanSecrets } from "./secretScan";
 import type { StorageArea } from "./tokenStore";
 
 /** How long a local probe answer is reused before the server is probed again. */
@@ -200,24 +204,6 @@ async function attemptLocal(
   if (posted.kind === "ok")
     await recordModelFallback(ctx.deps.storage, resolved.fallback);
   return { kind: "ran", outcome: toOutcome("local", posted) };
-}
-
-/** Origin pattern of a cloud base URL for the host permission; null when the URL does not parse. */
-function cloudOriginPattern(baseUrl: string): string | null {
-  try {
-    return `${new URL(baseUrl).origin}/*`;
-  } catch {
-    return null;
-  }
-}
-
-/** The first secret finding in the system text, else in the user text; null when neither has one. */
-function guardBlocks(request: NeutralRequest): SecretGuard | null {
-  const inSystem = scanSecrets(request.system)[0];
-  if (inSystem !== undefined) return { rule: inSystem.rule, foundIn: "system" };
-  const inUser = scanSecrets(request.user)[0];
-  if (inUser !== undefined) return { rule: inUser.rule, foundIn: "user" };
-  return null;
 }
 
 async function attemptCloud(
