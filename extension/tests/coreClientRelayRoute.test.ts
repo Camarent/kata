@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CoreClient } from "../src/coreClient";
+import type { Schemas } from "../src/generated/coreApi";
 import { relayApi } from "../src/coreClientRelay";
 import type { NeutralRequest } from "../src/neutral";
 import { fakeCoreFetch } from "./helpers/coreMocks";
@@ -50,14 +51,16 @@ const GOOD_ROUTE = {
 
 /** A GET /relay/next answer carrying the given route, as the core sends it. */
 function leasedWithRoute(route: unknown) {
-  return () => ({
-    id: 7,
-    kind: "relay.cloud",
-    lease_expires_at: LEASE,
-    request: JSON.stringify(NEUTRAL),
-    target: "cloud",
-    route,
-  });
+  // The route is cast: the malformed cases pass shapes the typed core reply would reject.
+  return () =>
+    ({
+      id: 7,
+      kind: "relay.cloud",
+      lease_expires_at: LEASE,
+      request: JSON.stringify(NEUTRAL),
+      target: "cloud",
+      route,
+    }) as Schemas["NextResponse"];
 }
 
 describe("relayApi route check", () => {
