@@ -20,8 +20,8 @@ const SESSION_KEY = "kata.session";
 const PAGE_URL = "https://ex.test/lesson";
 const SESSION = {} as Session;
 const CLASSIFICATION = {
-  areaId: 3,
-  topicId: 7,
+  area_id: 3,
+  topic_id: 7,
   area: "Networking",
   topic: "Transport",
   candidates: [],

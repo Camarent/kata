@@ -7,6 +7,7 @@ import type { CoreClient, JobStatus } from "./coreClient";
 import type {
   BlockState,
   ConceptMark,
+  ConceptMarkState,
   LessonCheckResult,
   MarkRow,
   ReviewArea,
@@ -33,7 +34,7 @@ function oneOf<T extends string>(allowed: readonly T[], value: string, field: st
 }
 
 /** Narrows a concept mark row's state; the rest of the row is kept as the core sent it. */
-function asConceptMark<R extends { state: string }>(row: R): R & { state: ConceptMark["state"] } {
+function asConceptMark<R extends { state: string }>(row: R): R & { state: ConceptMarkState } {
   return { ...row, state: oneOf(MARK_STATES, row.state, "concept mark state") };
 }
 
@@ -62,7 +63,7 @@ export async function listConceptMarks(client: CoreClient): Promise<ConceptMark[
 export async function setConceptMark(
   client: CoreClient,
   conceptId: number,
-  state: ConceptMark["state"],
+  state: ConceptMarkState,
   evidence = "",
 ): Promise<ConceptMark> {
   const row = await client.request("PUT /concepts/{concept_id}/mark", {

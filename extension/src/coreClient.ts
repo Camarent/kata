@@ -1,10 +1,10 @@
 /** HTTP client for the local kata core: health, jobs, marks. Every call has a timeout. */
 
-import type { FoundIn, SecretKind } from "./secretScan";
 import type {
   BlockState,
   ConceptListRow,
   ConceptMark,
+  ConceptMarkState,
   ConceptSortField,
   ConceptSortOrder,
   LessonCheckResult,
@@ -29,6 +29,7 @@ export type { CourseProgress, ProgressSaved } from "./coreClientCourses";
 export type {
   MarkRow,
   ConceptMark,
+  ConceptMarkState,
   ScanTopicCandidate,
   ScanClassification,
   ScanConceptCandidate,
@@ -63,17 +64,11 @@ export type {
 } from "./coreClientTypes";
 
 import { CoreTransport, type CoreClientOptions, type HealthReport, type RequestOptions, type RouteArgs } from "./coreClientTransport";
-import type { Routes } from "./generated/coreApi";
+import type { Routes, Schemas } from "./generated/coreApi";
 export type { BearerSource, CoreClientOptions, HealthReport } from "./coreClientTransport";
 
 /** Answer of `GET /jobs/{id}`. `topic` and `known` are null until the job has a result. */
-export interface JobStatus {
-  status: string;
-  topic: { id: number; category: string; label: string } | null;
-  known: boolean | null;
-  /** Stored output of a modelhost job; null until the worker reports it. */
-  output?: Record<string, unknown> | null;
-}
+export type JobStatus = Schemas["JobStatusResponse"];
 
 /** Output of a finished modelhost job (`ok` and `text` are required, `capabilities` optional). */
 export interface ModelhostOutput {
@@ -86,13 +81,7 @@ export interface ModelhostOutput {
  * One provider's outcome in a failed modelhost job (e.g. provider "ollama", outcome "timeout").
  * rule and found_in are set only for a secret block and only with a value from the fixed vocabularies.
  */
-export interface ModelhostFailureDetail {
-  provider: string;
-  outcome: string;
-  rule?: SecretKind;
-  found_in?: FoundIn;
-  message?: string;
-}
+export type ModelhostFailureDetail = Schemas["ProviderOutcome"];
 
 /**
  * A failed modelhost job: reason is the fixed failure code the core stored (e.g. relay_offline), or null when none.
@@ -165,7 +154,7 @@ export class CoreClient {
   }
 
   /** Set the state of one concept mark; `evidence` is optional free text. */
-  setConceptMark(conceptId: number, state: ConceptMark["state"], evidence = ""): Promise<ConceptMark> {
+  setConceptMark(conceptId: number, state: ConceptMarkState, evidence = ""): Promise<ConceptMark> {
     return marks.setConceptMark(this, conceptId, state, evidence);
   }
 

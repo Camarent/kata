@@ -47,7 +47,12 @@ export async function listCourses(client: CoreClient): Promise<CourseSummary[]> 
 /** As listCourses, plus the course limit and total count (for "n of limit"). */
 export async function listCoursesMeta(client: CoreClient): Promise<CourseListMeta> {
   const res = await client.request("GET /v1/courses", {});
-  return { items: res.items.filter((course) => course.status === "ready"), limit: res.limit, total: res.total };
+  return {
+    items: res.items.filter((course) => course.status === "ready"),
+    limit: res.limit,
+    next_before_id: res.next_before_id,
+    total: res.total,
+  };
 }
 
 /** Queue a new course (`POST /v1/courses`). Throws CoreHttpError with `code` on 409/422. */

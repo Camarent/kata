@@ -11,7 +11,7 @@ function clientWith(handlers: Parameters<typeof fakeCoreFetch>[0]) {
 }
 
 describe("getClassification", () => {
-  it("GETs /scan/classification with the page_key query and maps every read field", async () => {
+  it("GETs /scan/classification with the page_key query and returns the classification as the core sent it", async () => {
     const pageKey = "https://ex.test/p?a=1&b=2";
     const { client, fetchImpl } = clientWith({
       "GET /scan/classification": () => ({
@@ -28,11 +28,11 @@ describe("getClassification", () => {
     expect(fetchImpl.calls[0].url.pathname).toBe("/scan/classification");
     expect(fetchImpl.calls[0].url.searchParams.get("page_key")).toBe(pageKey);
     expect(out).toEqual({
-      areaId: 3,
-      topicId: 7,
+      area_id: 3,
+      topic_id: 7,
       area: "Maths",
       topic: "Algebra",
-      candidates: [{ topicId: 8, area: "Maths", topic: "Geometry" }],
+      candidates: [{ topic_id: 8, area: "Maths", topic: "Geometry" }],
     });
   });
 
@@ -55,7 +55,7 @@ describe("getClassification", () => {
         }),
     });
     const out = await getClassification(client, "k");
-    expect(out?.areaId).toBe(1);
+    expect(out?.area_id).toBe(1);
   });
 });
 

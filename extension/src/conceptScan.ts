@@ -173,13 +173,13 @@ function readClassification(out: Record<string, unknown>): ScanClassification {
   if (typeof area !== "string" || typeof topic !== "string") throw new Error("bad classification names");
   if (!Array.isArray(candidates)) throw new Error("bad classification candidates");
   const list: ScanTopicCandidate[] = candidates.map((c: unknown) => {
-    const item = c as Partial<ScanTopicCandidate>;
+    const item = c as { topicId?: unknown; area?: unknown; topic?: unknown };
     if (typeof item.topicId !== "number" || typeof item.area !== "string" || typeof item.topic !== "string") {
       throw new Error("bad classification candidate");
     }
-    return { topicId: item.topicId, area: item.area, topic: item.topic };
+    return { topic_id: item.topicId, area: item.area, topic: item.topic };
   });
-  return { areaId, topicId, area, topic, candidates: list };
+  return { area_id: areaId, topic_id: topicId, area, topic, candidates: list };
 }
 
 /** The chunk ids the classifier picked as teaching; undefined when the output has no `picks` (no classify ran). */
@@ -340,10 +340,10 @@ export async function runConceptScan(
   };
   try {
     const { classification, picks, unseen } = await classifyPage(client, page, opts);
-    if (typeof classification.areaId !== "number") throw new Error("classification has no area id");
+    if (typeof classification.area_id !== "number") throw new Error("classification has no area id");
     const target = {
-      areaId: classification.areaId,
-      topicId: classification.topicId,
+      areaId: classification.area_id,
+      topicId: classification.topic_id,
       area: classification.area,
       topic: classification.topic,
     };

@@ -374,7 +374,7 @@ describe("CoreClient course create, delete and limits", () => {
     const items = [ready, { ...ready, id: 1, status: "building" }];
     const { fn, calls } = fakeRoute("GET /v1/courses", { items, next_before_id: null, limit: 10, total: 2 });
     const client = new CoreClient({ baseUrl: BASE, auth: fakeAuth(["t"]), timeoutMs: 500, fetchImpl: fn });
-    expect(await client.courses.listCoursesMeta()).toEqual({ items: [ready], limit: 10, total: 2 });
+    expect(await client.courses.listCoursesMeta()).toEqual({ items: [ready], limit: 10, next_before_id: null, total: 2 });
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/v1/courses`);
   });
@@ -700,11 +700,11 @@ describe("CoreClient scan calls", () => {
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/scan/classification?page_key=${encodeURIComponent(pageKey)}`);
     expect(out).toEqual({
-      areaId: 3,
-      topicId: 7,
+      area_id: 3,
+      topic_id: 7,
       area: "Maths",
       topic: "Algebra",
-      candidates: [{ topicId: 8, area: "Maths", topic: "Geometry" }],
+      candidates: [{ topic_id: 8, area: "Maths", topic: "Geometry" }],
     });
   });
 

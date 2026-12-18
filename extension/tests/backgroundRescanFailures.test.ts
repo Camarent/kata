@@ -12,8 +12,8 @@ const SESSION = {} as Session;
 /** The rescan debounce after a page change, in milliseconds (the value the scanner uses). */
 const RESCAN_DEBOUNCE_MS = 1500;
 const CLASSIFICATION = {
-  areaId: 3,
-  topicId: 7,
+  area_id: 3,
+  topic_id: 7,
   area: "Networking",
   topic: "Transport",
   candidates: [],
@@ -164,19 +164,19 @@ describe("rescan keeps the blocks of failed chunks", () => {
   it("a retry that fails with a stored failure code reports and keeps that code", async () => {
     const page = await watched();
     page.faults.texts.add(PAGE_BLOCKS[1].text);
-    page.faults.failure = { error: "no_cloud_key", detail: [{ provider: "cloud", outcome: "no_key" }] };
+    page.faults.failure = { error: "no_cloud_key", detail: [{ provider: "cloud", outcome: "no_cloud_key" }] };
     const event = await page.scanner.retryChunk(SESSION, 1, () => () => undefined);
     const expected: Partial<ScanChunkEvent> = {
       chunkId: 1,
       state: "failed",
       code: "no_cloud_key",
-      detail: [{ provider: "cloud", outcome: "no_key" }],
+      detail: [{ provider: "cloud", outcome: "no_cloud_key" }],
     };
     expect(event).toMatchObject(expected);
     expect(page.scanner.current()?.result.chunks.find((status) => status.chunkId === 1)).toMatchObject({
       state: "failed",
       code: "no_cloud_key",
-      detail: [{ provider: "cloud", outcome: "no_key" }],
+      detail: [{ provider: "cloud", outcome: "no_cloud_key" }],
     });
     page.scanner.stopRescan();
   });

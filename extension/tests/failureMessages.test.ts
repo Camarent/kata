@@ -236,4 +236,11 @@ describe("failureMessage", () => {
       },
     ]);
   });
+
+  it("keeps an entry whose rule, found_in and message are null, with no empty fields added", () => {
+    const kept = providerOutcomes([
+      { provider: "ollama", outcome: "timeout", rule: null, found_in: null, message: null },
+    ]);
+    expect(kept).toEqual([{ provider: "ollama", outcome: "timeout" }]);
+  });
 });

@@ -11,8 +11,8 @@ const SESSION = {} as Session;
 /** The rescan debounce after a page change, in milliseconds (the value the scanner uses). */
 const RESCAN_DEBOUNCE_MS = 1500;
 const CLASSIFICATION = {
-  areaId: 3,
-  topicId: 7,
+  area_id: 3,
+  topic_id: 7,
   area: "Networking",
   topic: "Transport",
   candidates: [],

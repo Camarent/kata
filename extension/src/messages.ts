@@ -4,7 +4,7 @@ import type { HighlightResult } from "./highlight";
 import type { ServerSignIn } from "./backgroundBackend";
 import type { IdentityArea } from "./oidcAuth";
 import type { ModelhostEngine, ModelhostFailure, ModelhostFailureDetail, ModelhostOutput } from "./coreClient";
-import type { ConceptMark, GoalIn, GoalListIn, PointIn, ReviewSortChoice, SourceIn, TrackIn, TrackPatch } from "./coreClientTypes";
+import type { ConceptMarkState, GoalIn, GoalListIn, PointIn, ReviewSortChoice, SourceIn, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
 import type { StorageChangeSource } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
@@ -212,7 +212,7 @@ export type PanelMessage =
   | { type: "panel:topicOverview"; topicId: number }
   | { type: "panel:known"; topicId: number }
   | { type: "panel:review"; choice?: ReviewSortChoice }
-  | { type: "panel:setConcept"; conceptId: number; state: ConceptMark["state"] }
+  | { type: "panel:setConcept"; conceptId: number; state: ConceptMarkState }
   | { type: "panel:pending" }
   | { type: "panel:courses" }
   | { type: "panel:openCourse"; courseId: number }

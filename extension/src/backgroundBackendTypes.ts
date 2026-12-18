@@ -1,4 +1,4 @@
-import type { ConceptMark, TopicOverview } from "./coreClient";
+import type { ConceptMarkState, TopicOverview } from "./coreClient";
 import type { ReviewSortChoice } from "./coreClientTypes";
 import type {
   ExamImportPreviewBody,
@@ -67,7 +67,7 @@ export interface Backend {
   flush(): Promise<FlushResult | null>;
   review(choice?: ReviewSortChoice): Promise<ReviewRow[]>;
   /** Sets one concept mark; offline it is queued (see OfflineQueue), not an error. */
-  setConcept(conceptId: number, state: ConceptMark["state"]): Promise<void>;
+  setConcept(conceptId: number, state: ConceptMarkState): Promise<void>;
   /** Marks waiting in the offline queue; the panel shows them in its connection indicator. */
   pendingCount(): Promise<number>;
   /** The caller's ready courses (id and title only) with the course limit and total count. */

@@ -16,8 +16,8 @@ const PAGE: ConceptScanPage = {
 const OPTS = { pollMs: 0, maxWaitMs: 1000 };
 
 const CACHED: ScanClassification = {
-  areaId: 3,
-  topicId: 7,
+  area_id: 3,
+  topic_id: 7,
   area: "Networking",
   topic: "Transport",
   candidates: [],

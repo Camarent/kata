@@ -1,6 +1,6 @@
 import { CoreAuthError, CoreHttpError, CoreOfflineError, CoreTimeoutError } from "./coreClient";
 import type { StorageArea } from "./tokenStore";
-import type { ConceptMark } from "./coreClientTypes";
+import type { ConceptMarkState } from "./coreClientTypes";
 
 /** Storage key holding the ordered queue of pending marks. */
 const QUEUE_KEY = "kata.markQueue";
@@ -11,7 +11,7 @@ const LEGACY_KEY = "kata.pending";
 /** The part of CoreClient the queue needs; injected so tests can fake it. */
 export interface MarkSink {
   setKnown(topicId: number): Promise<unknown>;
-  setConceptMark(conceptId: number, state: ConceptMark["state"]): Promise<unknown>;
+  setConceptMark(conceptId: number, state: ConceptMarkState): Promise<unknown>;
 }
 
 /** Outcome of `markKnown` / `markConcept`: sent now, or kept for a later `flush`. */
@@ -21,7 +21,7 @@ export type MarkOutcome = "saved" | "queued";
 export interface QueuedMark {
   kind: "topic" | "concept";
   id: number;
-  state: ConceptMark["state"];
+  state: ConceptMarkState;
 }
 
 /** Counts from one `flush` run. */
@@ -95,7 +95,7 @@ export class OfflineQueue {
   }
 
   /** Sets a concept mark. Same send-or-queue rules as `markKnown`. */
-  async markConcept(conceptId: number, state: ConceptMark["state"]): Promise<MarkOutcome> {
+  async markConcept(conceptId: number, state: ConceptMarkState): Promise<MarkOutcome> {
     return this.mark({ kind: "concept", id: conceptId, state });
   }
 

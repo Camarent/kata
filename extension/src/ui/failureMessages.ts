@@ -1,27 +1,16 @@
 import { FAILURE_PENDING_COPY, SCAN_STATUS_COPY, TEXT_CLOUD_KEY } from "./strings";
 import { isFoundIn, isSecretKind, scanSecrets, type FoundIn, type SecretKind } from "../secretScan";
 import type { EngineMissing } from "../engineStatus";
+import { FAILURE_OUTCOMES, isFailureOutcome, type FailureOutcome } from "../failureOutcomes";
 
 /**
- * Fixed outcome vocabulary of a provider in a failed job's detail. Mirrors core failure.py FailureOutcome.
- * Free text is never accepted.
+ * The outcome vocabulary this file renders, quoted one by one. A new core outcome fails the compile check
+ * ALL_CORE_OUTCOMES_LISTED in failureOutcomes.ts until it is listed there: "not_configured", "class_not_allowed", "skipped", "no_vision", "timeout",
+ * "unreachable", "model_error", "parse_error", "no_cloud_key", "unavailable", "no_engine",
+ * "secret_blocked".
  */
-export const FAILURE_OUTCOMES = [
-  "not_configured",
-  "class_not_allowed",
-  "skipped",
-  "no_vision",
-  "timeout",
-  "unreachable",
-  "model_error",
-  "parse_error",
-  "no_cloud_key",
-  "unavailable",
-  "no_engine",
-  "secret_blocked",
-] as const;
-
-export type FailureOutcome = (typeof FAILURE_OUTCOMES)[number];
+export { FAILURE_OUTCOMES, isFailureOutcome } from "../failureOutcomes";
+export type { FailureOutcome } from "../failureOutcomes";
 
 /**
  * One provider the worker passed over or that failed, with why. rule and found_in are set only for a
@@ -106,9 +95,9 @@ export function providerOutcomes(
   detail: readonly {
     readonly provider: string;
     readonly outcome: string;
-    readonly rule?: string;
-    readonly found_in?: string;
-    readonly message?: string;
+    readonly rule?: string | null;
+    readonly found_in?: string | null;
+    readonly message?: string | null;
   }[],
 ): ProviderOutcome[] {
   return detail.flatMap((item) => {
@@ -119,14 +108,10 @@ export function providerOutcomes(
         outcome: item.outcome,
         ...(isSecretKind(item.rule) ? { rule: item.rule } : {}),
         ...(isFoundIn(item.found_in) ? { found_in: item.found_in } : {}),
-        ...(item.message !== undefined ? { message: item.message } : {}),
+        ...(typeof item.message === "string" ? { message: item.message } : {}),
       },
     ];
   });
-}
-
-export function isFailureOutcome(value: string): value is FailureOutcome {
-  return FAILURE_OUTCOMES.some((known) => known === value);
 }
 
 /** The error of a failed scan that carries no code: its class name and its message. */

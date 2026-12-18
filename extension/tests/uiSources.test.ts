@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ConceptMarkState } from "../src/coreClient";
 import { renderExamEntry } from "../src/ui/panel/examEntry";
 import { renderExamProposals } from "../src/ui/panel/examProposals";
 import { renderSourceAdd, type SourceAddHandlers } from "../src/ui/panel/sourceAdd";
@@ -258,6 +259,19 @@ describe("source and exam screens, one test per inventory state", () => {
       buttonNamed(root, DONE).click();
       expect(onDone).toHaveBeenCalledTimes(1);
       expect(onDone).toHaveBeenCalledWith([{ conceptId: 2, state: "learning" }]);
+    });
+
+    it("Done sends every moved row with state learning, a ProposalChoice of the aliased ConceptMarkState", () => {
+      const onDone = vi.fn<
+        (moves: { conceptId: number; state: Extract<ConceptMarkState, "learning" | "known"> }[]) => void
+      >();
+      root.append(renderExamProposals({ proposals, failed: false }, { onDone, onPickByHand: vi.fn() }));
+      for (const button of root.querySelectorAll<HTMLButtonElement>(".move-to-learning")) button.click();
+      buttonNamed(root, DONE).click();
+      expect(onDone).toHaveBeenCalledWith([
+        { conceptId: 1, state: "learning" },
+        { conceptId: 2, state: "learning" },
+      ]);
     });
 
     it("Keep Known after Move reverts the row, so Done sends nothing for it", () => {
