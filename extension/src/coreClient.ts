@@ -23,6 +23,7 @@ import { modelhostApi, type ModelhostApi } from "./coreClientModelhost";
 import { libraryApi, type LibraryApi } from "./coreClientLibrary";
 import { getClassification, topicOverview } from "./coreClientConcepts";
 import * as marks from "./coreClientMarks";
+import * as graph from "./coreClientGraph";
 export * from "./coreClientErrors";
 export { courseErrorText } from "./coreClientCourses";
 export type { CourseProgress, ProgressSaved } from "./coreClientCourses";
@@ -106,18 +107,8 @@ export interface ModelhostFailure {
 /** Engine named by a `modelhost.use` job. */
 export type ModelhostEngine = "ollama" | "strata" | "none";
 
-/** Page the `scan.graph` job reads: its key (URL without fragment), URL, title and text. */
-export interface ScanGraphInput {
-  pageKey: string;
-  url: string;
-  title: string;
-  text: string;
-}
-
-/** Graph reads: answers of `GET /v1/graph/*`, typed from the generated contract. */
-export type GraphTopicOut = Schemas["GraphTopicOut"];
-export type GraphPageOut = Schemas["GraphPageOut"];
-export type GraphConceptOut = Schemas["GraphConceptOut"];
+import type { GraphConceptOut, GraphPageOut, GraphTopicOut, ScanGraphInput } from "./coreClientGraph";
+export type { GraphConceptOut, GraphPageOut, GraphTopicOut, ScanGraphInput };
 
 export class CoreClient {
   private readonly transport: CoreTransport;
@@ -147,7 +138,7 @@ export class CoreClient {
   }
 
   /** Queue a modelhost job of `kind` with a JSON `payload`; returns the job id. Throws CoreHttpError (422) when refused. */
-  private async enqueueKind(kind: string, payload: string): Promise<number> {
+  async enqueueKind(kind: string, payload: string): Promise<number> {
     const res = await this.request("POST /jobs", { body: { payload, kind } });
     return res.id;
   }
@@ -228,32 +219,22 @@ export class CoreClient {
 
   /** Queue `scan.graph` for one page (its key, URL, title and text); returns the job id. */
   scanGraph(input: ScanGraphInput): Promise<number> {
-    const payload = {
-      page_key: input.pageKey,
-      url: input.url,
-      title: input.title,
-      text: input.text,
-    };
-    return this.enqueueKind("scan.graph", JSON.stringify(payload));
+    return graph.scanGraph(this, input);
   }
 
   /** Topic tree of the caller's knowledge graph (`GET /v1/graph/topics`). */
   graphTopics(): Promise<GraphTopicOut[]> {
-    return this.request("GET /v1/graph/topics", {});
+    return graph.graphTopics(this);
   }
 
   /** Graph view of one page by its page key (`GET /v1/graph/pages`). Throws CoreHttpError (404) when unknown. */
   graphPage(pageKey: string): Promise<GraphPageOut> {
-    return this.request("GET /v1/graph/pages", {
-      query: { page_key: pageKey },
-    });
+    return graph.graphPage(this, pageKey);
   }
 
   /** Detail of one concept (`GET /v1/graph/concepts/{concept_id}`). Throws CoreHttpError (404) when unknown. */
   graphConcept(conceptId: number): Promise<GraphConceptOut> {
-    return this.request("GET /v1/graph/concepts/{concept_id}", {
-      path: { concept_id: conceptId },
-    });
+    return graph.graphConcept(this, conceptId);
   }
 
   /** The stored classification of a page, or null when the core has none (404). */
@@ -262,31 +243,13 @@ export class CoreClient {
   }
 
   /** Remember the concept the caller picked for a written word in a topic. */
-  async chooseConcept(
-    topicId: number,
-    word: string,
-    conceptId: number,
-  ): Promise<void> {
-    await this.request("POST /scan/choice", {
-      body: { topic_id: topicId, word, concept_id: conceptId },
-    });
+  chooseConcept(topicId: number, word: string, conceptId: number): Promise<void> {
+    return graph.chooseConcept(this, topicId, word, conceptId);
   }
 
   /** Move a written word from one concept to another and teach the alias. */
-  async reassignConcept(
-    topicId: number,
-    word: string,
-    fromConceptId: number,
-    toConceptId: number,
-  ): Promise<void> {
-    await this.request("POST /scan/reassign", {
-      body: {
-        topic_id: topicId,
-        word,
-        from_concept_id: fromConceptId,
-        to_concept_id: toConceptId,
-      },
-    });
+  reassignConcept(topicId: number, word: string, fromConceptId: number, toConceptId: number): Promise<void> {
+    return graph.reassignConcept(this, topicId, word, fromConceptId, toConceptId);
   }
 
   /** Undo one concept merge by its merge id (`POST /concepts/merges/{id}/undo`). */
