@@ -171,6 +171,8 @@ def test_garbage_reply_fails_the_extract_job_with_parse_error(
 
     assert status["status"] == "failed", status
     # A bad local reply moves to the cloud once (route table); the e2e config has no cloud key, so the job
-    # ends with the cloud's own typed reason. The local parse failure stays recorded in the follow-up in later.md.
+    # ends with the cloud's own typed reason, and the detail keeps the local outcome ahead of it.
     assert status["output"]["error"] == "no_cloud_key", status
+    detail = [(entry["provider"], entry["outcome"]) for entry in status["output"]["detail"]]
+    assert detail == [("local", "parse_error"), ("cloud", "no_cloud_key")], status
     assert len(fake_model.requests) >= 1  # one local try, then the cloud once

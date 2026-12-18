@@ -13,7 +13,7 @@ from typing import Any, Protocol
 
 from kata_worker.config import worker_config
 from kata_worker.json_repair import parse_model_json
-from kata_worker.providers.base import ReplyParseError
+from kata_worker.providers.base import ProviderAttempt, ProviderError, ReplyParseError
 from kata_worker.providers.client import LOCAL_TARGET
 from kata_worker.providers.router import Routed
 
@@ -57,7 +57,8 @@ def ask_json(
     payload unchanged when there is nothing to cut). After the last failed attempt, raise
     ReplyParseError with the last message: the reply error text for an unreadable reply, else
     WRONG_SHAPE_MESSAGE (a parser message can hold reply text, so it is not passed on). A
-    ProviderError from the router is not caught.
+    A ProviderError from the router is re-raised, with the outcomes of the failed local replies
+    placed ahead of its own attempts.
     The result's `repaired` is True when any attempt's reply needed closers, failed attempts included.
     """
     attempts_allowed = int(worker_config().get("worker", "model_attempts"))
@@ -68,6 +69,8 @@ def ask_json(
     current_payload = payload
     # Once a local reply fails, every later attempt goes to the cloud: a bad local reply is moved once.
     skip_local = False
+    # Outcome of each local reply that failed to parse; a later route error carries them ahead of its own.
+    local_failures: list[ProviderAttempt] = []
     for attempt in range(1, attempts_allowed + 1):
         if attempt == 1:
             attempt_system = system
@@ -75,12 +78,20 @@ def ask_json(
             attempt_system = "\n\n".join(part for part in (system, RETRY_HINT) if part)
             if shrink is not None:
                 current_payload = shrink(current_payload)
-        routed = router.route(task_class, attempt_system, current_payload, skip_local=skip_local)
+        try:
+            routed = router.route(
+                task_class, attempt_system, current_payload, skip_local=skip_local
+            )
+        except ProviderError as exc:
+            exc.attempts = (*local_failures, *exc.attempts)
+            raise
         try:
             data, repaired = _decode(routed.reply)
         except ValueError as err:
             last_message = str(err)
             skip_local = skip_local or routed.engine == LOCAL_TARGET
+            if routed.engine == LOCAL_TARGET:
+                local_failures.append(ProviderAttempt(LOCAL_TARGET, "parse_error"))
             continue
         any_repaired = any_repaired or repaired
         try:
@@ -88,6 +99,8 @@ def ask_json(
         except (ValueError, TypeError):
             last_message = WRONG_SHAPE_MESSAGE
             skip_local = skip_local or routed.engine == LOCAL_TARGET
+            if routed.engine == LOCAL_TARGET:
+                local_failures.append(ProviderAttempt(LOCAL_TARGET, "parse_error"))
             continue
         return AskResult(value=value, engine=routed.engine, repaired=any_repaired, attempts=attempt)
     raise ReplyParseError(last_message)
