@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import psycopg
+from psycopg import sql
 
 from kata_core.graph.concepts import canonical_concept_id
 from kata_core.graph.normalise import norm
@@ -26,6 +27,8 @@ _POINT_COLUMNS = (
     "prompt_version",
 )
 SOLID_SOURCE_COUNT = 2
+SOLID_USER_COUNT = 2
+_TRUST_ENTITIES: dict[str, Entity] = {"kg_points": "point", "kg_concepts": "concept"}
 
 
 def owner_user_id_for(row: Mapping[str, Any], user_id: int) -> int | None:
@@ -127,26 +130,39 @@ def _add_source(conn: psycopg.Connection[Any], point_id: int, source_id: int, qu
 
 def _set_trust(conn: psycopg.Connection[Any], table: str, row_id: int, new_trust: str) -> None:
     """Set `trust` on a kg_points or kg_concepts row and write an update version row when it changed."""
-    entity: Entity = "point" if table == "kg_points" else "concept"
-    row = conn.execute(f"SELECT trust FROM {table} WHERE id = %s", (row_id,)).fetchone()
+    if table not in _TRUST_ENTITIES:
+        raise ValueError(
+            f"trust cannot be set on table {table!r}; expected kg_points or kg_concepts"
+        )
+    entity = _TRUST_ENTITIES[table]
+    table_name = sql.Identifier(table)
+    row = conn.execute(
+        sql.SQL("SELECT trust FROM {} WHERE id = %s").format(table_name), (row_id,)
+    ).fetchone()
     if row is None:
         raise RuntimeError(f"{table} row {row_id} vanished during trust update")
     before, after = changed_pair({"trust": row[0]}, {"trust": new_trust})
     if not before:
         return
-    conn.execute(f"UPDATE {table} SET trust = %s WHERE id = %s", (new_trust, row_id))
+    conn.execute(
+        sql.SQL("UPDATE {} SET trust = %s WHERE id = %s").format(table_name), (new_trust, row_id)
+    )
     write_version(conn, entity, row_id, "update", before, after)
 
 
 def _refresh_trust(conn: psycopg.Connection[Any], point_id: int, concept_id: int) -> None:
     row = conn.execute(
-        "SELECT count(DISTINCT source_id) FROM kg_point_sources WHERE point_id = %s", (point_id,)
+        "SELECT count(DISTINCT ps.source_id), count(DISTINCT s.user_id) "
+        "FROM kg_point_sources ps JOIN kg_sources s ON s.id = ps.source_id "
+        "WHERE ps.point_id = %s",
+        (point_id,),
     ).fetchone()
     if row is None:
         raise RuntimeError(f"point {point_id} source count returned no row")
-    trust = _point_trust(int(row[0]))
+    source_count, user_count = int(row[0]), int(row[1])
+    trust = _point_trust(source_count)
     _set_trust(conn, "kg_points", point_id, trust)
-    if trust == "solid":
+    if trust == "solid" and user_count >= SOLID_USER_COUNT:
         _set_trust(conn, "kg_concepts", concept_id, "solid")
 
 

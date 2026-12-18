@@ -11,7 +11,7 @@ import psycopg
 import pytest
 from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
 from kata_core.graph.contexts import upsert_context, upsert_mention
-from kata_core.graph.points import upsert_point
+from kata_core.graph.points import _set_trust, upsert_point
 from support.scratch_db import ScratchDatabase
 
 USER = 7
@@ -93,18 +93,50 @@ def test_claim_source_is_kept_and_plain_point_has_null(db: ScratchDatabase) -> N
     assert stored == {claim: "Ada", plain: None}
 
 
-def test_second_distinct_source_makes_point_and_concept_solid(db: ScratchDatabase) -> None:
+def test_two_sources_of_one_user_make_point_solid_but_concept_provisional(
+    db: ScratchDatabase,
+) -> None:
     with db.connect() as conn:
         _, concept, first_source = _concept_and_source(conn, "page-1")
         second_source = upsert_source(conn, USER, "page-2", "https://example.test/b", "B")
-        point = upsert_point(conn, USER, concept, _point_row(), first_source, MODEL, PROMPT)
-        upsert_point(conn, USER, concept, _point_row(), second_source, MODEL, PROMPT)
+        point = upsert_point(
+            conn, USER, concept, _point_row(scope="public"), first_source, MODEL, PROMPT
+        )
+        upsert_point(conn, USER, concept, _point_row(scope="public"), second_source, MODEL, PROMPT)
+        point_trust = conn.execute("SELECT trust FROM kg_points WHERE id = %s", (point,)).fetchone()
+        concept_trust = conn.execute(
+            "SELECT trust FROM kg_concepts WHERE id = %s", (concept,)
+        ).fetchone()
+    assert point_trust == ("solid",)
+    assert concept_trust == ("provisional",)
+
+
+def test_two_distinct_users_make_point_and_concept_solid(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _, concept, first_source = _concept_and_source(conn, "page-1")
+        other_source = upsert_source(conn, USER + 1, "page-2", "https://example.test/b", "B")
+        point = upsert_point(
+            conn, USER, concept, _point_row(scope="public"), first_source, MODEL, PROMPT
+        )
+        upsert_point(
+            conn, USER + 1, concept, _point_row(scope="public"), other_source, MODEL, PROMPT
+        )
         point_trust = conn.execute("SELECT trust FROM kg_points WHERE id = %s", (point,)).fetchone()
         concept_trust = conn.execute(
             "SELECT trust FROM kg_concepts WHERE id = %s", (concept,)
         ).fetchone()
     assert point_trust == ("solid",)
     assert concept_trust == ("solid",)
+
+
+def test_set_trust_rejects_table_other_than_points_or_concepts(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _, concept, _ = _concept_and_source(conn)
+        with pytest.raises(ValueError, match="kg_sources"):
+            _set_trust(conn, "kg_sources", concept, "solid")
+    with db.connect() as conn:
+        trust = conn.execute("SELECT trust FROM kg_concepts WHERE id = %s", (concept,)).fetchone()
+    assert trust == ("provisional",)
 
 
 def test_one_source_twice_stays_provisional(db: ScratchDatabase) -> None:
