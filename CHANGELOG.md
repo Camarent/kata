@@ -5,6 +5,29 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.37] - 2026-12-18
+
+### Added
+
+- mount the route runner in runEngine and the relay loop
+
+### Fixed
+
+- take the relay answer budget from config and test it against the core
+- page route survives a broken model chain
+- expect two knip baseline entries after model-router wave 4 merge
+- surface scripted add-on errors on the test thread
+- add cloud_usage to health fixtures and type relay lease fixture
+- overlapping cloud tiers count own calls; health tests pin exact body
+- exam page cloud check reads the exam_analyse chain, tests drop removed [targets]
+- check abort after backoff, carry status on 200 parse failures, keep base formatting
+- read host-only tiers and chains, accept env table, type-check names
+
+### Changed
+
+- deep health docstring names soft-limit flags, not counts
+- document model tiers, chains and routing in the module docs
+
 ## [0.4.36] - 2026-12-18
 
 ### Added
