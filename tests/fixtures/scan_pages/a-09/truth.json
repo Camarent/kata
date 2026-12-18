@@ -1,0 +1,27 @@
+{
+  "page_id": "a-09",
+  "source": "Wikipedia, Deadlock (computer science)",
+  "url": "https://en.wikipedia.org/wiki/Deadlock_(computer_science)",
+  "topic_path": ["Computer science", "Concurrency", "Deadlock"],
+  "concepts": [
+    "Deadlock",
+    "Coffman conditions",
+    "Mutual exclusion",
+    "Hold and wait",
+    "No preemption",
+    "Circular wait",
+    "Deadlock handling approaches",
+    "Ignoring deadlock",
+    "Deadlock detection and recovery",
+    "Deadlock prevention",
+    "Deadlock avoidance",
+    "Livelock",
+    "Resource starvation",
+    "Distributed deadlock",
+    "Phantom deadlock"
+  ],
+  "points": {"min": 26, "max": 34},
+  "claims": {"count": 0, "claim_source": null},
+  "mentions": ["Banker's algorithm", "Chandy-Misra-Haas", "Dijkstra's solution", "Optimistic concurrency control", "Wait-for graphs"],
+  "history_contexts": ["Operating systems respond to deadlocks in different, non-standard ways"]
+}

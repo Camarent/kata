@@ -1,0 +1,137 @@
+TOPIC: Medicine > Hematology > Anemia
+CONCEPT: Anemia
+POINT: What is anemia? | A decrease in red blood cells or in the amount of hemoglobin. | It is a decrease in the number of red blood cells or in the amount of hemoglobin in the blood | core | type: recall
+POINT: How is anemia defined by a lab value? | A hemoglobin value below normal limits. | By definition it is a hemoglobin lab value below normal limits | core | type: recall
+CONCEPT: Iron-deficiency anemia | alias: iron deficiency anemia, iron deficiency anaemia
+CONTEXT: A lack of dietary iron is estimated to cause about half of all anemia cases globally
+POINT: What is iron-deficiency anemia? | Anemia caused by a lack of iron. | It is anemia caused by a lack of iron | core | type: recall
+POINT: Can iron-deficiency anemia have symptoms? | Mild or moderate cases may have none. | Mild or moderate cases may have no symptoms | detail | type: recall
+POINT: Who is most commonly affected? | Women and young children. | Women and young children are most commonly affected | detail | type: recall
+POINT: Why is it often missed? | The body adapts, so it often goes unrecognized for some time. | It develops slowly, so the body adapts and it often goes unrecognized for some time | detail | type: why
+CONCEPT: Signs and symptoms of iron-deficiency anemia
+POINT: Are the symptoms useful for diagnosis? | No; none of the symptoms are sensitive or specific. | None of the symptoms are sensitive or specific | core | type: why
+POINT: Which symptom is suggested as the most specific? | Eating ice (pagophagia). | eating ice (pagophagia) has been suggested as the most specific symptom | detail | type: recall
+CONCEPT: Iron deficiency and child development
+POINT: What is associated with iron deficiency in children? | Poor neurological development. | It is associated with poor neurological development: decreased learning ability, altered motor function | detail | type: why
+POINT: Why does iron deficiency affect the brain? | Red blood cells get priority and iron shifts away from brain neurons. | When iron is low, red blood cells get priority and iron is shifted away from brain neurons | detail | type: why
+CONCEPT: Increased iron demand
+POINT: When does increased iron demand often occur? | In periods of growth, such as in children and pregnant women. | It often occurs in periods of growth, such as in children and pregnant women | detail | type: recall
+CONCEPT: Hookworm infection as a cause | alias: helminthiasis
+POINT: What is the leading cause worldwide? | Helminthiasis, specifically hookworms. | The leading cause worldwide is helminthiasis, infestation with parasitic worms, specifically hookworms | core | type: recall
+POINT: How do hookworms cause blood loss? | Through inflammation and chronic blood loss. | They cause inflammation and chronic blood loss through feeding and degradation | detail | type: why
+CONCEPT: Blood loss as a cause
+POINT: Why does blood loss mean iron loss? | Red blood cells contain iron. | Red blood cells contain iron, so blood loss means iron loss | core | type: why
+POINT: What is a common cause in people who have periods? | Menstrual bleeding. | Menstrual bleeding is a common cause in people who have periods | detail | type: recall
+POINT: How does menorrhagia raise the risk? | More iron is lost per period than the diet replaces. | more iron is lost per period than the diet replaces | detail | type: why
+POINT: Does intermittent supplementation work in menstrual cases? | It may work as well as daily supplements, with fewer adverse effects. | Intermittent iron supplementation may work as well as daily supplements in menstrual cases, with fewer adverse effects | detail | type: compare
+CONCEPT: Gastrointestinal bleeding as a cause
+POINT: In whom is gastrointestinal bleeding the most common cause? | Men and post-menopausal women. | It is the most common cause in men and post-menopausal women | core | type: recall
+POINT: Which drugs can cause it? | NSAIDs, antiplatelets and anticoagulants. | Regular use of NSAIDs (for example aspirin), antiplatelets (clopidogrel) and anticoagulants (warfarin) can cause it | detail | type: recall
+CONCEPT: Blood donation and iron loss
+POINT: How much iron does donating whole blood lose? | About 200 mg. | Donating whole blood loses about 200 mg of iron | detail | type: recall
+POINT: Who is at risk from donation? | Frequent donors. | Frequent donors are at risk | detail | type: recall
+CONCEPT: Dietary iron
+POINT: Is non-heme iron absorbed well? | No, it is poorly absorbed. | Non-heme iron is poorly absorbed | detail | type: recall
+POINT: Who is at increased risk from diet? | Vegans and vegetarians who eat little iron. | Vegans and vegetarians who eat little iron are at increased risk | detail | type: recall
+CONCEPT: Iron malabsorption
+POINT: Where is iron from food absorbed? | In the small intestine, primarily the duodenum. | Iron from food is absorbed in the small intestine, primarily the duodenum | core | type: recall
+POINT: What does stomach acid do for iron? | Converts ferric iron to absorbable ferrous iron. | Stomach acid is needed to convert ferric iron to absorbable ferrous iron | detail | type: why
+POINT: Why does low stomach acid cause malabsorption? | It blocks the conversion of ferric to ferrous iron. | Hypochlorhydria or achlorhydria (low stomach acid) blocks that conversion | detail | type: why
+CONCEPT: Roux-en-Y gastric bypass | alias: gastric bypass
+POINT: How often does iron deficiency follow it? | In about 17–45% of people. | About 17–45% of people develop iron deficiency after it | detail | type: recall
+CONCEPT: Iron deficiency in pregnancy
+POINT: Why do pregnant people need extra iron? | Iron stores serve the mother's blood volume and the baby. | Reason: iron stores serve the mother's increased blood volume and are a hemoglobin source for the baby and placenta | detail | type: why
+POINT: Is there a lasting effect on the baby? | It appears to cause long-term, irreversible cognitive problems. | It appears to cause long-term, irreversible cognitive problems in the baby | core | type: recall
+POINT: Should oral iron be taken in the first trimester? | Yes, it is suggested to reduce adverse effects. | Oral iron in the first trimester is suggested to reduce adverse effects and the impact on fetal growth | detail | type: recall
+POINT: Should women with adequate hemoglobin take supplements? | No, they are advised not to take them. | so women with adequate hemoglobin are advised not to take them | detail | type: recall
+CONCEPT: Iron deficiency in babies and children
+POINT: When do babies' iron stores typically run out? | By 4–6 months of age. | Babies are born with iron stores that typically run out by 4–6 months of age | detail | type: recall
+POINT: How much cow's milk puts children aged 1–5 at risk? | More than 24 ounces (700 mL) a day. | Children aged 1–5 drinking more than 24 ounces (700 mL) of cow's milk a day are at risk | detail | type: recall
+CONCEPT: Body iron stores | alias: ferritin stores, iron stores
+POINT: Where is surplus iron stored? | Mostly in bone marrow and liver. | Iron beyond the functional need is stored in cells, mostly in bone marrow and liver | core | type: recall
+POINT: How much iron do men store? | About 3.5 g; women about 2.5 g. | Men store about 3.5 g of iron, women about 2.5 g | detail | type: recall
+POINT: How much body iron is bound to hemoglobin? | About 70%. | About 70% of body iron is bound to hemoglobin | detail | type: recall
+CONCEPT: Iron absorption and transport
+POINT: Does vitamin C change absorption? | It increases absorption when taken with an iron source. | Vitamin C taken with an iron source increases absorption | detail | type: recall
+POINT: What can decrease absorption? | Tetracyclines and antacids. | Tetracyclines and antacids can decrease absorption | detail | type: recall
+CONCEPT: Hepcidin
+POINT: What is hepcidin? | A peptide hormone from the liver that regulates body iron. | It is a peptide hormone produced in the liver that regulates body iron | core | type: recall
+POINT: What does hepcidin do to ferroportin? | It binds ferroportin and induces its degradation. | It binds ferroportin and induces its degradation | core | type: why
+POINT: What are early indicators of iron deficiency? | Decreased serum and urine hepcidin. | Decreased serum and urine hepcidin are early indicators of iron deficiency | detail | type: recall
+CONCEPT: Progression from iron deficiency to anemia
+POINT: What is the first step? | Need exceeds readily available iron; red cell formation stays normal. | Step 1: need exceeds readily available iron; the body uses ferritin stores and red cell formation stays normal | core | type: recall
+POINT: What is the last step? | Anemia ensues: hemoglobin is below normal limits. | Step 3: anemia ensues (hemoglobin below normal limits) | core | type: recall
+CONCEPT: Diagnostic approach to iron-deficiency anemia
+POINT: What is presumed the cause until proven otherwise? | Gastrointestinal blood loss. | Once confirmed, gastrointestinal blood loss is presumed the cause until proven otherwise | core | type: recall
+POINT: Why is gastrointestinal blood loss presumed first? | It can come from an otherwise asymptomatic colon cancer. | it can come from an otherwise asymptomatic colon cancer | detail | type: why
+POINT: Which initial evaluations are needed? | Esophagogastroduodenoscopy and colonoscopy. | Initial evaluation must include esophagogastroduodenoscopy and colonoscopy | detail | type: recall
+POINT: Do blood tests replace bone marrow aspiration now? | Yes, reliable blood tests now usually replace it. | reliable blood tests now usually replace it | detail | type: recall
+CONCEPT: Blood count findings in iron deficiency
+POINT: Which value is one of the first abnormal ones? | The red cell distribution width. | A high red cell distribution width (RDW), meaning more variable red cell size, is one of the first abnormal values | core | type: recall
+POINT: What does a low MCV mean? | Many abnormally small red cells. | A low mean corpuscular volume (MCV) means many abnormally small red cells | detail | type: recall
+POINT: What does the smear show? | Many hypochromic and small red cells. | The smear shows many hypochromic (pale) and small red cells, and may show poikilocytosis and anisocytosis | detail | type: recall
+POINT: What happens to platelets? | They may be slightly high; severe cases can be low. | Platelets may be slightly high (mild thrombocytosis); severe cases can show thrombocytopenia | detail | type: recall
+CONCEPT: Iron studies
+POINT: What is the most common finding? | A low serum ferritin. | A low serum ferritin is the most common finding | core | type: recall
+POINT: Is ferritin always low in iron deficiency? | No, chronic inflammation raises it. | Ferritin rises with any chronic inflammation, so it is not consistently low in iron deficiency | core | type: why
+POINT: Is serum iron alone reliable? | Less reliable than serum iron with an iron-binding protein. | Serum iron alone is less reliable than serum iron together with iron-binding protein | detail | type: why
+POINT: How is transferrin saturation calculated? | Serum iron divided by total iron binding capacity. | Transferrin saturation = serum iron divided by total iron binding capacity | detail | type: recall
+CONCEPT: Free erythrocyte protoporphyrin
+POINT: What is built into protoporphyrin when iron is lacking? | Trace zinc, in place of iron. | When iron is lacking, trace zinc is built into protoporphyrin in place of iron during hemoglobin synthesis | core | type: recall
+POINT: What does its rise detect? | Bone marrow iron insufficiency, very early. | Its rise detects bone marrow iron insufficiency very early | detail | type: recall
+CONCEPT: Iron deficiency versus thalassemia minor
+POINT: What is the risk of giving iron to people with thalassemia? | Hemochromatosis. | People with thalassemia must not be given iron, because it can lead to hemochromatosis | core | type: why
+POINT: What tells the two apart? | Hemoglobin electrophoresis with iron studies. | Hemoglobin electrophoresis with iron studies distinguishes the two | detail | type: recall
+CONCEPT: Screening for iron-deficiency anemia (US)
+POINT: Is the benefit of screening clear in the US? | It is unclear whether it improves outcomes. | It is unclear whether screening pregnant women or children aged 6–24 months improves outcomes in the US | detail | type: why
+POINT: What is the USPSTF grade? | Level B for pregnant women and high-risk infants. | The USPSTF gives a Level B recommendation for screening asymptomatic pregnant women and high-risk infants | detail | type: recall
+CONCEPT: Treatment of iron-deficiency anemia
+POINT: How is treatment chosen? | By cause and severity. | Treatment depends on cause and severity | core | type: recall
+POINT: What is the first step when blood loss is present? | Treat that cause. | If blood loss or another underlying cause is present, treat that cause | core | type: recall
+POINT: How long does restoring iron stores take? | Six months to one year. | Restoring normal iron levels and stores can take six months to one year | detail | type: recall
+CONCEPT: Oral iron therapy
+POINT: When is oral iron best absorbed? | On an empty stomach. | It is best absorbed on an empty stomach, because food reduces absorption | detail | type: recall
+POINT: What is the adult oral dose? | Up to 100–200 mg per day. | Adult dose is up to 100–200 mg per day; children 3–6 mg per kilogram | detail | type: recall
+POINT: Which side effect is most common? | Constipation, in 15–20% of patients. | Constipation affects 15–20% of patients | detail | type: recall
+POINT: Does oral iron work when the cause is malabsorption? | It may not work. | It may not work when the cause is malabsorption (celiac disease, IBD, H. pylori) | detail | type: why
+CONCEPT: Intravenous iron | alias: IV iron, parenteral iron
+POINT: When is intravenous iron used? | For people who do not tolerate oral iron or are unlikely to respond. | It is used for people who do not tolerate oral iron, are unlikely to respond, or need iron long term | core | type: recall
+POINT: What is the serious risk of IV iron? | An allergic response as serious as anaphylaxis. | It can cause an allergic response as serious as anaphylaxis | core | type: why
+POINT: What is the result in chronic kidney disease? | 1.71 times as likely to reach target hemoglobin (low-certainty). | In chronic kidney disease, IV iron recipients were 1.71 times as likely to reach target hemoglobin (low-certainty evidence) | detail | type: recall
+POINT: Is ferric carboxymaltose better than iron sucrose? | Response may be higher (moderate certainty). | Response may be higher with IV ferric carboxymaltose than with IV iron sucrose (moderate-certainty evidence) | detail | type: compare
+CONCEPT: Blood transfusion for iron-deficiency anemia
+POINT: When may transfusion be considered? | For severe anemia, for example from blood loss. | It may be considered for severe anemia, for example from blood loss | detail | type: recall
+CONCEPT: US dietary reference intakes for iron
+POINT: What is the RDA for women aged 19–50? | 18 mg/day. | RDA for women aged 19–50: 18 mg/day; after that 8 mg/day | detail | type: recall
+POINT: What is the RDA in pregnancy? | 27 mg/day. | RDA in pregnancy: 27 mg/day; in lactation: 9 mg/day | detail | type: recall
+CONCEPT: EU dietary reference values for iron | alias: EFSA dietary reference values
+POINT: What is the PRI for premenopausal women aged 18 and over? | 16 mg/day. | PRI for premenopausal women 18+: 16 mg/day; postmenopausal: 11 mg/day | detail | type: recall
+POINT: Are the PRIs higher than the US RDAs? | Yes, except in pregnancy. | PRIs are higher than the US RDAs except in pregnancy | detail | type: compare
+CONCEPT: Absolute versus functional iron deficiency
+POINT: What is absolute iron deficiency? | Low iron levels. | Absolute iron deficiency means low iron levels | core | type: recall
+POINT: What is functional iron deficiency? | Normal iron levels that the body cannot use effectively. | Functional iron deficiency means normal iron levels that the body cannot use effectively | core | type: recall
+MENTIONED: Erythropoietin
+MENTIONED: Peptic ulcer
+MENTIONED: Angiodysplasia
+MENTIONED: Von Willebrand disease
+MENTIONED: Polycythemia vera
+MENTIONED: Pre-eclampsia
+MENTIONED: Hemoglobin electrophoresis
+MENTIONED: Whipworms
+MENTIONED: Malaria
+MENTIONED: HIV/AIDS
+EDGE: Iron-deficiency anemia | part of | Anemia
+EDGE: Signs and symptoms of iron-deficiency anemia | part of | Iron-deficiency anemia
+EDGE: Iron deficiency and child development | related | Iron deficiency in babies and children
+EDGE: Gastrointestinal bleeding as a cause | example of | Blood loss as a cause
+EDGE: Iron deficiency in pregnancy | example of | Increased iron demand
+EDGE: Roux-en-Y gastric bypass | example of | Iron malabsorption
+EDGE: Hepcidin | related | Iron absorption and transport
+EDGE: Iron studies | part of | Diagnostic approach to iron-deficiency anemia
+EDGE: Free erythrocyte protoporphyrin | related | Iron studies
+EDGE: Iron deficiency versus thalassemia minor | related | Iron studies
+EDGE: Oral iron therapy | part of | Treatment of iron-deficiency anemia
+EDGE: Intravenous iron | part of | Treatment of iron-deficiency anemia
+EDGE: Blood transfusion for iron-deficiency anemia | part of | Treatment of iron-deficiency anemia
+EDGE: Absolute versus functional iron deficiency | related | Iron-deficiency anemia
+EDGE: US dietary reference intakes for iron | related | EU dietary reference values for iron

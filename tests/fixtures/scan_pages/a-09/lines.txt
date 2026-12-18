@@ -1,0 +1,63 @@
+TOPIC: Computer science > Concurrency > Deadlock
+CONCEPT: Deadlock
+POINT: What is a deadlock? | No member of a group can proceed, because each waits for another member to act. | A deadlock is a situation where no member of a group of entities can proceed, because each waits for another member (possibly itself) to act | core | type: recall
+CONTEXT: Operating systems respond to deadlocks in different, non-standard ways
+CONCEPT: Coffman conditions | alias: four conditions
+POINT: Which four conditions must hold for deadlock on a resource? | Mutual exclusion, hold and wait, no preemption, circular wait. | A deadlock on a resource can arise only if all four conditions hold at the same time: mutual exclusion, hold and wait, no preemption, circular wait | core | type: recall
+POINT: Are the four conditions sufficient with single-instance resources? | Yes, they are sufficient for deadlock. | On systems with single-instance resources the four conditions are sufficient for deadlock | core | type: why
+POINT: What do the four conditions show with multiple instances? | Only that deadlock is possible. | On systems with multiple instances of resources they only indicate that deadlock is possible | detail | type: why
+POINT: Which condition do most handling approaches prevent? | Usually circular wait. | Most deadlock-handling approaches work by preventing one of the four, especially circular wait | detail | type: recall
+CONCEPT: Mutual exclusion
+POINT: What does mutual exclusion require of a resource? | Only one process at a time may use it. | Resources are not shareable: only one process at a time may use each resource | core | type: recall
+POINT: Can mutual exclusion be removed for resources that cannot be spooled? | No, that is impossible for them. | That is impossible for resources that cannot be spooled, and even spooled resources can still deadlock | detail | type: recall
+CONCEPT: Hold and wait
+POINT: What is hold and wait? | A process holds a resource while requesting more held by others. | A process holds at least one resource while requesting more resources held by other processes | core | type: recall
+POINT: What is the first remedy for hold and wait? | Request all needed resources before starting. | require each process to request all the resources it will need before it starts (or before a set of operations) | detail | type: recall
+POINT: What is the drawback of the first remedy? | Advance knowledge is hard to get and resources are used inefficiently. | the advance knowledge is often hard to get, and it uses resources inefficiently | detail | type: why
+POINT: Why can the second remedy cause starvation? | A process needing a popular resource may wait forever. | a process needing a popular resource may wait forever (starvation) | detail | type: why
+CONCEPT: No preemption
+POINT: What is the no-preemption condition? | A resource can be released only voluntarily by its holder. | A resource can be released only voluntarily by the process holding it | core | type: recall
+POINT: What is the remedy for no preemption? | A process whose new request is refused releases everything it holds. | a process whose new request cannot be granted at once releases all the resources it holds | detail | type: recall
+CONCEPT: Circular wait
+POINT: What is circular wait? | Each waiting process waits for the next, and the last waits for the first. | Each waiting process waits for a resource held by the next, and the last waits for one held by the first | core | type: recall
+POINT: How does ordering resources remove circular wait? | Request resources in a fixed partial order. | impose a partial order on resources through a hierarchy, and request resources in that order | detail | type: apply
+CONCEPT: Deadlock handling approaches
+POINT: Which approaches are the major ones? | Ignore deadlock, detect and recover, prevent, avoid. | The major approaches are: ignore deadlock, detect and recover, prevent, avoid | core | type: recall
+CONCEPT: Ignoring deadlock | alias: Ostrich algorithm
+POINT: When is ignoring deadlock used? | When deadlocks are far apart in time and the lost data is tolerable. | It is used when deadlocks are far apart in time and the data lost each time is tolerable | detail | type: why
+POINT: When is ignoring deadlock safe? | Only if deadlocks are formally proven never to occur. | It is safe only if deadlocks are formally proven never to occur | detail | type: why
+CONCEPT: Deadlock detection and recovery | alias: detection and recovery
+POINT: What does detection and recovery do? | Lets deadlocks occur, then detects one and corrects it. | Deadlocks are allowed to occur; the system state is examined to detect one, then it is corrected | core | type: recall
+POINT: What is process termination as a recovery option? | Abort all deadlocked processes: certain and fast, but partial work is lost. | abort all deadlocked processes, which is certain and fast but loses all their partial work | detail | type: recall
+CONCEPT: Deadlock prevention
+POINT: How does deadlock prevention work? | It makes one of the four Coffman conditions impossible. | It works by making one of the four Coffman conditions impossible | core | type: recall
+CONCEPT: Deadlock avoidance
+POINT: How does avoidance differ from prevention? | It imposes no conditions and grants each request only if it is safe. | It imposes no conditions; instead each resource request is analyzed and granted only if it is safe | core | type: compare
+POINT: What is the main drawback of avoidance? | It needs advance information on each process's future resource use. | It requires advance information from each process about which resources it will request and use during its lifetime | detail | type: why
+POINT: Which avoidance algorithm is used most? | Banker's algorithm. | Banker's algorithm is one of the most used avoidance algorithms | detail | type: recall
+CONCEPT: Livelock
+POINT: How does livelock differ from deadlock? | The states keep changing, yet none of the processes progresses. | In a livelock, as in deadlock, none of the processes progresses, but their states keep changing with respect to each other | core | type: compare
+POINT: What is the fix for livelock in detect-and-recover? | Only one process takes action, chosen arbitrarily or by priority. | only one process takes action, chosen arbitrarily or by priority | detail | type: apply
+CONCEPT: Resource starvation
+POINT: What is one cause of resource starvation? | A process needs a popular resource that is always allocated to another. | a process needing a popular resource that is always allocated to some other process | detail | type: recall
+CONCEPT: Distributed deadlock
+POINT: Why is distributed deadlock harder to resolve than a local one? | There is no shared memory and nodes must coordinate. | because there is no shared memory and nodes must coordinate | detail | type: why
+CONCEPT: Phantom deadlock
+POINT: What is a phantom deadlock? | A deadlock that a distributed system falsely detects because of internal delays. | It is a deadlock that a distributed system falsely detects because of internal delays, but which does not exist | core | type: recall
+POINT: What can cause a phantom deadlock? | A delayed or lost release message. | the release message is delayed or lost | detail | type: why
+MENTIONED: Dijkstra's solution
+MENTIONED: Chandy-Misra-Haas
+MENTIONED: Wait-for graphs
+MENTIONED: Optimistic concurrency control
+MENTIONED: Banker's algorithm
+EDGE: Coffman conditions | part of | Deadlock
+EDGE: Mutual exclusion | part of | Coffman conditions
+EDGE: Hold and wait | part of | Coffman conditions
+EDGE: No preemption | part of | Coffman conditions
+EDGE: Circular wait | part of | Coffman conditions
+EDGE: Ignoring deadlock | part of | Deadlock handling approaches
+EDGE: Deadlock detection and recovery | part of | Deadlock handling approaches
+EDGE: Deadlock prevention | part of | Deadlock handling approaches
+EDGE: Deadlock avoidance | part of | Deadlock handling approaches
+EDGE: Livelock | related | Resource starvation
+EDGE: Phantom deadlock | example of | Distributed deadlock
