@@ -5,6 +5,55 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.38] - 2026-12-18
+
+### Added
+
+- mount graph read routes for the caller
+- read topic tree, concept detail and page view per user
+- scan.graph handler, prompt pin test and handler tests
+- migration 0033 kg_ graph schema with down script and schema tests
+- ship backs up the database and prunes old kata images
+- add rollback of the latest migration via down scripts
+- scan line parser for the D10 output format
+
+### Fixed
+
+- hide edge to a bare concept no reader owns (audit-sec-3 N-A)
+- hide edge to concept with only merged private point (audit-sec-3 M2)
+- hide concept_detail edges to concepts the reader cannot see
+- keep graph wording on pollJob errors at the graph wait
+- solid concept needs two distinct users; sql.Identifier in _set_trust
+- hide private graph concepts from other users in page_view and concept_detail
+- drop removed scan-results screen from extension navigation map
+- join graph view css into panel stylesheet
+- scanPage rejects empty blocks
+- import graph point/mention types from generated schemas, drop coreClient aliases
+- regenerate openapi, typescript and api guide for graph routes
+- map merge INSERT race to ValueError, tighten refusal tests
+- type point trust version entity as Entity literal
+- list kg_ graph tables in the schema test
+- drop home-directory paths from kata-scan fixtures note
+- escape LIKE wildcards in leftover check; regenerate doc RSS label
+
+### Changed
+
+- note merge write functions await a graph-management caller
+- move graph calls from coreClient into coreClientGraph
+- document scan.graph job, graph routes and known gaps
+- first graph deploy numbers and VM memory spec
+- scan polls go through pollJob, drop local sleep loops
+- qualify POINT and CONTEXT concept failure rule
+- drop TypeError base, move field comment, pin missing-concept failure
+- drop removed Router._walk from scan-quality-wire read list
+- mark removed scanResults-era references in scan-quality-wire note
+- ship order reloads the image before the database dump
+- document knowledge graph modules, scan.graph job and graph view
+- point scan doc links at test_panel_scan_graph.py
+- reword scan tab comment to current contract
+- ruff format graph package and its tests
+- record model-host search for six fixture ids
+
 ## [0.4.37] - 2026-12-18
 
 ### Added
