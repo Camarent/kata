@@ -91,6 +91,14 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   },
+  "panel:scanPage": async (backend) => {
+    try {
+      return { ok: true, data: await backend.scanPage() };
+    } catch (err) {
+      // No active tab, no URL or no page blocks: the panel then queues no graph job.
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  },
   "panel:scanCancel": async () => {
     for (const cancel of runningScanCancels) cancel();
     return { ok: true };

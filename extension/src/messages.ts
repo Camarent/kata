@@ -48,6 +48,14 @@ export interface ScanResponse {
   blocks: { id: string; text: string; heading?: string }[];
 }
 
+/** The active page's fields for a `scan.graph` job: its key (URL without fragment), full URL, title and capped text. */
+export interface ScanPageInfo {
+  pageKey: string;
+  url: string;
+  title: string;
+  text: string;
+}
+
 /** Minimal shape of the `chrome.runtime` messaging API used here. */
 export interface RuntimeLike {
   onMessage: {
@@ -63,10 +71,11 @@ export interface RuntimeLike {
 /** Reply to a panel message: the result, or the error text; `status` and `code` are set when the core refused it (CoreHttpError). */
 export type PanelReply = { ok: true; data?: unknown } | { ok: false; error: string; status?: number; code?: string };
 
-/** A browser tab as the extension reads it: id and URL, both optional as in the browser's own type. */
+/** A browser tab as the extension reads it: id, URL and title, each optional as in the browser's own type. */
 export interface PanelTab {
   id?: number;
   url?: string;
+  title?: string;
 }
 
 /** The session storage area: values live for the browser session and survive a suspended background page. */
@@ -205,6 +214,7 @@ export type PanelMessage =
   | { type: "panel:scanCancel" }
   | { type: "panel:addCurrentSite"; origin: string }
   | { type: "panel:pagePick" }
+  | { type: "panel:scanPage" }
   | { type: "panel:scanRetryChunk"; chunkId: number }
   | { type: "panel:chooseConcept"; topicId: number; word: string; conceptId: number }
   | { type: "panel:reassignConcept"; topicId: number; word: string; fromConceptId: number; toConceptId: number }

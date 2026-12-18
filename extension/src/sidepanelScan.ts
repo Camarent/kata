@@ -1,9 +1,11 @@
 import { extractedChunks, type ChunkBlock, type ConceptScanError, type ConceptScanResult, type ScanChunkEvent } from "./conceptScan";
-import { scanEnded, startsScan, type PanelReply, type ScanProgressMessage } from "./messages";
+import type { CoreClient } from "./coreClient";
+import { scanEnded, startsScan, type PanelReply, type ScanPageInfo, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
 import type { JobEnd, PanelRow, PanelState, ScanFailure } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
+import { POLL_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
 import type { StorageArea } from "./tokenStore";
 import { hasFailureCopy, providerOutcomes } from "./ui/failureMessages";
 
@@ -206,14 +208,57 @@ async function refreshEngineMissing(area: StorageArea | undefined, state: PanelS
   state.engineMissing = anyFailed ? await loadEngineMissing(area) : null;
 }
 
+/** True when the reply data carries the active page's fields for a scan.graph job. */
+function isScanPageInfo(data: unknown): data is ScanPageInfo {
+  if (typeof data !== "object" || data === null) return false;
+  const page = data as Partial<ScanPageInfo>;
+  return (
+    typeof page.pageKey === "string" &&
+    typeof page.url === "string" &&
+    typeof page.title === "string" &&
+    typeof page.text === "string"
+  );
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Polls one scan.graph job until it is done, as the scan code polls scan.extract. Throws when it failed or ran past `maxWaitMs`. */
+async function waitForGraphJob(
+  client: Pick<CoreClient, "jobStatus">,
+  jobId: number,
+  pollMs: number,
+  maxWaitMs: number,
+): Promise<void> {
+  const started = Date.now();
+  for (;;) {
+    const status = await client.jobStatus(jobId);
+    if (status.status === "done") return;
+    if (status.status === "failed") throw new Error("graph job failed");
+    if (Date.now() - started >= maxWaitMs) throw new Error("graph job timed out");
+    await sleep(pollMs);
+  }
+}
+
 export function scanHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
   /** The local storage area where the engine note is kept; absent in tests that never store one. */
   area?: StorageArea;
   state: PanelState;
   draw: () => void;
+  /**
+   * Graph wiring of a scan: the core client factory (null when signed out, then no graph is queued) and
+   * the job poll timings. Absent in tests that never queue a graph job.
+   */
+  graph?: {
+    client: () => Pick<CoreClient, "scanGraph" | "jobStatus" | "graphPage"> | null;
+    pollMs?: number;
+    maxWaitMs?: number;
+  };
 }): Pick<PanelHandlers, "onScan" | "onScanStop" | "onScanRetryChunk"> {
-  const { api, area, state, draw } = deps;
+  const { api, area, state, draw, graph } = deps;
+
+  /** Counter of the scan whose graph job may still write the state: the latest scan wins. */
+  let graphRun = 0;
 
   /** Stores a scan reply: rows and idle on a result, the error status on a failure. */
   const applyScanReply = (reply: PanelReply): void => {
@@ -233,6 +278,34 @@ export function scanHandlers(deps: {
     }
   };
 
+  /**
+   * Queues the scanned page's scan.graph job, polls it and loads its graph view into the state. A failure
+   * (a refused queue, a failed or timed-out job, a refused graphPage) sets the failed line on the jobs line;
+   * the scan's rows and status stay, so the old list still renders. `run` is the scan's counter value: when a
+   * newer scan started meanwhile, this graph run touches neither state.graph nor state.lastJob.
+   */
+  const runGraph = async (run: number): Promise<void> => {
+    if (graph === undefined) return;
+    const client = graph.client();
+    if (client === null) return;
+    try {
+      const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
+      if (run !== graphRun) return;
+      if (!reply.ok || !isScanPageInfo(reply.data)) return;
+      const page = reply.data;
+      const jobId = await client.scanGraph({ pageKey: page.pageKey, url: page.url, title: page.title, text: page.text });
+      if (run !== graphRun) return;
+      await waitForGraphJob(client, jobId, graph.pollMs ?? POLL_MS, graph.maxWaitMs ?? SCAN_JOB_MAX_WAIT_MS);
+      if (run !== graphRun) return;
+      const graphPage = await client.graphPage(page.pageKey);
+      if (run !== graphRun) return;
+      state.graph = graphPage;
+    } catch {
+      if (run !== graphRun) return;
+      state.lastJob = { kind: "scan", outcome: "failed" };
+    }
+  };
+
   return {
     async onScan() {
       // A scan already in flight: the second click sends nothing.
@@ -243,6 +316,9 @@ export function scanHandlers(deps: {
       state.scan = { running: true, chunks: [] };
       // Rows of an earlier scan go: the loading bar shows until the first chunk rows arrive.
       state.rows = [];
+      // The graph view of an earlier scan goes too: the new scan loads its own.
+      state.graph = undefined;
+      const run = ++graphRun;
       draw();
       try {
         applyScanReply(await api.runtime.sendMessage({ type: "panel:scanConcepts" }));
@@ -252,6 +328,9 @@ export function scanHandlers(deps: {
       if (state.scan !== undefined) state.scan.running = false;
       recordScanEnd(state);
       await refreshEngineMissing(area, state);
+      // The old rows show while the graph job runs.
+      draw();
+      await runGraph(run);
       draw();
     },
 

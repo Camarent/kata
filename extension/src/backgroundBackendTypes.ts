@@ -16,7 +16,7 @@ import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conc
 import type { FlushResult, MarkOutcome } from "./offlineQueue";
 import type { ProgressBridge } from "./progressBridge";
 import type { ScanResult } from "./scanSession";
-import type { CourseList, ModelhostRequest, ModelhostResult, ReviewRow } from "./messages";
+import type { CourseList, ModelhostRequest, ModelhostResult, ReviewRow, ScanPageInfo } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { TrackTreeInput } from "./trackTree";
 
@@ -63,6 +63,8 @@ export interface Backend {
   addCurrentSite(origin: string): Promise<void>;
   /** Text of the active page for the add-source screen: its blocks joined, the url without query or fragment. */
   pagePick(): Promise<PagePick>;
+  /** The active page's key, URL, title and capped text, for the panel's `scan.graph` job. */
+  scanPage(): Promise<ScanPageInfo>;
   markKnown(topicId: number): Promise<MarkOutcome>;
   flush(): Promise<FlushResult | null>;
   review(choice?: ReviewSortChoice): Promise<ReviewRow[]>;

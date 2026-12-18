@@ -55,6 +55,11 @@ function evidenceText(evidence: LessonCheckResult["evidence"]): string {
 /** Longest page text the add-source screen takes from the active page; the rest is cut. */
 const PAGE_PICK_MAX_CHARS = 200000;
 
+/** The page text taken from the page's blocks, capped at `PAGE_PICK_MAX_CHARS`. */
+function pageTextOf(blocks: ScanResponse["blocks"]): string {
+  return blocks.map((block) => block.text).join("\n\n").slice(0, PAGE_PICK_MAX_CHARS);
+}
+
 /**
  * Highlight results of the blocks of one chunk for the content script. The scan has no per-block topic
  * answer, so every block gets the scanned topic and is shown as new (`known: false`).
@@ -228,12 +233,22 @@ export function createBackend(
       if (tab.url === undefined) throw new Error("page has no URL");
       const page = (await api.tabs.sendMessage(tab.id, { type: "scan" })) as ScanResponse;
       if (!page?.blocks || page.blocks.length === 0) throw new Error("page has no text blocks");
-      const text = page.blocks.map((block) => block.text).join("\n\n").slice(0, PAGE_PICK_MAX_CHARS);
+      const text = pageTextOf(page.blocks);
       // The query and fragment can carry tokens or personal data; the add-source screen needs only the page.
       const url = new URL(tab.url);
       url.search = "";
       url.hash = "";
       return { url: url.toString(), text };
+    },
+
+    async scanPage() {
+      const tab = await userTab(api);
+      if (tab?.id === undefined) throw new Error("no active tab");
+      if (tab.url === undefined) throw new Error("page has no URL");
+      const page = (await api.tabs.sendMessage(tab.id, { type: "scan" })) as ScanResponse;
+      if (!page?.blocks || page.blocks.length === 0) throw new Error("page has no text blocks");
+      const text = pageTextOf(page.blocks);
+      return { pageKey: pageKeyOf(tab.url), url: tab.url, title: tab.title ?? "", text };
     },
 
     async retryScanChunk(chunkId, signal) {

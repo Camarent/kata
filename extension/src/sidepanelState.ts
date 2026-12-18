@@ -1,6 +1,7 @@
 import type { EngineMissing } from "./engineStatus";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
+import type { GraphPageOut } from "./coreClient";
 import type { ScanTopic } from "./scanSession";
 import type { AllowedSource, ExamResult, ListItem, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
@@ -147,6 +148,8 @@ export interface PanelState {
   status: PanelStatus;
   /** Chunk progress of the scan in flight or the last one; unset before the first scan. */
   scan?: ScanProgress;
+  /** Graph view of the last scanned page, loaded after its scan.graph job; unset before the first graph. */
+  graph?: GraphPageOut | null;
   /** The engine note the last job stored, read when a scan chunk failed; the failed-chunk rows read its copy. */
   engineMissing?: EngineMissing | null;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */

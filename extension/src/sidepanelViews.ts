@@ -10,6 +10,8 @@ import { errorBanner, renderScanStrip } from "./ui/panel/scanStrip";
 import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
 import type { PanelRow, PanelState, PanelStatus, ScanFailure } from "./sidepanelState";
 import { SCAN_EXTRACT_WINDOW } from "./conceptScan";
+import type { GraphPageOut } from "./coreClient";
+import type { GraphViewData } from "./ui/panel/graphView";
 import type { FailureDetailsContext } from "./ui/panel/failureDetails";
 
 /**
@@ -92,6 +94,20 @@ function scanFailure(
   return { status: error.reason === "timeout" ? "offline" : "error", message: userMessage(err) };
 }
 
+/** The graph view data of a loaded page graph: its concept refs as concepts with their page contexts, plus its mentions. */
+function graphViewDataOf(page: GraphPageOut): GraphViewData {
+  return {
+    topics: [],
+    concepts: page.concepts.map((ref) => ({
+      ...ref,
+      edges: [],
+      points: [],
+      contexts: page.contexts.filter((context) => context.concept_id === ref.id).map(({ id, text }) => ({ id, text })),
+    })),
+    mentions: page.mentions,
+  };
+}
+
 /**
  * Scan tab: the scan-results screen with its one row list ("I know this" on each tagged row). A failed
  * scan shows its banner on the screen instead of the raw status line.
@@ -123,6 +139,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
     ...(topics.length === 0 ? {} : { topics }),
     ...(failure === null || stripShowsError ? {} : { message: failure.message }),
     ...(serverDown ? { scanDisabledHint: SCAN_STATUS_COPY.scanPageDisabledHint } : {}),
+    ...(state.graph == null ? {} : { graph: graphViewDataOf(state.graph) }),
   };
   const screen = routeScreen("scan-results", screenProps, handlers);
   // A failed scan shows its error text in the strip; the screen body keeps only the heading and Retry.

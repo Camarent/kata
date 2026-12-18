@@ -254,7 +254,14 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
-    ...scanHandlers({ api, area: (api.storage as PanelChromeLike["storage"] | undefined)?.local, state, draw }),
+    // The panel queues the scanned page's scan.graph job itself, over the open session's core.
+    ...scanHandlers({
+      api,
+      area: (api.storage as PanelChromeLike["storage"] | undefined)?.local,
+      state,
+      draw,
+      graph: { client: allowlistClient },
+    }),
 
     async onKnown(topicId: number, blockId?: string): Promise<MarkOutcome> {
       const reply = await api.runtime.sendMessage({
