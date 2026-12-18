@@ -7,6 +7,7 @@ import { SHARED_RULES_CSS } from "./sharedCss";
 import { TOKENS_CSS } from "./tokens";
 import { COURSE_CSS } from "./panel/courseCss";
 import { EM_CSS } from "./panel/emCss";
+import { GRAPH_VIEW_CSS } from "./panel/graphCss";
 import { HEADER_CSS } from "./panel/headerCss";
 import { SCAN_FRAME_CSS } from "./panel/scanFrameCss";
 import { SCAN_STATUS_CSS } from "./panel/scanStatusCss";
@@ -168,4 +169,5 @@ export const PANEL_CSS =
   SETTINGS_CSS +
   TRACKS_CSS +
   COURSE_CSS +
-  EM_CSS;
+  EM_CSS +
+  GRAPH_VIEW_CSS;
