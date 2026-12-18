@@ -146,7 +146,7 @@ Coverage before: 97% Python, 10177 statements, 355 missed (TOTAL line, pytest co
 run, qrun log `<stage-work>/test-speed-build/tmp/qrun-3572958-1796691050155261347.log`, line 329). That run was red: 1 failed
 (`test_editor_mode_is_a_flag_and_runs_in_full_merge_and_ext`), 3300 passed of 3301 tests. The after run passed all tests,
 so the test sets differ; the TOTAL values are identical. Extension before: 93.87% (cited from `docs/development.md`; this stage did not re-run the before state).
-Extension after: 89.92% statements (4998 of 5558), 93.02 % lines (4462 of 4797). Measured with `npx vitest run --coverage` in `extension/`:
+Extension after: 89.92% statements (4998 of 5558), 93.02% lines (4462 of 4797). Measured with `npx vitest run --coverage` in `extension/`:
 82 files, 1633 tests, all passed (qrun log `<stage-work>/test-speed-build/tmp/qrun-3261361-1796702713501322745.log`).
 `docs/development.md` records the baseline on a different denominator (statements 351 of 390, lines 322 of 343). The denominators
 differ, so the gap to that record (about 0.08 points on statements) is not a like-for-like comparison. `docs/development.md` says no coverage floor is enforced, so the value is not blocked by a gate.
@@ -178,7 +178,7 @@ Before the split, the single `browser` step ran `pytest tests/browser -m browser
 
 ## Skipped/unchecked
 
-- Cold setup seconds (no caches, fresh dirs): `npm ci --ignore-scripts` of the lock file into an empty scratch dir (`<stage-work>/test-speed-build/tmp/cold/ext`) with an empty npm cache (`<stage-work>/test-speed-build/tmp/cold/npm-cache`) took 1.7 s (lower bound: postinstall scripts skipped) (qrun-3261051; the run filled that cache with 53 MB). `python3 -m venv` creation of `<stage-work>/test-speed-build/tmp/cold/venv` took 1.2 s, then `pip install --no-cache-dir` of the pinned runtime and dev dependencies took 5.9 s (qrun-3261215). Both runs used copies of the manifests in tmp, not a git worktree (a worktree add is not a stage action), and the pip list is the pyproject pins, not the `uv.lock` set. The repo `.venv` and `node_modules` were not built here. Network speed decides the real cold time.
+- Cold setup seconds (no caches, fresh dirs): `npm ci --ignore-scripts` of the lock file into an empty scratch dir (`<stage-work>/test-speed-build/tmp/cold/ext`) with an empty npm cache (`<stage-work>/test-speed-build/tmp/cold/npm-cache`) took 1.7 s. The run used `--ignore-scripts`, so postinstall scripts are not in that time: it is a lower bound on a real cold install (qrun-3261051; the run filled that cache with 53 MB). `python3 -m venv` creation of `<stage-work>/test-speed-build/tmp/cold/venv` took 1.2 s, then `pip install --no-cache-dir` of the pinned runtime and dev dependencies took 5.9 s (qrun-3261215). Both runs used copies of the manifests in tmp, not a git worktree (a worktree add is not a stage action), and the pip list is the pyproject pins, not the `uv.lock` set. The repo `.venv` and `node_modules` were not built here. Network speed decides the real cold time.
 - Per-test after time for row 18: not isolated (see the before-after table).
 - Vitest after times for rows 5, 8, 10 are file or test totals from the verbose and plain runs qrun-3263091, qrun-3263182 and qrun-3263351 (see the before-after table).
 - Coverage after: measured, see `### Coverage`.
