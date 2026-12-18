@@ -5,6 +5,55 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.35] - 2026-12-18
+
+### Added
+
+- typed route keys in model host, source read and usage calls
+- course calls use the typed contract; progress If-Match and 412 tested
+- type scan overview call (api-contract task-7)
+- typed request and requestStatus overloads on CoreClient
+- type scan overview, deep health and extension settings replies
+- regenerate schema, route guide and add-on types for exam-mode replies
+- journal, usage, health and jokes error statuses and semantics in the schema
+- quiz, exam, review and mcp error statuses and semantics in the schema
+- syllabi, reader, source-read and import error statuses in the schema
+- scan and summary route error statuses and semantics in the schema
+- concept, mark and list error statuses and semantics in the schema
+- document plan and track error statuses and semantics
+- course, progress, learn and lesson-check error statuses in the schema
+- exam-mode route error statuses and semantics in the schema
+- job and relay route error statuses and semantics in the schema
+- one command writes the schema, TypeScript types and route region
+
+### Fixed
+
+- check failure outcome list against the generated union, add review tests
+- restore progress bridge token leak check
+- mark getImport preview cast as server MISMATCH, add import call tests
+- core relay mocks through typed fakeCoreFetch; drop widening unknown on next answer
+- type the coreClient test core replies by route; sortedConcepts takes the route type
+- ts-expect-error the string course_id dot-guard calls in coreTransportTyped
+- show thrown scan error in failure details
+- rawBody test uses POST route; reject dot path values; pin requestStatus body unread
+- assign the wrapped openapi through setattr so mypy passes
+- ignore generated coreApi.ts in knip
+- raise on required keys with no property schema in the emitter
+- resolve chained parameter refs in the route table renderer
+- drop home paths and fix relative link in research docs
+
+### Changed
+
+- POST /concepts note states 409 on repeated label
+- describe the generated contract and the test type-check step
+- drop legacy generic request overloads, guard core-mock ts-nocheck
+- typed route calls in library, marks, review and transport
+- drop hand route table, add change and version-skew guide
+- regenerate schema, route guide and add-on types for progress replies
+- generic wording and excluded matches in test inventory
+- inventory route-table facts missing from openapi
+- correct the add-on call total derivation
+
 ## [0.4.34] - 2026-12-17
 
 ### Fixed
