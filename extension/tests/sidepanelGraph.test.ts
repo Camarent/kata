@@ -103,7 +103,7 @@ function apiWith(): {
 }
 
 function stateWith(): PanelState {
-  return { session, rows: [], status: { kind: "idle" } };
+  return { session, status: { kind: "idle" } };
 }
 
 const handlers = { onScan: vi.fn() } as unknown as PanelHandlers;
@@ -129,8 +129,23 @@ describe("panel scan graph", () => {
     expect(state.graph).toEqual(GRAPH_PAGE);
     const tab = renderScanTab(state, handlers);
     expect(tab.textContent).toContain("Pregel");
-    // The old rows still render under the graph.
-    expect(tab.textContent).toContain("Topic");
+  });
+
+  it("a failed rescan shows its banner under the loaded graph, not instead of it", async () => {
+    const state = stateWith();
+    const client = graphClient(["done"]);
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    await scan.onScan();
+    expect(state.graph).toEqual(GRAPH_PAGE);
+    state.status = { kind: "error", reason: "failed", failure: { code: "relay_timeout", detail: [] } };
+    const tab = renderScanTab(state, handlers);
+    expect(tab.textContent).toContain("Pregel");
+    expect(tab.querySelector("p.banner")).not.toBeNull();
   });
 
   it("polls the graph job until it is done", async () => {
@@ -148,7 +163,7 @@ describe("panel scan graph", () => {
     expect(state.graph).toEqual(GRAPH_PAGE);
   });
 
-  it("a graph job failure sets the failed line and the old scan rows still render", async () => {
+  it("a graph job failure sets the failed line and the tab shows the empty copy", async () => {
     const state = stateWith();
     const client = graphClient(["failed"]);
     const scan = scanHandlers({
@@ -160,9 +175,8 @@ describe("panel scan graph", () => {
     await scan.onScan();
     expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
     expect(state.graph).toBeUndefined();
-    expect(state.rows).toHaveLength(1);
     const tab = renderScanTab(state, handlers);
-    expect(tab.textContent).toContain("Topic");
+    expect(tab.querySelector("p.empty")).not.toBeNull();
     // The failed line renders on the jobs line (another tab than the scan screen).
     const line = renderJobsLine(state, handlers, "tracks");
     expect(line?.textContent).toContain("Failed");

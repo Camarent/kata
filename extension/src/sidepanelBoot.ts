@@ -77,7 +77,6 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   const signedIn = stored !== null && (await tokens.loadOidcTokens()) !== null;
   const state: PanelState = {
     session: signedIn ? stored : null,
-    rows: [],
     status: { kind: "idle" },
     review: null,
     tab: "scan",

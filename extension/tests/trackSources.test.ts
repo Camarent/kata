@@ -49,7 +49,6 @@ function makeView(overrides: Partial<TrackDetailView> = {}): TrackDetailView {
 function makeState(overrides: Partial<PanelState> = {}): PanelState {
   return {
     session: null,
-    rows: [],
     status: { kind: "idle" },
     trackViews: { 7: makeView() },
     trackGoalIds: { 7: 10 },
@@ -158,7 +157,7 @@ function goalOf(trackId: number): Goal {
 }
 
 function emptyListState(): PanelState {
-  return { session: null, rows: [], status: { kind: "idle" } } as unknown as PanelState;
+  return { session: null, status: { kind: "idle" } } as unknown as PanelState;
 }
 
 describe("loadTrackList one goals request", () => {

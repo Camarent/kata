@@ -38,7 +38,6 @@ function makeGoal(trackId: number, name: string): Goal {
 function makeState(overrides: Partial<PanelState> = {}): PanelState {
   return {
     session: null,
-    rows: [],
     status: { kind: "idle" },
     trackScreen: { kind: "create" },
     ...overrides,

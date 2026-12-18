@@ -1968,10 +1968,8 @@ describe("content script floating UI mount", () => {
 
 describe("screen registry", () => {
   it("has an entry for every panel tab and settings page id in the inventory", () => {
-    const pageIds = INVENTORY.filter((s) => s.surface === "panel tab" || s.surface === "settings page").map(
-      (s) => s.id,
-    );
-    expect(pageIds).toHaveLength(30);
+    const pageIds = INVENTORY.filter((s) => s.surface === "panel tab" || s.surface === "settings page").map((s) => s.id);
+    expect(pageIds).toHaveLength(29);
     for (const id of pageIds) {
       expect(typeof SCREENS[id as keyof typeof SCREENS], `no registry entry for ${id}`).toBe("function");
     }

@@ -8,8 +8,6 @@ import { renderReview, type ReviewScreenProps } from "./review";
 import { renderConnectionDetail } from "./connection";
 import { renderSignIn, renderSignedOut } from "./signin";
 import { renderOfflineQueue } from "./offlineQueue";
-import { renderScanResults } from "./scanResults";
-import { renderGraphView, type GraphViewData } from "./graphView";
 import { renderSummaryPanel } from "./summaryPanel";
 import { renderCourseDetail, renderCourseRegenerate } from "./courseDetail";
 import { renderCourseGenerate } from "./courseGenerate";
@@ -61,10 +59,6 @@ interface ScreenArgs {
   "signed-out": { props: Arg<typeof renderSignedOut, 0>; ctx: Arg<typeof renderSignedOut, 1> };
   "conn-detail": { props: Arg<typeof renderConnectionDetail, 0>; ctx: Arg<typeof renderConnectionDetail, 1> };
   "offline-queue": { props: Arg<typeof renderOfflineQueue, 0>; ctx: Arg<typeof renderOfflineQueue, 1> };
-  "scan-results": {
-    props: Arg<typeof renderScanResults, 0> & { graph?: GraphViewData };
-    ctx: Arg<typeof renderScanResults, 1>;
-  };
   "summary-panel": { props: Arg<typeof renderSummaryPanel, 0>; ctx: undefined };
   review: { props: ReviewScreenProps; ctx: ReviewHandlers };
   "courses-tab": { props: Arg<typeof renderCoursesTab, 1>; ctx: Arg<typeof renderCoursesTab, 0> };
@@ -101,19 +95,6 @@ interface ScreenArgs {
 /** Id of an inventory screen the registry must draw. */
 export type InventoryScreenId = keyof ScreenArgs;
 
-/** The scan results screen; a loaded page graph renders above its old rows. */
-function renderScanResultsWithGraph(
-  props: ScreenArgs["scan-results"]["props"],
-  handlers: ScreenArgs["scan-results"]["ctx"],
-): HTMLElement {
-  const { graph, ...rest } = props;
-  const screen = renderScanResults(rest, handlers);
-  if (graph === undefined) return screen;
-  const wrap = document.createElement("div");
-  wrap.append(renderGraphView(graph), screen);
-  return wrap;
-}
-
 /** Screen id to render function: one entry for every inventory screen id. */
 type InventoryRegistry = {
   [K in InventoryScreenId]: (props: ScreenArgs[K]["props"], ctx: ScreenArgs[K]["ctx"]) => HTMLElement;
@@ -125,7 +106,6 @@ export const SCREENS: InventoryRegistry = {
   "signed-out": (props, handlers) => renderSignedOut(props, handlers),
   "conn-detail": (props, handlers) => renderConnectionDetail(props, handlers),
   "offline-queue": (props, handlers) => renderOfflineQueue(props, handlers),
-  "scan-results": (props, handlers) => renderScanResultsWithGraph(props, handlers),
   "summary-panel": (props) => renderSummaryPanel(props),
   review: (props, handlers) => {
     // renderReview fills a root element rather than returning one: draw into a fresh div.

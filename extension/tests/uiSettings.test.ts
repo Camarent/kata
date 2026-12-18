@@ -666,7 +666,6 @@ function memoryArea(
 function panelState(): PanelState {
   return {
     session: { baseUrl: "https://kata.example" },
-    rows: [],
     status: { kind: "idle" },
     knownBlocks: new Set(),
   };

@@ -33,7 +33,6 @@ describe("clearPanelSession", () => {
   it("forgets the blocks marked known in the dropped session", () => {
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(["b3"]),
     };
@@ -45,7 +44,6 @@ describe("clearPanelSession", () => {
   it("forgets the allowed sources of the dropped session", () => {
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
       allowlist: [{ id: 1, host: "a.example", tier: 1, status: "trusted" }],
@@ -57,7 +55,6 @@ describe("clearPanelSession", () => {
   it("drops the link state of the dropped server, so the next header cannot show its serverUp", () => {
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
       link: { serverUp: true, unsynced: 0 },
@@ -96,7 +93,6 @@ describe("onOpenSettingsPage", () => {
       } as unknown as PanelChromeLike;
       const state: PanelState = {
         session: null,
-        rows: [],
         status: { kind: "idle" },
         knownBlocks: new Set(),
       };
@@ -128,7 +124,6 @@ describe("onOpenSettingsPage", () => {
       } as unknown as PanelChromeLike;
       const state: PanelState = {
         session: null,
-        rows: [],
         status: { kind: "idle" },
         knownBlocks: new Set(),
       };
@@ -194,7 +189,6 @@ describe("Allowed sources page", () => {
     } as unknown as PanelChromeLike;
     const state: PanelState = {
       session: { baseUrl: CORE_URL },
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
       allowlist,
@@ -308,7 +302,6 @@ describe("onSortCourses", () => {
     } as unknown as PanelChromeLike;
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
     };
@@ -342,7 +335,6 @@ describe("onShowQueue", () => {
     } as unknown as PanelChromeLike;
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
     };
@@ -396,7 +388,6 @@ describe("onFocusToggle", () => {
   it("turns focus on for the default three hours when it is off, and writes the end time", async () => {
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
       focusEnds: null,
@@ -416,7 +407,6 @@ describe("onFocusToggle", () => {
   it("turns focus off when it is on, and writes null", async () => {
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
       focusEnds: Date.now() + HOUR_MS,
@@ -445,7 +435,6 @@ describe("onReviewSort", () => {
     const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
     };
@@ -484,7 +473,6 @@ describe("onReviewSort", () => {
     const previous = { sort: "name", order: "asc" } as const;
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
       reviewSort: previous,
@@ -529,7 +517,6 @@ describe("onReviewSort with held replies", () => {
     const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
       reviewSort: CONFIRMED,
@@ -676,7 +663,6 @@ describe("onSortCourses draw", () => {
     } as unknown as PanelChromeLike;
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
     };
@@ -710,7 +696,6 @@ function reviewQuizHarness(reply: unknown) {
   } as unknown as PanelChromeLike;
   const state: PanelState = {
     session: null,
-    rows: [],
     status: { kind: "idle" },
     knownBlocks: new Set(),
     trackScreen: null,
@@ -857,7 +842,6 @@ describe("examResult onOpenItems", () => {
     } as unknown as PanelChromeLike;
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
       courses,
@@ -1016,7 +1000,6 @@ function trackPanel(
   const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
   const state: PanelState = {
     session: null,
-    rows: [],
     status: { kind: "idle" },
     knownBlocks: new Set(),
   };

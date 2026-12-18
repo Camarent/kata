@@ -38,7 +38,7 @@ const TAB_SCREENS: Record<TabName, string> = {
 const TABS = Object.keys(TAB_SCREENS) as TabName[];
 
 function stateFor(tab: TabName): PanelState {
-  const base: PanelState = { session, rows: [], status: { kind: "idle" } };
+  const base: PanelState = { session, status: { kind: "idle" } };
   if (tab === "scan") return { ...base, tab: "scan" };
   if (tab === "courses") return { ...base, tab: "courses", courses: [], lists: [] };
   if (tab === "review") {

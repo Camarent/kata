@@ -1069,7 +1069,7 @@
   },
   {
     "id": "scan-results",
-    "surface": "panel tab",
+    "surface": "panel view",
     "title": "Scan results",
     "journeys": [
       2,

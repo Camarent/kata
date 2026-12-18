@@ -56,7 +56,6 @@ function makeView(overrides: Partial<TrackDetailView> = {}): TrackDetailView {
 function makeState(overrides: Partial<PanelState> = {}): PanelState {
   return {
     session: null,
-    rows: [],
     status: { kind: "idle" },
     trackScreen: { kind: "detail", trackId: 7 },
     trackViews: { 7: makeView() },

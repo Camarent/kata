@@ -12,7 +12,6 @@ function submitWithReadError(err: unknown) {
   const send = vi.fn((_message: PanelMessage) => Promise.resolve({}));
   const state = {
     session: null,
-    rows: [],
     status: { kind: "idle" },
     knownBlocks: new Set(),
     trackGoalIds: { 1: 7 },

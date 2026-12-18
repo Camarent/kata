@@ -23,7 +23,7 @@ const session = { baseUrl: "http://localhost:8000", token: "t" };
 function realSignIn(reply: PanelReply | Error) {
   const notice = vi.fn();
   const draw = vi.fn();
-  const state: PanelState = { session: null, rows: [], status: { kind: "idle" } };
+  const state: PanelState = { session: null, status: { kind: "idle" } };
   const storage: StorageArea = { get: vi.fn(async () => ({})), set: vi.fn(async () => {}), remove: vi.fn(async () => {}) };
   const { onSignIn } = signInHandlers({
     api: {
@@ -120,7 +120,7 @@ describe("panel shell screens, one test per inventory state", () => {
         finish = resolve;
       });
       const h = handlers({ onSignIn: vi.fn(() => pending) });
-      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
+      renderPanel(root, { session: null, status: { kind: "idle" } }, h);
       root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       const submit = root.querySelector<HTMLElement>("wa-button[type='submit']")!;
@@ -135,7 +135,7 @@ describe("panel shell screens, one test per inventory state", () => {
 
     it("error: a refused sign-in shows the could-not-sign-in text and keeps the typed URL", async () => {
       const real = realSignIn({ ok: false, error: "HTTP 500 bad code" });
-      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
+      renderPanel(root, { session: null, status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
       const server = root.querySelector<WaInput>('wa-input[name="baseUrl"]')!;
       server.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
@@ -146,7 +146,7 @@ describe("panel shell screens, one test per inventory state", () => {
 
     it("error: offline sign-in shows the network table copy, keeps the typed URL and never the raw text", async () => {
       const real = realSignIn({ ok: false, error: "Failed to fetch" });
-      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
+      renderPanel(root, { session: null, status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
       root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(failureMessage("network").message));
@@ -158,7 +158,7 @@ describe("panel shell screens, one test per inventory state", () => {
 
     it("error: a core that is offline (rejection with core is unreachable) shows the network table copy", async () => {
       const real = realSignIn(new Error("core is unreachable"));
-      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
+      renderPanel(root, { session: null, status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
       root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(failureMessage("network").message));
@@ -169,7 +169,7 @@ describe("panel shell screens, one test per inventory state", () => {
     it("error: a timeout shows the network table copy (rejection from sendMessage, real path)", async () => {
       const timeout = Object.assign(new Error("The operation timed out"), { name: "TimeoutError" });
       const real = realSignIn(timeout);
-      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
+      renderPanel(root, { session: null, status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
       root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe(failureMessage("network").message));
@@ -181,7 +181,7 @@ describe("panel shell screens, one test per inventory state", () => {
     it("error: a settings error shows its own text (rejection from sendMessage, real path)", async () => {
       const settings = new OidcSettingsError("core OIDC settings lack issuer");
       const real = realSignIn(settings);
-      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
+      renderPanel(root, { session: null, status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
       root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(root.querySelector("p.error")?.textContent).toBe("core OIDC settings lack issuer"));
@@ -190,7 +190,7 @@ describe("panel shell screens, one test per inventory state", () => {
 
     it("error: after a refused sign-in the submit is enabled again and the FAILED text stays on the form", async () => {
       const real = realSignIn({ ok: false, error: "HTTP 500" });
-      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
+      renderPanel(root, { session: null, status: { kind: "idle" } }, handlers({ onSignIn: real.onSignIn }));
       root.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
       root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
       const submit = root.querySelector<HTMLElement>("wa-button[type='submit']")!;
@@ -200,7 +200,7 @@ describe("panel shell screens, one test per inventory state", () => {
 
 
     it("shows the heading and the field labels of the inventory", () => {
-      renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, handlers());
+      renderPanel(root, { session: null, status: { kind: "idle" } }, handlers());
       expect(root.querySelector("form.signin h2")?.textContent).toBe(TEXT_SIGNIN[0]);
       expect(textsOf(root, "form.signin label")).toEqual([TEXT_SIGNIN[1]]);
     });
@@ -208,7 +208,7 @@ describe("panel shell screens, one test per inventory state", () => {
 
   describe("signed-out (error)", () => {
     it("shows the notice, the status line and a Sign in button that opens the form", async () => {
-      const state: PanelState = { session: null, rows: [], status: { kind: "error", reason: "auth" } };
+      const state: PanelState = { session: null, status: { kind: "error", reason: "auth" } };
       renderPanel(root, state, handlers());
       expect(root.querySelector("div.signed-out p")?.textContent).toBe(TEXT_SIGNED_OUT[0]);
       expect(root.querySelector("p.status")?.textContent).toBe("Sign-in failed or expired");
@@ -222,13 +222,12 @@ describe("panel shell screens, one test per inventory state", () => {
   describe("connection detail (connected, offline, error)", () => {
     const connected = (link: { serverUp: boolean; unsynced: number }): PanelState => ({
       session,
-      rows: [],
       status: { kind: "idle" },
       link,
     });
 
     it("header chip with no link state shows the neutral Checking label, not Connected", () => {
-      renderPanel(root, { session, rows: [], status: { kind: "idle" } }, handlers());
+      renderPanel(root, { session, status: { kind: "idle" } }, handlers());
       const chip = root.querySelector("div.panel-head .connind")?.textContent;
       expect(chip).toBe(TEXT_CONN_CHECKING);
       expect(chip).not.toBe(TEXT_CONN_DETAIL[0]);
@@ -310,7 +309,7 @@ describe("panel shell screens, one test per inventory state", () => {
   });
 
   it("header holds one status and no server controls; the settings connection page holds both buttons", () => {
-    renderPanel(root, { session, rows: [], status: { kind: "idle" }, link: { serverUp: true, unsynced: 0 } }, handlers());
+    renderPanel(root, { session, status: { kind: "idle" }, link: { serverUp: true, unsynced: 0 } }, handlers());
     expect(root.querySelectorAll("div.panel-head .connind")).toHaveLength(1);
     expect(root.querySelector("div.panel-head wa-button.change-server")).toBeNull();
     expect(root.querySelector("div.panel-head wa-button.disconnect")).toBeNull();
@@ -332,7 +331,6 @@ describe("panel shell screens, one test per inventory state", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         tab: "settings",
         ignored: [],
@@ -348,7 +346,7 @@ describe("panel shell screens, one test per inventory state", () => {
   describe("offline queue (empty, offline)", () => {
     it("empty: shows the title, Nothing waiting to sync. and Back, which calls onCloseQueue", () => {
       const h = handlers();
-      renderPanel(root, { session, rows: [], status: { kind: "idle" }, queue: [] }, h);
+      renderPanel(root, { session, status: { kind: "idle" }, queue: [] }, h);
       expect(root.querySelector("section.offline-queue h2")?.textContent).toBe(TEXT_OFFLINE_QUEUE[0]);
       expect(root.querySelector("p.empty")?.textContent).toBe(TEXT_OFFLINE_QUEUE[1]);
       expect(root.querySelector("ul")).toBeNull();
@@ -362,7 +360,7 @@ describe("panel shell screens, one test per inventory state", () => {
         { label: "queso", state: "learning" as const, time: "09:01", synced: true },
       ];
       const h = handlers();
-      renderPanel(root, { session, rows: [], status: { kind: "idle" }, queue }, h);
+      renderPanel(root, { session, status: { kind: "idle" }, queue }, h);
       expect(textsOf(root, "li.queued-mark span.label")).toEqual(["pan", "queso"]);
       expect(textsOf(root, "li.queued-mark wa-badge.badge")).toEqual([TEXT_OFFLINE_QUEUE[2], TEXT_OFFLINE_QUEUE[3]]);
       expect(textsOf(root, "section.offline-queue p.note")).toEqual([TEXT_OFFLINE_QUEUE[4], TEXT_OFFLINE_QUEUE[5]]);
@@ -398,7 +396,7 @@ describe("panel shell screens, one test per inventory state", () => {
 
   it("tab bar: only the current tab is marked selected, not the first one", () => {
     const root = document.createElement("div");
-    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "courses" }, handlers());
+    renderPanel(root, { session, status: { kind: "idle" }, tab: "courses" }, handlers());
     const selected = [...root.querySelectorAll("nav.tabs wa-tab")].map((tab) => tab.getAttribute("aria-selected"));
     expect(selected).toEqual(["false", "true", "false", "false"]);
     expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-courses")).toBe(true);
@@ -407,7 +405,7 @@ describe("panel shell screens, one test per inventory state", () => {
 
   it("tab index: the tab bar lists scan, courses, tracks, review in that order", () => {
     const root = document.createElement("div");
-    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "scan" }, handlers());
+    renderPanel(root, { session, status: { kind: "idle" }, tab: "scan" }, handlers());
     const order = [...root.querySelectorAll("nav.tabs wa-tab")].map((tab) =>
       tab.className.split(" ").find((c) => c.startsWith("tab-")),
     );
@@ -417,7 +415,7 @@ describe("panel shell screens, one test per inventory state", () => {
   it("header: the Settings button opens the settings tab and is not a tab", () => {
     const root = document.createElement("div");
     const onTab = vi.fn();
-    renderPanel(root, { session, rows: [], status: { kind: "idle" }, tab: "scan" }, { ...handlers(), onTab });
+    renderPanel(root, { session, status: { kind: "idle" }, tab: "scan" }, { ...handlers(), onTab });
     expect(root.querySelector("nav.tabs wa-tab.tab-settings")).toBeNull();
     root.querySelector<HTMLElement>(".panel-head wa-button.open-settings")!.click();
     expect(onTab).toHaveBeenCalledWith("settings");

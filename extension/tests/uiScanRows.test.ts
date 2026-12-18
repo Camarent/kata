@@ -34,7 +34,6 @@ function panelHandlers(): PanelHandlers {
 function failedState(failure?: ScanFailure): PanelState {
   return {
     session: null,
-    rows: [],
     status: failure === undefined ? { kind: "error", reason: "failed" } : { kind: "error", reason: "failed", failure },
     scan: { running: false, chunks: [] },
     localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },
@@ -95,7 +94,6 @@ describe("scan row css", () => {
 function runningState(): PanelState {
   return {
     session: null,
-    rows: [],
     status: { kind: "scanning" },
     scan: { running: true, chunks: [{ chunkId: 0, state: "running", position: 1, total: 2 }] },
     localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },
@@ -106,7 +104,6 @@ function runningState(): PanelState {
 function linkState(serverUp: boolean): PanelState {
   return {
     session: null,
-    rows: [],
     status: { kind: "idle" },
     link: { serverUp, unsynced: 0 },
     localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },

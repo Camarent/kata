@@ -58,7 +58,6 @@ describe("scan failure details with no code", () => {
 function panelState(): PanelState {
   return {
     session: null,
-    rows: [],
     status: { kind: "idle" },
     localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },
   };

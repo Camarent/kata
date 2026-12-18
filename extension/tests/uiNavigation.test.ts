@@ -76,7 +76,6 @@ function mapLabels(section: string): string[] {
 const MAPPED_SCREENS: ReadonlyArray<
   readonly [string, string, InventoryScreenId]
 > = [
-  ["Scan result", "Panel screens", "scan-results"],
   ["Review tree", "Panel screens", "review"],
   ["Courses", "Panel screens", "courses-tab"],
   ["Lists", "Panel screens", "list-detail"],
@@ -104,7 +103,6 @@ const NOT_MOUNTED: ReadonlySet<InventoryScreenId> = new Set<InventoryScreenId>([
  * removed from PanelHandlers fails to compile here.
  */
 const OPENER: Partial<Record<InventoryScreenId, keyof PanelHandlers>> = {
-  "scan-results": "onScan",
   review: "onReview",
   "courses-tab": "onTab",
   "list-detail": "onOpenList",
@@ -243,7 +241,6 @@ const EXAM_RESULT: ExamResult = {
 /** Base panel state with no rows and an idle status; each test adds its screen. */
 const base = {
   session,
-  rows: [],
   status: { kind: "idle" as const },
   ignored: [],
 };
@@ -290,7 +287,6 @@ describe("sub-screens have a way back", () => {
         const onBack = vi.fn();
         const state: PanelState = {
           session,
-          rows: [],
           status: { kind: "idle" },
           tab: "settings",
           ignored: [],
@@ -321,7 +317,6 @@ describe("sub-screens have a way back", () => {
       const onIgnoredBack = vi.fn();
       const ignored: PanelState = {
         session,
-        rows: [],
         status: { kind: "idle" },
         tab: "settings",
         ignored: [],
