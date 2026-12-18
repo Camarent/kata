@@ -8,7 +8,8 @@
 # Steps: refuse a dirty git tree; build with deploy/compose.yaml + deploy/compose.build.yaml and
 # deploy/versions.env; run scripts/deploy/validate_stack.py and scripts/deploy/check_image_rules.py;
 # docker save | ssh docker load; copy the deploy files (never secrets/ or the Dockerfile); write
-# KATA_IMAGE_TAG into the VM env file; docker compose up -d; deep health check over ssh.
+# KATA_IMAGE_TAG into the VM env file; dump the database into the VM backup folder when postgres runs;
+# docker compose up -d; deep health check over ssh; prune old kata images (keeps the shipped and the previous tag).
 # kata.host.toml is the VM's own host config: when it already exists on the VM it is not copied,
 # unless --reset-host-config is given. The first ship (no file on the VM) copies it.
 # --dry-run prints every step and runs none.
@@ -201,6 +202,53 @@ deep_health() {
   done
 }
 
+# Dump the database (custom format) into backup/ on the VM before compose up. Skipped on the first ship,
+# when postgres is not running yet. A failed or empty dump stops the ship before anything starts.
+backup_database() {
+  local running_services stamp dump_path q_dump
+  if ! running_services="$(ssh -- "$target" "cd $q_dir && set -a && . ./versions.env && set +a && docker compose --env-file $q_env -f compose.yaml ps --status running --services")"; then
+    echo "ship: could not list running services on $target; refusing to ship" >&2
+    return 1
+  fi
+  if ! grep -qx postgres <<<"$running_services"; then
+    echo "ship: postgres is not running on $target (first ship?); skipping the database backup"
+    return 0
+  fi
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  dump_path="backup/kata-$stamp.dump"
+  q_dump="$(printf '%q' "$dump_path")"
+  if ! { ssh -- "$target" "cd $q_dir && mkdir -p backup && set -a && . ./versions.env && set +a && docker compose --env-file $q_env -f compose.yaml exec -T postgres sh -c 'pg_dump -Fc -U \"\$POSTGRES_USER\" \"\$POSTGRES_DB\"' > $q_dump" \
+    && ssh -- "$target" "cd $q_dir && test -s $q_dump"; }; then
+    # Best effort: a partial dump must not sit in backup/ looking like a good one.
+    ssh -- "$target" "cd $q_dir && rm -f $q_dump" || true
+    echo "ship: database dump $remote_dir/$dump_path failed or is empty; stopping before compose up" >&2
+    return 1
+  fi
+  echo "ship: database dumped to $remote_dir/$dump_path"
+}
+
+# Keep the shipped tag and the newest other kata tag (the previous ship); remove the rest on the VM.
+# A failed prune only warns: the stack is already healthy.
+prune_old_images() {
+  local listed ref previous="" old_refs=()
+  if ! listed="$(ssh -- "$target" "docker image ls --format '{{.Repository}}:{{.Tag}}' kata")"; then
+    echo "ship: could not list kata images on $target; skipping the prune" >&2
+    return 0
+  fi
+  while IFS= read -r ref; do
+    if [ -z "$ref" ] || [ "$ref" = "$image" ]; then continue; fi
+    if [ -z "$previous" ]; then previous="$ref"; continue; fi
+    old_refs+=("$ref")
+  done <<<"$listed"
+  if [ "${#old_refs[@]}" -eq 0 ]; then
+    echo "ship: no old kata images to remove on $target"
+    return 0
+  fi
+  if ! ssh -- "$target" "docker image rm $(printf '%q ' "${old_refs[@]}")"; then
+    echo "ship: could not remove old kata images on $target; the stack is running" >&2
+  fi
+}
+
 echo "ship: image $image to $target:$remote_dir"
 if [ -n "$rollback_tag" ]; then
   run "check $image was built here" check_image
@@ -218,8 +266,10 @@ if [ "$dry_run" = 1 ]; then
 fi
 run "copy deploy files to $remote_dir" copy_files
 run "write KATA_IMAGE_TAG=$tag to $env_file" write_tag
+run "back up the database on the VM" backup_database
 run "start the stack" start_stack
 run "deep health check" deep_health
+run "prune old kata images on the VM" prune_old_images
 if [ "$dry_run" = 1 ]; then
   echo "dry-run: no step ran"
 else

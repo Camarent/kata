@@ -34,6 +34,10 @@ FAKE_SSH = """#!/usr/bin/env bash
 echo "ssh $*" >> "$FAKE_LOG"
 case "$*" in
   *"test -e"*) exit "${FAKE_HOST_CONFIG_RC:-1}" ;;
+  *"--status running"*) echo "${FAKE_RUNNING_SERVICES:-}" ;;
+  *"pg_dump"*) exit "${FAKE_DUMP_RC:-0}" ;;
+  *"test -s"*) exit "${FAKE_DUMP_SIZE_RC:-0}" ;;
+  *"image ls"*) printf '%s\n' "${FAKE_IMAGES:-}" ;;
   *"cat "*) cat "$FAKE_VM_HOST_CONFIG_FILE"; exit $? ;;
   *"-xf -"*) cat > "$FAKE_LOG_DIR/tar.bin" ;;
   *) cat > /dev/null ;;
@@ -150,6 +154,8 @@ def test_dry_run_prints_steps_and_runs_nothing(work: Path):
     assert result.returncode == 0, result.stderr
     assert "dry-run: build kata:" in result.stdout
     assert "dry-run: copy deploy files" in result.stdout
+    assert "dry-run: back up the database" in result.stdout
+    assert "dry-run: prune old kata images" in result.stdout
     assert "dry-run: no step ran" in result.stdout
     assert _log(work) == ""
 
@@ -370,3 +376,56 @@ def test_missing_target_fails(work: Path):
     assert result.returncode != 0
     assert "KATA_SHIP_TARGET is required" in result.stderr
     assert _log(work) == ""
+
+
+def _log_lines_with(work: Path, text: str) -> list[str]:
+    return [line for line in _log(work).splitlines() if text in line]
+
+
+def test_backup_dumps_before_compose_up(work: Path):
+    """postgres runs on the VM: the custom-format dump is taken before compose up, and checked non-empty."""
+    result = _ship(work, overrides={"FAKE_RUNNING_SERVICES": "postgres"})
+    assert result.returncode == 0, result.stderr
+    log = _log(work)
+    assert "pg_dump" in log
+    assert "test -s backup/kata-" in log
+    assert log.index("pg_dump") < log.index("up -d")
+
+
+def test_backup_skipped_when_postgres_absent(work: Path):
+    """First ship: postgres is not running, so no dump is taken and the ship goes on."""
+    result = _ship(work)
+    assert result.returncode == 0, result.stderr
+    assert "skipping the database backup" in result.stdout
+    assert "pg_dump" not in _log(work)
+    assert "up -d" in _log(work)
+
+
+def test_failed_dump_stops_before_compose_up(work: Path):
+    result = _ship(work, overrides={"FAKE_RUNNING_SERVICES": "postgres", "FAKE_DUMP_RC": "1"})
+    assert result.returncode == 1
+    assert "failed or is empty" in result.stderr
+    assert "up -d" not in _log(work)
+    assert _log_lines_with(work, "rm -f backup/kata-")
+
+
+def test_empty_dump_stops_before_compose_up(work: Path):
+    result = _ship(work, overrides={"FAKE_RUNNING_SERVICES": "postgres", "FAKE_DUMP_SIZE_RC": "1"})
+    assert result.returncode == 1
+    assert "failed or is empty" in result.stderr
+    assert "up -d" not in _log(work)
+    assert _log_lines_with(work, "rm -f backup/kata-")
+
+
+def test_old_images_pruned_keeping_shipped_and_previous_tag(work: Path):
+    """Four kata tags on the VM: the shipped one and the newest other (previous) stay, the two oldest go."""
+    sha = _short_sha(work)
+    images = "\n".join([f"kata:{sha}", "kata:prev", "kata:old1", "kata:old2"])
+    result = _ship(work, overrides={"FAKE_IMAGES": images})
+    assert result.returncode == 0, result.stderr
+    removals = _log_lines_with(work, "image rm")
+    assert len(removals) == 1
+    assert "kata:old1" in removals[0]
+    assert "kata:old2" in removals[0]
+    assert "kata:prev" not in removals[0]
+    assert f"kata:{sha}" not in removals[0]
