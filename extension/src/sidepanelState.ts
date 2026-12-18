@@ -1,7 +1,7 @@
 import type { EngineMissing } from "./engineStatus";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
-import type { ScanTopic } from "./scanSession";
+import type { GraphPageOut } from "./coreClient";
 import type { AllowedSource, ExamResult, ListItem, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
@@ -50,20 +50,6 @@ export interface ListScreenState {
   items?: ListItem[];
   /** True when the items could not be loaded: the detail shows its could-not-load line. */
   itemsFailed?: boolean;
-}
-
-/** One scanned block: its topic when tagged, and whether the user already knows it. */
-export interface PanelRow {
-  blockId: string;
-  topic: ScanTopic | null;
-  known: boolean | null;
-  reason?: string;
-  /** Text of the page heading the block sits under; the results group by it. */
-  heading?: string;
-  /** Concept the block's state icons set; absent when no concept of the block matched. */
-  conceptId?: number;
-  /** Earlier merges into that concept, for the also-known-as line; absent when none. */
-  alsoKnownAs?: { mergeId: number; label: string }[];
 }
 
 /** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */
@@ -143,10 +129,11 @@ export interface ReviewQuizRun {
  */
 export interface PanelState {
   session: Session | null;
-  rows: PanelRow[];
   status: PanelStatus;
   /** Chunk progress of the scan in flight or the last one; unset before the first scan. */
   scan?: ScanProgress;
+  /** Graph view of the last scanned page, loaded after its scan.graph job; unset before the first graph. */
+  graph?: GraphPageOut | null;
   /** The engine note the last job stored, read when a scan chunk failed; the failed-chunk rows read its copy. */
   engineMissing?: EngineMissing | null;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */
@@ -215,7 +202,7 @@ export interface PanelState {
     | { kind: "em-proposals"; rows: ExamModeProposalRow[] }
     | { kind: "em-import"; view: ExamImportConfirmProps }
     | null;
-  /** Block ids the user marked "I know this" this session; their rows stay known across a re-scan. */
+  /** Block ids the user marked "I know this" this session. */
   knownBlocks?: Set<string>;
   /** Ignored concepts for the ignored list page. */
   ignored?: IgnoredRowView[];

@@ -78,6 +78,18 @@ SCHEMA_TABLES = {
     "exam_mode_session",
     "exam_mode_signal",
     "exam_mode_proposal_decision",
+    "kg_sources",
+    "kg_topics",
+    "kg_concepts",
+    "kg_concept_topics",
+    "kg_aliases",
+    "kg_points",
+    "kg_point_sources",
+    "kg_contexts",
+    "kg_mentions",
+    "kg_edges",
+    "kg_merges",
+    "kg_versions",
 }
 
 

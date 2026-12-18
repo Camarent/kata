@@ -43,7 +43,6 @@ function memoryArea(): StorageArea {
 function panelState(): PanelState {
   return {
     session: null,
-    rows: [],
     status: { kind: "idle" },
     localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },
   };
@@ -193,7 +192,6 @@ describe("localModelHandlers save through the panel draw", () => {
     try {
       const state: PanelState = {
         session: { baseUrl: "http://localhost:8000", token: "t" },
-        rows: [],
         status: { kind: "idle" },
         tab: "settings",
         settingsPage: "models",

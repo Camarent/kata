@@ -1,4 +1,5 @@
 import type { CoreClient, JobStatus as CoreJobStatus } from "./coreClient";
+import { JobPollTimedOut, pollJob } from "./jobPoll";
 
 /** The part of `CoreClient` a scan needs; tests pass a fake with the same two methods. */
 export type ScanClient = Pick<CoreClient, "enqueue" | "jobStatus">;
@@ -23,8 +24,6 @@ export interface ScanOptions {
   onResult?: (result: ScanResult) => void;
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 /**
  * Enqueue every block text as a tagging job and poll each job until it is done,
  * failed or past `maxWaitMs`. A failing block never rejects the whole scan.
@@ -38,23 +37,12 @@ export async function runScan(
   const scanOne = async (block: { id: string; text: string }): Promise<ScanResult> => {
     try {
       const jobId = await client.enqueue(block.text);
-      const started = Date.now();
-      for (;;) {
-        const status = await client.jobStatus(jobId);
-        if (status.status === "done") {
-          if (status.topic === null) return { blockId: block.id, topic: null, known: null, reason: "no topic" };
-          return { blockId: block.id, topic: status.topic, known: status.known };
-        }
-        if (status.status === "failed") {
-          return { blockId: block.id, topic: null, known: null, reason: "job failed" };
-        }
-        if (Date.now() - started >= opts.maxWaitMs) {
-          return { blockId: block.id, topic: null, known: null, reason: "timed out" };
-        }
-        await sleep(opts.pollMs);
-      }
+      const status = await pollJob(client, jobId, opts.pollMs, opts.maxWaitMs);
+      if (status.topic === null) return { blockId: block.id, topic: null, known: null, reason: "no topic" };
+      return { blockId: block.id, topic: status.topic, known: status.known };
     } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
+      const reason =
+        err instanceof JobPollTimedOut ? "timed out" : err instanceof Error ? err.message : String(err);
       return { blockId: block.id, topic: null, known: null, reason };
     }
   };

@@ -3,24 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, render } from "preact";
 import type { PanelHandlers } from "../src/sidepanel";
 import { TabBar } from "../src/ui/panel/TabBar";
-import {
-  renderScanResults,
-  type ScanResultRow,
-} from "../src/ui/panel/scanResults";
-import type { SummaryTopicView } from "../src/ui/panel/summaryPanel";
 import { SCAN_FRAME_CSS } from "../src/ui/panel/scanFrameCss";
 import { renderScanTab } from "../src/sidepanelViews";
 import type { PanelState } from "../src/sidepanelState";
+import type { GraphPageOut } from "../src/coreClient";
+import { TEXT_SCAN_RESULTS } from "../src/ui/strings";
 import { DEFAULT_LOCAL_MODEL_SETTINGS } from "../src/localModel";
 
-const ROWS: ScanResultRow[] = [
-  { label: "TCP handshake", subject: "Networking basics", state: "known" },
-  { label: "Subnet mask", subject: "Networking basics", state: "new" },
-];
-
-const TOPICS: SummaryTopicView[] = [
-  { name: "Networking basics", conceptCount: 2 },
-];
+const GRAPH_PAGE: GraphPageOut = {
+  page_key: "https://ex.test/p",
+  concepts: [{ id: 7, name: "Pregel", trust: "high" }],
+  contexts: [],
+  mentions: [],
+  points: [],
+};
 
 function handlers(): PanelHandlers {
   return {
@@ -42,7 +38,7 @@ function handlers(): PanelHandlers {
   };
 }
 
-describe("scan-results frame and tab order", () => {
+describe("scan tab frame and tab order", () => {
   let root: HTMLElement;
 
   beforeEach(() => {
@@ -68,25 +64,30 @@ describe("scan-results frame and tab order", () => {
     ]);
   });
 
-  it("scan-results frame holds the Scan page, the summary segment and a topic group", () => {
-    root.append(
-      renderScanResults(
-        { status: "ready", rows: ROWS, topics: TOPICS },
-        handlers(),
-      ),
-    );
+  it("scan tab holds the Scan page button in the scan-results frame, with the empty copy before any scan", () => {
+    const state: PanelState = {
+      session: null,
+      status: { kind: "idle" },
+      localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },
+    };
+    root.append(renderScanTab(state, handlers()));
     const frame = root.querySelector<HTMLElement>(".scan-results");
     expect(frame).not.toBeNull();
-    expect(frame?.querySelector("button.scan-page")).not.toBeNull();
-    const segment = frame?.querySelector(".summary-segment");
-    expect(segment).not.toBeNull();
-    expect(segment?.querySelector("li.rrow")).not.toBeNull();
-    expect(frame?.querySelector("details.group")).not.toBeNull();
+    expect(frame?.querySelector("button.scan-page")?.textContent).toBe(TEXT_SCAN_RESULTS[1]);
+    expect(frame?.querySelector("p.empty")?.textContent).toBe(TEXT_SCAN_RESULTS[27]);
   });
 
-  it("summary segment is absent when no topics are given", () => {
-    root.append(renderScanResults({ status: "ready", rows: ROWS }, handlers()));
-    expect(root.querySelector(".scan-results .summary-segment")).toBeNull();
+  it("scan tab shows the graph view once a page graph is loaded", () => {
+    const state: PanelState = {
+      session: null,
+      status: { kind: "idle" },
+      graph: GRAPH_PAGE,
+      localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },
+    };
+    root.append(renderScanTab(state, handlers()));
+    const frame = root.querySelector<HTMLElement>(".scan-results");
+    expect(frame?.querySelector(".graph-concept .nm")?.textContent).toBe("Pregel");
+    expect(frame?.querySelector("p.empty")).toBeNull();
   });
 
   it("scan frame CSS has a .scan-results rule and no hex colour", () => {
@@ -100,24 +101,5 @@ describe("scan-results frame and tab order", () => {
       SCAN_FRAME_CSS.match(/\.scan-results\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(frame).not.toMatch(/background/);
     expect(frame).toMatch(/padding:\s*var\(--space-/);
-  });
-
-  it("Scan tab shows the summary segment with a topic group inside the scan-results frame", () => {
-    const state: PanelState = {
-      session: null,
-      rows: [
-        { blockId: "b1", topic: { id: 7, category: "net", label: "Networking basics" }, known: false },
-        { blockId: "b2", topic: { id: 7, category: "net", label: "Networking basics" }, known: true },
-        { blockId: "b3", topic: null, known: null },
-      ],
-      status: { kind: "idle" },
-      localModel: { settings: { ...DEFAULT_LOCAL_MODEL_SETTINGS }, probe: null },
-    };
-    root.append(renderScanTab(state, handlers()));
-    const frame = root.querySelector<HTMLElement>(".scan-results");
-    const segment = frame?.querySelector(".summary-segment");
-    expect(segment).not.toBeNull();
-    expect(segment?.querySelector("li.rrow .nm")?.textContent).toBe("Networking basics");
-    expect(segment?.querySelector("li.rrow .cnt")?.textContent).toBe("2");
   });
 });

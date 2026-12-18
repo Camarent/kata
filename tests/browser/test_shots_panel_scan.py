@@ -19,7 +19,15 @@ import pytest
 from browser.fake_local_model import MODEL_NAME, fake_local_model
 from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, panel_url
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
-from browser.stub_core import JOB_FAILED, scan_job_routes, stub_core
+from browser.stub_core import (
+    GRAPH_CLAIM_ANSWER,
+    GRAPH_CLAIM_SOURCE,
+    JOB_FAILED,
+    claim_page,
+    graph_routes,
+    scan_job_routes,
+    stub_core,
+)
 from browser.waits import wait_text, wait_until
 from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
 
@@ -65,6 +73,8 @@ def _done_routes(concept_state: str) -> dict[str, Any]:
             "status": "done",
             "output": {"blocks": [{"blockId": 0, "concepts": [concept]}]},
         },
+        # The graph view of the scanned page: one claim point, so the view shows "According to".
+        **graph_routes([], claim_page(GRAPH_CLAIM_SOURCE), 0, {}),
     }
 
 
@@ -306,7 +316,7 @@ def _scan_running(driver: Any, browser_name: str, page_server: str) -> Generator
 
 @contextmanager
 def _scan_done(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
-    with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_DONE, SCAN_LABEL):
+    with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_DONE, GRAPH_CLAIM_ANSWER):
         yield
 
 
@@ -362,7 +372,8 @@ def _scan_done_partial(driver: Any, browser_name: str, page_server: str) -> Gene
 
 @contextmanager
 def _results(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
-    with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_KNOWN, SCAN_LABEL):
+    # A known concept draws no row any more: the graph view's claim point is what the results screen shows.
+    with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_KNOWN, GRAPH_CLAIM_ANSWER):
         yield
 
 

@@ -1828,6 +1828,342 @@
         "title": "GoalsBatchOut",
         "type": "object"
       },
+      "GraphConceptOut": {
+        "description": "One canonical concept with the caller's visible points, contexts and edges.",
+        "properties": {
+          "contexts": {
+            "items": {
+              "$ref": "#/components/schemas/GraphContextOut"
+            },
+            "title": "Contexts",
+            "type": "array"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEdgeOut"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/GraphPointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "trust": {
+            "title": "Trust",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "trust",
+          "points",
+          "contexts",
+          "edges"
+        ],
+        "title": "GraphConceptOut",
+        "type": "object"
+      },
+      "GraphConceptRefOut": {
+        "description": "A concept as a topic or page lists it: id, name and trust.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "trust": {
+            "title": "Trust",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "trust"
+        ],
+        "title": "GraphConceptRefOut",
+        "type": "object"
+      },
+      "GraphContextOut": {
+        "description": "A context passage of a concept.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "GraphContextOut",
+        "type": "object"
+      },
+      "GraphEdgeOut": {
+        "description": "An edge from or to a concept: direction is `out` or `in`, name is the other concept's name.",
+        "properties": {
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "integer"
+          },
+          "direction": {
+            "title": "Direction",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction",
+          "kind",
+          "concept_id",
+          "name"
+        ],
+        "title": "GraphEdgeOut",
+        "type": "object"
+      },
+      "GraphMentionOut": {
+        "description": "A mention the caller's own scan made on the page; `concept_id` is null when unresolved.",
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "concept_id"
+        ],
+        "title": "GraphMentionOut",
+        "type": "object"
+      },
+      "GraphPageContextOut": {
+        "description": "A context of a page, with the concept and topic it resolved to when known.",
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "concept_id",
+          "topic_id"
+        ],
+        "title": "GraphPageContextOut",
+        "type": "object"
+      },
+      "GraphPageOut": {
+        "description": "What one page holds for the caller: concepts, points, contexts and mentions.",
+        "properties": {
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/GraphConceptRefOut"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "contexts": {
+            "items": {
+              "$ref": "#/components/schemas/GraphPageContextOut"
+            },
+            "title": "Contexts",
+            "type": "array"
+          },
+          "mentions": {
+            "items": {
+              "$ref": "#/components/schemas/GraphMentionOut"
+            },
+            "title": "Mentions",
+            "type": "array"
+          },
+          "page_key": {
+            "title": "Page Key",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/GraphPointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "page_key",
+          "concepts",
+          "points",
+          "contexts",
+          "mentions"
+        ],
+        "title": "GraphPageOut",
+        "type": "object"
+      },
+      "GraphPointOut": {
+        "description": "A point the caller may see; `claim_source` is set for a claim point.",
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "claim_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Source"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "private": {
+            "title": "Private",
+            "type": "boolean"
+          },
+          "qtype": {
+            "title": "Qtype",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "trust": {
+            "title": "Trust",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "answer",
+          "quote",
+          "priority",
+          "qtype",
+          "claim_source",
+          "trust",
+          "private"
+        ],
+        "title": "GraphPointOut",
+        "type": "object"
+      },
+      "GraphTopicOut": {
+        "description": "A topic with the concepts it lists for the caller and its child topics.",
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/GraphTopicOut"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/GraphConceptRefOut"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "concepts",
+          "children"
+        ],
+        "title": "GraphTopicOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -10748,6 +11084,190 @@
         ],
         "summary": "Post Events",
         "x-kata-auth": "user-or-machine:events.ingest"
+      }
+    },
+    "/v1/graph/concepts/{concept_id}": {
+      "get": {
+        "description": "One concept with the caller's visible points, contexts and edges. 404 when no concept has the id.",
+        "operationId": "get_graph_concept_v1_graph_concepts__concept_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "title": "Concept Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphConceptOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "concept not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Graph Concept",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/graph/pages": {
+      "get": {
+        "description": "What one page holds for the caller. `page_key` is required; a missing one is a 422.",
+        "operationId": "get_graph_page_v1_graph_pages_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page_key",
+            "required": true,
+            "schema": {
+              "title": "Page Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Graph Page",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/graph/topics": {
+      "get": {
+        "description": "The topic tree with the concepts each topic lists for the caller.",
+        "operationId": "get_graph_topics_v1_graph_topics_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GraphTopicOut"
+                  },
+                  "title": "Response Get Graph Topics V1 Graph Topics Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Graph Topics",
+        "x-kata-auth": "user"
       }
     },
     "/v1/health/deep": {

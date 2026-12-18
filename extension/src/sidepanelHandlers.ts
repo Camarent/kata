@@ -51,14 +51,13 @@ export interface PanelHandlerDeps {
   readSource?: (trackId: number, body: string) => Promise<readonly TrackTreeInput[]>;
 }
 
-/** Drops the panel's view of the session: first-run form, no rows, no courses. */
+/** Drops the panel's view of the session: first-run form, no courses. */
 export function clearPanelSession(state: PanelState): void {
   state.session = null;
   state.changing = false;
   state.pendingUrl = undefined;
   // The link state belongs to the dropped server: a stale serverUp would draw Connected for the next one.
   state.link = undefined;
-  state.rows = [];
   state.scan = undefined;
   // Marks made in the dropped session must not show on the next user's scan of the same blocks.
   state.knownBlocks = new Set();
@@ -254,7 +253,14 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
-    ...scanHandlers({ api, area: (api.storage as PanelChromeLike["storage"] | undefined)?.local, state, draw }),
+    // The panel queues the scanned page's scan.graph job itself, over the open session's core.
+    ...scanHandlers({
+      api,
+      area: (api.storage as PanelChromeLike["storage"] | undefined)?.local,
+      state,
+      draw,
+      graph: { client: allowlistClient },
+    }),
 
     async onKnown(topicId: number, blockId?: string): Promise<MarkOutcome> {
       const reply = await api.runtime.sendMessage({

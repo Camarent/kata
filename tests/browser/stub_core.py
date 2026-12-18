@@ -64,6 +64,7 @@ SCAN_JOBS_PATH = "/jobs"
 JOB_PATH_PREFIX = "/jobs/"
 SCAN_CLASSIFY_KIND = "scan.classify"
 SCAN_EXTRACT_KIND = "scan.extract"
+SCAN_GRAPH_KIND = "scan.graph"
 # Job ids the scan routes answer: 1..MAX_SCAN_JOBS, a route per id (the stub matches exact paths).
 MAX_SCAN_JOBS = 32
 
@@ -90,6 +91,9 @@ def scan_job_routes(
         job_id = len(jobs) + 1
         if body["kind"] == SCAN_CLASSIFY_KIND:
             jobs[job_id] = {"output": dict(classify_output)}
+        elif body["kind"] == SCAN_GRAPH_KIND:
+            # A graph job is done at once: its view comes from graph_routes.
+            jobs[job_id] = {"output": {}}
         else:
             chunk = json.loads(body["payload"])["blocks"][0]["id"]
             attempt = attempts.get(chunk, 0) + 1
@@ -116,6 +120,47 @@ def scan_job_routes(
     for job_id in range(1, MAX_SCAN_JOBS + 1):
         routes[f"{JOB_PATH_PREFIX}{job_id}"] = lambda job_id=job_id: job_status(job_id)
     return routes
+
+
+def graph_routes(
+    topics: list[Any],
+    page: Mapping[str, Any],
+    concept_id: int,
+    concept: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Routes for the three graph reads: the topic tree, one page by key and one concept by id."""
+    return {
+        "/v1/graph/topics": topics,
+        "/v1/graph/pages": dict(page),
+        f"/v1/graph/concepts/{concept_id}": dict(concept),
+    }
+
+
+GRAPH_CLAIM_SOURCE = "Kitchen guide"
+GRAPH_CLAIM_ANSWER = "Heat spreads through the base"
+CLAIM_POINT_ID = 3
+
+
+def claim_page(claim_source: str | None) -> dict[str, Any]:
+    """A graph page with one claim point: its claim_source (None for a plain point) is what the view shows."""
+    point = {
+        "id": CLAIM_POINT_ID,
+        "question": "How does heat move?",
+        "answer": GRAPH_CLAIM_ANSWER,
+        "claim_source": claim_source,
+        "priority": "core",
+        "private": False,
+        "qtype": "fact",
+        "quote": "",
+        "trust": "high",
+    }
+    return {
+        "page_key": "https://example.test/lesson",
+        "concepts": [],
+        "contexts": [],
+        "mentions": [],
+        "points": [point],
+    }
 
 
 def source_read_routes(track_id: int, rows: list[Any]) -> dict[str, Any]:

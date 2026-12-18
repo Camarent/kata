@@ -91,6 +91,16 @@ describe("runScan", () => {
     });
   });
 
+  it("polls a job through running to its done topic with pollMs 0", async () => {
+    const client = fakeClient({ "slow text": [running, running, done(3, true)] });
+    const promise = runScan(client, [{ id: "a", text: "slow text" }], { pollMs: 0, maxWaitMs: 60_000 });
+    await vi.advanceTimersByTimeAsync(1_000);
+    const results = await promise;
+
+    expect(results).toEqual([{ blockId: "a", topic: { id: 3, category: "cat", label: "topic 3" }, known: true }]);
+    expect(client.jobStatus).toHaveBeenCalledTimes(3);
+  });
+
   it("times out a job that never finishes", async () => {
     const client = fakeClient({ "stuck text": [running] });
     const promise = runScan(client, [{ id: "stuck", text: "stuck text" }], {

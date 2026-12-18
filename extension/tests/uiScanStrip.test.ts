@@ -265,7 +265,7 @@ describe("scan strip", () => {
   });
 
   it("two progress messages while the scan runs update the strip above the results", () => {
-    const state: PanelState = { session, rows: [], status: { kind: "scanning" }, scan: { running: true, chunks: [] } };
+    const state: PanelState = { session, status: { kind: "scanning" }, scan: { running: true, chunks: [] } };
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "running", index: 0, position: 1, total: 2 });
     applyScanProgress(state, {
       type: "scan:progress",
@@ -288,7 +288,7 @@ describe("scan strip", () => {
   });
 
   it("a progress message re-sent for one chunk replaces its state instead of adding a row", () => {
-    const state: PanelState = { session, rows: [], status: { kind: "scanning" }, scan: { running: true, chunks: [] } };
+    const state: PanelState = { session, status: { kind: "scanning" }, scan: { running: true, chunks: [] } };
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "running", index: 0, position: 1, total: 1 });
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "failed", index: 0, position: 1, total: 1, failedCode: "relay_timeout" });
     applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "done", index: 1, position: 2, total: 2 });
@@ -299,7 +299,7 @@ describe("scan strip", () => {
   });
 
   it("a skipped chunk is not counted in the total: the scan ends when every planned chunk is final", () => {
-    const state: PanelState = { session, rows: [], status: { kind: "scanning" }, scan: { running: true, chunks: [] } };
+    const state: PanelState = { session, status: { kind: "scanning" }, scan: { running: true, chunks: [] } };
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "waiting", index: 0, position: 1, total: 1 });
     applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "skipped", index: 1, total: 1 });
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "running", index: 0, position: 1, total: 1 });
@@ -309,7 +309,7 @@ describe("scan strip", () => {
   });
 
   it("progress from a scan the panel did not start still drives the strip until the scan ends", () => {
-    const state: PanelState = { session, rows: [], status: { kind: "idle" } };
+    const state: PanelState = { session, status: { kind: "idle" } };
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "waiting", index: 0, position: 1, total: 2 });
     applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "waiting", index: 1, position: 2, total: 2 });
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "done", index: 0, position: 1, total: 2, provider: "ollama", model: "qwen" });
@@ -329,7 +329,7 @@ describe("scan strip", () => {
   });
 
   it("a scan whose planned chunks skip chunk 0 still opens the strip on its first waiting event", () => {
-    const state: PanelState = { session, rows: [], status: { kind: "idle" } };
+    const state: PanelState = { session, status: { kind: "idle" } };
     applyScanProgress(state, { type: "scan:progress", chunkId: 5, state: "waiting", index: 5, position: 1, total: 2 });
     applyScanProgress(state, { type: "scan:progress", chunkId: 9, state: "waiting", index: 9, position: 2, total: 2 });
     expect(state.scan?.running).toBe(true);
@@ -344,30 +344,9 @@ describe("scan strip", () => {
     expect(state.scan?.chunks.map((chunk) => chunk.chunkId)).toEqual([5]);
   });
 
-  it("rows of a finished chunk show while the scan still runs", () => {
-    const state: PanelState = { session, rows: [], status: { kind: "scanning" }, scan: { running: true, chunks: [] } };
-    applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "running", index: 0, position: 1, total: 2 });
-    applyScanProgress(state, {
-      type: "scan:progress",
-      chunkId: 0,
-      state: "done",
-      index: 0, position: 1,
-      total: 2,
-      target: { topicId: 7, area: "math", topic: "Algebra" },
-      blocks: [{ blockId: "b1", concepts: [{ name: "x", state: "new" }] }] as never,
-    });
-    renderPanel(root, state, handlers());
-    expect(root.querySelectorAll("section.scan-results .groups ul.rows li")).toHaveLength(1);
-    expect(root.querySelector(".scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.scanning);
-    applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "done", index: 1, position: 2, total: 2, target: { topicId: 7, area: "math", topic: "Algebra" }, blocks: [{ blockId: "b2", concepts: [] }] as never });
-    renderPanel(root, state, handlers());
-    expect(root.querySelectorAll("section.scan-results .groups ul.rows li")).toHaveLength(2);
-  });
-
   it("a failed scan renders no heading, and the strip carries the failure reason", () => {
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "error", reason: "failed", failure: { code: "relay_timeout", detail: [] } },
       scan: { running: false, chunks: [chunk(0, "failed", { failedCode: "relay_timeout" })] },
     };
@@ -381,7 +360,6 @@ describe("scan strip", () => {
   it("a failed scan's Details block shows the failed job's id and time when the failure stored them", () => {
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "error", reason: "failed", failure: { code: "relay_timeout", detail: [], jobId: 42, time: "2026-12-14T10:11:12.000Z" } },
       scan: { running: false, chunks: [chunk(0, "failed", { failedCode: "relay_timeout" })] },
     };
@@ -394,7 +372,6 @@ describe("scan strip", () => {
   it("a failure without a stored job shows no Job or Time line in the Details block", () => {
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "error", reason: "failed", failure: { code: "relay_timeout", detail: [] } },
       scan: { running: false, chunks: [chunk(0, "failed", { failedCode: "relay_timeout" })] },
     };
@@ -497,7 +474,7 @@ describe("scan strip after a scan the panel missed or that was aborted", () => {
   const session = { baseUrl: "http://localhost:8000" };
 
   it("a scan aborted after its first waiting event does not block the next scan's strip", () => {
-    const state: PanelState = { session, rows: [], status: { kind: "idle" } };
+    const state: PanelState = { session, status: { kind: "idle" } };
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "waiting", index: 0, position: 1, total: 2 });
     applyScanProgress(state, { type: "scan:progress", chunkId: 9, state: "waiting", index: 9, position: 2, total: 2 });
     // The scan is aborted here: chunks 0 and 9 stay waiting and no further event comes.
@@ -507,7 +484,7 @@ describe("scan strip after a scan the panel missed or that was aborted", () => {
   });
 
   it("a planning burst of three waiting events keeps all three chunks in the strip", () => {
-    const state: PanelState = { session, rows: [], status: { kind: "idle" } };
+    const state: PanelState = { session, status: { kind: "idle" } };
     applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "waiting", index: 0, position: 1, total: 3 });
     applyScanProgress(state, { type: "scan:progress", chunkId: 5, state: "waiting", index: 5, position: 2, total: 3 });
     applyScanProgress(state, { type: "scan:progress", chunkId: 9, state: "waiting", index: 9, position: 3, total: 3 });
@@ -516,7 +493,7 @@ describe("scan strip after a scan the panel missed or that was aborted", () => {
   });
 
   it("a result that lands after missed events counts every chunk of the scan, not the page blocks", async () => {
-    const state: PanelState = { session, rows: [], status: { kind: "idle" } };
+    const state: PanelState = { session, status: { kind: "idle" } };
     const result = {
       areaId: 1,
       topicId: 2,

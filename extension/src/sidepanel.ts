@@ -18,7 +18,6 @@ import { isExamModeError, renderSettingsView } from "./sidepanelSettingsView";
 import { renderTracksView } from "./trackViews";
 
 export type {
-  PanelRow,
   PanelState,
   ReviewQuizRun,
   ScanProgress,

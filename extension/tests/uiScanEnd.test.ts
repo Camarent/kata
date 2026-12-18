@@ -20,7 +20,7 @@ function resultWith(chunkState: "done" | "failed"): ConceptScanResult {
 
 describe("scan end outcome", () => {
   it("a scan with one failed chunk ends failed even when the reply is an idle result", async () => {
-    const state: PanelState = { session, rows: [], status: { kind: "idle" } };
+    const state: PanelState = { session, status: { kind: "idle" } };
     const scan = scanHandlers({
       api: {
         runtime: {
@@ -47,7 +47,7 @@ describe("scan end outcome", () => {
   });
 
   it("a clean scan ends done", async () => {
-    const state: PanelState = { session, rows: [], status: { kind: "idle" } };
+    const state: PanelState = { session, status: { kind: "idle" } };
     const scan = scanHandlers({
       api: {
         runtime: {
@@ -62,7 +62,7 @@ describe("scan end outcome", () => {
   });
 
   it("a scan that the backend refuses ends failed", async () => {
-    const state: PanelState = { session, rows: [], status: { kind: "idle" } };
+    const state: PanelState = { session, status: { kind: "idle" } };
     const scan = scanHandlers({
       api: {
         runtime: {

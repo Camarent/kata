@@ -143,7 +143,6 @@ describe("exam import wiring", () => {
   ) {
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
     };
@@ -256,7 +255,6 @@ describe("exam import wiring", () => {
     let resolveStart: (reply: { ticket: number }) => void = () => undefined;
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       knownBlocks: new Set(),
     };
@@ -318,7 +316,6 @@ describe("exam import entry on the exam-mode panel", () => {
     onTestFinished(() => root.remove());
     const state: PanelState = {
       session: { baseUrl: "http://localhost:8000", token: "t" },
-      rows: [],
       status: { kind: "idle" },
       tab: "scan",
       examMode: true,

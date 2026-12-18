@@ -15,7 +15,6 @@ function setup(readSource: (trackId: number, body: string) => Promise<readonly T
   const send = vi.fn((message: PanelMessage) => Promise.resolve(message.type === "panel:goalSources" ? [] : {}));
   const state = {
     session: null,
-    rows: [],
     status: { kind: "idle" },
     knownBlocks: new Set(),
     trackGoalIds: { 1: 7 },

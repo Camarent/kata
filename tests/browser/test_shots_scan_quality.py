@@ -15,8 +15,8 @@ import pytest
 
 from browser.panel_page import force_scheme
 from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, save_shot, set_viewport
+from tests.browser.stub_core import GRAPH_CLAIM_ANSWER
 from tests.browser.test_shots_panel_scan import (
-    SCAN_LABEL,
     SCANNING_TEXT,
     STUB_ROUTES_DONE,
     STUB_ROUTES_FAILED,
@@ -32,7 +32,7 @@ LESSON_HANDLE_INDEX = 0
 # Scan state -> (stub job routes, text that marks the state drawn; None waits for the scanning text to clear).
 SCAN_STATES: dict[str, tuple[dict[str, Any], str | None]] = {
     "running": (STUB_ROUTES_RUNNING, SCANNING_TEXT),
-    "done": (STUB_ROUTES_DONE, SCAN_LABEL),
+    "done": (STUB_ROUTES_DONE, GRAPH_CLAIM_ANSWER),
     "failed": (STUB_ROUTES_FAILED, None),
 }
 

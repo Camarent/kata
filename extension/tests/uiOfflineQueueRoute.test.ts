@@ -67,7 +67,6 @@ describe("offline queue route", () => {
   it("opens the queue with the stored marks and draws the queue section", async () => {
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "scan",
       link: { serverUp: false, unsynced: 2 },
@@ -92,7 +91,6 @@ describe("offline queue route", () => {
     ];
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "scan",
       link: { serverUp: false, unsynced: 2 },
@@ -117,7 +115,6 @@ describe("offline queue route", () => {
   it("Back clears the queue and the draw returns to the connection detail", async () => {
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "scan",
       link: { serverUp: false, unsynced: 2 },
@@ -137,7 +134,6 @@ describe("offline queue route", () => {
   it("draws the show-queue button on the connection detail while the link is down", async () => {
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "scan",
       link: { serverUp: false, unsynced: 2 },

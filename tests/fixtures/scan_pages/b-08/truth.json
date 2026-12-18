@@ -1,0 +1,11 @@
+{
+  "page_id": "b-08",
+  "source": "Wikipedia, Marine chronometer",
+  "url": "https://en.wikipedia.org/wiki/Marine_chronometer",
+  "topic_path": ["Horology", "Marine chronometer"],
+  "concepts": ["Marine chronometer", "Time ball", "Hack watch"],
+  "points": {"min": 5, "max": 9},
+  "claims": {"count": 0, "claim_source": "the page"},
+  "mentions": ["Galileo", "Sextant"],
+  "history_contexts": ["Mechanical marine chronometers were the most exact portable mechanical timepieces ever made"]
+}

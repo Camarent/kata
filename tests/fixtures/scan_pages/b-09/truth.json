@@ -1,0 +1,11 @@
+{
+  "page_id": "b-09",
+  "source": "Stand-in, The year in physics (test text)",
+  "url": "https://example.org/stand-in/b-09",
+  "topic_path": ["Physics", "Quantum physics"],
+  "concepts": ["Quantum entanglement"],
+  "points": {"min": 4, "max": 6},
+  "claims": {"count": 2, "claim_source": "Dana Okafor"},
+  "mentions": ["Gravitational waves", "Dark matter", "Superconductivity"],
+  "history_contexts": ["The column opens with a remark about a visit to a lab that cools its chips with liquid helium"]
+}

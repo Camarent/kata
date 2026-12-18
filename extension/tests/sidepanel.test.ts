@@ -3,12 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   renderPanel,
   type PanelHandlers,
-  type PanelRow,
   type PanelState,
 } from "../src/sidepanel";
 import type { SettingsPageHandlers } from "../src/types";
 import { MOUNTED_SETTINGS_PAGES } from "../src/ui/panel/settingsHome";
-import { rowsFromScanResult } from "../src/sidepanelScan";
 import {
   EXAM_MODE_TEXT,
   INLINE_PENDING_COPY,
@@ -43,15 +41,6 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
   };
 }
 
-function row(
-  id: number,
-  category: string,
-  label: string,
-  known: boolean | null,
-): PanelRow {
-  return { blockId: `b${id}`, topic: { id, category, label }, known };
-}
-
 describe("settings tab rows", () => {
   it("opens a page on the screen for every row the home shows", () => {
     const root = document.createElement("main");
@@ -66,7 +55,6 @@ describe("settings tab rows", () => {
       };
       const state: PanelState = {
         session,
-        rows: [],
         status: { kind: "idle" },
         tab: "settings",
         ignored: [],
@@ -145,7 +133,6 @@ describe("settings pages", () => {
   function settingsState(overrides: Partial<PanelState>): PanelState {
     return {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "settings",
       ignored: [],
@@ -333,7 +320,6 @@ describe("renderPanel", () => {
   it("shows the sign-in form without a session", () => {
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
     };
     renderPanel(root, state, handlers());
@@ -350,7 +336,7 @@ describe("renderPanel", () => {
   it("first-run form has an empty server URL with the example placeholder and no default server", () => {
     renderPanel(
       root,
-      { session: null, rows: [], status: { kind: "idle" } },
+      { session: null, status: { kind: "idle" } },
       handlers(),
     );
     const server = root.querySelector<HTMLInputElement>(
@@ -366,7 +352,7 @@ describe("renderPanel", () => {
 
   it("sends the sign-in values to onSignIn", () => {
     const h = handlers();
-    renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
+    renderPanel(root, { session: null, status: { kind: "idle" } }, h);
     (root.querySelector('wa-input[name="baseUrl"]') as HTMLInputElement).value =
       " https://kata.example.org/ ";
     root
@@ -379,7 +365,7 @@ describe("renderPanel", () => {
 
   it("does not sign in with an empty server URL and shows a message", async () => {
     const h = handlers();
-    renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
+    renderPanel(root, { session: null, status: { kind: "idle" } }, h);
     root
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { cancelable: true }));
@@ -394,7 +380,7 @@ describe("renderPanel", () => {
   it("connected header shows no server URL and no Change server or Disconnect", () => {
     renderPanel(
       root,
-      { session, rows: [], status: { kind: "idle" } },
+      { session, status: { kind: "idle" } },
       handlers(),
     );
     expect(root.querySelector("form.signin")).toBeNull();
@@ -412,7 +398,6 @@ describe("renderPanel", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         link: { serverUp: true, unsynced: 0 },
       },
@@ -428,7 +413,6 @@ describe("renderPanel", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         link: { serverUp: false, unsynced: 3 },
       },
@@ -443,7 +427,7 @@ describe("renderPanel", () => {
     const h = handlers();
     renderPanel(
       root,
-      { session, rows: [], status: { kind: "idle" }, changing: true },
+      { session, status: { kind: "idle" }, changing: true },
       h,
     );
     expect(
@@ -461,7 +445,6 @@ describe("renderPanel", () => {
       root,
       {
         session: null,
-        rows: [],
         status: { kind: "notice", text: "core is unreachable" },
       },
       handlers(),
@@ -471,59 +454,9 @@ describe("renderPanel", () => {
     );
   });
 
-  it("shows each result once: N results give N rows and no category groups", () => {
-    const state: PanelState = {
-      session,
-      rows: [
-        row(1, "greetings", "hola", false),
-        row(2, "food", "pan", false),
-        row(3, "greetings", "adios", true),
-      ],
-      status: { kind: "idle" },
-    };
-    renderPanel(root, state, handlers());
-    expect(root.querySelectorAll(".groups li.rrow")).toHaveLength(3);
-    expect(root.querySelector("section.group")).toBeNull();
-  });
-
-  it("groups each row under the heading of its block, not under the concept label", () => {
-    const state: PanelState = {
-      session,
-      rows: [
-        { ...row(1, "Paging", "x", false), heading: "Virtual memory" },
-        { ...row(2, "Segmentation", "y", false), heading: "Virtual memory" },
-        row(3, "Cache", "z", false),
-      ],
-      status: { kind: "idle" },
-    };
-    renderPanel(root, state, handlers());
-    const groups = root.querySelectorAll("details.group");
-    expect(groups).toHaveLength(2);
-    expect(groups[0]?.querySelector("summary")?.textContent).toContain(
-      "Virtual memory",
-    );
-    expect(groups[0]?.querySelectorAll("li.rrow")).toHaveLength(2);
-  });
-
-  it("shows the I know this button only on unknown tagged rows", () => {
-    const state: PanelState = {
-      session,
-      rows: [row(1, "c", "known one", true), row(2, "c", "new one", false)],
-      status: { kind: "idle" },
-    };
-    renderPanel(root, state, handlers());
-    const buttons = [...root.querySelectorAll<HTMLElement>("wa-button")].filter(
-      (b) => b.textContent === INLINE_PENDING_COPY.knownIKnowThis,
-    );
-    expect(buttons).toHaveLength(1);
-    expect(
-      root.querySelectorAll("li.rrow")[0]?.querySelector("wa-button"),
-    ).toBeNull();
-  });
-
   it("shows the status line for scanning and partial", () => {
     const status = (s: PanelState["status"]) => {
-      renderPanel(root, { session, rows: [], status: s }, handlers());
+      renderPanel(root, { session, status: s }, handlers());
       return root.querySelector("p.status")?.textContent;
     };
     expect(status({ kind: "scanning" })).toBe("scanning");
@@ -535,7 +468,7 @@ describe("renderPanel", () => {
   it("a timed-out scan shows the offline banner and no raw status line", () => {
     renderPanel(
       root,
-      { session, rows: [], status: { kind: "error", reason: "timeout" } },
+      { session, status: { kind: "error", reason: "timeout" } },
       handlers(),
     );
     expect(root.querySelector(".banner.warn")?.textContent).toBe(
@@ -548,7 +481,7 @@ describe("renderPanel", () => {
   it("a failed or auth scan shows the error banner and no raw status line", () => {
     renderPanel(
       root,
-      { session, rows: [], status: { kind: "error", reason: "auth" } },
+      { session, status: { kind: "error", reason: "auth" } },
       handlers(),
     );
     expect(root.querySelector(".banner.err")?.textContent).toBe(
@@ -560,7 +493,7 @@ describe("renderPanel", () => {
 
   it("does not sign in with a blank server URL and shows one alert in the form", async () => {
     const h = handlers();
-    renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
+    renderPanel(root, { session: null, status: { kind: "idle" } }, h);
     const form = root.querySelector("form")!;
     (root.querySelector('wa-input[name="baseUrl"]') as HTMLInputElement).value =
       "   ";
@@ -579,7 +512,7 @@ describe("renderPanel", () => {
 
   it("clears the message and signs in once when the form is filled", async () => {
     const h = handlers();
-    renderPanel(root, { session: null, rows: [], status: { kind: "idle" } }, h);
+    renderPanel(root, { session: null, status: { kind: "idle" } }, h);
     const form = root.querySelector("form")!;
     form.dispatchEvent(new Event("submit", { cancelable: true }));
     (root.querySelector('wa-input[name="baseUrl"]') as HTMLInputElement).value =
@@ -605,7 +538,7 @@ describe("renderPanel", () => {
   it("signed out with error status shows the signed-out notice and the status line", () => {
     renderPanel(
       root,
-      { session: null, rows: [], status: { kind: "error", reason: "auth" } },
+      { session: null, status: { kind: "error", reason: "auth" } },
       handlers(),
     );
     expect(root.querySelector("div.signed-out")).not.toBeNull();
@@ -618,16 +551,16 @@ describe("renderPanel", () => {
   it("signed out with idle status shows no status line", () => {
     renderPanel(
       root,
-      { session: null, rows: [], status: { kind: "idle" } },
+      { session: null, status: { kind: "idle" } },
       handlers(),
     );
     expect(root.querySelector("p.status")).toBeNull();
   });
 
-  it("signed in with no rows and idle status shows the empty state", () => {
+  it("signed in with idle status and no graph shows the empty state", () => {
     renderPanel(
       root,
-      { session, rows: [], status: { kind: "idle" } },
+      { session, status: { kind: "idle" } },
       handlers(),
     );
     expect(root.querySelector("p.empty")?.textContent).toBe(
@@ -636,160 +569,17 @@ describe("renderPanel", () => {
     expect(root.querySelector("section.group")).toBeNull();
   });
 
-  it("signed in with one row does not show the empty state", () => {
-    renderPanel(
-      root,
-      { session, rows: [row(1, "c", "pan", false)], status: { kind: "idle" } },
-      handlers(),
-    );
-    expect(root.querySelector("p.empty")).toBeNull();
-    expect(root.querySelectorAll(".groups li.rrow")).toHaveLength(1);
-  });
-
-  it("the scan screen lists both scan rows by label", () => {
-    const rows = [row(1, "c", "pan", false), row(2, "c", "whisk", true)];
-    renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
-    const labels = [
-      ...root.querySelectorAll("section.scan-results .groups li.rrow span.nm"),
-    ].map((node) => node.textContent);
-    expect(labels).toEqual(["pan", "whisk"]);
-  });
-
-  it("a failed block is not a row: the list omits it and one failure line counts it", () => {
-    const rows: PanelRow[] = [
-      row(1, "c", "pan", false),
-      { blockId: "b9", topic: null, known: null, reason: "timed out" },
-    ];
-    renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
-    const labels = [
-      ...root.querySelectorAll("section.scan-results .groups li.rrow span.nm"),
-    ].map((node) => node.textContent);
-    expect(labels).toEqual(["pan"]);
-    expect(root.querySelector("p.failed")?.textContent).toBe(
-      `${TEXT_SCAN_RESULTS[32]} 1`,
-    );
-  });
-
-  it("a failed chunk is never a topic row: no row is titled 'timed out'", () => {
-    const rows: PanelRow[] = [
-      row(1, "c", "pan", false),
-      { blockId: "b9", topic: null, known: null, reason: "timed out" },
-    ];
-    renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
-    const labels = [
-      ...root.querySelectorAll("section.scan-results .groups li.rrow span.nm"),
-    ].map((node) => node.textContent);
-    expect(labels).toEqual(["pan"]);
-    expect(
-      root.querySelector("section.scan-results")?.textContent,
-    ).not.toContain("timed out");
-  });
-
-  it("every block failed shows the error banner and no row list", () => {
-    const rows: PanelRow[] = [
-      { blockId: "b9", topic: null, known: null, reason: "job failed" },
-    ];
-    renderPanel(root, { session, rows, status: { kind: "idle" } }, handlers());
-    expect(root.querySelector(".banner.err")).not.toBeNull();
-    expect(root.querySelectorAll("li.rrow")).toHaveLength(0);
-    expect(root.querySelector("p.failed")?.textContent).toBe(
-      `${TEXT_SCAN_RESULTS[32]} 1`,
-    );
-  });
-
-  it("a scan with no failed block shows no failure line", () => {
-    renderPanel(
-      root,
-      { session, rows: [row(1, "c", "pan", false)], status: { kind: "idle" } },
-      handlers(),
-    );
-    expect(root.querySelector("p.failed")).toBeNull();
-  });
-
-  it("calls onKnown once on click and shows queued text when offline", async () => {
-    const h = handlers({ onKnown: vi.fn(async () => "queued" as const) });
-    renderPanel(
-      root,
-      { session, rows: [row(7, "c", "pan", false)], status: { kind: "idle" } },
-      h,
-    );
-    const button = [...root.querySelectorAll<HTMLElement>("wa-button")].find(
-      (b) => b.textContent === INLINE_PENDING_COPY.knownIKnowThis,
-    )!;
-    button.click();
-    await vi.waitFor(() =>
-      expect(root.querySelector("span.note")?.textContent).toBe(
-        INLINE_PENDING_COPY.knownQueuedOffline,
-      ),
-    );
-    expect(h.onKnown).toHaveBeenCalledTimes(1);
-    expect(h.onKnown).toHaveBeenCalledWith(7, "b7");
-  });
-
-  it("a block marked known stays known when a re-scan reports it new again", () => {
-    const state: PanelState = {
-      session,
-      rows: [row(7, "c", "pan", false), row(8, "c", "pan", false)],
-      status: { kind: "idle" },
-      knownBlocks: new Set(["b7"]),
-    };
-    renderPanel(root, state, handlers());
-    const badges = [...root.querySelectorAll("li.rrow .badge")].map(
-      (n) => n.textContent,
-    );
-    expect(badges).toEqual([TEXT_SCAN_RESULTS[15], TEXT_SCAN_RESULTS[17]]);
-  });
-
-  it("a successful I know this re-renders the row: badge known, button gone", async () => {
-    const h = handlers({ onKnown: vi.fn(async () => "saved" as const) });
-    renderPanel(
-      root,
-      { session, rows: [row(7, "c", "pan", false)], status: { kind: "idle" } },
-      h,
-    );
-    const item = root.querySelector("li.rrow")!;
-    expect(item.querySelector(".badge")?.textContent).toBe(
-      TEXT_SCAN_RESULTS[17],
-    );
-    item.querySelector<HTMLElement>("wa-button")!.click();
-    await vi.waitFor(() =>
-      expect(item.querySelector("span.note")?.textContent).toBe(
-        INLINE_PENDING_COPY.knownSaved,
-      ),
-    );
-    expect(item.querySelector(".badge")?.textContent).toBe(
-      TEXT_SCAN_RESULTS[15],
-    );
-    expect(item.querySelector("wa-button")).toBeNull();
-  });
-
-  it("renders a hostile topic label as text (decoy)", () => {
-    const hostile = "<img src=x onerror=alert(1)>";
-    renderPanel(
-      root,
-      {
-        session,
-        rows: [row(9, "c", hostile, false)],
-        status: { kind: "idle" },
-      },
-      handlers(),
-    );
-    const label = root.querySelector("span.nm")!;
-    expect(label.textContent).toBe(hostile);
-    expect(root.querySelector("img")).toBeNull();
-  });
-
   it("shows the tab bar and the Scan page button only in the connected view", () => {
     renderPanel(
       root,
-      { session: null, rows: [], status: { kind: "idle" } },
+      { session: null, status: { kind: "idle" } },
       handlers(),
     );
     expect(root.querySelector("button.scan-page")).toBeNull();
     expect(root.querySelector("nav.tabs")).toBeNull();
     renderPanel(
       root,
-      { session: session, rows: [], status: { kind: "idle" } },
+      { session: session, status: { kind: "idle" } },
       handlers(),
     );
     expect(root.querySelector("button.scan-page")?.textContent).toBe(
@@ -813,7 +603,7 @@ describe("renderPanel", () => {
 
   it("calls onScan when Scan page is clicked", () => {
     const h = handlers();
-    renderPanel(root, { session, rows: [], status: { kind: "idle" } }, h);
+    renderPanel(root, { session, status: { kind: "idle" } }, h);
     root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
     expect(h.onScan).toHaveBeenCalledTimes(1);
   });
@@ -821,7 +611,7 @@ describe("renderPanel", () => {
   it("keeps Scan page enabled while a scan is in flight: the jobs line shows the scan", () => {
     renderPanel(
       root,
-      { session, rows: [], status: { kind: "scanning" } },
+      { session, status: { kind: "scanning" } },
       handlers(),
     );
     expect(
@@ -835,7 +625,6 @@ describe("renderPanel", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         link: { serverUp: true, unsynced: 0 },
       },
@@ -852,7 +641,6 @@ describe("renderPanel", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         link: { serverUp: false, unsynced: 0 },
       },
@@ -871,7 +659,7 @@ describe("renderPanel", () => {
 
   it("calls onTab with the tab of the clicked tab button", () => {
     const h = handlers();
-    renderPanel(root, { session, rows: [], status: { kind: "idle" } }, h);
+    renderPanel(root, { session, status: { kind: "idle" } }, h);
     for (const tab of ["review", "courses", "tracks", "scan"]) {
       root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
       expect(h.onTab).toHaveBeenLastCalledWith(tab);
@@ -882,7 +670,6 @@ describe("renderPanel", () => {
   it("draws the review rows when state.review is set and marks the Review tab", () => {
     const state: PanelState = {
       session,
-      rows: [row(1, "greetings", "hola", false)],
       status: { kind: "idle" },
       review: [
         { conceptId: 5, label: "ser", state: null, evidence: "" },
@@ -906,7 +693,6 @@ describe("renderPanel", () => {
 
   const reviewState = (extra: Partial<PanelState> = {}): PanelState => ({
     session,
-    rows: [],
     status: { kind: "idle" },
     review: [{ conceptId: 5, label: "ser", state: null, evidence: "" }],
     ...extra,
@@ -940,7 +726,6 @@ describe("renderPanel", () => {
 
   const trackDetailState = (serverUp: boolean): PanelState => ({
     session,
-    rows: [],
     status: { kind: "idle" },
     tab: "tracks",
     trackScreen: { kind: "detail", trackId: 7 },
@@ -969,7 +754,6 @@ describe("renderPanel", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         tab: "tracks",
         tracks: {
@@ -1064,7 +848,6 @@ describe("renderPanel", () => {
     const h = handlers();
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       review: [{ conceptId: 5, label: "ser", state: null, evidence: "" }],
     };
@@ -1078,7 +861,7 @@ describe("renderPanel", () => {
   });
 
   it("draws the screen of the stored tab: courses, tracks, settings", () => {
-    const base = { session, rows: [], status: { kind: "idle" } } as const;
+    const base = { session, status: { kind: "idle" } } as const;
     renderPanel(root, { ...base, tab: "courses" }, handlers());
     expect(root.querySelector("section.courses-tab")).not.toBeNull();
     renderPanel(root, { ...base, tab: "tracks" }, handlers());
@@ -1104,7 +887,6 @@ describe("renderPanel", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         tab: "settings",
         settingsPage: "models",
@@ -1128,7 +910,6 @@ describe("renderPanel", () => {
     });
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "settings",
       settingsPage: "models",
@@ -1163,7 +944,6 @@ describe("renderPanel", () => {
     });
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "settings",
       settingsPage: "models",
@@ -1200,7 +980,6 @@ describe("renderPanel", () => {
     });
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "settings",
       settingsPage: "models",
@@ -1230,7 +1009,6 @@ describe("renderPanel", () => {
   it("shows a new pendingUrl prefill over text typed in the sign-in base URL field", () => {
     const state: PanelState = {
       session: null,
-      rows: [],
       status: { kind: "idle" },
       pendingUrl: "https://first.example",
     };
@@ -1259,7 +1037,6 @@ describe("renderPanel", () => {
     });
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "settings",
       settingsPage: "models",
@@ -1287,7 +1064,6 @@ describe("renderPanel", () => {
   it("does not restore typed text into a labelled input outside the local model sections", () => {
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       review: [{ conceptId: 5, label: "ser", state: null, evidence: "" }],
     };
@@ -1309,7 +1085,6 @@ describe("renderPanel", () => {
   ];
   const coursesState = (extra: Partial<PanelState> = {}): PanelState => ({
     session,
-    rows: [],
     status: { kind: "idle" },
     tab: "courses",
     courses,
@@ -1381,7 +1156,6 @@ describe("renderPanel", () => {
         root,
         {
           session,
-          rows: [],
           status: { kind: "idle" },
           tab: "settings",
           settingsPage: "models",
@@ -1573,85 +1347,5 @@ describe("renderPanel", () => {
     tabButton("Biology", TEXT_COURSES_TAB[5]).click();
     expect(h.onOpenCoursePreview).toHaveBeenCalledTimes(1);
     expect(h.onOpenCoursePreview).toHaveBeenCalledWith(9);
-  });
-});
-
-describe("rowsFromScanResult", () => {
-  it("carries each extracted block's heading onto its row", () => {
-    const rows = rowsFromScanResult({
-      areaId: 1,
-      topicId: 2,
-      area: "cs",
-      topic: "Memory",
-      blocks: [
-        { blockId: "r1", heading: "Virtual memory", concepts: [] },
-        { blockId: "r2", concepts: [] },
-      ],
-      chunks: [],
-    } as never);
-    expect(rows.map((row) => row.heading)).toEqual([
-      "Virtual memory",
-      undefined,
-    ]);
-  });
-
-  it("carries the first matched concept's id onto its row, and no id when no concept matched", () => {
-    const rows = rowsFromScanResult({
-      areaId: 1,
-      topicId: 2,
-      area: "cs",
-      topic: "Memory",
-      blocks: [
-        { blockId: "r1", concepts: [{ conceptId: null }, { conceptId: 5 }] },
-        { blockId: "r2", concepts: [{ conceptId: null }] },
-      ],
-      chunks: [],
-    } as never);
-    expect(rows[0]?.conceptId).toBe(5);
-    expect(rows[1]).not.toHaveProperty("conceptId");
-  });
-
-  it("gives no panel row for a failed chunk", () => {
-    const rows = rowsFromScanResult({
-      areaId: 1,
-      topicId: 2,
-      area: "math",
-      topic: "Algebra",
-      blocks: [],
-      chunks: [{ chunkId: 0, state: "failed", reason: "timed out" }],
-    } as never);
-    expect(rows).toEqual([]);
-  });
-
-  it("gives rows only for the extracted blocks when a failed chunk sits beside them", () => {
-    const rows = rowsFromScanResult({
-      areaId: 1,
-      topicId: 2,
-      area: "math",
-      topic: "Algebra",
-      blocks: [{ blockId: "r1", concepts: [] }],
-      chunks: [{ chunkId: 0, state: "failed", reason: "timed out" }],
-    } as never);
-    expect(rows.map((row) => row.blockId)).toEqual(["r1"]);
-  });
-
-  it("the rows of a result with a failed chunk render with no row titled 'timed out'", () => {
-    const rows = rowsFromScanResult({
-      areaId: 1,
-      topicId: 2,
-      area: "math",
-      topic: "Algebra",
-      blocks: [{ blockId: "r1", concepts: [] }],
-      chunks: [{ chunkId: 0, state: "failed", reason: "timed out" }],
-    } as never);
-    const panel = document.createElement("div");
-    renderPanel(panel, { session, rows, status: { kind: "idle" } }, handlers());
-    const labels = [
-      ...panel.querySelectorAll("section.scan-results .groups li.rrow span.nm"),
-    ].map((node) => node.textContent);
-    expect(labels).toEqual(["Algebra"]);
-    expect(
-      panel.querySelector("section.scan-results")?.textContent,
-    ).not.toContain("timed out");
   });
 });

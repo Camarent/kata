@@ -23,6 +23,7 @@ import { modelhostApi, type ModelhostApi } from "./coreClientModelhost";
 import { libraryApi, type LibraryApi } from "./coreClientLibrary";
 import { getClassification, topicOverview } from "./coreClientConcepts";
 import * as marks from "./coreClientMarks";
+import * as graph from "./coreClientGraph";
 export * from "./coreClientErrors";
 export { courseErrorText } from "./coreClientCourses";
 export type { CourseProgress, ProgressSaved } from "./coreClientCourses";
@@ -63,9 +64,19 @@ export type {
   SummaryReply,
 } from "./coreClientTypes";
 
-import { CoreTransport, type CoreClientOptions, type HealthReport, type RequestOptions, type RouteArgs } from "./coreClientTransport";
+import {
+  CoreTransport,
+  type CoreClientOptions,
+  type HealthReport,
+  type RequestOptions,
+  type RouteArgs,
+} from "./coreClientTransport";
 import type { Routes, Schemas } from "./generated/coreApi";
-export type { BearerSource, CoreClientOptions, HealthReport } from "./coreClientTransport";
+export type {
+  BearerSource,
+  CoreClientOptions,
+  HealthReport,
+} from "./coreClientTransport";
 
 /** Answer of `GET /jobs/{id}`. `topic` and `known` are null until the job has a result. */
 export type JobStatus = Schemas["JobStatusResponse"];
@@ -96,6 +107,9 @@ export interface ModelhostFailure {
 /** Engine named by a `modelhost.use` job. */
 export type ModelhostEngine = "ollama" | "strata" | "none";
 
+import type { GraphConceptOut, GraphPageOut, GraphTopicOut, ScanGraphInput } from "./coreClientGraph";
+export type { GraphConceptOut, GraphPageOut, GraphTopicOut, ScanGraphInput };
+
 export class CoreClient {
   private readonly transport: CoreTransport;
   /** Course calls (list, create, regenerate, delete, progress), through this client's request path. */
@@ -124,7 +138,7 @@ export class CoreClient {
   }
 
   /** Queue a modelhost job of `kind` with a JSON `payload`; returns the job id. Throws CoreHttpError (422) when refused. */
-  private async enqueueKind(kind: string, payload: string): Promise<number> {
+  async enqueueKind(kind: string, payload: string): Promise<number> {
     const res = await this.request("POST /jobs", { body: { payload, kind } });
     return res.id;
   }
@@ -150,7 +164,11 @@ export class CoreClient {
   }
 
   /** Set the state of one concept mark; `evidence` is optional free text. */
-  setConceptMark(conceptId: number, state: ConceptMarkState, evidence = ""): Promise<ConceptMark> {
+  setConceptMark(
+    conceptId: number,
+    state: ConceptMarkState,
+    evidence = "",
+  ): Promise<ConceptMark> {
     return marks.setConceptMark(this, conceptId, state, evidence);
   }
 
@@ -170,8 +188,15 @@ export class CoreClient {
   }
 
   /** Queue `scan.classify` for a page from its chunk heads (`page_key` is its URL without fragment); returns the job id. */
-  scanClassify(pageKey: string, chunks: ScanChunkHead[], taxonomy: string): Promise<number> {
-    return this.enqueueKind("scan.classify", JSON.stringify({ page_key: pageKey, chunks, taxonomy }));
+  scanClassify(
+    pageKey: string,
+    chunks: ScanChunkHead[],
+    taxonomy: string,
+  ): Promise<number> {
+    return this.enqueueKind(
+      "scan.classify",
+      JSON.stringify({ page_key: pageKey, chunks, taxonomy }),
+    );
   }
 
   /** Queue `scan.extract` for the blocks of one topic; returns the job id. */
@@ -180,12 +205,36 @@ export class CoreClient {
       area_id: input.areaId,
       topic_id: input.topicId,
       page_key: input.pageKey,
-      blocks: input.blocks.map((block) => ({ id: block.id, text: block.text, block_hash: block.blockHash })),
+      blocks: input.blocks.map((block) => ({
+        id: block.id,
+        text: block.text,
+        block_hash: block.blockHash,
+      })),
       area: input.area,
       topic: input.topic,
       known: input.known,
     };
     return this.enqueueKind("scan.extract", JSON.stringify(payload));
+  }
+
+  /** Queue `scan.graph` for one page (its key, URL, title and text); returns the job id. */
+  scanGraph(input: ScanGraphInput): Promise<number> {
+    return graph.scanGraph(this, input);
+  }
+
+  /** Topic tree of the caller's knowledge graph (`GET /v1/graph/topics`). */
+  graphTopics(): Promise<GraphTopicOut[]> {
+    return graph.graphTopics(this);
+  }
+
+  /** Graph view of one page by its page key (`GET /v1/graph/pages`). Throws CoreHttpError (404) when unknown. */
+  graphPage(pageKey: string): Promise<GraphPageOut> {
+    return graph.graphPage(this, pageKey);
+  }
+
+  /** Detail of one concept (`GET /v1/graph/concepts/{concept_id}`). Throws CoreHttpError (404) when unknown. */
+  graphConcept(conceptId: number): Promise<GraphConceptOut> {
+    return graph.graphConcept(this, conceptId);
   }
 
   /** The stored classification of a page, or null when the core has none (404). */
@@ -194,20 +243,20 @@ export class CoreClient {
   }
 
   /** Remember the concept the caller picked for a written word in a topic. */
-  async chooseConcept(topicId: number, word: string, conceptId: number): Promise<void> {
-    await this.request("POST /scan/choice", { body: { topic_id: topicId, word, concept_id: conceptId } });
+  chooseConcept(topicId: number, word: string, conceptId: number): Promise<void> {
+    return graph.chooseConcept(this, topicId, word, conceptId);
   }
 
   /** Move a written word from one concept to another and teach the alias. */
-  async reassignConcept(topicId: number, word: string, fromConceptId: number, toConceptId: number): Promise<void> {
-    await this.request("POST /scan/reassign", {
-      body: { topic_id: topicId, word, from_concept_id: fromConceptId, to_concept_id: toConceptId },
-    });
+  reassignConcept(topicId: number, word: string, fromConceptId: number, toConceptId: number): Promise<void> {
+    return graph.reassignConcept(this, topicId, word, fromConceptId, toConceptId);
   }
 
   /** Undo one concept merge by its merge id (`POST /concepts/merges/{id}/undo`). */
   async undoConceptMerge(mergeId: number): Promise<void> {
-    await this.request("POST /concepts/merges/{merge_id}/undo", { path: { merge_id: mergeId } });
+    await this.request("POST /concepts/merges/{merge_id}/undo", {
+      path: { merge_id: mergeId },
+    });
   }
 
   /** Concept counts and concept list of one topic. */
@@ -216,7 +265,10 @@ export class CoreClient {
   }
 
   /** Visible concepts the caller does not ignore, sorted (`GET /concepts/sorted`). */
-  sortedConcepts(sort: ConceptSortField = "name", order: ConceptSortOrder = "asc") {
+  sortedConcepts(
+    sort: ConceptSortField = "name",
+    order: ConceptSortOrder = "asc",
+  ) {
     return this.request("GET /concepts/sorted", { query: { sort, order } });
   }
 

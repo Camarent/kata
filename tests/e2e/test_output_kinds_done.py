@@ -29,6 +29,7 @@ USER = "worker"
 LAPTOP_LABEL = "e2e-laptop"
 WORKER_LABEL = "e2e-output-kinds-worker"
 PAGE_KEY = "e2e-page-1"
+PAGE_URL = "https://example.test/fractions"
 ITEM_TEXT = "A fraction names a part of a whole number, written with a top and a bottom."
 CONCEPT_ID = 7
 QUOTE = "names a part of a whole number"
@@ -104,6 +105,12 @@ def _course_payload(conn: Any, uid: int) -> str:
     return json.dumps({"course_id": course.id, "concepts": concepts})
 
 
+def _graph_payload(_conn: Any, _uid: int) -> str:
+    return json.dumps(
+        {"page_key": PAGE_KEY, "url": PAGE_URL, "title": "Fractions", "text": ITEM_TEXT}
+    )
+
+
 def _modelhost_payload(_conn: Any, _uid: int) -> str:
     return json.dumps({})
 
@@ -125,6 +132,35 @@ OUTPUT_CASES: list[OutputCase] = [
     ),
     ("quiz.generate", _quiz_payload, {"raw": json.dumps({"questions": [QUESTION]})}),
     ("course.generate", _course_payload, {"items": [COURSE_ITEM]}),
+    (
+        "scan.graph",
+        _graph_payload,
+        {
+            "rows": [
+                {"kind": "topic", "path": ["Maths", "Fractions"]},
+                {
+                    "kind": "concept",
+                    "name": "Fraction",
+                    "aliases": [],
+                    "topic": ["Maths", "Fractions"],
+                },
+                {
+                    "kind": "point",
+                    "concept": "Fraction",
+                    "question": "What does a fraction name?",
+                    "answer": "A part of a whole number.",
+                    "quote": QUOTE,
+                    "level": "core",
+                    "type": "recall",
+                    "claim_source": None,
+                    "scope": "public",
+                },
+            ],
+            "bad_lines": 0,
+            "prompt_version": "scan-graph-1",
+            "engine": "fake-model",
+        },
+    ),
     ("modelhost.use", _modelhost_payload, {"ok": True, "text": "loaded"}),
 ]
 

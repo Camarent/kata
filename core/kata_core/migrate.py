@@ -16,14 +16,22 @@ from collections.abc import Sequence
 import psycopg
 
 from kata_core.config import Config, ConfigError, load_config
-from kata_core.storage.provision import connect, migrate, pending_migrations
+from kata_core.storage.provision import connect, migrate, pending_migrations, rollback
 
 log = logging.getLogger(__name__)
 
 
-def run(cfg: Config, *, check: bool, database: str | None = None) -> int:
-    """Apply pending migrations on `database` (default: configured name), or only report them."""
+def run(cfg: Config, *, check: bool, revert: bool = False, database: str | None = None) -> int:
+    """Apply pending migrations on `database` (default: configured name), only report them,
+    or with `revert` roll back the latest applied migration."""
     with connect(cfg, database) as conn:
+        if revert:
+            version = rollback(conn)
+            if version is None:
+                print("no migration applied; nothing rolled back")
+                return 0
+            print(f"rolled back: {version}")
+            return 0
         if check:
             missing = pending_migrations(conn)
             for version in missing:
@@ -43,15 +51,21 @@ def run(cfg: Config, *, check: bool, database: str | None = None) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(prog="python -m kata_core.migrate")
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--check",
         action="store_true",
         help="list pending migrations and exit 1 if any; apply nothing",
     )
+    modes.add_argument(
+        "--rollback",
+        action="store_true",
+        help="revert the latest applied migration with its down script; apply nothing else",
+    )
     args = parser.parse_args(argv)
     try:
         cfg = load_config()
-        return run(cfg, check=args.check)
+        return run(cfg, check=args.check, revert=args.rollback)
     except ConfigError as exc:
         log.error("config: %s", exc)
         return 1

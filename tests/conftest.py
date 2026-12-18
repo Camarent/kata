@@ -18,16 +18,24 @@ TIER_MARKS = {
     "e2e": pytest.mark.e2e,
     "browser": pytest.mark.browser,
 }
-# Browser tests are opt-in: they run only when the marker expression selects the browser marker
-# (-m browser, or -m "browser and firefox" from check-all.sh). A negated "not browser" or
-# "not (browser)" does not count.
-BROWSER_OPT_IN_PATTERN = re.compile(
-    r"(?<!not )(?<!not  )(?<!not \()(?<!not  \()\bbrowser\b"  # the two-space forms: "not  browser"
-)
+
+
+def _opt_in_pattern(marker: str) -> re.Pattern[str]:
+    # An opt-in marker runs only when the marker expression selects it (-m <marker>, or
+    # -m "<marker> and x"). A negated "not <marker>" or "not (<marker>)" does not count.
+    # The two-space forms ("not  <marker>") are covered too.
+    return re.compile(rf"(?<!not )(?<!not  )(?<!not \()(?<!not  \()\b{marker}\b")
+
+
+# Browser tests are opt-in (-m browser, or -m "browser and firefox" from check-all.sh).
+BROWSER_OPT_IN_PATTERN = _opt_in_pattern("browser")
+# Live-model tests are opt-in: they call a real model, so they run only with -m live_model.
+LIVE_MODEL_OPT_IN_PATTERN = _opt_in_pattern("live_model")
+OPT_IN_PATTERNS = {"browser": BROWSER_OPT_IN_PATTERN, "live_model": LIVE_MODEL_OPT_IN_PATTERN}
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    browser_opted_in = BROWSER_OPT_IN_PATTERN.search(str(config.getoption("markexpr"))) is not None
+    markexpr = str(config.getoption("markexpr"))
     kept: list[pytest.Item] = []
     deselected: list[pytest.Item] = []
     for item in items:
@@ -37,7 +45,11 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             mark = TIER_MARKS.get(tier)
             if mark is not None:
                 item.add_marker(mark)
-        if item.get_closest_marker("browser") is not None and not browser_opted_in:
+        opt_in_missing = any(
+            item.get_closest_marker(name) is not None and pattern.search(markexpr) is None
+            for name, pattern in OPT_IN_PATTERNS.items()
+        )
+        if opt_in_missing:
             deselected.append(item)
             continue
         kept.append(item)

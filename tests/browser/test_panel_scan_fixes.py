@@ -1,5 +1,5 @@
-"""Browser proof: at 390 px a scan-result row keeps its label clear of its action buttons, and a failed scan
-shows the failed state with a Retry control.
+"""Browser proof: at 390 px the scan graph's claim point keeps its answer inside the scan section and
+readable, and a failed scan shows the failed state with a Retry control.
 
 Runs once per browser (browser_name param, see conftest.py). A missing browser, driver or selenium
 skips that case; nothing here reaches beyond 127.0.0.1 (the stub core, the lesson page and the panel).
@@ -13,13 +13,13 @@ import pytest
 
 from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
-from browser.stub_core import stub_core
+from browser.stub_core import GRAPH_CLAIM_SOURCE, claim_page, graph_routes, stub_core
 
 LESSON_PATH = "/lesson.html"
 NARROW_WIDTH = 390
 NARROW_HEIGHT = 844
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
-ROW_LABEL_SELECTOR = "section.scan-results li.rrow span.nm"
+GRAPH_POINT_ANSWER_SELECTOR = "section.scan-results li.graph-point span.graph-a"
 STRIP_STATE_SELECTOR = ".scan-strip-state"
 STRIP_RETRY_SELECTOR = ".scan-strip button"
 # The scan runs on the active tab: make the lesson tab active, then click the Scan page button.
@@ -35,32 +35,19 @@ const lessonPath = arguments[0];
   return true;
 })().then(() => done({ ok: true }), (err) => done({ error: String(err) }));
 """
-# The label's box against every other visible child of its row (badge, state icons, action button).
-# Returns [tag, intersects] pairs; a zero-size child (an empty note) is ignored.
-LABEL_OVERLAP_SCRIPT = """
-const label = document.querySelector(arguments[0]);
-const row = label.closest("li.rrow");
-const box = label.getBoundingClientRect();
-return [...row.children]
-  .filter((child) => child !== label)
-  .map((child) => child.getBoundingClientRect())
-  .filter((other) => other.width > 0 && other.height > 0)
-  .map((other) => [
-    other.left < box.right && other.right > box.left && other.top < box.bottom && other.bottom > box.top,
-  ]);
-"""
-# The label's box against its row: width, right edge, and whether the row overflows its own box.
-LABEL_FIT_SCRIPT = """
-const label = document.querySelector(arguments[0]);
-const row = label.closest("li.rrow");
-const box = label.getBoundingClientRect();
-const rowBox = row.getBoundingClientRect();
+# The claim point answer's box against the scan section: width, right edge, and whether the section
+# overflows its own box (a text pushed past the section edge is clipped, not overlapped).
+POINT_FIT_SCRIPT = """
+const answer = document.querySelector(arguments[0]);
+const section = answer.closest("section.scan-results");
+const box = answer.getBoundingClientRect();
+const sectionBox = section.getBoundingClientRect();
 return {
-  labelWidth: box.width,
-  labelRight: box.right,
-  rowRight: rowBox.right,
-  rowScrollWidth: row.scrollWidth,
-  rowClientWidth: row.clientWidth,
+  answerWidth: box.width,
+  answerRight: box.right,
+  sectionRight: sectionBox.right,
+  sectionScrollWidth: section.scrollWidth,
+  sectionClientWidth: section.clientWidth,
 };
 """
 # A readable label at 390 px is at least this wide; a near-zero label is the unreadable state.
@@ -87,6 +74,8 @@ ROW_ROUTES = {
         "status": "done",
         "output": {"blocks": [{"blockId": 0, "concepts": [STUB_CONCEPT]}]},
     },
+    # The graph view of the scanned page: one claim point, so the scan section draws it.
+    **graph_routes([], claim_page(GRAPH_CLAIM_SOURCE), 0, {}),
 }
 # The scan job fails: the chunk is failed, so the strip must read failed and offer Retry.
 FAILED_ROUTES = {
@@ -96,9 +85,7 @@ FAILED_ROUTES = {
 }
 
 
-def test_row_label_clear_of_actions_at_390px(
-    browser_name: str, driver: Any, page_server: str
-) -> None:
+def test_graph_point_fits_at_390px(browser_name: str, driver: Any, page_server: str) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     driver.set_window_size(NARROW_WIDTH, NARROW_HEIGHT)
     driver.get(f"{page_server}{LESSON_PATH}")
@@ -115,16 +102,14 @@ def test_row_label_clear_of_actions_at_390px(
         reply = driver.execute_async_script(ACTIVATE_LESSON_AND_SCAN, LESSON_PATH)
         assert not (isinstance(reply, dict) and "error" in reply), reply
         wait.until(
-            lambda d: d.execute_script(f"return !!document.querySelector('{ROW_LABEL_SELECTOR}')")
+            lambda d: d.execute_script(
+                f"return !!document.querySelector('{GRAPH_POINT_ANSWER_SELECTOR}')"
+            )
         )
-        overlaps = driver.execute_script(LABEL_OVERLAP_SCRIPT, ROW_LABEL_SELECTOR)
-        fit = driver.execute_script(LABEL_FIT_SCRIPT, ROW_LABEL_SELECTOR)
-    assert overlaps, "the row has no action or state element to compare with"
-    assert not [hit for (hit,) in overlaps if hit], overlaps
-    # Intersection alone misses overflow: a label pushed past the row edge is clipped, not overlapped.
-    assert fit["rowScrollWidth"] <= fit["rowClientWidth"], fit
-    assert fit["labelRight"] <= fit["rowRight"], fit
-    assert fit["labelWidth"] >= MIN_LABEL_WIDTH_PX, fit
+        fit = driver.execute_script(POINT_FIT_SCRIPT, GRAPH_POINT_ANSWER_SELECTOR)
+    assert fit["sectionScrollWidth"] <= fit["sectionClientWidth"], fit
+    assert fit["answerRight"] <= fit["sectionRight"], fit
+    assert fit["answerWidth"] >= MIN_LABEL_WIDTH_PX, fit
 
 
 def test_failed_scan_shows_failed_state_and_retry(

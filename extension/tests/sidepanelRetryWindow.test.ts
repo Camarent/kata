@@ -47,7 +47,6 @@ function partialState(failedCount: number): PanelState {
   chunks.push({ chunkId: failedCount, state: "done", position: failedCount + 1, total: failedCount + 1 });
   return {
     session: null,
-    rows: [],
     status: { kind: "idle" },
     scan: { running: false, chunks },
   } as unknown as PanelState;

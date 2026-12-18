@@ -35,6 +35,7 @@ Notes:
   - `scan.classify`: for chunked pages the worker sends the heads only, not the page text, and the output adds `picks`: the ids of the chunks that teach, in the model's order, each id once. Unknown or non-integer picks are dropped; when none is left, every chunk id the request kept is the answer. Output fields are in the schema.
   - `scan.extract`: the page key and block hashes are optional; without them the per-block concept memory is skipped. The worker output carries `engine` (`local` or `cloud`) and no provider or model name. Concepts the owner must choose keep no concept id and list their candidates.
   - A `scan.extract` block list over `[relay] max_chunk_bytes` is split into several worker requests; the output is one result for the whole job.
+  - The model reply to `scan.graph` is a line format that the worker parses into graph rows: see [docs/scan-line-format.md](scan-line-format.md).
 - A topic created with `private: false` (the default) is shared. A private topic and a private alias belong to the caller.
 - Concept marks are a second layer under topics. `state` is `known`, `learning` or `new`; a concept is visible when its topic is visible and it is shared or owned by the caller. `GET /concepts/marks` lists only the caller's marks. Topic marks (`/marks`) are unchanged.
 - A concept made through `POST /concepts` belongs to its creator. A repeated label under the same topic and owner hits the unique index and the route answers 409.
@@ -143,6 +144,9 @@ Notes:
 | GET | /v1/courses/{course_id}/regenerate-preview | user | trainer | course_id, authorization | none | 200 RegeneratePreviewOut | 404 course not found or not the caller's; 422 Validation Error |
 | POST | /v1/decision-points/{point_id}/decide | user | planning | point_id, authorization | DecideIn | 200 PointOut | 404 the point is missing, not the caller's, decided, or the switch is bad; 422 unknown choice |
 | POST | /v1/events | user-or-machine:events.ingest |  | authorization | EventsIn | 200 EventsOut | 404 machine token names a `user_sub` that no user has; 422 more than 100 events, body not in that shape, `user_sub` sent by an interactive token, or `user_sub` missing from a machine token |
+| GET | /v1/graph/concepts/{concept_id} | user |  | concept_id, authorization | none | 200 GraphConceptOut | 404 concept not found; 422 Validation Error |
+| GET | /v1/graph/pages | user |  | page_key, authorization | none | 200 GraphPageOut | 422 Validation Error |
+| GET | /v1/graph/topics | user |  | authorization | none | 200 list of GraphTopicOut | 422 Validation Error |
 | GET | /v1/health/deep | none |  | none | none | 200 DeepHealthOkOut | 503 the database is unreachable or migrations are pending |
 | GET | /v1/journal | user |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 `limit` outside 1..200 |
 | GET | /v1/learn/courses/{course}/topic-stats | user |  | course, authorization | none | 200 object | 404 learn integration off (`[learn_api] base_url` empty), user has no learn identity, or learn course not found; 422 Validation Error; 502 other learn failure or a bad payload shape; 504 learn platform did not answer |

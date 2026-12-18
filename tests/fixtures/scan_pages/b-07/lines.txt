@@ -1,0 +1,12 @@
+TOPIC: Crafts > Sewing > Fabric
+CONCEPT: Bias
+POINT: What is bias in a woven fabric? | The direction at 45 degrees to the warp and weft. | It is the direction at 45 degrees to the warp and weft of a woven fabric | core | type: recall
+POINT: Do non-woven fabrics have a bias? | No; felt and interfacing have no bias. | Non-woven fabrics such as felt or interfacing have no bias | detail | type: recall
+CONCEPT: Selvage
+POINT: What is a selvage? | The self-finished edge of a fabric. | It is the self-finished edge of a fabric | core | type: recall
+POINT: Why is the selvage often cut away? | Commercial fabric is cut to size, and the selvage is discarded. | On commercial fabric the selvage is often cut away and discarded | detail | type: why
+CONCEPT: Jersey
+POINT: What is jersey? | A stretchy knitted fabric. | It is a stretchy knitted fabric | detail | type: recall
+CONTEXT: Every woven fabric has two biases, perpendicular to each other
+MENTIONED: Felt
+MENTIONED: Interfacing

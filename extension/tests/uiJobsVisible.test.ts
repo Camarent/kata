@@ -94,7 +94,6 @@ describe("background jobs line", () => {
       const onTab = vi.fn();
       const state: PanelState = {
         session,
-        rows: [],
         status: { kind: "scanning" },
         scan: { running: true, chunks: [] },
         tab,
@@ -116,7 +115,6 @@ describe("background jobs line", () => {
         root,
         {
           session,
-          rows: [],
           status: { kind: "idle" },
           sourceAddStatus: "reading",
           tab,
@@ -136,7 +134,6 @@ describe("background jobs line", () => {
     const state: PanelState = {
       session,
       tab: "review",
-      rows: [],
       status: { kind: "idle" },
       lastJob: { kind: "scan", outcome: "done" },
     };
@@ -164,7 +161,6 @@ describe("background jobs line", () => {
     const state: PanelState = {
       session,
       tab: "review",
-      rows: [],
       status: { kind: "idle" },
       lastJob: { kind: "scan", outcome: "done" },
     };
@@ -198,7 +194,6 @@ describe("background jobs line", () => {
   it("a quiz-source add with no goal ends as Failed in the jobs line after its screen closes", () => {
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "courses",
       trackScreen: { kind: "source-add", trackId: 7 },
@@ -224,7 +219,6 @@ describe("background jobs line", () => {
   it("a quiz-source add the user left during its send ends as Failed in the jobs line", async () => {
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "courses",
       trackScreen: { kind: "source-add", trackId: 7 },
@@ -259,7 +253,6 @@ describe("background jobs line", () => {
   it("a quiz-source add the user left during its send ends as Done in the jobs line", async () => {
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "courses",
       trackScreen: { kind: "source-add", trackId: 7 },
@@ -299,7 +292,6 @@ describe("background jobs line", () => {
   it("a quiz-source add that succeeds ends as Done in the jobs line after the reload", async () => {
     const state: PanelState = {
       session,
-      rows: [],
       status: { kind: "idle" },
       tab: "courses",
       trackScreen: { kind: "source-add", trackId: 7 },
@@ -329,7 +321,6 @@ describe("background jobs line", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "scanning" },
         scan: { running: true, chunks: [] },
         tab: "scan",
@@ -346,7 +337,6 @@ describe("background jobs line", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         tab: "tracks",
         trackScreen: { kind: "source-add", trackId: 7 },
@@ -373,7 +363,6 @@ describe("background jobs line", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         lastJob: { kind: "quiz-source", outcome: "done" },
       },
@@ -393,7 +382,6 @@ describe("background jobs line", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         lastJob: { kind: "scan", outcome: "done" },
         tab: "review",
@@ -411,7 +399,7 @@ describe("background jobs line", () => {
   it("a failed scan and a failed quiz-source add show Failed in the same line shape", () => {
     renderPanel(
       root,
-      { session, rows: [], status: { kind: "error", reason: "failed" }, tab: "review" },
+      { session, status: { kind: "error", reason: "failed" }, tab: "review" },
       handlers(),
     );
     expect(root.querySelector(".jobs-state")?.textContent).toBe(
@@ -425,7 +413,6 @@ describe("background jobs line", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         sourceAddStatus: "failed",
       },
@@ -444,7 +431,6 @@ describe("background jobs line", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "scanning" },
         scan: { running: true, chunks: [] },
         tab: "scan",
@@ -459,7 +445,6 @@ describe("background jobs line", () => {
       root,
       {
         session,
-        rows: [],
         status: { kind: "idle" },
         sourceAddStatus: "reading",
         tab: "tracks",
@@ -472,7 +457,7 @@ describe("background jobs line", () => {
   it("no job running or recent: no jobs line", () => {
     renderPanel(
       root,
-      { session, rows: [], status: { kind: "idle" } },
+      { session, status: { kind: "idle" } },
       handlers(),
     );
     expect(root.querySelector(".jobs-line")).toBeNull();

@@ -1,6 +1,6 @@
 [project]
 name = "kata"
-version = "0.4.37"
+version = "0.4.38"
 requires-python = ">=3.11"
 license = "MIT"
 # stdlib only: tomllib ships with Python 3.11+, so no tomli dependency.
@@ -38,6 +38,7 @@ markers = [
     "smoke: quick end-to-end sanity check, selected by hand",
     "flaky: known intermittent test, kept out of the gate until fixed",
     "browser: real Firefox/Chrome through selenium (tests/browser), needs scripts/dev/install-browsers.sh",
+    "live_model: calls a real model, deselected unless -m live_model is given",
     "firefox: a browser case that runs in Firefox, set by tests/browser/conftest.py",
     "chrome: a browser case that runs in Chrome, set by tests/browser/conftest.py",
 ]

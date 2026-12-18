@@ -444,6 +444,20 @@ Invariants and gotchas:
 - [core/kata_core/api/openapi_export.py](../../core/kata_core/api/openapi_export.py) `schema_text()` renders the app schema as sorted-key JSON; `main` writes [docs/openapi.json](../openapi.json). [tests/core/test_openapi_export.py](../../tests/core/test_openapi_export.py) fails when the committed file drifts.
 - Tests: [tests/core/test_api_review.py](../../tests/core/test_api_review.py), [tests/core/test_review_tree.py](../../tests/core/test_review_tree.py), [tests/core/test_openapi_export.py](../../tests/core/test_openapi_export.py).
 
+## Knowledge graph (`core/kata_core/graph/`)
+The graph lives in the `kg_` tables ([core/migrations/0033_kata_graph.sql](../../core/migrations/0033_kata_graph.sql)). Every write adds a `kg_versions` row, and rescans only add or update: nothing is deleted.
+- [core/kata_core/graph/normalise.py](../../core/kata_core/graph/normalise.py) - the comparison form of a graph name; the store and the tests both use this one function.
+- [core/kata_core/graph/versions.py](../../core/kata_core/graph/versions.py) - the version log: one row per create, update, merge or undo.
+- [core/kata_core/graph/concepts.py](../../core/kata_core/graph/concepts.py) - sources, topics, concepts, aliases and edges as upserts with stable ids. A concept resolves through its norm name or an alias, then through `merged_into` to the canonical row.
+- [core/kata_core/graph/points.py](../../core/kata_core/graph/points.py) - points: one question and answer on a concept, with its sources and trust. A point is found by its canonical concept, owner and norm question.
+- [core/kata_core/graph/contexts.py](../../core/kata_core/graph/contexts.py) - contexts (background text on a concept or topic) and mentions (names a page only mentions; a mention never becomes a concept).
+- [core/kata_core/graph/merges.py](../../core/kata_core/graph/merges.py) - merge, undo, and promote or demote of a concept, point or topic. A merge sets `merged_into` and moves nothing; undo clears it. A demoted process step is merged into its process concept.
+- Two merge stores exist. The `kg_` graph merges above set `merged_into` on a row and move nothing. The old concept merge store in the storage package (`record_merge`, `undo_merge` in [core/kata_core/storage/concept_merges.py](../../core/kata_core/storage/concept_merges.py)) is per user and non-destructive. Retiring the old store is planned. The e2e test `test_scan_graph_leases_cloud_route_and_stores_the_rows` in [tests/e2e/test_scan_graph_cloud_only_e2e.py](../../tests/e2e/test_scan_graph_cloud_only_e2e.py) asserts the output `prompt_version` against `PROMPT_VERSION` and the output `counts` against `EXPECTED_COUNTS`, so it catches drift from those constants.
+- [core/kata_core/graph/reads.py](../../core/kata_core/graph/reads.py) - the topic tree, the concept detail and the page view. A point or context is visible when it is public or owned by the reader; merged rows are not listed.
+- [core/kata_core/graph/scan_output.py](../../core/kata_core/graph/scan_output.py) - the `scan.graph` output hook. It stores one page's rows in one savepoint, drops a point whose quote is not on the page text, and resolves an edge end by normalised name or drops the edge.
+- [core/kata_core/graph/job_kinds.py](../../core/kata_core/graph/job_kinds.py) - `SCAN_GRAPH_KIND = "scan.graph"`, the job kind the job runner registers with the hook above.
+- [core/kata_core/api/routes/graph.py](../../core/kata_core/api/routes/graph.py) - the read routes under `/v1/graph`. The user id always comes from `current_user`; an unknown concept id is a 404.
+
 ## Concept model
 
 Area > topic > concept identity, the aliases, the definition line, the ignored list and hard delete. Schema: [core/migrations/0015_concept_model.sql](../../core/migrations/0015_concept_model.sql) (`concept_aliases`, `concepts.definition`, `concepts.added_at`, `concepts.last_viewed_at`, `concept_ignored`) and the data copy in [core/migrations/0016_topic_to_concept.sql](../../core/migrations/0016_topic_to_concept.sql).
@@ -451,6 +465,7 @@ Area > topic > concept identity, the aliases, the definition line, the ignored l
 - Routes under `/concepts` ([core/kata_core/api/routes/concepts.py](../../core/kata_core/api/routes/concepts.py)): `POST /concepts/{id}/aliases`, `GET /concepts/{id}/aliases`, `PUT /concepts/{id}/definition`, `GET /concepts/ignored`, `PUT` and `DELETE /concepts/{id}/ignore`, `DELETE /concepts/{id}` (hard delete).
 - Sorted lists and block state: [core/kata_core/api/routes/concept_lists.py](../../core/kata_core/api/routes/concept_lists.py) (`GET /concepts/sorted`, `POST /concepts/block-state`, `POST /concepts/{id}/viewed`); the rank rules are in [core/kata_core/storage/concept_rank.py](../../core/kata_core/storage/concept_rank.py).
 - Marks are keyed by concept id, so a rescan or a reassigned word keeps the mark.
+- Graph concept visibility: the topic tree lists a concept only when the reader sees one of its points. A page lists a concept when the reader sees one of its points or contexts, or the reader's own page has a mention of it. A concept turns solid only when one of its points has two distinct sources and those sources come from two distinct users.
 
 ## Exam mode sessions
 

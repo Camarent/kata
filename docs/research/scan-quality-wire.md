@@ -1,6 +1,6 @@
 # Scan wire path: payloads, call sizes, ids, provider choice, panel rows
 
-Research note, no code change. Read: `runConceptScan` (extension/src/conceptScan.ts), `scanClassify` and `scanExtract` (extension/src/coreClient.ts), `_extract_payload` and `extract_output_hook` (core/kata_core/scan/extract.py), `handle` and `_split_payload` (worker/kata_worker/handlers/scan_extract.py), `Router.route` and `_walk` (worker/kata_worker/providers/router.py), `needs_cloud` (removed; was core/kata_core/jobs/needs_cloud.py), `runScan` (extension/src/scanSession.ts), `renderScanTab` (extension/src/sidepanel.ts), `ScanResultsView` (extension/src/ui/panel/scanResults.ts).
+Research note, no code change. Read: `runConceptScan` (extension/src/conceptScan.ts), `scanClassify` and `scanExtract` (extension/src/coreClient.ts), `_extract_payload` and `extract_output_hook` (core/kata_core/scan/extract.py), `handle` and `_split_payload` (worker/kata_worker/handlers/scan_extract.py), `Router.route` (worker/kata_worker/providers/router.py), `needs_cloud` (removed; was core/kata_core/jobs/needs_cloud.py), `runScan` (extension/src/scanSession.ts), `renderScanTab` (extension/src/sidepanelViews.ts), `ScanResultsView` (removed; was extension/src/ui/panel/scanResults.ts).
 
 ## C1: payload fields and call size
 
@@ -43,6 +43,6 @@ Snapshot of the code before client-cloud phase 2. `needs_cloud`, `Policy`, the `
 
 ## C4: "timed out" row and panel lists
 
-- The row is built in `runScan`, inner `scanOne`: after `maxWaitMs`, it returns `{topic: null, reason: "timed out"}`.
-- `renderScanTab` filters rows with `isFailedRow` (no topic and a reason). Failed rows are counted in `failedCount`, not listed. So the "timed out" row is never a list row. It shows as a count.
-- The list that shows rows is `ScanResultsView` (extension/src/ui/panel/scanResults.ts), which maps `rows` to `ScanRow` in one `ul.rows`. No grouping by topic was found in that file: the "grouped list" wording is unconfirmed.
+- The row is built in `runScan`, inner `scanOne`: after `maxWaitMs`, it returns `{topic: null, reason: "timed out"}` (extension/src/scanSession.ts).
+- `isFailedRow` is removed; no code filters the results for display anymore. Failed chunks are counted in the scan strip (`failedChunks` in extension/src/ui/panel/scanStrip.ts, "chunks failed"), not listed. So the "timed out" result is never a list row. It shows as a count.
+- The list that showed rows was `ScanResultsView` (removed; was extension/src/ui/panel/scanResults.ts), which mapped `rows` to `ScanRow` in one `ul.rows`. No grouping by topic was found in that file: the "grouped list" wording is unconfirmed. The scan tab now shows the page graph instead: `renderScanTab` (extension/src/sidepanelViews.ts) mounts `renderGraphView` (extension/src/ui/panel/graphView.ts), with a failed scan's banner above it.

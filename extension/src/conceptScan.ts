@@ -10,6 +10,7 @@ import type {
   ScanTopicCandidate,
 } from "./coreClient";
 import { readFailureDetail } from "./coreClientModelhost";
+import { JobPollFailed, JobPollTimedOut, pollJob } from "./jobPoll";
 
 /** The part of `CoreClient` the concept scan needs; tests pass a fake with the same methods. */
 export type ConceptScanClient = Pick<
@@ -141,8 +142,6 @@ export function jobFailureFields(err: unknown): Pick<ScanChunkStatus, "code" | "
   return err instanceof JobFailed ? err.failure : {};
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 /**
  * Poll one job until it is done and return its stored output.
  * Throws with the reason when the job failed, has no output or runs past `maxWaitMs`.
@@ -152,18 +151,16 @@ async function waitForOutput(
   jobId: number,
   opts: ConceptScanOptions,
 ): Promise<Record<string, unknown>> {
-  const started = Date.now();
-  for (;;) {
-    if (opts.signal?.aborted) throw new Error("scan cancelled");
-    const status: JobStatus = await client.jobStatus(jobId);
-    if (status.status === "done") {
-      if (!status.output) throw new Error("job has no output");
-      return status.output;
-    }
-    if (status.status === "failed") throw new JobFailed(status.output, jobId);
-    if (Date.now() - started >= opts.maxWaitMs) throw new JobTimedOut("timed out");
-    await sleep(opts.pollMs);
+  let status: JobStatus;
+  try {
+    status = await pollJob(client, jobId, opts.pollMs, opts.maxWaitMs, { signal: opts.signal });
+  } catch (err) {
+    if (err instanceof JobPollFailed) throw new JobFailed(err.status.output, jobId);
+    if (err instanceof JobPollTimedOut) throw new JobTimedOut("timed out");
+    throw err;
   }
+  if (!status.output) throw new Error("job has no output");
+  return status.output;
 }
 
 /** Read a classify output into a classification; a malformed field throws. */

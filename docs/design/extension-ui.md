@@ -140,7 +140,7 @@ Screens: settings page, floating card, panel header.
 
 The panel has its own tabs for Scan, Review, Courses (with the Lists section below Courses), Tracks and Settings. Focus mode is reached from the floating card and the panel.
 
-- Panel screens: Scan result, Review tree, Courses (with Lists), Course preview, Generate course, Track progress, Settings.
+- Panel screens: Review tree, Courses (with Lists), Course preview, Generate course, Track progress, Settings.
 - Settings pages: connection and sign-out, auto-scan sites, jokes, appearance, ignore list.
 - Floating card: Scan page, Summary, Quiz this page, Open panel, Focus mode toggle.
 - From the floating card, Open panel opens the matching panel screen. Edits happen only in the panel.

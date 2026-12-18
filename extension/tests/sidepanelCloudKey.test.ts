@@ -64,7 +64,7 @@ const ONE_USAGE: AddonModelUsage[] = [
 
 /** A panel state with no cloud key view yet, as the boot script leaves it. */
 function panelState(): PanelState {
-  return { session: null, rows: [], status: { kind: "idle" } };
+  return { session: null, status: { kind: "idle" } };
 }
 
 /** A save draft for the anthropic kind with its default model and base URL, with overrides. */

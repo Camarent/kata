@@ -13,7 +13,8 @@ from typing import Any
 import pytest
 
 from tests.browser.test_panel_contrast import _luminance, _parse_css_rgb
-from tests.browser.test_shots_panel_scan import SCAN_LABEL, STUB_ROUTES_DONE, _scan_screen
+from tests.browser.stub_core import GRAPH_CLAIM_ANSWER
+from tests.browser.test_shots_panel_scan import STUB_ROUTES_DONE, _scan_screen
 
 # A background with relative luminance below this reads as dark (white is 1.0, black is 0.0).
 DARK_LUMINANCE_MAX = 0.3
@@ -41,7 +42,7 @@ def test_panel_scan_done_background_is_dark(
     browser_name: str, color_scheme: str, driver: Any, page_server: str
 ) -> None:
     with _scan_screen(
-        driver, browser_name, page_server, STUB_ROUTES_DONE, SCAN_LABEL, color_scheme
+        driver, browser_name, page_server, STUB_ROUTES_DONE, GRAPH_CLAIM_ANSWER, color_scheme
     ):
         observed = driver.execute_script(BODY_BACKGROUND)
     assert observed["scheme"], f"{browser_name} did not force prefers-color-scheme: dark"

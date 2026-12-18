@@ -31,11 +31,26 @@ Dev-side variables read by [deploy/ship.sh](../deploy/ship.sh):
 | Guest agent | on |
 | OS | Ubuntu Server 26.04 LTS, OpenSSH server on |
 | CPU | 2 cores, type `host` |
-| Memory | 3072 MB (4096 MB is better); ballooning off |
+| Memory | 7424 MB seen; ballooning on, 4096 MB min, 8192 MB max |
 | Disk | 32 GB, VirtIO SCSI |
 | Start at boot | on |
 | Public access | none; reach it over the private network only |
 | Host backup | on, so a broken update can be rolled back |
+
+### First graph schema deploy (2026-12-18)
+
+The first graph schema deploy shipped `kata:4d0f3ab4`. A `pg_dump` backup was taken first, before the ship.
+
+| Measure | Before | After |
+|---|---|---|
+| Memory used | not recorded | 944 MB of 7424 MB |
+| kata stack containers | not recorded | about 190 MiB |
+| Disk | not recorded | 14G of 32G used |
+| CPU | 2 cores | 2 cores enough so far |
+
+`docker system df` and `docker stats` raw output were not recorded; the figures above are the summary.
+
+The memory limit for the graph store is 3.4 GB on this VM. The graph-store spike ([docs/research/graph-store-spike.md](research/graph-store-spike.md)) measured memory against that 3.4 GB limit: 591 MB sum of process RSS.
 
 ## Fresh VM to deep health check
 
@@ -104,7 +119,7 @@ To change the Caddy or Postgres tag, edit `image:` in [deploy/compose.yaml](../d
 1. Take a hypervisor backup of the VM first (see Backup below).
 2. On dev, check out the new code (`git pull`, or the new tag) with a clean tree.
 3. On dev, bump the pins in `deploy/versions.env` if the release changes them. The build fails on empty values.
-4. Ship: `KATA_SHIP_TARGET=<user>@<host> KATA_SHIP_DIR=/opt/kata/deploy KATA_SHIP_ENV_FILE=env/vm.env deploy/ship.sh`. The ship rebuilds, reloads the image, restarts the stack and runs the deep health check. Compose runs the `migrate` one-shot before `core` starts; `core` does not start if migrate fails.
+4. Ship: `KATA_SHIP_TARGET=<user>@<host> KATA_SHIP_DIR=/opt/kata/deploy KATA_SHIP_ENV_FILE=env/vm.env deploy/ship.sh`. The ship rebuilds, reloads the image, copies the deploy files, dumps the database (see Backup below), restarts the stack, runs the deep health check and last prunes old kata images on the VM. Compose runs the `migrate` one-shot before `core` starts; `core` does not start if migrate fails.
 5. Clients: the extension and the phone page talk to the core API. Reload the extension and check it connects to the new core before you leave (see Extension below).
 
 Rollback: an image that was built on dev and is still there can be shipped again without a build:
@@ -169,7 +184,13 @@ The `pgdata` volume must be mounted at `/var/lib/postgresql`, not at `/var/lib/p
 
 ## Backup
 
-The hypervisor backs up the VM. The repo has no backup script, no nightly dump timer and no passphrase file: take the VM backup in the hypervisor before an update or a Postgres upgrade.
+The hypervisor backs up the VM. Take that VM backup in the hypervisor before an update or a Postgres upgrade.
+
+The ship also dumps the database. Before `docker compose up -d`, `deploy/ship.sh` runs `pg_dump -Fc` in the running postgres container and writes `backup/kata-<UTC stamp>.dump` in the VM deploy folder. The first ship has no running postgres, so it skips the dump. A failed or empty dump removes the partial file and stops the ship before anything starts. The ship never removes old dumps: delete them by hand.
+
+The ship also prunes images. After the deep health check it removes old kata images on the VM and keeps the shipped tag and the newest other kata tag, which is the previous ship. A failed prune only warns: the stack is already healthy.
+
+The repo has no nightly dump timer and no passphrase file.
 
 ## Restore drill and relocation
 

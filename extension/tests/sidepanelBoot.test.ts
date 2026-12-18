@@ -705,20 +705,14 @@ describe("bootPanel", () => {
       expect(sendMessage.mock.calls.some(([message]) => message.type === "panel:scanConcepts")).toBe(false);
     });
 
-    it("click sends panel:scanConcepts once and draws the rows with their known badge and button", async () => {
+    it("click sends panel:scanConcepts once and ends the strip on done", async () => {
       const { api, sendMessage } = fakeChrome({ ok: true, data: scanResult }, connected);
       await bootPanel(mountPoint(), api);
       root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector("li.rrow")).not.toBeNull());
+      await vi.waitFor(() => expect(root.querySelector(".scan-status-slot .scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.done));
       expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanConcepts" });
       expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:scanConcepts")).toHaveLength(1);
-      expect(Array.from(root.querySelectorAll("li.rrow .badge"), (badge) => badge.textContent)).toEqual([
-        TEXT_SCAN_RESULTS[15],
-        TEXT_SCAN_RESULTS[17],
-      ]);
-      expect(root.querySelectorAll("li.rrow wa-button.btn")).toHaveLength(1);
       expect(root.querySelector("p.status")).toBeNull();
-      expect(root.querySelector(".scan-status-slot .scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.done);
     });
 
     it("a refused scan shows the mapped failure copy in the banner, no raw status line", async () => {
@@ -751,17 +745,7 @@ describe("bootPanel", () => {
       expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:scanConcepts")).toHaveLength(1);
     });
 
-    it("a second scan clears the first scan's rows at once", async () => {
-      const { api, sendMessage } = fakeChrome({ ok: true, data: scanResult }, connected);
-      await bootPanel(mountPoint(), api);
-      root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector("li.rrow")).not.toBeNull());
-      sendMessage.mockImplementation(async () => new Promise<PanelReply>(() => {}));
-      root.querySelector<HTMLButtonElement>("button.scan-page")!.click();
-      await vi.waitFor(() => expect(root.querySelector("li.rrow")).toBeNull());
-    });
-
-    it("Retry on a failed chunk sends panel:scanRetryChunk with the chunk id and draws the done rows", async () => {
+    it("Retry on a failed chunk sends panel:scanRetryChunk with the chunk id", async () => {
       const listeners: Array<(message: unknown) => void> = [];
       const { api, sendMessage } = fakeChrome({ ok: true, data: { ...scanResult, blocks: [] } }, connected);
       api.runtime.onMessage = { addListener: (listener) => void listeners.push(listener) };
@@ -797,10 +781,11 @@ describe("bootPanel", () => {
         }),
       );
       retry.click();
-      await vi.waitFor(() => expect(root.querySelectorAll(".groups li.rrow")).toHaveLength(1));
-      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanRetryChunk", chunkId: 3 });
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:scanRetryChunk", chunkId: 3 }));
       // The retried chunk is done in the strip: no failed-chunk row and no Retry button stays.
-      expect(root.querySelectorAll("button.scan-retry")).toHaveLength(0);
+      // Wait for the retry reply to be applied; a slow reply must not fail the assertion.
+      await vi.waitFor(() => expect(root.querySelectorAll("button.scan-retry")).toHaveLength(0));
+      await vi.waitFor(() => expect(root.querySelector(".scan-strip .scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.done));
     });
 
     it("a reply that lands before the last progress event still ends the strip on the last chunk", async () => {
