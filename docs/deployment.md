@@ -31,11 +31,26 @@ Dev-side variables read by [deploy/ship.sh](../deploy/ship.sh):
 | Guest agent | on |
 | OS | Ubuntu Server 26.04 LTS, OpenSSH server on |
 | CPU | 2 cores, type `host` |
-| Memory | 3072 MB (4096 MB is better); ballooning off |
+| Memory | 7424 MB seen; ballooning on, 4096 MB min, 8192 MB max |
 | Disk | 32 GB, VirtIO SCSI |
 | Start at boot | on |
 | Public access | none; reach it over the private network only |
 | Host backup | on, so a broken update can be rolled back |
+
+### First graph schema deploy (2026-12-18)
+
+The first graph schema deploy shipped `kata:4d0f3ab4`. A `pg_dump` backup was taken first, before the ship.
+
+| Measure | Before | After |
+|---|---|---|
+| Memory used | not recorded | 944 MB of 7424 MB |
+| kata stack containers | not recorded | about 190 MiB |
+| Disk | not recorded | 14G of 32G used |
+| CPU | 2 cores | 2 cores enough so far |
+
+`docker system df` and `docker stats` raw output were not recorded; the figures above are the summary.
+
+The memory limit for the graph store is 3.4 GB on this VM. The graph-store spike ([docs/research/graph-store-spike.md](research/graph-store-spike.md)) measured memory against that 3.4 GB limit: 591 MB sum of process RSS.
 
 ## Fresh VM to deep health check
 
