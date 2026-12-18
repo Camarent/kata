@@ -444,6 +444,31 @@ export const REVIEW_PENDING_COPY = {
  * Settings carries action "settings": a line entry takes it as `{ line, action }`, a three-part entry as a field.
  */
 export const FAILURE_PENDING_COPY = {
+  local_unreachable: {
+    happened: "The PC worker could not be reached.",
+    cause: "It is off or cannot reach the server.",
+    next: "Start the PC worker, then try again.",
+  },
+  local_timeout: {
+    happened: "The PC worker did not answer in time.",
+    cause: "It is busy or too slow for this request.",
+    next: "Try again in a few minutes.",
+  },
+  local_busy: {
+    happened: "The PC worker is busy with another request.",
+    cause: "It handles one request at a time.",
+    next: "Try again in a moment.",
+  },
+  cloud_error: {
+    happened: "The cloud model returned an error.",
+    cause: "The cloud service is busy or unavailable.",
+    next: "Try again in a few minutes.",
+  },
+  all_failed: {
+    happened: "No model could finish this request.",
+    cause: "The PC worker and the cloud model both failed.",
+    next: "Try again later, or check Settings.",
+  },
   relay_offline: {
     happened: "The PC worker is offline.",
     cause: "It is not running or cannot reach the server.",

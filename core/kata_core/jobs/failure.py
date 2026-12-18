@@ -19,6 +19,11 @@ FailureCode = Literal[
     "no_cloud_key",
     "no_engine",
     "secret_blocked",
+    "local_unreachable",
+    "local_timeout",
+    "local_busy",
+    "cloud_error",
+    "all_failed",
 ]
 
 # Why one provider in the worker's chain was passed over or failed. A fixed set: no free text.

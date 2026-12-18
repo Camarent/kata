@@ -8,20 +8,23 @@ only the worker routes (`machine_only`), the add-on's interactive user token onl
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from kata_core.api.deps import Conn, current_user, get_cfg, machine_only
 from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
 from kata_core.jobs.failure import FoundIn, SecretRule
+from kata_core.model_routing import RoutingError, load_routing, resolve_chain
 from kata_core.relay.contract import NeutralRequest, NeutralResult, Target
 from kata_core.relay.service import (
     RELAY_KIND,
     RELAY_TARGET_KINDS,
+    Attempt,
     FailureReason,
     RelayKind,
     RelayRefused,
@@ -35,11 +38,19 @@ from kata_core.relay.service import (
 )
 
 router = APIRouter(prefix="/relay")
+logger = logging.getLogger(__name__)
 
 # The engine target a queue kind was leased for: the inverse of RELAY_TARGET_KINDS.
 RELAY_TARGET_BY_KIND: dict[str, Target] = {
     kind: target for target, kind in RELAY_TARGET_KINDS.items()
 }
+
+# Most tiers one call tries: a chain is at most this long in practice, and a longer trail is refused.
+MAX_ATTEMPTS = 4
+# The routing table counts seconds; the route response carries milliseconds.
+MS_PER_SECOND = 1000
+# The log label of a call with no engine or no attempt trail.
+NO_ENGINE_LABEL = "none"
 
 # The 400 detail for a poll or answer in the removed pre-v2 form.
 OLD_ADDON_DETAIL = (
@@ -72,6 +83,22 @@ class CallStatusResponse(BaseModel):
     output: dict[str, Any] | None = None
 
 
+class RouteEntry(BaseModel):
+    """One tier of a call's chain, in call order: the tier name, its engine, its model and its deadline."""
+
+    tier: str
+    engine: str
+    model: str
+    deadline_ms: int
+
+
+class RouteResponse(BaseModel):
+    """The chain a call runs through, with the one cloud retry backoff of the routing table."""
+
+    entries: list[RouteEntry]
+    cloud_retry_backoff_ms: int
+
+
 class NextResponse(BaseModel):
     id: int
     # Echo it on /relay/{id}/result and /relay/{id}/fail to pin the answer to this lease.
@@ -81,6 +108,8 @@ class NextResponse(BaseModel):
     kind: str
     # The engine target of a `?target=` (format=2) poll; None for a `?kind=` poll.
     target: Target | None = None
+    # The chain of the leased request's task class; None when the class has no chain.
+    route: RouteResponse | None = None
 
 
 class PresenceResponse(BaseModel):
@@ -91,6 +120,8 @@ class AnswerRequest(BaseModel):
     """The neutral `result` of a call. A body with the removed raw `answer` string is refused with 400."""
 
     result: NeutralResult
+    # The tiers the add-on tried before this answer, logged by the core; never stored.
+    attempts: list[Attempt] | None = Field(default=None, max_length=MAX_ATTEMPTS)
 
     @model_validator(mode="before")
     @classmethod
@@ -109,6 +140,48 @@ class FailRequest(BaseModel):
     reason: FailureReason
     rule: SecretRule | None = None
     found_in: FoundIn | None = None
+    # The tiers the add-on tried before it gave up, stored beside `reason` and logged.
+    attempts: list[Attempt] | None = Field(default=None, max_length=MAX_ATTEMPTS)
+
+
+def _route_for(cfg: Config, payload: str) -> RouteResponse | None:
+    """The chain of the task class of a leased NeutralRequest `payload`, with local tiers dropped when
+    `local_enabled` is off. None when that class has no chain in `[model_chains]`, or the payload is the
+    old plain text, which names no task class."""
+    try:
+        task_class = NeutralRequest.model_validate_json(payload).task_class
+    except ValidationError:
+        return None
+    try:
+        routing = load_routing(cfg)
+    except RoutingError as exc:
+        # The poll still leases the call: an unusable table only drops the route, never fails the poll.
+        logger.warning("model routing unusable, lease sent without a route: %s", exc)
+        return None
+    try:
+        tiers = resolve_chain(routing, task_class)
+    except RoutingError:
+        return None
+    return RouteResponse(
+        entries=[
+            RouteEntry(
+                tier=tier.name,
+                engine=tier.engine,
+                model=tier.model,
+                deadline_ms=tier.deadline_seconds * MS_PER_SECOND,
+            )
+            for tier in tiers
+        ],
+        cloud_retry_backoff_ms=routing.cloud_retry_backoff_seconds * MS_PER_SECOND,
+    )
+
+
+def _log_trail(outcome: str, job_id: int, engine: str, attempts: list[Attempt] | None) -> None:
+    """One line per answer or failure: the engine and each tier=reason. Never the prompt or the reply."""
+    trail = (
+        ",".join(f"{item.tier}={item.reason.value}" for item in attempts or []) or NO_ENGINE_LABEL
+    )
+    logger.info("relay call %s %s engine=%s attempts=%s", job_id, outcome, engine, trail)
 
 
 def _call_kind_and_payload(body: CallRequest) -> tuple[RelayKind, str]:
@@ -206,6 +279,7 @@ def next_call(
         request=job.payload,
         kind=job.kind,
         target=RELAY_TARGET_BY_KIND[job.kind],
+        route=_route_for(cfg, job.payload),
     )
 
 
@@ -264,6 +338,7 @@ def post_answer(
         raise HTTPException(
             status_code=409, detail="relay call not leased by you or already answered"
         )
+    _log_trail("answered", job_id, body.result.engine, body.attempts)
     return Response(status_code=204)
 
 
@@ -280,9 +355,21 @@ def post_call_failure(
 ) -> Response:
     """Mark a call the caller leased as failed with a fixed reason, and store `rule` and `found_in` beside it
     when sent. 422 for a value outside the fixed sets or an extra field. 409 when the lease does not match."""
+    job = poll(conn, job_id, ctx.user_id)
     if not post_failure(
-        conn, job_id, ctx.user_id, body.reason, lease, rule=body.rule, found_in=body.found_in
+        conn,
+        job_id,
+        ctx.user_id,
+        body.reason,
+        lease,
+        rule=body.rule,
+        found_in=body.found_in,
+        attempts=body.attempts or (),
     ):
         conn.rollback()
         raise HTTPException(status_code=409, detail="relay call not leased by you")
+    engine = (
+        RELAY_TARGET_BY_KIND.get(job.kind, NO_ENGINE_LABEL) if job is not None else NO_ENGINE_LABEL
+    )
+    _log_trail(f"failed reason={body.reason.value}", job_id, engine, body.attempts)
     return Response(status_code=204)
