@@ -111,15 +111,25 @@ class Router:
         task_class: str,
         system: str,
         user: str,
+        *,
+        skip_local: bool = False,
     ) -> Routed:
+        """Call the chain target of the task class; `skip_local` sends the call to the cloud target instead."""
         temperature = self._temperatures.get(task_class)
         return self._call(
             task_class,
             lambda provider: with_temperature(provider.complete, temperature, system, user),
+            skip_local=skip_local,
         )
 
     def route_vision(
-        self, task_class: str, system: str, user: str, images: Sequence[ImageInput]
+        self,
+        task_class: str,
+        system: str,
+        user: str,
+        images: Sequence[ImageInput],
+        *,
+        skip_local: bool = False,
     ) -> Routed:
         """Like `route`, but the target must take images; a text-only target is refused."""
         temperature = self._temperatures.get(task_class)
@@ -131,6 +141,7 @@ class Router:
                 ).text
             ),
             needs_vision=True,
+            skip_local=skip_local,
         )
 
     def _call(
@@ -139,9 +150,12 @@ class Router:
         call: Callable[[Provider], str],
         *,
         needs_vision: bool = False,
+        skip_local: bool = False,
     ) -> Routed:
         """Call the target provider once; a ProviderError becomes RouteExhausted."""
         target = self.target_of(task_class)
+        if skip_local:
+            target = CLOUD_TARGET
         provider = self._providers.get(target)
         if provider is None:
             self._log(f"route {task_class}: {target}={NOT_CONFIGURED}")

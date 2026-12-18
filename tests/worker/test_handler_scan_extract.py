@@ -66,7 +66,7 @@ class FakeClient:
 class CoreErrorRouter:
     """A router whose ledger call fails: route raises CoreError."""
 
-    def route(self, task_class: str, system: str, user: str) -> None:
+    def route(self, task_class: str, system: str, user: str, *, skip_local: bool = False) -> None:
         raise CoreError("ledger down")
 
 
@@ -323,7 +323,8 @@ def test_garbage_first_reply_then_valid_retries_with_hint() -> None:
 
     scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
-    assert client.outputs == [(12, {"blocks": BLOCKS, **OUTPUT_META})]
+    # The retry after a bad local reply goes to the cloud, so the output names the cloud engine.
+    assert client.outputs == [(12, {"blocks": BLOCKS, "engine": "cloud"})]
     assert client.failed == []
     assert model_retry.RETRY_HINT in local.calls[1][0]
 
@@ -385,7 +386,8 @@ def test_closers_needed_by_a_failed_first_attempt_still_flag_the_output() -> Non
     scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert len(local.calls) == 2
-    assert client.outputs == [(12, {"blocks": BLOCKS, **OUTPUT_META, "repaired": True})]
+    # The retry after a bad local reply goes to the cloud, so the output names the cloud engine.
+    assert client.outputs == [(12, {"blocks": BLOCKS, "engine": "cloud", "repaired": True})]
     assert client.failed == []
 
 

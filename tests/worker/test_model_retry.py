@@ -25,7 +25,7 @@ class ScriptedRouter:
         self._replies = list(replies)
         self.calls: list[tuple[str, str, str]] = []
 
-    def route(self, task_class: str, system: str, user: str) -> Routed:
+    def route(self, task_class: str, system: str, user: str, *, skip_local: bool = False) -> Routed:
         self.calls.append((task_class, system, user))
         if not self._replies:
             raise AssertionError("router called more often than the script allows")
@@ -38,7 +38,7 @@ class FailingRouter:
     def __init__(self) -> None:
         self.calls = 0
 
-    def route(self, task_class: str, system: str, user: str) -> Routed:
+    def route(self, task_class: str, system: str, user: str, *, skip_local: bool = False) -> Routed:
         self.calls += 1
         raise ProviderError("provider down")
 

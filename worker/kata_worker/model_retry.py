@@ -14,6 +14,7 @@ from typing import Any, Protocol
 from kata_worker.config import worker_config
 from kata_worker.json_repair import parse_model_json
 from kata_worker.providers.base import ReplyParseError
+from kata_worker.providers.client import LOCAL_TARGET
 from kata_worker.providers.router import Routed
 
 RETRY_HINT = "Your last reply was not valid JSON: end every array and object and reply with one JSON object only."
@@ -24,7 +25,9 @@ WRONG_SHAPE_MESSAGE = "reply has the wrong shape"
 class ModelRouter(Protocol):
     """The part of the router that ask_json uses: one call per task class."""
 
-    def route(self, task_class: str, system: str, user: str) -> Routed: ...
+    def route(
+        self, task_class: str, system: str, user: str, *, skip_local: bool = False
+    ) -> Routed: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +66,8 @@ def ask_json(
     last_message = ""
     any_repaired = False
     current_payload = payload
+    # Once a local reply fails, every later attempt goes to the cloud: a bad local reply is moved once.
+    skip_local = False
     for attempt in range(1, attempts_allowed + 1):
         if attempt == 1:
             attempt_system = system
@@ -70,17 +75,19 @@ def ask_json(
             attempt_system = "\n\n".join(part for part in (system, RETRY_HINT) if part)
             if shrink is not None:
                 current_payload = shrink(current_payload)
-        routed = router.route(task_class, attempt_system, current_payload)
+        routed = router.route(task_class, attempt_system, current_payload, skip_local=skip_local)
         try:
             data, repaired = _decode(routed.reply)
         except ValueError as err:
             last_message = str(err)
+            skip_local = skip_local or routed.engine == LOCAL_TARGET
             continue
         any_repaired = any_repaired or repaired
         try:
             value = parse(data)
         except (ValueError, TypeError):
             last_message = WRONG_SHAPE_MESSAGE
+            skip_local = skip_local or routed.engine == LOCAL_TARGET
             continue
         return AskResult(value=value, engine=routed.engine, repaired=any_repaired, attempts=attempt)
     raise ReplyParseError(last_message)
