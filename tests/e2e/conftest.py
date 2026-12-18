@@ -300,10 +300,10 @@ def running_worker(
         monkeypatch.setattr(credentials.httpx, "post", _token_endpoint(token))
         worker_cfg = load_config(
             env={
-                # The example config ships local_enabled off, which drops every local tier. A test with the
-                # `relay_addon` fixture runs the local path, so the worker turns it on; a test that sets the
-                # variable itself keeps its value.
-                **({LOCAL_ENABLED_ENV: "true"} if "relay_addon" in request.fixturenames else {}),
+                # The example config ships local_enabled off, which drops every local tier. The worker here is
+                # pointed at the fake local model (KATA_MODEL_BASE_URL below), so it turns the local path on;
+                # a test that sets the variable itself keeps its value.
+                LOCAL_ENABLED_ENV: "true",
                 **os.environ,
                 "KATA_LEARN_API_TOKEN_ENDPOINT": WORKER_TOKEN_ENDPOINT,
                 "KATA_WORKER_CORE_URL": live_core,
