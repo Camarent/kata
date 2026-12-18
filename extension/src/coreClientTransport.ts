@@ -168,37 +168,18 @@ export class CoreTransport {
     }
   }
 
-  /** Typed form: `request("GET /v1/x/{id}", { path, query, body }, opts)`. Legacy form: `request("GET", "/v1/x", body, opts)`. */
-  request<K extends keyof Routes>(
+  /** Typed form: `request("GET /v1/x/{id}", { path, query, body }, opts)`. */
+  async request<K extends keyof Routes>(
     route: K,
     args: RouteArgs<K>,
     opts?: RequestOptions,
-  ): Promise<Routes[K]["response"]>;
-  request<T>(
-    method: string,
-    path: string,
-    body?: unknown,
-    options?: RequestOptions,
-  ): Promise<T>;
-  async request(
-    first: string,
-    second: string | RouteArgsLoose,
-    third?: unknown,
-    fourth?: RequestOptions,
-  ): Promise<unknown> {
-    // A typed route holds a space ("GET /x/{id}"); the legacy method names never do.
-    if (!first.includes(" "))
-      return this.requestJson<unknown>(
-        first,
-        second as string,
-        third,
-        fourth ?? {},
-      );
-    // A typed call passes its options third; the overload fixes that shape.
-    return this.requestRoute(
-      first,
-      second as RouteArgsLoose,
-      third as RequestOptions | undefined,
+  ): Promise<Routes[K]["response"]> {
+    const { method, path } = this.routeTarget(route, args);
+    return this.requestJson<Routes[K]["response"]>(
+      method,
+      path,
+      args.body,
+      opts ?? {},
     );
   }
 
@@ -213,16 +194,7 @@ export class CoreTransport {
     return { method: route.slice(0, space), path };
   }
 
-  private async requestRoute(
-    route: string,
-    args: RouteArgsLoose,
-    opts?: RequestOptions,
-  ): Promise<unknown> {
-    const { method, path } = this.routeTarget(route, args);
-    return this.requestJson<unknown>(method, path, args.body, opts ?? {});
-  }
-
-  /** The request path for a legacy or typed call: a 412 becomes CoreConflictError, 204 becomes undefined. */
+  /** The request path: a 412 becomes CoreConflictError, 204 becomes undefined. */
   private async requestJson<T>(
     method: string,
     path: string,
@@ -253,26 +225,12 @@ export class CoreTransport {
    * Like `request`, but a non-2xx answer comes back as its status instead of a thrown error, and its
    * body is never read. Network failure, timeout and 401 still throw, as in `request`.
    */
-  requestStatus<K extends keyof Routes>(
+  async requestStatus<K extends keyof Routes>(
     route: K,
     args: RouteArgs<K>,
-  ): Promise<{ status: number; body?: Routes[K]["response"] }>;
-  requestStatus<T>(
-    method: string,
-    path: string,
-    body?: unknown,
-  ): Promise<{ status: number; body?: T }>;
-  async requestStatus(
-    first: string,
-    second: string | RouteArgsLoose,
-    third?: unknown,
-  ): Promise<{ status: number; body?: unknown }> {
-    // Same dispatch as `request`: a typed route holds a space; the legacy method names never do.
-    if (!first.includes(" "))
-      return this.requestStatusJson<unknown>(first, second as string, third);
-    const typed = second as RouteArgsLoose;
-    const { method, path } = this.routeTarget(first, typed);
-    return this.requestStatusJson<unknown>(method, path, typed.body);
+  ): Promise<{ status: number; body?: Routes[K]["response"] }> {
+    const { method, path } = this.routeTarget(route, args);
+    return this.requestStatusJson<Routes[K]["response"]>(method, path, args.body);
   }
 
   private requestStatusJson<T>(

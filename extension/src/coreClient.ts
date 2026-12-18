@@ -96,10 +96,6 @@ export interface ModelhostFailure {
 /** Engine named by a `modelhost.use` job. */
 export type ModelhostEngine = "ollama" | "strata" | "none";
 
-/** The transport's two request forms as one loose signature; CoreClient forwards either form through it. */
-type LooseRequest = (first: string, second: unknown, third?: unknown, fourth?: RequestOptions) => Promise<unknown>;
-type LooseRequestStatus = (first: string, second: unknown, third?: unknown) => Promise<{ status: number; body?: unknown }>;
-
 export class CoreClient {
   private readonly transport: CoreTransport;
   /** Course calls (list, create, regenerate, delete, progress), through this client's request path. */
@@ -229,25 +225,20 @@ export class CoreClient {
     return marks.blockState(this, conceptIds);
   }
 
-  /** Typed form: `request("GET /v1/x/{id}", { path, query, body }, opts)`. Legacy form: `request("GET", "/v1/x", body, opts)`. */
+  /** The one request path; public so coreClientTracks.ts can call it. Typed form: `request("GET /v1/x/{id}", { path, query, body }, opts)`. */
   request<K extends keyof Routes>(
     route: K,
     args: RouteArgs<K>,
     opts?: RequestOptions,
-  ): Promise<Routes[K]["response"]>;
-  request<T>(method: string, path: string, body?: unknown, options?: RequestOptions): Promise<T>;
-  /** The one request path; public so coreClientTracks.ts can call it. Forwards both forms to the transport unchanged. */
-  request(first: string, second: unknown, third?: unknown, fourth?: RequestOptions): Promise<unknown> {
-    return (this.transport.request as LooseRequest).call(this.transport, first, second, third, fourth);
+  ): Promise<Routes[K]["response"]> {
+    return this.transport.request(route, args, opts);
   }
 
   /** Like `request`, but a non-2xx answer comes back as its status; see CoreTransport.requestStatus. */
   requestStatus<K extends keyof Routes>(
     route: K,
     args: RouteArgs<K>,
-  ): Promise<{ status: number; body?: Routes[K]["response"] }>;
-  requestStatus<T>(method: string, path: string, body?: unknown): Promise<{ status: number; body?: T }>;
-  requestStatus(first: string, second: unknown, third?: unknown): Promise<{ status: number; body?: unknown }> {
-    return (this.transport.requestStatus as LooseRequestStatus).call(this.transport, first, second, third);
+  ): Promise<{ status: number; body?: Routes[K]["response"] }> {
+    return this.transport.requestStatus(route, args);
   }
 }
