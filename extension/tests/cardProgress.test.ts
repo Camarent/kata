@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { describe, expect, it, vi } from "vitest";
 import type { ScanChunkState } from "../src/conceptScan";
 import { createProgress } from "../src/cardProgress";

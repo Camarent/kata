@@ -35,6 +35,7 @@ router = APIRouter(prefix="/concepts")
 
 Caller = Annotated[UserContext, Depends(current_user)]
 
+
 class ConceptListOut(BaseModel):
     concept_id: int
     label: str
@@ -52,7 +53,11 @@ class BlockStateOut(BaseModel):
     state: str
 
 
-@router.get("/sorted", response_model=list[ConceptListOut])
+@router.get(
+    "/sorted",
+    response_model=list[ConceptListOut],
+    responses={422: {"description": "unknown sort field or order"}},
+)
 def sorted_concepts_route(
     ctx: Caller,
     conn: Conn,
@@ -77,7 +82,14 @@ def _list_out(concept: VisibleConcept, score: int) -> ConceptListOut:
     )
 
 
-@router.post("/block-state", response_model=BlockStateOut)
+@router.post(
+    "/block-state",
+    response_model=BlockStateOut,
+    responses={
+        404: {"description": "a concept not visible to the caller"},
+        422: {"description": "empty concept list"},
+    },
+)
 def block_state_route(body: BlockStateIn, ctx: Caller, conn: Conn) -> BlockStateOut:
     """Derived state of a block of concepts from the caller's marks. 404 when any concept is not visible."""
     for concept_id in body.concept_ids:
@@ -87,7 +99,11 @@ def block_state_route(body: BlockStateIn, ctx: Caller, conn: Conn) -> BlockState
     return BlockStateOut(state=block_state(marks.get(cid) for cid in body.concept_ids))
 
 
-@router.post("/{concept_id}/viewed", status_code=204)
+@router.post(
+    "/{concept_id}/viewed",
+    status_code=204,
+    responses={404: {"description": "concept not visible to the caller"}},
+)
 def viewed_concept_route(concept_id: int, ctx: Caller, conn: Conn) -> Response:
     """Stamp the last-viewed time of a visible concept. 404 when the concept is not visible to the caller."""
     try:

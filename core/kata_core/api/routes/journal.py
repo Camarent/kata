@@ -31,14 +31,18 @@ class JournalPageOut(BaseModel):
     next_before_id: int | None
 
 
-@router.get("", response_model=JournalPageOut)
+@router.get(
+    "",
+    response_model=JournalPageOut,
+    responses={422: {"description": "`limit` outside 1..200"}},
+)
 def list_journal(
     ctx: Caller,
     conn: Conn,
     limit: Annotated[int, Query(ge=MIN_PAGE_LIMIT, le=MAX_PAGE_LIMIT)] = 50,
     before_id: int | None = None,
 ) -> JournalPageOut:
-    """One page of the caller's entries below `before_id`. `next_before_id` is set when the page is full."""
+    """One page of the caller's entries below `before_id`, newest first. `next_before_id` is set when the page is full."""
     entries = read_page(conn, ctx.user_id, limit, before_id)
     items = [
         JournalItemOut(id=e.id, kind=e.kind, detail=e.detail, created_at=e.created_at.isoformat())

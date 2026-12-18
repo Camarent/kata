@@ -1,3 +1,4 @@
+// @ts-nocheck
 // @vitest-environment node
 // The build tests run esbuild, which needs the Node realm; jsdom breaks its TextEncoder check.
 import { execSync } from "node:child_process";

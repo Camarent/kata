@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { REQUEST_TIMEOUT_MS } from "../src/config";
 import { CoreOfflineError, CoreTimeoutError } from "../src/coreClientErrors";
+import { coreReply } from "./helpers/coreMocks";
 import {
   OidcSettingsError,
   fetchOidcSettings,
@@ -24,7 +25,8 @@ function fakeFetch(
 
 /** Fake fetch that serves a settings JSON object with the given issuer. */
 function settingsFetch(issuer: string): SettingsFetch {
-  return fakeFetch(200, JSON.stringify({ issuer, client_id: "kata-ext" }));
+  return async () =>
+    coreReply("GET /v1/oidc/extension-settings", { issuer, client_id: "kata-ext" });
 }
 
 describe("fetchOidcSettings", () => {
@@ -32,14 +34,13 @@ describe("fetchOidcSettings", () => {
     const seen: string[] = [];
     const settings = await fetchOidcSettings(
       "https://kata.example.com/",
-      fakeFetch(
-        200,
-        JSON.stringify({
+      async (url) => {
+        seen.push(url);
+        return coreReply("GET /v1/oidc/extension-settings", {
           issuer: "https://id.example.com/",
           client_id: "kata-ext",
-        }),
-        seen,
-      ),
+        });
+      },
     );
     expect(seen).toEqual([
       "https://kata.example.com/v1/oidc/extension-settings",

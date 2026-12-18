@@ -8,9 +8,12 @@ import type { ExamModeWiring } from "../src/sidepanelExamMode";
 import { buildPanelHandlers, panelSend } from "../src/sidepanelHandlers";
 import type { StorageArea, TokenStore } from "../src/tokenStore";
 import type { PanelHandlers } from "../src/types";
+import type { QueuedMarkView } from "../src/ui/panel/offlineQueue";
+import { TEXT_OFFLINE_QUEUE } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
 const QUEUE_KEY = "kata.markQueue";
+const [, , NOT_SYNCED, SYNCED] = TEXT_OFFLINE_QUEUE;
 
 const twoMarks: QueuedMark[] = [
   { kind: "topic", id: 4, state: "known" },
@@ -80,6 +83,35 @@ describe("offline queue route", () => {
     expect(draw).toHaveBeenCalled();
     expect(root.querySelector(".offline-queue")).not.toBeNull();
     expect(root.querySelectorAll(".queued-mark")).toHaveLength(2);
+  });
+
+  it("draws one QueuedMarkView row per mark with its label, state, time and synced badge", async () => {
+    const queue: QueuedMarkView[] = [
+      { label: "Alpha", state: "known", time: "12:00", synced: false },
+      { label: "Beta", state: "learning", time: "12:01", synced: true },
+    ];
+    const state: PanelState = {
+      session,
+      rows: [],
+      status: { kind: "idle" },
+      tab: "scan",
+      link: { serverUp: false, unsynced: 2 },
+      queue,
+    };
+    const handlers = handlersFor(state, vi.fn(), storageWith([]));
+
+    renderPanel(root, state, handlers);
+    await settle();
+
+    const rows = [...root.querySelectorAll(".queued-mark")];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.querySelector(".label")?.textContent).toBe("Alpha");
+    expect(rows[0]?.querySelector(".state")?.textContent).toBe("known");
+    expect(rows[0]?.querySelector(".time")?.textContent).toBe("12:00");
+    expect(rows[0]?.querySelector(".badge")?.textContent).toBe(NOT_SYNCED);
+    expect(rows[1]?.querySelector(".label")?.textContent).toBe("Beta");
+    expect(rows[1]?.querySelector(".state")?.textContent).toBe("learning");
+    expect(rows[1]?.querySelector(".badge")?.textContent).toBe(SYNCED);
   });
 
   it("Back clears the queue and the draw returns to the connection detail", async () => {

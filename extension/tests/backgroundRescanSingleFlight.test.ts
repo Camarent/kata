@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConceptScanClient } from "../src/conceptScan";
+import { fakeCoreClient } from "./helpers/coreMocks";
 import { createConceptScanner } from "../src/backgroundRescan";
 import type { ChromeLike, ScanResponse } from "../src/messages";
 import type { TokenStore } from "../src/tokenStore";
@@ -11,8 +11,8 @@ const SESSION = {} as Session;
 /** The rescan debounce after a page change, in milliseconds (the value the scanner uses). */
 const RESCAN_DEBOUNCE_MS = 1500;
 const CLASSIFICATION = {
-  areaId: 3,
-  topicId: 7,
+  area_id: 3,
+  topic_id: 7,
   area: "Networking",
   topic: "Transport",
   candidates: [],
@@ -53,7 +53,7 @@ function gatedScanner() {
       sendMessage: () => Promise.resolve(undefined),
     },
   } as unknown as ChromeLike;
-  const client = {
+  const client = fakeCoreClient({
     getClassification: () => Promise.resolve(CLASSIFICATION),
     scanExtract(input: { blocks: { id: number; text: string }[] }) {
       jobs += 1;
@@ -76,7 +76,7 @@ function gatedScanner() {
         },
       });
     },
-  } as unknown as ConceptScanClient;
+  });
   const scanner = createConceptScanner({
     api,
     tokens: {

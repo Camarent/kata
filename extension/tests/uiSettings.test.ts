@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PanelState } from "../src/sidepanel";
 import {

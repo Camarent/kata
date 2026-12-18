@@ -3,6 +3,7 @@ import { MAX_WAIT_MS, POLL_MS, SOURCE_READ_MAX_WAIT_MS } from "../src/config";
 import { CoreClient } from "../src/coreClient";
 import { CoreHttpError } from "../src/coreClientErrors";
 import { readTrackSource } from "../src/coreClientSourceRead";
+import { coreReply } from "./helpers/coreMocks";
 
 const BASE = "http://127.0.0.1:8080";
 const JOB_ID = 9;
@@ -15,13 +16,9 @@ const ROW = { id: 7, label: "Loops", topic: "Control", area: "Programming" };
 function clockFetch(doneAfterMs: number | null) {
   let startedAt = 0;
   const fn = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-    const headers = { "Content-Type": "application/json" };
     if (init?.method === "POST") {
       startedAt = Date.now();
-      return new Response(JSON.stringify({ job_id: JOB_ID }), {
-        status: 202,
-        headers,
-      });
+      return coreReply("POST /v1/tracks/{track_id}/source-reads", { job_id: JOB_ID }, { status: 202 });
     }
     const finished =
       doneAfterMs !== null && Date.now() - startedAt >= doneAfterMs;
@@ -33,7 +30,7 @@ function clockFetch(doneAfterMs: number | null) {
           output: { rows: [ROW], dropped: 0 },
         }
       : { status: "running", topic: null, known: null, output: null };
-    return new Response(JSON.stringify(status), { status: 200, headers });
+    return coreReply("GET /jobs/{job_id}", status);
   });
   return fn as unknown as typeof fetch;
 }

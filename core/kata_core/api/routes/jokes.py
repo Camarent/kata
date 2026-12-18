@@ -40,9 +40,18 @@ class SourceOut(BaseModel):
     licence_url: str
 
 
-@router.get("/next")
+@router.get(
+    "/next",
+    responses={
+        200: {"model": JokeOut},
+        404: {
+            "description": "`jokes disabled` when `[jokes] enabled` is false, "
+            "or `no joke cached` when the cache is empty",
+        },
+    },
+)
 def get_next_joke(ctx: Caller, conn: Conn, cfg: Cfg) -> JSONResponse:
-    """The oldest unserved cached joke, marked served. Every call also refills the cache for the caller.
+    """The oldest unserved cached joke, marked served. Every call also queues a refill of the cache for the caller.
 
     404 `jokes disabled` when `[jokes] enabled` is false; 404 `no joke cached` when the cache is empty.
     The 404 after a refill is a response, not an exception, so the queued refill still commits.

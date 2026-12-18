@@ -12,14 +12,22 @@ const CLASSIFY_JOB = 1;
 const EXTRACT_JOB = 2;
 
 const CACHED: ScanClassification = {
-  areaId: 3,
-  topicId: 7,
+  area_id: 3,
+  topic_id: 7,
   area: "Networking",
   topic: "Transport",
   candidates: [],
 };
 
-const CLASSIFY_OUT = { ...CACHED, isNew: false, picks: [0] };
+const CLASSIFY_OUT = {
+  areaId: 3,
+  topicId: 7,
+  area: "Networking",
+  topic: "Transport",
+  candidates: [],
+  isNew: false,
+  picks: [0],
+};
 const EXTRACT_OUT = { areaId: 3, topicId: 7, blocks: [{ blockId: 0, concepts: [] }] };
 
 /** A job that reports running for `runMs` after it is queued, then done with `output`. */

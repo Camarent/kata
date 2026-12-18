@@ -53,7 +53,11 @@ class UsageReadOut(UsageOut):
     addon: list[AddonModelUsageOut] = Field(default_factory=list)
 
 
-@router.post("", status_code=204)
+@router.post(
+    "",
+    status_code=204,
+    responses={422: {"description": "negative or non-integer `micro_usd`"}},
+)
 def record_usage(body: UsageIn, ctx: Caller, conn: Conn) -> Response:
     """Add spend to the caller's row for today (UTC) and count one call."""
     add_usage(conn, ctx.user_id, datetime.now(UTC).date(), body.micro_usd)

@@ -1161,6 +1161,52 @@
         "title": "DecisionOut",
         "type": "object"
       },
+      "DeepHealthFailOut": {
+        "description": "503: `failed` names the checks that did not pass.",
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/HealthChecksOut"
+          },
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "status": {
+            "const": "fail",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "failed",
+          "checks"
+        ],
+        "title": "DeepHealthFailOut",
+        "type": "object"
+      },
+      "DeepHealthOkOut": {
+        "description": "200: every check passes.",
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/HealthChecksOut"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "DeepHealthOkOut",
+        "type": "object"
+      },
       "DismissIn": {
         "properties": {
           "key": {
@@ -1467,6 +1513,25 @@
         "title": "ExamOut",
         "type": "object"
       },
+      "ExtensionSettingsOut": {
+        "description": "GET 200: the public OIDC issuer and the extension's client id. Nothing else.",
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "issuer": {
+            "title": "Issuer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuer",
+          "client_id"
+        ],
+        "title": "ExtensionSettingsOut",
+        "type": "object"
+      },
       "FailRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1690,6 +1755,25 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HealthChecksOut": {
+        "description": "Each check by name: true when it passes.",
+        "properties": {
+          "db": {
+            "title": "Db",
+            "type": "boolean"
+          },
+          "migrations": {
+            "title": "Migrations",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "db",
+          "migrations"
+        ],
+        "title": "HealthChecksOut",
+        "type": "object"
+      },
       "IgnoredConceptOut": {
         "properties": {
           "concept_id": {
@@ -1706,6 +1790,61 @@
           "label"
         ],
         "title": "IgnoredConceptOut",
+        "type": "object"
+      },
+      "ImportConfirmedOut": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "title": "ImportConfirmedOut",
+        "type": "object"
+      },
+      "ImportPendingOut": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "ticket": {
+            "title": "Ticket",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket",
+          "status"
+        ],
+        "title": "ImportPendingOut",
+        "type": "object"
+      },
+      "ImportReadyOut": {
+        "properties": {
+          "preview": {
+            "additionalProperties": true,
+            "title": "Preview",
+            "type": "object"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "ticket": {
+            "title": "Ticket",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket",
+          "status",
+          "preview"
+        ],
+        "title": "ImportReadyOut",
         "type": "object"
       },
       "ImportResponse": {
@@ -1916,6 +2055,39 @@
           "micro_usd"
         ],
         "title": "JobUsageIn",
+        "type": "object"
+      },
+      "JokeOut": {
+        "properties": {
+          "attribution": {
+            "title": "Attribution",
+            "type": "string"
+          },
+          "licence_name": {
+            "title": "Licence Name",
+            "type": "string"
+          },
+          "licence_url": {
+            "title": "Licence Url",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "source_id",
+          "attribution",
+          "licence_name",
+          "licence_url"
+        ],
+        "title": "JokeOut",
         "type": "object"
       },
       "JournalItemOut": {
@@ -2516,6 +2688,24 @@
         "title": "OutputRequest",
         "type": "object"
       },
+      "PageAcceptedOut": {
+        "properties": {
+          "queued": {
+            "title": "Queued",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "queued"
+        ],
+        "title": "PageAcceptedOut",
+        "type": "object"
+      },
       "PlacedOut": {
         "properties": {
           "minutes": {
@@ -2657,6 +2847,84 @@
           "polled_recently"
         ],
         "title": "PresenceResponse",
+        "type": "object"
+      },
+      "ProgressGetOut": {
+        "description": "GET 200: `doc` is the stored progress document, null before any save. Passed through as stored.",
+        "properties": {
+          "doc": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "doc"
+        ],
+        "title": "ProgressGetOut",
+        "type": "object"
+      },
+      "ProgressPutOut": {
+        "description": "PUT 200: the new revision, whether evidence was written, and the items it skipped.",
+        "properties": {
+          "evidence_written": {
+            "title": "Evidence Written",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "skipped_items": {
+            "title": "Skipped Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "evidence_written",
+          "skipped_items"
+        ],
+        "title": "ProgressPutOut",
+        "type": "object"
+      },
+      "ProgressRevisionConflictOut": {
+        "description": "PUT 412: the current revision and document; the client merges from these and retries.",
+        "properties": {
+          "doc": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "doc"
+        ],
+        "title": "ProgressRevisionConflictOut",
         "type": "object"
       },
       "ProposalOut": {
@@ -3003,6 +3271,161 @@
         "title": "ReviewConceptOut",
         "type": "object"
       },
+      "RuleOut": {
+        "properties": {
+          "container": {
+            "title": "Container",
+            "type": "string"
+          },
+          "groupBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Groupby"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "option": {
+            "title": "Option",
+            "type": "string"
+          },
+          "picked": {
+            "title": "Picked",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "container",
+          "option",
+          "question",
+          "picked",
+          "groupBy"
+        ],
+        "title": "RuleOut",
+        "type": "object"
+      },
+      "RulesOut": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleOut"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "rules"
+        ],
+        "title": "RulesOut",
+        "type": "object"
+      },
+      "ScanConceptOut": {
+        "description": "One visible concept of the topic with the caller's mark state.",
+        "properties": {
+          "conceptId": {
+            "title": "Conceptid",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "new",
+              "learning",
+              "known"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conceptId",
+          "label",
+          "state"
+        ],
+        "title": "ScanConceptOut",
+        "type": "object"
+      },
+      "ScanCountsOut": {
+        "description": "Concept count per mark state; an unmarked concept counts as new.",
+        "properties": {
+          "known": {
+            "title": "Known",
+            "type": "integer"
+          },
+          "learning": {
+            "title": "Learning",
+            "type": "integer"
+          },
+          "new": {
+            "title": "New",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "new",
+          "learning",
+          "known"
+        ],
+        "title": "ScanCountsOut",
+        "type": "object"
+      },
+      "ScanOverviewOut": {
+        "description": "GET 200: one visible topic with its area and topic labels, counts and concepts ordered by label.",
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/ScanConceptOut"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ScanCountsOut"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "topicId": {
+            "title": "Topicid",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "topicId",
+          "area",
+          "topic",
+          "counts",
+          "concepts"
+        ],
+        "title": "ScanOverviewOut",
+        "type": "object"
+      },
       "SessionOut": {
         "properties": {
           "end_reason": {
@@ -3108,6 +3531,24 @@
         "title": "SessionOut",
         "type": "object"
       },
+      "SignalAcceptedOut": {
+        "properties": {
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "status"
+        ],
+        "title": "SignalAcceptedOut",
+        "type": "object"
+      },
       "SignalIn": {
         "properties": {
           "choices": {
@@ -3148,6 +3589,24 @@
         "title": "SignalIn",
         "type": "object"
       },
+      "SignalRepeatOut": {
+        "properties": {
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "recorded": {
+            "title": "Recorded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "position",
+          "recorded"
+        ],
+        "title": "SignalRepeatOut",
+        "type": "object"
+      },
       "SourceReadIn": {
         "properties": {
           "body": {
@@ -3184,6 +3643,25 @@
           }
         },
         "title": "StartIn",
+        "type": "object"
+      },
+      "SummaryDoneOut": {
+        "properties": {
+          "status": {
+            "const": "done",
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "summary"
+        ],
+        "title": "SummaryDoneOut",
         "type": "object"
       },
       "SummaryOut": {
@@ -3959,6 +4437,12 @@
         "title": "SourceOut",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -3999,6 +4483,9 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "user no longer exists"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4010,7 +4497,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Me"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Me",
+        "x-kata-auth": "user"
       }
     },
     "/concepts": {
@@ -4056,6 +4549,12 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "topic not visible to the caller"
+          },
+          "409": {
+            "description": "label already taken in this topic"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4067,7 +4566,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Concept Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/block-state": {
@@ -4113,18 +4618,20 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "a concept not visible to the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "empty concept list"
           }
         },
-        "summary": "Block State Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Block State Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/ignored": {
@@ -4175,7 +4682,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Ignored Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Ignored Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/marks": {
@@ -4226,7 +4739,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Concept Marks Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Concept Marks Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/merges/{merge_id}/undo": {
@@ -4264,6 +4783,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "merge not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4275,7 +4797,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Undo Concept Merge Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo Concept Merge Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/sorted": {
@@ -4346,17 +4874,16 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "unknown sort field or order"
           }
         },
-        "summary": "Sorted Concepts Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sorted Concepts Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}": {
@@ -4394,6 +4921,12 @@
           "204": {
             "description": "Successful Response"
           },
+          "403": {
+            "description": "concept is shared, so it cannot be deleted"
+          },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4405,7 +4938,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Concept Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}/aliases": {
@@ -4454,6 +4993,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4465,7 +5007,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Concept Aliases Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Concept Aliases Route",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Add a private alias the caller owns to a visible concept. 404 otherwise, 409 when the alias exists.",
@@ -4518,6 +5066,12 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
+          "409": {
+            "description": "alias already exists"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4529,7 +5083,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Concept Alias Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Concept Alias Route",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}/definition": {
@@ -4577,6 +5137,12 @@
           "204": {
             "description": "Successful Response"
           },
+          "403": {
+            "description": "concept is shared, so its owner alone edits it"
+          },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4588,7 +5154,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Put Concept Definition"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Concept Definition",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}/ignore": {
@@ -4626,6 +5198,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "caller does not ignore the concept"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4637,7 +5212,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Concept Ignore"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Concept Ignore",
+        "x-kata-auth": "user"
       },
       "put": {
         "description": "Hide a visible concept from the caller's lists. Its marks stay. 404 when not visible.",
@@ -4673,6 +5254,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4684,7 +5268,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Put Concept Ignore"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Concept Ignore",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}/mark": {
@@ -4722,6 +5312,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "caller has no mark on the concept"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4733,7 +5326,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Concept Mark"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Concept Mark",
+        "x-kata-auth": "user"
       },
       "put": {
         "description": "Set the caller's mark on a visible concept. 404 when the concept is not visible to the caller.",
@@ -4786,18 +5385,20 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "unknown mark state"
           }
         },
-        "summary": "Put Concept Mark"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Concept Mark",
+        "x-kata-auth": "user"
       }
     },
     "/concepts/{concept_id}/viewed": {
@@ -4835,6 +5436,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4846,7 +5450,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Viewed Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Viewed Concept Route",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/analysis/next": {
@@ -4906,7 +5516,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Next Item"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Next Item",
+        "x-kata-auth": "user-or-machine:exam.analysis.next"
       }
     },
     "/exam-mode/analysis/{ticket}/fail": {
@@ -4945,7 +5561,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "ticket not leased"
+            "description": "unknown ticket, or a ticket leased to another user"
           },
           "422": {
             "content": {
@@ -4958,7 +5574,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Post Fail"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Fail",
+        "x-kata-auth": "user-or-machine:exam.analysis.fail"
       }
     },
     "/exam-mode/analysis/{ticket}/output": {
@@ -5007,20 +5629,19 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "ticket not leased"
+            "description": "unknown ticket, or a ticket leased to another user"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "bad reply body; the signal is marked failed and the item is dropped"
           }
         },
-        "summary": "Post Output"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Output",
+        "x-kata-auth": "user-or-machine:exam.analysis.output"
       }
     },
     "/exam-mode/analysis/{ticket}/usage": {
@@ -5066,7 +5687,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "ticket not leased"
+            "description": "unknown ticket, or a ticket leased to another user"
           },
           "422": {
             "content": {
@@ -5079,7 +5700,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Read Exam Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read Exam Usage",
+        "x-kata-auth": "user-or-machine:exam.analysis.output"
       },
       "post": {
         "description": "Add spend to the question owner's row for today (UTC), for a question the caller leased.",
@@ -5126,20 +5753,19 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "ticket not leased"
+            "description": "unknown ticket, or a ticket leased to another user"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "negative or non-integer micro_usd"
           }
         },
-        "summary": "Record Exam Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record Exam Usage",
+        "x-kata-auth": "user-or-machine:exam.analysis.output"
       }
     },
     "/exam-mode/import": {
@@ -5165,26 +5791,33 @@
           }
         ],
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPendingOut"
+                }
               }
             },
             "description": "Successful Response"
           },
+          "413": {
+            "description": "file over max_import_chars bytes, by Content-Length or as streamed"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "body is not UTF-8 text"
+          },
+          "503": {
+            "description": "preview store or analysis lane full"
           }
         },
-        "summary": "Post Import"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Import",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/import/{ticket}": {
@@ -5222,10 +5855,28 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReadyOut"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPendingOut"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "another user's ticket, or an unknown one"
+          },
+          "410": {
+            "description": "preview past preview_ttl_seconds"
           },
           "422": {
             "content": {
@@ -5238,7 +5889,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Import"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Import",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/import/{ticket}/confirm": {
@@ -5286,23 +5943,33 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ImportConfirmedOut"
+                }
               }
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's ticket, or an unknown one"
+          },
+          "409": {
+            "description": "preview pending, or an exam session is open"
+          },
+          "410": {
+            "description": "preview expired"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "kept positions empty, repeated or outside the preview"
           }
         },
-        "summary": "Confirm Import"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm Import",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/rules": {
@@ -5332,9 +5999,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Rules Exam Mode Rules Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RulesOut"
                 }
               }
             },
@@ -5349,9 +6014,18 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "rules file cannot be read or fails its checks"
           }
         },
-        "summary": "Get Rules"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Rules",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions": {
@@ -5415,7 +6089,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Start"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}": {
@@ -5460,6 +6140,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5471,7 +6154,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get One"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get One",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/end": {
@@ -5516,6 +6205,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5527,7 +6219,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "End"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/pages": {
@@ -5572,13 +6270,24 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PageAcceptedOut"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
+          "409": {
+            "description": "session ended"
+          },
+          "413": {
+            "description": "page over max_page_chars"
           },
           "422": {
             "content": {
@@ -5589,9 +6298,18 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "analysis lane full"
           }
         },
-        "summary": "Post Page"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Page",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/proposals": {
@@ -5640,6 +6358,12 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
+          "409": {
+            "description": "session still open; a lazily idle session ends first"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5651,7 +6375,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Proposals"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Proposals",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/proposals/confirm": {
@@ -5706,18 +6436,23 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
+          "409": {
+            "description": "session still open"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "no such proposal key, a concept or topic not visible to the user, or a name proposal without topic_id"
           }
         },
-        "summary": "Confirm Proposal"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm Proposal",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/proposals/dismiss": {
@@ -5772,18 +6507,23 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
+          "409": {
+            "description": "session still open"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "no such proposal key in the session"
           }
         },
-        "summary": "Dismiss Proposal"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Dismiss Proposal",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/result": {
@@ -5838,18 +6578,20 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "score over the cap"
           }
         },
-        "summary": "Post Result"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Result",
+        "x-kata-auth": "user"
       }
     },
     "/exam-mode/sessions/{session_id}/signals": {
@@ -5897,23 +6639,43 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SignalRepeatOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalAcceptedOut"
+                }
               }
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
+          "409": {
+            "description": "session ended"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "question over max_question_chars"
+          },
+          "503": {
+            "description": "analysis lane full; the row is marked failed"
           }
         },
-        "summary": "Post Signal"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Signal",
+        "x-kata-auth": "user"
       }
     },
     "/exams/import": {
@@ -5949,18 +6711,20 @@
             },
             "description": "Successful Response"
           },
+          "413": {
+            "description": "the body is over [exams] max_import_bytes"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "the payload is malformed, not UTF-8, or names a concept the caller cannot see"
           }
         },
-        "summary": "Import Exam"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Import Exam",
+        "x-kata-auth": "user"
       }
     },
     "/exams/{result_id}/confirm": {
@@ -6015,6 +6779,12 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the result or a concept is not the caller's or not visible"
+          },
+          "409": {
+            "description": "the result is not pending"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6026,7 +6796,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Confirm Exam"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm Exam",
+        "x-kata-auth": "user"
       }
     },
     "/exams/{result_id}/dismiss": {
@@ -6071,6 +6847,12 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the result is not the caller's"
+          },
+          "409": {
+            "description": "the result is not pending"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6082,7 +6864,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Dismiss Exam"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Dismiss Exam",
+        "x-kata-auth": "user"
       }
     },
     "/import": {
@@ -6118,18 +6906,20 @@
             },
             "description": "Successful Response"
           },
+          "413": {
+            "description": "body over [importing] max_bytes"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "bad line or body not UTF-8; nothing changes"
           }
         },
-        "summary": "Import Skill List"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Import Skill List",
+        "x-kata-auth": "user"
       }
     },
     "/jobs": {
@@ -6176,22 +6966,21 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "a modelhost kind whose payload its allow-list refuses"
           }
         },
-        "summary": "Create Job"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Job",
+        "x-kata-auth": "user"
       }
     },
     "/jobs/next": {
       "get": {
-        "description": "Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.\n\nrelay.chat and relay.cloud calls are leased by /relay/next only: they are left out here.",
+        "description": "Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). 204 when none.\n\nrelay.chat and relay.cloud calls are leased by /relay/next only: they are left out here. A 204 means nothing queued for the requested kinds.",
         "operationId": "next_job_jobs_next_get",
         "parameters": [
           {
@@ -6255,7 +7044,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Next Job"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Next Job",
+        "x-kata-auth": "user-or-machine:jobs.pull"
       }
     },
     "/jobs/{job_id}": {
@@ -6300,6 +7095,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6311,7 +7109,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Job Status"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Job Status",
+        "x-kata-auth": "user"
       }
     },
     "/jobs/{job_id}/document/file": {
@@ -6371,6 +7175,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found, not leased, lease mismatch, not the caller's, or the job has no document or it is gone"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6382,12 +7189,18 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Read Job Document File"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read Job Document File",
+        "x-kata-auth": "user-or-machine:jobs.output"
       }
     },
     "/jobs/{job_id}/fail": {
       "post": {
-        "description": "Mark a job the caller leased as failed; a `error` code is stored first as the output `{\"error\": code}`.\n\n404 when the job is not the caller's or not leased. 422 for a code outside the fixed set.",
+        "description": "Mark a job the caller leased as failed; a `error` code is stored first as the output `{\"error\": code}`.\n\nThe optional detail holds at most 8 entries, stored beside the code. 404 when the job is not the caller's or not leased. 422 for a code outside the fixed set.",
         "operationId": "report_failure_jobs__job_id__fail_post",
         "parameters": [
           {
@@ -6454,18 +7267,20 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found or not leased by the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "an unknown error code, more than 8 detail entries, a bad provider or an outcome outside FailureOutcome"
           }
         },
-        "summary": "Report Failure"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report Failure",
+        "x-kata-auth": "user-or-machine:jobs.fail"
       }
     },
     "/jobs/{job_id}/output": {
@@ -6530,18 +7345,23 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found or not leased by the caller"
+          },
+          "413": {
+            "description": "output above [jobs] max_output_bytes"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "the job kind has no output hook (nothing stored)"
           }
         },
-        "summary": "Report Output"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report Output",
+        "x-kata-auth": "user-or-machine:jobs.output"
       }
     },
     "/jobs/{job_id}/result": {
@@ -6606,6 +7426,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found or not leased by the caller"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6617,7 +7440,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Report Result"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report Result",
+        "x-kata-auth": "user-or-machine:jobs.result"
       }
     },
     "/jobs/{job_id}/usage": {
@@ -6679,6 +7508,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found, not leased, lease mismatch, or an interactive caller who does not own it"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6690,7 +7522,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Read Job Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read Job Usage",
+        "x-kata-auth": "user-or-machine:jobs.output"
       },
       "post": {
         "description": "Add spend to the owner's row for today (UTC) for a job the caller leased.\n\n404 when the job is not leased, the lease does not match, or a user caller does not own the job.",
@@ -6753,18 +7591,20 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "job not found, not leased, lease mismatch, or an interactive caller who does not own it"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "negative or non-integer micro_usd"
           }
         },
-        "summary": "Record Job Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record Job Usage",
+        "x-kata-auth": "user-or-machine:jobs.output"
       }
     },
     "/jobs/{job_id}/usage/addon": {
@@ -6840,12 +7680,18 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Record Job Addon Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record Job Addon Usage",
+        "x-kata-auth": "user-or-machine:jobs.output"
       }
     },
     "/jokes/next": {
       "get": {
-        "description": "The oldest unserved cached joke, marked served. Every call also refills the cache for the caller.\n\n404 `jokes disabled` when `[jokes] enabled` is false; 404 `no joke cached` when the cache is empty.\nThe 404 after a refill is a response, not an exception, so the queued refill still commits.",
+        "description": "The oldest unserved cached joke, marked served. Every call also queues a refill of the cache for the caller.\n\n404 `jokes disabled` when `[jokes] enabled` is false; 404 `no joke cached` when the cache is empty.\nThe 404 after a refill is a response, not an exception, so the queued refill still commits.",
         "operationId": "get_next_joke_jokes_next_get",
         "parameters": [
           {
@@ -6869,10 +7715,15 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/JokeOut"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "`jokes disabled` when `[jokes] enabled` is false, or `no joke cached` when the cache is empty"
           },
           "422": {
             "content": {
@@ -6885,7 +7736,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Next Joke"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Next Joke",
+        "x-kata-auth": "user"
       }
     },
     "/jokes/sources": {
@@ -6936,12 +7793,18 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Sources"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Sources",
+        "x-kata-auth": "user"
       }
     },
     "/lesson-check": {
       "post": {
-        "description": "State of each concept for the caller. 404 when any concept is not visible to the caller.",
+        "description": "State of each concept for the caller, in input order; at least one concept id is needed.\n\n404 when any concept is not visible to the caller: nothing partial is returned.",
         "operationId": "lesson_check_route_lesson_check_post",
         "parameters": [
           {
@@ -6982,18 +7845,20 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "a concept is not visible to the caller (nothing partial is returned)"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "empty or non-integer list of concept ids"
           }
         },
-        "summary": "Lesson Check Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lesson Check Route",
+        "x-kata-auth": "user"
       }
     },
     "/marks": {
@@ -7044,7 +7909,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Marks"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Marks",
+        "x-kata-auth": "user"
       }
     },
     "/marks/{topic_id}": {
@@ -7082,6 +7953,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "caller has no mark on the topic"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7093,7 +7967,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Mark"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Mark",
+        "x-kata-auth": "user"
       },
       "put": {
         "description": "Set the caller's mark on a visible topic. 404 when the topic is not visible to the caller.",
@@ -7146,6 +8026,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "topic not visible to the caller"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7157,7 +8040,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Put Mark"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Mark",
+        "x-kata-auth": "user"
       }
     },
     "/mcp": {
@@ -7191,6 +8080,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "the bearer token is missing or invalid"
+          },
+          "403": {
+            "description": "a machine token is refused"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7202,7 +8097,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Mcp Post"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mcp Post",
+        "x-kata-auth": "user"
       }
     },
     "/quiz/answer": {
@@ -7248,18 +8149,20 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the question, or the concept, is not visible to the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "the choice is not one of the question's choices"
           }
         },
-        "summary": "Post Answer"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Answer",
+        "x-kata-auth": "user"
       }
     },
     "/quiz/mini": {
@@ -7328,7 +8231,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Mini Quiz"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Mini Quiz",
+        "x-kata-auth": "user"
       }
     },
     "/quiz/sources": {
@@ -7379,7 +8288,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Allowed Sources"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Allowed Sources",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Queue a fetch of a source the caller trusts. An unknown host becomes a pending row and 400, before any fetch.",
@@ -7423,6 +8338,9 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "description": "the URL has no host, or the host is pending: the owner must trust it first (nothing is fetched)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7434,7 +8352,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Request Source"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request Source",
+        "x-kata-auth": "user"
       }
     },
     "/quiz/sources/{source_id}/revoke": {
@@ -7472,6 +8396,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the row is not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7483,7 +8410,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Revoke Allowed Source"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke Allowed Source",
+        "x-kata-auth": "user"
       }
     },
     "/quiz/sources/{source_id}/trust": {
@@ -7521,6 +8454,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the row is not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7532,7 +8468,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Trust Allowed Source"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Trust Allowed Source",
+        "x-kata-auth": "user"
       }
     },
     "/reader/documents": {
@@ -7568,6 +8510,18 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "description": "magic bytes do not match the type"
+          },
+          "409": {
+            "description": "reader_disabled: [reader] enabled is off"
+          },
+          "413": {
+            "description": "body over [reader] max_file_bytes"
+          },
+          "415": {
+            "description": "content type not accepted"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7579,7 +8533,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Upload Document"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload Document",
+        "x-kata-auth": "user"
       }
     },
     "/reader/documents/{document_id}": {
@@ -7624,6 +8584,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "document not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7635,7 +8598,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Document Status"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Document Status",
+        "x-kata-auth": "user"
       }
     },
     "/reader/documents/{document_id}/file": {
@@ -7678,6 +8647,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "document not found, not the caller's, or its content is already gone"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7689,7 +8661,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Document File"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Document File",
+        "x-kata-auth": "user"
       }
     },
     "/relay/calls": {
@@ -7735,6 +8713,9 @@
             },
             "description": "Successful Response"
           },
+          "413": {
+            "description": "request over [relay] max_request_bytes"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7746,7 +8727,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Call"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Call",
+        "x-kata-auth": "machine"
       }
     },
     "/relay/calls/{job_id}": {
@@ -7800,6 +8787,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "call not found for that user"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7811,7 +8801,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Call"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Call",
+        "x-kata-auth": "machine"
       }
     },
     "/relay/next": {
@@ -7912,18 +8908,20 @@
           "204": {
             "description": "none queued"
           },
+          "400": {
+            "description": "format=2 missing, with a message to update the add-on"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "target missing, or target with kind"
           }
         },
-        "summary": "Next Call"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Next Call",
+        "x-kata-auth": "user"
       }
     },
     "/relay/presence": {
@@ -7993,7 +8991,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Presence"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Presence",
+        "x-kata-auth": "machine"
       }
     },
     "/relay/{job_id}/fail": {
@@ -8051,23 +9055,25 @@
           "204": {
             "description": "Successful Response"
           },
+          "409": {
+            "description": "call not leased to the caller under that lease"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "reason outside that list"
           }
         },
-        "summary": "Post Call Failure"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Call Failure",
+        "x-kata-auth": "user"
       }
     },
     "/relay/{job_id}/result": {
       "post": {
-        "description": "Store the neutral `result` of a call the caller leased. 400 when the body is the removed raw `answer`\nstring, 422 without a `result`. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under\n`lease` by the caller, or is already answered.",
+        "description": "Store the neutral `result` of a call the caller leased. 400 when the body is the removed raw `answer` string, 422 without a `result`. 413 over `[relay] max_answer_bytes`. 409 when the call is not leased under `lease` by the caller, or is already answered.\n\nThe advisory usage of a v2 result is recorded for the owner's day in the same transaction.",
         "operationId": "post_answer_relay__job_id__result_post",
         "parameters": [
           {
@@ -8120,18 +9126,26 @@
           "204": {
             "description": "Successful Response"
           },
+          "400": {
+            "description": "a body with the removed answer string, with a message to update the add-on"
+          },
+          "409": {
+            "description": "call not leased to the caller under that lease, or already answered"
+          },
+          "413": {
+            "description": "answer over [relay] max_answer_bytes"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "no result key"
           }
         },
-        "summary": "Post Answer"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Answer",
+        "x-kata-auth": "user"
       }
     },
     "/scan/choice": {
@@ -8170,18 +9184,20 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "topic or concept not visible to the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "concept belongs to another topic"
           }
         },
-        "summary": "Post Choice"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Choice",
+        "x-kata-auth": "user"
       }
     },
     "/scan/classification": {
@@ -8226,6 +9242,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "no cached classification for the page, or its topic not visible"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8237,7 +9256,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Page Classification"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Page Classification",
+        "x-kata-auth": "user"
       }
     },
     "/scan/overview": {
@@ -8276,13 +9301,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Scan Overview Scan Overview Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ScanOverviewOut"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "topic not visible to the caller"
           },
           "422": {
             "content": {
@@ -8295,7 +9321,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Scan Overview"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Scan Overview",
+        "x-kata-auth": "user"
       }
     },
     "/scan/reassign": {
@@ -8334,18 +9366,20 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "topic or a concept not visible to the caller"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "concept is not in the topic"
           }
         },
-        "summary": "Reassign Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reassign Route",
+        "x-kata-auth": "user"
       }
     },
     "/summary": {
@@ -8403,6 +9437,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "no summary cached for (url, text_sha256)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8414,7 +9451,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Cached Summary"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Cached Summary",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Return the cached summary (200 `{status: done, summary}`), or queue one (202 `{id}`).\n\n413 when the text is longer than `[summary] max_text_chars`; 422 when the text holds a prompt marker.",
@@ -8451,23 +9494,37 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryDoneOut"
+                }
               }
             },
             "description": "Successful Response"
           },
-          "422": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/EnqueueResponse"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Accepted"
+          },
+          "413": {
+            "description": "text over [summary] max_text_chars"
+          },
+          "422": {
+            "description": "text holds a prompt marker"
           }
         },
-        "summary": "Request Summary"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request Summary",
+        "x-kata-auth": "user"
       }
     },
     "/topics": {
@@ -8518,7 +9575,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Topics Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Topics Route",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Create (or find) a topic. private true makes it the caller's own; default is shared.",
@@ -8563,17 +9626,16 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "empty fields"
           }
         },
-        "summary": "Create Topic"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Topic",
+        "x-kata-auth": "user"
       }
     },
     "/topics/{topic_id}/aliases": {
@@ -8628,6 +9690,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "topic not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8639,7 +9704,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Alias"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Alias",
+        "x-kata-auth": "user"
       }
     },
     "/usage": {
@@ -8686,7 +9757,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Read Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read Usage",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Add spend to the caller's row for today (UTC) and count one call.",
@@ -8724,17 +9801,16 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "negative or non-integer `micro_usd`"
           }
         },
-        "summary": "Record Usage"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record Usage",
+        "x-kata-auth": "user"
       }
     },
     "/v1/courses": {
@@ -8801,20 +9877,20 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "`limit` outside 1..100"
           }
         },
-        "summary": "List Courses Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Courses Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       },
       "post": {
-        "description": "Queue a course for the given concepts, or for the caller's gaps when none are named.\n\nThe course row and its `course.generate` job are written in one transaction. 422 when the title\nis empty, the rule finds nothing to study, or names a concept the caller cannot see. 409\n`course_limit` when the caller is at the limit, 409 `course_name_taken` when the title is taken.\nErrors return before the job is queued, so nothing is written.",
+        "description": "Queue a course for the given concepts, or for the caller's gaps when none are named.\n\nThe course row and its `course.generate` job are written in one transaction. 422 when the title\nis empty, the rule finds nothing to study, or names a concept the caller cannot see. 409\n`course_limit` when the caller is at the limit, 409 `course_name_taken` when the title is taken\n(case, spaces and ends ignored). Errors return before the job is queued, so nothing is written.",
         "operationId": "create_course_route_v1_courses_post",
         "parameters": [
           {
@@ -8855,18 +9931,21 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "`course_limit` at the limit, or `course_name_taken` for a title the user already has"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "`course_title_empty`, the gap rule finds nothing to study, or a named concept is not visible to the caller"
           }
         },
-        "summary": "Create Course Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Course Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/courses/{course_id}": {
@@ -8904,6 +9983,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "course not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8915,7 +9997,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Course Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Course Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       },
       "get": {
         "description": "One course of the caller. 404 when it is missing or belongs to another user.",
@@ -8958,6 +10047,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "course not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8969,7 +10061,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Course Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Course Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/courses/{course_id}/progress": {
@@ -9007,10 +10106,15 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressGetOut"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "course not found or not the caller's"
           },
           "422": {
             "content": {
@@ -9023,7 +10127,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Progress Doc"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Progress Doc",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       },
       "patch": {
         "description": "Merge a delta (`items` by id) into the stored document when `If-Match` is the stored revision.\n\nSame codes as PUT. 412 also when no document is stored yet (revision 0, `doc` null): PUT first.\nEvidence is written for the delta's items only.",
@@ -9080,6 +10191,21 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "description": "`If-Match` not a revision number, or body malformed"
+          },
+          "404": {
+            "description": "course not found or not the caller's"
+          },
+          "409": {
+            "description": "course not ready"
+          },
+          "412": {
+            "description": "revision mismatch, or no document stored yet (revision 0, `doc` null): PUT first"
+          },
+          "413": {
+            "description": "body above `[trainer] max_progress_bytes`"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9089,9 +10215,19 @@
               }
             },
             "description": "Validation Error"
+          },
+          "428": {
+            "description": "no `If-Match` header"
           }
         },
-        "summary": "Patch Progress Doc"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Patch Progress Doc",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       },
       "put": {
         "description": "Save the progress document when `If-Match` is the stored revision.\n\n428 without `If-Match`, 400 when malformed, 413 above `[trainer] max_progress_bytes`,\n412 with the current document on a revision mismatch, 409 when the course is not ready,\n404 for a missing or foreign course. `?import=1` stores the document without writing evidence.",
@@ -9153,10 +10289,34 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressPutOut"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "description": "`If-Match` not a revision number, or body malformed"
+          },
+          "404": {
+            "description": "course not found or not the caller's"
+          },
+          "409": {
+            "description": "course not ready"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressRevisionConflictOut"
+                }
+              }
+            },
+            "description": "revision mismatch; the body's `revision` and `doc` hold the current document"
+          },
+          "413": {
+            "description": "body above `[trainer] max_progress_bytes`"
           },
           "422": {
             "content": {
@@ -9167,9 +10327,19 @@
               }
             },
             "description": "Validation Error"
+          },
+          "428": {
+            "description": "no `If-Match` header"
           }
         },
-        "summary": "Put Progress Doc"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Progress Doc",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/courses/{course_id}/regenerate": {
@@ -9214,23 +10384,29 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "course not found or not the caller's"
+          },
+          "409": {
+            "description": "`course_busy` while the course is queued, generating or building"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "`nothing_to_study` when no concept is left"
           }
         },
-        "summary": "Regenerate Course Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Regenerate Course Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/courses/{course_id}/regenerate-preview": {
       "get": {
-        "description": "What regenerating the course would keep, add and drop, against the caller's current marks.\n\n404 when the course is missing or belongs to another user. Nothing is written.",
+        "description": "What regenerating the course would keep, add and drop, against the caller's current marks.\n\n`dropped` lists the concepts that leave the course. 404 when the course is missing or belongs\nto another user. Nothing is written.",
         "operationId": "regenerate_preview_route_v1_courses__course_id__regenerate_preview_get",
         "parameters": [
           {
@@ -9270,6 +10446,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "course not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9281,7 +10460,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Regenerate Preview Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Regenerate Preview Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/decision-points/{point_id}/decide": {
@@ -9336,23 +10522,26 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the point is missing, not the caller's, decided, or the switch is bad"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "unknown choice"
           }
         },
-        "summary": "Decide Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Decide Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/events": {
       "post": {
-        "description": "Ingest one batch for the caller's user (a machine token names it by `user_sub`). Only\naccepted events reach the policy; its decisions are queued, then the user's pending messages\nare delivered in this response.\n\n`reason` is only sent for rejected events (`exclude_unset`), so accepted results omit it.",
+        "description": "Ingest one batch for the caller's user (a machine token names it by `user_sub`). Only accepted events reach the policy; its decisions are queued, then the user's pending messages are delivered in this response. A bad event is reported in `results` and never fails the batch. At most 100 events per batch. `reason` is only sent for rejected events, so accepted results omit it.",
         "operationId": "post_events_v1_events_post",
         "parameters": [
           {
@@ -9393,18 +10582,20 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "machine token names a `user_sub` that no user has"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "more than 100 events, body not in that shape, `user_sub` sent by an interactive token, or `user_sub` missing from a machine token"
           }
         },
-        "summary": "Post Events"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Events",
+        "x-kata-auth": "user-or-machine:events.ingest"
       }
     },
     "/v1/health/deep": {
@@ -9414,10 +10605,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DeepHealthOkOut"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "every check passes"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeepHealthFailOut"
+                }
+              }
+            },
+            "description": "the database is unreachable or migrations are pending"
           }
         },
         "summary": "Deep Health"
@@ -9425,7 +10628,7 @@
     },
     "/v1/journal": {
       "get": {
-        "description": "One page of the caller's entries below `before_id`. `next_before_id` is set when the page is full.",
+        "description": "One page of the caller's entries below `before_id`, newest first. `next_before_id` is set when the page is full.",
         "operationId": "list_journal_v1_journal_get",
         "parameters": [
           {
@@ -9485,17 +10688,16 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "`limit` outside 1..200"
           }
         },
-        "summary": "List Journal"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Journal",
+        "x-kata-auth": "user"
       }
     },
     "/v1/learn/courses/{course}/topic-stats": {
@@ -9546,6 +10748,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "learn integration off (`[learn_api] base_url` empty), user has no learn identity, or learn course not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9555,9 +10760,21 @@
               }
             },
             "description": "Validation Error"
+          },
+          "502": {
+            "description": "other learn failure or a bad payload shape"
+          },
+          "504": {
+            "description": "learn platform did not answer"
           }
         },
-        "summary": "Topic Stats"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Topic Stats",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists": {
@@ -9608,7 +10825,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List All Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List All Route",
+        "x-kata-auth": "user"
       },
       "post": {
         "description": "Create an empty list. 409 when the user already has a list with the same name; 422 when blank.",
@@ -9652,18 +10875,20 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "the caller already has a list with this name"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "blank list name"
           }
         },
-        "summary": "Create List Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create List Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/concept/{concept_id}": {
@@ -9712,6 +10937,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "concept not visible to the caller"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9723,7 +10951,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Lists Of Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lists Of Concept Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/{list_id}": {
@@ -9761,6 +10995,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "list not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9772,7 +11009,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete List Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete List Route",
+        "x-kata-auth": "user"
       },
       "patch": {
         "description": "Rename the caller's list. 404 when not owned; 409 when the new name is taken; 422 when blank.",
@@ -9825,18 +11068,23 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "list not found or not the caller's"
+          },
+          "409": {
+            "description": "the caller already has a list with the new name"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "blank list name"
           }
         },
-        "summary": "Rename List Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rename List Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/{list_id}/concepts": {
@@ -9891,18 +11139,20 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "list not found or not the caller's"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "a concept is unknown or not visible (nothing added)"
           }
         },
-        "summary": "Add Concepts Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add Concepts Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/{list_id}/concepts/{concept_id}": {
@@ -9949,6 +11199,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "list not the caller's, or concept not in the list"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9960,7 +11213,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Remove Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove Concept Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/{list_id}/course": {
@@ -10015,18 +11274,21 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "list not found or not the caller's"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "list has no concepts, a concept is not visible, or the title is empty"
           }
         },
-        "summary": "Course From List Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Course From List Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/lists/{list_id}/items": {
@@ -10071,6 +11333,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "list not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10082,7 +11347,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get List Items Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get List Items Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/lists/{list_id}/topics/{topic_id}": {
@@ -10136,6 +11407,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "list or topic not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10147,12 +11421,18 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Add Topic Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add Topic Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/messages": {
       "get": {
-        "description": "Deliver and return the caller's pending messages, oldest first. Each is returned once.",
+        "description": "Deliver and return the caller's pending messages, oldest first. Each is returned once. At most 50 per response.",
         "operationId": "get_messages_v1_messages_get",
         "parameters": [
           {
@@ -10194,7 +11474,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Messages"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Messages",
+        "x-kata-auth": "user"
       }
     },
     "/v1/oidc/extension-settings": {
@@ -10205,15 +11491,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Extension Settings V1 Oidc Extension Settings Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ExtensionSettingsOut"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "description": "extension sign-in is not configured when [oidc] issuer or extension_client_id is empty"
           }
         },
         "summary": "Extension Settings"
@@ -10221,7 +11506,7 @@
     },
     "/v1/plan": {
       "get": {
-        "description": "The caller's allocation as of the clock: per track, the placed items and the deferred positions.",
+        "description": "The caller's allocation as of the clock: per track, the placed items and the deferred positions.\n\nRead only: it writes no journal entry. The budget and track changes it reflects are journaled.",
         "operationId": "get_plan_route_v1_plan_get",
         "parameters": [
           {
@@ -10263,7 +11548,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Plan Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Plan Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/plan/budget": {
@@ -10309,7 +11601,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Budget Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Budget Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "put": {
         "description": "Set the weekly budget and journal the change in one transaction.",
@@ -10354,17 +11653,17 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "negative or non-integer minutes"
           }
         },
-        "summary": "Put Budget Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Budget Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/review/concepts": {
@@ -10491,17 +11790,16 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "a bad sort or order, or an ids item that is not an integer"
           }
         },
-        "summary": "Review Concepts Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Review Concepts Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/review/tree": {
@@ -10598,17 +11896,16 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "ids is not a comma list of integers"
           }
         },
-        "summary": "Review Tree Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Review Tree Route",
+        "x-kata-auth": "user"
       }
     },
     "/v1/syllabi": {
@@ -10675,17 +11972,17 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "limit outside 1..100"
           }
         },
-        "summary": "List Syllabi Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Syllabi Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "syllabus"
       },
       "post": {
         "description": "Import a syllabus: parse it into modules, link them to visible concepts, return the triage.\n\n413 when the text is over `[syllabus] max_bytes`, 422 when it is blank. With `model_extract` on and\nno structure found, a `syllabus.extract` job is queued in the same transaction and the answer is 202\nwith its `job_id`.",
@@ -10739,18 +12036,21 @@
             },
             "description": "Accepted"
           },
+          "413": {
+            "description": "text over [syllabus] max_bytes"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "blank text or parse error"
           }
         },
-        "summary": "Create Syllabus Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Syllabus Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "syllabus"
       }
     },
     "/v1/syllabi/{syllabus_id}": {
@@ -10788,6 +12088,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "syllabus not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10799,7 +12102,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Syllabus Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Syllabus Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "syllabus"
       },
       "get": {
         "description": "One syllabus of the caller with its triage. 404 when it is missing or belongs to another user.",
@@ -10842,6 +12152,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "syllabus not found or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10853,7 +12166,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Syllabus Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Syllabus Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "syllabus"
       }
     },
     "/v1/tracks": {
@@ -10920,17 +12240,17 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "limit outside 1..100"
           }
         },
-        "summary": "List Tracks Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Tracks Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "post": {
         "description": "Create an active track with its items and journal `plan.track_changed`. 422 on a foreign module.",
@@ -10975,17 +12295,17 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "an item names a module the caller cannot see (nothing is stored)"
           }
         },
-        "summary": "Create Track Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Track Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/goals": {
@@ -11031,22 +12351,22 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "more than 50 ids, or an id that is not a positive integer"
           }
         },
-        "summary": "List Goals Batch Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Goals Batch Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}": {
       "delete": {
-        "description": "Delete a track with its items and points, and journal `plan.track_changed`. 404 when not the caller's.",
+        "description": "Delete a track: it deletes the track with its items and points, and journals `plan.track_changed`.\n\n404 when not the caller's.",
         "operationId": "delete_track_route_v1_tracks__track_id__delete",
         "parameters": [
           {
@@ -11079,6 +12399,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the track is missing or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11090,7 +12413,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Track Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Track Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "get": {
         "description": "One track of the caller. 404 when it is missing or belongs to another user.",
@@ -11133,6 +12463,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the track is missing or belongs to another user"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11144,7 +12477,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Track Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Track Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "patch": {
         "description": "Change the given fields (`items` replaces all) and journal `plan.track_changed`. 404 when not the caller's.",
@@ -11197,23 +12537,26 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the track is missing or not the caller's"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "an item names a module the caller cannot see (nothing is stored)"
           }
         },
-        "summary": "Patch Track Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Patch Track Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/decision-points": {
       "post": {
-        "description": "Open a decision point on a track of the caller. 404 when the track is missing or foreign.",
+        "description": "Open a decision point on a track of the caller. 404 when the track is missing or foreign.\n\nWrites no journal entry: the decision that closes the point journals `plan.decision`.",
         "operationId": "open_point_route_v1_tracks__track_id__decision_points_post",
         "parameters": [
           {
@@ -11263,18 +12606,21 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the track is missing or belongs to another user"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "invalid body"
           }
         },
-        "summary": "Open Point Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Open Point Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/goals": {
@@ -11325,6 +12671,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the track is missing or not the caller's"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11336,7 +12685,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Goals Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Goals Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "post": {
         "description": "Create a goal on the track. 404 when the track is missing or belongs to another user.",
@@ -11391,6 +12747,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the track is missing or belongs to another user"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11402,7 +12761,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Goal Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Goal Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/goals/{goal_id}": {
@@ -11453,6 +12819,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the goal is missing or not on the track"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11464,7 +12833,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Goal Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Goal Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/goals/{goal_id}/concepts/{concept_id}": {
@@ -11526,6 +12902,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the goal is missing or not on the track"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11537,7 +12916,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Detach Concept Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Detach Concept Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/goals/{goal_id}/list": {
@@ -11605,18 +12991,24 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the goal is missing or not on the track"
+          },
+          "409": {
+            "description": "the user already has a list with that name"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "the list name is blank"
           }
         },
-        "summary": "Goal List Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Goal List Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/goals/{goal_id}/sources": {
@@ -11678,6 +13070,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the goal is missing or not on the track"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11689,7 +13084,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Sources Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Sources Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       },
       "post": {
         "description": "Add a text source and link its concept ids to the goal. 422, nothing stored, when a concept is unknown or private.",
@@ -11755,18 +13157,21 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the goal is missing or not on the track"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "a concept id is unknown or private (nothing is stored)"
           }
         },
-        "summary": "Add Source Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add Source Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     },
     "/v1/tracks/{track_id}/source-reads": {
@@ -11823,18 +13228,24 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "track not found or not the caller's"
+          },
+          "413": {
+            "description": "body over 30000 characters"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "body blank after strip"
           }
         },
-        "summary": "Create Source Read Route"
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Source Read Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
       }
     }
   }

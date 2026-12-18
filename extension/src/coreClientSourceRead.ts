@@ -22,11 +22,10 @@ export interface SourceReadWait {
 
 /** Queue a source read of `body` for a track; returns the id of the job to poll. */
 export async function startSourceRead(client: SourceReadClient, trackId: number, body: string): Promise<number> {
-  const res = await client.request<{ job_id: unknown }>(
-    "POST",
-    `/v1/tracks/${encodeURIComponent(trackId)}/source-reads`,
-    { body },
-  );
+  const res = await client.request("POST /v1/tracks/{track_id}/source-reads", {
+    path: { track_id: trackId },
+    body: { body },
+  });
   if (typeof res.job_id !== "number") throw new Error("source read answer has no numeric job_id");
   return res.job_id;
 }

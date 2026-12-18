@@ -7,7 +7,7 @@ queued job belongs to the caller.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -36,11 +36,24 @@ class PageIn(BaseModel):
     text: str = Field(min_length=1)
 
 
+class SummaryDoneOut(BaseModel):
+    status: Literal["done"]
+    summary: str
+
+
 class SummaryOut(BaseModel):
     summary: str
 
 
-@router.post("")
+@router.post(
+    "",
+    responses={
+        200: {"model": SummaryDoneOut},
+        202: {"model": EnqueueResponse},
+        413: {"description": "text over [summary] max_text_chars"},
+        422: {"description": "text holds a prompt marker"},
+    },
+)
 def request_summary(body: PageIn, ctx: Caller, conn: Conn, cfg: Cfg) -> JSONResponse:
     """Return the cached summary (200 `{status: done, summary}`), or queue one (202 `{id}`).
 
@@ -60,7 +73,11 @@ def request_summary(body: PageIn, ctx: Caller, conn: Conn, cfg: Cfg) -> JSONResp
     return JSONResponse(status_code=202, content=EnqueueResponse(id=job_id).model_dump())
 
 
-@router.get("", response_model=SummaryOut)
+@router.get(
+    "",
+    response_model=SummaryOut,
+    responses={404: {"description": "no summary cached for (url, text_sha256)"}},
+)
 def get_cached_summary(
     _caller: Caller,
     conn: Conn,

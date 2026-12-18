@@ -52,4 +52,17 @@ describe("readFailureDetail", () => {
   it("returns an empty list when the detail is not an array", () => {
     expect(readFailureDetail({ provider: "anthropic" })).toEqual([]);
   });
+
+  it("drops an entry whose outcome is outside the generated vocabulary", () => {
+    const raw = [
+      { provider: "ollama", outcome: "timeout" },
+      { provider: "strata", outcome: "refused" },
+    ];
+    expect(readFailureDetail(raw)).toEqual([{ provider: "ollama", outcome: "timeout" }]);
+  });
+
+  it("drops entries without a string provider or outcome", () => {
+    const raw = [{ provider: 3, outcome: "timeout" }, { provider: "strata" }, "junk"];
+    expect(readFailureDetail(raw)).toEqual([]);
+  });
 });

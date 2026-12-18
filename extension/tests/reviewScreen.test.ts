@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderReview } from "../src/ui/panel/review";
 import type { ReviewHandlers } from "../src/types";

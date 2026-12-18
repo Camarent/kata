@@ -1,5 +1,5 @@
 import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
-import { CoreAuthError, CoreClient, type BearerSource } from "./coreClient";
+import { CoreAuthError, CoreClient, type BearerSource, type LessonCheckResult } from "./coreClient";
 import { OidcSession, type IdentityArea } from "./oidcAuth";
 import { createExamModeBackend } from "./backgroundBackendExamMode";
 import { createLibraryBackend } from "./backgroundBackendLibrary";
@@ -14,7 +14,7 @@ import { OfflineQueue } from "./offlineQueue";
 import { userTab } from "./panelFallback";
 import { createProgressBridge } from "./progressBridge";
 import { runScan } from "./scanSession";
-import type { ChromeLike, ReviewRow, ScanProgressMessage, ScanResponse } from "./messages";
+import type { ChromeLike, ReviewRow, ReviewState, ScanProgressMessage, ScanResponse } from "./messages";
 import type { ReviewSortChoice } from "./coreClientTypes";
 import { SettingsStore } from "./settingsStore";
 import { TokenStore, type StorageArea } from "./tokenStore";
@@ -37,6 +37,20 @@ const MODELHOST_QUEUE: Record<"start" | "measure" | "status", (client: CoreClien
 };
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+const REVIEW_STATES: readonly ReviewState[] = ["known", "learning", "new"];
+
+/** Narrows a state the core sent (typed as a plain string) to a review state; any other value throws. */
+function asReviewState(value: string): ReviewState {
+  const found = REVIEW_STATES.find((known) => known === value);
+  if (found === undefined) throw new Error(`Unexpected concept state "${value}" from the core`);
+  return found;
+}
+
+/** A lesson check's evidence as one string: a retrieval evidence list becomes its source refs joined. */
+function evidenceText(evidence: LessonCheckResult["evidence"]): string {
+  return typeof evidence === "string" ? evidence : evidence.map((hit) => hit.source_ref).join(", ");
+}
 
 /** Longest page text the add-source screen takes from the active page; the rest is cut. */
 const PAGE_PICK_MAX_CHARS = 200000;
@@ -288,13 +302,13 @@ export function createBackend(
         const onPage = pageIds.has(check.concept_id);
         // A stored mark wins; with no mark, an abstaining check leaves the state null.
         let state: ReviewRow["state"] = null;
-        if (mark) state = mark.state;
-        else if (check.state !== "abstain") state = check.state;
+        if (mark) state = asReviewState(mark.state);
+        else if (check.state !== "abstain") state = asReviewState(check.state);
         return {
           conceptId: check.concept_id,
           label: mark?.label ?? check.label,
           state,
-          evidence: mark?.evidence ?? check.evidence,
+          evidence: mark?.evidence ?? evidenceText(check.evidence),
           area: onPage && scan ? scan.area : undefined,
           onPage,
         };

@@ -7,11 +7,15 @@ import { DEFAULT_LOCAL_MODEL_SETTINGS, saveLocalModelSettings } from "../src/loc
 import type { EngineName, NeutralRequest } from "../src/neutral";
 import type { StorageArea } from "../src/tokenStore";
 import type { Session } from "../src/types";
+import { fakeCoreFetch } from "./helpers/coreMocks";
 
 const CORE = "http://core.test";
 const CLOUD_BASE = "https://cloud.test/v1";
 const SESSION: Session = { baseUrl: CORE };
 const LEASE = "2026-12-09T10:00:00+00:00";
+
+/** A 204 answer: no call waits, or a post was accepted. */
+const NO_CONTENT = () => new Response(null, { status: 204 });
 
 /** True when the URL has the same origin (scheme, host, port) as the base. A prefix match would accept look-alike hosts. */
 function sameOrigin(url: string, base: string): boolean {
@@ -78,9 +82,27 @@ function neutral(target: EngineName, user: string): NeutralRequest {
  * The one fake fetch both the core client and the engine use. Core URLs answer GET /relay/next with the
  * oldest queued call for the asked targets (204 when none) and 204 to every POST. Cloud URLs answer a
  * chat completion, or cloudStatus when it is not 200. Every call is recorded before it is answered.
+ * The core side is a typed fakeCoreFetch; only the cloud side is hand-built here.
  */
 function routedFetch(queue: Queued[], cloudStatus: number, sent: Sent[]) {
   const pending = [...queue];
+  const core = fakeCoreFetch({
+    "GET /relay/next": ({ url }) => {
+      const wanted = url.searchParams.getAll("target");
+      const index = pending.findIndex((call) => wanted.includes(call.target));
+      if (index === -1) return NO_CONTENT();
+      const [call] = pending.splice(index, 1);
+      const target = call?.target ?? "local";
+      return {
+        id: 7,
+        kind: target === "cloud" ? "relay.cloud" : "relay.chat",
+        lease_expires_at: LEASE,
+        request: JSON.stringify(neutral(target, call?.user ?? "hello")),
+      };
+    },
+    "POST /relay/{job_id}/result": NO_CONTENT,
+    "POST /relay/{job_id}/fail": NO_CONTENT,
+  });
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
     const headers = new Headers(init?.headers);
@@ -96,22 +118,14 @@ function routedFetch(queue: Queued[], cloudStatus: number, sent: Sent[]) {
       return Response.json({ choices: [{ message: { content: "answer" } }], usage: { prompt_tokens: 3, completion_tokens: 4 } });
     }
     if (!sameOrigin(url, CORE)) return new Response(null, { status: 500 });
-    const parsed = new URL(url);
-    if (parsed.pathname === "/relay/next") {
-      const wanted = parsed.searchParams.getAll("target");
-      const index = pending.findIndex((call) => wanted.includes(call.target));
-      if (index === -1) return new Response(null, { status: 204 });
-      const [call] = pending.splice(index, 1);
-      return Response.json({ id: 7, lease_expires_at: LEASE, request: JSON.stringify(neutral(call?.target ?? "local", call?.user ?? "hello")) });
-    }
-    return new Response(null, { status: 204 });
+    return core(input, init);
   };
 }
 
 /** Runs one relay pass against the fake fetch and records what the console printed. */
 async function runPass(scenario: Scenario): Promise<Run> {
   const storage = memoryArea();
-  await saveLocalModelSettings(storage, { ...DEFAULT_LOCAL_MODEL_SETTINGS, useLocalModel: false });
+  await saveLocalModelSettings(storage, DEFAULT_LOCAL_MODEL_SETTINGS);
   if (scenario.cloudKey) await saveCloudKey(storage, KEY_MARKER, CLOUD_BASE, { kind: "openai", model: "cloud-model" });
   const sent: Sent[] = [];
   const fetchImpl = routedFetch(scenario.queue, scenario.cloudStatus ?? 200, sent);

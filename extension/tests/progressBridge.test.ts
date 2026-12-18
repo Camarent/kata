@@ -11,7 +11,8 @@ import { createProgressBridge, type ProgressClient } from "../src/progressBridge
 import type { Session } from "../src/types";
 
 const TOKEN = "secret-device-token-123";
-const SESSION: Session = { baseUrl: "http://127.0.0.1:8000", token: TOKEN };
+// `Session` has no token field; the bearer rides on the fixture so the leak check still has a value to find.
+const SESSION: Session & { token: string } = { baseUrl: "http://127.0.0.1:8000", token: TOKEN };
 
 /** Token store fake: returns the session, or null when `signedIn` is false. */
 function tokensFor(signedIn = true) {

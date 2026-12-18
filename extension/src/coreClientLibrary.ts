@@ -31,75 +31,73 @@ export function libraryApi(client: CoreClient): LibraryApi {
   return {
     /** Stamp the last-viewed time of a concept (`POST /concepts/{id}/viewed`). */
     async markConceptViewed(conceptId) {
-      await client.request("POST", `/concepts/${encodeURIComponent(conceptId)}/viewed`);
+      await client.request("POST /concepts/{concept_id}/viewed", { path: { concept_id: conceptId } });
     },
 
     /** Concepts the caller ignores (`GET /concepts/ignored`). */
     listIgnored() {
-      return client.request<IgnoredConcept[]>("GET", "/concepts/ignored");
+      return client.request("GET /concepts/ignored", {});
     },
 
     /** Hide a concept from the caller's lists; its marks stay (`PUT /concepts/{id}/ignore`). */
     async ignoreConcept(conceptId) {
-      await client.request("PUT", `/concepts/${encodeURIComponent(conceptId)}/ignore`);
+      await client.request("PUT /concepts/{concept_id}/ignore", { path: { concept_id: conceptId } });
     },
 
     /** Hard-delete a concept the caller owns, with its marks and aliases (`DELETE /concepts/{id}`). */
     async deleteConcept(conceptId) {
-      await client.request("DELETE", `/concepts/${encodeURIComponent(conceptId)}`);
+      await client.request("DELETE /concepts/{concept_id}", { path: { concept_id: conceptId } });
     },
 
     /** Show an ignored concept in the caller's lists again (`DELETE /concepts/{id}/ignore`). */
     async unignoreConcept(conceptId) {
-      await client.request("DELETE", `/concepts/${encodeURIComponent(conceptId)}/ignore`);
+      await client.request("DELETE /concepts/{concept_id}/ignore", { path: { concept_id: conceptId } });
     },
 
     /** Shared and own aliases of a concept (`GET /concepts/{id}/aliases`). */
     listConceptAliases(conceptId) {
-      return client.request<ConceptAlias[]>("GET", `/concepts/${encodeURIComponent(conceptId)}/aliases`);
+      return client.request("GET /concepts/{concept_id}/aliases", { path: { concept_id: conceptId } });
     },
 
     /** Add a private alias to a concept (`POST /concepts/{id}/aliases`). Throws CoreHttpError 409 when it exists. */
     addConceptAlias(conceptId, alias) {
-      return client.request<ConceptAlias>("POST", `/concepts/${encodeURIComponent(conceptId)}/aliases`, { alias });
+      return client.request("POST /concepts/{concept_id}/aliases", { path: { concept_id: conceptId }, body: { alias } });
     },
 
     /** The caller's named lists in name order (`GET /v1/lists`). */
     listNamedLists() {
-      return client.request<NamedList[]>("GET", "/v1/lists");
+      return client.request("GET /v1/lists", {});
     },
 
     /** Creates an empty named list (`POST /v1/lists`); throws CoreHttpError 409 on a duplicate name, 422 on blank. */
     createNamedList(name) {
-      return client.request<NamedList>("POST", "/v1/lists", { name });
+      return client.request("POST /v1/lists", { body: { name } });
     },
 
     /** The visible concepts of one list in label order (`GET /v1/lists/{id}/items`). Throws CoreHttpError 404 when not owned. */
     async listListItems(listId) {
-      const reply = await client.request<{ items: ListItem[] }>("GET", `/v1/lists/${encodeURIComponent(listId)}/items`);
+      const reply = await client.request("GET /v1/lists/{list_id}/items", { path: { list_id: listId } });
       return reply.items;
     },
 
     /** Adds concepts to one list (`POST /v1/lists/{id}/concepts`); returns how many were added. */
     async addConceptsToList(listId, conceptIds) {
-      const reply = await client.request<{ added: number }>("POST", `/v1/lists/${encodeURIComponent(listId)}/concepts`, {
-        concept_ids: conceptIds,
+      const reply = await client.request("POST /v1/lists/{list_id}/concepts", {
+        path: { list_id: listId },
+        body: { concept_ids: conceptIds },
       });
       return reply.added;
     },
 
     /** Summary of a page: the cached one (200) or a queued job id (202) (`POST /summary`). */
     requestSummary(url, text) {
-      return client.request<SummaryReply>("POST", "/summary", { url, text });
+      return client.request("POST /summary", { body: { url, text } });
     },
 
     /** The cached summary of a page text, or null when none is cached (`GET /summary`, 404). */
     async cachedSummary(url, textSha256) {
       try {
-        const res = await client.request<{ summary: string }>(
-          "GET",
-          `/summary?${new URLSearchParams({ url, text_sha256: textSha256 }).toString()}`,
-        );
+        const res = await client.request("GET /summary", { query: { url, text_sha256: textSha256 } });
         return res.summary;
       } catch (err) {
         if (err instanceof CoreHttpError && err.status === 404) return null;
@@ -110,7 +108,7 @@ export function libraryApi(client: CoreClient): LibraryApi {
     /** The next cached joke (`GET /jokes/next`). Null when jokes are off or none is cached (404). */
     async nextJoke() {
       try {
-        return await client.request<Joke>("GET", "/jokes/next");
+        return await client.request("GET /jokes/next", {});
       } catch (err) {
         if (err instanceof CoreHttpError && err.status === 404) return null;
         throw err;
@@ -119,7 +117,7 @@ export function libraryApi(client: CoreClient): LibraryApi {
 
     /** The enabled joke sources, in list order (`GET /jokes/sources`). */
     listJokeSources() {
-      return client.request<JokeSource[]>("GET", "/jokes/sources");
+      return client.request("GET /jokes/sources", {});
     },
   };
 }

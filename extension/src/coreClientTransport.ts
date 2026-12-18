@@ -1,5 +1,6 @@
 /** The HTTP transport of the core client: probe, the one request path, the timeout and 401 handling. */
 
+import type { Routes } from "./generated/coreApi";
 import type { ProgressDoc } from "./coreClientTypes";
 import {
   CoreAuthError,
@@ -40,6 +41,69 @@ export interface RequestOptions {
   ifMatch?: number;
 }
 
+/** The path keys of route K; `never` when the route takes no path (its path type is an empty record). */
+type RoutePathKeys<K extends keyof Routes> =
+  Routes[K]["path"] extends Record<string, never>
+    ? never
+    : keyof Routes[K]["path"];
+
+/**
+ * The arguments of a typed route call: `path` is required when the route has path keys, `body` when
+ * the route takes a body; `query` is optional.
+ */
+export type RouteArgs<K extends keyof Routes> = ([RoutePathKeys<K>] extends [
+  never,
+]
+  ? { path?: undefined }
+  : { path: Routes[K]["path"] }) &
+  ([Routes[K]["body"]] extends [never]
+    ? { body?: undefined }
+    : { body: Routes[K]["body"] }) & {
+    query?: Routes[K]["query"];
+  };
+
+/** The loose shape the implementation reads a typed route call with. */
+interface RouteArgsLoose {
+  path?: Record<string, unknown>;
+  query?: Record<string, unknown>;
+  body?: unknown;
+}
+
+/** Replaces each `{name}` of a path template with the encoded value; a missing value throws, naming the key. */
+function fillPath(
+  template: string,
+  values: Record<string, unknown> | undefined,
+): string {
+  return template.replace(/\{([^}]+)\}/g, (_whole, key: string) => {
+    const value = values?.[key];
+    if (value === undefined)
+      throw new Error(`Missing path value "${key}" for ${template}`);
+    const text = String(value);
+    if (text === "." || text === "..")
+      throw new Error(`Unsafe path value "${text}", for ${key}`);
+    return encodeURIComponent(text);
+  });
+}
+
+/**
+ * The `?query` suffix of a typed route call, undefined values skipped; empty when there is no query.
+ * An array value repeats the parameter, one entry per element: the core reads list query params
+ * (e.g. the review routes' `state`) as repeated keys, not as one comma-joined value.
+ */
+function queryString(query: Record<string, unknown> | undefined): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) params.append(key, String(item));
+    } else {
+      params.append(key, String(value));
+    }
+  }
+  const text = params.toString();
+  return text === "" ? "" : `?${text}`;
+}
+
 /** True when `value` has the shape of the kata health document. */
 function isHealthReport(value: unknown): value is HealthReport {
   if (typeof value !== "object" || value === null) return false;
@@ -51,7 +115,8 @@ function isHealthReport(value: unknown): value is HealthReport {
 
 /** The stable `detail.code` of an error body, or undefined when the body has none. */
 async function errorCode(res: Response): Promise<string | undefined> {
-  const body = (await res.json().catch(() => undefined)) as { detail?: unknown } | undefined;
+  const body = (await res.json().catch(() => undefined)) as
+    { detail?: unknown } | undefined;
   const detail = body?.detail;
   if (typeof detail !== "object" || detail === null) return undefined;
   const code = (detail as { code?: unknown }).code;
@@ -103,18 +168,52 @@ export class CoreTransport {
     }
   }
 
-  /** The one request path. */
-  async request<T>(
+  /** Typed form: `request("GET /v1/x/{id}", { path, query, body }, opts)`. */
+  async request<K extends keyof Routes>(
+    route: K,
+    args: RouteArgs<K>,
+    opts?: RequestOptions,
+  ): Promise<Routes[K]["response"]> {
+    const { method, path } = this.routeTarget(route, args);
+    return this.requestJson<Routes[K]["response"]>(
+      method,
+      path,
+      args.body,
+      opts ?? {},
+    );
+  }
+
+  /** Splits a typed route `"METHOD /path/{name}"` and fills it from `args`; the query is appended. */
+  private routeTarget(
+    route: string,
+    args: RouteArgsLoose,
+  ): { method: string; path: string } {
+    const space = route.indexOf(" ");
+    const path =
+      fillPath(route.slice(space + 1), args.path) + queryString(args.query);
+    return { method: route.slice(0, space), path };
+  }
+
+  /** The request path: a 412 becomes CoreConflictError, 204 becomes undefined. */
+  private async requestJson<T>(
     method: string,
     path: string,
-    body?: unknown,
-    options: RequestOptions = {},
+    body: unknown,
+    options: RequestOptions,
   ): Promise<T> {
-    const payload = options.rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
+    const payload =
+      options.rawBody ??
+      (body === undefined ? undefined : JSON.stringify(body));
     return this.send<T>(method, path, payload, options, async (res) => {
       if (res.status === 412) {
-        const conflict = (await res.json().catch(() => ({}))) as { revision?: number; doc?: ProgressDoc | null };
-        throw new CoreConflictError(conflict.revision ?? 0, conflict.doc ?? null);
+        const conflict = (await res.json().catch(() => ({}))) as {
+          revision?: number;
+          doc?: ProgressDoc | null;
+        };
+        throw new CoreConflictError(
+          conflict.revision ?? 0,
+          conflict.doc ?? null,
+        );
       }
       if (!res.ok) throw new CoreHttpError(res.status, await errorCode(res));
       if (res.status === 204) return undefined as T;
@@ -126,12 +225,30 @@ export class CoreTransport {
    * Like `request`, but a non-2xx answer comes back as its status instead of a thrown error, and its
    * body is never read. Network failure, timeout and 401 still throw, as in `request`.
    */
-  async requestStatus<T>(method: string, path: string, body?: unknown): Promise<{ status: number; body?: T }> {
+  async requestStatus<K extends keyof Routes>(
+    route: K,
+    args: RouteArgs<K>,
+  ): Promise<{ status: number; body?: Routes[K]["response"] }> {
+    const { method, path } = this.routeTarget(route, args);
+    return this.requestStatusJson<Routes[K]["response"]>(method, path, args.body);
+  }
+
+  private requestStatusJson<T>(
+    method: string,
+    path: string,
+    body: unknown,
+  ): Promise<{ status: number; body?: T }> {
     const payload = body === undefined ? undefined : JSON.stringify(body);
-    return this.send<{ status: number; body?: T }>(method, path, payload, {}, async (res) => {
-      if (!res.ok || res.status === 204) return { status: res.status };
-      return { status: res.status, body: (await res.json()) as T };
-    });
+    return this.send<{ status: number; body?: T }>(
+      method,
+      path,
+      payload,
+      {},
+      async (res) => {
+        if (!res.ok || res.status === 204) return { status: res.status };
+        return { status: res.status, body: (await res.json()) as T };
+      },
+    );
   }
 
   /**
@@ -147,7 +264,8 @@ export class CoreTransport {
   ): Promise<R> {
     const headers: Record<string, string> = {};
     if (payload !== undefined) headers["Content-Type"] = "application/json";
-    if (options.ifMatch !== undefined) headers["If-Match"] = `"${options.ifMatch}"`;
+    if (options.ifMatch !== undefined)
+      headers["If-Match"] = `"${options.ifMatch}"`;
 
     // The bearer is resolved before the timer starts: a token refresh must not use up the request budget.
     const bearer = this.auth ? await this.auth.accessToken() : null;
@@ -159,8 +277,12 @@ export class CoreTransport {
       controller = new AbortController();
       timer = setTimeout(() => controller.abort(), this.timeoutMs);
     };
-    const attempt = async (token: string | null | undefined): Promise<Response> => {
-      const withAuth = token ? { ...headers, Authorization: `Bearer ${token}` } : headers;
+    const attempt = async (
+      token: string | null | undefined,
+    ): Promise<Response> => {
+      const withAuth = token
+        ? { ...headers, Authorization: `Bearer ${token}` }
+        : headers;
       try {
         return await this.fetchImpl(`${this.baseUrl}${path}`, {
           method,
@@ -188,7 +310,8 @@ export class CoreTransport {
       if (res.status === 401) throw new CoreAuthError();
       return await handle(res);
     } catch (err) {
-      if (controller.signal.aborted && !(err instanceof CoreTimeoutError)) throw new CoreTimeoutError();
+      if (controller.signal.aborted && !(err instanceof CoreTimeoutError))
+        throw new CoreTimeoutError();
       throw err;
     } finally {
       clearTimeout(timer);

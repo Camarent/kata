@@ -8,6 +8,10 @@
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { CoreOfflineError, CoreTimeoutError } from "./coreClientErrors";
 import { isLoopbackHost } from "./loopbackHost";
+import type { Routes } from "./generated/coreApi";
+
+/** The core reply for the settings route, from the generated contract. */
+type SettingsBody = Routes["GET /v1/oidc/extension-settings"]["response"];
 
 /** Path on the core that serves the extension's OIDC settings. */
 export const OIDC_SETTINGS_PATH = "/v1/oidc/extension-settings";
@@ -48,7 +52,7 @@ function checkedIssuer(raw: string): string {
 
 /** Reads the settings body; throws OidcSettingsError when a field is missing or not a string. */
 function parseSettings(body: unknown): OidcSettings {
-  const fields = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+  const fields: Partial<SettingsBody> = typeof body === "object" && body !== null ? body : {};
   if (typeof fields.issuer !== "string" || fields.issuer === "") {
     throw new OidcSettingsError("core OIDC settings lack issuer");
   }

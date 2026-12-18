@@ -5,10 +5,13 @@ import { loadEngineMissing } from "./engineStatus";
 import type { JobEnd, PanelRow, PanelState, ScanFailure } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import type { StorageArea } from "./tokenStore";
-import { providerOutcomes } from "./ui/failureMessages";
+import { hasFailureCopy, providerOutcomes } from "./ui/failureMessages";
 
 /** HTTP statuses the core answers when the stored sign-in is missing or expired. */
 const AUTH_STATUSES = [401, 403];
+
+/** Class name of a scan error: the backend carries no class name, so every scan error is an Error. */
+const SCAN_ERROR_NAME = "Error";
 
 /** Error reason of a refused scan: timeout or auth when the reply says so, else failed. */
 function scanErrorReason(reply: { status?: number; code?: string }): "timeout" | "auth" | "failed" {
@@ -22,17 +25,30 @@ function resultErrorReason(result: ConceptScanError): "timeout" | "failed" {
   return result.error === "timed out" ? "timeout" : "failed";
 }
 
-/** The failed job's code, provider outcomes, id and failure time of a scan error; empty when the error carries none. */
+/**
+ * The failed job's code, provider outcomes, id and failure time of a scan error. A scan error with no code,
+ * or a code with no copy, carries its error text as the error, so the copyable details can show it.
+ */
 function failureOf(error: ConceptScanError): { failure?: ScanFailure } {
-  if (error.code === undefined && error.jobId === undefined) return {};
+  const showError = error.code === undefined || !hasFailureCopy(error.code);
   return {
     failure: {
       ...(error.code === undefined ? {} : { code: error.code }),
+      ...(showError ? { error: { name: SCAN_ERROR_NAME, message: error.error } } : {}),
       detail: providerOutcomes(error.detail ?? []),
       ...(error.jobId === undefined ? {} : { jobId: error.jobId }),
       ...(error.time === undefined ? {} : { time: error.time }),
     },
   };
+}
+
+/**
+ * The failure of a scan whose request threw: no code and no outcomes, and the thrown error as the error, so the
+ * copyable details show its name and message. A value that is not an Error is shown as its text.
+ */
+function thrownFailureOf(err: unknown): ScanFailure {
+  const error = err instanceof Error ? { name: err.name, message: err.message } : { name: SCAN_ERROR_NAME, message: String(err) };
+  return { error, detail: [] };
 }
 
 /** True when the reply data is a scan error (`{ error }`), not a result. */
@@ -230,8 +246,8 @@ export function scanHandlers(deps: {
       draw();
       try {
         applyScanReply(await api.runtime.sendMessage({ type: "panel:scanConcepts" }));
-      } catch {
-        state.status = { kind: "error", reason: "failed" };
+      } catch (err) {
+        state.status = { kind: "error", reason: "failed", failure: thrownFailureOf(err) };
       }
       if (state.scan !== undefined) state.scan.running = false;
       recordScanEnd(state);

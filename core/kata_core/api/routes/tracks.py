@@ -195,7 +195,14 @@ def _not_found() -> HTTPException:
     return HTTPException(status_code=404, detail="track not found")
 
 
-@router.post("/v1/tracks", status_code=201, response_model=TrackOut)
+@router.post(
+    "/v1/tracks",
+    status_code=201,
+    response_model=TrackOut,
+    responses={
+        422: {"description": "an item names a module the caller cannot see (nothing is stored)"}
+    },
+)
 def create_track_route(body: TrackIn, ctx: Caller, conn: Conn, cfg: Cfg) -> TrackOut:
     """Create an active track with its items and journal `plan.track_changed`. 422 on a foreign module."""
     now = datetime.now(UTC)
@@ -206,7 +213,11 @@ def create_track_route(body: TrackIn, ctx: Caller, conn: Conn, cfg: Cfg) -> Trac
     return _track_out(track)
 
 
-@router.get("/v1/tracks", response_model=TrackPageOut)
+@router.get(
+    "/v1/tracks",
+    response_model=TrackPageOut,
+    responses={422: {"description": "limit outside 1..100"}},
+)
 def list_tracks_route(
     ctx: Caller,
     conn: Conn,
@@ -219,7 +230,11 @@ def list_tracks_route(
     return TrackPageOut(items=items, next_before_id=next_before_id)
 
 
-@router.get("/v1/tracks/{track_id}", response_model=TrackOut)
+@router.get(
+    "/v1/tracks/{track_id}",
+    response_model=TrackOut,
+    responses={404: {"description": "the track is missing or belongs to another user"}},
+)
 def get_track_route(track_id: int, ctx: Caller, conn: Conn) -> TrackOut:
     """One track of the caller. 404 when it is missing or belongs to another user."""
     track = get_track(conn, ctx.user_id, track_id)
@@ -228,7 +243,14 @@ def get_track_route(track_id: int, ctx: Caller, conn: Conn) -> TrackOut:
     return _track_out(track)
 
 
-@router.patch("/v1/tracks/{track_id}", response_model=TrackOut)
+@router.patch(
+    "/v1/tracks/{track_id}",
+    response_model=TrackOut,
+    responses={
+        404: {"description": "the track is missing or not the caller's"},
+        422: {"description": "an item names a module the caller cannot see (nothing is stored)"},
+    },
+)
 def patch_track_route(
     track_id: int, body: TrackPatch, ctx: Caller, conn: Conn, cfg: Cfg
 ) -> TrackOut:
@@ -255,9 +277,16 @@ def patch_track_route(
     return _track_out(track)
 
 
-@router.delete("/v1/tracks/{track_id}", status_code=204)
+@router.delete(
+    "/v1/tracks/{track_id}",
+    status_code=204,
+    responses={404: {"description": "the track is missing or not the caller's"}},
+)
 def delete_track_route(track_id: int, ctx: Caller, conn: Conn) -> None:
-    """Delete a track with its items and points, and journal `plan.track_changed`. 404 when not the caller's."""
+    """Delete a track: it deletes the track with its items and points, and journals `plan.track_changed`.
+
+    404 when not the caller's.
+    """
     now = datetime.now(UTC)
     with conn.transaction():
         if not delete_track(conn, ctx.user_id, track_id):
@@ -265,9 +294,20 @@ def delete_track_route(track_id: int, ctx: Caller, conn: Conn) -> None:
         _journal(conn, ctx.user_id, track_id, "deleted", now)
 
 
-@router.post("/v1/tracks/{track_id}/decision-points", status_code=201, response_model=PointOut)
+@router.post(
+    "/v1/tracks/{track_id}/decision-points",
+    status_code=201,
+    response_model=PointOut,
+    responses={
+        404: {"description": "the track is missing or belongs to another user"},
+        422: {"description": "invalid body"},
+    },
+)
 def open_point_route(track_id: int, body: PointIn, ctx: Caller, conn: Conn) -> PointOut:
-    """Open a decision point on a track of the caller. 404 when the track is missing or foreign."""
+    """Open a decision point on a track of the caller. 404 when the track is missing or foreign.
+
+    Writes no journal entry: the decision that closes the point journals `plan.decision`.
+    """
     try:
         point = open_point(conn, ctx.user_id, track_id, body.after_position, body.due_on)
     except ValueError as exc:
@@ -275,7 +315,16 @@ def open_point_route(track_id: int, body: PointIn, ctx: Caller, conn: Conn) -> P
     return _point_out(point)
 
 
-@router.post("/v1/decision-points/{point_id}/decide", response_model=PointOut)
+@router.post(
+    "/v1/decision-points/{point_id}/decide",
+    response_model=PointOut,
+    responses={
+        404: {
+            "description": "the point is missing, not the caller's, decided, or the switch is bad"
+        },
+        422: {"description": "unknown choice"},
+    },
+)
 def decide_route(point_id: int, body: DecideIn, ctx: Caller, conn: Conn) -> PointOut:
     """Decide an open point and journal `plan.decision`. 404 when missing, foreign, decided or a bad switch."""
     try:

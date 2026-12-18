@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryDeep } from "./helpers/shadow";
 import { CoreHttpError, CoreOfflineError, CoreTimeoutError } from "../src/coreClient";

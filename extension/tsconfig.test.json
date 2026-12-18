@@ -3,5 +3,5 @@
   "compilerOptions": {
     "resolveJsonModule": true
   },
-  "include": ["src", "tests/secretScan.test.ts"]
+  "include": ["src", "tests/**/*.ts", "tests/**/*.tsx"]
 }

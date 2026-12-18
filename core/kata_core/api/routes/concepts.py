@@ -84,7 +84,14 @@ class ConceptMarkOut(BaseModel):
     updated_at: datetime
 
 
-@router.post("", response_model=ConceptOut)
+@router.post(
+    "",
+    response_model=ConceptOut,
+    responses={
+        404: {"description": "topic not visible to the caller"},
+        409: {"description": "label already taken in this topic"},
+    },
+)
 def create_concept_route(body: ConceptIn, ctx: Caller, conn: Conn) -> ConceptOut:
     """Add a concept under a topic the caller can see. 404 otherwise; 409 when the label is taken there."""
     if not topic_visible(conn, ctx.user_id, body.topic_id):
@@ -118,7 +125,11 @@ def list_concept_marks_route(ctx: Caller, conn: Conn) -> list[ConceptMarkOut]:
     ]
 
 
-@router.post("/merges/{merge_id}/undo", status_code=204)
+@router.post(
+    "/merges/{merge_id}/undo",
+    status_code=204,
+    responses={404: {"description": "merge not found or not the caller's"}},
+)
 def undo_concept_merge_route(merge_id: int, ctx: Caller, conn: Conn) -> Response:
     """Undo a merge the caller recorded. 204 again on repeat. 404 when the merge is not the caller's or does not exist."""
     try:
@@ -128,7 +139,14 @@ def undo_concept_merge_route(merge_id: int, ctx: Caller, conn: Conn) -> Response
     return Response(status_code=204)
 
 
-@router.put("/{concept_id}/mark", response_model=ConceptMarkOut)
+@router.put(
+    "/{concept_id}/mark",
+    response_model=ConceptMarkOut,
+    responses={
+        404: {"description": "concept not visible to the caller"},
+        422: {"description": "unknown mark state"},
+    },
+)
 def put_concept_mark(
     concept_id: int, body: ConceptMarkIn, ctx: Caller, conn: Conn
 ) -> ConceptMarkOut:
@@ -151,7 +169,11 @@ def put_concept_mark(
     )
 
 
-@router.delete("/{concept_id}/mark", status_code=204)
+@router.delete(
+    "/{concept_id}/mark",
+    status_code=204,
+    responses={404: {"description": "caller has no mark on the concept"}},
+)
 def delete_concept_mark(concept_id: int, ctx: Caller, conn: Conn) -> Response:
     """Remove the caller's mark on a concept. 404 when the caller has no such mark."""
     if not clear_concept_mark(conn, ctx.user_id, concept_id):
@@ -165,7 +187,14 @@ def _require_concept(conn: Conn, user_id: int, concept_id: int) -> None:
         raise HTTPException(status_code=404, detail="concept not found")
 
 
-@router.post("/{concept_id}/aliases", response_model=ConceptAliasOut)
+@router.post(
+    "/{concept_id}/aliases",
+    response_model=ConceptAliasOut,
+    responses={
+        404: {"description": "concept not visible to the caller"},
+        409: {"description": "alias already exists"},
+    },
+)
 def create_concept_alias_route(
     concept_id: int, body: ConceptAliasIn, ctx: Caller, conn: Conn
 ) -> ConceptAliasOut:
@@ -178,7 +207,11 @@ def create_concept_alias_route(
     return ConceptAliasOut(id=alias_id, concept_id=concept_id, alias=body.alias, private=True)
 
 
-@router.get("/{concept_id}/aliases", response_model=list[ConceptAliasOut])
+@router.get(
+    "/{concept_id}/aliases",
+    response_model=list[ConceptAliasOut],
+    responses={404: {"description": "concept not visible to the caller"}},
+)
 def list_concept_aliases_route(concept_id: int, ctx: Caller, conn: Conn) -> list[ConceptAliasOut]:
     """Shared aliases and the caller's own aliases of a visible concept. 404 otherwise."""
     _require_concept(conn, ctx.user_id, concept_id)
@@ -188,7 +221,14 @@ def list_concept_aliases_route(concept_id: int, ctx: Caller, conn: Conn) -> list
     ]
 
 
-@router.put("/{concept_id}/definition", status_code=204)
+@router.put(
+    "/{concept_id}/definition",
+    status_code=204,
+    responses={
+        404: {"description": "concept not visible to the caller"},
+        403: {"description": "concept is shared, so its owner alone edits it"},
+    },
+)
 def put_concept_definition(
     concept_id: int, body: ConceptDefinitionIn, ctx: Caller, conn: Conn
 ) -> Response:
@@ -210,7 +250,11 @@ def list_ignored_route(ctx: Caller, conn: Conn) -> list[IgnoredConceptOut]:
     ]
 
 
-@router.put("/{concept_id}/ignore", status_code=204)
+@router.put(
+    "/{concept_id}/ignore",
+    status_code=204,
+    responses={404: {"description": "concept not visible to the caller"}},
+)
 def put_concept_ignore(concept_id: int, ctx: Caller, conn: Conn) -> Response:
     """Hide a visible concept from the caller's lists. Its marks stay. 404 when not visible."""
     _require_concept(conn, ctx.user_id, concept_id)
@@ -218,7 +262,11 @@ def put_concept_ignore(concept_id: int, ctx: Caller, conn: Conn) -> Response:
     return Response(status_code=204)
 
 
-@router.delete("/{concept_id}/ignore", status_code=204)
+@router.delete(
+    "/{concept_id}/ignore",
+    status_code=204,
+    responses={404: {"description": "caller does not ignore the concept"}},
+)
 def delete_concept_ignore(concept_id: int, ctx: Caller, conn: Conn) -> Response:
     """Show a concept in the caller's lists again. 404 when the caller does not ignore it."""
     if not unignore_concept(conn, ctx.user_id, concept_id):
@@ -226,7 +274,14 @@ def delete_concept_ignore(concept_id: int, ctx: Caller, conn: Conn) -> Response:
     return Response(status_code=204)
 
 
-@router.delete("/{concept_id}", status_code=204)
+@router.delete(
+    "/{concept_id}",
+    status_code=204,
+    responses={
+        404: {"description": "concept not visible to the caller"},
+        403: {"description": "concept is shared, so it cannot be deleted"},
+    },
+)
 def delete_concept_route(concept_id: int, ctx: Caller, conn: Conn) -> Response:
     """Hard-delete a concept the caller owns, with its marks, aliases and ignore rows.
     404 when not visible, 403 when the concept is shared."""

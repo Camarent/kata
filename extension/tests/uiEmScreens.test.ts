@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { describe, expect, it, vi } from "vitest";
 import { EM_CSS } from "../src/ui/panel/emCss";
 import { renderExamEntry } from "../src/ui/panel/examEntry";

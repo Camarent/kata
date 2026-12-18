@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import type { ConceptMark } from "../../coreClientTypes";
+import type { ConceptMarkState } from "../../coreClientTypes";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
 import { TEXT_OFFLINE_QUEUE } from "../strings";
@@ -9,7 +9,7 @@ const [TITLE, EMPTY, NOT_SYNCED, SYNCED, KEPT_NOTE, WINS_NOTE, RETRY_NOW, BACK] 
 /** One mark on the queue screen: its concept label, state, time text and whether the core has it. */
 export interface QueuedMarkView {
   label: string;
-  state: ConceptMark["state"];
+  state: ConceptMarkState;
   time: string;
   synced: boolean;
 }

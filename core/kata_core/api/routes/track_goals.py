@@ -165,7 +165,12 @@ def _source_out(source: GoalSource) -> SourceOut:
     )
 
 
-@router.post("", status_code=201, response_model=GoalOut)
+@router.post(
+    "",
+    status_code=201,
+    response_model=GoalOut,
+    responses={404: {"description": "the track is missing or belongs to another user"}},
+)
 def create_goal_route(track_id: Ident, body: GoalIn, ctx: Caller, conn: Conn, cfg: Cfg) -> GoalOut:
     """Create a goal on the track. 404 when the track is missing or belongs to another user."""
     goal = create_goal(conn, ctx.user_id, track_id, body.name, body.deadline)
@@ -174,7 +179,11 @@ def create_goal_route(track_id: Ident, body: GoalIn, ctx: Caller, conn: Conn, cf
     return goal_out(conn, ctx.user_id, goal, int(cfg.get("planning", "velocity_window_days")))
 
 
-@router.get("", response_model=list[GoalOut])
+@router.get(
+    "",
+    response_model=list[GoalOut],
+    responses={404: {"description": "the track is missing or not the caller's"}},
+)
 def list_goals_route(track_id: Ident, ctx: Caller, conn: Conn, cfg: Cfg) -> list[GoalOut]:
     """The goals of the track with progress, velocity and pace. 404 when the track is not the caller's."""
     if get_track(conn, ctx.user_id, track_id) is None:
@@ -186,14 +195,22 @@ def list_goals_route(track_id: Ident, ctx: Caller, conn: Conn, cfg: Cfg) -> list
     ]
 
 
-@router.get("/{goal_id}/sources", response_model=list[SourceOut])
+@router.get(
+    "/{goal_id}/sources",
+    response_model=list[SourceOut],
+    responses={404: {"description": "the goal is missing or not on the track"}},
+)
 def list_sources_route(track_id: Ident, goal_id: Ident, ctx: Caller, conn: Conn) -> list[SourceOut]:
     """The text sources of a goal on the track, newest first. 404 when the goal is not on the track."""
     _goal_on_track(conn, ctx.user_id, track_id, goal_id)
     return [_source_out(source) for source in list_sources(conn, ctx.user_id, goal_id)]
 
 
-@router.delete("/{goal_id}", status_code=204)
+@router.delete(
+    "/{goal_id}",
+    status_code=204,
+    responses={404: {"description": "the goal is missing or not on the track"}},
+)
 def delete_goal_route(track_id: Ident, goal_id: Ident, ctx: Caller, conn: Conn) -> Response:
     """Delete a goal with its sources and concept links. 404 when it is not on the track."""
     _goal_on_track(conn, ctx.user_id, track_id, goal_id)
@@ -202,7 +219,15 @@ def delete_goal_route(track_id: Ident, goal_id: Ident, ctx: Caller, conn: Conn) 
     return Response(status_code=204)
 
 
-@router.post("/{goal_id}/sources", status_code=201, response_model=SourceOut)
+@router.post(
+    "/{goal_id}/sources",
+    status_code=201,
+    response_model=SourceOut,
+    responses={
+        404: {"description": "the goal is missing or not on the track"},
+        422: {"description": "a concept id is unknown or private (nothing is stored)"},
+    },
+)
 def add_source_route(
     track_id: Ident, goal_id: Ident, body: SourceIn, ctx: Caller, conn: Conn
 ) -> SourceOut:
@@ -217,7 +242,11 @@ def add_source_route(
     return _source_out(source)
 
 
-@router.delete("/{goal_id}/concepts/{concept_id}", status_code=204)
+@router.delete(
+    "/{goal_id}/concepts/{concept_id}",
+    status_code=204,
+    responses={404: {"description": "the goal is missing or not on the track"}},
+)
 def detach_concept_route(
     track_id: Ident, goal_id: Ident, concept_id: Ident, ctx: Caller, conn: Conn
 ) -> Response:
@@ -227,7 +256,16 @@ def detach_concept_route(
     return Response(status_code=204)
 
 
-@router.post("/{goal_id}/list", status_code=201, response_model=GoalListOut)
+@router.post(
+    "/{goal_id}/list",
+    status_code=201,
+    response_model=GoalListOut,
+    responses={
+        404: {"description": "the goal is missing or not on the track"},
+        409: {"description": "the user already has a list with that name"},
+        422: {"description": "the list name is blank"},
+    },
+)
 def goal_list_route(
     track_id: Ident, goal_id: Ident, body: ListIn, ctx: Caller, conn: Conn
 ) -> GoalListOut:

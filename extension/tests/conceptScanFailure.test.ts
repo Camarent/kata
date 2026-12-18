@@ -9,8 +9,8 @@ const PAGE: ConceptScanPage = {
 const OPTS = { pollMs: 0, maxWaitMs: 1000 };
 
 const CACHED: ScanClassification = {
-  areaId: 3,
-  topicId: 7,
+  area_id: 3,
+  topic_id: 7,
   area: "Networking",
   topic: "Transport",
   candidates: [],
@@ -87,7 +87,7 @@ describe("runConceptScan failed chunk carries the job's failure code and detail"
     expect(chunk).not.toHaveProperty("detail");
   });
 
-  it("drops detail entries whose provider or outcome is not a string", async () => {
+  it("drops detail entries whose provider or outcome is not a known string", async () => {
     const client = clientWithFailedExtract(
       failedJob({
         error: "relay_offline",
@@ -108,10 +108,7 @@ describe("runConceptScan failed chunk carries the job's failure code and detail"
           chunkId: 0,
           state: "failed",
           code: "relay_offline",
-          detail: [
-            { provider: "ollama", outcome: "timeout" },
-            { provider: "strata", outcome: "refused" },
-          ],
+          detail: [{ provider: "ollama", outcome: "timeout" }],
         },
       ],
     });

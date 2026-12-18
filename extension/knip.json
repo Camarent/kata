@@ -10,6 +10,9 @@
   ],
   "ignore": [
     "tests/helpers/preact.ts",
-    "tests/helpers/shadow.ts"
+    "tests/helpers/shadow.ts",
+    "tests/helpers/coreMocks.ts",
+    "tests/helpers/nodeFs.ts",
+    "src/generated/coreApi.ts"
   ]
 }

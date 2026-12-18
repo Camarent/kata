@@ -47,7 +47,19 @@ def test_panel_track_create_save_sends_track_and_shows_row(browser_name: str, dr
         return {"items": items, "next_before_id": None}
 
     # Saving a track with a deadline also creates its goal on the new track (id 2), so the stub answers that POST too.
-    goal = {"id": 1, "name": "Beta", "deadline": "2027-03-01"}
+    goal = {
+        "id": 1,
+        "track_id": 2,
+        "name": "Beta",
+        "deadline": "2027-03-01",
+        "created_at": "2026-01-01T00:00:00Z",
+        "known": 0,
+        "total": 0,
+        "progress": 0.0,
+        "velocity_per_day": 0.0,
+        "pace": "no_deadline",
+        "projected_finish": None,
+    }
     routes: dict[str, Any] = {"/v1/tracks": tracks, "/v1/tracks/2/goals": goal}
     with stub_core(routes, received, bodies) as base_url:
         seed_session(driver, base_url)

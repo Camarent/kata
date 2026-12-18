@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
-import type { ConceptMark } from "../../coreClientTypes";
+import type { ConceptMarkState } from "../../coreClientTypes";
 import { mountPreact } from "../jsx/mount";
 import "../jsx/webAwesomeTags";
 import { TEXT_EXAM_RESULT_PROPOSALS } from "../strings";
@@ -15,7 +15,7 @@ interface ReviewProposal {
 }
 
 /** The choice of one proposal: move it to Learning or keep it Known. */
-type ProposalChoice = Extract<ConceptMark["state"], "learning" | "known">;
+type ProposalChoice = Extract<ConceptMarkState, "learning" | "known">;
 
 /** Props of the concepts-to-review screen. */
 interface ExamProposalsProps {

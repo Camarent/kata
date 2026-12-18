@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { describe, expect, it, vi } from "vitest";
 import { SCAN_EXTRACT_WINDOW } from "../src/conceptScan";
 import type { PanelState } from "../src/sidepanelState";

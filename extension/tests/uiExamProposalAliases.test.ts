@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { describe, expect, it, vi } from "vitest";
 import type { ExamModeProposal, ExamModeResultIn } from "../src/coreClientExamMode";
 import type { ConceptAlias } from "../src/coreClientTypes";

@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createBackend } from "../src/backgroundBackend";
 import type { ChromeLike } from "../src/messages";
 import type { StorageArea } from "../src/tokenStore";
 import { DEFAULT_RULES } from "../src/examModeReader";
 import { EXAM_RULES_KEY } from "../src/examModeRules";
+import { coreReply, fakeCoreFetch, type CoreFetch } from "./helpers/coreMocks";
 
 const BASE_URL = "https://core.test";
 const FLAG_KEY = "kata.examMode";
@@ -42,42 +43,41 @@ function memoryArea(initial: Record<string, unknown> = {}): StorageArea {
   };
 }
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
-}
-
 /** One rule in the core's rules file, with the selectors the reader uses. */
 const RULE = { id: "served", container: ".served-group", option: ".served-option", question: "h2", picked: "checked" };
-const RULES_FILE = { version: 1, rules: [RULE] };
+/** The core's rule as its schema types it: the reader stores the selectors above and drops `groupBy`. */
+const RULES_FILE = { version: 1, rules: [{ ...RULE, groupBy: null }] };
+
+const START_ROUTE = "POST /exam-mode/sessions";
+const RULES_ROUTE = "GET /exam-mode/rules";
+const END_ROUTE = "POST /exam-mode/sessions/{session_id}/end";
+const PROPOSALS_ROUTE = "GET /exam-mode/sessions/{session_id}/proposals";
 
 /** Fake core: starts session 7; `endStatus` is the answer to any end call, `rulesReply` to the rules route. */
-function coreFetch(endStatus = 200, rulesReply: () => Response = () => json(RULES_FILE)) {
-  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    const method = init?.method ?? "GET";
-    if (method === "POST" && url === `${BASE_URL}/exam-mode/sessions`) return json(SESSION);
-    if (method === "GET" && url === `${BASE_URL}/exam-mode/rules`) return rulesReply();
-    if (method === "POST" && url.endsWith("/end")) {
-      return endStatus === 200 ? json({ ...SESSION, ended_at: STARTED }) : json({ detail: "ended" }, endStatus);
-    }
-    if (method === "GET" && url.endsWith("/proposals")) return json([]);
-    return json({ detail: "not in fake" }, 404);
+function coreFetch(endStatus = 200, rulesReply: () => Response = () => coreReply(RULES_ROUTE, RULES_FILE)): CoreFetch {
+  return fakeCoreFetch({
+    [START_ROUTE]: () => coreReply(START_ROUTE, SESSION),
+    [RULES_ROUTE]: rulesReply,
+    [END_ROUTE]: () =>
+      endStatus === 200
+        ? coreReply(END_ROUTE, { ...SESSION, ended_at: STARTED })
+        : new Response(JSON.stringify({ detail: "ended" }), { status: endStatus }),
+    [PROPOSALS_ROUTE]: () => coreReply(PROPOSALS_ROUTE, []),
   });
 }
 
 /** Backend over a signed-in session, with the exam flag stored in `area`. */
-function backendWith(fetchImpl: ReturnType<typeof coreFetch>, flag?: unknown) {
+function backendWith(fetchImpl: CoreFetch, flag?: unknown) {
   const area = memoryArea({
     [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
     ...(flag === undefined ? {} : { [FLAG_KEY]: flag }),
   });
   const api = {} as unknown as ChromeLike;
-  const backend = createBackend(api, area, fetchImpl as unknown as typeof fetch);
+  const backend = createBackend(api, area, fetchImpl);
   return { backend, area };
 }
 
-const urlsCalled = (fetchImpl: ReturnType<typeof coreFetch>): string[] =>
-  fetchImpl.mock.calls.map((call) => String(call[0]));
+const urlsCalled = (fetchImpl: CoreFetch): string[] => fetchImpl.calls.map((call) => call.url.href);
 
 describe("background exam mode", () => {
   it("start fetches the rules route once and stores the rules it serves under the rules key", async () => {
@@ -92,7 +92,7 @@ describe("background exam mode", () => {
   });
 
   it("a 503 rules reply stores the bundled default rules", async () => {
-    const fetchImpl = coreFetch(200, () => json({ detail: "rules unavailable" }, 503));
+    const fetchImpl = coreFetch(200, () => new Response(JSON.stringify({ detail: "rules unavailable" }), { status: 503 }));
     const { backend, area } = backendWith(fetchImpl);
 
     await backend.examModeStart("example.test");
@@ -101,7 +101,7 @@ describe("background exam mode", () => {
   });
 
   it("a rules file with no valid rule stores the bundled default rules", async () => {
-    const fetchImpl = coreFetch(200, () => json({ version: 1, rules: [] }));
+    const fetchImpl = coreFetch(200, () => coreReply(RULES_ROUTE, { version: 1, rules: [] }));
     const { backend, area } = backendWith(fetchImpl);
 
     await backend.examModeStart("example.test");
@@ -125,7 +125,7 @@ describe("background exam mode", () => {
 
     await backend.examModeStart("example.test");
 
-    const body = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
+    const body = fetchImpl.calls[0]?.body;
     expect(body).toEqual({ site_host: "example.test" });
     expect(await area.get(FLAG_KEY)).toEqual({
       [FLAG_KEY]: {

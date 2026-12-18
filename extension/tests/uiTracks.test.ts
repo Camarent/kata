@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoreOfflineError, CoreTimeoutError } from "../src/coreClient";
 import { renderTrackCreate } from "../src/ui/panel/trackCreate";

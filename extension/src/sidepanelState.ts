@@ -8,7 +8,7 @@ import type { ConnectionDetailProps } from "./ui/panel/connection";
 import type { CloudKeyView } from "./ui/panel/CloudKeyForm";
 import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
 import type { ExamImportConfirmProps } from "./ui/panel/examImportConfirm";
-import type { ProviderOutcome } from "./ui/failureMessages";
+import type { FailureError, ProviderOutcome } from "./ui/failureMessages";
 import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import type { IgnoredRowView } from "./ui/panel/ignoredList";
 import type { LocalModelView } from "./ui/panel/LocalModelForm";
@@ -81,6 +81,8 @@ export interface ScanProgress {
  */
 export interface ScanFailure {
   code?: string;
+  /** Set only when the failed scan has no code or its code has no copy: the error's class name and message. */
+  error?: FailureError;
   detail: ProviderOutcome[];
   jobId?: number;
   time?: string;

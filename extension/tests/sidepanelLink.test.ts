@@ -4,9 +4,17 @@ import type { PanelMessage, PanelReply } from "../src/messages";
 import type { StorageArea } from "../src/tokenStore";
 import { LINK_PROBE_INTERVAL_MS } from "../src/config";
 import { TEXT_COURSES_TAB } from "../src/ui/strings";
+import { coreReply } from "./helpers/coreMocks";
 
-const OIDC_TOKENS = { accessToken: "acc", refreshToken: "ref", expiresAt: Date.now() + 3600_000 };
-const HEALTH_OK = { status: "ok", checks: { db: true } };
+const OIDC_TOKENS = {
+  accessToken: "acc",
+  refreshToken: "ref",
+  expiresAt: Date.now() + 3600_000,
+};
+const HEALTH_OK = {
+  status: "ok",
+  checks: { db: true, migrations: true },
+} as const;
 
 /** In-memory storage area with the StorageArea shape. */
 function memoryArea(initial: Record<string, unknown>): StorageArea {
@@ -24,9 +32,16 @@ function memoryArea(initial: Record<string, unknown>): StorageArea {
   };
 }
 
-/** A health answer: 200 with the kata document, or 503 with a failing one. */
+/**
+ * A health answer: 200 with the kata document (typed through coreReply), or 503 with a failing one.
+ * The 503 stays a raw Response: the route declares only the 200 document and status 200, so coreReply cannot type it.
+ */
 const health = (up: boolean): Response =>
-  new Response(JSON.stringify(up ? HEALTH_OK : { status: "fail", checks: { db: false } }), { status: up ? 200 : 503 });
+  up
+    ? coreReply("GET /v1/health/deep", HEALTH_OK)
+    : new Response(JSON.stringify({ status: "fail", checks: { db: false } }), {
+        status: 503,
+      });
 
 describe("panel server link probe", () => {
   let root: HTMLElement;
@@ -52,11 +67,25 @@ describe("panel server link probe", () => {
   });
 
   async function boot(queue: unknown[] = []): Promise<void> {
-    const reply: PanelReply = { ok: true, data: [{ conceptId: 5, label: "ser", state: null, evidence: "" }] };
+    const reply: PanelReply = {
+      ok: true,
+      data: [{ conceptId: 5, label: "ser", state: null, evidence: "" }],
+    };
     const api: PanelChromeLike = {
       runtime: { sendMessage: vi.fn(async (_m: PanelMessage) => reply) },
-      storage: { local: memoryArea({ "kata.session": { baseUrl: "http://localhost:8000" }, "kata.oidc": OIDC_TOKENS, "kata.markQueue": queue }) },
-      permissions: { request: async () => true, remove: async () => true, onRemoved: { addListener: () => undefined } },
+      storage: {
+        local: memoryArea({
+          "kata.session": { baseUrl: "http://localhost:8000" },
+          "kata.oidc": OIDC_TOKENS,
+          "kata.markQueue": queue,
+        }),
+      },
+      permissions: {
+        request: async () => true,
+        contains: async () => true,
+        remove: async () => true,
+        onRemoved: { addListener: () => undefined },
+      },
       tabs: { query: async () => [] },
       fetchFn,
     };
@@ -64,8 +93,10 @@ describe("panel server link probe", () => {
     await vi.advanceTimersByTimeAsync(0);
   }
 
-  const scan = (): HTMLButtonElement | null => root.querySelector<HTMLButtonElement>("button.scan-page");
-  const indicator = (): string | undefined => root.querySelector(".connind")?.textContent ?? undefined;
+  const scan = (): HTMLButtonElement | null =>
+    root.querySelector<HTMLButtonElement>("button.scan-page");
+  const indicator = (): string | undefined =>
+    root.querySelector(".connind")?.textContent ?? undefined;
   const clickTab = async (name: string): Promise<void> => {
     root.querySelector(`.tab-${name}`)!.dispatchEvent(new MouseEvent("click"));
     await vi.advanceTimersByTimeAsync(0);
@@ -73,7 +104,10 @@ describe("panel server link probe", () => {
 
   it("probes the deep health route on open; up leaves Scan on", async () => {
     await boot();
-    expect(fetchFn).toHaveBeenCalledWith("http://localhost:8000/v1/health/deep", expect.anything());
+    expect(fetchFn).toHaveBeenCalledWith(
+      "http://localhost:8000/v1/health/deep",
+      expect.anything(),
+    );
     expect(scan()?.disabled).toBe(false);
     expect(indicator()).toBeDefined();
   });
@@ -84,11 +118,13 @@ describe("panel server link probe", () => {
     expect(scan()?.disabled).toBe(true);
     expect(indicator()).toContain("1");
     await clickTab("review");
-    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(true);
-    await clickTab("courses");
-    const generate = [...root.querySelectorAll<HTMLButtonElement>("section.courses-tab button")].find(
-      (b) => b.textContent === TEXT_COURSES_TAB[8],
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(
+      true,
     );
+    await clickTab("courses");
+    const generate = [
+      ...root.querySelectorAll<HTMLButtonElement>("section.courses-tab button"),
+    ].find((b) => b.textContent === TEXT_COURSES_TAB[8]);
     expect(generate?.disabled).toBe(true);
   });
 

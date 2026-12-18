@@ -128,7 +128,12 @@ def next_item(
 
 
 @router.post(
-    "/{ticket}/output", status_code=204, responses={404: {"description": "ticket not leased"}}
+    "/{ticket}/output",
+    status_code=204,
+    responses={
+        404: {"description": "unknown ticket, or a ticket leased to another user"},
+        422: {"description": "bad reply body; the signal is marked failed and the item is dropped"},
+    },
 )
 def post_output(
     ticket: int,
@@ -259,7 +264,9 @@ def _page_output(
 
 
 @router.post(
-    "/{ticket}/fail", status_code=204, responses={404: {"description": "ticket not leased"}}
+    "/{ticket}/fail",
+    status_code=204,
+    responses={404: {"description": "unknown ticket, or a ticket leased to another user"}},
 )
 def post_fail(ticket: int, ctx: FailCaller, conn: Conn, store: ImportStore, lane: Lane) -> Response:
     """Give a leased question back. It is retried once; on the final drop its signal is marked failed."""
@@ -291,7 +298,7 @@ def _ticket_not_found() -> JSONResponse:
 @router.get(
     "/{ticket}/usage",
     response_model=UsageOut,
-    responses={404: {"description": "ticket not leased"}},
+    responses={404: {"description": "unknown ticket, or a ticket leased to another user"}},
 )
 def read_exam_usage(
     ticket: int, ctx: OutputCaller, conn: Conn, store: ImportStore, lane: Lane
@@ -306,7 +313,12 @@ def read_exam_usage(
 
 
 @router.post(
-    "/{ticket}/usage", status_code=204, responses={404: {"description": "ticket not leased"}}
+    "/{ticket}/usage",
+    status_code=204,
+    responses={
+        404: {"description": "unknown ticket, or a ticket leased to another user"},
+        422: {"description": "negative or non-integer micro_usd"},
+    },
 )
 def record_exam_usage(
     ticket: int,

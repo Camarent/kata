@@ -19,6 +19,7 @@ import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user, get_cfg, require_feature
 from kata_core.auth.service import UserContext
@@ -33,6 +34,41 @@ from kata_core.trainer.progress import (
 from kata_core.trainer.store import get_course
 
 router = APIRouter(prefix="/v1/courses", dependencies=[Depends(require_feature("trainer"))])
+
+
+class ProgressGetOut(BaseModel):
+    """GET 200: `doc` is the stored progress document, null before any save. Passed through as stored."""
+
+    revision: int
+    doc: dict[str, Any] | None
+
+
+class ProgressPutOut(BaseModel):
+    """PUT 200: the new revision, whether evidence was written, and the items it skipped."""
+
+    revision: int
+    evidence_written: int
+    skipped_items: int
+
+
+class ProgressRevisionConflictOut(BaseModel):
+    """PUT 412: the current revision and document; the client merges from these and retries."""
+
+    revision: int
+    doc: dict[str, Any] | None
+
+
+# Error statuses of PUT and PATCH progress; PATCH adds its own 412 wording.
+_PROGRESS_WRITE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    428: {"description": "no `If-Match` header"},
+    400: {"description": "`If-Match` not a revision number, or body malformed"},
+    413: {"description": "body above `[trainer] max_progress_bytes`"},
+    412: {
+        "description": "revision mismatch; the body's `revision` and `doc` hold the current document"
+    },
+    409: {"description": "course not ready"},
+    404: {"description": "course not found or not the caller's"},
+}
 
 Caller = Annotated[UserContext, Depends(current_user)]
 READY = "ready"
@@ -108,7 +144,9 @@ async def _read_doc(request: Request, cfg: Config) -> dict[str, Any]:
         try:
             length = int(declared)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail="Content-Length must be an integer") from exc
+            raise HTTPException(
+                status_code=400, detail="Content-Length must be an integer"
+            ) from exc
         if length > cap:
             raise HTTPException(status_code=413, detail="progress document too large")
     raw = bytearray()
@@ -151,16 +189,34 @@ def _save(
     )
 
 
-@router.get("/{course_id}/progress")
+@router.get(
+    "/{course_id}/progress",
+    responses={
+        200: {"model": ProgressGetOut},
+        404: {"description": "course not found or not the caller's"},
+    },
+)
 def get_progress_doc(course_id: int, ctx: Caller, conn: Conn) -> JSONResponse:
     """The course's progress document and its revision. 404 for a missing or foreign course."""
     if get_course(conn, ctx.user_id, course_id) is None:
         raise HTTPException(status_code=404, detail="course not found")
     revision, doc = get_progress(conn, ctx.user_id, course_id)
-    return JSONResponse(content={"revision": revision, "doc": doc}, headers={"ETag": _etag(revision)})
+    return JSONResponse(
+        content={"revision": revision, "doc": doc}, headers={"ETag": _etag(revision)}
+    )
 
 
-@router.put("/{course_id}/progress")
+@router.put(
+    "/{course_id}/progress",
+    responses={
+        200: {"model": ProgressPutOut},
+        **_PROGRESS_WRITE_RESPONSES,
+        412: {
+            "model": ProgressRevisionConflictOut,
+            "description": "revision mismatch; the body's `revision` and `doc` hold the current document",
+        },
+    },
+)
 async def put_progress_doc(
     course_id: int,
     request: Request,
@@ -182,7 +238,16 @@ async def put_progress_doc(
     return await run_in_threadpool(_save, conn, cfg, ctx.user_id, course_id, expected, store)
 
 
-@router.patch("/{course_id}/progress")
+@router.patch(
+    "/{course_id}/progress",
+    responses={
+        **_PROGRESS_WRITE_RESPONSES,
+        412: {
+            "description": "revision mismatch, or no document stored yet (revision 0, `doc` null): "
+            "PUT first"
+        },
+    },
+)
 async def patch_progress_doc(
     course_id: int,
     request: Request,

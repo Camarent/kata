@@ -12,8 +12,8 @@ const PAGE: ConceptScanPage = {
 const OPTS = { pollMs: 0, maxWaitMs: 1000 };
 
 const CACHED: ScanClassification = {
-  areaId: 3,
-  topicId: 7,
+  area_id: 3,
+  topic_id: 7,
   area: "Networking",
   topic: "Transport",
   candidates: [],
@@ -74,7 +74,8 @@ const running: JobStatus = { status: "running", topic: null, known: null };
 const failed: JobStatus = { status: "failed", topic: null, known: null };
 
 interface FakeOptions {
-  cached?: ScanClassification | null;
+  /** A cached classification, possibly partial: a missing field stands for the malformed value the test wants. */
+  cached?: Partial<ScanClassification> | null;
   classifyJob?: JobStatus[];
   /** Status script of the extract jobs that carry each block id, in poll order; the last status repeats. */
   extractJobs?: Partial<Record<number, JobStatus[]>>;
@@ -364,7 +365,7 @@ describe("runConceptScan", () => {
   });
 
   it("returns an error when a cached classification has no area id", async () => {
-    const client = fakeClient({ cached: { ...CACHED, areaId: undefined } });
+    const client = fakeClient({ cached: { ...CACHED, area_id: undefined } });
     expect(await runConceptScan(asClient(client), PAGE, OPTS)).toEqual({ error: "classification has no area id" });
     expect(client.scanExtract).not.toHaveBeenCalled();
   });

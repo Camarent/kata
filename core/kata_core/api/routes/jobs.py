@@ -133,7 +133,11 @@ def _topic_ref(conn: psycopg.Connection[Any], topic_id: int) -> TopicRef:
     return TopicRef(id=int(row[0]), category=str(row[1]), label=str(row[2]))
 
 
-@router.post("", response_model=EnqueueResponse)
+@router.post(
+    "",
+    response_model=EnqueueResponse,
+    responses={422: {"description": "a modelhost kind whose payload its allow-list refuses"}},
+)
 def create_job(body: EnqueueRequest, ctx: Caller, conn: Conn) -> EnqueueResponse:
     """Queue a job of `kind` (tag when none) for the caller.
 
@@ -150,7 +154,17 @@ def create_job(body: EnqueueRequest, ctx: Caller, conn: Conn) -> EnqueueResponse
     return EnqueueResponse(id=enqueue(conn, ctx.user_id, body.payload, kind=body.kind))
 
 
-@router.get("/next", response_model=ClaimResponse, responses={204: {"description": "none queued"}})
+@router.get(
+    "/next",
+    response_model=ClaimResponse,
+    responses={204: {"description": "none queued"}},
+    description=(
+        "Lease the caller's oldest claimable job of the `?kind=` kinds (tag when none). "
+        "204 when none.\n\n"
+        "relay.chat and relay.cloud calls are leased by /relay/next only: they are left out here. "
+        "A 204 means nothing queued for the requested kinds."
+    ),
+)
 def next_job(
     ctx: WorkerCaller,
     conn: Conn,
@@ -191,7 +205,11 @@ def next_job(
     )
 
 
-@router.post("/{job_id}/result", status_code=204)
+@router.post(
+    "/{job_id}/result",
+    status_code=204,
+    responses={404: {"description": "job not found or not leased by the caller"}},
+)
 def report_result(
     job_id: int, body: ResultRequest, ctx: ResultCaller, conn: Conn, lease: LeaseQuery = None
 ) -> Response:
@@ -208,7 +226,15 @@ def report_result(
     return Response(status_code=204)
 
 
-@router.post("/{job_id}/output", status_code=204)
+@router.post(
+    "/{job_id}/output",
+    status_code=204,
+    responses={
+        404: {"description": "job not found or not leased by the caller"},
+        413: {"description": "output above [jobs] max_output_bytes"},
+        422: {"description": "the job kind has no output hook (nothing stored)"},
+    },
+)
 def report_output(
     job_id: int,
     body: OutputRequest,
@@ -258,7 +284,25 @@ def report_output(
     return Response(status_code=204)
 
 
-@router.post("/{job_id}/fail", status_code=204)
+@router.post(
+    "/{job_id}/fail",
+    status_code=204,
+    responses={
+        404: {"description": "job not found or not leased by the caller"},
+        422: {
+            "description": (
+                "an unknown error code, more than 8 detail entries, a bad provider "
+                "or an outcome outside FailureOutcome"
+            )
+        },
+    },
+    description=(
+        "Mark a job the caller leased as failed; a `error` code is stored first as the output "
+        '`{"error": code}`.\n\n'
+        "The optional detail holds at most 8 entries, stored beside the code. "
+        "404 when the job is not the caller's or not leased. 422 for a code outside the fixed set."
+    ),
+)
 def report_failure(
     job_id: int,
     ctx: FailCaller,
@@ -285,7 +329,11 @@ def report_failure(
     return Response(status_code=204)
 
 
-@router.get("/{job_id}", response_model=JobStatusResponse)
+@router.get(
+    "/{job_id}",
+    response_model=JobStatusResponse,
+    responses={404: {"description": "job not found"}},
+)
 def job_status(job_id: int, ctx: Caller, conn: Conn) -> JobStatusResponse:
     """Status of the caller's job. `known` is computed from the caller's marks. 404 for other users' jobs."""
     job = get_job(conn, job_id, ctx.user_id)

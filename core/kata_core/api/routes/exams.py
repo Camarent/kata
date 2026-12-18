@@ -68,7 +68,18 @@ def _out(stored: StoredResult) -> ExamOut:
     )
 
 
-@router.post("/import", response_model=ExamOut)
+@router.post(
+    "/import",
+    response_model=ExamOut,
+    responses={
+        413: {"description": "the body is over [exams] max_import_bytes"},
+        422: {
+            "description": (
+                "the payload is malformed, not UTF-8, or names a concept the caller cannot see"
+            )
+        },
+    },
+)
 async def import_exam(request: Request, ctx: Caller, conn: Conn, cfg: Cfg) -> ExamOut:
     """Body: the exam result JSON (see kata_core.exams.parse). Stores it as pending and changes no mark.
     422 when the payload is malformed, is not UTF-8, or names a concept the caller cannot see.
@@ -87,7 +98,14 @@ async def import_exam(request: Request, ctx: Caller, conn: Conn, cfg: Cfg) -> Ex
     return _out(stored)
 
 
-@router.post("/{result_id}/confirm", response_model=ExamOut)
+@router.post(
+    "/{result_id}/confirm",
+    response_model=ExamOut,
+    responses={
+        404: {"description": "the result or a concept is not the caller's or not visible"},
+        409: {"description": "the result is not pending"},
+    },
+)
 def confirm_exam(result_id: int, body: ConfirmIn, ctx: Caller, conn: Conn) -> ExamOut:
     """Confirm the listed concepts of the caller's pending result; correct ones are marked Known.
     404 when the result or a concept is not the caller's or not visible; 409 when the result is not pending."""
@@ -100,7 +118,14 @@ def confirm_exam(result_id: int, body: ConfirmIn, ctx: Caller, conn: Conn) -> Ex
     return _out(stored)
 
 
-@router.post("/{result_id}/dismiss", response_model=ExamOut)
+@router.post(
+    "/{result_id}/dismiss",
+    response_model=ExamOut,
+    responses={
+        404: {"description": "the result is not the caller's"},
+        409: {"description": "the result is not pending"},
+    },
+)
 def dismiss_exam(result_id: int, ctx: Caller, conn: Conn) -> ExamOut:
     """Dismiss the caller's pending result. Marks are unchanged. 404 when not the caller's; 409 when not pending."""
     try:

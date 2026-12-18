@@ -114,6 +114,35 @@ class PageIn(BaseModel):
     text: str
 
 
+class RuleOut(BaseModel):
+    id: str
+    container: str
+    option: str
+    question: str
+    picked: str
+    groupBy: str | None
+
+
+class RulesOut(BaseModel):
+    version: int
+    rules: list[RuleOut]
+
+
+class SignalAcceptedOut(BaseModel):
+    position: int
+    status: str
+
+
+class SignalRepeatOut(BaseModel):
+    position: int
+    recorded: bool
+
+
+class PageAcceptedOut(BaseModel):
+    status: str
+    queued: bool
+
+
 class SessionOut(BaseModel):
     id: int
     site_host: str
@@ -145,7 +174,11 @@ def start(ctx: Caller, conn: Conn, cfg: Cfg, body: StartIn | None = None) -> Ses
     return _session_out(row, timeout)
 
 
-@router.get("/sessions/{session_id}", response_model=SessionOut)
+@router.get(
+    "/sessions/{session_id}",
+    response_model=SessionOut,
+    responses={404: {"description": "another user's session id, or an unknown id"}},
+)
 def get_one(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> SessionOut:
     """One of the user's sessions. 404 for another user's id or an unknown id."""
     timeout = _idle_timeout(cfg)
@@ -161,7 +194,12 @@ def _rules_path(cfg: Config) -> Path:
     return Path(configured) if configured else SHIPPED_RULES_PATH
 
 
-@router.get("/rules", dependencies=[Depends(current_user)])
+@router.get(
+    "/rules",
+    dependencies=[Depends(current_user)],
+    response_model=RulesOut,
+    responses={503: {"description": "rules file cannot be read or fails its checks"}},
+)
 def get_rules(cfg: Cfg) -> dict[str, Any]:
     """The answer-detection rules the extension reads. The file is read on every request.
 
@@ -181,7 +219,11 @@ def get_rules(cfg: Cfg) -> dict[str, Any]:
     return {"version": rule_set.version, "rules": [asdict(rule) for rule in rule_set.rules]}
 
 
-@router.post("/sessions/{session_id}/end", response_model=SessionOut)
+@router.post(
+    "/sessions/{session_id}/end",
+    response_model=SessionOut,
+    responses={404: {"description": "another user's session id, or an unknown id"}},
+)
 def end(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> SessionOut:
     """End the session by the user's button. Idempotent: a session already ended returns 200 unchanged."""
     timeout = _idle_timeout(cfg)
@@ -191,7 +233,14 @@ def end(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> SessionOut:
     return _session_out(row, timeout)
 
 
-@router.post("/sessions/{session_id}/result", response_model=SessionOut)
+@router.post(
+    "/sessions/{session_id}/result",
+    response_model=SessionOut,
+    responses={
+        404: {"description": "another user's session id, or an unknown id"},
+        422: {"description": "score over the cap"},
+    },
+)
 def post_result(session_id: int, body: ResultIn, ctx: Caller, conn: Conn, cfg: Cfg) -> SessionOut:
     """Store the exam result on the session. 422 when the score is over the cap."""
     timeout = _idle_timeout(cfg)
@@ -209,7 +258,18 @@ def post_result(session_id: int, body: ResultIn, ctx: Caller, conn: Conn, cfg: C
     return _session_out(stored, timeout)
 
 
-@router.post("/sessions/{session_id}/signals")
+@router.post(
+    "/sessions/{session_id}/signals",
+    status_code=202,
+    responses={
+        200: {"model": SignalRepeatOut},
+        202: {"model": SignalAcceptedOut},
+        404: {"description": "another user's session id, or an unknown id"},
+        409: {"description": "session ended"},
+        422: {"description": "question over max_question_chars"},
+        503: {"description": "analysis lane full; the row is marked failed"},
+    },
+)
 def post_signal(
     session_id: int, body: SignalIn, ctx: Caller, conn: Conn, cfg: Cfg, lane: Lane
 ) -> JSONResponse:
@@ -262,7 +322,17 @@ def post_signal(
     )
 
 
-@router.post("/sessions/{session_id}/pages")
+@router.post(
+    "/sessions/{session_id}/pages",
+    status_code=202,
+    responses={
+        202: {"model": PageAcceptedOut},
+        404: {"description": "another user's session id, or an unknown id"},
+        409: {"description": "session ended"},
+        413: {"description": "page over max_page_chars"},
+        503: {"description": "analysis lane full"},
+    },
+)
 def post_page(
     session_id: int, body: PageIn, ctx: Caller, conn: Conn, cfg: Cfg, lane: Lane
 ) -> JSONResponse:

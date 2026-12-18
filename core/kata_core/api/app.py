@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
+from kata_core.api.openapi_meta import mount_openapi_meta
 from kata_core.api.routes import include_routers
 from kata_core.config import Config
 
@@ -12,4 +13,5 @@ def create_app(cfg: Config) -> FastAPI:  # noqa: V103 - app factory, called by t
     app = FastAPI()
     app.state.cfg = cfg
     include_routers(app)
+    mount_openapi_meta(app)
     return app

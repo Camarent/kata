@@ -17,11 +17,11 @@ import { PinPositionStore } from "../src/ui/card/pinPosition";
 import { mountPin } from "../src/ui/card/pin";
 import type { ScanProgressMessage } from "../src/messages";
 import { SETTINGS_KEYS } from "../src/settingsStore";
+import { readText } from "./helpers/nodeFs";
+import { coreReply, fakeCoreFetch, type CoreCall, type CoreFetch, type CoreHandlers } from "./helpers/coreMocks";
 import type * as PinModule from "../src/ui/card/pin";
 import { queryDeep } from "./helpers/shadow";
 import { SCREENS } from "../src/ui/panel/screens";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
 // mountPin passes through to the real one; the scan-status test swaps it once to run a scan mid-mount.
 vi.mock("../src/ui/card/pin", async (importOriginal) => {
@@ -29,10 +29,11 @@ vi.mock("../src/ui/card/pin", async (importOriginal) => {
   return { ...actual, mountPin: vi.fn(actual.mountPin) };
 });
 
+/** The request the fake core saw at `index`. */
+const sentTo = (fetchImpl: CoreFetch, index = 0): CoreCall => fetchImpl.calls[index];
+
 /** The approved screen inventory: every id here must have a registry entry. */
-const INVENTORY: { id: string; surface: string }[] = JSON.parse(
-  readFileSync(join(process.cwd(), "tests/fixtures/screen-inventory.json"), "utf-8"),
-);
+const INVENTORY: { id: string; surface: string }[] = JSON.parse(readText("tests/fixtures/screen-inventory.json"));
 
 const LONG = "This paragraph is long enough to count as a readable block of page text.";
 const TOPIC = { id: 1, category: "ts", label: "Generics" };
@@ -279,18 +280,20 @@ describe("background wiring", () => {
       "kata.session": { baseUrl: "http://127.0.0.1:8080" },
       "kata.pending": [3],
     });
-    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 })) as unknown as typeof fetch;
+    const fetchImpl = fakeCoreFetch({
+      "PUT /marks/{topic_id}": () => ({ topic_id: 3, topic: "t", category: "c", status: "known" }),
+    });
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
     chrome.click({ windowId: 2 });
     expect(chrome.open).toHaveBeenCalledWith({ windowId: 2 });
-    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled());
+    await vi.waitFor(() => expect(fetchImpl.calls.length).toBeGreaterThan(0));
     await vi.waitFor(async () => expect(await area.get("kata.markQueue")).toEqual({ "kata.markQueue": [] }));
   });
 
   it("opens the panel through sidebarAction when the browser has no sidePanel", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
-    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 })) as unknown as typeof fetch;
+    const fetchImpl = fakeCoreFetch({});
     const chrome = fakeChrome();
     const sidebarOpen = vi.fn(async () => undefined);
     const api: ChromeLike = { ...chrome.api, sidePanel: undefined, sidebarAction: { open: sidebarOpen } };
@@ -302,7 +305,7 @@ describe("background wiring", () => {
 
   it("opens the side panel for a card:openPanel message from a page tab", async () => {
     const chrome = fakeChrome();
-    wireBackground(chrome.api, createBackend(chrome.api, memoryArea(), vi.fn() as unknown as typeof fetch));
+    wireBackground(chrome.api, createBackend(chrome.api, memoryArea(), fakeCoreFetch({})));
     expect(await chrome.send({ type: "card:openPanel" }, { tab: { id: 7, windowId: 4 } })).toBeUndefined();
     expect(chrome.open).toHaveBeenCalledWith({ windowId: 4 });
     chrome.open.mockClear();
@@ -312,9 +315,9 @@ describe("background wiring", () => {
 
   it("known click while the core is offline returns queued", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
-    const fetchImpl = vi.fn(async () => {
+    const fetchImpl: typeof fetch = vi.fn(async () => {
       throw new TypeError("fetch failed");
-    }) as unknown as typeof fetch;
+    });
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
     const reply = (await chrome.send({ type: "panel:known", topicId: 9 })) as PanelReply;
@@ -326,15 +329,10 @@ describe("background wiring", () => {
 
   it("scan message asks the active tab for blocks and polls each job", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
-    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "POST" && url.endsWith("/jobs")) {
-        return new Response(JSON.stringify({ id: 1 }), { status: 201 });
-      }
-      return new Response(JSON.stringify({ status: "done", topic: { id: 5, category: "c", label: "l" }, known: false }), {
-        status: 200,
-      });
-    }) as unknown as typeof fetch;
+    const fetchImpl = fakeCoreFetch({
+      "POST /jobs": () => coreReply("POST /jobs", { id: 1 }),
+      "GET /jobs/{job_id}": () => coreReply("GET /jobs/{job_id}", { status: "done", topic: { id: 5, category: "c", label: "l" }, known: false }),
+    });
     const chrome = fakeChrome({ sendMessage: vi.fn(async () => ({ blocks: [{ id: "b1", text: LONG }] })) });
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
     const reply = (await chrome.send({ type: "panel:scan" })) as PanelReply;
@@ -362,27 +360,18 @@ describe("background wiring", () => {
 
   it("review merges each concept mark with its lesson check, mark state wins", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
-    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "POST" && url.endsWith("/lesson-check")) {
-        return new Response(
-          JSON.stringify({
-            results: [
-              { concept_id: 1, label: "A", state: "abstain", source: "", evidence: "" },
-              { concept_id: 2, label: "B", state: "learning", source: "", evidence: "from check" },
-            ],
-          }),
-          { status: 200 },
-        );
-      }
-      return new Response(
-        JSON.stringify([
-          { concept_id: 1, label: "A", state: "known", evidence: "marked", created_at: "", updated_at: "" },
-          { concept_id: 2, label: "B", state: "new", evidence: "", created_at: "", updated_at: "" },
-        ]),
-        { status: 200 },
-      );
-    }) as unknown as typeof fetch;
+    const fetchImpl = fakeCoreFetch({
+      "POST /lesson-check": () => ({
+        results: [
+          { concept_id: 1, label: "A", state: "abstain", source: "", evidence: "" },
+          { concept_id: 2, label: "B", state: "learning", source: "", evidence: "from check" },
+        ],
+      }),
+      "GET /concepts/marks": () => [
+        { concept_id: 1, label: "A", state: "known", evidence: "marked", created_at: "", updated_at: "" },
+        { concept_id: 2, label: "B", state: "new", evidence: "", created_at: "", updated_at: "" },
+      ],
+    });
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
     const reply = (await chrome.send({ type: "panel:review" })) as PanelReply;
@@ -393,43 +382,49 @@ describe("background wiring", () => {
         { conceptId: 2, label: "B", state: "new", evidence: "", onPage: false },
       ],
     });
-    const checkCall = vi.mocked(fetchImpl).mock.calls.find(([input]) => String(input).endsWith("/lesson-check"));
-    expect(JSON.parse(String(checkCall?.[1]?.body))).toEqual({ concept_ids: [1, 2] });
+    const checkCall = fetchImpl.calls.find((call) => call.url.pathname.endsWith("/lesson-check"));
+    expect(checkCall?.body).toEqual({ concept_ids: [1, 2] });
   });
 
   it("review with no concept marks returns no rows and makes no lesson-check call", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })) as unknown as typeof fetch;
+    const fetchImpl = fakeCoreFetch({
+      "GET /concepts/marks": () => [],
+    });
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
     const reply = (await chrome.send({ type: "panel:review" })) as PanelReply;
     expect(reply).toEqual({ ok: true, data: [] });
-    const urls = vi.mocked(fetchImpl).mock.calls.map(([input]) => String(input));
-    expect(urls.some((url) => url.endsWith("/lesson-check"))).toBe(false);
+    expect(fetchImpl.calls.some((call) => call.url.pathname.endsWith("/lesson-check"))).toBe(false);
   });
 
   it("setConcept PUTs the new state of one concept mark", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({}), { status: 200 })) as unknown as typeof fetch;
+    const markReply = { concept_id: 3, label: "x", state: "known", evidence: "", created_at: "", updated_at: "" } as const;
+    const fetchImpl = fakeCoreFetch({
+      "PUT /concepts/{concept_id}/mark": () => markReply,
+    });
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
     const reply = (await chrome.send({ type: "panel:setConcept", conceptId: 3, state: "known" })) as PanelReply;
     expect(reply).toEqual({ ok: true });
-    const [input, init] = vi.mocked(fetchImpl).mock.calls[0] as unknown as [string, RequestInit];
-    expect(String(input).endsWith("/concepts/3/mark")).toBe(true);
-    expect(init.method).toBe("PUT");
-    expect(JSON.parse(String(init.body))).toEqual({ state: "known", evidence: "" });
+    const [call] = fetchImpl.calls;
+    expect(call?.url.pathname.endsWith("/concepts/3/mark")).toBe(true);
+    expect(call?.method).toBe("PUT");
+    expect(call?.body).toEqual({ state: "known", evidence: "" });
   });
 
   it("setConcept offline queues the mark, the pending count shows it, and flush sends in order", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     let online = false;
     const sent: string[] = [];
-    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
-      if (!online) throw new TypeError("fetch failed");
-      sent.push(String(input));
-      return new Response(JSON.stringify({}), { status: 200 });
-    }) as unknown as typeof fetch;
+    const fetchImpl = fakeCoreFetch({
+      "PUT /concepts/{concept_id}/mark": (req) => {
+        if (!online) throw new TypeError("fetch failed");
+        sent.push(req.url.pathname);
+        return { concept_id: 3, label: "x", state: "known", evidence: "", created_at: "", updated_at: "" };
+      },
+    });
     const chrome = fakeChrome();
     const backend = createBackend(chrome.api, area, fetchImpl);
     wireBackground(chrome.api, backend);
@@ -444,7 +439,8 @@ describe("background wiring", () => {
 
   it("setConcept rethrows an auth error instead of queueing it", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
-    const fetchImpl = vi.fn(async () => new Response(null, { status: 401 })) as unknown as typeof fetch;
+    // Raw 401: the auth-rejected reply is the one non-core-shaped answer kept raw.
+    const fetchImpl: typeof fetch = vi.fn(async () => new Response(null, { status: 401 }));
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
     const reply = (await chrome.send({ type: "panel:setConcept", conceptId: 3, state: "known" })) as PanelReply;
@@ -480,20 +476,12 @@ describe("background wiring", () => {
       open_url: status === "ready" ? openUrl : null,
       created_at: "",
       updated_at: "",
+      version: 1,
     });
-    return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith("/v1/courses")) {
-        return new Response(
-          JSON.stringify({ items: [course(4, "ready"), course(5, "processing")], limit: 5, total: 2 }),
-          { status: 200 },
-        );
-      }
-      if (init?.method === "DELETE" && url.endsWith("/v1/courses/4")) {
-        return new Response(null, { status: 204 });
-      }
-      return new Response(JSON.stringify({ detail: "not found" }), { status: 404 });
-    }) as unknown as typeof fetch;
+    return fakeCoreFetch({
+      "GET /v1/courses": () => ({ items: [course(4, "ready"), course(5, "processing")], limit: 5, total: 2, next_before_id: null }),
+      "DELETE /v1/courses/{course_id}": () => undefined,
+    });
   }
   const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
 
@@ -503,7 +491,7 @@ describe("background wiring", () => {
     const reply = (await chrome.send({ type: "panel:courses" })) as PanelReply;
     expect(reply).toEqual({
       ok: true,
-      data: { items: [{ id: 4, title: "Course 4", created_at: "", concept_ids: [] }], limit: 5, total: 2 },
+      data: { items: [{ id: 4, title: "Course 4", version: 1, created_at: "", concept_ids: [] }], limit: 5, total: 2 },
     });
   });
 
@@ -513,38 +501,39 @@ describe("background wiring", () => {
     wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const reply = (await chrome.send({ type: "panel:deleteCourse", courseId: 4 })) as PanelReply;
     expect(reply).toEqual({ ok: true });
-    const deleteCall = vi.mocked(fetchImpl).mock.calls.find(([, init]) => init?.method === "DELETE");
-    expect(String(deleteCall?.[0])).toBe("http://127.0.0.1:8080/v1/courses/4");
+    const deleteCall = fetchImpl.calls.find((call) => call.method === "DELETE");
+    expect(deleteCall?.url.href).toBe("http://127.0.0.1:8080/v1/courses/4");
   });
 
   it("deleteCourse replies ok when the course is already gone (404)", async () => {
     const chrome = fakeChrome();
-    const gone = vi.fn(async () => new Response(JSON.stringify({ detail: "not found" }), { status: 404 }));
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), gone as unknown as typeof fetch));
+    const gone = fakeCoreFetch({
+      "DELETE /v1/courses/{course_id}": () => coreError(404, "not found"),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), gone));
     expect(await chrome.send({ type: "panel:deleteCourse", courseId: 4 })).toEqual({ ok: true });
   });
 
-  /** Fake core that answers every call with one status and body; the request is kept for inspection. */
-  function createFetch(status: number, body: unknown) {
-    return vi.fn(async () => new Response(JSON.stringify(body), { status }));
-  }
-
   it("createCourse posts the title and replies ok on 202", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = createFetch(202, { id: 6, title: "Rust basics", status: "processing" });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /v1/courses": () => coreReply("POST /v1/courses", queuedCourse(6, "Rust basics"), { status: 202 }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const reply = (await chrome.send({ type: "panel:createCourse", title: "Rust basics" })) as PanelReply;
     expect(reply).toEqual({ ok: true });
-    const [url, init] = vi.mocked(fetchImpl).mock.calls[0] as [RequestInfo | URL, RequestInit];
-    expect(String(url)).toBe("http://127.0.0.1:8080/v1/courses");
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body))).toEqual({ title: "Rust basics" });
+    const [call] = fetchImpl.calls;
+    expect(call?.url.href).toBe("http://127.0.0.1:8080/v1/courses");
+    expect(call?.method).toBe("POST");
+    expect(call?.body).toEqual({ title: "Rust basics" });
   });
 
   it("createCourse replies with the core status and course_limit code on 409", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = createFetch(409, { detail: { code: "course_limit", message: "course limit of 3 reached" } });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /v1/courses": () => coreError(409, { code: "course_limit", message: "course limit of 3 reached" }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const reply = (await chrome.send({ type: "panel:createCourse", title: "X" })) as PanelReply;
     expect(reply).toMatchObject({ ok: false, status: 409, code: "course_limit" });
     expect(reply).toEqual(expect.objectContaining({ error: expect.any(String) }));
@@ -552,27 +541,34 @@ describe("background wiring", () => {
 
   it("createCourse replies with the course_name_taken code on 409", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = createFetch(409, { detail: { code: "course_name_taken", message: "taken" } });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /v1/courses": () => coreError(409, { code: "course_name_taken", message: "taken" }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const reply = (await chrome.send({ type: "panel:createCourse", title: "X" })) as PanelReply;
     expect(reply).toMatchObject({ ok: false, status: 409, code: "course_name_taken" });
   });
 
   it("regenerateCourse posts to the core regenerate route and replies ok on 202", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = createFetch(202, { id: 7, title: "Rust basics", status: "processing" });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /v1/courses/{course_id}/regenerate": () =>
+        coreReply("POST /v1/courses/{course_id}/regenerate", queuedCourse(7, "Rust basics"), { status: 202 }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const reply = (await chrome.send({ type: "panel:regenerateCourse", courseId: 7 })) as PanelReply;
     expect(reply).toEqual({ ok: true });
-    const [url, init] = vi.mocked(fetchImpl).mock.calls[0] as [RequestInfo | URL, RequestInit];
-    expect(String(url)).toBe("http://127.0.0.1:8080/v1/courses/7/regenerate");
-    expect(init.method).toBe("POST");
+    const [call] = fetchImpl.calls;
+    expect(call?.url.href).toBe("http://127.0.0.1:8080/v1/courses/7/regenerate");
+    expect(call?.method).toBe("POST");
   });
 
   it("regenerateCourse replies with the core status and code on 409", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = createFetch(409, { detail: { code: "course_limit", message: "course limit of 3 reached" } });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /v1/courses/{course_id}/regenerate": () => coreError(409, { code: "course_limit", message: "course limit of 3 reached" }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const reply = (await chrome.send({ type: "panel:regenerateCourse", courseId: 7 })) as PanelReply;
     expect(reply).toMatchObject({ ok: false, status: 409, code: "course_limit" });
   });
@@ -589,8 +585,10 @@ describe("background wiring", () => {
     "openCourse on a %s course without open_url shows the not-published text and opens no tab",
     async (publishState) => {
       const chrome = fakeChrome();
-      const unpublished = { id: 6, title: "C6", status: "ready", concept_ids: [], error: null, publish_state: publishState, open_url: null, created_at: "", updated_at: "" };
-      const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ items: [unpublished], limit: 5, total: 1 }), { status: 200 })) as unknown as typeof fetch;
+      const unpublished = { id: 6, title: "C6", status: "ready", concept_ids: [], error: null, publish_state: publishState, open_url: null, created_at: "", updated_at: "", version: 1 };
+      const fetchImpl = fakeCoreFetch({
+        "GET /v1/courses": () => coreReply("GET /v1/courses", { items: [unpublished], limit: 5, total: 1, next_before_id: null }),
+      });
       wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
       const reply = (await chrome.send({ type: "panel:openCourse", courseId: 6 })) as PanelReply;
       expect(reply).toEqual({ ok: false, error: "This course is not published yet." });
@@ -601,7 +599,10 @@ describe("background wiring", () => {
   it("openCourse treats a course without the open_url field as not published", async () => {
     const chrome = fakeChrome();
     const older = { id: 6, title: "C6", status: "ready", concept_ids: [], error: null, publish_state: "ready", created_at: "", updated_at: "" };
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ items: [older], limit: 5, total: 1 }), { status: 200 })) as unknown as typeof fetch;
+    // Raw body on purpose: the schema requires open_url, and this test simulates an older core that omits it.
+    const fetchImpl = fakeCoreFetch({
+      "GET /v1/courses": () => new Response(JSON.stringify({ items: [older], limit: 5, total: 1 }), { status: 200 }),
+    });
     wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const reply = (await chrome.send({ type: "panel:openCourse", courseId: 6 })) as PanelReply;
     expect(reply).toEqual({ ok: false, error: "This course is not published yet." });
@@ -650,6 +651,31 @@ describe("background wiring", () => {
   });
 });
 
+/** A course the core answers with while it builds: the full course shape, status 202 on create and regenerate. */
+function queuedCourse(id: number, title: string) {
+  return {
+    id,
+    title,
+    status: "processing",
+    concept_ids: [],
+    error: null,
+    publish_state: "building",
+    open_url: null,
+    job_id: 1,
+    created_at: "",
+    updated_at: "",
+    version: 1,
+  };
+}
+
+/**
+ * Core error reply (a `detail` body with a non-success status). coreReply builds success replies only,
+ * so error replies stay raw Responses.
+ */
+function coreError(status: number, detail: unknown): Response {
+  return new Response(JSON.stringify({ detail }), { status, headers: { "Content-Type": "application/json" } });
+}
+
 /** chrome.identity fake for the browser sign-in: the redirect carries the code and the state of the request. */
 function signInIdentity(): NonNullable<ChromeLike["identity"]> {
   return {
@@ -663,155 +689,173 @@ function signInIdentity(): NonNullable<ChromeLike["identity"]> {
  * endpoint; each answer can be replaced.
  */
 function signInFetch(
-  health: () => Response = () => new Response(JSON.stringify({ status: "ok", checks: {} }), { status: 200 }),
+  health: () => Response = () => coreReply("GET /v1/health/deep", { status: "ok", checks: { db: true, migrations: true } }),
   token: () => Response = () =>
     new Response(JSON.stringify({ access_token: "acc-new", refresh_token: "ref-new", expires_in: 3600 }), { status: 200 }),
-) {
+): typeof fetch {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.endsWith("/v1/health/deep")) return health();
+    // Pocket ID replies (issuer, token) are not core routes, so they stay raw Responses.
     if (url.endsWith("/v1/oidc/extension-settings")) {
       return new Response(JSON.stringify({ issuer: "https://pocket-id.test", client_id: "kata-ext" }), { status: 200 });
     }
     return token();
-  }) as unknown as typeof fetch;
+  });
 }
 
 describe("background tracks, exam results and ignored list wiring", () => {
-  /** Fake core that answers every call with one status and body; the request is kept for inspection. */
-  const coreReply = (status: number, body: unknown) =>
-    vi.fn(async () => new Response(status === 204 ? null : JSON.stringify(body), { status }));
   const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
   const track = { id: 3, name: "Rust", deadline: "2026-12-01", priority: 1, status: "active", items: [], created_at: "", updated_at: "" };
-  const sentTo = (fetchImpl: unknown, index = 0) => vi.mocked(fetchImpl as ReturnType<typeof vi.fn>).mock.calls[index] as [RequestInfo | URL, RequestInit | undefined];
 
   it("tracks lists one page with the limit and the before_id query", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(200, { items: [track], next_before_id: null });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "GET /v1/tracks": () => coreReply("GET /v1/tracks", { items: [track], next_before_id: null }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const result = (await chrome.send({ type: "panel:tracks", limit: 5, beforeId: 12 })) as PanelReply;
     expect(result).toEqual({ ok: true, data: { items: [track], next_before_id: null } });
-    expect(String(sentTo(fetchImpl)[0])).toBe("http://127.0.0.1:8080/v1/tracks?limit=5&before_id=12");
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/v1/tracks?limit=5&before_id=12");
   });
 
   it("getTrack reads one track by id", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(200, track);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "GET /v1/tracks/{track_id}": () => coreReply("GET /v1/tracks/{track_id}", track),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:getTrack", trackId: 3 })).toEqual({ ok: true, data: track });
-    expect(String(sentTo(fetchImpl)[0])).toBe("http://127.0.0.1:8080/v1/tracks/3");
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/v1/tracks/3");
   });
 
   it("createTrack posts the track input and replies with the new track", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(201, track);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /v1/tracks": () => coreReply("POST /v1/tracks", track, { status: 201 }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const input = { name: "Rust", deadline: "2026-12-01" };
     expect(await chrome.send({ type: "panel:createTrack", input })).toEqual({ ok: true, data: track });
-    const [url, init] = sentTo(fetchImpl);
-    expect(String(url)).toBe("http://127.0.0.1:8080/v1/tracks");
-    expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toEqual(input);
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/v1/tracks");
+    expect(sentTo(fetchImpl).method).toBe("POST");
+    expect(sentTo(fetchImpl).body).toEqual(input);
   });
 
   it("patchTrack sends only the patch fields to the track", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(200, { ...track, status: "paused" });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "PATCH /v1/tracks/{track_id}": () => coreReply("PATCH /v1/tracks/{track_id}", { ...track, status: "paused" }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const reply = (await chrome.send({ type: "panel:patchTrack", trackId: 3, patch: { status: "paused" } })) as PanelReply;
     expect(reply).toEqual({ ok: true, data: { ...track, status: "paused" } });
-    const [url, init] = sentTo(fetchImpl);
-    expect(String(url)).toBe("http://127.0.0.1:8080/v1/tracks/3");
-    expect(init?.method).toBe("PATCH");
-    expect(JSON.parse(String(init?.body))).toEqual({ status: "paused" });
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/v1/tracks/3");
+    expect(sentTo(fetchImpl).method).toBe("PATCH");
+    expect(sentTo(fetchImpl).body).toEqual({ status: "paused" });
   });
 
   it("deleteTrack deletes the track and replies ok on 204", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(204, null);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "DELETE /v1/tracks/{track_id}": () => coreReply("DELETE /v1/tracks/{track_id}", undefined),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:deleteTrack", trackId: 3 })).toEqual({ ok: true });
-    expect(sentTo(fetchImpl)[1]?.method).toBe("DELETE");
+    expect(sentTo(fetchImpl).method).toBe("DELETE");
   });
 
   it("addDecisionPoint posts the point after a plan position", async () => {
     const chrome = fakeChrome();
-    const point = { id: 8, track_id: 3, after_position: 2, due_on: "2026-12-05" };
-    const fetchImpl = coreReply(201, point);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const point = { id: 8, track_id: 3, after_position: 2, due_on: "2026-12-05", choice: null, created_at: "", decided_at: null, status: "open", target_track_id: null };
+    const fetchImpl = fakeCoreFetch({
+      "POST /v1/tracks/{track_id}/decision-points": () => coreReply("POST /v1/tracks/{track_id}/decision-points", point, { status: 201 }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const input = { after_position: 2, due_on: "2026-12-05" };
     expect(await chrome.send({ type: "panel:addDecisionPoint", trackId: 3, input })).toEqual({ ok: true, data: point });
-    const [url, init] = sentTo(fetchImpl);
-    expect(String(url)).toBe("http://127.0.0.1:8080/v1/tracks/3/decision-points");
-    expect(JSON.parse(String(init?.body))).toEqual(input);
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/v1/tracks/3/decision-points");
+    expect(sentTo(fetchImpl).body).toEqual(input);
   });
 
   it("addQuizSource queues the URL and replies with the job id", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(202, { id: 9 });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /quiz/sources": () => coreReply("POST /quiz/sources", { id: 9 }, { status: 202 }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:addQuizSource", url: "https://example.org/q" })).toEqual({ ok: true, data: 9 });
-    const [url, init] = sentTo(fetchImpl);
-    expect(String(url)).toBe("http://127.0.0.1:8080/quiz/sources");
-    expect(JSON.parse(String(init?.body))).toEqual({ url: "https://example.org/q" });
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/quiz/sources");
+    expect(sentTo(fetchImpl).body).toEqual({ url: "https://example.org/q" });
   });
 
   it("panel:miniQuiz fetches the mini quiz and replies with its questions", async () => {
     const chrome = fakeChrome();
-    const questions = [{ id: 4, question: "What is SYN?" }];
-    const fetchImpl = coreReply(200, questions);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const questions = [{ id: 4, question: "What is SYN?", choices: ["SYN", "ACK"], licence: "CC0", source_url: "https://example.org/q", tier: 1 }];
+    const fetchImpl = fakeCoreFetch({
+      "GET /quiz/mini": () => coreReply("GET /quiz/mini", questions),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:miniQuiz" })).toEqual({ ok: true, data: questions });
-    const [url, init] = sentTo(fetchImpl);
-    expect(String(url)).toBe("http://127.0.0.1:8080/quiz/mini");
-    expect(init?.method ?? "GET").toBe("GET");
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/quiz/mini");
+    expect(sentTo(fetchImpl).method).toBe("GET");
   });
 
   it("importExamResult posts the raw payload and replies with the stored result", async () => {
     const chrome = fakeChrome();
     const result = { id: 2, origin: "exam", taken_at: "", passed: null, score: null, status: "pending", concepts: [] };
-    const fetchImpl = coreReply(200, result);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /exams/import": () => coreReply("POST /exams/import", result),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:importExamResult", payload: '{"score":7}' })).toEqual({ ok: true, data: result });
-    const [url, init] = sentTo(fetchImpl);
-    expect(String(url)).toBe("http://127.0.0.1:8080/exams/import");
-    expect(String(init?.body)).toBe('{"score":7}');
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/exams/import");
+    expect(sentTo(fetchImpl).raw).toBe('{"score":7}');
   });
 
   it("confirmExamResult posts the confirmed concept ids", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(200, { id: 2, status: "confirmed", concepts: [] });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /exams/{result_id}/confirm": () => coreReply("POST /exams/{result_id}/confirm", { id: 2, origin: "exam", taken_at: "", passed: null, score: null, status: "confirmed", concepts: [] }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     await chrome.send({ type: "panel:confirmExamResult", resultId: 2, conceptIds: [4, 5] });
-    const [url, init] = sentTo(fetchImpl);
-    expect(String(url)).toBe("http://127.0.0.1:8080/exams/2/confirm");
-    expect(JSON.parse(String(init?.body))).toEqual({ concept_ids: [4, 5] });
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/exams/2/confirm");
+    expect(sentTo(fetchImpl).body).toEqual({ concept_ids: [4, 5] });
   });
 
   it("dismissExamResult posts to the dismiss route", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(200, { id: 2, status: "dismissed", concepts: [] });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /exams/{result_id}/dismiss": () => coreReply("POST /exams/{result_id}/dismiss", { id: 2, origin: "exam", taken_at: "", passed: null, score: null, status: "dismissed", concepts: [] }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     await chrome.send({ type: "panel:dismissExamResult", resultId: 2 });
-    expect(String(sentTo(fetchImpl)[0])).toBe("http://127.0.0.1:8080/exams/2/dismiss");
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/exams/2/dismiss");
   });
 
   it("ignored lists the ignored concepts; ignoreConcept and unignoreConcept use the ignore route", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(200, [{ concept_id: 4, label: "Borrow" }]);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "GET /concepts/ignored": () => coreReply("GET /concepts/ignored", [{ concept_id: 4, label: "Borrow" }]),
+      "PUT /concepts/{concept_id}/ignore": () => coreReply("PUT /concepts/{concept_id}/ignore", undefined),
+      "DELETE /concepts/{concept_id}/ignore": () => coreReply("DELETE /concepts/{concept_id}/ignore", undefined),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:ignored" })).toEqual({ ok: true, data: [{ concept_id: 4, label: "Borrow" }] });
     expect(await chrome.send({ type: "panel:ignoreConcept", conceptId: 4 })).toEqual({ ok: true });
-    expect(sentTo(fetchImpl, 1)[1]?.method).toBe("PUT");
+    expect(sentTo(fetchImpl, 1).method).toBe("PUT");
     expect(await chrome.send({ type: "panel:unignoreConcept", conceptId: 4 })).toEqual({ ok: true });
-    expect(sentTo(fetchImpl, 2)[1]?.method).toBe("DELETE");
-    expect(String(sentTo(fetchImpl, 2)[0])).toBe("http://127.0.0.1:8080/concepts/4/ignore");
+    expect(sentTo(fetchImpl, 2).method).toBe("DELETE");
+    expect(sentTo(fetchImpl, 2).url.href).toBe("http://127.0.0.1:8080/concepts/4/ignore");
   });
 
   it("a refused track write replies with the core status and code", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(409, { detail: { code: "track_name_taken", message: "taken" } });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /v1/tracks": () => coreError(409, { code: "track_name_taken", message: "taken" }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const reply = await chrome.send({ type: "panel:createTrack", input: { name: "Rust", deadline: "2026-12-01" } });
     expect(reply).toMatchObject({ ok: false, status: 409, code: "track_name_taken" });
   });
@@ -826,122 +870,138 @@ describe("background tracks, exam results and ignored list wiring", () => {
 });
 
 describe("background feed tabs wiring: aliases, summary and jokes", () => {
-  /** Fake core that answers every call with one status and body; the request is kept for inspection. */
-  const coreReply = (status: number, body: unknown) =>
-    vi.fn(async () => new Response(status === 204 ? null : JSON.stringify(body), { status }));
   const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
-  const sentTo = (fetchImpl: unknown, index = 0) => vi.mocked(fetchImpl as ReturnType<typeof vi.fn>).mock.calls[index] as [RequestInfo | URL, RequestInit | undefined];
 
   it("markConceptViewed stamps the concept and replies ok on 204", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(204, null);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /concepts/{concept_id}/viewed": () => coreReply("POST /concepts/{concept_id}/viewed", undefined),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:markConceptViewed", conceptId: 3 })).toEqual({ ok: true });
-    expect(sentTo(fetchImpl)[1]?.method).toBe("POST");
-    expect(String(sentTo(fetchImpl)[0])).toBe("http://127.0.0.1:8080/concepts/3/viewed");
+    expect(sentTo(fetchImpl).method).toBe("POST");
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/concepts/3/viewed");
   });
 
   it("listConceptAliases gets the aliases of one concept", async () => {
     const chrome = fakeChrome();
-    const rows = [{ alias: "parts", shared: false }];
-    const fetchImpl = coreReply(200, rows);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const rows = [{ id: 5, concept_id: 3, alias: "parts", private: false }];
+    const fetchImpl = fakeCoreFetch({
+      "GET /concepts/{concept_id}/aliases": () => coreReply("GET /concepts/{concept_id}/aliases", rows),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:listConceptAliases", conceptId: 3 })).toEqual({ ok: true, data: rows });
-    expect(String(sentTo(fetchImpl)[0])).toBe("http://127.0.0.1:8080/concepts/3/aliases");
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/concepts/3/aliases");
   });
 
   it("addConceptAlias posts the alias and replies with the new alias", async () => {
     const chrome = fakeChrome();
-    const row = { alias: "parts", shared: false };
-    const fetchImpl = coreReply(201, row);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const row = { id: 5, concept_id: 3, alias: "parts", private: false };
+    const fetchImpl = fakeCoreFetch({
+      "POST /concepts/{concept_id}/aliases": () => coreReply("POST /concepts/{concept_id}/aliases", row),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:addConceptAlias", conceptId: 3, alias: "parts" })).toEqual({ ok: true, data: row });
-    const [url, init] = sentTo(fetchImpl);
-    expect(String(url)).toBe("http://127.0.0.1:8080/concepts/3/aliases");
-    expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toEqual({ alias: "parts" });
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/concepts/3/aliases");
+    expect(sentTo(fetchImpl).method).toBe("POST");
+    expect(sentTo(fetchImpl).body).toEqual({ alias: "parts" });
   });
 
   it("addConceptAlias replies with the core 409 status and code when the alias exists", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(409, { detail: { code: "alias_exists", message: "taken" } });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /concepts/{concept_id}/aliases": () => coreError(409, { code: "alias_exists", message: "taken" }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const reply = await chrome.send({ type: "panel:addConceptAlias", conceptId: 3, alias: "parts" });
     expect(reply).toMatchObject({ ok: false, status: 409, code: "alias_exists" });
   });
 
   it("requestSummary posts the url and text and replies with the summary or the job id", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(200, { status: "done", summary: "short" });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /summary": () => coreReply("POST /summary", { status: "done", summary: "short" }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:requestSummary", url: "https://p", text: "page" })).toEqual({
       ok: true,
       data: { status: "done", summary: "short" },
     });
-    const [url, init] = sentTo(fetchImpl);
-    expect(String(url)).toBe("http://127.0.0.1:8080/summary");
-    expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toEqual({ url: "https://p", text: "page" });
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/summary");
+    expect(sentTo(fetchImpl).method).toBe("POST");
+    expect(sentTo(fetchImpl).body).toEqual({ url: "https://p", text: "page" });
   });
 
   it("cachedSummary gets the cached summary by url and text hash, null when nothing is cached", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(200, { summary: "short" });
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "GET /summary": () => coreReply("GET /summary", { summary: "short" }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:cachedSummary", url: "https://p", textSha256: "abc" })).toEqual({ ok: true, data: "short" });
-    expect(String(sentTo(fetchImpl)[0])).toBe("http://127.0.0.1:8080/summary?url=https%3A%2F%2Fp&text_sha256=abc");
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/summary?url=https%3A%2F%2Fp&text_sha256=abc");
     const missingChrome = fakeChrome();
-    const missing = coreReply(404, { detail: "summary not found" });
-    wireBackground(missingChrome.api, createBackend(missingChrome.api, signedInArea(), missing as unknown as typeof fetch));
+    const missing = fakeCoreFetch({
+      "GET /summary": () => coreError(404, "summary not found"),
+    });
+    wireBackground(missingChrome.api, createBackend(missingChrome.api, signedInArea(), missing));
     expect(await missingChrome.send({ type: "panel:cachedSummary", url: "https://p", textSha256: "abc" })).toEqual({ ok: true, data: null });
   });
 
   it("nextJoke replies with the joke, or null when jokes are off", async () => {
     const chrome = fakeChrome();
-    const joke = { id: 1, text: "Why?", source: "local" };
-    const fetchImpl = coreReply(200, joke);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const joke = { text: "Why?", source_id: "local", attribution: "local", licence_name: "CC0", licence_url: "https://example.org/cc0" };
+    const fetchImpl = fakeCoreFetch({
+      "GET /jokes/next": () => coreReply("GET /jokes/next", joke),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:nextJoke" })).toEqual({ ok: true, data: joke });
-    expect(String(sentTo(fetchImpl)[0])).toBe("http://127.0.0.1:8080/jokes/next");
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/jokes/next");
     const offChrome = fakeChrome();
-    const off = coreReply(404, { detail: "jokes disabled" });
-    wireBackground(offChrome.api, createBackend(offChrome.api, signedInArea(), off as unknown as typeof fetch));
+    const off = fakeCoreFetch({
+      "GET /jokes/next": () => coreError(404, "jokes disabled"),
+    });
+    wireBackground(offChrome.api, createBackend(offChrome.api, signedInArea(), off));
     expect(await offChrome.send({ type: "panel:nextJoke" })).toEqual({ ok: true, data: null });
   });
 
   it("listJokeSources lists the enabled sources in order", async () => {
     const chrome = fakeChrome();
-    const sources = [{ id: 2, name: "dad jokes", enabled: true }];
-    const fetchImpl = coreReply(200, sources);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const sources = [{ id: "dad-jokes", attribution: "Dad jokes", licence_name: "CC0", licence_url: "https://example.org/cc0" }];
+    const fetchImpl = fakeCoreFetch({
+      "GET /jokes/sources": () => coreReply("GET /jokes/sources", sources),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:listJokeSources" })).toEqual({ ok: true, data: sources });
-    expect(String(sentTo(fetchImpl)[0])).toBe("http://127.0.0.1:8080/jokes/sources");
+    expect(sentTo(fetchImpl).url.href).toBe("http://127.0.0.1:8080/jokes/sources");
   });
 
   it("ignored list round trip: Restore unignores and Undo ignores again, on the ignore route", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = coreReply(204, null);
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "PUT /concepts/{concept_id}/ignore": () => coreReply("PUT /concepts/{concept_id}/ignore", undefined),
+      "DELETE /concepts/{concept_id}/ignore": () => coreReply("DELETE /concepts/{concept_id}/ignore", undefined),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     expect(await chrome.send({ type: "panel:unignoreConcept", conceptId: 5 })).toEqual({ ok: true });
-    expect(sentTo(fetchImpl)[1]?.method).toBe("DELETE");
+    expect(sentTo(fetchImpl, 0).method).toBe("DELETE");
     expect(await chrome.send({ type: "panel:ignoreConcept", conceptId: 5 })).toEqual({ ok: true });
-    expect(sentTo(fetchImpl, 1)[1]?.method).toBe("PUT");
-    expect(String(sentTo(fetchImpl, 1)[0])).toBe("http://127.0.0.1:8080/concepts/5/ignore");
+    expect(sentTo(fetchImpl, 1).method).toBe("PUT");
+    expect(sentTo(fetchImpl, 1).url.href).toBe("http://127.0.0.1:8080/concepts/5/ignore");
   });
 
   it("settings local model status queues a modelhost.status job and replies with its output", async () => {
     const chrome = fakeChrome();
-    const fetchImpl = vi.fn(async (url: RequestInfo | URL) =>
-      String(url).endsWith("/jobs")
-        ? new Response(JSON.stringify({ id: 7 }), { status: 200 })
-        : new Response(JSON.stringify({ status: "done", output: { ok: true, text: "up" } }), { status: 200 }),
-    );
-    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl as unknown as typeof fetch));
+    const fetchImpl = fakeCoreFetch({
+      "POST /jobs": () => coreReply("POST /jobs", { id: 7 }),
+      "GET /jobs/{job_id}": () => coreReply("GET /jobs/{job_id}", { status: "done", known: null, topic: null, output: { ok: true, text: "up" } }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
     const reply = await chrome.send({ type: "panel:modelhost", request: { action: "status" } });
     expect(reply).toEqual({ ok: true, data: { ok: true, text: "up" } });
-    expect(String(sentTo(fetchImpl)[0])).toBe("http://127.0.0.1:8080/jobs");
-    expect(JSON.parse(String(sentTo(fetchImpl)[1]?.body))).toEqual({ payload: "{}", kind: "modelhost.status" });
-    expect(String(sentTo(fetchImpl, 1)[0])).toBe("http://127.0.0.1:8080/jobs/7");
+    expect(sentTo(fetchImpl, 0).url.href).toBe("http://127.0.0.1:8080/jobs");
+    expect(sentTo(fetchImpl, 0).body).toEqual({ payload: "{}", kind: "modelhost.status" });
+    expect(sentTo(fetchImpl, 1).url.href).toBe("http://127.0.0.1:8080/jobs/7");
   });
 
   it("feed tab messages without a session reply with the auth error", async () => {
@@ -1101,18 +1161,18 @@ describe("sign-in, server change and disconnect", () => {
 });
 
 /** Fake core for the concept scan: a stored classification, then one finished job with `output`. */
-function conceptFetch(output: unknown) {
-  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (init?.method === "POST" && url.endsWith("/jobs")) {
-      return new Response(JSON.stringify({ id: 1 }), { status: 201 });
-    }
-    if (url.includes("/scan/classification")) {
-      const body = { area_id: 2, topic_id: 5, area: "a", topic: "t", candidates: [] };
-      return new Response(JSON.stringify(body), { status: 200 });
-    }
-    return new Response(JSON.stringify({ status: "done", output }), { status: 200 });
-  }) as unknown as typeof fetch;
+function conceptHandlers(output: unknown): CoreHandlers {
+  return {
+    "POST /jobs": () => coreReply("POST /jobs", { id: 1 }),
+    "GET /scan/classification": () =>
+      coreReply("GET /scan/classification", { area_id: 2, topic_id: 5, area: "a", topic: "t", candidates: [] }),
+    // Raw Response: `output` is the caller's arbitrary job output (typed unknown), so no schema applies.
+    "GET /jobs/{job_id}": () => new Response(JSON.stringify({ status: "done", output }), { status: 200 }),
+  };
+}
+
+function conceptFetch(output: unknown): CoreFetch {
+  return fakeCoreFetch(conceptHandlers(output));
 }
 
 /** Extraction output: one block with a known, an ignored and an unknown concept. */
@@ -1214,26 +1274,22 @@ describe("background concept scan and rescan", () => {
         chunks: [{ chunkId: 0, state: "done" }],
       },
     });
-    const keyed = (fetchImpl as unknown as { mock: { calls: [RequestInfo | URL][] } }).mock.calls.some(([url]) =>
-      String(url).includes(`page_key=${encodeURIComponent("https://ex.test/page?x=1")}`),
+    const keyed = fetchImpl.calls.some((call) =>
+      call.url.href.includes(`page_key=${encodeURIComponent("https://ex.test/page?x=1")}`),
     );
     expect(keyed).toBe(true);
   });
 
   it("review marks concepts on the page only while the active tab shows the scanned page", async () => {
-    const scanFetch = conceptFetch(CONCEPT_OUTPUT);
-    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith("/lesson-check")) {
-        const results = [{ concept_id: 10, label: "alpha", state: "known", source: "", evidence: "" }];
-        return new Response(JSON.stringify({ results }), { status: 200 });
-      }
-      if (url.includes("/concept-marks") || url.includes("/marks")) {
-        const marks = [{ concept_id: 10, label: "alpha", state: "known", evidence: "", created_at: "", updated_at: "" }];
-        return new Response(JSON.stringify(marks), { status: 200 });
-      }
-      return scanFetch(input, init);
-    }) as unknown as typeof fetch;
+    const fetchImpl = fakeCoreFetch({
+      ...conceptHandlers(CONCEPT_OUTPUT),
+      "POST /lesson-check": () => ({
+        results: [{ concept_id: 10, label: "alpha", state: "known", source: "", evidence: "" }],
+      }),
+      "GET /concepts/marks": () => [
+        { concept_id: 10, label: "alpha", state: "known", evidence: "", created_at: "", updated_at: "" },
+      ],
+    });
     let tabs = PAGE;
     const chrome = fakeChrome({ query: vi.fn(async () => tabs), sendMessage: vi.fn(pageBlocks) });
     wireBackground(chrome.api, createBackend(chrome.api, memoryArea(SESSION), fetchImpl));
@@ -1253,22 +1309,20 @@ describe("background concept scan and rescan", () => {
   });
 
   it("chooseConcept, reassignConcept and topicOverview call the core with the topic and word", async () => {
-    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/scan/overview?topic_id=5")) {
-        const body = { topic_id: 5, area: "a", topic: "t", counts: { new: 1, learning: 0, known: 1 }, concepts: [] };
-        return new Response(JSON.stringify(body), { status: 200 });
-      }
-      return new Response(null, { status: 204 });
-    }) as unknown as typeof fetch;
+    const fetchImpl = fakeCoreFetch({
+      "GET /scan/overview": () =>
+        coreReply("GET /scan/overview", { topicId: 5, area: "a", topic: "t", counts: { new: 1, learning: 0, known: 1 }, concepts: [] }),
+      "POST /scan/choice": () => coreReply("POST /scan/choice", undefined),
+      "POST /scan/reassign": () => coreReply("POST /scan/reassign", undefined),
+    });
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, memoryArea(SESSION), fetchImpl));
     expect(await chrome.send({ type: "panel:chooseConcept", topicId: 5, word: "alpha", conceptId: 10 })).toEqual({ ok: true });
     expect(await chrome.send({ type: "panel:reassignConcept", topicId: 5, word: "alpha", fromConceptId: 10, toConceptId: 12 })).toEqual({ ok: true });
-    const posted = (fetchImpl as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls.filter(
-      ([url]) => url.endsWith("/scan/choice") || url.endsWith("/scan/reassign"),
+    const posted = fetchImpl.calls.filter(
+      (call) => call.url.pathname.endsWith("/scan/choice") || call.url.pathname.endsWith("/scan/reassign"),
     );
-    expect(posted.map(([url, init]) => [url.split("/").pop(), JSON.parse(String(init?.body))])).toEqual([
+    expect(posted.map((call) => [call.url.pathname.split("/").pop(), call.body])).toEqual([
       ["choice", { topic_id: 5, word: "alpha", concept_id: 10 }],
       ["reassign", { topic_id: 5, word: "alpha", from_concept_id: 10, to_concept_id: 12 }],
     ]);
@@ -1787,8 +1841,8 @@ describe("content script floating UI mount", () => {
     let answerScan: ((reply: unknown) => void) | undefined;
     const runtime = {
       onMessage: {
-        addListener(listener: (message: unknown) => void) {
-          progress = listener;
+        addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void) {
+          progress = (message) => listener(message, {}, () => undefined);
         },
       },
       async sendMessage(message: unknown) {
@@ -1833,8 +1887,8 @@ describe("content script floating UI mount", () => {
     let answerScan: ((reply: unknown) => void) | undefined;
     const runtime = {
       onMessage: {
-        addListener(listener: (message: unknown) => void) {
-          progress = listener;
+        addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void) {
+          progress = (message) => listener(message, {}, () => undefined);
         },
       },
       async sendMessage(message: unknown) {
@@ -1876,8 +1930,8 @@ describe("content script floating UI mount", () => {
     let answerScan: ((reply: unknown) => void) | undefined;
     const runtime = {
       onMessage: {
-        addListener(listener: (message: unknown) => void) {
-          progress = listener;
+        addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void) {
+          progress = (message) => listener(message, {}, () => undefined);
         },
       },
       async sendMessage(message: unknown) {

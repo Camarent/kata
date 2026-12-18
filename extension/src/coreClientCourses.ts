@@ -6,6 +6,7 @@
 import type { CoreClient } from "./coreClient";
 import type { CourseAccepted, CourseListMeta, CourseSummary, ProgressDoc } from "./coreClientTypes";
 import { CoreHttpError } from "./coreClientErrors";
+import type { Schemas } from "./generated/coreApi";
 
 /** Answer of `GET /v1/courses/{id}/progress`. `revision` is 0 and `doc` null when never saved. */
 export interface CourseProgress {
@@ -39,29 +40,45 @@ export interface RegeneratePreview {
 
 /** The caller's ready courses, newest first (first page of `GET /v1/courses`). */
 export async function listCourses(client: CoreClient): Promise<CourseSummary[]> {
-  const res = await client.request<{ items: CourseSummary[] }>("GET", "/v1/courses");
+  const res = await client.request("GET /v1/courses", {});
   return res.items.filter((course) => course.status === "ready");
 }
 
 /** As listCourses, plus the course limit and total count (for "n of limit"). */
 export async function listCoursesMeta(client: CoreClient): Promise<CourseListMeta> {
-  const res = await client.request<CourseListMeta>("GET", "/v1/courses");
-  return { items: res.items.filter((course) => course.status === "ready"), limit: res.limit, total: res.total };
+  const res = await client.request("GET /v1/courses", {});
+  return {
+    items: res.items.filter((course) => course.status === "ready"),
+    limit: res.limit,
+    next_before_id: res.next_before_id,
+    total: res.total,
+  };
 }
 
 /** Queue a new course (`POST /v1/courses`). Throws CoreHttpError with `code` on 409/422. */
 export function createCourse(client: CoreClient, title: string): Promise<CourseAccepted> {
-  return client.request<CourseAccepted>("POST", "/v1/courses", { title });
+  return client.request("POST /v1/courses", { body: { title } });
 }
 
 /** Queue a rebuild of a course (`POST /v1/courses/{id}/regenerate`). Throws CoreHttpError with `code` on 409/404. */
 export function regenerateCourse(client: CoreClient, courseId: number): Promise<CourseAccepted> {
-  return client.request<CourseAccepted>("POST", `/v1/courses/${encodeURIComponent(courseId)}/regenerate`);
+  return client.request("POST /v1/courses/{course_id}/regenerate", { path: { course_id: courseId } });
 }
 
 /** What regenerating the course would keep, add and drop (`GET /v1/courses/{id}/regenerate-preview`). Writes nothing. */
-export function regeneratePreview(client: CoreClient, courseId: number): Promise<RegeneratePreview> {
-  return client.request<RegeneratePreview>("GET", `/v1/courses/${encodeURIComponent(courseId)}/regenerate-preview`);
+export async function regeneratePreview(client: CoreClient, courseId: number): Promise<RegeneratePreview> {
+  const res = await client.request("GET /v1/courses/{course_id}/regenerate-preview", { path: { course_id: courseId } });
+  return { carried: res.carried.map(toCourseConcept), added: res.added.map(toCourseConcept), dropped: res.dropped.map(toCourseConcept) };
+}
+
+/** The concept states the UI knows. The schema types `state` as a plain string; this list narrows it. */
+const CONCEPT_STATES: readonly CourseConcept["state"][] = ["new", "learning", "known", "missing"];
+
+/** Narrows one schema concept to CourseConcept; a state outside CONCEPT_STATES throws (the server contract broke). */
+function toCourseConcept(concept: Schemas["CarriedConceptOut"]): CourseConcept {
+  const state = CONCEPT_STATES.find((known) => known === concept.state);
+  if (state === undefined) throw new Error(`unknown concept state from core: ${concept.state}`);
+  return { id: concept.id, label: concept.label, mastery: concept.mastery, state };
 }
 
 /** Short, user-facing text for a failed course create or delete. */
@@ -84,7 +101,7 @@ export function courseErrorText(err: unknown): string {
 /** Delete a course. Resolves true when deleted, false when it was already gone (404). */
 export async function deleteCourse(client: CoreClient, courseId: number): Promise<boolean> {
   try {
-    await client.request<void>("DELETE", `/v1/courses/${encodeURIComponent(courseId)}`);
+    await client.request("DELETE /v1/courses/{course_id}", { path: { course_id: courseId } });
     return true;
   } catch (err) {
     if (err instanceof CoreHttpError && err.status === 404) return false;
@@ -94,7 +111,7 @@ export async function deleteCourse(client: CoreClient, courseId: number): Promis
 
 /** The stored progress document of a course and its revision. */
 export function getProgress(client: CoreClient, courseId: number): Promise<CourseProgress> {
-  return client.request<CourseProgress>("GET", `/v1/courses/${encodeURIComponent(courseId)}/progress`);
+  return client.request("GET /v1/courses/{course_id}/progress", { path: { course_id: courseId } });
 }
 
 /**
@@ -102,7 +119,7 @@ export function getProgress(client: CoreClient, courseId: number): Promise<Cours
  * Throws CoreConflictError (412) when the revision moved.
  */
 export function putProgress(client: CoreClient, courseId: number, docJson: string, revision: number): Promise<ProgressSaved> {
-  return client.request<ProgressSaved>("PUT", `/v1/courses/${encodeURIComponent(courseId)}/progress`, undefined, {
+  return client.request("PUT /v1/courses/{course_id}/progress", { path: { course_id: courseId } }, {
     rawBody: docJson,
     ifMatch: revision,
   });

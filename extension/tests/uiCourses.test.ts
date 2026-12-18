@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreOfflineError, type CourseSummary } from "../src/coreClient";
 import type { CourseConcept } from "../src/coreClientCourses";

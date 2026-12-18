@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoreClient } from "../src/coreClient";
 import { CoreHttpError } from "../src/coreClientErrors";
 import { readTrackSource, startSourceRead } from "../src/coreClientSourceRead";
+import type { Routes } from "../src/generated/coreApi";
+import { coreReply } from "./helpers/coreMocks";
+
+type JobStatusAnswer = Routes["GET /jobs/{job_id}"]["response"];
 
 const BASE = "http://127.0.0.1:8080";
 const JOB_ID = 9;
@@ -11,21 +15,20 @@ const ROW = { id: 7, label: "Loops", topic: "Control", area: "Programming" };
  * Fake fetch: the POST answers with a queued job id; each GET of the job answers with the next
  * status in `statuses` (the last one repeats). Records the URLs and POST bodies it saw.
  */
-function routedFetch(statuses: unknown[]) {
+function routedFetch(statuses: JobStatusAnswer[]) {
   const urls: string[] = [];
   const bodies: unknown[] = [];
   let polls = 0;
   const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     urls.push(url);
-    const headers = { "Content-Type": "application/json" };
     if (init?.method === "POST") {
       bodies.push(init.body === undefined ? undefined : JSON.parse(String(init.body)));
-      return new Response(JSON.stringify({ job_id: JOB_ID }), { status: 202, headers });
+      return coreReply("POST /v1/tracks/{track_id}/source-reads", { job_id: JOB_ID }, { status: 202 });
     }
     const status = statuses[Math.min(polls, statuses.length - 1)];
     polls += 1;
-    return new Response(JSON.stringify(status), { status: 200, headers });
+    return coreReply("GET /jobs/{job_id}", status);
   });
   return { fn: fn as unknown as typeof fetch, urls, bodies };
 }

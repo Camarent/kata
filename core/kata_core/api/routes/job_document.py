@@ -18,7 +18,17 @@ from kata_core.storage.reader_documents import get_file
 router = APIRouter(prefix="/jobs")
 
 
-@router.get("/{job_id}/document/file")
+@router.get(
+    "/{job_id}/document/file",
+    responses={
+        404: {
+            "description": (
+                "job not found, not leased, lease mismatch, not the caller's, "
+                "or the job has no document or it is gone"
+            )
+        }
+    },
+)
 def read_job_document_file(
     job_id: int, ctx: OutputCaller, conn: Conn, lease: LeaseQuery = None
 ) -> Response:

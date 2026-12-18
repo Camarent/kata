@@ -71,6 +71,7 @@ function failureContextOf(failure: ScanFailure): FailureDetailsContext {
   return {
     ...(failure.jobId === undefined ? {} : { jobId: String(failure.jobId) }),
     ...(failure.time === undefined ? {} : { time: failure.time }),
+    ...(failure.error === undefined ? {} : { error: failure.error }),
   };
 }
 

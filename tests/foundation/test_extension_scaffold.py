@@ -71,7 +71,9 @@ def test_package_json_scripts_and_dev_dependencies():
     package = _load("package.json")
     assert package["private"] is True
     assert re.fullmatch(SEMVER, package["version"])
-    assert package["scripts"]["build"] == "tsc --noEmit && node build/build.mjs"
+    assert package["scripts"]["build"] == (
+        "tsc --noEmit && tsc --noEmit -p tsconfig.test.json && node build/build.mjs"
+    )
     assert "build:content" not in package["scripts"]
     assert "build:sidepanel" not in package["scripts"]
     assert package["scripts"]["test"] == "vitest run"

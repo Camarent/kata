@@ -556,6 +556,47 @@ describe("review", () => {
     expect(rows.map((row) => row.conceptId)).toEqual([1, 2, 3]);
     expect(core.mock.calls.some(([input]) => String(input).includes("/v1/review/concepts"))).toBe(false);
   });
+
+  it("joins the source refs of a retrieval evidence list for a concept with no mark", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const core = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === `${BASE_URL}/concepts/marks`) return json(REVIEW_MARKS);
+      if (url === `${BASE_URL}/lesson-check`) {
+        return json({
+          results: [
+            {
+              concept_id: 9,
+              label: "Retrieved",
+              state: "learning",
+              source: "retrieval",
+              evidence: [
+                { source_ref: "doc-a", score: 0.9 },
+                { source_ref: "doc-b", score: 0.4 },
+              ],
+            },
+          ],
+        });
+      }
+      return json({ detail: "not in fake" }, 404);
+    });
+    const backend = createBackend(reviewApi, area, core as unknown as typeof fetch);
+    const rows = await backend.review();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ conceptId: 9, label: "Retrieved", state: "learning", evidence: "doc-a, doc-b" });
+  });
+
+  it("rejects when a concept mark has a state the core may not send, naming the value", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const core = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === `${BASE_URL}/concepts/marks`) {
+        return json([{ ...REVIEW_MARKS[0], state: "bogus" }]);
+      }
+      return json({ detail: "not in fake" }, 404);
+    });
+    const backend = createBackend(reviewApi, area, core as unknown as typeof fetch);
+    await expect(backend.review()).rejects.toThrow('Unexpected concept mark state "bogus" from the core');
+  });
 });
 
 /** Fake core for the scan path: the cached classification, and one extract job that runs for `runMs`. */
