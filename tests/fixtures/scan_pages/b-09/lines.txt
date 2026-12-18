@@ -1,0 +1,11 @@
+TOPIC: Physics > Quantum physics
+CONCEPT: Quantum entanglement | alias: entanglement
+CONTEXT: The column opens with a remark about a visit to a lab that cools its chips with liquid helium
+POINT: What does entanglement link? | Two particles that share one joint state. | Quantum entanglement links two particles so that measuring one fixes what the other shows | core | type: recall
+POINT: Does entanglement send a signal? | No; the link is a property of the joint state, not a message. | It is a property of the joint state the pair shares, not a message sent between them | core | type: why
+POINT: What breaks entanglement? | Heat and stray fields, a process called decoherence. | heat and stray fields break the link, a process called decoherence | detail | type: recall
+POINT: What did the 2025 chain experiment achieve? | It held the link about twice as long as the previous record. | the chain held the link for about twice as long as the previous record | detail | type: recall | claim: Dana Okafor
+POINT: Is the record result final? | No; it is provisional until another lab repeats it. | the result is provisional until another lab repeats it | detail | type: why | claim: Dana Okafor
+MENTIONED: Gravitational waves
+MENTIONED: Dark matter
+MENTIONED: Superconductivity
