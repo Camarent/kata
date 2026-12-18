@@ -211,11 +211,15 @@ The real-browser tests in `tests/browser/` use selenium ([requirements-browser.t
 
 [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh) downloads Firefox 140.0esr and geckodriver 0.36.0 (linux x86_64) into `$KATA_BROWSERS_DIR`, default `$HOME/.cache/kata-browsers`. It needs no sudo, changes nothing system-wide, and verifies each archive against a pinned sha256 before it unpacks. An empty pin refuses the install (fail closed). Reason: a user-level, pinned install is reproducible and leaves the system browser alone. Chromedriver is not pinned: Chrome is looked up on `PATH` instead. `install-browsers.sh --status` checks the install with no network; `--print-dir` prints the directory.
 
-## Browser marker runs in CI and in the extension merge gate
+## Browser marker runs in CI and in the extension merge gate (superseded)
 
 Tests marked `browser` ([pyproject.toml](../pyproject.toml), marker `browser`) run in four places: `scripts/dev/check-all.sh --browser`, the full run, the merge gate, and the CI job `browser-chrome` in [.github/workflows/ci.yml](../.github/workflows/ci.yml), which runs `-m 'browser and chrome'` on the GitHub runner, where Chrome ships on the image. Firefox stays local, because its geckodriver download is not yet proven stable.
 
-The merge gate (`--merge`) runs the browser smoke (`-m 'browser and smoke'`, one case per engine) by default. It runs the full browser tier, both engines, only when the diff from `KATA_MERGE_BASE` touches a path in the extension path list (`scripts/dev/extension-paths.txt`, removed). Reason: browser tests need a built extension, so the merge gate runs the full tier only when the extension changes, and a CI runner without Firefox still gets one real browser run. Limit: when git cannot diff the base, the path check exits 2 and the full tier runs, so a broken base never hides extension tests.
+Superseded 2026-12-17 by the entry below. The merge gate (`--merge`) runs the browser smoke (`-m 'browser and smoke'`, one case per engine) by default. It runs the full browser tier, both engines, only when the diff from `KATA_MERGE_BASE` touches a path in the extension path list (`scripts/dev/extension-paths.txt`, removed). Reason: browser tests need a built extension, so the merge gate runs the full tier only when the extension changes, and a CI runner without Firefox still gets one real browser run. Limit: when git cannot diff the base, the path check exits 2 and the full tier runs, so a broken base never hides extension tests.
+
+## Merge gate runs browser smoke only; --final runs browser and core (2026-12-17)
+
+Owner ruling 2026-12-17. `--merge` always runs the browser smoke (`-m 'browser and smoke'`, one case per engine) and never the full browser tier, whatever the diff. `--final` runs the browser tier per engine: firefox `-m 'browser and firefox and core'` and chrome `-m 'browser and chrome and core'`. This supersedes the merge-gate entry above. Reason: the diff-based choice is removed; one fixed rule per gate is simpler to check.
 
 Every other mode excludes the marker with `-m 'not browser'`: `--py`, `--unit`, and the smoke and pytest steps of the full run. Reason: a browser test in those steps would need a browser the step does not install, so it would fail or skip for a reason that is not a code fault. The marker keeps the browser tier out of those steps without deleting its tests.
 
