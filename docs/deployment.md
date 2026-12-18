@@ -104,7 +104,7 @@ To change the Caddy or Postgres tag, edit `image:` in [deploy/compose.yaml](../d
 1. Take a hypervisor backup of the VM first (see Backup below).
 2. On dev, check out the new code (`git pull`, or the new tag) with a clean tree.
 3. On dev, bump the pins in `deploy/versions.env` if the release changes them. The build fails on empty values.
-4. Ship: `KATA_SHIP_TARGET=<user>@<host> KATA_SHIP_DIR=/opt/kata/deploy KATA_SHIP_ENV_FILE=env/vm.env deploy/ship.sh`. The ship rebuilds, reloads the image, restarts the stack and runs the deep health check. Compose runs the `migrate` one-shot before `core` starts; `core` does not start if migrate fails.
+4. Ship: `KATA_SHIP_TARGET=<user>@<host> KATA_SHIP_DIR=/opt/kata/deploy KATA_SHIP_ENV_FILE=env/vm.env deploy/ship.sh`. The ship rebuilds, reloads the image, copies the deploy files, dumps the database (see Backup below), restarts the stack, runs the deep health check and last prunes old kata images on the VM. Compose runs the `migrate` one-shot before `core` starts; `core` does not start if migrate fails.
 5. Clients: the extension and the phone page talk to the core API. Reload the extension and check it connects to the new core before you leave (see Extension below).
 
 Rollback: an image that was built on dev and is still there can be shipped again without a build:
@@ -169,7 +169,13 @@ The `pgdata` volume must be mounted at `/var/lib/postgresql`, not at `/var/lib/p
 
 ## Backup
 
-The hypervisor backs up the VM. The repo has no backup script, no nightly dump timer and no passphrase file: take the VM backup in the hypervisor before an update or a Postgres upgrade.
+The hypervisor backs up the VM. Take that VM backup in the hypervisor before an update or a Postgres upgrade.
+
+The ship also dumps the database. Before `docker compose up -d`, `deploy/ship.sh` runs `pg_dump -Fc` in the running postgres container and writes `backup/kata-<UTC stamp>.dump` in the VM deploy folder. The first ship has no running postgres, so it skips the dump. A failed or empty dump removes the partial file and stops the ship before anything starts. The ship never removes old dumps: delete them by hand.
+
+The ship also prunes images. After the deep health check it removes old kata images on the VM and keeps the shipped tag and the newest other kata tag, which is the previous ship. A failed prune only warns: the stack is already healthy.
+
+The repo has no nightly dump timer and no passphrase file.
 
 ## Restore drill and relocation
 
