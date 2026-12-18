@@ -1,0 +1,11 @@
+{
+  "page_id": "b-07",
+  "source": "Wikipedia, Glossary of sewing terms",
+  "url": "https://en.wikipedia.org/wiki/Glossary_of_sewing_terms",
+  "topic_path": ["Crafts", "Sewing", "Fabric"],
+  "concepts": ["Bias", "Selvage", "Jersey"],
+  "points": {"min": 4, "max": 6},
+  "claims": {"count": 0, "claim_source": "the page"},
+  "mentions": ["Felt", "Interfacing"],
+  "history_contexts": ["Every woven fabric has two biases, perpendicular to each other"]
+}

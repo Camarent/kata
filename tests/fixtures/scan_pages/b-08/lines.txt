@@ -1,0 +1,15 @@
+TOPIC: Horology > Marine chronometer
+CONCEPT: Marine chronometer
+POINT: What is a marine chronometer? | A precision timepiece carried on a ship to find its position. | It is a precision timepiece carried on a ship to find its position by celestial navigation | core | type: recall
+POINT: How does it find longitude? | It compares GMT with local time from celestial observations. | It is used to determine longitude by comparing GMT with local time from celestial observations | core | type: why
+POINT: How accurate are mechanical marine chronometers? | They are usually accurate to within 0.5 second per day. | Mechanical marine chronometers are usually accurate to within 0.5 second per day | detail | type: recall
+CONTEXT: Mechanical marine chronometers were the most exact portable mechanical timepieces ever made
+TOPIC: Navigation > Celestial navigation
+CONCEPT: Time ball
+POINT: Why did ships check chronometers against a time ball? | Ships checked their chronometers before a long voyage. | Ships checked their chronometers against a time ball before a long voyage | detail | type: why
+POINT: When did the Greenwich ball drop? | At precisely 1 pm every day. | The Greenwich ball dropped at precisely 1 pm every day | detail | type: recall
+CONCEPT: Hack watch
+POINT: How is a hack watch set? | It is set from the chronometer and carried on deck. | The hack watch is set from the chronometer and carried on deck for the observations | core | type: recall
+POINT: Is a hack watch as accurate as the chronometer? | No; it is less accurate but good enough for short observations. | It is much less accurate and cheaper than the chronometer, but good enough for the short time of the observations | detail | type: compare
+MENTIONED: Galileo
+MENTIONED: Sextant
