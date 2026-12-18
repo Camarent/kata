@@ -1,4 +1,4 @@
-"""Browser proof: the Scan page button draws the scan rows the core returns, in the scan-results screen.
+"""Browser proof: the Scan page button draws the page's graph view, and a claim point reads "According to".
 
 Runs once per browser (browser_name param, see conftest.py). A missing browser, driver or selenium
 skips that case; nothing here reaches beyond 127.0.0.1 (the stub core, the lesson page and the panel).
@@ -11,18 +11,25 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
 from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
-from browser.stub_core import stub_core
+from browser.stub_core import (
+    GRAPH_CLAIM_ANSWER,
+    GRAPH_CLAIM_SOURCE,
+    claim_page,
+    graph_routes,
+    stub_core,
+)
+from browser.waits import wait_text, wait_until
 
 LESSON_PATH = "/lesson.html"
 SCAN_LABEL = "pan"
-SCAN_ROW_SELECTOR = "section.scan-results li.rrow span.nm"
+# The concept id the stub's graph routes answer; the panel reads /v1/graph/concepts/<id> for it.
+GRAPH_STUB_CONCEPT_ID = 0
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
-# The core answers the chunk index as the block id; the cached classification names the topic, and its
-# label is the row label. The scan then reads each finished extract job's blocks (here chunk 0 only).
+GRAPH_POINT_ANSWER_SELECTOR = "section.scan-results li.graph-point span.graph-a"
+# The core answers the chunk index as the block id; the cached classification names the topic, and each
+# finished extract job carries the chunk's blocks (chunk 0 here). The graph view comes from graph_routes.
 STUB_CONCEPT = {
     "word": "pan",
     "conceptId": 7,
@@ -59,26 +66,43 @@ const lessonPath = arguments[0];
   return true;
 })().then(() => done({ ok: true }), (err) => done({ error: String(err) }));
 """
-# True when a scan-results row shows the label; the label is the script argument.
-HAS_LABEL_SCRIPT = """
-const label = arguments[0];
-return [...document.querySelectorAll(arguments[1])].some((node) => node.textContent === label);
-"""
 
 
-def test_panel_scan_rows(browser_name: str, driver: Any, page_server: str) -> None:
-    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+def _scan_graph_answer(
+    driver: Any, browser_name: str, page_server: str, claim_source: str | None
+) -> str:
+    """Runs one scan from the lesson tab against a stub whose graph page has one point; returns the point's answer text."""
     driver.get(f"{page_server}{LESSON_PATH}")
     driver.switch_to.new_window("tab")
     open_panel(driver, browser_name)
-    with stub_core(STUB_ROUTES) as base_url:
+    routes = {
+        **STUB_ROUTES,
+        **graph_routes([], claim_page(claim_source), GRAPH_STUB_CONCEPT_ID, {}),
+    }
+    with stub_core(routes) as base_url:
         seed_session(driver, base_url)
         grant_host_permission(driver, base_url)
         driver.get(panel_url(browser_name))
-        wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-        wait.until(
-            lambda d: d.execute_script(f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')")
+        wait_until(
+            driver,
+            PANEL_WAIT_SECONDS,
+            lambda d: d.execute_script(
+                f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')"
+            ),
         )
         reply = driver.execute_async_script(ACTIVATE_LESSON_AND_SCAN, LESSON_PATH)
         assert not (isinstance(reply, dict) and "error" in reply), reply
-        wait.until(lambda d: d.execute_script(HAS_LABEL_SCRIPT, SCAN_LABEL, SCAN_ROW_SELECTOR))
+        wait_text(driver, GRAPH_POINT_ANSWER_SELECTOR, GRAPH_CLAIM_ANSWER)
+        return str(driver.find_element("css selector", GRAPH_POINT_ANSWER_SELECTOR).text)
+
+
+def test_claim_point_reads_according_to_its_source(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
+    text = _scan_graph_answer(driver, browser_name, page_server, GRAPH_CLAIM_SOURCE)
+    assert text == f"According to {GRAPH_CLAIM_SOURCE}: {GRAPH_CLAIM_ANSWER}", text
+
+
+def test_plain_point_reads_as_its_answer(browser_name: str, driver: Any, page_server: str) -> None:
+    text = _scan_graph_answer(driver, browser_name, page_server, None)
+    assert text == GRAPH_CLAIM_ANSWER, text

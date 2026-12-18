@@ -3,7 +3,7 @@
 The built extension runs in a real browser against the stub core (stub_core.py, scan_job_routes). The
 page is the fixture pages/scan_quality.html: one h1 and three h2 sections, so the classifier picks three
 chunks (index 0 "Heat", 1 "memory", 2 "disk"). C1 starts the scan from the floating menu (real mouse
-input): the float shows its chunk line and provider and model. C2 to C4 start it from the panel's Scan
+input): the float shows its chunk line and provider and model. C2 and C3 start it from the panel's Scan
 page button, because the scan strip only follows a scan the panel started. Each chunk's highlight shows
 on the page as soon as the chunk is done.
 
@@ -24,7 +24,7 @@ import pytest
 
 from browser.panel_page import PANEL_WAIT_SECONDS, deep_exists, deep_find, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
-from browser.stub_core import JOB_FAILED, scan_job_routes, stub_core
+from browser.stub_core import JOB_FAILED, claim_page, graph_routes, scan_job_routes, stub_core
 from browser.waits import wait_until
 
 PAGE_PATH = "/scan_quality.html"
@@ -63,9 +63,6 @@ POLL_QUIET_SECONDS = 5.0
 # interval, so the window closes in about POLL_QUIET_SECONDS. Without the cancel, polls run until the job's
 # MAX_WAIT_MS (30 s), so this deadline fails first.
 CANCEL_QUIET_WAIT_SECONDS = 15
-# The topic id of CLASSIFY_OUTPUT: the "I know this" PUT goes to /marks/<topic id>.
-MARK_PATH = "/marks/1"
-KNOW_THIS_TEXT = "I know this"
 CLASSIFY_OUTPUT = {
     "areaId": 1,
     "topicId": 1,
@@ -74,13 +71,16 @@ CLASSIFY_OUTPUT = {
     "candidates": [],
     "picks": [0, 1, 2],
 }
-# The cached classification (GET /scan/classification answers it, so the scan skips classify).
-CACHED_CLASSIFICATION = {
-    "area_id": 1,
-    "topic_id": 1,
-    "area": "physics",
-    "topic": "Virtual machines",
-    "candidates": [],
+# The graph view of the scanned page: the two done chunks' concepts plus one claim point. The failed
+# chunk 3 ("disk") adds no entry, so the view never contains it.
+# The concept id the stub's graph routes answer; the scan never reads it, so no concept body is served.
+GRAPH_STUB_CONCEPT_ID = 0
+GRAPH_PAGE = {
+    **claim_page(None),
+    "concepts": [
+        {"id": 1, "name": CHUNK_WORDS[0], "trust": "high"},
+        {"id": 2, "name": CHUNK_WORDS[1].capitalize(), "trust": "high"},
+    ],
 }
 # Makes the fixture tab active (the background scans and retries the active tab). The arguments are the
 # page path; the last argument of execute_async_script is the callback.
@@ -124,31 +124,16 @@ return {
 # The float's running line past chunk 1 of 3: chunks 2 and 3 are in flight together, so either may show.
 CHUNK_PAST_FIRST_RE = re.compile(r"chunk [23] of 3")
 FAILED_REASONS_SCRIPT = "return [...document.querySelectorAll('.scan-failed-chunk .scan-failed-reason')].map((n) => n.textContent);"
-# The text of every result row of the scan results, concept and topic rows alike (both carry li.rrow).
-ROW_TEXTS_SCRIPT = "return [...document.querySelectorAll('section.scan-results li.rrow')].map((n) => n.textContent);"
-# The text of every concept result row. The Knowledge summary's topic rows also carry li.rrow, but they
-# hold a .cnt count and no concept, so they are left out.
-CONCEPT_ROW_TEXTS_SCRIPT = (
-    "return [...document.querySelectorAll('section.scan-results li.rrow:not(:has(.cnt))')]"
+# The text of every graph entry of the scan results, concept and point entries alike.
+GRAPH_TEXTS_SCRIPT = (
+    "return [...document.querySelectorAll('section.scan-results li.graph-concept, section.scan-results li.graph-point')]"
     ".map((n) => n.textContent);"
 )
-# Result rows whose state badge says known.
-KNOWN_ROW_TEXTS_SCRIPT = (
-    "return [...document.querySelectorAll('section.scan-results li.rrow')]"
-    ".filter((n) => n.querySelector('wa-badge.known') !== null).map((n) => n.textContent);"
-)
+# The text of every concept entry of the graph view.
+CONCEPT_TEXTS_SCRIPT = "return [...document.querySelectorAll('section.scan-results li.graph-concept')].map((n) => n.textContent);"
 HIGHLIGHT_WORDS_SCRIPT = (
     "return [...document.querySelectorAll('span.hl')].map((node) => node.textContent);"
 )
-# Clicks the "I know this" button of the first result row; False when there is none.
-MARK_KNOWN_SCRIPT = """
-const label = arguments[0];
-const row = document.querySelector("section.scan-results li.rrow");
-const button = row && [...row.querySelectorAll("button, wa-button")].find((node) => node.textContent.trim() === label);
-if (!button) return false;
-button.click();
-return true;
-"""
 RETRY_BUTTON_SELECTOR = ".scan-retry"
 CLICK_SCRIPT = """
 const node = document.querySelector(arguments[0]);
@@ -251,20 +236,20 @@ def _wait_strip(driver: Any, tabs: _Tabs, condition: Any, what: str, seconds: fl
         raise AssertionError(f"timed out waiting for {what}; strip={_strip(driver, tabs)}") from err
 
 
-def _wait_rows(driver: Any, tabs: _Tabs, count: int, seconds: float) -> None:
-    """Wait until the panel shows count concept rows; on timeout fail with the rows and strip read then."""
+def _wait_concepts(driver: Any, tabs: _Tabs, count: int, seconds: float) -> None:
+    """Wait until the panel's graph view shows count concept entries; on timeout fail with them and the strip."""
     from selenium.common.exceptions import TimeoutException
 
     try:
         wait_until(
             driver,
             seconds,
-            lambda d: len(_in_window(d, tabs.panel, CONCEPT_ROW_TEXTS_SCRIPT)) == count,
+            lambda d: len(_in_window(d, tabs.panel, CONCEPT_TEXTS_SCRIPT)) == count,
         )
     except TimeoutException as err:
-        rows = _in_window(driver, tabs.panel, CONCEPT_ROW_TEXTS_SCRIPT)
+        concepts = _in_window(driver, tabs.panel, CONCEPT_TEXTS_SCRIPT)
         raise AssertionError(
-            f"timed out waiting for {count} result rows; rows={rows}; strip={_strip(driver, tabs)}"
+            f"timed out waiting for {count} graph concepts; concepts={concepts}; strip={_strip(driver, tabs)}"
         ) from err
 
 
@@ -415,10 +400,10 @@ def test_scan_quality_streams_chunk_and_strip(
         )
 
 
-def test_failed_chunk_shows_one_row_then_retry_clears_it(
+def test_failed_chunk_shows_failed_line_then_retry_clears_it(
     driver: Any, browser_name: str, page_server: str
 ) -> None:
-    """C2: chunk 3's job fails; one failed-chunk row, no topic row; Retry succeeds and the row goes."""
+    """C2: chunk 3's job fails; the graph view holds only the done chunks' concepts; Retry clears the failed line."""
     driver.set_window_size(*VIEWPORT)
     tabs = _open_tabs(driver, browser_name, page_server)
     bodies: list[str] = []
@@ -431,7 +416,10 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
             return JOB_FAILED
         return _chunk_output(chunk)
 
-    routes = scan_job_routes(bodies, CLASSIFY_OUTPUT, extract)
+    routes = {
+        **scan_job_routes(bodies, CLASSIFY_OUTPUT, extract),
+        **graph_routes([], GRAPH_PAGE, GRAPH_STUB_CONCEPT_ID, {}),
+    }
     with stub_core(routes, received=received, bodies=bodies) as base_url:
         _start_panel_scan(driver, browser_name, base_url, tabs, received)
         wait_until(
@@ -461,14 +449,15 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
             FAILED_CHUNK_WAIT_SECONDS,
             lambda d: _float_done(d, tabs),
         )
-        # Chunks 1 and 2 are done: one concept row each (CONCEPT_ROW_TEXTS_SCRIPT), plus one topic row.
-        _wait_rows(driver, tabs, 2, FAILED_CHUNK_WAIT_SECONDS)
-        concept_rows = _in_window(driver, tabs.panel, CONCEPT_ROW_TEXTS_SCRIPT)
-        assert len(concept_rows) == 2, concept_rows
-        # All li.rrow rows (ROW_TEXTS_SCRIPT) are 2 concept rows + 1 topic row. The failed chunk 3 adds none:
-        # a topic or concept row from it would make this total 4 and fail here.
-        rows = _in_window(driver, tabs.panel, ROW_TEXTS_SCRIPT)
-        assert len(rows) == 3, rows
+        # Chunks 1 and 2 are done: one graph concept entry each (CONCEPT_TEXTS_SCRIPT). The failed chunk 3
+        # adds none: a graph entry from it would make the counts below fail here.
+        _wait_concepts(driver, tabs, 2, FAILED_CHUNK_WAIT_SECONDS)
+        concepts = _in_window(driver, tabs.panel, CONCEPT_TEXTS_SCRIPT)
+        assert len(concepts) == 2, concepts
+        # All graph entries (GRAPH_TEXTS_SCRIPT) are the 2 concepts + 1 claim point of GRAPH_PAGE.
+        graph_texts = _in_window(driver, tabs.panel, GRAPH_TEXTS_SCRIPT)
+        assert len(graph_texts) == 3, graph_texts
+        assert "disk" not in " ".join(graph_texts), graph_texts
         assert "disk" not in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
 
         driver.switch_to.window(tabs.panel)
@@ -483,16 +472,27 @@ def test_failed_chunk_shows_one_row_then_retry_clears_it(
         wait_until(
             driver, FAILED_CHUNK_WAIT_SECONDS, lambda _d: received.count(POSTED_JOB) > posted_before
         )
-        # The retry is one more extract job; its done event drops the failed-chunk row and adds the chunk's row.
+        assert received.count(POSTED_JOB) == posted_before + 1, received
+        # The retry is one more extract job; its done event drops the failed-chunk line.
         wait_until(
             driver,
             RETRY_WAIT_SECONDS,
             lambda d: _in_window(d, tabs.panel, FAILED_REASONS_SCRIPT) == [],
         )
+        # The retried chunk's concept lands: its word is highlighted on the page and the strip counts
+        # all three chunks done. The graph view itself is loaded once per scan, so the retried chunk's
+        # entry is proven on the page, not in the graph.
         wait_until(
             driver,
             RETRY_WAIT_SECONDS,
-            lambda d: len(_in_window(d, tabs.panel, CONCEPT_ROW_TEXTS_SCRIPT)) == 3,
+            lambda d: CHUNK_WORDS[2] in _in_window(d, tabs.page, HIGHLIGHT_WORDS_SCRIPT),
+        )
+        _wait_strip(
+            driver,
+            tabs,
+            lambda s: s["chunk"] == "3 of 3 done",
+            "strip counts the retried chunk done",
+            RETRY_WAIT_SECONDS,
         )
         # The float (in the page tab) shows the scan done once the retried chunk is in.
         wait_until(
@@ -553,60 +553,6 @@ def test_stop_ends_the_scan_and_keeps_highlights(
             "scan stopped",
             SCAN_WAIT_SECONDS,
         )
-        assert "Heat" in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
-
-
-def test_rescan_keeps_a_known_concept_marked(
-    driver: Any, browser_name: str, page_server: str
-) -> None:
-    """C4: a concept marked "I know this" stays known after a second scan of the same page."""
-    driver.set_window_size(*VIEWPORT)
-    tabs = _open_tabs(driver, browser_name, page_server)
-    bodies: list[str] = []
-    received: list[str] = []
-    # Every chunk answers "new": the mark has to come from the UI, not from the core.
-    routes = scan_job_routes(bodies, CLASSIFY_OUTPUT, lambda chunk, _attempt: _chunk_output(chunk))
-    # The classification is cached, so the re-scan skips classify and queues only its three extract jobs.
-    routes["/scan/classification"] = CACHED_CLASSIFICATION
-    routes[MARK_PATH] = {"status": "known"}
-    with stub_core(routes, received=received, bodies=bodies) as base_url:
-        _start_panel_scan(driver, browser_name, base_url, tabs, received)
-        # The strip reads state Done with the stop button gone; a timeout reports the strip reading then.
-        _wait_strip(
-            driver,
-            tabs,
-            lambda s: s["state"] == "Done" and s["running"] is False,
-            "first scan ended",
-            SCAN_WAIT_SECONDS,
-        )
-
-        assert _in_window(driver, tabs.panel, MARK_KNOWN_SCRIPT, KNOW_THIS_TEXT) is True
-        wait_until(
-            driver,
-            SCAN_WAIT_SECONDS,
-            lambda d: len(_in_window(d, tabs.panel, KNOWN_ROW_TEXTS_SCRIPT)) == 1,
-        )
-
-        # Only POST /jobs counts: GET status polls are requests too. The re-scan's extract jobs are the new POSTs.
-        posted_before = received.count(POSTED_JOB)
-        reply = driver.execute_async_script(
-            ACTIVATE_PAGE_AND_CLICK, PAGE_PATH, SCAN_BUTTON_SELECTOR
-        )
-        assert not (isinstance(reply, dict) and "error" in reply), reply
-        wait_until(
-            driver,
-            SCAN_WAIT_SECONDS,
-            lambda _d: received.count(POSTED_JOB) >= posted_before + len(CHUNK_WORDS),
-        )
-        # The re-scan resets the strip to running; it ends in state Done once its own replies are in.
-        wait_until(
-            driver,
-            SCAN_WAIT_SECONDS,
-            lambda d: _strip(d, tabs)["state"] == "Done" and _strip(d, tabs)["running"] is False,
-        )
-        # The re-scan's rows come from the core's "new" answers; only the kept mark makes one row known.
-        known_rows = _in_window(driver, tabs.panel, KNOWN_ROW_TEXTS_SCRIPT)
-        assert len(known_rows) == 1, known_rows
         assert "Heat" in _in_window(driver, tabs.page, HIGHLIGHT_WORDS_SCRIPT)
 
 

@@ -59,6 +59,7 @@ const TOPIC: GraphTopicOut = {
 const PAGE: GraphViewData = {
   topics: [TOPIC],
   concepts: [CONCEPT],
+  points: [],
   mentions: [{ id: 7, name: "SYN flag", concept_id: 10 }],
 };
 
@@ -98,6 +99,27 @@ describe("renderGraphView", () => {
     expect(answers).toContain("To sync sequence numbers");
   });
 
+  it("renders the page's own points, core first, claim point with According to and plain point without", () => {
+    const root = renderGraphView({
+      topics: [],
+      concepts: [],
+      points: [DETAIL_POINT, CLAIM_POINT, PLAIN_CORE_POINT],
+      mentions: [],
+    });
+
+    const list = root.querySelector("ul.graph-points");
+    expect(list).not.toBeNull();
+    const answers = Array.from(
+      list?.querySelectorAll(".graph-point .graph-a") ?? [],
+      (node) => node.textContent,
+    );
+    expect(answers).toEqual([
+      "According to Chapter 3: Three packets",
+      "Ports identify services",
+      "To sync sequence numbers",
+    ]);
+  });
+
   it("lists core points before detail points in DOM order", () => {
     const root = renderGraphView(PAGE);
 
@@ -118,6 +140,7 @@ describe("renderGraphView", () => {
     const root = renderGraphView({
       topics: [],
       concepts: [{ ...CONCEPT, points: [hostile] }],
+      points: [],
       mentions: [],
     });
 
@@ -129,6 +152,7 @@ describe("renderGraphView", () => {
     const root = renderGraphView({
       topics: [],
       concepts: [],
+      points: [],
       mentions: [{ id: 1, name: "SYN flag", concept_id: null }],
     });
 
@@ -139,7 +163,7 @@ describe("renderGraphView", () => {
   });
 
   it("renders an empty-state line for an empty payload", () => {
-    const root = renderGraphView({ topics: [], concepts: [], mentions: [] });
+    const root = renderGraphView({ topics: [], concepts: [], points: [], mentions: [] });
 
     expect(root.querySelector(".graph-empty")?.textContent).toBe(
       "No topics or concepts on this page yet.",

@@ -68,6 +68,7 @@ function graphViewDataOf(page: GraphPageOut): GraphViewData {
       points: [],
       contexts: page.contexts.filter((context) => context.concept_id === ref.id).map(({ id, text }) => ({ id, text })),
     })),
+    points: page.points,
     mentions: page.mentions,
   };
 }

@@ -15,6 +15,8 @@ const CORE_PRIORITY = "core";
 export interface GraphViewData {
   topics: GraphTopicOut[];
   concepts: GraphConceptOut[];
+  /** The page's own points (the claims the page makes), listed after the concepts. */
+  points: GraphPointOut[];
   mentions: GraphMentionOut[];
 }
 
@@ -104,6 +106,7 @@ function GraphView(data: GraphViewData): JSX.Element {
   if (
     data.topics.length === 0 &&
     data.concepts.length === 0 &&
+    data.points.length === 0 &&
     data.mentions.length === 0
   ) {
     return h("p", { class: "note graph-empty" }, TEXT_EMPTY);
@@ -119,6 +122,9 @@ function GraphView(data: GraphViewData): JSX.Element {
     data.topics.map((topic) => renderTopic(topic, conceptsById)),
     orphans.length > 0
       ? h("ul", { class: "graph-orphans" }, orphans.map(renderConcept))
+      : null,
+    data.points.length > 0
+      ? h("ul", { class: "graph-points" }, sortPoints(data.points).map(renderPoint))
       : null,
     data.mentions.length > 0
       ? h(

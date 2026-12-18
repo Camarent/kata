@@ -136,6 +136,33 @@ def graph_routes(
     }
 
 
+GRAPH_CLAIM_SOURCE = "Kitchen guide"
+GRAPH_CLAIM_ANSWER = "Heat spreads through the base"
+CLAIM_POINT_ID = 3
+
+
+def claim_page(claim_source: str | None) -> dict[str, Any]:
+    """A graph page with one claim point: its claim_source (None for a plain point) is what the view shows."""
+    point = {
+        "id": CLAIM_POINT_ID,
+        "question": "How does heat move?",
+        "answer": GRAPH_CLAIM_ANSWER,
+        "claim_source": claim_source,
+        "priority": "core",
+        "private": False,
+        "qtype": "fact",
+        "quote": "",
+        "trust": "high",
+    }
+    return {
+        "page_key": "https://example.test/lesson",
+        "concepts": [],
+        "contexts": [],
+        "mentions": [],
+        "points": [point],
+    }
+
+
 def source_read_routes(track_id: int, rows: list[Any]) -> dict[str, Any]:
     """Routes for one pasted-source read: POST source-reads queues it as job 1, GET /jobs/1 answers done with `rows`."""
     return {

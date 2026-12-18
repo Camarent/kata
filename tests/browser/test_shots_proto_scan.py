@@ -22,7 +22,7 @@ from browser.panel_page import (
     panel_url,
 )
 from browser.signed_in import grant_host_permission, seed_session
-from browser.stub_core import stub_core
+from browser.stub_core import GRAPH_CLAIM_SOURCE, claim_page, graph_routes, stub_core
 from browser.waits import wait_until
 from tests.browser.proto_seed import AREAS, CONCEPT_BY_ID
 from tests.browser.proto_shots import assert_group_ids_covered, shoot_widths
@@ -48,7 +48,7 @@ TABS_SELECTOR = "nav.tabs"
 REVIEW_TAB_SELECTOR = "nav.tabs wa-tab.tab-review"
 REVIEW_SCREEN_SELECTOR = ".review-toolbar"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
-SCAN_ROW_SELECTOR = "section.scan-results li.rrow"
+SCAN_GRAPH_POINT_SELECTOR = "section.scan-results li.graph-point"
 ACTIVATE_LESSON_AND_SCAN = """
 const done = arguments[arguments.length - 1];
 const lessonPath = arguments[0];
@@ -112,6 +112,8 @@ DONE_ROUTES: dict[str, Any] = {
             ]
         },
     },
+    # The graph view of the scanned page: one claim point, so the scan results screen draws the graph.
+    **graph_routes([], claim_page(GRAPH_CLAIM_SOURCE), 0, {}),
 }
 # The card's summary request (POST /summary) answers with the page summary text: the filled summary screen.
 SUMMARY_ROUTES: dict[str, Any] = {
@@ -173,7 +175,7 @@ def _click(driver: Any, css: str) -> None:
 
 @contextmanager
 def _scan_results(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
-    """Signed-in panel with a finished scan from the lesson tab; yields once a result row is drawn."""
+    """Signed-in panel with a finished scan from the lesson tab; yields once the graph point is drawn."""
     from selenium.webdriver.support.ui import WebDriverWait
 
     received: list[str] = []
@@ -190,7 +192,7 @@ def _scan_results(driver: Any, browser_name: str, page_server: str) -> Generator
         WebDriverWait(driver, PANEL_WAIT_SECONDS).until(
             lambda _d: any(request.endswith("/jobs/1") for request in received)
         )
-        _wait_for(driver, SCAN_ROW_SELECTOR)
+        _wait_for(driver, SCAN_GRAPH_POINT_SELECTOR)
         reply = driver.execute_async_script(REACTIVATE_PANEL_TAB)
         assert not (isinstance(reply, dict) and "error" in reply), reply
         yield

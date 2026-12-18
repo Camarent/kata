@@ -48,7 +48,7 @@ Baseline gate timings (before the speed-up) are in [docs/testing.md](../testing.
 - [tests/browser/test_prod_content.py](../../tests/browser/test_prod_content.py) - production content mounts the floating card.
 - [tests/browser/test_list_picker.py](../../tests/browser/test_list_picker.py) - the list picker opens from the block menu and a pick sends the add request.
 - [tests/browser/test_quiz_pin.py](../../tests/browser/test_quiz_pin.py) - the quiz pin shows, and its action requests a mini quiz.
-- [tests/browser/test_panel_scan_rows.py](../../tests/browser/test_panel_scan_rows.py) - the panel scan rows render from the lesson page.
+- [tests/browser/test_panel_scan_graph.py](../../tests/browser/test_panel_scan_graph.py) - the panel scan graph view renders from the lesson page; a claim point reads "According to" its source.
 - [tests/browser/test_panel_exam.py](../../tests/browser/test_panel_exam.py) - the exam result screen in the panel.
 - [tests/browser/test_panel_course.py](../../tests/browser/test_panel_course.py) - the Courses tab and the course page show the course version (`Version 2` from the stub); Open course opens the course's `open_url` in a new tab.
 - [tests/browser/test_panel_track_detail.py](../../tests/browser/test_panel_track_detail.py) - track detail: Add source and Quiz work from the panel.

@@ -103,7 +103,7 @@ Each row: file, mode (rule above), measured seconds or `not timed`.
 | tests/browser/test_panel_local_model.py | browser | not timed |
 | tests/browser/test_panel_scan_fixes.py | browser | not timed |
 | tests/browser/test_panel_scan_quality_dark.py | browser | not timed |
-| tests/browser/test_panel_scan_rows.py | browser | not timed |
+| tests/browser/test_panel_scan_graph.py | browser | not timed |
 | tests/browser/test_panel_settings_fixes.py | browser | not timed |
 | tests/browser/test_panel_settings_list.py | browser | not timed |
 | tests/browser/test_panel_shell_fixes.py | browser | not timed |
