@@ -23,7 +23,7 @@ from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.exam_mode.lane import KIND_PAGE, KIND_SIGNAL, AnalysisLane, LaneItem, get_lane
 from kata_core.exam_mode.rules import SHIPPED_RULES_PATH, RulesError, load_rules
-from kata_core.model_routing import CLOUD_ENGINE, load_routing, resolve_chain
+from kata_core.model_routing import CLOUD_ENGINE, RoutingError, load_routing, resolve_chain
 from kata_core.exam_mode.sessions import close_by_user, read_session, start_session
 from kata_core.storage.exam_mode import (
     DEFAULT_SCORE_CAP,
@@ -352,7 +352,13 @@ def post_page(
     max_chars = int(cfg.get("exam_mode", "max_page_chars"))
     if len(body.text) > max_chars:
         raise HTTPException(status_code=413, detail=f"page over {max_chars} characters")
-    if resolve_chain(load_routing(cfg), EXAM_ANALYSE_CLASS)[0].engine == CLOUD_ENGINE:
+    try:
+        first_engine = resolve_chain(load_routing(cfg), EXAM_ANALYSE_CLASS)[0].engine
+    except RoutingError:
+        # The page is not queued: the chain is unusable, and the text must not reach the lane without one.
+        logger.warning("exam page not queued: the exam_analyse model chain is unusable")
+        return JSONResponse(status_code=202, content={"status": STATUS_PENDING, "queued": False})
+    if first_engine == CLOUD_ENGINE:
         return JSONResponse(status_code=202, content={"status": STATUS_PENDING, "queued": False})
 
     touch_activity(conn, row.id, now)

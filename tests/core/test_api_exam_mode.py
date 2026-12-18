@@ -497,6 +497,48 @@ def test_page_with_cloud_target_is_202_and_queues_nothing(
     assert lane.size() == 0
 
 
+def _broken_chain_client(
+    db: ScratchDatabase, cfg: Config, lane: AnalysisLane, chain: list[str] | None
+) -> Iterator[TestClient]:
+    """A client whose `exam_analyse` chain is `chain`, or absent when `chain` is None."""
+    broken = _config(cfg, "kata-l")
+    if chain is None:
+        del broken.sections["model_chains"]["exam_analyse"]
+    else:
+        broken.sections["model_chains"]["exam_analyse"] = chain
+    yield from _client(db, broken, lane)
+
+
+@pytest.fixture
+def unknown_tier_client(
+    db: ScratchDatabase, cfg: Config, lane: AnalysisLane
+) -> Iterator[TestClient]:
+    yield from _broken_chain_client(db, cfg, lane, ["no-such-tier"])
+
+
+@pytest.fixture
+def no_chain_client(db: ScratchDatabase, cfg: Config, lane: AnalysisLane) -> Iterator[TestClient]:
+    yield from _broken_chain_client(db, cfg, lane, None)
+
+
+@pytest.mark.parametrize("client_name", ["unknown_tier_client", "no_chain_client"])
+def test_page_with_broken_model_chain_is_202_and_queues_nothing(
+    client_name: str,
+    request: pytest.FixtureRequest,
+    db: ScratchDatabase,
+    cfg: Config,
+    clock: dict[str, datetime],
+    lane: AnalysisLane,
+) -> None:
+    client: TestClient = request.getfixturevalue(client_name)
+    headers = _headers(client, db, cfg, "ana")
+    sid = _start(client, headers)["id"]
+    resp = _page(client, headers, sid)
+    assert resp.status_code == 202
+    assert resp.json()["queued"] is False
+    assert lane.size() == 0
+
+
 def test_page_with_lane_full_is_503(
     tiny_client: TestClient,
     db: ScratchDatabase,
