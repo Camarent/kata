@@ -206,8 +206,8 @@ export function courseHandlers(deps: {
       state.listCreate = null;
       draw();
     },
-    async onCreateCourse(title: string) {
-      await panelSend<void>(api, { type: "panel:createCourse", title });
+    async onCreateCourse(title: string, listId?: number) {
+      await panelSend<void>(api, { type: "panel:createCourse", title, listId });
       await loadCourses();
       draw();
     },
@@ -219,6 +219,8 @@ export function courseHandlers(deps: {
     async onDeleteCourse(courseId: number) {
       const reply = await api.runtime.sendMessage({ type: "panel:deleteCourse", courseId });
       if (!reply.ok) throw new Error(reply.error);
+      // The preview is of the deleted course: it closes, so the Courses list shows instead.
+      state.coursePreview = null;
       // The list and the "n of limit" count come from the core again, so the deleted course leaves the panel.
       await loadCourses();
       draw();

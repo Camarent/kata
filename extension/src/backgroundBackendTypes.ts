@@ -79,7 +79,7 @@ export interface Backend {
   /** Deletes a course; a course already gone (404) counts as deleted. */
   deleteCourse(courseId: number): Promise<void>;
   /** Queues a new course with the given title; a refusal from the core rejects with CoreHttpError. */
-  createCourse(title: string): Promise<void>;
+  createCourse(title: string, listId?: number): Promise<void>;
   regenerateCourse(courseId: number): Promise<void>;
   /** The concepts of a course (carried, then dropped; no added, no missing) for the course detail. */
   courseConcepts(courseId: number): Promise<CourseConcept[]>;

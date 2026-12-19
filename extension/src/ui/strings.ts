@@ -708,6 +708,8 @@ export const TEXT_COURSE_GENERATE = [
   "Could not generate the course.",
   "Server down. Generate course is off.",
   "Give the course a title.",
+  "List",
+  "No list",
 ] as const;
 
 export const TEXT_COURSE_DETAIL = [
@@ -720,6 +722,10 @@ export const TEXT_COURSE_DETAIL = [
   "Back",
   "Version 2",
   "Could not load the course.",
+  "Remove course",
+  "Remove this course?",
+  "Remove",
+  "Could not remove the course.",
 ] as const;
 
 export const TEXT_COURSE_REGENERATE = [
@@ -1094,10 +1100,16 @@ export const COURSE_DETAIL_TEXT = {
   startExam: TEXT_COURSE_DETAIL[5],
   back: TEXT_COURSE_DETAIL[6],
   loadFailed: TEXT_COURSE_DETAIL[8],
+  remove: TEXT_COURSE_DETAIL[9],
+  removeQuestion: TEXT_COURSE_DETAIL[10],
+  removeConfirm: TEXT_COURSE_DETAIL[11],
+  removeFailed: TEXT_COURSE_DETAIL[12],
 } as const;
 
 export const COURSE_GENERATE_TEXT = {
   serverDown: TEXT_COURSE_GENERATE[10],
+  list: TEXT_COURSE_GENERATE[12],
+  noList: TEXT_COURSE_GENERATE[13],
 } as const;
 
 export const COURSE_REGENERATE_TEXT = {

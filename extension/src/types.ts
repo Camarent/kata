@@ -117,7 +117,8 @@ export interface PanelHandlers {
   onCreateList?: (name: string) => Promise<void>;
   /** Leaves the generate-course screen (Cancel, or the course is queued). */
   onCloseGenerate?: () => void;
-  onCreateCourse: (title: string) => Promise<void>;
+  /** Queues the course; with listId the course is built from that list's concepts. */
+  onCreateCourse: (title: string, listId?: number) => Promise<void>;
   onRegenerateCourse: (courseId: number) => Promise<void>;
   onModelhost: (request: ModelhostRequest) => Promise<ModelhostResult>;
   /** Local model settings section actions; unset in tests that draw the Settings tab without it. */

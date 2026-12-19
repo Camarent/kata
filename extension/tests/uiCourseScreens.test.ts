@@ -80,7 +80,7 @@ describe("course-generate form", () => {
 });
 
 describe("course-detail actions", () => {
-  it("puts the four action buttons in one course-actions container", () => {
+  it("puts the five action buttons, Remove included, in one course-actions container", () => {
     root.append(
       renderCourseDetail(handlers(), {
         course,
@@ -91,7 +91,7 @@ describe("course-detail actions", () => {
       }),
     );
     const row = root.querySelector(".course-actions");
-    expect(row?.querySelectorAll("button")).toHaveLength(4);
+    expect(row?.querySelectorAll("button")).toHaveLength(5);
   });
 });
 

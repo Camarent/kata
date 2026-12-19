@@ -50,6 +50,7 @@ export function renderCoursesView(state: PanelState, handlers: PanelHandlers): H
   if (state.courseGenerate) {
     const props = {
       serverDown,
+      lists: state.lists,
       onCancel: () => handlers.onCloseGenerate?.(),
       onDone: () => handlers.onCloseGenerate?.(),
     };

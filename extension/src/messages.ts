@@ -227,7 +227,7 @@ export type PanelMessage =
   | { type: "panel:courses" }
   | { type: "panel:openCourse"; courseId: number }
   | { type: "panel:deleteCourse"; courseId: number }
-  | { type: "panel:createCourse"; title: string }
+  | { type: "panel:createCourse"; title: string; listId?: number }
   | { type: "panel:regenerateCourse"; courseId: number }
   | { type: "panel:courseConcepts"; courseId: number }
   | { type: "panel:modelhost"; request: ModelhostRequest }

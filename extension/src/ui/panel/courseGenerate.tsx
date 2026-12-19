@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { flushSync } from "preact/compat";
 import { useRef, useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
+import type { NamedList } from "../../coreClientTypes";
 import { CoreHttpError, CoreOfflineError, CoreTimeoutError, CoreUnreachableError } from "../../coreClient";
 import { mountPreactRoot } from "../jsx/mount";
 import { failureMessage } from "../failureMessages";
@@ -21,11 +22,18 @@ const [
   FAILED,
   SERVER_DOWN,
   NO_TITLE,
+  LIST_LABEL,
+  NO_LIST,
 ] = TEXT_COURSE_GENERATE;
 
-/** Props of the generate screen: whether the core is down and how to leave the screen. */
+/**
+ * Props of the generate screen: whether the core is down, the user's lists for the List select,
+ * and how to leave the screen.
+ */
 interface CourseGenerateProps {
   serverDown: boolean;
+  /** The named lists the List select offers; unset in tests that draw the screen without lists. */
+  lists?: readonly NamedList[];
   onCancel: () => void;
   /** Called after the course is queued; the caller leaves the screen. */
   onDone: () => void;
@@ -37,6 +45,7 @@ type CourseGenerateViewProps = CourseGenerateProps & { readonly handlers: PanelH
 function CourseGenerate(props: CourseGenerateViewProps): JSX.Element {
   const { handlers } = props;
   const titleInput = useRef<HTMLInputElement>(null);
+  const listSelect = useRef<HTMLSelectElement>(null);
   const [error, setError] = useState("");
   const [details, setDetails] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -50,9 +59,12 @@ function CourseGenerate(props: CourseGenerateViewProps): JSX.Element {
       return;
     }
     // flushSync: the button shows Generating... and is disabled at once, before the request settles.
+    // The List select value is "" for no list; a chosen list passes its id as the second argument.
+    const listValue = listSelect.current?.value ?? "";
     flushSync(() => setGenerating(true));
     try {
-      await handlers.onCreateCourse(value);
+      if (listValue === "") await handlers.onCreateCourse(value);
+      else await handlers.onCreateCourse(value, Number(listValue));
     } catch (err) {
       if (err instanceof CoreOfflineError) {
         setError(SERVER_DOWN);
@@ -88,6 +100,17 @@ function CourseGenerate(props: CourseGenerateViewProps): JSX.Element {
         {HEADING}
         <input ref={titleInput} name="title" type="text" aria-label={HEADING} />
       </label>
+      <label class="course-list">
+        {LIST_LABEL}
+        <select ref={listSelect} name="list">
+          <option value="">{NO_LIST}</option>
+          {(props.lists ?? []).map((list) => (
+            <option key={list.id} value={String(list.id)}>
+              {list.name}
+            </option>
+          ))}
+        </select>
+      </label>
       <button type="submit" class="btn" disabled={props.serverDown || generating}>
         {generating ? GENERATING : SUBMIT}
       </button>
@@ -109,10 +132,11 @@ function CourseGenerate(props: CourseGenerateViewProps): JSX.Element {
 }
 
 /**
- * Generate-course form: a title, the notes on which concepts go in, and Generate. An empty title is
- * refused before the request ("Give the course a title."). While onCreateCourse runs the button shows
- * "Generating..." and is disabled; on success onDone runs. A rejected request shows "Server down.
- * Generate course is off." when the core is offline, else the could-not-generate text.
+ * Generate-course form: a title, a List select (No list, or one of the user's lists), the notes on which
+ * concepts go in, and Generate. An empty title is refused before the request ("Give the course a title.").
+ * While onCreateCourse runs the button shows "Generating..." and is disabled; on success onDone runs.
+ * A rejected request shows "Server down. Generate course is off." when the core is offline, else the
+ * could-not-generate text.
  */
 export function renderCourseGenerate(handlers: PanelHandlers, props: CourseGenerateProps): HTMLElement {
   return mountPreactRoot(CourseGenerate,{ ...props, handlers });
