@@ -122,6 +122,7 @@ function selectorStylesClass(selector: string, name: string): boolean {
  * own rules, so they are not listed here.
  */
 const JS_ONLY_CLASSES: readonly string[] = [
+  "assistant",
   "back",
   "cancel",
   "concept-delete",

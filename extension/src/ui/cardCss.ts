@@ -35,6 +35,16 @@ export const CARD_RULES_CSS = `
 .card-title { flex: 1; font-size: var(--type-title-size); font-weight: 600; }
 .top-gaps { margin: 0 0 var(--space-2); padding-left: 18px; }
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.card-assistant { display: flex; flex-direction: column; gap: var(--space-2); }
+.btn-row .mode { flex: 1 1 auto; }
+.assistant-free-text { display: flex; align-items: center; gap: var(--space-2); }
+.assistant-free-text input { flex: 1; min-width: 36px; min-height: 36px; font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-1) var(--space-2); }
+.assistant-free-text .send { flex: none; }
+.assistant-turns { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.assistant-turn-role { font-size: var(--font-size-small); color: var(--color-text-muted); }
+.assistant-turn-text { margin: 0; }
+.assistant-error { margin: 0; }
+.card-assistant .err { color: var(--color-error); }
 .count { flex: 1; text-align: center; border-radius: var(--radius); padding: var(--space-1-5) var(--space-0-5); border: 1px solid var(--color-border); font-size: var(--font-size-xs); }
 .count b { display: block; font-size: var(--font-size-xl); }
 .cloud { position: relative; max-width: 260px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 14px; padding: var(--space-2-5) var(--space-icon-inset) var(--space-2-5) var(--space-3); box-shadow: var(--shadow); font-size: var(--font-size-mid); }
