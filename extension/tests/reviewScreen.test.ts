@@ -274,8 +274,8 @@ describe("review sort", () => {
     const root = document.createElement("div");
     document.body.append(root);
     renderReview(root, [row(1, "a")], handlers(), { sort: "viewed", order: "desc" });
-    expect(root.querySelector<HTMLSelectElement>(".review-sort .sort-key")?.value).toBe("viewed");
-    expect(root.querySelector(".review-sort .sort-order")?.getAttribute("data-order")).toBe("inverse");
+    expect(root.querySelector<HTMLSelectElement>(".sort-row .sort-key")?.value).toBe("viewed");
+    expect(root.querySelector(".sort-row .sort-order")?.getAttribute("data-order")).toBe("inverse");
     root.remove();
   });
 
@@ -284,7 +284,7 @@ describe("review sort", () => {
     document.body.append(root);
     const onSort = vi.fn();
     renderReview(root, [row(1, "a")], handlers({ onSort }), { sort: "name", order: "desc" });
-    const keySelect = root.querySelector<HTMLSelectElement>(".review-sort .sort-key");
+    const keySelect = root.querySelector<HTMLSelectElement>(".sort-row .sort-key");
     if (!keySelect) throw new Error("no sort key select");
     keySelect.value = "added";
     keySelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -297,7 +297,7 @@ describe("review sort", () => {
     document.body.append(root);
     const onSort = vi.fn();
     renderReview(root, [row(1, "a")], handlers({ onSort }), { sort: "relevance", order: "asc" });
-    const orderSelect = root.querySelector<HTMLSelectElement>(".review-sort .sort-order");
+    const orderSelect = root.querySelector<HTMLSelectElement>(".sort-row .sort-order");
     if (!orderSelect) throw new Error("no sort order select");
     orderSelect.value = "inverse";
     orderSelect.dispatchEvent(new Event("change", { bubbles: true }));

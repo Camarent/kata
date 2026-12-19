@@ -131,12 +131,14 @@ function TracksTab({
     const hidden = hiddenTrackSortKeys(rows);
     body = (
       <>
-        <SortControl
-          sort={hidden.includes(sort) ? "name" : sort}
-          order={order}
-          hidden={hidden}
-          onChange={(key, next) => handlers.onSort(key, next)}
-        />
+        <div class="sort-row">
+          <SortControl
+            sort={hidden.includes(sort) ? "name" : sort}
+            order={order}
+            hidden={hidden}
+            onChange={(key, next) => handlers.onSort(key, next)}
+          />
+        </div>
         <TrackList rows={rows} onOpen={handlers.onOpen} />
       </>
     );

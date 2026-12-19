@@ -130,6 +130,16 @@ describe("renderGraphView", () => {
     ]);
   });
 
+  it("reverses the whole sorted point list in inverse order, core last", () => {
+    const root = renderGraphView({ ...PAGE, order: "inverse" });
+
+    expect(pointTexts(root)).toEqual([
+      "Why SYN?",
+      "Port?",
+      "What is a handshake?",
+    ]);
+  });
+
   it("renders an answer holding an img tag with onerror as text, not as an element", () => {
     const hostile = point({
       id: 4,

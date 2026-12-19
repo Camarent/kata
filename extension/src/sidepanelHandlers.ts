@@ -282,6 +282,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       });
     },
 
+    onGraphSort(sort: SortKey, order: SortOrder) {
+      state.graphSort = sort;
+      state.graphSortOrder = order;
+      draw();
+    },
+
     async onOpenSettingsPage(page: SettingsPage) {
       if (page === "cloudKey") {
         await cloudKey?.onOpen();

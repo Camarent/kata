@@ -9,6 +9,7 @@ import type { PanelState, PanelStatus, ScanFailure } from "./sidepanelState";
 import { SCAN_EXTRACT_WINDOW } from "./conceptScan";
 import type { GraphPageOut } from "./coreClient";
 import { renderGraphView, type GraphViewData } from "./ui/panel/graphView";
+import { renderSortControl, type SortKey, type SortOrder } from "./ui/sortControl";
 import type { FailureDetailsContext } from "./ui/panel/failureDetails";
 
 /**
@@ -59,7 +60,7 @@ function scanFailure(
 }
 
 /** The graph view data of a loaded page graph: its concept refs as concepts with their page contexts, plus its mentions. */
-function graphViewDataOf(page: GraphPageOut): GraphViewData {
+function graphViewDataOf(page: GraphPageOut, order?: SortOrder): GraphViewData {
   return {
     topics: [],
     concepts: page.concepts.map((ref) => ({
@@ -70,11 +71,16 @@ function graphViewDataOf(page: GraphPageOut): GraphViewData {
     })),
     points: page.points,
     mentions: page.mentions,
+    ...(order === undefined ? {} : { order }),
   };
 }
 
+/** Sort keys the graph points cannot offer: a point has only its priority, so only relevance sorts. */
+const GRAPH_HIDDEN_SORT_KEYS: readonly SortKey[] = ["name", "topic", "added", "viewed"];
+
 /**
- * Scan tab: the Scan page button with the page's graph view under it. A failed scan shows its banner
+ * Scan tab: the Scan page button leftmost with the shared sort control right-aligned on the same row,
+ * the page's graph view under it. A failed scan shows its banner
  * on the tab instead of the raw status line; a scan in flight shows nothing under the button, the
  * strip owns the caption.
  */
@@ -88,10 +94,22 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   // A server down disables the Scan page button with its hint. A scan in flight does not: the jobs line shows it, and the boot script ignores a second call.
   const serverDown = state.link?.serverUp === false;
   const screen = el("section", undefined, "scan-results");
-  screen.append(button(TEXT_SCAN_RESULTS[1], () => void handlers.onScan(), "primary scan-page", serverDown));
+  const toolbar = el("div", undefined, "scan-toolbar");
+  toolbar.append(button(TEXT_SCAN_RESULTS[1], () => void handlers.onScan(), "primary scan-page", serverDown));
+  const sortRow = el("div", undefined, "sort-row");
+  sortRow.append(
+    renderSortControl({
+      sort: state.graphSort ?? "relevance",
+      order: state.graphSortOrder ?? "direct",
+      hidden: GRAPH_HIDDEN_SORT_KEYS,
+      onChange: (sort, order) => handlers.onGraphSort?.(sort, order),
+    }),
+  );
+  toolbar.append(sortRow);
+  screen.append(toolbar);
   if (serverDown) screen.append(el("span", SCAN_STATUS_COPY.scanPageDisabledHint, "scan-page-hint"));
   // A loaded page graph stays on the tab under a failed scan's banner.
-  if (state.graph != null) screen.append(renderGraphView(graphViewDataOf(state.graph)));
+  if (state.graph != null) screen.append(renderGraphView(graphViewDataOf(state.graph, state.graphSortOrder)));
   if (failure !== null && !stripShowsError) {
     screen.append(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
   } else if (state.graph == null && !scanning && state.status.kind === "idle") {

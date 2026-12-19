@@ -112,12 +112,14 @@ function Sources({ sources }: { sources: TrackSourceRow[] }): JSX.Element {
         <p class="empty">{NO_SOURCES}</p>
       ) : (
         <>
-          <SortControl
-            sort="added"
-            order={order}
-            hidden={["name", "topic", "viewed", "relevance"]}
-            onChange={(_key, next) => setOrder(next)}
-          />
+          <div class="sort-row">
+            <SortControl
+              sort="added"
+              order={order}
+              hidden={["name", "topic", "viewed", "relevance"]}
+              onChange={(_key, next) => setOrder(next)}
+            />
+          </div>
           <ul>
             {sortSourcesByAdded(sources, order).map((source, index) => (
               <li key={index}>

@@ -1,0 +1,72 @@
+"""Browser proof: the Scan tab's sort row stays inside the viewport and the Scan page button sits left of the selects.
+
+At 390 px and at a desktop width the scan toolbar is read: the Scan page button, the sort row and the key
+select boxes. The sort row passes when it stays inside the horizontal viewport and the button's right edge
+does not pass the key select's left edge. Runs once per browser (browser_name param, see conftest.py) and
+per width. A missing browser, driver or selenium skips that case; nothing here reaches beyond 127.0.0.1.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
+from browser.shots import set_viewport
+from browser.signed_in import grant_host_permission, seed_session
+from browser.stub_core import stub_core
+
+LESSON_PATH = "/lesson.html"
+ACTIVE_TAB_SELECTOR = "nav.tabs wa-tab[aria-current]"
+WIDTHS = [(390, 844), (1280, 800)]
+# Toolbar geometry: button box, sort-row box, key-select box and the viewport width, or null when absent.
+SORT_ROW_SCRIPT = """
+const toolbar = document.querySelector('.scan-toolbar');
+const scan = toolbar && toolbar.querySelector('.scan-page');
+const row = toolbar && toolbar.querySelector('.sort-row');
+const keySelect = row && row.querySelector('.sort-key');
+if (!scan || !row || !keySelect) return null;
+const scanBox = scan.getBoundingClientRect();
+const rowBox = row.getBoundingClientRect();
+const keyBox = keySelect.getBoundingClientRect();
+return {
+  innerWidth: window.innerWidth,
+  scanRight: scanBox.right,
+  keyLeft: keyBox.left,
+  rowLeft: rowBox.left,
+  rowRight: rowBox.right,
+  sameRow: scanBox.bottom > rowBox.top && rowBox.bottom > scanBox.top,
+};
+"""
+
+
+def _open_connected_panel(driver: Any, browser_name: str, page_server: str, width: int, height: int) -> None:
+    """Opens the connected panel in a window sized to the given viewport; returns once the active tab has rendered."""
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    set_viewport(driver, width, height)
+    driver.get(f"{page_server}{LESSON_PATH}")
+    driver.switch_to.new_window("tab")
+    open_panel(driver, browser_name)
+    # The panel opens in a window of its own: size its viewport again, firefox keeps a narrower one.
+    set_viewport(driver, width, height)
+    with stub_core({}) as base_url:
+        seed_session(driver, base_url)
+        grant_host_permission(driver, base_url)
+        driver.get(panel_url(browser_name))
+        wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+        wait.until(
+            lambda d: d.execute_script(f"return !!document.querySelector('{ACTIVE_TAB_SELECTOR}')")
+        )
+
+
+@pytest.mark.parametrize("width,height", WIDTHS)
+def test_scan_sort_row_inside_viewport(
+    browser_name: str, driver: Any, page_server: str, width: int, height: int
+) -> None:
+    _open_connected_panel(driver, browser_name, page_server, width, height)
+    geometry = driver.execute_script(SORT_ROW_SCRIPT)
+    assert geometry is not None, "no .scan-toolbar with .scan-page and .sort-row .sort-key on the Scan tab"
+    assert geometry["rowLeft"] >= 0 and geometry["rowRight"] <= geometry["innerWidth"], geometry
+    assert geometry["sameRow"], geometry
+    assert geometry["scanRight"] <= geometry["keyLeft"], geometry

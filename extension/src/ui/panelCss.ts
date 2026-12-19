@@ -125,6 +125,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .card-item.flash { border-color: var(--color-accent); box-shadow: 0 0 0 var(--flash-ring) var(--color-accent); }
 .bar { height: 8px; border-radius: 4px; background: var(--color-surface); border: 1px solid var(--color-border); overflow: hidden; min-width: 80px; }
 .bar > i { display: block; height: 100%; background: var(--color-known); }
+.sort-row { display: flex; justify-content: flex-end; }
+.scan-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .sort-control { display: flex; gap: var(--space-1); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-2); }
 .sort-label { color: var(--color-text-muted); margin-right: var(--space-1); }
 .sort-key, .sort-order { min-height: 36px; min-width: 36px; padding: 0 var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); cursor: pointer; }

@@ -147,6 +147,10 @@ export interface PanelState {
   reviewQuiz?: ReviewQuizRun | null;
   /** Sort of the review list; unset means DEFAULT_REVIEW_SORT. */
   reviewSort?: ReviewSortChoice;
+  /** Sort of the scan tab's graph points; unset means relevance, direct (core first). */
+  graphSort?: SortKey;
+  /** Sort direction of the scan tab's graph points; unset means direct. */
+  graphSortOrder?: SortOrder;
   courses?: CourseLink[];
   /** True when the courses could not be loaded; the Courses tab then shows its could-not-load text. */
   coursesFailed?: boolean;

@@ -120,12 +120,14 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
   } else {
     body = (
       <>
-        <SortControl
-          sort="name"
-          order={order}
-          hidden={COURSE_HIDDEN_KEYS}
-          onChange={(sort, next) => props.onSort?.(sort, next)}
-        />
+        <div class="sort-row">
+          <SortControl
+            sort="name"
+            order={order}
+            hidden={COURSE_HIDDEN_KEYS}
+            onChange={(sort, next) => props.onSort?.(sort, next)}
+          />
+        </div>
         <ul class="course-list">
           {sortCourses(props.courses, order).map((course) => (
             <li key={course.id}>
