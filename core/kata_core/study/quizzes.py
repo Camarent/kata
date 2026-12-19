@@ -248,7 +248,7 @@ def _load_candidates(
         "SELECT p.id, p.concept_id, p.priority, p.qtype, p.owner_user_id, "
         "p.merged_into IS NOT NULL, p.question, "
         "EXISTS (SELECT 1 FROM study_reports r WHERE r.entity = 'point' "
-        "AND r.entity_id = p.id AND r.status = 'open' AND r.user_id = %s), "
+        "AND r.entity_id = p.id AND r.status IN ('open', 'accepted') AND r.user_id = %s), "
         "s.next_review, s.stability, s.last_seen "
         "FROM kg_points p LEFT JOIN study_point_state s "
         "ON s.point_id = p.id AND s.user_id = %s "

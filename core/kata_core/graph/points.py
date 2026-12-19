@@ -166,6 +166,14 @@ def _refresh_trust(conn: psycopg.Connection[Any], point_id: int, concept_id: int
         _set_trust(conn, "kg_concepts", concept_id, "solid")
 
 
+def set_row_trust(conn: psycopg.Connection[Any], table: str, row_id: int, new_trust: str) -> None:
+    """Public trust setter for a kg_points or kg_concepts row, used by study reports.
+
+    Raises ValueError for any other table. Writes an update version row when the trust changed.
+    """
+    _set_trust(conn, table, row_id, new_trust)
+
+
 def upsert_point(
     conn: psycopg.Connection[Any],
     user_id: int,
