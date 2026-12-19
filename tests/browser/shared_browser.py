@@ -9,6 +9,7 @@ from __future__ import annotations
 import atexit
 import json
 import signal
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from contextlib import AbstractContextManager, ExitStack, suppress
@@ -46,14 +47,16 @@ def cdp_http(debugger: str, path: str) -> bytes:
 # by path without registering it, so the import would fail there.
 class _SharedBrowser:
     """One browser the xdist worker reuses across cases: its driver, the window size it started at,
-    and the stack that quits it (one stack per browser, so a dead browser can be dropped alone)."""
+    the stack that quits it (one stack per browser, so a dead browser can be dropped alone), and the
+    http(s) origins its tabs were on since the last reset (their storage and cookies are cleared then)."""
 
-    __slots__ = ("stack", "driver", "window_size")
+    __slots__ = ("stack", "driver", "window_size", "origins")
 
     def __init__(self, stack: ExitStack, driver: Any, window_size: tuple[int, int]) -> None:
         self.stack = stack
         self.driver = driver
         self.window_size = window_size
+        self.origins: set[str] = set()
 
 
 class _SharedBrowsers:
@@ -206,12 +209,82 @@ def _close_side_panel(drv: Any, browser_name: str) -> None:
             cdp_http(debugger, f"/json/close/{target['id']}")
 
 
-def _reset_shared(shared: _SharedBrowser, browser_name: str) -> None:
-    """Give a case a clean shared browser: one new tab, no cookies (Chrome: all; Firefox: current origin only), no extension storage, start window size, no side panel.
+def _origin_of(url: str) -> str | None:
+    """The scheme and host of an http(s) url (the origin of its page); None for any other url, such as about:blank."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return None
+    return f"{parts.scheme}://{parts.netloc}"
 
-    CDP media emulation is per tab, so the new tab already drops it: no separate reset call.
-    Firefox clears only cookies of the current (blank tab) origin: Firefox cases must not set page cookies.
-    Cases must not write page-origin localStorage, sessionStorage or IndexedDB: only the panel origin is cleared.
+
+_PAGE_STORAGE_SCRIPT = (
+    "const done = arguments[arguments.length - 1];"
+    "localStorage.clear();"
+    "sessionStorage.clear();"
+    "indexedDB.databases()"
+    ".then((dbs) => Promise.all(dbs.map((db) => new Promise((ok, fail) => {"
+    "  const req = indexedDB.deleteDatabase(db.name);"
+    "  req.onsuccess = () => ok();"
+    "  req.onerror = () => fail(req.error);"
+    "}))))"
+    ".then(() => done(true), (err) => done(String(err)));"
+)
+
+
+def _tab_origins(drv: Any, browser_name: str) -> set[str]:
+    """The http(s) origins the current tab's session history holds, so a tab that navigated across origins keeps all of them.
+
+    Chrome: the tab's CDP navigation history. Firefox has no history API over WebDriver, so it reads
+    history.length and calls back() once per entry after the first: a url may repeat within the history,
+    so the walk never stops on a repeat. The tab sits on its newest entry and the caller closes it right
+    after, so the walk needs no forward().
+    """
+    if browser_name == "chrome":
+        entries = drv.execute_cdp_cmd("Page.getNavigationHistory", {})["entries"]
+        urls = [str(entry.get("url", "")) for entry in entries]
+    else:
+        urls = [drv.current_url]
+        for _ in range(int(drv.execute_script("return history.length")) - 1):
+            drv.back()
+            urls.append(drv.current_url)
+    return {origin for origin in map(_origin_of, urls) if origin is not None}
+
+
+def _clear_page_origins(drv: Any, browser_name: str, origins: set[str]) -> None:
+    """Empty localStorage, sessionStorage, IndexedDB and cookies of every tracked page origin.
+
+    Chrome: one CDP clear per origin for local storage and IndexedDB, then every browser cookie over CDP
+    (sessionStorage goes with the closed tabs). Firefox: open each origin, clear its three stores by
+    script, and delete its cookies (delete_all_cookies sees only the current origin).
+    """
+    if browser_name == "chrome":
+        for origin in sorted(origins):
+            drv.execute_cdp_cmd(
+                "Storage.clearDataForOrigin",
+                {"origin": origin, "storageTypes": "local_storage,indexeddb"},
+            )
+        drv.execute_cdp_cmd("Network.clearBrowserCookies", {})
+        return
+    from selenium.common.exceptions import WebDriverException
+
+    for origin in sorted(origins):
+        try:
+            drv.get(f"{origin}/")
+        except WebDriverException:
+            # A server stopped since the case (function-scoped page_server): nothing left to clear there.
+            continue
+        reply = drv.execute_async_script(_PAGE_STORAGE_SCRIPT)
+        if reply is not True:
+            raise WebDriverException(f"page storage clear failed for {origin}: {reply}")
+        drv.delete_all_cookies()
+    drv.delete_all_cookies()
+
+
+def _reset_shared(shared: _SharedBrowser, browser_name: str) -> None:
+    """Give a case a clean shared browser: one new tab, no cookies, no page-origin storage, no extension storage, start window size, no side panel.
+
+    The origins each tab visited are read before those tabs close (see _tab_origins), so their storage and
+    cookies are cleared too. CDP media emulation is per tab, so the new tab already drops it: no separate reset call.
     """
     drv = shared.driver
     old_handles = drv.window_handles
@@ -219,14 +292,11 @@ def _reset_shared(shared: _SharedBrowser, browser_name: str) -> None:
     fresh_handle = drv.current_window_handle
     for handle in old_handles:
         drv.switch_to.window(handle)
+        shared.origins.update(_tab_origins(drv, browser_name))
         drv.close()
     drv.switch_to.window(fresh_handle)
     _close_side_panel(drv, browser_name)
     drv.set_window_size(*shared.window_size)
-    if browser_name == "chrome":
-        # delete_all_cookies sees only the cookies of the current page origin (a blank tab here), so the
-        # Chrome reset clears every browser cookie over CDP instead.
-        drv.execute_cdp_cmd("Network.clearBrowserCookies", {})
-    else:
-        drv.delete_all_cookies()
+    _clear_page_origins(drv, browser_name, shared.origins)
+    shared.origins.clear()
     _clear_extension_storage(drv, browser_name)
