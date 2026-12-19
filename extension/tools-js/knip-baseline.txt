@@ -1,3 +1,2 @@
 # knip --production unused files, known debt (A1 unmounted modules). One path per line, relative to extension/.
 # The gate fails on any unused file not listed here. Remove a line when its module is mounted or deleted.
-src/ui/studyTurns.tsx

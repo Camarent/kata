@@ -12,6 +12,7 @@ import { HEADER_CSS } from "./panel/headerCss";
 import { SCAN_FRAME_CSS } from "./panel/scanFrameCss";
 import { SCAN_STATUS_CSS } from "./panel/scanStatusCss";
 import { SCAN_ROWS_CSS } from "./panel/scanRowsCss";
+import { STUDY_TURN_CSS } from "./studyTurns";
 import { REVIEW_CSS } from "./panel/reviewCss";
 import { SETTINGS_CSS } from "./panel/settingsCss";
 import { TRACKS_CSS } from "./panel/tracksCss";
@@ -155,6 +156,7 @@ export const PANEL_CSS =
   SCAN_FRAME_CSS +
   SCAN_STATUS_CSS +
   SCAN_ROWS_CSS +
+  STUDY_TURN_CSS +
   REVIEW_CSS +
   SETTINGS_CSS +
   TRACKS_CSS +
