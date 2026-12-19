@@ -5,6 +5,46 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.4.39] - 2026-12-19
+
+### Added
+
+- log one latency line per request with route template
+
+### Fixed
+
+- type the local parse_error outcome as FailureOutcome for mypy
+- narrow core config load catch in host config key check
+- config key tests use a no-default key for missing-key errors
+- exam e2e modules turn local tiers on, live core keeps the base config
+- walk every Firefox history entry so reset clears repeated-url origins
+- track tree guard list items, map areas once
+- job_kinds doc names page_text, refuse marker before source row, cap context concepts
+- narrow optional trackCreate handler in trackCreatedState test
+- refuse cap separately from trusted no-op, lock per user
+- quit shared browsers on SIGTERM, SIGHUP and exit
+- keep local parse outcome ahead of cloud error in output detail
+
+### Changed
+
+- name sidepanelReview.ts as fetchReview sender
+- split review handlers into sidepanelReview
+- fix stale config, tests and extension module notes
+- regenerate route region for quiz sources error text
+- host config defaults and ship key check
+- document live_core fixture, shared browser reset and latency log
+- flaky list item 4 cause ruled out, item 2 one sentence
+- move track sort helpers into sidepanelTrackSort
+- note latency log and summary script
+- align module docs with the stage's code and test changes
+- explain ask_json cloud retry in anthropic_addon section
+- drop removed benchmark runner pointer from lesson check thresholds
+- fix coverage percent spacing and postinstall lower-bound note
+- drop concrete version numbers from release doc
+- revert unrelated uv.lock re-resolve from spike fix
+- drop dead paths for removed smoke and dojo fake
+- share cloudOriginPattern and guardBlocks from engineRoute
+
 ## [0.4.38] - 2026-12-18
 
 ### Added
