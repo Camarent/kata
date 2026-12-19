@@ -164,7 +164,7 @@ def test_tabs_are_in_order_at_390(browser_name: str, driver: Any, color_scheme: 
 
 
 @pytest.mark.parametrize("color_scheme", ["light", "dark"], indirect=True)
-def test_courses_tab_shows_sort_control_and_no_select_at_390(
+def test_courses_tab_sort_control_uses_only_its_two_selects_at_390(
     browser_name: str, driver: Any, color_scheme: str
 ) -> None:
     set_viewport(driver, PANEL_WIDTH, WINDOW_HEIGHT)
@@ -173,9 +173,13 @@ def test_courses_tab_shows_sort_control_and_no_select_at_390(
         _open_signed_in(driver, browser_name, base_url)
         _click_tab(driver, "courses")
         wait_until(driver, WAIT_SECONDS, lambda d: deep_find(d, ".sort-control") is not None)
-        assert not deep_find_all(driver, "select"), (
-            f"{color_scheme}: a select is still on the courses tab"
+        selects = deep_find_all(driver, "select")
+        assert sorted(el.get_attribute("class") for el in selects) == ["sort-key", "sort-order"], (
+            f"{color_scheme}: courses tab selects are not the sort control pair"
         )
+        assert all(
+            deep_find(driver, f".sort-control select.{name}") for name in ("sort-key", "sort-order")
+        ), f"{color_scheme}: a sort select is outside .sort-control"
 
 
 @pytest.mark.parametrize("color_scheme", ["light", "dark"], indirect=True)

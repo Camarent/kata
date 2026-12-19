@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from selenium.webdriver.support.select import Select
+
 from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
 from browser.signed_in import SESSION_KEY, grant_host_permission, seed_session
 from browser.stub_core import stub_core
@@ -73,7 +75,7 @@ REMOVE_SITE_SELECTOR = "section.settings-sites li.site-row .remove-site"
 AUTO_SCAN_SITES_KEY = "kata.autoScanSites"
 SITES = ["https://alpha.example", "https://beta.example"]
 
-SORT_ORDER_SELECTOR = "section.courses-tab button.sort-order"
+SORT_ORDER_SELECTOR = "section.courses-tab select.sort-order"
 COURSE_TITLES_SCRIPT = (
     "return [...document.querySelectorAll('section.courses-tab ul.course-list li wa-card span:first-child')]"
     ".map((node) => node.textContent);"
@@ -218,7 +220,8 @@ def test_courses_sort_control_reorders_the_courses(browser_name: str, driver: An
             driver, PANEL_WAIT_SECONDS, lambda d: len(_course_titles(d)) == len(COURSES["items"])
         )
         assert _course_titles(driver) == ["Alpha", "Zeta"]
-        _click_when_present(driver, SORT_ORDER_SELECTOR)
+        wait_until(driver, PANEL_WAIT_SECONDS, _present(SORT_ORDER_SELECTOR))
+        Select(driver.find_element("css selector", SORT_ORDER_SELECTOR)).select_by_value("inverse")
         wait_until(driver, PANEL_WAIT_SECONDS, lambda d: _course_titles(d) == ["Zeta", "Alpha"])
 
 
