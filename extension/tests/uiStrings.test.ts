@@ -179,9 +179,15 @@ describe("ui strings pinned to the screen inventory", () => {
       startExam: "Start exam",
       back: "Back",
       loadFailed: "Could not load the course.",
+      remove: "Remove course",
+      removeQuestion: "Remove this course?",
+      removeConfirm: "Remove",
+      removeFailed: "Could not remove the course.",
     };
     const courseGenerateNamed: Record<keyof typeof strings.COURSE_GENERATE_TEXT, string> = {
       serverDown: "Server down. Generate course is off.",
+      list: "List",
+      noList: "No list",
     };
     const courseRegenerateNamed: Record<keyof typeof strings.COURSE_REGENERATE_TEXT, string> = {
       heading: "Regenerate course",
