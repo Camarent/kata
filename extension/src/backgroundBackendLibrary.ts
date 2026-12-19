@@ -2,7 +2,12 @@ import type { CoreClient } from "./coreClient";
 import type { Backend } from "./backgroundBackendTypes";
 import * as sourceReadApi from "./coreClientSourceRead";
 import * as trackApi from "./coreClientTracks";
-import { postStudyAssistantTurn, startStudyAssistant } from "./coreClientStudyFront";
+import {
+  answerStudyDailyItem,
+  getStudyDaily,
+  postStudyAssistantTurn,
+  startStudyAssistant,
+} from "./coreClientStudyFront";
 import { answerStudyCalibration, startStudyCalibration } from "./coreClientStudy";
 import { getAddonUsage } from "./coreClientUsage";
 import type { Session } from "./types";
@@ -31,6 +36,8 @@ export type LibraryBackend = Pick<
   | "addDecisionPoint"
   | "addQuizSource"
   | "miniQuiz"
+  | "studyDaily"
+  | "studyDailyAnswer"
   | "studyAssistantStart"
   | "studyAssistantTurn"
   | "studyCalibrationStart"
@@ -119,6 +126,14 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async miniQuiz() {
       return trackApi.miniQuiz(clientFor(await requireSession()));
+    },
+
+    async studyDaily() {
+      return getStudyDaily(clientFor(await requireSession()));
+    },
+
+    async studyDailyAnswer(pointId, input) {
+      return answerStudyDailyItem(clientFor(await requireSession()), pointId, input);
     },
 
     async studyAssistantStart(input) {

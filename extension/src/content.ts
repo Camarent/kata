@@ -2,7 +2,7 @@ import { applyHighlights, clearHighlights } from "./highlight";
 import { scanBlocks } from "./scanner";
 import type { StorageArea } from "./tokenStore";
 import { mountCardHost, type CardHost, type CardRuntime, type PageInfo, type PageState } from "./cardHost";
-import { assistantApi, calibrationApi } from "./cardRequests";
+import { assistantApi, calibrationApi, dailyApi } from "./cardRequests";
 import { attachImageMenus, createOverlayHost, type OverlayHost } from "./overlayHost";
 import type { ScanStatus } from "./ui/card/cardScan";
 import { mountPin, type Pin, type ScanState } from "./ui/card/pin";
@@ -293,6 +293,7 @@ export async function mountFloatingUi(
     focusEnds,
     assistant: assistantApi(runtime),
     calibrationApi: calibrationApi(runtime),
+    daily: dailyApi(runtime),
     onFocusWrite: (endsAt) => {
       new SettingsStore(storage).setFocusEnds(endsAt).catch((err: unknown) => console.error(err));
     },

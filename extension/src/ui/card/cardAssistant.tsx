@@ -9,6 +9,7 @@ import { useRef, useState } from "preact/hooks";
 import { Btn } from "../jsx/Btn";
 import { ExplainBackTurn, QuizTurn } from "../studyTurns";
 import { CardCalibrate, type CalibrationApi } from "./cardCalibrate";
+import { CardDaily, type DailyApi } from "./cardDaily";
 import { userMessage } from "../userMessage";
 import type {
   StudyAssistantStartIn,
@@ -62,11 +63,13 @@ export interface CardAssistantProps {
   readonly context: () => AssistantPageContext;
   /** Read at render and at click, so a scan finished after the screen was drawn is seen. When it gives wiring, the Calibrate button mounts the calibration view; otherwise Calibrate posts its turn only. */
   readonly calibration?: () => CalibrationWiring | undefined;
+  /** The daily session client. When given, Today's five minutes mounts the session; otherwise it posts its turn only. */
+  readonly daily?: DailyApi;
   readonly onBack: () => void;
 }
 
 /** Mode buttons: the turn button each one posts, and the shared view it mounts (if any). */
-type ModeView = "explain" | "quiz" | "calibrate" | null;
+type ModeView = "explain" | "quiz" | "calibrate" | "daily" | null;
 const MODE_BUTTONS: readonly {
   readonly label: string;
   readonly button: StudyAssistantTurnIn["button"];
@@ -75,7 +78,7 @@ const MODE_BUTTONS: readonly {
   { label: EXPLAIN, button: "explain_back", view: "explain" },
   { label: QUIZ, button: "quiz", view: "quiz" },
   { label: CALIBRATE, button: "calibrate", view: "calibrate" },
-  { label: DAILY, button: "daily", view: null },
+  { label: DAILY, button: "daily", view: "daily" },
   { label: REPORT, button: "report", view: null },
 ];
 
@@ -111,6 +114,7 @@ export function CardAssistant({
   api,
   context,
   calibration,
+  daily,
   onBack,
 }: CardAssistantProps): JSX.Element {
   const [turns, setTurns] = useState<StudyConversationOut["turns"]>([]);
@@ -195,6 +199,9 @@ export function CardAssistant({
   const calibrationView = view === "calibrate" && wiring !== undefined && (
     <CardCalibrate api={wiring.api} conceptId={wiring.conceptId} />
   );
+  const dailyView = view === "daily" && daily !== undefined && (
+    <CardDaily api={daily} onBack={() => setView(null)} />
+  );
   const lastKata = [...turns].reverse().find((turn) => turn.role === ROLE_KATA);
   const quizView = view === "quiz" && lastKata !== undefined && (
     <QuizTurn
@@ -223,6 +230,10 @@ export function CardAssistant({
                 setView("calibrate");
                 return;
               }
+              if (mode.view === "daily" && daily !== undefined) {
+                setView("daily");
+                return;
+              }
               if (mode.view === "explain" || mode.view === "quiz")
                 setView(mode.view);
               void post({ button: mode.button });
@@ -234,6 +245,7 @@ export function CardAssistant({
       {explainView}
       {quizView}
       {calibrationView}
+      {dailyView}
       <div class="assistant-free-text">
         <input
           type="text"

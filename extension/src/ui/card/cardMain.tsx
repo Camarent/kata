@@ -26,6 +26,8 @@ const [
 
 /** The assistant menu entry. Not in the screen inventory yet, so it is kept here, not in TEXT_CARD_MAIN. */
 const ASK = "Ask kata";
+/** The daily line's copy; the item count follows it. Not in the screen inventory yet, so kept here. */
+const DAILY_LINE = "Today's five minutes";
 
 /** Most top gaps the card lists. */
 export const TOP_GAPS_MAX = 3;
@@ -45,6 +47,8 @@ export interface CardMainState {
   focusOn: boolean;
   /** Exam mode is on: the exam mode button then asks to end it. */
   examOn: boolean;
+  /** Items in today's daily session. Absent until loaded or with no daily client: then no daily line is drawn. */
+  dailyCount?: number | undefined;
 }
 
 /** Callbacks of the main card, one per button. */
@@ -55,6 +59,8 @@ export interface CardMainActions {
   onFocus(): void;
   /** Opens the assistant screen. */
   onAssistant(): void;
+  /** Opens today's five minutes (the daily session). */
+  onDaily?(): void;
   /** Starts or ends exam mode, as the pin menu's exam mode item does. */
   onExamToggle(): void;
   onOpenPanel(): void;
@@ -63,7 +69,7 @@ export interface CardMainActions {
 
 /** The main card as a Preact component. */
 export function CardMain({ state, actions }: { state: CardMainState; actions: CardMainActions }): JSX.Element {
-  const { counts, topGaps, serverDown, focusOn, examOn } = state;
+  const { counts, topGaps, serverDown, focusOn, examOn, dailyCount } = state;
   return (
     <div class="card card-main">
       <div class="card-head">
@@ -99,6 +105,11 @@ export function CardMain({ state, actions }: { state: CardMainState; actions: Ca
             <li key={label}>{label}</li>
           ))}
         </ul>
+      )}
+      {dailyCount !== undefined && (
+        <button type="button" class="daily-line" onClick={() => actions.onDaily?.()}>
+          {`${DAILY_LINE}: ${dailyCount}`}
+        </button>
       )}
       {serverDown && <p class="server-down">{SERVER_DOWN}</p>}
       <p class="panel-note">{PANEL_NOTE}</p>

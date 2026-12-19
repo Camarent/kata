@@ -6,7 +6,11 @@ import type { IdentityArea } from "./oidcAuth";
 import type { ModelhostEngine, ModelhostFailure, ModelhostFailureDetail, ModelhostOutput } from "./coreClient";
 import type { ConceptMarkState, GoalIn, GoalListIn, PointIn, ReviewSortChoice, SourceIn, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
-import type { StudyAssistantStartIn, StudyAssistantTurnIn } from "./coreClientStudyFront";
+import type {
+  StudyAssistantStartIn,
+  StudyAssistantTurnIn,
+  StudyDailyAnswerIn,
+} from "./coreClientStudyFront";
 import type { StudyCalibrationAnswerIn, StudyCalibrationStartIn } from "./coreClientStudy";
 import type { StorageChangeSource } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
@@ -250,6 +254,8 @@ export type PanelMessage =
   | { type: "panel:addDecisionPoint"; trackId: number; input: PointIn }
   | { type: "panel:addQuizSource"; url: string }
   | { type: "panel:miniQuiz" }
+  | { type: "panel:studyDaily" }
+  | { type: "panel:studyDailyAnswer"; pointId: number; input: StudyDailyAnswerIn }
   | { type: "panel:studyAssistantStart"; input: StudyAssistantStartIn }
   | { type: "panel:studyAssistantTurn"; conversationId: number; input: StudyAssistantTurnIn }
   | { type: "panel:studyCalibrationStart"; input: StudyCalibrationStartIn }

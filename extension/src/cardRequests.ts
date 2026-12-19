@@ -4,8 +4,9 @@ import type { SummaryStatus } from "./ui/card/cardSummary";
 import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
 import type { MiniQuestion, SummaryReply } from "./coreClientTypes";
 import type { PanelMessage, PanelReply } from "./messages";
-import type { StudyConversationOut } from "./coreClientStudyFront";
+import type { StudyConversationOut, StudyDailyAnswerOut, StudyDailyOut } from "./coreClientStudyFront";
 import type { AssistantApi } from "./ui/card/cardAssistant";
+import type { DailyApi } from "./ui/card/cardDaily";
 import type { CalibrationApi } from "./ui/card/cardCalibrate";
 import type { StudyCalibrationOut } from "./coreClientStudy";
 
@@ -92,6 +93,22 @@ export function assistantApi(runtime: RequestRuntime): AssistantApi {
     startStudyAssistant: (input) => send({ type: "panel:studyAssistantStart", input }),
     postStudyAssistantTurn: (conversationId, input) =>
       send({ type: "panel:studyAssistantTurn", conversationId, input }),
+  };
+}
+
+/**
+ * The daily session calls of the card, sent through the background script. A failed reply throws the
+ * background's error text, so the screen shows it through the shared error text.
+ */
+export function dailyApi(runtime: RequestRuntime): DailyApi {
+  const send = async <T>(message: PanelMessage): Promise<T> => {
+    const reply = (await runtime.sendMessage(message)) as PanelReply | undefined;
+    if (reply?.ok !== true) throw new Error(reply?.ok === false ? reply.error : NO_REPLY_MESSAGE);
+    return reply.data as T;
+  };
+  return {
+    getStudyDaily: () => send<StudyDailyOut>({ type: "panel:studyDaily" }),
+    answerStudyDailyItem: (pointId, input) => send<StudyDailyAnswerOut>({ type: "panel:studyDailyAnswer", pointId, input }),
   };
 }
 

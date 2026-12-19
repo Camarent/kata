@@ -10,7 +10,14 @@ import type {
   ExamModeSignalOutcome,
 } from "./coreClientExamMode";
 import type { ExamSessionReply } from "./examMode";
-import type { StudyAssistantStartIn, StudyAssistantTurnIn, StudyConversationOut } from "./coreClientStudyFront";
+import type {
+  StudyAssistantStartIn,
+  StudyAssistantTurnIn,
+  StudyConversationOut,
+  StudyDailyAnswerIn,
+  StudyDailyAnswerOut,
+  StudyDailyOut,
+} from "./coreClientStudyFront";
 import type { StudyCalibrationAnswerIn, StudyCalibrationOut, StudyCalibrationStartIn } from "./coreClientStudy";
 import type { AddonModelUsage } from "./coreClientUsage";
 import type { DecisionPoint, ExamResult, ConceptAlias, Goal, GoalIn, GoalList, GoalListIn, GoalSource, IgnoredConcept, Joke, JokeSource, ListItem, MiniQuestion, NamedList, PointIn, SourceIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
@@ -106,6 +113,10 @@ export interface Backend {
   addQuizSource(url: string): Promise<number>;
   /** Up to five cached mini quiz questions for the section quiz pin. */
   miniQuiz(): Promise<MiniQuestion[]>;
+  /** Today's daily session items. */
+  studyDaily(): Promise<StudyDailyOut>;
+  /** Answers one daily item by its point; returns the grade and the point quote. */
+  studyDailyAnswer(pointId: number, input: StudyDailyAnswerIn): Promise<StudyDailyAnswerOut>;
   /** Starts a study assistant conversation for the page; returns it with its turns. */
   studyAssistantStart(input: StudyAssistantStartIn): Promise<StudyConversationOut>;
   /** Posts one turn to an assistant conversation; returns the conversation with its turns. */

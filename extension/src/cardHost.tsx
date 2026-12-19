@@ -3,6 +3,7 @@ import { CardMain, type PageCounts } from "./ui/card/cardMain";
 import type { ScanStatus } from "./ui/card/cardScan";
 import { CardQuiz } from "./ui/card/cardQuiz";
 import { CardAssistant, type AssistantApi, type CalibrationWiring } from "./ui/card/cardAssistant";
+import { CardDaily, type DailyApi } from "./ui/card/cardDaily";
 import type { CalibrationApi } from "./ui/card/cardCalibrate";
 import { contentExamMode, toggleExamMode } from "./examModeContent";
 import { isFocusOn } from "./ui/card/focus";
@@ -32,6 +33,8 @@ export interface CardHostOptions {
   assistant?: AssistantApi;
   /** The calibration run of the assistant's Calibrate button: its client and the page concept. Absent: Calibrate posts its turn only. */
   calibrationApi?: CalibrationApi;
+  /** The daily session client: its item count shows as the main card's daily line, and the line opens the session. Absent: no daily line. */
+  daily?: DailyApi;
   /** Runs after each scan that found concepts; the page script starts watching for page changes. */
   onScanned?: () => void;
   /** Called when an undoable action happens (`undo` reverts it) or is gone (`null`). */
@@ -103,6 +106,10 @@ interface CardScreenDeps {
   /** Places the container beside the pin; called on each repaint. */
   place(): void;
   getCounts(): PageCounts | null;
+  /** Today's daily item count for the main card's daily line; undefined: no line. */
+  getDailyCount(): number | undefined;
+  /** Opens today's five minutes, the daily session. */
+  showDaily(): void;
   getTopGaps(): string[];
   getServerDown(): boolean;
   getFocusOn(): boolean;
@@ -180,6 +187,7 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
         serverDown: deps.getServerDown(),
         focusOn: deps.getFocusOn(),
         examOn: contentExamMode().isOn(),
+        dailyCount: deps.getDailyCount(),
       }}
       actions={{
         onScan: deps.scan,
@@ -187,6 +195,7 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
         onQuiz: deps.showQuiz,
         onFocus: deps.showFocus,
         onAssistant: deps.showAssistant,
+        onDaily: deps.showDaily,
         onExamToggle: () => toggleExamMode(!contentExamMode().isOn()),
         onOpenPanel: deps.onOpenPanel,
         onCollapse: collapse,
@@ -294,11 +303,14 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   container.style.zIndex = "var(--z-menu)";
   shadowHost.shadow.append(container);
   let anchor: AnchorRect | null = null;
+  let dailyCount: number | undefined;
   const screen = createCardScreen({
     doc,
     container,
     place: () => placeCards(container, anchor),
     getCounts: () => run.counts(),
+    getDailyCount: () => dailyCount,
+    showDaily,
     getTopGaps: () => run.topGaps(),
     getServerDown: () => run.serverDown(),
     getFocusOn: () => isFocusOn(focus.focusEnds(), Date.now),
@@ -311,6 +323,27 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     onCollapse: options.onCollapse,
   });
   const quizActions = { onStop: () => screen.showMain() };
+  /** Reads today's item count for the main card's daily line; a failed read leaves the line out. */
+  function loadDailyCount(): void {
+    const daily = options.daily;
+    if (daily === undefined) return;
+    void daily.getStudyDaily().then(
+      (out) => {
+        dailyCount = out.items.length;
+        if (!screen.isDisposed() && screen.isMainShown()) screen.repaintMain();
+      },
+      () => {
+        dailyCount = undefined;
+      },
+    );
+  }
+  /** Today's five minutes: draws the daily session; its back returns to the main card. */
+  function showDaily(): void {
+    const daily = options.daily;
+    if (daily === undefined) return;
+    screen.draw(<CardDaily api={daily} onBack={() => screen.showMain()} />);
+  }
+  loadDailyCount();
   const assistantApi: AssistantApi = options.assistant ?? UNWIRED_ASSISTANT;
   /** The Calibrate wiring: the client and the concept of the last scan; absent until a scan found a concept. */
   function calibrationWiring(): CalibrationWiring | undefined {
@@ -329,6 +362,7 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
           pageTitle: doc.title,
           selection: doc.getSelection()?.toString() ?? "",
         })}
+        daily={options.daily}
         onBack={() => screen.showMain()}
       />,
     );
