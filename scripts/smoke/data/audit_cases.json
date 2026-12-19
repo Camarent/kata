@@ -185,6 +185,32 @@
       "max_seconds": 120,
       "model": "kata-l",
       "thinking": "unset"
+    },
+    {
+      "id": "study-quick-en",
+      "task_class": "study_quick",
+      "system": "You ask one short recall question about the note the user gives. Reply with the question only.",
+      "prompt": "Note: The three-way handshake sets initial sequence numbers before any data is sent over TCP.",
+      "json": false,
+      "script": "latin",
+      "min_chars": 10,
+      "max_chars": 300,
+      "max_seconds": 120,
+      "model": "kata-l",
+      "thinking": "unset"
+    },
+    {
+      "id": "tutor-m-think-off",
+      "task_class": "tutor",
+      "system": "You tutor a learner in two short sentences. Reply with the tutoring hint only.",
+      "prompt": "The learner asks why TCP needs a three-way handshake. Give a hint, not the full answer.",
+      "json": false,
+      "script": "latin",
+      "min_chars": 40,
+      "max_chars": 600,
+      "max_seconds": 120,
+      "model": "kata-m",
+      "thinking": "off"
     }
   ]
 }

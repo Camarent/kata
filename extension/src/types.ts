@@ -21,6 +21,7 @@ import type { ExamResultHandlers } from "./ui/panel/examResult";
 import type { ExamModeResultHandlers } from "./ui/panel/examModeResult";
 import type { ExamModeProposalsHandlers } from "./ui/panel/examModeProposals";
 import type { ExamImportConfirmHandlers } from "./ui/panel/examImportConfirm";
+import type { ReportSend } from "./ui/reportWrong";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
@@ -74,6 +75,8 @@ export interface PanelHandlers {
   onTab: (tab: PanelTab) => void | Promise<void>;
   /** The header's Focus mode button: turns focus on for the default hours, or off when it is on. */
   onFocusToggle?: () => void | Promise<void>;
+  /** Sends a Report wrong from the panel graph view to the core; unset when no client is open. */
+  onReportWrong?: ReportSend | undefined;
   onSignIn: (input: ServerFormInput) => void | Promise<void>;
   onDisconnect: () => void | Promise<void>;
   onChangeServer: () => void;

@@ -20,7 +20,7 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { SortKey, SortOrder } from "./ui/sortControl";
-import { CoreClient } from "./coreClient";
+import { CoreClient, createStudyReport, getStudyProfile } from "./coreClient";
 export { panelSend } from "./panelSend";
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
@@ -160,6 +160,18 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     await loadAllowlist();
   };
 
+  /** Loads the study profile for the settings home's notifications switch, then redraws; a failed load leaves the switch off the home. */
+  const loadStudyProfile = async (): Promise<void> => {
+    const client = allowlistClient();
+    if (client === null) return;
+    try {
+      state.studyProfile = await getStudyProfile(client);
+    } catch {
+      state.studyProfile = null;
+    }
+    draw();
+  };
+
   /** Back from the ignored list page to the settings home. */
   const backToSettings = (): void => {
     state.settingsPage = null;
@@ -205,6 +217,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
+    // The Report wrong control of the graph view: the study report create method over the open session's core.
+    onReportWrong: async (input) => {
+      const client = allowlistClient();
+      if (client === null) throw new Error("not signed in");
+      return createStudyReport(client, input);
+    },
     // The panel queues the scanned page's scan.graph job itself, over the open session's core.
     ...scanHandlers({
       api,
@@ -243,6 +261,10 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       if (tab === "tracks") {
         await reloadTracks();
         return;
+      }
+      if (tab === "settings") {
+        // The home draws at once; the profile load redraws when it lands, so a slow core does not hold the tab.
+        void loadStudyProfile();
       }
       draw();
     },

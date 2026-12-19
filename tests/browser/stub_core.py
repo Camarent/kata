@@ -136,6 +136,24 @@ def graph_routes(
     }
 
 
+STUDY_REPORTS_PATH = "/v1/study/reports"
+STUDY_REPORT_REPLY = {
+    "created_at": "2026-01-01T00:00:00Z",
+    "entity": "concept",
+    "entity_id": 0,
+    "id": 1,
+    "note": "",
+    "prior_trust": None,
+    "reviewed_at": None,
+    "status": "open",
+}
+
+
+def study_report_routes() -> dict[str, Any]:
+    """Routes for the study report create method: POST /v1/study/reports answers one open report."""
+    return {STUDY_REPORTS_PATH: dict(STUDY_REPORT_REPLY)}
+
+
 GRAPH_CLAIM_SOURCE = "Kitchen guide"
 GRAPH_CLAIM_ANSWER = "Heat spreads through the base"
 CLAIM_POINT_ID = 3

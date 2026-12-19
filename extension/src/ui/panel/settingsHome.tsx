@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { mountPreact } from "../jsx/mount";
 import { TEXT_SETTINGS_HOME } from "../strings";
+import { SettingsNotify, type SettingsNotifyProps } from "./settingsNotify";
 
 const [
   TITLE,
@@ -36,6 +37,8 @@ export type SettingsPage =
 /** Opens one settings page; the caller swaps the screen. */
 interface SettingsHomeHandlers {
   onOpen: (page: SettingsPage) => void;
+  /** Daily-notifications switch inputs; the switch is drawn only when given. */
+  notify?: SettingsNotifyProps;
 }
 
 /** Settings home buttons in display order: one per settings page. */
@@ -75,7 +78,7 @@ function extensionVersion(): string {
 }
 
 /** Settings home body: the title, one button per settings page in order, then the About line. */
-function SettingsHomeView({ onOpen }: SettingsHomeHandlers): JSX.Element {
+function SettingsHomeView({ onOpen, notify }: SettingsHomeHandlers): JSX.Element {
   return (
     <section class="settings-home">
       <h2>{TITLE}</h2>
@@ -93,6 +96,7 @@ function SettingsHomeView({ onOpen }: SettingsHomeHandlers): JSX.Element {
           </li>
         ))}
       </ul>
+      {notify === undefined ? null : <SettingsNotify {...notify} />}
       <section class="settings-section">
         <h3>{TEXT_SETTINGS_ABOUT[0]}</h3>
         <p class="settings-section-line">
@@ -107,5 +111,5 @@ function SettingsHomeView({ onOpen }: SettingsHomeHandlers): JSX.Element {
 export function renderSettingsHome(
   handlers: SettingsHomeHandlers,
 ): HTMLElement {
-  return mountPreact(SettingsHomeView, { onOpen: handlers.onOpen });
+  return mountPreact(SettingsHomeView, { onOpen: handlers.onOpen, notify: handlers.notify });
 }

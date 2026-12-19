@@ -15,6 +15,7 @@ import type { LocalModelView } from "./ui/panel/LocalModelForm";
 import type { QueuedMarkView } from "./ui/panel/offlineQueue";
 import type { ScanStripChunk } from "./ui/panel/scanStrip";
 import type { SettingsPage } from "./ui/panel/settingsHome";
+import type { StudyProfileOut } from "./coreClientStudy";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
 import type { ListEditError } from "./ui/panel/listEdit";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
@@ -222,6 +223,8 @@ export interface PanelState {
   cloudKey?: CloudKeyView;
   /** Values the store-backed settings pages show; read when one of those pages opens. */
   settings?: SettingsView;
+  /** Study profile for the settings home's notifications switch; unset until loaded, null when the load failed. */
+  studyProfile?: StudyProfileOut | null;
   /** Sign-out confirm on the connection page: null or unset shows the page; failed after a refused sign-out. */
   signOutConfirm?: { failed: boolean } | null;
 }

@@ -68,6 +68,13 @@ describe("model level table", () => {
     expect(modelForClass(table, "vision")).toBe(CLOUD_ONLY_LEVEL);
   });
 
+  it("reads study_quick and tutor from the table", () => {
+    const table = { ...defaultModelTable(), study_quick: "kata-m", tutor: "kata-xl" };
+    expect(modelForClass(table, "study_quick")).toBe("kata-m");
+    expect(modelForClass(table, "tutor")).toBe("kata-xl");
+    expect(defaultModelTable().tutor).toBe(DEFAULT_MODEL_LEVEL);
+  });
+
   it("falls back to the default level for an unknown class, including inherited names", () => {
     const table = defaultModelTable();
     expect(modelForClass(table, "no_such_class")).toBe(DEFAULT_MODEL_LEVEL);

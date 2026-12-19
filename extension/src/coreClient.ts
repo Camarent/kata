@@ -25,6 +25,7 @@ import { getClassification, topicOverview } from "./coreClientConcepts";
 import * as marks from "./coreClientMarks";
 import * as graph from "./coreClientGraph";
 export * from "./coreClientErrors";
+export * from "./coreClientStudy";
 export { courseErrorText } from "./coreClientCourses";
 export type { CourseProgress, ProgressSaved } from "./coreClientCourses";
 export type {
@@ -107,7 +108,12 @@ export interface ModelhostFailure {
 /** Engine named by a `modelhost.use` job. */
 export type ModelhostEngine = "ollama" | "strata" | "none";
 
-import type { GraphConceptOut, GraphPageOut, GraphTopicOut, ScanGraphInput } from "./coreClientGraph";
+import type {
+  GraphConceptOut,
+  GraphPageOut,
+  GraphTopicOut,
+  ScanGraphInput,
+} from "./coreClientGraph";
 export type { GraphConceptOut, GraphPageOut, GraphTopicOut, ScanGraphInput };
 
 export class CoreClient {
@@ -243,13 +249,28 @@ export class CoreClient {
   }
 
   /** Remember the concept the caller picked for a written word in a topic. */
-  chooseConcept(topicId: number, word: string, conceptId: number): Promise<void> {
+  chooseConcept(
+    topicId: number,
+    word: string,
+    conceptId: number,
+  ): Promise<void> {
     return graph.chooseConcept(this, topicId, word, conceptId);
   }
 
   /** Move a written word from one concept to another and teach the alias. */
-  reassignConcept(topicId: number, word: string, fromConceptId: number, toConceptId: number): Promise<void> {
-    return graph.reassignConcept(this, topicId, word, fromConceptId, toConceptId);
+  reassignConcept(
+    topicId: number,
+    word: string,
+    fromConceptId: number,
+    toConceptId: number,
+  ): Promise<void> {
+    return graph.reassignConcept(
+      this,
+      topicId,
+      word,
+      fromConceptId,
+      toConceptId,
+    );
   }
 
   /** Undo one concept merge by its merge id (`POST /concepts/merges/{id}/undo`). */

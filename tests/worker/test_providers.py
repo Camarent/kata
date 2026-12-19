@@ -23,6 +23,8 @@ def test_task_classes_are_fixed() -> None:
         "quiz_generate",
         "vision",
         "exam_analyse",
+        "study_quick",
+        "tutor",
     )
 
 
@@ -51,5 +53,3 @@ def test_fake_provider_exhausted_raises() -> None:
 
 def test_fake_provider_satisfies_protocol() -> None:
     assert isinstance(FakeProvider(name="fake", is_cloud=True), Provider)
-
-
