@@ -1,8 +1,9 @@
 """Quiz job kinds, found by the job runner through `load_registry`.
 
-`quiz.fetch` is a handler: the job runner checks the URL against the allowlist, fetches the source
-text, stores the source and queues `quiz.generate`. `quiz.generate` has an output hook: it checks the
-worker's model reply against the source text and caches the questions.
+`quiz.fetch` is a handler. Its payload is `{"url": s}`, with an optional `"page_text": s` next to the
+url. The job runner checks the URL against the allowlist, fetches the source text, stores the source
+and queues `quiz.generate`. `quiz.generate` has an output hook: it checks the worker's model reply
+against the source text and caches the questions.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from kata_core.jobs.queue import Job, enqueue
 from kata_core.jobs.runner import Handler, OutputHook
 from kata_core.quiz import service
 from kata_core.quiz.context import build_context
+from kata_core.quiz.questions import refuse_prompt_markers
 
 QUIZ_FETCH_KIND = "quiz.fetch"
 QUIZ_GENERATE_KIND = "quiz.generate"
@@ -26,13 +28,15 @@ def fetch_handler(conn: psycopg.Connection[Any], job: Job) -> None:
     """Fetch the allowlisted source named by `{"url": s}`, store it, and queue `quiz.generate`."""
     url, page_text = _fetch_payload(job)
     cfg = process_config()
+    context = build_context(conn, job.user_id, page_text)
+    # Refuse a marker before the fetch stores a source row; the prompt build checks it again.
+    refuse_prompt_markers(context)
     source_id, text = service.fetch_source(
         conn,
         job.user_id,
         url,
         max_bytes=cfg.get("quiz", "max_fetch_bytes"),
     )
-    context = build_context(conn, job.user_id, page_text)
     enqueue(
         conn,
         job.user_id,

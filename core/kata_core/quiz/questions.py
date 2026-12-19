@@ -48,14 +48,19 @@ class QuizShapeError(ValueError):
     """The model output is not the strict quiz JSON, or no question survives the checks."""
 
 
+def refuse_prompt_markers(*texts: str) -> None:
+    """Raise ValueError when any of `texts` contains a prompt marker."""
+    if any(marker in text for text in texts for marker in _MARKERS):
+        raise ValueError("source or context text contains a prompt marker")
+
+
 def build_prompt(source_text: str, context: str = "") -> str:
     """Return the prompt with `source_text` between the source markers, stated as data.
 
     A non-empty `context` goes in its own block between the context markers; an empty one adds
     no block. Raise ValueError when either text contains a prompt marker.
     """
-    if any(marker in source_text or marker in context for marker in _MARKERS):
-        raise ValueError("source or context text contains a prompt marker")
+    refuse_prompt_markers(source_text, context)
     prompt = f"{PROMPT_HEAD}{SOURCE_BEGIN}\n{source_text}\n{SOURCE_END}\n"
     if not context:
         return prompt
