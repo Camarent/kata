@@ -116,13 +116,14 @@ function SignInForm({ prefill, canCancel, connected, handlers }: SignInFormProps
             Cancel
           </wa-button>
         )}
-        <a class="signin-help" href={SIGNIN_HELP_URL} target="_blank" rel="noopener noreferrer">
-          {SIGNIN_HELP_LABEL}
-        </a>
         <p class="error" role="alert">
           {message}
         </p>
       </form>
+      {/* Outside the form: Tab leaves the form after its fields and button, the help link is not a field. */}
+      <a class="signin-help" href={SIGNIN_HELP_URL} target="_blank" rel="noopener noreferrer">
+        {SIGNIN_HELP_LABEL}
+      </a>
     </div>
   );
 }

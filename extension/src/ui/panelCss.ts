@@ -78,6 +78,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .signin, .signed-out { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 0; }
 /* The label must take the form width: with align-items:flex-start it shrink-wraps to the wa-input's intrinsic width. */
 .signin label { width: 100%; }
+/* The sign-in help link is a touch target too: 36px tall, its text centred in the box. */
+.signin-help { display: inline-flex; align-items: center; min-height: 36px; }
 .connind { font: inherit; font-size: var(--font-size-xs); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; padding: var(--space-0-5) var(--space-2); min-height: 36px; min-width: 36px; cursor: pointer; color: var(--color-text); display: inline-flex; align-items: center; gap: var(--space-1); }
 .tabs { display: flex; border-bottom: 1px solid var(--color-border); margin-bottom: var(--space-2); }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
