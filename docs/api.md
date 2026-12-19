@@ -107,7 +107,7 @@ Notes:
 | DELETE | /marks/{topic_id} | user |  | topic_id, authorization | none | 204 none | 404 caller has no mark on the topic; 422 Validation Error |
 | PUT | /marks/{topic_id} | user |  | topic_id, authorization | MarkIn | 200 MarkOut | 404 topic not visible to the caller; 422 Validation Error |
 | POST | /mcp | user |  | authorization | none | 200 none | 401 the bearer token is missing or invalid; 403 a machine token is refused; 422 Validation Error |
-| POST | /quiz/answer | user |  | authorization | AnswerIn | 200 AnswerOut | 404 the question, or the concept, is not visible to the caller; 422 the choice is not one of the question's choices |
+| POST | /quiz/answer | user |  | authorization | kata_core__api__routes__quiz__AnswerIn | 200 kata_core__api__routes__quiz__AnswerOut | 404 the question, or the concept, is not visible to the caller; 422 the choice is not one of the question's choices |
 | GET | /quiz/mini | user |  | limit, authorization | none | 200 list of QuestionOut | 422 Validation Error |
 | GET | /quiz/sources | user |  | authorization | none | 200 list of AllowedSourceOut | 422 Validation Error |
 | POST | /quiz/sources | user |  | authorization | kata_core__api__routes__quiz__SourceIn | 202 EnqueueResponse | 400 the URL has no host, or the host is pending: the owner must trust it first (nothing is fetched); 422 Validation Error |
@@ -126,6 +126,9 @@ Notes:
 | GET | /scan/classification | user |  | page_key, authorization | none | 200 ClassificationOut | 404 no cached classification for the page, or its topic not visible; 422 Validation Error |
 | GET | /scan/overview | user |  | topic_id, authorization | none | 200 ScanOverviewOut | 404 topic not visible to the caller; 422 Validation Error |
 | POST | /scan/reassign | user |  | authorization | ReassignIn | 204 none | 404 topic or a concept not visible to the caller; 422 concept is not in the topic |
+| POST | /study/calibration | user |  | authorization | kata_core__api__routes__study_calibration__StartIn | 201 CalibrationOut | 404 no concept with this id; 422 Validation Error |
+| POST | /study/calibration/{run_id}/answer | user |  | run_id, authorization | kata_core__api__routes__study_calibration__AnswerIn | 200 CalibrationOut | 404 no calibration run with this id for the caller; 409 the run has ended, or the question cap, the minute cap or a closed bracket refuses the answer; 422 Validation Error |
+| POST | /study/calibration/{run_id}/next | user |  | run_id, authorization | none | 200 CalibrationOut | 404 no calibration run with this id for the caller; 422 Validation Error |
 | POST | /study/explain-back | user |  | authorization | ExplainIn | 202 ExplainQueuedOut | 404 concept is not visible to the caller; 422 concept has no visible points to explain back |
 | GET | /study/explain-back/{job_id} | user |  | job_id, authorization | none | 200 ExplainResultOut | 404 no explain back ask with this id for the caller; 422 Validation Error |
 | GET | /summary | user |  | url, text_sha256, authorization | none | 200 SummaryOut | 404 no summary cached for (url, text_sha256); 422 Validation Error |
@@ -169,6 +172,15 @@ Notes:
 | PUT | /v1/plan/budget | user | planning | authorization | BudgetIn | 200 BudgetOut | 422 negative or non-integer minutes |
 | GET | /v1/review/concepts | user |  | q, state, ids, sort, order, authorization | none | 200 list of ReviewConceptOut | 422 a bad sort or order, or an ids item that is not an integer |
 | GET | /v1/review/tree | user |  | q, state, ids, authorization | none | 200 list of AreaOut | 422 ids is not a comma list of integers |
+| GET | /v1/study/asks/{job_id} | user |  | job_id, authorization | none | 200 AskOut | 404 no study ask with this id for the caller; 422 Validation Error |
+| GET | /v1/study/attempts | user |  | limit, authorization | none | 200 list of AttemptOut | 422 Validation Error |
+| POST | /v1/study/attempts | user |  | authorization | AttemptIn | 201 AttemptCreated | 422 the attempt names no point or concept, or a point or concept is unknown |
+| GET | /v1/study/known | user |  | authorization | none | 200 list of KnownOut | 422 Validation Error |
+| GET | /v1/study/profile | user |  | authorization | none | 200 ProfileOut | 422 Validation Error |
+| PUT | /v1/study/profile | user |  | authorization | ProfileIn | 200 ProfileOut | 422 Validation Error |
+| POST | /v1/study/quizzes | user |  | authorization | none | 201 QuizOut | 422 Validation Error |
+| GET | /v1/study/quizzes/{quiz_id} | user |  | quiz_id, authorization | none | 200 QuizOut | 404 no quiz with this id for the caller; 422 Validation Error |
+| POST | /v1/study/quizzes/{quiz_id}/items/{pos}/answer | user |  | quiz_id, pos, authorization | kata_core__api__routes__study_quiz__AnswerIn | 200 kata_core__api__routes__study_quiz__AnswerOut | 404 no quiz item with this id for the caller; 409 the item is already answered or awaiting its model grade; 422 Validation Error; 503 the study_quick model chain is not configured |
 | GET | /v1/syllabi | user | syllabus | limit, before_id, authorization | none | 200 SyllabusPageOut | 422 limit outside 1..100 |
 | POST | /v1/syllabi | user | syllabus | authorization | SyllabusIn | 201 SyllabusOut; 202 SyllabusOut | 413 text over [syllabus] max_bytes; 422 blank text or parse error |
 | DELETE | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 204 none | 404 syllabus not found or not the caller's; 422 Validation Error |

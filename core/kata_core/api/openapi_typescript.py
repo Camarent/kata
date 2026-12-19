@@ -64,6 +64,10 @@ ANNOTATION_KEYWORDS = frozenset(
         "maximum",
         "exclusiveMinimum",
         "exclusiveMaximum",
+        "gt",
+        "ge",
+        "lt",
+        "le",
         "multipleOf",
         "pattern",
     }

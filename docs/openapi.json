@@ -161,49 +161,6 @@
         "title": "AllowedSourceOut",
         "type": "object"
       },
-      "AnswerIn": {
-        "properties": {
-          "choice": {
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Choice",
-            "type": "integer"
-          },
-          "concept_id": {
-            "title": "Concept Id",
-            "type": "integer"
-          },
-          "question_id": {
-            "title": "Question Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "question_id",
-          "choice",
-          "concept_id"
-        ],
-        "title": "AnswerIn",
-        "type": "object"
-      },
-      "AnswerOut": {
-        "properties": {
-          "correct": {
-            "title": "Correct",
-            "type": "boolean"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          }
-        },
-        "required": [
-          "correct",
-          "state"
-        ],
-        "title": "AnswerOut",
-        "type": "object"
-      },
       "AnswerRequest": {
         "description": "The neutral `result` of a call. A body with the removed raw `answer` string is refused with 400.",
         "properties": {
@@ -257,6 +214,37 @@
         "title": "AreaOut",
         "type": "object"
       },
+      "AskOut": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "output"
+        ],
+        "title": "AskOut",
+        "type": "object"
+      },
       "Attempt": {
         "additionalProperties": false,
         "description": "One tier the add-on tried before it gave up: the tier name and why that tier failed.",
@@ -276,6 +264,231 @@
           "reason"
         ],
         "title": "Attempt",
+        "type": "object"
+      },
+      "AttemptCreated": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "AttemptCreated",
+        "type": "object"
+      },
+      "AttemptIn": {
+        "properties": {
+          "answer": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Answer",
+            "type": "string"
+          },
+          "asked": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Asked",
+            "type": "string"
+          },
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "confused_concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confused Concept Id"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "grader": {
+            "enum": [
+              "exact",
+              "model",
+              "check",
+              "self"
+            ],
+            "title": "Grader",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "quiz",
+              "explain_back",
+              "calibration",
+              "daily",
+              "cold_test",
+              "build",
+              "transcript"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Model",
+            "type": "string"
+          },
+          "point_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point Id"
+          },
+          "prompt_version": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "qtype": {
+            "enum": [
+              "recall",
+              "why",
+              "apply",
+              "compare",
+              "explain",
+              "project"
+            ],
+            "title": "Qtype",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "correct",
+              "partial",
+              "wrong",
+              "skipped"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "wrong_detail": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Wrong Detail",
+            "type": "string"
+          },
+          "wrong_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "missing",
+                  "confused_with",
+                  "wrong_fact",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wrong Kind"
+          }
+        },
+        "required": [
+          "mode",
+          "qtype",
+          "verdict",
+          "grader"
+        ],
+        "title": "AttemptIn",
+        "type": "object"
+      },
+      "AttemptOut": {
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "grader": {
+            "title": "Grader",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "point_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point Id"
+          },
+          "qtype": {
+            "title": "Qtype",
+            "type": "string"
+          },
+          "verdict": {
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "point_id",
+          "concept_id",
+          "mode",
+          "qtype",
+          "verdict",
+          "grader",
+          "created_at"
+        ],
+        "title": "AttemptOut",
         "type": "object"
       },
       "BlockStateIn": {
@@ -340,6 +553,60 @@
           "minutes_per_week"
         ],
         "title": "BudgetOut",
+        "type": "object"
+      },
+      "CalibrationOut": {
+        "properties": {
+          "asked": {
+            "title": "Asked",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          },
+          "probe": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probe"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "written": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Written",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "probe",
+          "done",
+          "asked"
+        ],
+        "title": "CalibrationOut",
         "type": "object"
       },
       "CallRequest": {
@@ -2689,6 +2956,41 @@
         "title": "JournalPageOut",
         "type": "object"
       },
+      "KnownOut": {
+        "properties": {
+          "basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "integer"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept_id",
+          "state",
+          "confidence",
+          "basis"
+        ],
+        "title": "KnownOut",
+        "type": "object"
+      },
       "LessonCheckIn": {
         "properties": {
           "concept_ids": {
@@ -3401,6 +3703,78 @@
         "title": "PresenceResponse",
         "type": "object"
       },
+      "ProfileIn": {
+        "properties": {
+          "daily_cap": {
+            "minimum": 1.0,
+            "title": "Daily Cap",
+            "type": "integer"
+          },
+          "daily_minutes": {
+            "minimum": 1.0,
+            "title": "Daily Minutes",
+            "type": "integer"
+          },
+          "interval_bias": {
+            "title": "Interval Bias",
+            "type": "number"
+          },
+          "seconds_per_item": {
+            "gt": 0,
+            "title": "Seconds Per Item",
+            "type": "number"
+          },
+          "target_retention": {
+            "title": "Target Retention",
+            "type": "number"
+          }
+        },
+        "required": [
+          "daily_cap",
+          "daily_minutes",
+          "seconds_per_item",
+          "interval_bias",
+          "target_retention"
+        ],
+        "title": "ProfileIn",
+        "type": "object"
+      },
+      "ProfileOut": {
+        "properties": {
+          "daily_cap": {
+            "minimum": 1.0,
+            "title": "Daily Cap",
+            "type": "integer"
+          },
+          "daily_minutes": {
+            "minimum": 1.0,
+            "title": "Daily Minutes",
+            "type": "integer"
+          },
+          "interval_bias": {
+            "title": "Interval Bias",
+            "type": "number"
+          },
+          "seconds_per_item": {
+            "gt": 0,
+            "title": "Seconds Per Item",
+            "type": "number"
+          },
+          "target_retention": {
+            "title": "Target Retention",
+            "type": "number"
+          }
+        },
+        "required": [
+          "daily_cap",
+          "daily_minutes",
+          "seconds_per_item",
+          "interval_bias",
+          "target_retention"
+        ],
+        "title": "ProfileOut",
+        "type": "object"
+      },
       "ProgressGetOut": {
         "description": "GET 200: `doc` is the stored progress document, null before any save. Passed through as stored.",
         "properties": {
@@ -3661,6 +4035,67 @@
           "licence"
         ],
         "title": "QuestionOut",
+        "type": "object"
+      },
+      "QuizItemOut": {
+        "properties": {
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id"
+          },
+          "point_id": {
+            "title": "Point Id",
+            "type": "integer"
+          },
+          "pos": {
+            "title": "Pos",
+            "type": "integer"
+          },
+          "qtype": {
+            "title": "Qtype",
+            "type": "string"
+          },
+          "question_text": {
+            "title": "Question Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pos",
+          "point_id",
+          "qtype",
+          "question_text",
+          "attempt_id"
+        ],
+        "title": "QuizItemOut",
+        "type": "object"
+      },
+      "QuizOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuizItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "items"
+        ],
+        "title": "QuizOut",
         "type": "object"
       },
       "ReassignIn": {
@@ -4236,18 +4671,6 @@
         "title": "SourceReadQueuedOut",
         "type": "object"
       },
-      "StartIn": {
-        "properties": {
-          "site_host": {
-            "default": "",
-            "maxLength": 253,
-            "title": "Site Host",
-            "type": "string"
-          }
-        },
-        "title": "StartIn",
-        "type": "object"
-      },
       "SummaryDoneOut": {
         "properties": {
           "status": {
@@ -4793,6 +5216,18 @@
         "title": "PageIn",
         "type": "object"
       },
+      "kata_core__api__routes__exam_mode__StartIn": {
+        "properties": {
+          "site_host": {
+            "default": "",
+            "maxLength": 253,
+            "title": "Site Host",
+            "type": "string"
+          }
+        },
+        "title": "StartIn",
+        "type": "object"
+      },
       "kata_core__api__routes__exam_mode_import__ConfirmIn": {
         "properties": {
           "positions": {
@@ -4880,6 +5315,49 @@
         "title": "SourceOut",
         "type": "object"
       },
+      "kata_core__api__routes__quiz__AnswerIn": {
+        "properties": {
+          "choice": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Choice",
+            "type": "integer"
+          },
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "integer"
+          },
+          "question_id": {
+            "title": "Question Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "question_id",
+          "choice",
+          "concept_id"
+        ],
+        "title": "AnswerIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__quiz__AnswerOut": {
+        "properties": {
+          "correct": {
+            "title": "Correct",
+            "type": "boolean"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "correct",
+          "state"
+        ],
+        "title": "AnswerOut",
+        "type": "object"
+      },
       "kata_core__api__routes__quiz__SourceIn": {
         "properties": {
           "page_text": {
@@ -4927,6 +5405,106 @@
           "counts"
         ],
         "title": "TopicOut",
+        "type": "object"
+      },
+      "kata_core__api__routes__study_calibration__AnswerIn": {
+        "properties": {
+          "correct": {
+            "title": "Correct",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "correct"
+        ],
+        "title": "AnswerIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__study_calibration__StartIn": {
+        "properties": {
+          "concept_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Concept Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "concept_id"
+        ],
+        "title": "StartIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__study_quiz__AnswerIn": {
+        "properties": {
+          "answer": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "AnswerIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__study_quiz__AnswerOut": {
+        "properties": {
+          "ask_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Id"
+          },
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "graded",
+              "pending"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          }
+        },
+        "required": [
+          "status",
+          "verdict",
+          "quote",
+          "attempt_id",
+          "ask_id"
+        ],
+        "title": "AnswerOut",
         "type": "object"
       },
       "kata_core__api__routes__summary__PageIn": {
@@ -6677,7 +7255,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/StartIn"
+                    "$ref": "#/components/schemas/kata_core__api__routes__exam_mode__StartIn"
                   },
                   {
                     "type": "null"
@@ -8753,7 +9331,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AnswerIn"
+                "$ref": "#/components/schemas/kata_core__api__routes__quiz__AnswerIn"
               }
             }
           },
@@ -8764,7 +9342,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AnswerOut"
+                  "$ref": "#/components/schemas/kata_core__api__routes__quiz__AnswerOut"
                 }
               }
             },
@@ -10000,6 +10578,215 @@
           }
         ],
         "summary": "Reassign Route",
+        "x-kata-auth": "user"
+      }
+    },
+    "/study/calibration": {
+      "post": {
+        "description": "Start a run over the concept's requires chain; return the run id and the first probe.",
+        "operationId": "start_calibration_study_calibration_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__study_calibration__StartIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibrationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no concept with this id"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start Calibration",
+        "x-kata-auth": "user"
+      }
+    },
+    "/study/calibration/{run_id}/answer": {
+      "post": {
+        "description": "Record one answer; when the run ends, write its result to the known store.\n\nAn answer refused because the run is over still closes an open run and writes its result. The\nclose is returned with status 409 rather than raised, because an HTTPException rolls it back.",
+        "operationId": "answer_calibration_study_calibration__run_id__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__study_calibration__AnswerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibrationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no calibration run with this id for the caller"
+          },
+          "409": {
+            "description": "the run has ended, or the question cap, the minute cap or a closed bracket refuses the answer"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Answer Calibration",
+        "x-kata-auth": "user"
+      }
+    },
+    "/study/calibration/{run_id}/next": {
+      "post": {
+        "description": "Return the next concept to ask, or `probe: null` when the run is over. A run that is over\nis closed here and its result written.",
+        "operationId": "next_calibration_probe_study_calibration__run_id__next_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibrationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no calibration run with this id for the caller"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Next Calibration Probe",
         "x-kata-auth": "user"
       }
     },
@@ -12834,6 +13621,573 @@
           }
         ],
         "summary": "Review Tree Route",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/asks/{job_id}": {
+      "get": {
+        "description": "One study ask of the caller. 404 for a missing ask and for another user's ask.",
+        "operationId": "get_ask_v1_study_asks__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no study ask with this id for the caller"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Ask",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/attempts": {
+      "get": {
+        "description": "The caller's attempts, newest first, up to `limit`.",
+        "operationId": "list_attempts_v1_study_attempts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AttemptOut"
+                  },
+                  "title": "Response List Attempts V1 Study Attempts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Attempts",
+        "x-kata-auth": "user"
+      },
+      "post": {
+        "description": "Store one attempt of the caller and advance its point state with the caller's target retention.",
+        "operationId": "post_attempt_v1_study_attempts_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttemptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "the attempt names no point or concept, or a point or concept is unknown"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Attempt",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/known": {
+      "get": {
+        "description": "Every concept the caller has a known state for.",
+        "operationId": "list_known_v1_study_known_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KnownOut"
+                  },
+                  "title": "Response List Known V1 Study Known Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Known",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/profile": {
+      "get": {
+        "description": "The caller's study profile; the defaults when none is stored.",
+        "operationId": "get_profile_v1_study_profile_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Profile",
+        "x-kata-auth": "user"
+      },
+      "put": {
+        "description": "Store the caller's study profile. target_retention and interval_bias come back clamped to their ranges.",
+        "operationId": "put_profile_v1_study_profile_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put Profile",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/quizzes": {
+      "post": {
+        "description": "Plan and store a quiz of the caller's due or new points.",
+        "operationId": "post_quiz_v1_study_quizzes_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuizOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Quiz",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/quizzes/{quiz_id}": {
+      "get": {
+        "description": "One quiz of the caller. 404 for a missing quiz and for another user's quiz.",
+        "operationId": "get_one_quiz_v1_study_quizzes__quiz_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quiz_id",
+            "required": true,
+            "schema": {
+              "title": "Quiz Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuizOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no quiz with this id for the caller"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get One Quiz",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/quizzes/{quiz_id}/items/{pos}/answer": {
+      "post": {
+        "description": "Grade the caller's answer to item `pos` of quiz `quiz_id`; one answer per item.",
+        "operationId": "post_answer_v1_study_quizzes__quiz_id__items__pos__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quiz_id",
+            "required": true,
+            "schema": {
+              "title": "Quiz Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pos",
+            "required": true,
+            "schema": {
+              "title": "Pos",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__study_quiz__AnswerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/kata_core__api__routes__study_quiz__AnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no quiz item with this id for the caller"
+          },
+          "409": {
+            "description": "the item is already answered or awaiting its model grade"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "the study_quick model chain is not configured"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Answer",
         "x-kata-auth": "user"
       }
     },
