@@ -10,7 +10,8 @@ from typing import Any
 import pytest
 from kata_worker.config import worker_config
 from kata_worker.model_retry import RETRY_HINT, WRONG_SHAPE_MESSAGE, ask_json
-from kata_worker.providers.base import ProviderError, ReplyParseError
+from kata_worker.providers.base import ProviderAttempt, ProviderError, ReplyParseError
+from kata_worker.providers.client import LOCAL_TARGET
 from kata_worker.providers.router import Routed
 
 EXAMPLE_CONFIG = Path(__file__).resolve().parents[2] / "config" / "kata.example.toml"
@@ -41,6 +42,20 @@ class FailingRouter:
     def route(self, task_class: str, system: str, user: str, *, skip_local: bool = False) -> Routed:
         self.calls += 1
         raise ProviderError("provider down")
+
+
+class LocalBadThenDownRouter:
+    """Fake router: the first reply comes from the local model and is unreadable; then the provider is down."""
+
+    def __init__(self, own_attempts: tuple[ProviderAttempt, ...]) -> None:
+        self._own_attempts = own_attempts
+        self.calls = 0
+
+    def route(self, task_class: str, system: str, user: str, *, skip_local: bool = False) -> Routed:
+        self.calls += 1
+        if self.calls == 1:
+            return Routed(reply="broken", engine=LOCAL_TARGET)
+        raise ProviderError("provider down", attempts=self._own_attempts)
 
 
 def parse_topic(data: Any) -> str:
@@ -173,6 +188,19 @@ def test_provider_error_is_raised_at_once_without_retry(config_example: None) ->
         ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
 
     assert router.calls == 1
+
+
+def test_provider_error_after_a_local_parse_failure_lists_the_local_attempt_first(
+    config_example: None,
+) -> None:
+    own = (ProviderAttempt("cloud-a", "unreachable"),)
+    router = LocalBadThenDownRouter(own)
+
+    with pytest.raises(ProviderError) as raised:
+        ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+
+    assert raised.value.attempts == (ProviderAttempt(LOCAL_TARGET, "parse_error"), *own)
+    assert router.calls == 2
 
 
 def test_parser_message_with_reply_text_is_replaced_by_the_wrong_shape_message(
