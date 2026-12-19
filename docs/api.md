@@ -194,6 +194,10 @@ Notes:
 | POST | /v1/study/reports | user |  | authorization | ReportIn | 201 ReportOut | 404 the concept or point is not visible to the caller; 422 Validation Error |
 | POST | /v1/study/reports/{report_id}/accept | user |  | report_id, authorization | none | 200 ReportOut | 404 no report of the caller has this id; 422 Validation Error |
 | POST | /v1/study/reports/{report_id}/reject | user |  | report_id, authorization | none | 200 ReportOut | 404 no report of the caller has this id; 422 Validation Error |
+| POST | /v1/study/transcripts | user |  | authorization | TranscriptIn | 202 TranscriptQueuedOut | 413 transcript is longer than [study].transcript_max_chars; 422 Validation Error |
+| POST | /v1/study/transcripts/offers/{offer_id}/accept | user |  | offer_id, authorization | none | 200 OfferOut | 404 no open offer with this id for the caller; 422 Validation Error |
+| POST | /v1/study/transcripts/offers/{offer_id}/dismiss | user |  | offer_id, authorization | none | 200 OfferOut | 404 no open offer with this id for the caller; 422 Validation Error |
+| GET | /v1/study/transcripts/{job_id} | user |  | job_id, authorization | none | 200 OffersOut | 404 no transcript ask with this id for the caller; 422 Validation Error |
 | GET | /v1/syllabi | user | syllabus | limit, before_id, authorization | none | 200 SyllabusPageOut | 422 limit outside 1..100 |
 | POST | /v1/syllabi | user | syllabus | authorization | SyllabusIn | 201 SyllabusOut; 202 SyllabusOut | 413 text over [syllabus] max_bytes; 422 blank text or parse error |
 | DELETE | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 204 none | 404 syllabus not found or not the caller's; 422 Validation Error |

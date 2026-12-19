@@ -117,6 +117,8 @@ export interface Schemas {
   NeutralUsage: { input_tokens: number; model: string; output_tokens: number; };
   NextOut: { choices: string[]; kind: string; picked: number | null; position: number; question: string; session_id: number; ticket: number; user_id: number; };
   NextResponse: { id: number; kind: string; lease_expires_at: string | null; request: string; route?: Schemas["RouteResponse"] | null; target?: "local" | "cloud" | null; };
+  OfferOut: { concept_id: number | null; concept_name: string; offer_id: number; status: string; transcript_id: number; why: string; };
+  OffersOut: { job_id: number; offers: Schemas["OfferOut"][]; status: string; };
   OutputRequest: { output: { [key: string]: unknown; }; };
   PageAcceptedOut: { queued: boolean; status: string; };
   PlacedOut: { minutes: number; position: number; };
@@ -167,6 +169,8 @@ export interface Schemas {
   TrackPageOut: { items: Schemas["TrackOut"][]; next_before_id: number | null; };
   TrackPatch: { deadline?: string | null; items?: Schemas["ItemIn"][] | null; name?: string | null; priority?: number | null; status?: "active" | "paused" | "dropped" | null; };
   TrackPlanOut: { allocated: Schemas["PlacedOut"][]; deferred: number[]; track_id: number; };
+  TranscriptIn: { text: string; };
+  TranscriptQueuedOut: { job_id: number; status: "pending"; };
   TurnIn: { button?: "explain_back" | "quiz" | "calibrate" | "daily" | "report" | null; concept_id?: number | null; page_url?: string; selection?: string; text?: string; };
   TurnOut: { ask_id: number | null; id: number; ref_id: number | null; ref_kind: string | null; role: string; selection: string; text: string; };
   UsageIn: { micro_usd: number; };
@@ -272,6 +276,7 @@ export interface Routes {
   "GET /v1/study/profile": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ProfileOut"]; status: 200; };
   "GET /v1/study/quizzes/{quiz_id}": { path: { quiz_id: number; }; query: Record<string, never>; body: never; response: Schemas["QuizOut"]; status: 200; };
   "GET /v1/study/reports": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ReportOut"][]; status: 200; };
+  "GET /v1/study/transcripts/{job_id}": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["OffersOut"]; status: 200; };
   "GET /v1/syllabi": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["SyllabusPageOut"]; status: 200; };
   "GET /v1/syllabi/{syllabus_id}": { path: { syllabus_id: number; }; query: Record<string, never>; body: never; response: Schemas["SyllabusOut"]; status: 200; };
   "GET /v1/tracks": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["TrackPageOut"]; status: 200; };
@@ -349,6 +354,9 @@ export interface Routes {
   "POST /v1/study/reports": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ReportIn"]; response: Schemas["ReportOut"]; status: 201; };
   "POST /v1/study/reports/{report_id}/accept": { path: { report_id: number; }; query: Record<string, never>; body: never; response: Schemas["ReportOut"]; status: 200; };
   "POST /v1/study/reports/{report_id}/reject": { path: { report_id: number; }; query: Record<string, never>; body: never; response: Schemas["ReportOut"]; status: 200; };
+  "POST /v1/study/transcripts": { path: Record<string, never>; query: Record<string, never>; body: Schemas["TranscriptIn"]; response: Schemas["TranscriptQueuedOut"]; status: 202; };
+  "POST /v1/study/transcripts/offers/{offer_id}/accept": { path: { offer_id: number; }; query: Record<string, never>; body: never; response: Schemas["OfferOut"]; status: 200; };
+  "POST /v1/study/transcripts/offers/{offer_id}/dismiss": { path: { offer_id: number; }; query: Record<string, never>; body: never; response: Schemas["OfferOut"]; status: 200; };
   "POST /v1/syllabi": { path: Record<string, never>; query: Record<string, never>; body: Schemas["SyllabusIn"]; response: Schemas["SyllabusOut"]; status: 201 | 202; };
   "POST /v1/tracks": { path: Record<string, never>; query: Record<string, never>; body: Schemas["TrackIn"]; response: Schemas["TrackOut"]; status: 201; };
   "POST /v1/tracks/{track_id}/decision-points": { path: { track_id: number; }; query: Record<string, never>; body: Schemas["PointIn"]; response: Schemas["PointOut"]; status: 201; };
