@@ -17,7 +17,11 @@ export const TOKENS_CSS = `
   --space-4: 16px; --space-icon-inset: 34px; --radius: 6px;
   --focus-width: 3px; --focus-offset: 2px; --flash-ring: 2px;
   --touch-min: 36px; --font-body: system-ui, sans-serif; --font-size-xs: 12px; --font-size-small: 13px;
-  --font-size-mid: 14px; --font-size: 15px; --font-size-md: 16px; --font-size-lg: 18px;
+  --font-size-mid: 14px; --font-size: 15px; --font-size-md: 16px; --font-size-lg: 18px; --font-size-xl: 20px;
+  --type-title-size: var(--font-size-lg); --type-title-weight: 600; --type-title-line: 1.25;
+  --type-item-size: var(--font-size); --type-item-weight: 400; --type-item-line: 1.45;
+  --type-small-size: var(--font-size-small); --type-small-weight: 400; --type-small-line: 1.4;
+  --type-caption-size: var(--font-size-xs); --type-caption-weight: 400; --type-caption-line: 1.35;
   --duration: 150ms; --shadow: 0 6px 20px rgba(0,0,0,.18);
   --gap: var(--space-2); --gap-lg: var(--space-3); --gutter: var(--space-3); --icon: 20px;
   --z-float: 20; --z-card: 20; --z-menu: 60;

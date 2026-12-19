@@ -21,9 +21,9 @@ export const PANEL_RULES_CSS = `
 body { margin: 0; background: var(--color-surface); color: var(--color-text); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.45; }
 #panel { padding: var(--gutter); }
 h1, h2, h3, h4 { margin: 0 0 var(--space-2); line-height: 1.25; }
-h2 { font-size: var(--font-size-lg); }
-h3 { font-size: var(--font-size); }
-h4 { font-size: var(--font-size-small); color: var(--color-text-muted); }
+h2 { font-size: var(--type-title-size); }
+h3 { font-size: var(--type-item-size); }
+h4 { font-size: var(--type-small-size); color: var(--color-text-muted); }
 p { margin: 0 0 var(--space-2); }
 a { color: var(--color-accent); }
 :focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
@@ -87,7 +87,7 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
 .tabs wa-tab { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tabs wa-tab::part(base) { padding: var(--space-2) var(--space-2); font-size: var(--font-size-xs); width: 100%; justify-content: center; white-space: nowrap; text-align: center; }
-.tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: var(--space-2) 0; font-size: var(--font-size-small); }
+.tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: var(--space-2) 0; font-size: var(--type-small-size); }
 .tabs .tab[aria-pressed="true"], .tabs .tab[aria-selected="true"] { background: none; color: var(--color-text); border-bottom-color: var(--color-accent); font-weight: 600; }
 .banner { border-radius: var(--radius); padding: var(--space-2) var(--gutter); font-size: var(--font-size-small); margin-bottom: var(--space-3); border: 1px solid var(--color-border); background: var(--color-surface); }
 .banner.warn { background: var(--color-warning-bg); color: var(--color-warning); border-color: var(--color-warning); }

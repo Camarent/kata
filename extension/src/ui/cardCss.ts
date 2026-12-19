@@ -32,11 +32,11 @@ export const CARD_RULES_CSS = `
 .counts { display: flex; gap: var(--space-2); margin: var(--space-2) 0; }
 .card-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
 .card-head svg { width: 20px; height: 20px; flex: none; }
-.card-title { flex: 1; font-size: var(--font-size-md); font-weight: 600; }
+.card-title { flex: 1; font-size: var(--type-title-size); font-weight: 600; }
 .top-gaps { margin: 0 0 var(--space-2); padding-left: 18px; }
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .count { flex: 1; text-align: center; border-radius: var(--radius); padding: var(--space-1-5) var(--space-0-5); border: 1px solid var(--color-border); font-size: var(--font-size-xs); }
-.count b { display: block; font-size: 20px; }
+.count b { display: block; font-size: var(--font-size-xl); }
 .count[data-state="new"] { background: var(--color-new-tint); }
 .count[data-state="learning"] { background: var(--color-learning-tint); }
 .count[data-state="known"] { background: var(--color-known-tint); }
@@ -50,7 +50,7 @@ export const CARD_RULES_CSS = `
 /* Viewport-edge flips of the cards are set by the card host's anchorTo: below the pin when no room above, left-aligned when no room left. */
 .kata-popover > *, .kata-popover .row, .kata-popover p { margin: 0; }
 .kata-popover h2 { font-size: var(--font-size); margin: 0; }
-.title { margin: 0; font-size: var(--font-size); font-weight: 600; }
+.title { margin: 0; font-size: var(--type-title-size); font-weight: 600; }
 .concept, .word { margin: 0; font-weight: 600; }
 .definition { margin: 0; font-size: var(--font-size-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .not-this-meaning-icon, .icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -102,7 +102,7 @@ export const PAGE_RULES_CSS = `
 .block[data-bstate="mixed"]:hover, .block[data-bstate="mixed"]:focus-within { outline-style: dashed; outline-color: var(--color-accent); }
 .block .bicon { position: absolute; top: 4px; right: 4px; width: 36px; display: flex; justify-content: center; visibility: hidden; font-family: var(--font-body); }
 .block:hover .bicon, .block:focus-within .bicon, .bicon.open { visibility: visible; }
-.badge { display: inline-block; font-family: var(--font-body); font-size: 12px; border-radius: 10px; padding: 0 var(--space-2); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); white-space: nowrap; }
+.badge { display: inline-block; font-family: var(--font-body); font-size: var(--font-size-xs); border-radius: 10px; padding: 0 var(--space-2); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); white-space: nowrap; }
 .badge.known { background: var(--color-known-tint); border-color: var(--color-known); }
 .badge.learning { background: var(--color-learning-tint); border-color: var(--color-learning); }
 .badge.new { background: var(--color-new-tint); border-color: var(--color-new); }
