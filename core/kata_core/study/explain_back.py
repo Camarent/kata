@@ -16,6 +16,7 @@ from typing import Any
 
 import psycopg
 
+from kata_core.config import STUDY_SECTION, process_config
 from kata_core.graph.reads import concept_detail
 from kata_core.jobs.queue import get_job
 from kata_core.study.asks import (
@@ -31,6 +32,7 @@ from kata_core.study.attempts import NewAttempt, write_attempt
 from kata_core.study.connections import KIND_RANK, Edge, KnownState, anchors
 from kata_core.study.known import CONFIDENCE_RANK, known_for_user, set_known
 from kata_core.study.lines import ParsedLine, parse_reply
+from kata_core.study.misconceptions import DEFAULT_RETEST_DAYS
 from kata_core.study.prompts import (
     EXPLAIN_BACK_PROMPT_VERSION,
     LINE_FIELDS,
@@ -42,6 +44,20 @@ from kata_core.study.scheduler import Verdict
 # labelled points are core (labels 1..core_count are core, the rest detail).
 CONCEPT_KEY = "concept"
 CORE_COUNT_KEY = "core_count"
+# [study].misconception_retest_days: the gap before a misconception is retested, read by apply_reply.
+RETEST_DAYS_KEY = "misconception_retest_days"
+
+
+def _retest_days() -> int:
+    """Return [study].misconception_retest_days, or the default when the config lacks the key.
+
+    A key that is present is taken as loaded: a bad value raises ConfigError to the caller.
+    """
+    study = process_config().sections.get(STUDY_SECTION, {})
+    if RETEST_DAYS_KEY not in study:
+        return DEFAULT_RETEST_DAYS
+    return int(study[RETEST_DAYS_KEY])
+
 
 COVERED = "COVERED"
 MISSED = "MISSED"
@@ -217,15 +233,18 @@ def apply_reply(
     """Write the attempts of one explain back reply and move the concept to learning.
 
     A reply with no COVERED, MISSED or WRONG line writes nothing. Each attempt is timed by `now()`.
+    The retest gap comes from [study].misconception_retest_days in the process config.
     """
     result = read_result(parsed_lines, ask.ref_ids)
     if not result.marked:
         return
     concept_id = ask.ref_ids[CONCEPT_KEY]
     at = now()
+    retest_days = _retest_days()
     concept_attempt = write_attempt(
         conn,
         _attempt(ask, at, concept_id, verdict=concept_verdict(result)),
+        retest_days=retest_days,
     )
     for point_id in result.missed:
         write_attempt(
@@ -238,6 +257,7 @@ def apply_reply(
                 verdict="wrong",
                 wrong_kind=WRONG_MISSING,
             ),
+            retest_days=retest_days,
         )
     for mark in result.wrong:
         write_attempt(
@@ -251,6 +271,7 @@ def apply_reply(
                 wrong_kind=WRONG_FACT,
                 wrong_detail=mark.detail,
             ),
+            retest_days=retest_days,
         )
     set_known(
         conn,

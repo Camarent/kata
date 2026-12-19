@@ -21,6 +21,11 @@ from kata_core.study.scheduler import (
     Verdict,
     update_state,
 )
+from kata_core.study.misconceptions import (
+    DEFAULT_RETEST_DAYS,
+    record_misconception,
+    record_retest,
+)
 
 LOCK_KEY_PREFIX = "study_point_state:"
 LOCK_KEY_SEED = 0
@@ -52,12 +57,15 @@ def write_attempt(
     conn: psycopg.Connection[Any],
     attempt: NewAttempt,
     target_retention: float = DEFAULT_TARGET_RETENTION,
+    retest_days: int = DEFAULT_RETEST_DAYS,
 ) -> int:
     """Store `attempt` and advance its point state. Returns the new study_attempts id.
 
+    A wrong attempt with a misconception `wrong_kind` opens a retest `retest_days` out, and a
+    scored attempt on a due misconception records its retest result (see `misconceptions`).
     Raises ValueError when the attempt names neither a point nor a concept, when `at` is naive,
     or when `at` is earlier than the last review of the point (from `update_state`).
-    The attempt row and the point state row are written in one transaction.
+    The attempt row, the point state row and the misconception rows are written in one transaction.
     """
     if attempt.point_id is None and attempt.concept_id is None:
         raise ValueError("an attempt needs a point or a concept")
@@ -67,6 +75,8 @@ def write_attempt(
         attempt_id = _insert_attempt(conn, attempt)
         if attempt.point_id is not None:
             _advance_point(conn, attempt, target_retention)
+        record_retest(conn, attempt, attempt_id, retest_days)
+        record_misconception(conn, attempt, attempt_id, retest_days)
     return attempt_id
 
 

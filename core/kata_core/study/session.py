@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import math
 import statistics
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
 
 from kata_core.study.connections import STATE_RANK, Edge, KnownState
+from kata_core.study.questions import choose_type
 
 # A new point is judged on the requires concepts up to this many hops away.
 MAX_REQUIRES_DEPTH = 6
@@ -79,22 +80,30 @@ def plan_session(
     profile: StudyProfile,
     now: datetime,
     retest_point_ids: Sequence[str] = (),
+    retest_failed_qtypes: Mapping[str, str] | None = None,
 ) -> list[CandidatePoint]:
     """Return the points of one session, in the order to study them.
 
     Merged, reported and other users' private points are dropped. Due reviews and new points
     whose requires concepts are all learning or known are eligible; a not-yet-due review is not.
     Open misconception retests (`retest_point_ids`) go first, in the order given; they skip the
-    due and requires checks, and they are not spaced. The rest sort by core before detail, then
+    due and requires checks, and they are not spaced. A retest whose point is in
+    `retest_failed_qtypes` (point id to the type it failed on) takes the type `choose_type` gives,
+    which differs from that type. The rest sort by core before detail, then
     new after due reviews, then lowest retrievability. Two items of one concept are not put side
     by side when another concept is available. The list is cut to `session_cap`.
     """
     retests = set(retest_point_ids)
+    failed_qtypes = retest_failed_qtypes or {}
     prerequisites = _prerequisite_map(requires)
     states = {item.concept: item.state for item in known}
     visible = [point for point in candidates if _is_visible(point, user_id)]
     by_id = {point.point_id: point for point in visible}
-    hooked = [by_id[point_id] for point_id in dict.fromkeys(retest_point_ids) if point_id in by_id]
+    hooked = [
+        _retest_point(by_id[point_id], failed_qtypes.get(point_id))
+        for point_id in dict.fromkeys(retest_point_ids)
+        if point_id in by_id
+    ]
     eligible = [
         point
         for point in visible
@@ -134,6 +143,13 @@ def adapt_profile(
         interval_bias=bias,
         target_retention=retention,
     )
+
+
+def _retest_point(point: CandidatePoint, failed_qtype: str | None) -> CandidatePoint:
+    """Return the retest with a question type other than the one it failed on, when known."""
+    if failed_qtype is None:
+        return point
+    return replace(point, qtype=choose_type(point.qtype, (), failed_qtype).qtype)
 
 
 def _clamp(value: float, low: float, high: float) -> float:

@@ -34,6 +34,8 @@ _COURSE_LIMIT_KEY = ("trainer", "max_courses_per_user")
 _RETENTION_KEY = ("study", "target_retention")
 TARGET_RETENTION_MIN = 0.70
 TARGET_RETENTION_MAX = 0.85
+# [study].misconception_retest_days: whole days before a misconception is retested; at least 1.
+_RETEST_DAYS_KEY = ("study", "misconception_retest_days")
 
 # [temperature]: per task class, the sampling temperature (0..2) sent with each call, or "" to send none.
 TEMPERATURE_SECTION = "temperature"
@@ -193,6 +195,11 @@ def _is_target_retention(value: Any) -> bool:
     return TARGET_RETENTION_MIN <= value <= TARGET_RETENTION_MAX
 
 
+def _is_positive_int(value: Any) -> bool:
+    # bool is an int subclass in Python; TOML true/false must not pass as a day count.
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
 def _section_values(
     section: str,
     keys: Mapping[str, Any],
@@ -227,6 +234,11 @@ def _section_values(
             raise ConfigError(
                 f"{section}.{field} must be a number from {TARGET_RETENTION_MIN} to "
                 f"{TARGET_RETENTION_MAX}, got {value!r} in {file_arg}"
+            )
+        if (section, field) == _RETEST_DAYS_KEY and not _is_positive_int(value):
+            raise ConfigError(
+                f"{section}.{field} must be a whole number of days >= 1, "
+                f"got {value!r} in {file_arg}"
             )
         values[field] = value
     return MappingProxyType(values)

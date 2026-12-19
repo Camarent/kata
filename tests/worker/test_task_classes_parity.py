@@ -39,3 +39,16 @@ def test_study_config_rejects_target_retention_below_range(tmp_path: Path) -> No
     )
     with pytest.raises(ConfigError, match="0.6"):
         load_config(host, env={})
+
+
+@pytest.mark.parametrize("bad", ["0", "-3", "2.5", '"7"', "true"])
+def test_study_config_rejects_a_bad_misconception_retest_days(tmp_path: Path, bad: str) -> None:
+    host = tmp_path / "kata.toml"
+    host.write_text(
+        EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+            "misconception_retest_days = 7", f"misconception_retest_days = {bad}"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="misconception_retest_days"):
+        load_config(host, env={})

@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import psycopg
 import pytest
+from kata_core.config import STUDY_SECTION, Config, ConfigError
 from kata_core.jobs.queue import claim_next, complete, get_job, store_output
 from kata_core.study.asks import EXPLAIN_BACK, STUDY_ASK_KIND, Ask, ask_from_job
+from kata_core.study.misconceptions import DEFAULT_RETEST_DAYS
 from kata_core.study.explain_back import (
+    RETEST_DAYS_KEY,
     FollowUp,
     apply_reply,
     queue_explain_back,
@@ -257,3 +261,50 @@ def test_follow_up_asks_about_the_first_missed_core_point(db: ScratchDatabase) -
     assert outcome.result is not None
     assert outcome.result.missed == (ids["p2"], ids["p3"])
     assert outcome.follow_up == FollowUp(point_id=ids["p2"], question="What does the membrane do?")
+
+
+def test_retest_gap_comes_from_the_config(db: ScratchDatabase) -> None:
+    config = Config(sections={STUDY_SECTION: {RETEST_DAYS_KEY: 14}})
+    with patch("kata_core.study.explain_back.process_config", return_value=config):
+        with db.connect() as conn:
+            alice = _user(conn, "alice")
+            ids = _seed(conn)
+            ask = _queue(conn, alice, ids["cell"])
+            _reply(conn, ask, EXPLAIN_BACK_REPLY)
+            rows = conn.execute(
+                "SELECT retest_after FROM study_misconceptions WHERE user_id = %s", (alice,)
+            ).fetchall()
+    assert [row[0] for row in rows] == [T0 + timedelta(days=14)]
+
+
+def test_retest_gap_falls_back_to_the_default_when_the_key_is_missing(db: ScratchDatabase) -> None:
+    config = Config(sections={STUDY_SECTION: {}})
+    with patch("kata_core.study.explain_back.process_config", return_value=config):
+        with db.connect() as conn:
+            alice = _user(conn, "alice")
+            ids = _seed(conn)
+            ask = _queue(conn, alice, ids["cell"])
+            _reply(conn, ask, EXPLAIN_BACK_REPLY)
+            rows = conn.execute(
+                "SELECT retest_after FROM study_misconceptions WHERE user_id = %s", (alice,)
+            ).fetchall()
+    assert [row[0] for row in rows] == [T0 + timedelta(days=DEFAULT_RETEST_DAYS)]
+
+
+def test_invalid_retest_days_in_config_raises_and_writes_no_row(db: ScratchDatabase) -> None:
+    with patch(
+        "kata_core.study.explain_back.process_config",
+        side_effect=ConfigError(
+            "study.misconception_retest_days must be a whole number of days >= 1"
+        ),
+    ):
+        with db.connect() as conn:
+            alice = _user(conn, "alice")
+            ids = _seed(conn)
+            ask = _queue(conn, alice, ids["cell"])
+            with pytest.raises(ConfigError, match="misconception_retest_days"):
+                _reply(conn, ask, EXPLAIN_BACK_REPLY)
+            rows = conn.execute(
+                "SELECT retest_after FROM study_misconceptions WHERE user_id = %s", (alice,)
+            ).fetchall()
+    assert rows == []
