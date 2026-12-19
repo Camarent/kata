@@ -64,9 +64,11 @@ describe("trackCreated panel state", () => {
     // Arrange
     const state = makeState();
     const handlers = makeHandlers(state, makeRefusingSend());
+    const { trackCreate } = handlers;
+    if (trackCreate === undefined) throw new Error("trackCreate is not built");
 
     // Act
-    await expect(handlers.trackCreate.onCreate(formWithGoal)).rejects.toThrow(
+    await expect(trackCreate.onCreate(formWithGoal)).rejects.toThrow(
       "goal refused",
     );
 
@@ -78,7 +80,9 @@ describe("trackCreated panel state", () => {
     // Arrange
     const state = makeState();
     const handlers = makeHandlers(state, makeRefusingSend());
-    await expect(handlers.trackCreate.onCreate(formWithGoal)).rejects.toThrow();
+    const { trackCreate } = handlers;
+    if (trackCreate === undefined) throw new Error("trackCreate is not built");
+    await expect(trackCreate.onCreate(formWithGoal)).rejects.toThrow();
     expect(state.trackCreated).toEqual({ trackId: 7 });
 
     // Act
