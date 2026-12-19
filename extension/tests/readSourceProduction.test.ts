@@ -21,7 +21,6 @@ function setup() {
   const state = {
     session: null,
     status: { kind: "idle" },
-    knownBlocks: new Set(),
     trackGoalIds: { 1: 7 },
     trackScreen: { kind: "source-add", trackId: 1 },
   } as unknown as PanelState;

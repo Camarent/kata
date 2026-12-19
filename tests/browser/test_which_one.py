@@ -14,7 +14,7 @@ from typing import Any
 from browser.panel_page import deep_click, deep_exists, deep_find, deep_find_all, open_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
-from browser.test_hover_menu import (
+from browser.hover_flow import (
     BLOCK_IDS,
     HL_SELECTOR,
     MENU_SELECTOR,

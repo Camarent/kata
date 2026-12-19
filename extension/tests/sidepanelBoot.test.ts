@@ -578,14 +578,14 @@ describe("bootPanel", () => {
     it("shows the exam mode the background reports on boot", async () => {
       const { api } = examChrome(true);
       await bootPanel(mountPoint(), api);
-      openSettings();
+      openTab("scan");
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
     });
 
     it("turning the switch on sends panel:examMode:start and shows the re-read state", async () => {
       const { api, sendMessage } = examChrome(false);
       await bootPanel(mountPoint(), api);
-      openSettings();
+      openTab("scan");
       await vi.waitFor(() => expect(switchButton()).not.toBeNull());
       switchButton()!.click();
       await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:start" }));
@@ -596,7 +596,7 @@ describe("bootPanel", () => {
     it("turning the switch off sends panel:examMode:end and opens the exam result screen", async () => {
       const { api, sendMessage } = examChrome(true);
       await bootPanel(mountPoint(), api);
-      openSettings();
+      openTab("scan");
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
       switchButton()!.click();
       await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:end" }));
@@ -614,22 +614,20 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(root.querySelector(".em-result")).not.toBeNull());
     });
 
-    it("turning the switch off while a settings sub-page is open shows the exam result screen", async () => {
-      const { api, sendMessage } = examChrome(true);
+    it("the switch is absent on a settings sub-page, which shows no exam control", async () => {
+      const { api } = examChrome(true);
       await bootPanel(mountPoint(), api);
       openSettings();
-      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
+      await vi.waitFor(() => expect(root.querySelector("li.settings-row wa-button.open-appearance")).not.toBeNull());
       root.querySelector<HTMLElement>("li.settings-row wa-button.open-appearance")!.click();
       await vi.waitFor(() => expect(root.querySelector(".settings-home")).toBeNull());
-      switchButton()!.click();
-      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:examMode:end" }));
-      await vi.waitFor(() => expect(root.querySelector(".em-result")).not.toBeNull());
+      expect(switchButton()).toBeNull();
     });
 
     it("a kata.examMode change re-reads the state and redraws the switch", async () => {
       const { api, background, fire } = examChrome(false);
       await bootPanel(mountPoint(), api);
-      openSettings();
+      openTab("scan");
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
       background.on = true;
       fire({ "kata.examMode": { newValue: { sessionId: "7" } } });
@@ -649,14 +647,14 @@ describe("bootPanel", () => {
       const { api, background } = examChrome(true);
       background.failState = true;
       await bootPanel(mountPoint(), api);
-      openSettings();
+      openTab("scan");
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
     });
 
     it("a failed re-read on a storage change counts as off without an unhandled rejection", async () => {
       const { api, background, fire } = examChrome(true);
       await bootPanel(mountPoint(), api);
-      openSettings();
+      openTab("scan");
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
       background.failState = true;
       fire({ "kata.examMode": {} });

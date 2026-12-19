@@ -78,7 +78,7 @@ export interface PanelHandlers {
   onDisconnect: () => void | Promise<void>;
   onChangeServer: () => void;
   onCancelChange: () => void;
-  onKnown: (topicId: number, blockId?: string) => Promise<MarkOutcome>;
+  onKnown: (topicId: number) => Promise<MarkOutcome>;
   /** Trust a pending allowed source (Allowed sources page), then reload the list; a failed call keeps the last list. */
   onTrustSource?: (sourceId: number) => Promise<void>;
   /** Remove an allowed source (Allowed sources page), then reload the list; a failed call keeps the last list. */
@@ -117,7 +117,8 @@ export interface PanelHandlers {
   onCreateList?: (name: string) => Promise<void>;
   /** Leaves the generate-course screen (Cancel, or the course is queued). */
   onCloseGenerate?: () => void;
-  onCreateCourse: (title: string) => Promise<void>;
+  /** Queues the course; with listId the course is built from that list's concepts. */
+  onCreateCourse: (title: string, listId?: number) => Promise<void>;
   onRegenerateCourse: (courseId: number) => Promise<void>;
   onModelhost: (request: ModelhostRequest) => Promise<ModelhostResult>;
   /** Local model settings section actions; unset in tests that draw the Settings tab without it. */
@@ -162,10 +163,20 @@ export interface PanelHandlers {
   onSortTracks?: (sort: TrackSortKey, order: SortOrder) => void;
   /** Courses tab: the user changed the sort key or direction; the panel keeps it and redraws the list. */
   onSortCourses?: (sort: SortKey, order: SortOrder) => void;
+  /** Scan tab: the user changed the sort of the graph points; the panel keeps it and redraws the graph. */
+  onGraphSort?: (sort: SortKey, order: SortOrder) => void;
   /** Courses tab Lists section: the user opened one list; the panel draws its list-detail screen. */
   onOpenList?: (listName: string) => void;
   /** Back from the list-detail screen to the Courses tab. */
   onCloseList?: () => void;
+  /** List-detail screen: the user removed one concept (by its row index) from the open list. */
+  onRemoveListItem?: (index: number) => void;
+  /** List-detail screen: the user chose Delete list; the panel draws the delete screen. */
+  onOpenListDelete?: () => void;
+  /** Delete-list screen: Cancel leaves the list as it is. */
+  onCloseListDelete?: () => void;
+  /** Delete-list screen: the undo window passed; the panel deletes the list. */
+  onConfirmDeleteList?: () => void;
   /** Tracks tab: the user opened one track; the panel draws its detail screen when it has one. */
   onOpenTrack?: (trackId: number) => void;
   /** Tracks tab: the user chose New track; the panel draws the create screen when it has one. */

@@ -15,7 +15,6 @@ const LISTS = COURSES_TAB_TEXT.lists;
 const LISTS_NOTE = COURSES_TAB_TEXT.listsNote;
 const NO_COURSES = COURSES_TAB_TEXT.noCourses;
 const NO_LISTS = COURSES_TAB_TEXT.noLists;
-const OPEN_LIST = COURSES_TAB_TEXT.openList;
 const OPEN_COURSE = COURSES_TAB_TEXT.openCourse;
 const GENERATE = COURSES_TAB_TEXT.generate;
 const LOAD_FAILED = COURSES_TAB_TEXT.loadFailed;
@@ -72,7 +71,7 @@ function sortCourses(courses: readonly CourseLink[], order: SortOrder): CourseLi
 
 /**
  * Lists section below the courses: the drafts note, then one row per named list with its name, its item
- * count and its Open list button. Lists not loaded yet draw no empty line.
+ * count. The name is the button that opens the list. Lists not loaded yet draw no empty line.
  */
 function ListsSection(props: CoursesTabProps): JSX.Element {
   const { lists } = props;
@@ -85,11 +84,10 @@ function ListsSection(props: CoursesTabProps): JSX.Element {
         {lists.map((list) => (
           <li key={list.id}>
             <wa-card class="list-card">
-              <span>{list.name}</span>
-              <span class="list-count">{list.item_count}</span>
-              <button type="button" class="btn" onClick={() => props.onOpenList?.(list.name)}>
-                {OPEN_LIST}
+              <button type="button" class="btn list-title" onClick={() => props.onOpenList?.(list.name)}>
+                {list.name}
               </button>
+              <span class="list-count">{list.item_count}</span>
             </wa-card>
           </li>
         ))}
@@ -120,12 +118,14 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
   } else {
     body = (
       <>
-        <SortControl
-          sort="name"
-          order={order}
-          hidden={COURSE_HIDDEN_KEYS}
-          onChange={(sort, next) => props.onSort?.(sort, next)}
-        />
+        <div class="sort-row">
+          <SortControl
+            sort="name"
+            order={order}
+            hidden={COURSE_HIDDEN_KEYS}
+            onChange={(sort, next) => props.onSort?.(sort, next)}
+          />
+        </div>
         <ul class="course-list">
           {sortCourses(props.courses, order).map((course) => (
             <li key={course.id}>
@@ -171,7 +171,7 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
 /**
  * Courses tab: the ready courses, each with Open course (handlers.onOpenCoursePreview), and the top row with
  * Generate course and New list (props.onNewList). Below them the Lists section lists the named
- * lists as drafts, each with Open list (props.onOpenList). Delete is on the course preview.
+ * lists as drafts, each named by its open button (props.onOpenList). Delete is on the course preview.
  * With no courses the tab shows the empty text; with a failed load it shows the could-not-load text.
  */
 export function renderCoursesTab(handlers: PanelHandlers, props: CoursesTabProps): HTMLElement {

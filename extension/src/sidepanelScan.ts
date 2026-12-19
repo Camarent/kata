@@ -4,7 +4,7 @@ import { scanEnded, startsScan, type PanelReply, type ScanPageInfo, type ScanPro
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
 import { pollJob } from "./jobPoll";
-import type { JobEnd, PanelState, ScanFailure } from "./sidepanelState";
+import type { JobEnd, PanelState, ScanFailure, ScanProgress } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import { POLL_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
 import type { StorageArea } from "./tokenStore";
@@ -73,6 +73,24 @@ function isChunkEvent(data: unknown): data is ScanChunkEvent {
   return typeof event.chunkId === "number" && typeof event.state === "string";
 }
 
+/** The scan id a `panel:scanCancel` reply names, or undefined when the reply carries none. */
+function cancelledScanId(reply: unknown): string | undefined {
+  if (typeof reply !== "object" || reply === null || !("data" in reply)) return undefined;
+  const data = reply.data;
+  if (typeof data !== "object" || data === null || !("scanId" in data)) return undefined;
+  return typeof data.scanId === "string" ? data.scanId : undefined;
+}
+
+/**
+ * True when a progress event may belong to the held (stopped) scan: the ids match, or the event carries no id.
+ * A stopped strip with no id (Stop came before its first event and the cancel reply named no run) holds only
+ * id-less events: an event that carries an id is a new run's and opens its own strip.
+ */
+function belongsToHeldScan(scan: ScanProgress | undefined, message: ScanProgressMessage): boolean {
+  if (scan?.scanId === undefined) return message.scanId === undefined;
+  return message.scanId === undefined || scan.scanId === message.scanId;
+}
+
 /**
  * Applies one `scan:progress` message to the panel state: the latest state per chunk wins, in arrival
  * order, so the strip follows the scan while it runs. The strip follows any scan of the active tab,
@@ -82,8 +100,11 @@ function isChunkEvent(data: unknown): data is ScanChunkEvent {
 export function applyScanProgress(state: PanelState, message: ScanProgressMessage): void {
   if (state.status.kind !== "scanning") {
     const known = new Map((state.scan?.chunks ?? []).map((chunk) => [chunk.chunkId, chunk.state] as const));
-    if (startsScan(message, known, message.total)) {
-      state.scan = { running: true, chunks: [] };
+    // A stopped scan stays stopped: its late waiting events never open a new strip over it. A waiting event of
+    // another scan run (another scan id) is a new scan and does open one.
+    const held = state.scan?.stopped === true && belongsToHeldScan(state.scan, message);
+    if (!held && startsScan(message, known, message.total)) {
+      state.scan = { running: true, chunks: [], ...(message.scanId === undefined ? {} : { scanId: message.scanId }) };
     } else if (state.scan === undefined || !state.scan.running) {
       // No scan the panel knows is running: a stale event of an ended scan changes nothing.
       return;
@@ -101,7 +122,9 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
     ...(message.failedCode === undefined ? {} : { failedCode: message.failedCode }),
     ...(message.failedDetail === undefined ? {} : { failedDetail: message.failedDetail }),
   });
-  state.scan = { running: scan.running, chunks };
+  // The spread keeps `stopped`: a Stop before this event stays on the strip. The strip takes the scan id of its first event.
+  const scanId = scan.scanId ?? message.scanId;
+  state.scan = { ...scan, chunks, ...(scanId === undefined ? {} : { scanId }) };
   // A chunk event that leaves every chunk in a final state ends the scan: the strip then reads done.
   if (scanEnded(chunks.map((chunk) => chunk.state), message.total)) {
     state.scan = { ...state.scan, running: false };
@@ -271,9 +294,17 @@ export function scanHandlers(deps: {
     },
 
     onScanStop() {
-      if (state.scan !== undefined) state.scan.stopped = true;
+      // Stop sets the scan to Stopped in one step: running off and stopped on, in one assignment.
+      if (state.scan !== undefined) state.scan = { ...state.scan, running: false, stopped: true };
       draw();
-      void api.runtime.sendMessage({ type: "panel:scanCancel" });
+      void (async () => {
+        // The cancel reply names the stopped run: a strip stopped before its first event learns its id here.
+        const scanId = cancelledScanId(await api.runtime.sendMessage({ type: "panel:scanCancel" }));
+        if (scanId !== undefined && state.scan?.stopped === true && state.scan.scanId === undefined) {
+          state.scan = { ...state.scan, scanId };
+          draw();
+        }
+      })();
     },
 
     async onScanRetryChunk(chunkId: number) {
@@ -287,7 +318,7 @@ export function scanHandlers(deps: {
             const chunks = state.scan.chunks.map((chunk) =>
               chunk.chunkId === chunkId ? { ...chunk, state: "done" as const } : chunk,
             );
-            state.scan = { running: state.scan.running, chunks };
+            state.scan = { ...state.scan, chunks };
           }
         }
       } catch {

@@ -599,7 +599,6 @@ export const INLINE_PENDING_COPY = {
   knownSaved: "Saved",
   knownQueuedOffline: "Queued offline",
   knownFailed: "Failed to save",
-  knownIKnowThis: "I know this",
   localModel: "Local model",
   addDomain: "Add area",
 } as const;
@@ -708,6 +707,8 @@ export const TEXT_COURSE_GENERATE = [
   "Could not generate the course.",
   "Server down. Generate course is off.",
   "Give the course a title.",
+  "List",
+  "No list",
 ] as const;
 
 export const TEXT_COURSE_DETAIL = [
@@ -720,6 +721,10 @@ export const TEXT_COURSE_DETAIL = [
   "Back",
   "Version 2",
   "Could not load the course.",
+  "Remove course",
+  "Remove this course?",
+  "Remove",
+  "Could not remove the course.",
 ] as const;
 
 export const TEXT_COURSE_REGENERATE = [
@@ -761,7 +766,10 @@ export const TEXT_QUIZ_RUN = [
 
 /** Named quiz-run strings: read these by key, not by TEXT_QUIZ_RUN position. Each value is one TEXT_QUIZ_RUN entry. */
 export const QUIZ_RUN_TEXT = {
+  stop: TEXT_QUIZ_RUN[3],
+  error: TEXT_QUIZ_RUN[7],
   offline: TEXT_QUIZ_RUN[8],
+  loading: TEXT_QUIZ_RUN[9],
 } as const;
 
 export const TEXT_QUIZ_END = [
@@ -1091,10 +1099,16 @@ export const COURSE_DETAIL_TEXT = {
   startExam: TEXT_COURSE_DETAIL[5],
   back: TEXT_COURSE_DETAIL[6],
   loadFailed: TEXT_COURSE_DETAIL[8],
+  remove: TEXT_COURSE_DETAIL[9],
+  removeQuestion: TEXT_COURSE_DETAIL[10],
+  removeConfirm: TEXT_COURSE_DETAIL[11],
+  removeFailed: TEXT_COURSE_DETAIL[12],
 } as const;
 
 export const COURSE_GENERATE_TEXT = {
   serverDown: TEXT_COURSE_GENERATE[10],
+  list: TEXT_COURSE_GENERATE[12],
+  noList: TEXT_COURSE_GENERATE[13],
 } as const;
 
 export const COURSE_REGENERATE_TEXT = {
@@ -1148,12 +1162,6 @@ export const TRACKS_TAB_TEXT = {
   progress: TEXT_TRACKS_TAB[17],
   tooSlow: TEXT_TRACKS_TAB[19],
   loadFailed: TEXT_TRACKS_TAB[20],
-} as const;
-
-/** Direction toggle labels of the sort control; not a TEXT_ table, so the inventory test skips it. */
-export const SORT_DIRECTION_LABEL = {
-  direct: "Direct",
-  inverse: "Inverse",
 } as const;
 
 /** Name prefix of the list that a track detail's Create list makes; the track name follows it. Not a TEXT_ table. */

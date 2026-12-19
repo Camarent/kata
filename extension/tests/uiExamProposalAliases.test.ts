@@ -28,7 +28,7 @@ function alias(conceptId: number, text: string): ConceptAlias {
 async function proposalRowsAfterSave(
   listConceptAliases: ExamModeDeps["listConceptAliases"],
 ): Promise<ExamModeProposalRow[]> {
-  const state: PanelState = { session: null, status: { kind: "idle" }, knownBlocks: new Set() };
+  const state: PanelState = { session: null, status: { kind: "idle" } };
   const send = <T>(message: PanelMessage): Promise<T> => {
     // The fake answers the proposals read with PROPOSALS and every other write with nothing.
     const reply: unknown = message.type === "panel:examMode:proposals" ? PROPOSALS : undefined;

@@ -50,6 +50,10 @@ export interface ListScreenState {
   items?: ListItem[];
   /** True when the items could not be loaded: the detail shows its could-not-load line. */
   itemsFailed?: boolean;
+  /** True while the delete-list screen is open over this detail. */
+  deleteOpen?: boolean;
+  /** True when the last delete-list call was refused: the delete screen shows its error line. */
+  deleteFailed?: boolean;
 }
 
 /** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */
@@ -57,6 +61,8 @@ export interface ScanProgress {
   running: boolean;
   /** Set by Stop (panel:scanCancel); a new scan starts without it. */
   stopped?: boolean;
+  /** Id of the scan run the strip shows, from its progress events; absent until one arrives. */
+  scanId?: string;
   chunks: ScanStripChunk[];
 }
 
@@ -147,6 +153,10 @@ export interface PanelState {
   reviewQuiz?: ReviewQuizRun | null;
   /** Sort of the review list; unset means DEFAULT_REVIEW_SORT. */
   reviewSort?: ReviewSortChoice;
+  /** Sort of the scan tab's graph points; unset means relevance, direct (core first). */
+  graphSort?: SortKey;
+  /** Sort direction of the scan tab's graph points; unset means direct. */
+  graphSortOrder?: SortOrder;
   courses?: CourseLink[];
   /** True when the courses could not be loaded; the Courses tab then shows its could-not-load text. */
   coursesFailed?: boolean;
@@ -202,8 +212,6 @@ export interface PanelState {
     | { kind: "em-proposals"; rows: ExamModeProposalRow[] }
     | { kind: "em-import"; view: ExamImportConfirmProps }
     | null;
-  /** Block ids the user marked "I know this" this session. */
-  knownBlocks?: Set<string>;
   /** Ignored concepts for the ignored list page. */
   ignored?: IgnoredRowView[];
   /** Exam mode is on; the settings tab draws its switch in this state. */

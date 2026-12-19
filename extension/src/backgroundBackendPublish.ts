@@ -51,9 +51,9 @@ export function createPublishBackend({ api, requireSession, clientFor }: Publish
       await clientFor(session).courses.deleteCourse(courseId);
     },
 
-    async createCourse(title) {
+    async createCourse(title, listId) {
       const session = await requireSession();
-      await clientFor(session).courses.createCourse(title);
+      await clientFor(session).courses.createCourse(title, listId);
     },
 
     async regenerateCourse(courseId) {

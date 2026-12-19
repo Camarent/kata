@@ -275,7 +275,7 @@ export async function mountFloatingUi(
 ): Promise<FloatingUi> {
   let stopWatching: (() => void) | undefined;
   let undoLast: (() => void) | null = null;
-  // The side panel holds the full views and the quiz, so both card buttons ask the background to open it.
+  // The side panel holds the full views, so the card's Open panel button asks the background to open it.
   const openPanel = (): void => void runtime.sendMessage({ type: "card:openPanel" }).catch((err: unknown) => console.error(err));
   // Unset until mountPin resolves: a scan status that arrives before then has no pin to update.
   let pin: Pin | undefined;
@@ -294,7 +294,6 @@ export async function mountFloatingUi(
       new SettingsStore(storage).setFocusEnds(endsAt).catch((err: unknown) => console.error(err));
     },
     onOpenPanel: openPanel,
-    onQuiz: openPanel,
     onUndoable: (undo) => {
       undoLast = undo;
       pin?.refreshUndo();

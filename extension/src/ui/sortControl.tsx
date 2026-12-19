@@ -1,66 +1,90 @@
 import type { JSX } from "preact";
 import { mountPreactRoot } from "./jsx/mount";
-import { SORT_DIRECTION_LABEL, TRACKS_TAB_TEXT } from "./strings";
+import { SORT_TEXT } from "./sortText";
+import { TRACKS_TAB_TEXT } from "./strings";
 
-const { sortBy: SORT_BY, nameSort: NAME_SORT, addedSort: ADDED_SORT, viewedSort: VIEWED_SORT, relevanceSort: RELEVANCE_SORT } =
-  TRACKS_TAB_TEXT;
+const {
+  sortBy: SORT_BY,
+  nameSort: NAME_SORT,
+  addedSort: ADDED_SORT,
+  viewedSort: VIEWED_SORT,
+  relevanceSort: RELEVANCE_SORT,
+} = TRACKS_TAB_TEXT;
 
 /** Sort keys the control offers; a list passes the keys it cannot offer as `hidden`. */
-export type SortKey = "name" | "added" | "viewed" | "relevance";
+export type SortKey = "name" | "topic" | "added" | "viewed" | "relevance";
 
-/** Direction of the sort: direct is the natural order of the key, inverse reverses it. */
+/** Direction of the sort: direct is the natural order of the key (A to Z), inverse reverses it (Z to A). */
 export type SortOrder = "direct" | "inverse";
 
-/** Props of the sort control: the current key and direction, the keys to hide, and the change handler. */
-export interface SortControlProps {
-  sort: SortKey;
+/** Props of the sort control: the current key and direction, the keys to hide, and the change handler. The key type is generic so a screen whose sort keys are a subset of SortKey (the review list) can pass its narrower choice through. */
+export interface SortControlProps<Key extends SortKey = SortKey> {
+  sort: Key;
   order: SortOrder;
   hidden?: readonly SortKey[];
-  onChange: (sort: SortKey, order: SortOrder) => void;
+  onChange: (sort: Key, order: SortOrder) => void;
 }
 
 const KEY_OPTIONS: ReadonlyArray<readonly [SortKey, string]> = [
   ["name", NAME_SORT],
+  ["topic", SORT_TEXT.topicSort],
   ["added", ADDED_SORT],
   ["viewed", VIEWED_SORT],
   ["relevance", RELEVANCE_SORT],
 ];
 
-/** Sort keys as a row of toggle buttons (the current key pressed) plus the direction icon button; a click calls onChange. */
-export function SortControl({ sort, order, hidden = [], onChange }: SortControlProps): JSX.Element {
+const ORDER_OPTIONS: ReadonlyArray<readonly [SortOrder, string]> = [
+  ["direct", SORT_TEXT.directLabel],
+  ["inverse", SORT_TEXT.inverseLabel],
+];
+
+/** Sort control: a native select for the key and one for the direction (A to Z, Z to A); each change calls onChange. */
+export function SortControl<Key extends SortKey = SortKey>({
+  sort,
+  order,
+  hidden = [],
+  onChange,
+}: SortControlProps<Key>): JSX.Element {
   const options = KEY_OPTIONS.filter(([key]) => !hidden.includes(key));
-  const toggled: SortOrder = order === "direct" ? "inverse" : "direct";
   return (
     <div class="sort-control" role="group" aria-label={SORT_BY}>
       <span class="sort-label">{SORT_BY}</span>
-      {options.map(([key, text]) => (
-        <button key={key} type="button" class="sort-key" aria-pressed={key === sort} onClick={() => onChange(key, order)}>
-          {text}
-        </button>
-      ))}
-      <button
-        type="button"
-        class="sort-order"
-        aria-label={SORT_DIRECTION_LABEL[order]}
-        data-order={order}
-        onClick={() => onChange(sort, toggled)}
+      <select
+        class="sort-key"
+        aria-label={SORT_BY}
+        value={sort}
+        onChange={(event) =>
+          onChange(event.currentTarget.value as Key, order)
+        }
       >
-        <svg class="sort-order-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-          <path
-            d="M8 2.5v11M4 9.5l4 4 4-4"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
+        {options.map(([key, text]) => (
+          <option key={key} value={key} selected={key === sort}>
+            {text}
+          </option>
+        ))}
+      </select>
+      <select
+        class="sort-order"
+        aria-label={SORT_TEXT.orderTitle}
+        data-order={order}
+        value={order}
+        onChange={(event) =>
+          onChange(sort, event.currentTarget.value as SortOrder)
+        }
+      >
+        {ORDER_OPTIONS.map(([value, text]) => (
+          <option key={value} value={value} selected={value === order}>
+            {text}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }
 
-/** Sort control element: one button per key (keys in `hidden` left out) and the direction toggle. */
-export function renderSortControl(props: SortControlProps): HTMLElement {
-  return mountPreactRoot(SortControl, props);
+/** Sort control element: a key select (keys in `hidden` left out) and a direction select. */
+export function renderSortControl<Key extends SortKey = SortKey>(
+  props: SortControlProps<Key>,
+): HTMLElement {
+  return mountPreactRoot(SortControl<Key>, props);
 }

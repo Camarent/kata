@@ -156,6 +156,8 @@ export interface ScanProgressMessage {
   state: ScanChunkState;
   index: number;
   total: number;
+  /** Id of the scan run the event belongs to: a stopped scan's late events differ from a new scan's start. */
+  scanId?: string | undefined;
   /** 1-based place of the chunk among the chunks the scan extracts; absent on a skipped chunk. */
   position?: number | undefined;
   provider?: string | undefined;
@@ -227,7 +229,7 @@ export type PanelMessage =
   | { type: "panel:courses" }
   | { type: "panel:openCourse"; courseId: number }
   | { type: "panel:deleteCourse"; courseId: number }
-  | { type: "panel:createCourse"; title: string }
+  | { type: "panel:createCourse"; title: string; listId?: number }
   | { type: "panel:regenerateCourse"; courseId: number }
   | { type: "panel:courseConcepts"; courseId: number }
   | { type: "panel:modelhost"; request: ModelhostRequest }
@@ -275,4 +277,6 @@ export type PanelMessage =
   | { type: "panel:lists" }
   | { type: "panel:createList"; name: string }
   | { type: "panel:listItems"; listId: number }
-  | { type: "panel:addToList"; listName: string; conceptIds: number[] };
+  | { type: "panel:addToList"; listName: string; conceptIds: number[] }
+  | { type: "panel:removeListItem"; listId: number; conceptId: number }
+  | { type: "panel:deleteList"; listId: number };

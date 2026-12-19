@@ -1,10 +1,11 @@
 import type { JSX } from "preact";
 import { flushSync } from "preact/compat";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
 import type { CourseSummary } from "../../coreClient";
 import { CoreOfflineError } from "../../coreClient";
 import type { CourseConcept } from "../../coreClientCourses";
+import { askConfirm } from "../confirm";
 import { mountPreactRoot } from "../jsx/mount";
 import {
   COURSE_DETAIL_TEXT,
@@ -23,6 +24,10 @@ const {
   startExam: START_EXAM,
   back: BACK,
   loadFailed: LOAD_FAILED,
+  remove: REMOVE,
+  removeQuestion: REMOVE_QUESTION,
+  removeConfirm: REMOVE_CONFIRM,
+  removeFailed: REMOVE_FAILED,
 } = COURSE_DETAIL_TEXT;
 const {
   heading: REGEN_HEADING,
@@ -61,6 +66,28 @@ type CourseDetailViewProps = CourseDetailProps & { readonly handlers: PanelHandl
 /** Course preview markup: a wa-card with the title, version and start note, the concept rows, then the action buttons. */
 function CourseDetail(props: CourseDetailViewProps): JSX.Element {
   const { course, loadFailed, handlers } = props;
+  const screen = useRef<HTMLElement>(null);
+  const [removeError, setRemoveError] = useState(false);
+  // True while a confirm box is open: a second Remove click must not open another one.
+  const confirming = useRef(false);
+  const remove = async (): Promise<void> => {
+    const host = screen.current;
+    if (host === null || confirming.current) return;
+    confirming.current = true;
+    let ok: boolean;
+    try {
+      ok = await askConfirm(host, { message: REMOVE_QUESTION, confirmLabel: REMOVE_CONFIRM });
+    } finally {
+      confirming.current = false;
+    }
+    if (!ok) return;
+    setRemoveError(false);
+    try {
+      await handlers.onDeleteCourse(course.id);
+    } catch {
+      setRemoveError(true);
+    }
+  };
   let body: JSX.Element | null = null;
   if (loadFailed) {
     body = <p class="error">{LOAD_FAILED}</p>;
@@ -84,7 +111,7 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
     );
   }
   return (
-    <section class="course-detail">
+    <section class="course-detail" ref={screen}>
       <h2>{PREVIEW}</h2>
       <wa-card class="course-card">
         <h3>{course.title}</h3>
@@ -111,7 +138,11 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
         <button type="button" class="btn" onClick={() => props.onBack()}>
           {BACK}
         </button>
+        <button type="button" class="btn delete" disabled={loadFailed} onClick={() => void remove()}>
+          {REMOVE}
+        </button>
       </div>
+      {removeError && <p class="error">{REMOVE_FAILED}</p>}
     </section>
   );
 }
@@ -119,7 +150,7 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
 /**
  * Course preview: title, version, the learning-start note, one row per concept (label, state chip,
  * mastery bar, disabled start select), then Open course page and Start exam (both handlers.onOpenCourse),
- * Regenerate and Back. The prototype has no delete on the preview, so none is drawn.
+ * Regenerate, Remove (behind a confirm; handlers.onDeleteCourse) and Back.
  * A failed load shows the could-not-load text in place of the rows.
  */
 export function renderCourseDetail(handlers: PanelHandlers, props: CourseDetailProps): HTMLElement {

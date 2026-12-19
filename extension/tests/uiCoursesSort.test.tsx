@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PanelHandlers } from "../src/sidepanel";
 import { renderCoursesTab } from "../src/ui/panel/coursesTab";
 import type { SortOrder } from "../src/ui/sortControl";
+import { sortRowsByTopic } from "../src/ui/panel/sortRows";
 
 const two = [
   { id: 7, title: "Linear algebra", version: 2 },
@@ -41,26 +42,48 @@ afterEach(() => {
 });
 
 describe("courses tab sort control", () => {
-  it("draws one shared sort control and no native select", () => {
+  it("draws one shared sort control with its two native selects", () => {
     const root = document.createElement("div");
     document.body.append(root);
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
     expect(root.querySelectorAll(".sort-control")).toHaveLength(1);
-    expect(root.querySelector("select")).toBeNull();
+    expect(root.querySelectorAll(".sort-control select")).toHaveLength(2);
   });
 
-  it("a click on the direction button calls onSort with name and inverse, and the redraw lists the courses Z to A", () => {
+  it("choosing Z to A in the direction select calls onSort with name and inverse, and the redraw lists the courses Z to A", () => {
     const root = document.createElement("div");
     document.body.append(root);
     const onSort = vi.fn((_sort: string, order: SortOrder) => {
-      root.replaceChildren(
-        renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), order, onSort }),
-      );
+      root.replaceChildren(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), order, onSort }));
     });
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), onSort }));
     expect(titles(root)).toEqual(["Linear algebra", "Zoology"]);
-    root.querySelector<HTMLButtonElement>(".sort-order")?.click();
+    const order = root.querySelector<HTMLSelectElement>(".sort-order");
+    if (order === null) throw new Error("order select not drawn");
+    order.value = "inverse";
+    order.dispatchEvent(new Event("change", { bubbles: true }));
     expect(onSort).toHaveBeenCalledWith("name", "inverse");
     expect(titles(root)).toEqual(["Zoology", "Linear algebra"]);
+  });
+
+  it("sorts rows by the topic key, direct then inverse", () => {
+    const rows = [
+      { topic: "Zoology" },
+      { topic: "Algebra" },
+      { topic: undefined },
+      {},
+    ];
+    expect(sortRowsByTopic(rows, "direct").map((row) => row.topic)).toEqual([
+      "Algebra",
+      "Zoology",
+      undefined,
+      undefined,
+    ]);
+    expect(sortRowsByTopic(rows, "inverse").map((row) => row.topic)).toEqual([
+      undefined,
+      undefined,
+      "Zoology",
+      "Algebra",
+    ]);
   });
 });

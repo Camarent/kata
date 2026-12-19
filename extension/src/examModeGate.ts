@@ -77,8 +77,8 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
     async modelhost(request): Promise<ModelhostResult> {
       return flag.isOn() ? "pending" : backend.modelhost(request);
     },
-    async createCourse(title: string): Promise<void> {
-      if (!flag.isOn()) await backend.createCourse(title);
+    async createCourse(title: string, listId?: number): Promise<void> {
+      if (!flag.isOn()) await backend.createCourse(title, listId);
     },
     async regenerateCourse(courseId: number): Promise<void> {
       if (!flag.isOn()) await backend.regenerateCourse(courseId);

@@ -131,7 +131,7 @@ describe("courses tab, one test per inventory state", () => {
     expect(onNewList).toHaveBeenCalledTimes(1);
   });
 
-  it("lists each named list in the Lists section with an Open list button that calls onOpenList", () => {
+  it("lists each named list in the Lists section with its name as the open button that calls onOpenList", () => {
     const onOpenList = vi.fn();
     root.append(
       renderCoursesTab(handlers(), {
@@ -147,9 +147,10 @@ describe("courses tab, one test per inventory state", () => {
       }),
     );
     expect(root.querySelector("section.lists-section h3")?.textContent).toBe(TEXT_COURSES_TAB[1]);
-    expect(textsOf(root, ".lists-list .list-card > span:first-child")).toEqual(["Week 1", "Week 2"]);
+    expect(textsOf(root, ".lists-list .list-card > button.list-title")).toEqual(["Week 1", "Week 2"]);
     expect(textsOf(root, ".lists-list .list-count")).toEqual(["3", "0"]);
-    buttonNamed(root, TEXT_COURSES_TAB[6]).click();
+    expect(Array.from(root.querySelectorAll("button"), (b) => b.textContent)).not.toContain(TEXT_COURSES_TAB[6]);
+    root.querySelector<HTMLButtonElement>(".lists-list .list-title")?.click();
     expect(onOpenList).toHaveBeenCalledWith("Week 1");
     expect(textsOf(root, "p.empty")).toEqual([TEXT_COURSES_TAB[3]]);
   });
@@ -675,7 +676,7 @@ describe("new list screen through the panel handlers", () => {
     root.replaceChildren();
     root.append(renderCoursesView(state, h));
     expect(root.querySelector("section.courses-tab")).not.toBeNull();
-    expect(textsOf(root, ".lists-list .list-card > span:first-child")).toEqual(["Week 1", "Week 2"]);
+    expect(textsOf(root, ".lists-list .list-card > button.list-title")).toEqual(["Week 1", "Week 2"]);
   });
 
   it("a duplicate name (409) keeps the screen with the duplicate line", async () => {
@@ -742,17 +743,19 @@ describe("courses tab sort", () => {
     const root = document.createElement("div");
     document.body.append(root);
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
-    expect(root.querySelector("select")).toBeNull();
-    expect(root.querySelector(".sort-control .sort-order")?.getAttribute("data-order")).toBe("direct");
+    expect(root.querySelectorAll(".sort-control select")).toHaveLength(2);
+    expect(root.querySelector<HTMLSelectElement>(".sort-control .sort-order")?.value).toBe("direct");
     expect(titles(root)).toEqual(["Linear algebra", "Zoology"]);
   });
 
-  it("reports a click on the direction button to onSort with the name key and the toggled direction", () => {
+  it("reports choosing Z to A in the direction select to onSort with the name key and the toggled direction", () => {
     const onSort = vi.fn();
     const root = document.createElement("div");
     document.body.append(root);
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), onSort }));
-    root.querySelector<HTMLButtonElement>(".sort-control .sort-order")?.click();
+    const order = root.querySelector<HTMLSelectElement>(".sort-control .sort-order");
+    order!.value = "inverse";
+    order!.dispatchEvent(new Event("change", { bubbles: true }));
     expect(onSort).toHaveBeenCalledWith("name", "inverse");
   });
 
@@ -761,7 +764,7 @@ describe("courses tab sort", () => {
     document.body.append(inverse);
     inverse.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), order: "inverse" }));
     expect(titles(inverse)).toEqual(["Zoology", "Linear algebra"]);
-    expect(inverse.querySelector(".sort-control .sort-order")?.getAttribute("data-order")).toBe("inverse");
+    expect(inverse.querySelector<HTMLSelectElement>(".sort-control .sort-order")?.value).toBe("inverse");
   });
 
   it("a redraw with the stored order keeps it", () => {
@@ -770,6 +773,6 @@ describe("courses tab sort", () => {
     document.body.append(redraw);
     redraw.append(renderCoursesTab(handlers(), props));
     expect(titles(redraw)).toEqual(["Zoology", "Linear algebra"]);
-    expect(redraw.querySelector(".sort-control .sort-order")?.getAttribute("data-order")).toBe("inverse");
+    expect(redraw.querySelector<HTMLSelectElement>(".sort-control .sort-order")?.value).toBe("inverse");
   });
 });

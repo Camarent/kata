@@ -1,5 +1,5 @@
 """Browser controls: Tab visits the controls in visual order with a visible focus ring, and every enabled
-button and link reacts (a DOM change or a navigation).
+button and link reacts (a DOM change, a navigation or a new tab).
 
 Runs once per browser (browser_name param, see conftest.py) at two window widths, 390 and 1280. The views are
 the sign-in view (signed out) and the signed-in tabs and settings (stub core, see panel_page.py and
@@ -176,16 +176,30 @@ def first_out_of_order(stops: list[dict[str, Any]]) -> tuple[dict[str, Any], dic
     return None
 
 
-def control_reacted(driver: Any, url_before: str) -> bool:
-    """Wait until the control changed the DOM or the URL; False when nothing changed in time."""
+def control_reacted(driver: Any, url_before: str, handles_before: int) -> bool:
+    """Wait until the control changed the DOM, the URL or opened a new tab; False when nothing changed in time.
+
+    A target=_blank link opens a new window and leaves this one on the same URL, so a new window handle counts.
+    """
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     timeout = pytest.importorskip("selenium.common.exceptions").TimeoutException
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     try:
-        wait.until(lambda d: d.execute_script(REACTED_JS, url_before))
+        wait.until(
+            lambda d: d.execute_script(REACTED_JS, url_before) or len(d.window_handles) > handles_before
+        )
     except timeout:
         return False
     return True
+
+
+def close_extra_tabs(driver: Any, keep: str) -> None:
+    """Close every window but `keep` and switch back to it, so a new tab from one click does not pile up."""
+    for handle in list(driver.window_handles):
+        if handle != keep:
+            driver.switch_to.window(handle)
+            driver.close()
+    driver.switch_to.window(keep)
 
 
 @pytest.mark.parametrize("view", VIEWS)
@@ -223,11 +237,14 @@ def test_enabled_controls_trigger_a_message_or_navigation(
         labels = driver.execute_script(ENABLED_LABELS_JS)
         assert labels, f"{view} at {width}px: no enabled button or link"
         dead: list[str] = []
+        main_window = driver.current_window_handle
         for index, label in enumerate(labels):
             # Reload the view before each click: a control that navigates away leaves the view behind.
             go_to_view(driver, browser_name, view)
             url_before = driver.current_url
+            handles_before = len(driver.window_handles)
             driver.execute_script(CLICK_JS, index)
-            if not control_reacted(driver, url_before):
+            if not control_reacted(driver, url_before, handles_before):
                 dead.append(label)
+            close_extra_tabs(driver, main_window)
     assert not dead, f"{view} at {width}px: enabled controls that do nothing: {dead}"

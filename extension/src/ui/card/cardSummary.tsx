@@ -5,11 +5,12 @@
 import { TEXT_CARD_SUMMARY } from "../strings";
 import type { JSX } from "preact";
 import { Btn } from "../jsx/Btn";
+import { TOPIC_LIST_HEADING } from "../summaryText";
 
 const [
   TITLE,
   PAGE_TEXT,
-  TOPICS,
+  ,
   NEEDS_SCAN,
   LOADING,
   ERROR,
@@ -43,7 +44,7 @@ export function CardSummary({ status, actions }: { status: SummaryStatus; action
       <>
         <h3>{PAGE_TEXT}</h3>
         <p class="page-text">{status.text}</p>
-        <h3>{TOPICS}</h3>
+        <h3>{TOPIC_LIST_HEADING}</h3>
         <ul class="topics">
           {status.topics.map((topic) => (
             <li>{topic}</li>

@@ -21,9 +21,9 @@ export const PANEL_RULES_CSS = `
 body { margin: 0; background: var(--color-surface); color: var(--color-text); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.45; }
 #panel { padding: var(--gutter); }
 h1, h2, h3, h4 { margin: 0 0 var(--space-2); line-height: 1.25; }
-h2 { font-size: var(--font-size-lg); }
-h3 { font-size: var(--font-size); }
-h4 { font-size: var(--font-size-small); color: var(--color-text-muted); }
+h2 { font-size: var(--type-title-size); }
+h3 { font-size: var(--type-item-size); }
+h4 { font-size: var(--type-small-size); color: var(--color-text-muted); }
 p { margin: 0 0 var(--space-2); }
 a { color: var(--color-accent); }
 :focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
@@ -48,13 +48,9 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .field { margin: 0 0 var(--gap-lg); }
 
 /* State chip: text is --color-text on the state tint (contrast 4.5:1 or more in both schemes); the state
-   shows as tint and border. Web Awesome reads its fill, text and border from the --wa-color-*-loud vars. */
-.sg { display: inline-flex; vertical-align: middle; color: var(--color-text);
-  --wa-color-on-loud: var(--color-text); --wa-color-fill-loud: var(--color-new-tint); --wa-color-border-loud: var(--color-new); }
+   shows as tint and border. The state tints and borders come from sharedCss; Web Awesome reads them from the --wa-color-*-loud vars. */
+.sg { display: inline-flex; vertical-align: middle; color: var(--color-text); --wa-color-on-loud: var(--color-text); }
 .sg .ico { width: 16px; height: 16px; }
-.sg.known { --wa-color-fill-loud: var(--color-known-tint); --wa-color-border-loud: var(--color-known); }
-.sg.learning { --wa-color-fill-loud: var(--color-learning-tint); --wa-color-border-loud: var(--color-learning); }
-.sg.new { --wa-color-fill-loud: var(--color-new-tint); --wa-color-border-loud: var(--color-new); }
 /* Course page: the known-of-total bar, and the primary Open course page button of the course detail. */
 .course-bar { display: block; width: 100%; height: 8px; margin: 0 0 var(--gap); }
 .course-concept { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap); }
@@ -82,18 +78,17 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .signin, .signed-out { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 0; }
 /* The label must take the form width: with align-items:flex-start it shrink-wraps to the wa-input's intrinsic width. */
 .signin label { width: 100%; }
+/* The sign-in help link is a touch target too: 36px tall, its text centred in the box. */
+.signin-help { display: inline-flex; align-items: center; min-height: 36px; }
 .connind { font: inherit; font-size: var(--font-size-xs); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; padding: var(--space-0-5) var(--space-2); min-height: 36px; min-width: 36px; cursor: pointer; color: var(--color-text); display: inline-flex; align-items: center; gap: var(--space-1); }
 .tabs { display: flex; border-bottom: 1px solid var(--color-border); margin-bottom: var(--space-2); }
 .tabs wa-tab-group { flex: 1; min-width: 0; max-width: 100%; }
 .tabs wa-tab { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabs wa-tab + wa-tab, .tabs .tab + .tab { border-left: 1px solid var(--color-border); }
 .tabs wa-tab::part(base) { padding: var(--space-2) var(--space-2); font-size: var(--font-size-xs); width: 100%; justify-content: center; white-space: nowrap; text-align: center; }
-.tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: var(--space-2) 0; font-size: var(--font-size-small); }
+.tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: var(--space-2) 0; font-size: var(--type-small-size); }
 .tabs .tab[aria-pressed="true"], .tabs .tab[aria-selected="true"] { background: none; color: var(--color-text); border-bottom-color: var(--color-accent); font-weight: 600; }
-.banner { border-radius: var(--radius); padding: var(--space-2) var(--gutter); font-size: var(--font-size-small); margin-bottom: var(--space-3); border: 1px solid var(--color-border); background: var(--color-surface); }
-.banner.warn { background: var(--color-warning-bg); color: var(--color-warning); border-color: var(--color-warning); }
-.banner.err { background: var(--color-error-bg); color: var(--color-error); border-color: var(--color-error); }
-.banner.ok { background: var(--color-known-tint); border-color: var(--color-known); }
-
+/* The banner family (.banner, .banner.warn, .banner.err) lives in sharedCss.ts: the overlay's error banner reads it too. */
 .tree { display: flex; flex-direction: column; gap: var(--space-1); }
 .tnode { margin: 0; }
 .thead { display: flex; align-items: center; gap: var(--gap); width: 100%; text-align: left; min-height: 36px; min-width: 36px; padding: 0 var(--gap); background: var(--color-surface); border-color: transparent; font-weight: 600; }
@@ -107,9 +102,6 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .mcs { display: inline-flex; gap: var(--gap); font-weight: 400; font-size: var(--font-size-xs); }
 .mc { display: inline-flex; align-items: center; gap: var(--space-0-5); }
 .mc .ico { width: 14px; height: 14px; }
-.mc.known { color: var(--color-known); }
-.mc.learning { color: var(--color-learning); }
-.mc.new { color: var(--color-new); }
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .settings-home ul { list-style: none; margin: 0; padding: 0; }
 .modelhost-engine-row { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--gap); }
@@ -125,14 +117,12 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .card-item.flash { border-color: var(--color-accent); box-shadow: 0 0 0 var(--flash-ring) var(--color-accent); }
 .bar { height: 8px; border-radius: 4px; background: var(--color-surface); border: 1px solid var(--color-border); overflow: hidden; min-width: 80px; }
 .bar > i { display: block; height: 100%; background: var(--color-known); }
+.sort-row { display: flex; justify-content: flex-end; }
+.scan-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .sort-control { display: flex; gap: var(--space-1); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-2); }
 .sort-label { color: var(--color-text-muted); margin-right: var(--space-1); }
 .sort-key, .sort-order { min-height: 36px; min-width: 36px; padding: 0 var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); cursor: pointer; }
-.sort-key[aria-pressed="true"] { border-color: var(--color-accent); font-weight: 600; }
-.sort-order-icon { width: 16px; height: 16px; transition: transform 0.15s; }
-.sort-order[data-order="inverse"] .sort-order-icon { transform: rotate(180deg); }
 .choice { display: block; width: 100%; min-height: 36px; min-width: 36px; text-align: left; margin-bottom: var(--space-1-5); }
-.choice.right { border-color: var(--color-known); background: var(--color-known-tint); }
 .choice.wrong { border-color: var(--color-error); background: var(--color-error-bg); }
 .confirm { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap); padding: var(--gap); border: 1px solid var(--color-error); border-radius: var(--radius); background: var(--color-error-bg); }
 .rvsearch { position: relative; }

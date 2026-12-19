@@ -80,10 +80,9 @@ describe("exam mode flow in the settings tab", () => {
 
   const switchButton = (): HTMLElement | null => root.querySelector<HTMLElement>("wa-switch.exam-mode-switch");
 
-  /** Boots the panel and opens the settings tab. */
+  /** Boots the panel; the exam switch shows on the Scan tab, which the panel opens first. */
   async function openSettings(chrome: ReturnType<typeof examFlowChrome>) {
     await bootPanel(mountPoint(), chrome.api);
-    root.querySelector<HTMLElement>(".panel-head wa-button.open-settings")?.click();
     await vi.waitFor(() => expect(switchButton()).not.toBeNull());
   }
 
@@ -153,8 +152,9 @@ describe("exam mode flow in the settings tab", () => {
     await openSettings(chrome);
     await endExam();
     await saveResult();
-    // The settings home comes back: the switch is drawn again and no proposals screen is shown.
-    await vi.waitFor(() => expect(switchButton()).not.toBeNull());
+    // The settings home comes back with no exam switch (it shows on the Scan tab only) and no proposals screen.
+    await vi.waitFor(() => expect(root.querySelector(".settings-home")).not.toBeNull());
+    expect(switchButton()).toBeNull();
     expect(root.querySelector(".em-proposals")).toBeNull();
     const proposalCalls = chrome.sendMessage.mock.calls.filter(([message]) => message.type === "panel:examMode:proposals");
     expect(proposalCalls).toHaveLength(1);
@@ -185,7 +185,8 @@ describe("exam mode flow in the settings tab", () => {
     failStart = false;
     switchButton()!.click();
     await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
-    expect(root.querySelector(".status")).toBeNull();
+    // The Scan tab keeps an empty status line when no error is set: the core message is gone.
+    expect(root.querySelector(".status")?.textContent ?? "").toBe("");
   });
 
   it("a storage change fired during the user's end does not show the idle message", async () => {
@@ -201,8 +202,10 @@ describe("exam mode flow in the settings tab", () => {
     await openSettings(chrome);
     await endExam();
     root.querySelector<HTMLButtonElement>(".em-result-done")!.click();
+    await vi.waitFor(() => expect(root.querySelector(".settings-home")).not.toBeNull());
+    root.querySelector<HTMLElement>("nav.tabs wa-tab.tab-scan")!.click();
     await vi.waitFor(() => expect(switchButton()).not.toBeNull());
-    expect(root.querySelector(".status")).toBeNull();
+    expect(root.querySelector(".status")?.textContent ?? "").toBe("");
   });
 
   it("a refused end keeps the switch on and shows no result screen", async () => {

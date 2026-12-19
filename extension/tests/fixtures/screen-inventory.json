@@ -1815,7 +1815,9 @@
       "Generating...",
       "Could not generate the course.",
       "Server down. Generate course is off.",
-      "Give the course a title."
+      "Give the course a title.",
+      "List",
+      "No list"
     ]
   },
   {
@@ -1892,7 +1894,11 @@
       "Start exam",
       "Back",
       "Version 2",
-      "Could not load the course."
+      "Could not load the course.",
+      "Remove course",
+      "Remove this course?",
+      "Remove",
+      "Could not remove the course."
     ]
   },
   {

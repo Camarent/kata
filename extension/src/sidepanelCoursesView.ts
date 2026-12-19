@@ -4,6 +4,9 @@ import type { ListDetailState } from "./ui/panel/listDetail";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
 
+/** Undo window of the delete-list screen, in milliseconds, before the list is deleted. */
+const LIST_DELETE_UNDO_WINDOW_MS = 3000;
+
 /** Courses tab: the ready courses with Open course; Generate course opens the generate screen, New list opens the New list screen. Open course shows the course preview. */
 export function renderCoursesView(state: PanelState, handlers: PanelHandlers): HTMLElement {
   const serverDown = state.link?.serverUp === false;
@@ -50,6 +53,7 @@ export function renderCoursesView(state: PanelState, handlers: PanelHandlers): H
   if (state.courseGenerate) {
     const props = {
       serverDown,
+      lists: state.lists,
       onCancel: () => handlers.onCloseGenerate?.(),
       onDone: () => handlers.onCloseGenerate?.(),
     };
@@ -68,6 +72,17 @@ export function renderCoursesView(state: PanelState, handlers: PanelHandlers): H
   if (state.listScreen) {
     // Unset items while the list loads: "loading" shows no rows, no empty line, and keeps Generate course off.
     const screen = state.listScreen;
+    if (screen.deleteOpen === true) {
+      return routeScreen(
+        "list-delete",
+        { error: screen.deleteFailed === true },
+        {
+          onDelete: () => void handlers.onConfirmDeleteList?.(),
+          onCancel: () => handlers.onCloseListDelete?.(),
+          undoWindowMs: LIST_DELETE_UNDO_WINDOW_MS,
+        },
+      );
+    }
     const items = screen.items ?? [];
     const listState: ListDetailState =
       screen.itemsFailed === true
@@ -80,7 +95,11 @@ export function renderCoursesView(state: PanelState, handlers: PanelHandlers): H
     return routeScreen(
       "list-detail",
       { name: screen.name, state: listState, concepts: items.map((item) => item.label) },
-      { onBack: () => handlers.onCloseList?.() },
+      {
+        onBack: () => handlers.onCloseList?.(),
+        onRemove: (index: number) => void handlers.onRemoveListItem?.(index),
+        onDelete: () => handlers.onOpenListDelete?.(),
+      },
     );
   }
   const props = {

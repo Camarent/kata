@@ -44,6 +44,8 @@ export type LibraryBackend = Pick<
   | "createNamedList"
   | "listListItems"
   | "addToList"
+  | "removeConceptFromList"
+  | "deleteNamedList"
   | "requestSummary"
   | "cachedSummary"
   | "nextJoke"
@@ -174,6 +176,14 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
       const list = (await client.library.listNamedLists()).find((named) => named.name === listName);
       if (list === undefined) throw new Error(`no list named ${listName}`);
       return client.library.addConceptsToList(list.id, conceptIds);
+    },
+
+    async removeConceptFromList(listId, conceptId) {
+      return clientFor(await requireSession()).library.removeConceptFromList(listId, conceptId);
+    },
+
+    async deleteNamedList(listId) {
+      return clientFor(await requireSession()).library.deleteNamedList(listId);
     },
 
     async requestSummary(url, text) {

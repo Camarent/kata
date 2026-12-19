@@ -5,6 +5,7 @@
 import { PIN_TEXT, TEXT_CARD_SCAN } from "../strings";
 import type { JSX } from "preact";
 import { Btn } from "../jsx/Btn";
+import { emptyScanStrip, errorBanner } from "../panel/scanStrip";
 import type { PageCounts } from "./cardMain";
 
 const [
@@ -77,20 +78,30 @@ function scanModelText(progress: ScanProgress | undefined): string | null {
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
-/** The status line of the card for each scan state. */
-function statusText(status: ScanStatus): string {
+/** The scan states that keep the plain status line; the empty and error strips come from scanStrip.ts. */
+type LineStatus = Exclude<ScanStatus, { kind: "empty" } | { kind: "error" }>;
+
+/** The status line of the card for each line state. */
+function statusText(status: LineStatus): string {
   switch (status.kind) {
     case "scanning":
       return scanningText(status.progress);
     case "done":
       return foundLine(status.counts);
-    case "empty":
-      return EMPTY;
-    case "error":
-      return ERROR;
     case "serverDown":
       return SERVER_DOWN;
   }
+}
+
+/** Mounts a DOM node built outside Preact (a strip or banner) into the card's JSX tree. */
+function MountNode({ node }: { node: HTMLElement }): JSX.Element {
+  return (
+    <div
+      ref={(host: HTMLDivElement | null) => {
+        if (host !== null) host.replaceChildren(node);
+      }}
+    />
+  );
 }
 
 /** The scan card as a Preact component. */
@@ -106,7 +117,13 @@ export function CardScan({ state, actions }: { state: CardScanState; actions: Ca
           ×
         </button>
       </div>
-      <p class={`status ${state.status.kind}`}>{statusText(state.status)}</p>
+      {state.status.kind === "empty" ? (
+        <MountNode node={emptyScanStrip(EMPTY)} />
+      ) : state.status.kind === "error" ? (
+        <MountNode node={errorBanner(ERROR)} />
+      ) : (
+        <p class={`status ${state.status.kind}`}>{statusText(state.status)}</p>
+      )}
       {model !== null && <p class="scan-model">{model}</p>}
       {state.focusOn && <p class="focus-note">{FOCUS_ON}</p>}
       <Btn label={SHOW_IN_PANEL} onClick={actions.onShowInPanel} cls="show-in-panel" />

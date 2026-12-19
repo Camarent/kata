@@ -415,6 +415,16 @@ describe("CoreClient course create, delete and limits", () => {
     expect(calls[0].headers["Authorization"]).toBe("Bearer t");
   });
 
+  it("createCourse with a list id posts the title to /v1/lists/{list_id}/course", async () => {
+    const accepted = { ...ready, status: "building", job_id: 78 };
+    const { fn, calls } = fakeRoute("POST /v1/lists/{list_id}/course", accepted, { status: 202 });
+    const client = new CoreClient({ baseUrl: BASE, auth: fakeAuth(["t"]), timeoutMs: 500, fetchImpl: fn });
+    expect(await client.courses.createCourse("Rust basics", 7)).toEqual(accepted);
+    expect(calls[0].method).toBe("POST");
+    expect(calls[0].url).toBe(`${BASE}/v1/lists/7/course`);
+    expect(calls[0].body).toEqual({ title: "Rust basics" });
+  });
+
   it("createCourse throws CoreHttpError carrying course_limit from a 409 body", async () => {
     const { fn } = fakeUndeclared(409, { detail: { code: "course_limit", message: "course limit of 3 reached" } });
     const client = new CoreClient({ baseUrl: BASE, auth: fakeAuth(["t"]), timeoutMs: 500, fetchImpl: fn });

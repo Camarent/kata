@@ -117,6 +117,10 @@ export function courseHandlers(deps: {
   | "onDeleteCourse"
   | "onOpenList"
   | "onCloseList"
+  | "onRemoveListItem"
+  | "onOpenListDelete"
+  | "onCloseListDelete"
+  | "onConfirmDeleteList"
   | "onNewList"
   | "onCloseListCreate"
   | "onCreateList"
@@ -184,6 +188,47 @@ export function courseHandlers(deps: {
       state.listScreen = null;
       draw();
     },
+    async onRemoveListItem(index: number) {
+      const screen = state.listScreen;
+      const list = state.lists?.find((listed) => listed.name === screen?.name);
+      const concept = screen?.items?.[index];
+      if (screen === undefined || screen === null || list === undefined || concept === undefined) return;
+      const reply = await api.runtime.sendMessage({
+        type: "panel:removeListItem",
+        listId: list.id,
+        conceptId: concept.concept_id,
+      });
+      if (!reply.ok) throw new Error(reply.error);
+      // Reload the items so the detail shows what the core now holds.
+      await loadListItems(api, screen, () => state.listScreen === screen, list.id, draw);
+    },
+    onOpenListDelete() {
+      if (state.listScreen === null || state.listScreen === undefined) return;
+      state.listScreen.deleteOpen = true;
+      state.listScreen.deleteFailed = false;
+      draw();
+    },
+    onCloseListDelete() {
+      if (state.listScreen === null || state.listScreen === undefined) return;
+      state.listScreen.deleteOpen = false;
+      state.listScreen.deleteFailed = false;
+      draw();
+    },
+    async onConfirmDeleteList() {
+      const screen = state.listScreen;
+      const list = state.lists?.find((listed) => listed.name === screen?.name);
+      if (screen === undefined || screen === null || list === undefined) return;
+      const reply = await api.runtime.sendMessage({ type: "panel:deleteList", listId: list.id });
+      if (!reply.ok) {
+        // A refused delete keeps the list and its delete screen open with the error line.
+        screen.deleteFailed = true;
+        draw();
+        return;
+      }
+      state.listScreen = null;
+      await loadPanelLists(api, state);
+      draw();
+    },
     onNewList() {
       state.listCreate = { name: "", error: null };
       draw();
@@ -206,8 +251,8 @@ export function courseHandlers(deps: {
       state.listCreate = null;
       draw();
     },
-    async onCreateCourse(title: string) {
-      await panelSend<void>(api, { type: "panel:createCourse", title });
+    async onCreateCourse(title: string, listId?: number) {
+      await panelSend<void>(api, { type: "panel:createCourse", title, listId });
       await loadCourses();
       draw();
     },
@@ -219,6 +264,8 @@ export function courseHandlers(deps: {
     async onDeleteCourse(courseId: number) {
       const reply = await api.runtime.sendMessage({ type: "panel:deleteCourse", courseId });
       if (!reply.ok) throw new Error(reply.error);
+      // The preview is of the deleted course: it closes, so the Courses list shows instead.
+      state.coursePreview = null;
       // The list and the "n of limit" count come from the core again, so the deleted course leaves the panel.
       await loadCourses();
       draw();

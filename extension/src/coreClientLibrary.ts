@@ -20,6 +20,8 @@ export interface LibraryApi {
   createNamedList(name: string): Promise<NamedList>;
   listListItems(listId: number): Promise<ListItem[]>;
   addConceptsToList(listId: number, conceptIds: number[]): Promise<number>;
+  removeConceptFromList(listId: number, conceptId: number): Promise<void>;
+  deleteNamedList(listId: number): Promise<void>;
   requestSummary(url: string, text: string): Promise<SummaryReply>;
   cachedSummary(url: string, textSha256: string): Promise<string | null>;
   nextJoke(): Promise<Joke | null>;
@@ -87,6 +89,18 @@ export function libraryApi(client: CoreClient): LibraryApi {
         body: { concept_ids: conceptIds },
       });
       return reply.added;
+    },
+
+    /** Removes one concept from one list (`DELETE /v1/lists/{id}/concepts/{concept_id}`); throws CoreHttpError 404 when not owned. */
+    async removeConceptFromList(listId, conceptId) {
+      await client.request("DELETE /v1/lists/{list_id}/concepts/{concept_id}", {
+        path: { list_id: listId, concept_id: conceptId },
+      });
+    },
+
+    /** Deletes one list and its items (`DELETE /v1/lists/{id}`); courses made from it are kept. Throws CoreHttpError 404 when not owned. */
+    async deleteNamedList(listId) {
+      await client.request("DELETE /v1/lists/{list_id}", { path: { list_id: listId } });
     },
 
     /** Summary of a page: the cached one (200) or a queued job id (202) (`POST /summary`). */

@@ -237,7 +237,7 @@ function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.
           },
         }),
       ),
-      h("div", { class: "review-sort", ref: attachSort }),
+      h("div", { class: "sort-row", ref: attachSort }),
       h(
         "button",
         {

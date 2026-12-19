@@ -74,6 +74,14 @@ export function shownHighlights(result: ConceptScanResult): Map<string, Highligh
   return new Map(highlightsOf(result, result.blocks).map((item): [string, HighlightResult] => [item.blockId, item]));
 }
 
+/** Id of the scan run that reported last; Stop reads it so the panel knows which run it stopped. */
+let latestScanId: string | undefined;
+
+/** The scan id of the run that reported last, or undefined before any scan ran in this page session. */
+export function currentScanId(): string | undefined {
+  return latestScanId;
+}
+
 /**
  * Reports a scan's chunk events: each goes to the extension pages as `scan:progress`, and a done chunk's
  * concepts are highlighted on the tab at once, not at the end of the scan. `shown` holds the highlights the
@@ -85,9 +93,13 @@ export function reportChunks(
   tabId: number,
   shown: Map<string, HighlightResult> = new Map(),
 ): (event: ScanChunkEvent) => void {
+  // One id per reporter: the scan run's events share it, so the panel tells a stopped scan's late events apart.
+  const scanId = globalThis.crypto.randomUUID();
+  latestScanId = scanId;
   return (event) => {
     const progress: ScanProgressMessage = {
       type: "scan:progress",
+      scanId,
       chunkId: event.chunkId,
       state: event.state,
       index: event.index,

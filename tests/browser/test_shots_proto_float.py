@@ -32,7 +32,7 @@ FOCUS_BUTTON_SELECTOR = ".card-main .focus"
 # Screen-only elements: the focus confirm card, the joke cloud, and the scan card's failed status.
 FOCUS_CONFIRM_SELECTOR = ".focus-confirm"
 JOKE_CLOUD_SELECTOR = ".joke-cloud"
-FAILED_STATUS_SELECTOR = ".card-scan .status.error"
+FAILED_STATUS_SELECTOR = ".card-scan .banner.err"
 # The joke the stub core serves for the next joke request (proto_seed joke bank).
 JOKE_ROUTE = "/jokes/next"
 JOKE_REPLY: dict[str, str] = {

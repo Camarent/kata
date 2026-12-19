@@ -55,9 +55,13 @@ export async function listCoursesMeta(client: CoreClient): Promise<CourseListMet
   };
 }
 
-/** Queue a new course (`POST /v1/courses`). Throws CoreHttpError with `code` on 409/422. */
-export function createCourse(client: CoreClient, title: string): Promise<CourseAccepted> {
-  return client.request("POST /v1/courses", { body: { title } });
+/**
+ * Queue a new course (`POST /v1/courses`). With a list id the course is queued for that list's concepts
+ * (`POST /v1/lists/{list_id}/course`). Throws CoreHttpError with `code` on 409/422.
+ */
+export function createCourse(client: CoreClient, title: string, listId?: number): Promise<CourseAccepted> {
+  if (listId === undefined) return client.request("POST /v1/courses", { body: { title } });
+  return client.request("POST /v1/lists/{list_id}/course", { path: { list_id: listId }, body: { title } });
 }
 
 /** Queue a rebuild of a course (`POST /v1/courses/{id}/regenerate`). Throws CoreHttpError with `code` on 409/404. */
@@ -129,7 +133,7 @@ export function putProgress(client: CoreClient, courseId: number, docJson: strin
 export interface CoursesApi {
   listCourses(): Promise<CourseSummary[]>;
   listCoursesMeta(): Promise<CourseListMeta>;
-  createCourse(title: string): Promise<CourseAccepted>;
+  createCourse(title: string, listId?: number): Promise<CourseAccepted>;
   regenerateCourse(courseId: number): Promise<CourseAccepted>;
   regeneratePreview(courseId: number): Promise<RegeneratePreview>;
   deleteCourse(courseId: number): Promise<boolean>;
@@ -142,7 +146,7 @@ export function coursesApi(client: CoreClient): CoursesApi {
   return {
     listCourses: () => listCourses(client),
     listCoursesMeta: () => listCoursesMeta(client),
-    createCourse: (title) => createCourse(client, title),
+    createCourse: (title, listId) => createCourse(client, title, listId),
     regenerateCourse: (courseId) => regenerateCourse(client, courseId),
     regeneratePreview: (courseId) => regeneratePreview(client, courseId),
     deleteCourse: (courseId) => deleteCourse(client, courseId),

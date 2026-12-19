@@ -27,6 +27,7 @@ import {
   type FocusActions,
 } from "../src/ui/card/focus";
 import { JokeCloud } from "../src/ui/card/jokeCloud";
+import { TOPIC_LIST_HEADING } from "../src/ui/summaryText";
 import { mountCardHost, newConceptLabels } from "../src/cardHost";
 import {
   OVERLAY_HOST_ID,
@@ -43,6 +44,7 @@ import {
   TEXT_CARD_SCAN,
   TEXT_CARD_TITLE,
   TEXT_CARD_SUMMARY,
+  QUIZ_RUN_TEXT,
   TEXT_FOCUS_CONFIRM,
   TEXT_JOKE_CLOUD,
 } from "../src/ui/strings";
@@ -374,17 +376,19 @@ describe("floating card, scan screen", () => {
     ]);
   });
 
-  it("empty and error show their inventory text", () => {
+  it("empty shows the shared empty strip, error the shared error banner, neither a status line", () => {
     const empty = renderCardScan(
       { status: { kind: "empty" }, focusOn: false },
       actions,
     );
-    expect(paragraphs(empty)).toEqual([TEXT_CARD_SCAN[2]]);
+    expect(empty.querySelector(".scan-strip .scan-strip-state")?.textContent).toBe(TEXT_CARD_SCAN[2]);
+    expect(empty.querySelector("p.status")).toBeNull();
     const error = renderCardScan(
       { status: { kind: "error" }, focusOn: false },
       actions,
     );
-    expect(paragraphs(error)).toEqual([TEXT_CARD_SCAN[3]]);
+    expect(error.querySelector(".banner.err .scan-error-message")?.textContent).toBe(TEXT_CARD_SCAN[3]);
+    expect(error.querySelector("p.status")).toBeNull();
   });
 
   it("server down shows its notice and turns Scan again off", () => {
@@ -403,7 +407,8 @@ describe("floating card, scan screen", () => {
       { status: { kind: "empty" }, focusOn: true },
       actions,
     );
-    expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[2], TEXT_CARD_SCAN[7]]);
+    expect(card.querySelector(".scan-strip .scan-strip-state")?.textContent).toBe(TEXT_CARD_SCAN[2]);
+    expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[7]]);
   });
 });
 
@@ -445,7 +450,7 @@ describe("floating card, summary screen", () => {
       actions,
     );
     const headings = [...card.querySelectorAll("h3")].map((h) => h.textContent);
-    expect(headings).toEqual([TEXT_CARD_SUMMARY[1], TEXT_CARD_SUMMARY[2]]);
+    expect(headings).toEqual([TEXT_CARD_SUMMARY[1], TOPIC_LIST_HEADING]);
     expect(paragraphs(card)).toEqual(["A page about TCP."]);
     const topics = [...card.querySelectorAll("li")].map((li) => li.textContent);
     expect(topics).toEqual(["Networking basics", "SYN-ACK"]);
@@ -641,6 +646,84 @@ describe("card host Escape", () => {
     cards.dispose();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(onCollapse).not.toHaveBeenCalled();
+  });
+});
+
+describe("card host quiz", () => {
+  /** Lets the awaited mini quiz reply run; fake timers do not stop promise jobs. */
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  };
+  const press = (selector: string): void => (queryDeep(document, selector) as HTMLButtonElement | null)?.click();
+  const questions = [
+    {
+      id: 1,
+      question: "What is a kata?",
+      choices: ["a practised form", "a bird"],
+      source_url: "https://example.test/kata",
+      tier: 1,
+      licence: "CC-BY",
+    },
+    {
+      id: 2,
+      question: "What is a sentence?",
+      choices: ["a line of words", "a verdict"],
+      source_url: "https://example.test/sentence",
+      tier: 1,
+      licence: "CC-BY",
+    },
+  ];
+
+  it("Quiz me draws the on-page quiz in the card shadow root and sends no open-panel message", async () => {
+    const sendMessage = vi.fn((message: { type: string }) =>
+      Promise.resolve(message.type === "panel:miniQuiz" ? { ok: true, data: questions } : { ok: true, data: null }),
+    );
+    const cards = mountCardHost(document, { sendMessage: sendMessage as never }, {});
+    try {
+      cards.open();
+      press(".quiz");
+      await flush();
+      const quiz = queryDeep(document, ".card-quiz");
+      expect(quiz).not.toBeNull();
+      expect(quiz?.textContent).toContain("What is a kata?");
+      expect(quiz?.textContent).toContain("a practised form");
+      expect(queryDeep(document, ".card-main")).toBeNull();
+      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:miniQuiz" });
+      expect(sendMessage).not.toHaveBeenCalledWith({ type: "card:openPanel" });
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("a refused mini quiz reply shows the error line on the quiz card", async () => {
+    const sendMessage = vi.fn(() => Promise.resolve({ ok: false, error: "refused" }));
+    const cards = mountCardHost(document, { sendMessage: sendMessage as never }, {});
+    try {
+      cards.open();
+      press(".quiz");
+      await flush();
+      expect(queryDeep(document, ".card-quiz .quiz-status")?.textContent).toBe(QUIZ_RUN_TEXT.error);
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("Stop quiz returns to the main card", async () => {
+    const sendMessage = vi.fn((message: { type: string }) =>
+      Promise.resolve(message.type === "panel:miniQuiz" ? { ok: true, data: questions } : { ok: true, data: null }),
+    );
+    const cards = mountCardHost(document, { sendMessage: sendMessage as never }, {});
+    try {
+      cards.open();
+      press(".quiz");
+      await flush();
+      expect(queryDeep(document, ".card-quiz")).not.toBeNull();
+      press(".card-quiz .stop");
+      expect(queryDeep(document, ".card-main")).not.toBeNull();
+      expect(queryDeep(document, ".card-quiz")).toBeNull();
+    } finally {
+      cards.dispose();
+    }
   });
 });
 

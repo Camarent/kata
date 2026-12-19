@@ -3,10 +3,12 @@ import {
   renderSortControl,
   type SortControlProps,
 } from "../src/ui/sortControl";
-import { SORT_DIRECTION_LABEL, TRACKS_TAB_TEXT } from "../src/ui/strings";
+import { SORT_TEXT } from "../src/ui/sortText";
+import { TRACKS_TAB_TEXT } from "../src/ui/strings";
 
 const LABELS = {
   name: TRACKS_TAB_TEXT.nameSort,
+  topic: SORT_TEXT.topicSort,
   added: TRACKS_TAB_TEXT.addedSort,
   viewed: TRACKS_TAB_TEXT.viewedSort,
   relevance: TRACKS_TAB_TEXT.relevanceSort,
@@ -23,16 +25,19 @@ function mounted(p: SortControlProps): HTMLElement {
   return host;
 }
 
-function keyButtons(host: HTMLElement): HTMLButtonElement[] {
-  return [
-    ...host.querySelectorAll<HTMLButtonElement>(".sort-control .sort-key"),
-  ];
+function select(host: HTMLElement, cls: string): HTMLSelectElement {
+  const found = host.querySelector<HTMLSelectElement>(`select.${cls}`);
+  if (!found) throw new Error(`no ${cls} select`);
+  return found;
 }
 
-function toggle(host: HTMLElement): HTMLButtonElement {
-  const found = host.querySelector<HTMLButtonElement>(".sort-order");
-  if (!found) throw new Error("no direction toggle");
-  return found;
+function optionTexts(el: HTMLSelectElement): (string | null)[] {
+  return [...el.options].map((o) => o.textContent);
+}
+
+function choose(el: HTMLSelectElement, value: string): void {
+  el.value = value;
+  el.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 afterEach(() => {
@@ -40,41 +45,50 @@ afterEach(() => {
 });
 
 describe("sort control", () => {
-  it("offers the four keys in order, labelled as the prototype", () => {
+  it("draws two native selects and no button", () => {
+    const host = mounted(props());
+    expect(host.querySelectorAll("select")).toHaveLength(2);
+    expect(host.querySelector("button")).toBeNull();
+  });
+
+  it("offers the five keys in order in the key select", () => {
     const host = mounted(props({ sort: "viewed" }));
-    expect(keyButtons(host).map((b) => b.textContent)).toEqual([
+    const keys = select(host, "sort-key");
+    expect(optionTexts(keys)).toEqual([
       LABELS.name,
+      LABELS.topic,
       LABELS.added,
       LABELS.viewed,
       LABELS.relevance,
     ]);
+    expect(keys.value).toBe("viewed");
   });
 
-  it("draws no native select and no button reading Direct or Inverse", () => {
-    const host = mounted(props());
-    expect(host.querySelector("select")).toBeNull();
-    const texts = [...host.querySelectorAll("button")].map((b) =>
-      b.textContent.trim(),
-    );
-    expect(texts).not.toContain(SORT_DIRECTION_LABEL.direct);
-    expect(texts).not.toContain(SORT_DIRECTION_LABEL.inverse);
-  });
-
-  it.each(["name", "added", "viewed", "relevance"] as const)(
-    "key %s pressed alone is the only pressed key",
+  it.each(["name", "topic", "added", "viewed", "relevance"] as const)(
+    "key %s alone sets the key select value to %s",
     (key) => {
       const host = mounted(props({ sort: key }));
-      expect(
-        keyButtons(host)
-          .filter((b) => b.getAttribute("aria-pressed") === "true")
-          .map((b) => b.textContent),
-      ).toEqual([LABELS[key]]);
+      expect(select(host, "sort-key").value).toBe(key);
     },
   );
 
+  it("offers A to Z then Z to A in the order select", () => {
+    const direct = mounted(props({ order: "direct" }));
+    expect(optionTexts(select(direct, "sort-order"))).toEqual([
+      "A to Z",
+      "Z to A",
+    ]);
+    expect(select(direct, "sort-order").value).toBe("direct");
+    const inverse = mounted(props({ order: "inverse" }));
+    expect(select(inverse, "sort-order").value).toBe("inverse");
+    expect(select(inverse, "sort-order").getAttribute("data-order")).toBe(
+      "inverse",
+    );
+  });
+
   it("hides the keys passed in as hidden", () => {
-    const host = mounted(props({ hidden: ["added", "relevance"] }));
-    expect(keyButtons(host).map((b) => b.textContent)).toEqual([
+    const host = mounted(props({ hidden: ["added", "relevance", "topic"] }));
+    expect(optionTexts(select(host, "sort-key"))).toEqual([
       LABELS.name,
       LABELS.viewed,
     ]);
@@ -83,38 +97,23 @@ describe("sort control", () => {
   it("choosing a key calls onChange with that key and the current direction", () => {
     const onChange = vi.fn();
     const host = mounted(props({ order: "inverse", onChange }));
-    keyButtons(host)[1]?.click();
-    expect(onChange).toHaveBeenCalledWith("added", "inverse");
+    choose(select(host, "sort-key"), "topic");
+    expect(onChange).toHaveBeenCalledWith("topic", "inverse");
   });
 
-  it("the direction button names the current direction only, with no pressed state", () => {
-    const direct = mounted(props({ order: "direct" }));
-    expect(toggle(direct).getAttribute("aria-label")).toBe(
-      SORT_DIRECTION_LABEL.direct,
-    );
-    expect(toggle(direct).hasAttribute("aria-pressed")).toBe(false);
-    expect(toggle(direct).getAttribute("data-order")).toBe("direct");
-    const inverse = mounted(props({ order: "inverse" }));
-    expect(toggle(inverse).getAttribute("aria-label")).toBe(
-      SORT_DIRECTION_LABEL.inverse,
-    );
-    expect(toggle(inverse).hasAttribute("aria-pressed")).toBe(false);
-    expect(toggle(inverse).getAttribute("data-order")).toBe("inverse");
-  });
-
-  it("the toggle from direct calls onChange with inverse and the same key", () => {
+  it("choosing Z to A calls onChange with the same key and inverse", () => {
     const onChange = vi.fn();
     const host = mounted(
       props({ sort: "relevance", order: "direct", onChange }),
     );
-    toggle(host).click();
+    choose(select(host, "sort-order"), "inverse");
     expect(onChange).toHaveBeenCalledWith("relevance", "inverse");
   });
 
-  it("the toggle from inverse calls onChange with direct and the same key", () => {
+  it("choosing A to Z calls onChange with the same key and direct", () => {
     const onChange = vi.fn();
     const host = mounted(props({ sort: "name", order: "inverse", onChange }));
-    toggle(host).click();
+    choose(select(host, "sort-order"), "direct");
     expect(onChange).toHaveBeenCalledWith("name", "direct");
   });
 });
