@@ -1424,6 +1424,60 @@
         "title": "CoursePageOut",
         "type": "object"
       },
+      "DailyItemOut": {
+        "properties": {
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "review",
+              "new",
+              "cold"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "point_id": {
+            "title": "Point Id",
+            "type": "integer"
+          },
+          "qtype": {
+            "title": "Qtype",
+            "type": "string"
+          },
+          "question_text": {
+            "title": "Question Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "point_id",
+          "concept_id",
+          "kind",
+          "qtype",
+          "question_text"
+        ],
+        "title": "DailyItemOut",
+        "type": "object"
+      },
+      "DailyOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DailyItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "DailyOut",
+        "type": "object"
+      },
       "DecideIn": {
         "properties": {
           "choice": {
@@ -5456,6 +5510,79 @@
           "concept_id"
         ],
         "title": "StartIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__study_daily__AnswerIn": {
+        "properties": {
+          "answer": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "AnswerIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__study_daily__AnswerOut": {
+        "properties": {
+          "ask_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Id"
+          },
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "graded",
+              "pending"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          }
+        },
+        "required": [
+          "status",
+          "verdict",
+          "quote",
+          "attempt_id",
+          "ask_id"
+        ],
+        "title": "AnswerOut",
         "type": "object"
       },
       "kata_core__api__routes__study_goals__GoalIn": {
@@ -14025,6 +14152,140 @@
           }
         ],
         "summary": "Post Attempt",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/daily": {
+      "get": {
+        "description": "The caller's items for today: due reviews, one new core point, then the cold test's point.",
+        "operationId": "get_daily_v1_study_daily_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Daily",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/daily/items/{point_id}/answer": {
+      "post": {
+        "description": "Grade the caller's answer to item `point_id` of today's day; one answer per item.",
+        "operationId": "post_answer_v1_study_daily_items__point_id__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "point_id",
+            "required": true,
+            "schema": {
+              "title": "Point Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__study_daily__AnswerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/kata_core__api__routes__study_daily__AnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no item of today's day with this point id for the caller"
+          },
+          "409": {
+            "description": "the item is already answered today"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "the study_quick model chain is not configured"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Answer",
         "x-kata-auth": "user"
       }
     },

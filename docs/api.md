@@ -175,6 +175,8 @@ Notes:
 | GET | /v1/study/asks/{job_id} | user |  | job_id, authorization | none | 200 AskOut | 404 no study ask with this id for the caller; 422 Validation Error |
 | GET | /v1/study/attempts | user |  | limit, authorization | none | 200 list of AttemptOut | 422 Validation Error |
 | POST | /v1/study/attempts | user |  | authorization | AttemptIn | 201 AttemptCreated | 422 the attempt names no point or concept, or a point or concept is unknown |
+| GET | /v1/study/daily | user |  | authorization | none | 200 DailyOut | 422 Validation Error |
+| POST | /v1/study/daily/items/{point_id}/answer | user |  | point_id, authorization | kata_core__api__routes__study_daily__AnswerIn | 200 kata_core__api__routes__study_daily__AnswerOut | 404 no item of today's day with this point id for the caller; 409 the item is already answered today; 422 Validation Error; 503 the study_quick model chain is not configured |
 | GET | /v1/study/goals | user |  | include_archived, authorization | none | 200 list of kata_core__api__routes__study_goals__GoalOut | 422 Validation Error |
 | POST | /v1/study/goals | user |  | authorization | kata_core__api__routes__study_goals__GoalIn | 201 kata_core__api__routes__study_goals__GoalOut | 404 no track with this id for the caller; 422 Validation Error |
 | POST | /v1/study/goals/{goal_id}/archive | user |  | goal_id, authorization | none | 200 kata_core__api__routes__study_goals__GoalOut | 404 no goal with this id for the caller; 422 Validation Error |
