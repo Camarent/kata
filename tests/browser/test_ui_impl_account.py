@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from selenium.webdriver.support.select import Select
+import pytest
 
 from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
 from browser.signed_in import SESSION_KEY, grant_host_permission, seed_session
@@ -212,6 +212,7 @@ def _course_titles(driver: Any) -> list[str]:
 
 
 def test_courses_sort_control_reorders_the_courses(browser_name: str, driver: Any) -> None:
+    select_support = pytest.importorskip("selenium.webdriver.support.select")
     routes: dict[str, Any] = {HEALTH_PATH: HEALTH_OK, "/v1/courses": COURSES}
     with stub_core(routes) as base_url:
         _sign_in(driver, browser_name, base_url)
@@ -221,7 +222,9 @@ def test_courses_sort_control_reorders_the_courses(browser_name: str, driver: An
         )
         assert _course_titles(driver) == ["Alpha", "Zeta"]
         wait_until(driver, PANEL_WAIT_SECONDS, _present(SORT_ORDER_SELECTOR))
-        Select(driver.find_element("css selector", SORT_ORDER_SELECTOR)).select_by_value("inverse")
+        select_support.Select(driver.find_element("css selector", SORT_ORDER_SELECTOR)).select_by_value(
+            "inverse"
+        )
         wait_until(driver, PANEL_WAIT_SECONDS, lambda d: _course_titles(d) == ["Zeta", "Alpha"])
 
 
