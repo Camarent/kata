@@ -1,5 +1,6 @@
 import type { ConceptMarkState, TopicOverview } from "./coreClient";
 import type { ReviewSortChoice } from "./coreClientTypes";
+import type { GraphConceptOut } from "./coreClientGraph";
 import type {
   ExamImportPreviewBody,
   ExamImportTicket,
@@ -18,7 +19,7 @@ import type {
   StudyDailyAnswerOut,
   StudyDailyOut,
 } from "./coreClientStudyFront";
-import type { StudyCalibrationAnswerIn, StudyCalibrationOut, StudyCalibrationStartIn } from "./coreClientStudy";
+import type { StudyCalibrationAnswerIn, StudyCalibrationOut, StudyCalibrationStartIn, StudyExplainIn, StudyExplainQueuedOut, StudyExplainResultOut, StudyQuizAnswerIn, StudyQuizAnswerOut } from "./coreClientStudy";
 import type { AddonModelUsage } from "./coreClientUsage";
 import type { DecisionPoint, ExamResult, ConceptAlias, Goal, GoalIn, GoalList, GoalListIn, GoalSource, IgnoredConcept, Joke, JokeSource, ListItem, MiniQuestion, NamedList, PointIn, SourceIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
 import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
@@ -121,6 +122,13 @@ export interface Backend {
   studyAssistantStart(input: StudyAssistantStartIn): Promise<StudyConversationOut>;
   /** Posts one turn to an assistant conversation; returns the conversation with its turns. */
   studyAssistantTurn(conversationId: number, input: StudyAssistantTurnIn): Promise<StudyConversationOut>;
+  /** Grades one quiz item answer; returns the verdict and the point quote. */
+  studyQuizAnswer(quizId: number, pos: number, input: StudyQuizAnswerIn): Promise<StudyQuizAnswerOut>;
+  /** Queues an explain-back check of the explanation; returns the job to poll. */
+  studyExplainBack(input: StudyExplainIn): Promise<StudyExplainQueuedOut>;
+  /** Reads one explain-back job: pending until the core has checked the explanation. */
+  studyExplainResult(jobId: number): Promise<StudyExplainResultOut>;
+  graphConcept(conceptId: number): Promise<GraphConceptOut>;
   /** Starts a calibration run on one concept. */
   studyCalibrationStart(input: StudyCalibrationStartIn): Promise<StudyCalibrationOut>;
   /** Records the answer to the probe of a calibration run. */

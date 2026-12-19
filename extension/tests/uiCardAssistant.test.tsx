@@ -10,6 +10,7 @@ import { assistantApi } from "../src/cardRequests";
 import { mountCardHost, type CardRuntime } from "../src/cardHost";
 import type { StudyConversationOut } from "../src/coreClientStudyFront";
 import { userMessage } from "../src/ui/userMessage";
+import type { GraphConceptOut } from "../src/coreClientGraph";
 
 const PAGE: AssistantPageContext = {
   pageUrl: "https://example.test/cache",
@@ -47,6 +48,65 @@ const CONVERSATION: StudyConversationOut = {
 /** Flushes pending Preact renders and resolved promises. */
 const flush = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Fake-timer settle: runs the due microtasks and renders, without waiting on a real timer. */
+const settleFake = async (): Promise<void> => {
+  await vi.advanceTimersByTimeAsync(0);
+};
+
+/** The explain-back poll of the screen: one wait per read, and the read count before the check gives up. */
+const POLL_MS = 1000;
+const POLL_LIMIT = 60;
+
+/** Types one explanation into the explain-back box and submits it; `settle` waits for the renders and the check. */
+async function submitExplanation(
+  root: ParentNode,
+  text: string,
+  settle: () => Promise<void> = flush,
+): Promise<void> {
+  const answer = root.querySelector<HTMLTextAreaElement>(".study-turn-answer");
+  if (!answer) throw new Error("no explain-back answer box");
+  answer.value = text;
+  answer.dispatchEvent(new Event("input"));
+  await settle();
+  root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
+  await settle();
+}
+
+const CONDUCTION_QUESTION = "How does conduction move heat?";
+const CONVECTION_QUESTION = "How does convection move heat?";
+/** The concept of the explain-back check: its two points are the ids the check's covered and missed name. */
+const CONCEPT: GraphConceptOut = {
+  contexts: [],
+  edges: [],
+  id: 9,
+  name: "heat",
+  trust: "high",
+  points: [
+    {
+      id: 1,
+      question: CONDUCTION_QUESTION,
+      answer: "Heat passes through solids",
+      claim_source: null,
+      priority: "core",
+      private: false,
+      qtype: "fact",
+      quote: "",
+      trust: "high",
+    },
+    {
+      id: 2,
+      question: CONVECTION_QUESTION,
+      answer: "Heat moves with fluid flow",
+      claim_source: null,
+      priority: "core",
+      private: false,
+      qtype: "fact",
+      quote: "",
+      trust: "high",
+    },
+  ],
+};
 
 function fakeApi(): {
   api: AssistantApi;
@@ -293,6 +353,47 @@ describe("CardAssistant", () => {
     expect(root.querySelector(".study-turn-answer")).not.toBeNull();
   });
 
+  it("quiz me shows the verdict and the quote after a graded answer", async () => {
+    // The kata turn of a Quiz me post references the quiz the core created.
+    const quizConversation: StudyConversationOut = {
+      ...CONVERSATION,
+      turns: [
+        CONVERSATION.turns[0]!,
+        { ...CONVERSATION.turns[1]!, ref_kind: "quiz", ref_id: 3 },
+      ],
+    };
+    const answer = vi.fn(async () => ({
+      ask_id: null,
+      attempt_id: 1,
+      quote: "the point quote",
+      status: "graded" as const,
+      verdict: "correct",
+    }));
+    const api: AssistantApi = {
+      startStudyAssistant: vi.fn(async () => CONVERSATION),
+      postStudyAssistantTurn: vi.fn(async () => quizConversation),
+      answerStudyQuizItem: answer,
+    };
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      onBack: NOOP,
+    });
+    clickButton(root, "Quiz me");
+    await flush();
+    expect(root.querySelector(".study-turn-verdict")).toBeNull();
+    const box = root.querySelector<HTMLInputElement>(".study-turn-answer");
+    if (!box) throw new Error("no quiz answer box");
+    box.value = "conduction";
+    box.dispatchEvent(new Event("input"));
+    await flush();
+    root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
+    await flush();
+    expect(answer).toHaveBeenCalledWith(3, 0, { answer: "conduction" });
+    expect(root.querySelector(".study-turn-verdict")?.textContent).toBe("correct");
+    expect(root.querySelector(".study-turn-quote")?.textContent).toContain("the point quote");
+  });
+
   it("posts a typed free-text turn with the page url and the selection", async () => {
     const { api, post } = fakeApi();
     const root = mountPreactRoot(CardAssistant, {
@@ -471,6 +572,209 @@ describe("CardAssistant", () => {
     replies[1]!(CONVERSATION);
     await flush();
     expect(calibrate?.disabled).toBe(false);
+  });
+
+  it("explain it back queues the check for the concept and shows the covered and missed points", async () => {
+    const { api, post } = fakeApi();
+    const queue = vi.fn(async () => ({ job_id: 4, status: "pending" as const }));
+    const read = vi.fn(async () => ({
+      covered: [1],
+      follow_up: { point_id: 2, question: "Why does heat rise?" },
+      job_id: 4,
+      missed: [2],
+      status: "answered" as const,
+      wrong: [],
+    }));
+    const calibrationApi = {
+      startStudyCalibration: vi.fn(),
+      answerStudyCalibration: vi.fn(),
+    };
+    const root = mountPreactRoot(CardAssistant, {
+      api: {
+        ...api,
+        postStudyExplainBack: queue,
+        getStudyExplainBack: read,
+        getGraphConcept: vi.fn(async () => CONCEPT),
+      },
+      context: () => PAGE,
+      calibration: () => ({ api: calibrationApi, conceptId: 9 }),
+      onBack: NOOP,
+    });
+    clickButton(root, "Explain it back");
+    await flush();
+    const answer = root.querySelector<HTMLTextAreaElement>(".study-turn-answer");
+    if (!answer) throw new Error("no explain-back answer box");
+    answer.value = "heat moves by conduction";
+    answer.dispatchEvent(new Event("input"));
+    await flush();
+    root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
+    await flush();
+    expect(queue).toHaveBeenCalledWith({
+      concept_id: 9,
+      explanation: "heat moves by conduction",
+    });
+    expect(read).toHaveBeenCalledWith(4);
+    // Only the Explain it back mode turn posts; the explanation itself goes to the explain job.
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(root.querySelector(".study-turn-covered")?.textContent).toContain(CONDUCTION_QUESTION);
+    expect(root.querySelector(".study-turn-missed")?.textContent).toContain(CONVECTION_QUESTION);
+    expect(root.querySelector(".study-turn-follow-up")?.textContent).toContain(
+      "Why does heat rise?",
+    );
+  });
+
+  it("explain it back clears the last grade before a failed second check", async () => {
+    const { api } = fakeApi();
+    const queue = vi
+      .fn()
+      .mockResolvedValueOnce({ job_id: 4, status: "pending" as const })
+      .mockRejectedValueOnce(new Error("core down"));
+    const read = vi.fn(async () => ({
+      covered: [1],
+      follow_up: null,
+      job_id: 4,
+      missed: [2],
+      status: "answered" as const,
+      wrong: [],
+    }));
+    const root = mountPreactRoot(CardAssistant, {
+      api: {
+        ...api,
+        postStudyExplainBack: queue,
+        getStudyExplainBack: read,
+        getGraphConcept: vi.fn(async () => CONCEPT),
+      },
+      context: () => PAGE,
+      calibration: () => ({
+        api: { startStudyCalibration: vi.fn(), answerStudyCalibration: vi.fn() },
+        conceptId: 9,
+      }),
+      onBack: NOOP,
+    });
+    clickButton(root, "Explain it back");
+    await flush();
+    await submitExplanation(root, "heat moves by conduction");
+    expect(root.querySelector(".study-turn-covered")?.textContent).toContain(CONDUCTION_QUESTION);
+    await submitExplanation(root, "heat");
+    expect(root.querySelector(".study-turn-status.err")).not.toBeNull();
+    expect(root.querySelector(".study-turn-covered")).toBeNull();
+    expect(root.querySelector(".study-turn-missed")).toBeNull();
+  });
+
+  it("explain it back waits on a pending check and then shows the answered points", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api } = fakeApi();
+      const read = vi
+        .fn()
+        .mockResolvedValueOnce({ covered: [], job_id: 6, missed: [], status: "pending", wrong: [] })
+        .mockResolvedValueOnce({
+          covered: [1],
+          follow_up: null,
+          job_id: 6,
+          missed: [2],
+          status: "answered",
+          wrong: [],
+        });
+      const root = mountPreactRoot(CardAssistant, {
+        api: {
+          ...api,
+          postStudyExplainBack: vi.fn(async () => ({ job_id: 6, status: "pending" as const })),
+          getStudyExplainBack: read,
+          getGraphConcept: vi.fn(async () => CONCEPT),
+        },
+        context: () => PAGE,
+        calibration: () => ({
+          api: { startStudyCalibration: vi.fn(), answerStudyCalibration: vi.fn() },
+          conceptId: 9,
+        }),
+        onBack: NOOP,
+      });
+      clickButton(root, "Explain it back");
+      await vi.advanceTimersByTimeAsync(0);
+      await submitExplanation(root, "heat moves by conduction", settleFake);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(root.querySelector(".study-turn-covered")).toBeNull();
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(root.querySelector(".study-turn-covered")?.textContent).toContain(CONDUCTION_QUESTION);
+      expect(root.querySelector(".study-turn-missed")?.textContent).toContain(CONVECTION_QUESTION);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("explain it back gives up after the poll limit and shows the pending error", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api } = fakeApi();
+      const read = vi.fn(async () => ({
+        covered: [],
+        job_id: 7,
+        missed: [],
+        status: "pending" as const,
+        wrong: [],
+      }));
+      const root = mountPreactRoot(CardAssistant, {
+        api: {
+          ...api,
+          postStudyExplainBack: vi.fn(async () => ({ job_id: 7, status: "pending" as const })),
+          getStudyExplainBack: read,
+          getGraphConcept: vi.fn(async () => CONCEPT),
+        },
+        context: () => PAGE,
+        calibration: () => ({
+          api: { startStudyCalibration: vi.fn(), answerStudyCalibration: vi.fn() },
+          conceptId: 9,
+        }),
+        onBack: NOOP,
+      });
+      clickButton(root, "Explain it back");
+      await vi.advanceTimersByTimeAsync(0);
+      await submitExplanation(root, "heat moves by conduction", settleFake);
+      // Reads at 0 s, 1 s, ... 59 s; the wait after the last read ends at 60 s and the check gives up.
+      await vi.advanceTimersByTimeAsync(POLL_MS * POLL_LIMIT);
+      expect(read).toHaveBeenCalledTimes(POLL_LIMIT);
+      expect(root.querySelector(".study-turn-status.err")).not.toBeNull();
+      expect(root.querySelector(".study-turn-covered")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("explain it back shows the failed check as the turn's error line", async () => {
+    const { api } = fakeApi();
+    const root = mountPreactRoot(CardAssistant, {
+      api: {
+        ...api,
+        postStudyExplainBack: vi.fn(async () => ({ job_id: 5, status: "pending" as const })),
+        getStudyExplainBack: vi.fn(async () => ({
+          covered: [],
+          job_id: 5,
+          missed: [],
+          status: "failed" as const,
+          wrong: [],
+        })),
+        getGraphConcept: vi.fn(async () => CONCEPT),
+      },
+      context: () => PAGE,
+      calibration: () => ({
+        api: { startStudyCalibration: vi.fn(), answerStudyCalibration: vi.fn() },
+        conceptId: 9,
+      }),
+      onBack: NOOP,
+    });
+    clickButton(root, "Explain it back");
+    await flush();
+    const answer = root.querySelector<HTMLTextAreaElement>(".study-turn-answer");
+    if (!answer) throw new Error("no explain-back answer box");
+    answer.value = "heat";
+    answer.dispatchEvent(new Event("input"));
+    await flush();
+    root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
+    await flush();
+    expect(root.querySelector(".study-turn-status.err")).not.toBeNull();
+    expect(root.querySelector(".study-turn-covered")).toBeNull();
   });
 
   it("back calls onBack", () => {

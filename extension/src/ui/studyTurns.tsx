@@ -166,7 +166,7 @@ export function ExplainBackTurn(props: ExplainBackTurnProps): JSX.Element {
       {grade?.followUp != null && (
         <p class="study-turn-follow-up">{`${TEXT_FOLLOW_UP}: ${grade.followUp}`}</p>
       )}
-      {grade !== null && <QuoteLine quote={grade.quote} />}
+      {grade !== null && grade.quote !== "" && <QuoteLine quote={grade.quote} />}
     </section>
   );
 }

@@ -8,7 +8,7 @@ import {
   postStudyAssistantTurn,
   startStudyAssistant,
 } from "./coreClientStudyFront";
-import { answerStudyCalibration, startStudyCalibration } from "./coreClientStudy";
+import { answerStudyCalibration, answerStudyQuizItem, getStudyExplainBack, postStudyExplainBack, startStudyCalibration } from "./coreClientStudy";
 import { getAddonUsage } from "./coreClientUsage";
 import type { Session } from "./types";
 
@@ -40,6 +40,10 @@ export type LibraryBackend = Pick<
   | "studyDailyAnswer"
   | "studyAssistantStart"
   | "studyAssistantTurn"
+  | "studyQuizAnswer"
+  | "studyExplainBack"
+  | "studyExplainResult"
+  | "graphConcept"
   | "studyCalibrationStart"
   | "studyCalibrationAnswer"
   | "importExamResult"
@@ -142,6 +146,22 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async studyAssistantTurn(conversationId, input) {
       return postStudyAssistantTurn(clientFor(await requireSession()), conversationId, input);
+    },
+
+    async studyQuizAnswer(quizId, pos, input) {
+      return answerStudyQuizItem(clientFor(await requireSession()), quizId, pos, input);
+    },
+
+    async studyExplainBack(input) {
+      return postStudyExplainBack(clientFor(await requireSession()), input);
+    },
+
+    async studyExplainResult(jobId) {
+      return getStudyExplainBack(clientFor(await requireSession()), jobId);
+    },
+
+    async graphConcept(conceptId) {
+      return clientFor(await requireSession()).graphConcept(conceptId);
     },
 
     async studyCalibrationStart(input) {

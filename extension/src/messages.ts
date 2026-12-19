@@ -11,7 +11,7 @@ import type {
   StudyAssistantTurnIn,
   StudyDailyAnswerIn,
 } from "./coreClientStudyFront";
-import type { StudyCalibrationAnswerIn, StudyCalibrationStartIn } from "./coreClientStudy";
+import type { StudyCalibrationAnswerIn, StudyCalibrationStartIn, StudyExplainIn, StudyQuizAnswerIn } from "./coreClientStudy";
 import type { StorageChangeSource } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
 
@@ -258,6 +258,10 @@ export type PanelMessage =
   | { type: "panel:studyDailyAnswer"; pointId: number; input: StudyDailyAnswerIn }
   | { type: "panel:studyAssistantStart"; input: StudyAssistantStartIn }
   | { type: "panel:studyAssistantTurn"; conversationId: number; input: StudyAssistantTurnIn }
+  | { type: "panel:studyQuizAnswer"; quizId: number; pos: number; input: StudyQuizAnswerIn }
+  | { type: "panel:studyExplainBack"; input: StudyExplainIn }
+  | { type: "panel:studyExplainResult"; jobId: number }
+  | { type: "panel:graphConcept"; conceptId: number }
   | { type: "panel:studyCalibrationStart"; input: StudyCalibrationStartIn }
   | { type: "panel:studyCalibrationAnswer"; runId: number; input: StudyCalibrationAnswerIn }
   | { type: "panel:importExamResult"; payload: string }

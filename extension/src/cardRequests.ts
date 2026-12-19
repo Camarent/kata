@@ -5,10 +5,12 @@ import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
 import type { MiniQuestion, SummaryReply } from "./coreClientTypes";
 import type { PanelMessage, PanelReply } from "./messages";
 import type { StudyConversationOut, StudyDailyAnswerOut, StudyDailyOut } from "./coreClientStudyFront";
+import type { StudyExplainQueuedOut, StudyExplainResultOut, StudyQuizAnswerOut } from "./coreClientStudy";
 import type { AssistantApi } from "./ui/card/cardAssistant";
 import type { DailyApi } from "./ui/card/cardDaily";
 import type { CalibrationApi } from "./ui/card/cardCalibrate";
 import type { StudyCalibrationOut } from "./coreClientStudy";
+import type { GraphConceptOut } from "./coreClientGraph";
 
 /** The part of the card runtime the requests need: send one message to the background script. */
 export interface RequestRuntime {
@@ -84,15 +86,20 @@ const NO_REPLY_MESSAGE = "no reply from background";
  * background's error text, so the screen shows it through the shared error text.
  */
 export function assistantApi(runtime: RequestRuntime): AssistantApi {
-  const send = async (message: PanelMessage): Promise<StudyConversationOut> => {
+  const send = async <T>(message: PanelMessage): Promise<T> => {
     const reply = (await runtime.sendMessage(message)) as PanelReply | undefined;
     if (reply?.ok !== true) throw new Error(reply?.ok === false ? reply.error : NO_REPLY_MESSAGE);
-    return reply.data as StudyConversationOut;
+    return reply.data as T;
   };
   return {
-    startStudyAssistant: (input) => send({ type: "panel:studyAssistantStart", input }),
+    startStudyAssistant: (input) => send<StudyConversationOut>({ type: "panel:studyAssistantStart", input }),
     postStudyAssistantTurn: (conversationId, input) =>
-      send({ type: "panel:studyAssistantTurn", conversationId, input }),
+      send<StudyConversationOut>({ type: "panel:studyAssistantTurn", conversationId, input }),
+    answerStudyQuizItem: (quizId, pos, input) =>
+      send<StudyQuizAnswerOut>({ type: "panel:studyQuizAnswer", quizId, pos, input }),
+    postStudyExplainBack: (input) => send<StudyExplainQueuedOut>({ type: "panel:studyExplainBack", input }),
+    getStudyExplainBack: (jobId) => send<StudyExplainResultOut>({ type: "panel:studyExplainResult", jobId }),
+    getGraphConcept: (conceptId) => send<GraphConceptOut>({ type: "panel:graphConcept", conceptId }),
   };
 }
 
