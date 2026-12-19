@@ -899,3 +899,59 @@ Limit: page text is capped by `max_page_chars`; a longer page answers 413.
 The owner imports an exam file as text. `POST /exam-mode/import` queues the text in the analysis lane and returns a ticket. The worker turns the text into questions, and core holds that preview in the RAM `PreviewStore`. `GET /exam-mode/import/{ticket}` returns the preview until its TTL (`preview_ttl_seconds`) runs out. Only `POST /exam-mode/import/{ticket}/confirm` writes, with the positions the owner kept, as a finished session. Reason: nothing is stored before the owner has read the preview, and the preview leaves RAM when it expires. A repeat confirm returns the same `session_id`.
 
 Limit: an open exam session blocks confirm (409), so the owner ends the running session first.
+
+## One sort control serves every list
+
+`SortControl` ([extension/src/ui/sortControl.tsx](../extension/src/ui/sortControl.tsx)) is two dropdowns: the key (Name, Topic, Added, Viewed or Relevance, shown per list) and the order (A to Z or Z to A). The same control serves the Scan graph, tracks and courses. Reason: one control with one code path is the only way the card and the panel sort the same way. Courses hide Added, Viewed and Relevance (`COURSE_HIDDEN_KEYS`), because their rows carry no date, view or relevance data; Topic stays on courses.
+
+## Sort row: Scan page leftmost, sort rightmost
+
+The Scan page button sits at the left of the row and the sort dropdowns at the right, on every tab that sorts. Reason: the owner's layout ruling of 2026-12-17.
+
+## Settings buttons wrap at phone width
+
+At 390 px the Start, Measure and Status buttons in the Models page wrap onto a second row inside the viewport (`.local-model > button.btn` in the settings CSS). Reason: the buttons crowded the right edge; a wrap keeps every label whole at any font size.
+
+## Sign-in keeps the Server URL field and adds a help link
+
+The sign-in screen has the Server URL field only. There is no Code field and no Device label. A help link points to the deployment doc, where the server address is explained. The OIDC sign-in path is unchanged. Reason: the one-field form already passes its test (`test_signin_form_has_one_field`), so the Code and Device fields are not added.
+
+## Course preview removes a course; generate picks a list
+
+The course preview has a Remove button behind a confirm step. It uses the existing delete handler, so it has no new backend call. The course-generate screen has a List select; a course generated with a list is created through the list route. Reason: the owner asked for both; the remove path reuses the list-delete pattern.
+
+## Ignored list shows no kind tag
+
+The graph model (`IgnoredConceptOut`) carries a concept id and a label only, so the kind tag and its code are removed. Reason: a tag with no data behind it is a bug; the `needs backend: kind` marker is gone with it.
+
+## Exam run screen is deleted
+
+`examRun.tsx` is deleted, with its knip baseline line. Exams run in the dojo (decision 58), so no code imports the screen. Reason: the screen had no caller.
+
+## Exam controls show on the Scan tab and track detail only
+
+The exam mode switch, its helper line and the import button show on the Scan tab and on the track detail screen only. The Focus button is unchanged. The exam error line stays on every tab. Reason: about 90 px of exam controls above every tab pushed the content down.
+
+## Floating card stays fixed in the viewport and opens from pin and float
+
+The floating card uses `position: fixed`, so it does not scroll with the page. A click on the pin and a click on the expanded float both open the card or the panel. Reason: the owner reported that the card did not open and did not stay in place. Open: a real pin click in Firefox is still intercepted by the card host (see docs/research/ui-batch-findings.md).
+
+## Quiz me on the card opens a quiz on the page
+
+Quiz me opens a floating quiz on the page, not the extension panel. The quiz shows up to five questions and does not grade answers yet. Reason: the owner asked for the quiz to stay on the page; grading is a later task.
+
+## Stop scan holds the stopped strip
+
+Stop sets the scan to not running and stopped in one step. A late progress or waiting event does not restart a strip over a stopped scan. A float-started scan does not open a new strip while a stopped strip is held; the panel Scan button starts a scan. Reason: a half-finished stop state must not persist across menu changes.
+
+## State buttons are one shared set
+
+New, Learning and Known are three buttons with one pressed, drawn by `renderStateMenu` in the card and the panel alike. The "I know this" button is removed. Reason: one component and one colour scheme for both surfaces.
+
+## One type scale and one spacing scale
+
+Type sizes, weights and line heights are design tokens (`--type-title-*`, `--type-item-*`, `--type-small-*`, `--type-caption-*`); a title is never smaller than the item under it. Margins and paddings use the `--space-*` tokens. Reason: the owner asked for one scale per kind, not per surface.
+
+## Summary text says what it counts
+
+The card and panel summary label what the number means (`conceptCountLabel`, `TOPIC_LIST_HEADING`): a bare count such as "19" is never shown. Reason: "Video Game Console Emulators 19" had no meaning to the owner.

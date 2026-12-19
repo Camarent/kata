@@ -14,7 +14,14 @@ This page is the contract for the extension UI tasks. It comes from the owner's 
 
 ## Icon set
 
-Every menu that sets a concept state uses the same four icon buttons, in this order: New, Learning, Known, and New as a reset. Each icon has a tooltip and an accessible label. The order is New, Learning, Known everywhere (decision 56). Other icons: Add to list, Not this meaning (shown only when a definition is present), Ignore from now on. The concept menu has no Undo icon.
+Every menu that sets a concept state uses the same three state buttons, in this order: New, Learning, Known. One button is pressed (the current state); the card and the panel draw them with the same component and colours. Each button has a tooltip and an accessible label. The order is New, Learning, Known everywhere (decision 56). Other icons: Add to list, Not this meaning (shown only when a definition is present), Ignore from now on. The concept menu has no Undo icon.
+
+Shared controls, by symbol (the files are in the extension module doc, "Shared card and panel controls"):
+
+- State buttons: `renderStateMenu`, order from `STATE_ORDER`.
+- Sort: `SortControl` and `renderSortControl`, one key dropdown and one order dropdown.
+- Tooltip: `ConceptTooltip`, the explanation and its references.
+- Type and spacing: the `--type-*` and `--space-*` tokens in `TOKENS_CSS`; components read these, never a literal size.
 
 ## Layout rules
 
