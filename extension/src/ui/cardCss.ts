@@ -45,6 +45,12 @@ export const CARD_RULES_CSS = `
 .assistant-turn-text { margin: 0; }
 .assistant-error { margin: 0; }
 .card-assistant .err { color: var(--color-error); }
+.card-calibrate { display: flex; flex-direction: column; gap: var(--space-2); }
+.calibrate-probe { display: flex; flex-direction: column; gap: var(--space-2); }
+.calibrate-asked, .calibrate-status { font-size: var(--font-size-small); color: var(--color-text-muted); margin: 0; }
+.calibrate-question, .calibrate-finish { margin: 0; }
+.calibrate-concept { margin: 0; font-weight: 600; }
+.calibrate-error { margin: 0; color: var(--color-error); }
 .count { flex: 1; text-align: center; border-radius: var(--radius); padding: var(--space-1-5) var(--space-0-5); border: 1px solid var(--color-border); font-size: var(--font-size-xs); }
 .count b { display: block; font-size: var(--font-size-xl); }
 .cloud { position: relative; max-width: 260px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 14px; padding: var(--space-2-5) var(--space-icon-inset) var(--space-2-5) var(--space-3); box-shadow: var(--shadow); font-size: var(--font-size-mid); }

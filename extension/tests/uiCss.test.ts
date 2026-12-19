@@ -124,6 +124,9 @@ function selectorStylesClass(selector: string, name: string): boolean {
 const JS_ONLY_CLASSES: readonly string[] = [
   "assistant",
   "back",
+  "calibrate-no",
+  "calibrate-start",
+  "calibrate-yes",
   "cancel",
   "concept-delete",
   "concept-ignore",
@@ -260,7 +263,21 @@ describe("shared design tokens", () => {
 describe("panel and card stylesheets", () => {
   it("defines the state tints once in sharedCss: no panel or card stylesheet names a state tint token", () => {
     const tint = /--color-(new|learning|known)-tint\b/;
-    const ownStyles = [PANEL_RULES_CSS, HEADER_CSS, SCAN_FRAME_CSS, SCAN_STATUS_CSS, SCAN_ROWS_CSS, REVIEW_CSS, SETTINGS_CSS, TRACKS_CSS, COURSE_CSS, EM_CSS, GRAPH_VIEW_CSS, CARD_RULES_CSS, PAGE_RULES_CSS];
+    const ownStyles = [
+      PANEL_RULES_CSS,
+      HEADER_CSS,
+      SCAN_FRAME_CSS,
+      SCAN_STATUS_CSS,
+      SCAN_ROWS_CSS,
+      REVIEW_CSS,
+      SETTINGS_CSS,
+      TRACKS_CSS,
+      COURSE_CSS,
+      EM_CSS,
+      GRAPH_VIEW_CSS,
+      CARD_RULES_CSS,
+      PAGE_RULES_CSS,
+    ];
     for (const css of ownStyles) expect(css).not.toMatch(tint);
     expect(SHARED_RULES_CSS).toMatch(tint);
   });
@@ -350,7 +367,9 @@ describe("panel and card stylesheets", () => {
     expect(stripAndBanner).not.toMatch(/(?<![\w-])(?!0px|1px)\d+(\.\d+)?px/);
     // The banner base predates the strip block; check it with the strip rules.
     const bannerBase = SHARED_RULES_CSS.match(/\.banner \{[^}]*\}/)?.[0] ?? "";
-    expect(bannerBase).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(|(?<![\w-])(?!0px|1px)\d+(\.\d+)?px/);
+    expect(bannerBase).not.toMatch(
+      /#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(|(?<![\w-])(?!0px|1px)\d+(\.\d+)?px/,
+    );
   });
 
   it("gives the panel and the banner the one gutter token for horizontal padding", () => {
