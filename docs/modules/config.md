@@ -10,7 +10,7 @@ Load [config/kata.example.toml](../../config/kata.example.toml)-shaped TOML into
 ## Public surface
 - [core/kata_core/config.py](../../core/kata_core/config.py) `load_config(...)` - reads the file, applies env overrides, returns `Config`.
 - [core/kata_core/config.py](../../core/kata_core/config.py) `Config` - frozen dataclass; `sections` mapping; `get(section, key)`.
-- [core/kata_core/config.py](../../core/kata_core/config.py) `ConfigError` - missing file, missing key, or bad cast.
+- [core/kata_core/config.py](../../core/kata_core/config.py) `ConfigError` - missing file, a missing key in `NO_DEFAULT_KEYS`, or bad cast.
 - [core/kata_core/config.py](../../core/kata_core/config.py) `CONFIG_ENV` = `"KATA_CONFIG"` - env var that names the file when no path is passed.
 - [core/kata_core/config.py](../../core/kata_core/config.py) `ENV_PREFIX` = `"KATA"` - prefix of override env vars.
 - [core/kata_core/config.py](../../core/kata_core/config.py) `EXAMPLE_PATH` - [config/kata.example.toml](../../config/kata.example.toml).
