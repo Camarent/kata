@@ -59,32 +59,41 @@ def ensure_seeded(conn: psycopg.Connection[Any], user_id: int) -> None:
         )
 
 
-def _has_room_for_pending(conn: psycopg.Connection[Any], user_id: int, host: str) -> bool:
-    """True when `host` already has a row, or `user_id` has fewer than MAX_PENDING_SOURCES pending rows."""
-    row = conn.execute(
-        "SELECT count(*) FILTER (WHERE status = %s), count(*) FILTER (WHERE host = %s) "
-        "FROM quiz_allowed_source WHERE user_id = %s",
-        (PENDING, host, user_id),
-    ).fetchone()
-    assert row is not None
-    pending_rows, same_host_rows = int(row[0]), int(row[1])
-    return same_host_rows > 0 or pending_rows < MAX_PENDING_SOURCES
+def request_pending(conn: psycopg.Connection[Any], user_id: int, host: str) -> bool:
+    """Ask for `host` as a pending source.
 
+    A trusted row stays trusted; a removed row becomes pending.
 
-def request_pending(conn: psycopg.Connection[Any], user_id: int, host: str) -> None:
-    """Ask for `host` as a pending source. A trusted row stays trusted; a removed row becomes pending.
-
-    A new host gets no row once the user has MAX_PENDING_SOURCES pending rows; an existing row is still updated.
+    Returns True when a row was written. Returns False when nothing was written: the user has
+    MAX_PENDING_SOURCES pending rows and `host` has no row yet, or `host` is trusted already.
+    A transaction-scoped advisory lock on `user_id` runs first, so concurrent calls for one user
+    queue behind each other and cannot pass the cap; the lock ends with the caller's commit.
+    An existing row is still updated at the cap.
     """
     host = _host_key(host)
-    if not _has_room_for_pending(conn, user_id, host):
-        return
-    conn.execute(
-        "INSERT INTO quiz_allowed_source (user_id, host, tier, status) VALUES (%s, %s, %s, %s) "
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (user_id,))
+    cursor = conn.execute(
+        "INSERT INTO quiz_allowed_source (user_id, host, tier, status) "
+        "SELECT %s, %s, %s, %s "
+        "WHERE (SELECT count(*) FROM quiz_allowed_source WHERE user_id = %s AND status = %s) < %s "
+        "OR EXISTS (SELECT 1 FROM quiz_allowed_source WHERE user_id = %s AND host = %s) "
         "ON CONFLICT (user_id, host) DO UPDATE SET status = EXCLUDED.status "
-        "WHERE quiz_allowed_source.status = %s",
-        (user_id, host, int(_tier_for(host)), PENDING, REMOVED),
+        "WHERE quiz_allowed_source.status IN (%s, %s)",
+        (
+            user_id,
+            host,
+            int(_tier_for(host)),
+            PENDING,
+            user_id,
+            PENDING,
+            MAX_PENDING_SOURCES,
+            user_id,
+            host,
+            REMOVED,
+            PENDING,
+        ),
     )
+    return cursor.rowcount == 1
 
 
 def list_source_rows(
@@ -143,3 +152,14 @@ def row_licence(
     if row is None:
         return None, None
     return row[0], row[1]
+
+
+def row_status(conn: psycopg.Connection[Any], user_id: int, host: str) -> str | None:
+    """Return the status of `user_id`'s row for `host`, or None when the row does not exist."""
+    row = conn.execute(
+        "SELECT status FROM quiz_allowed_source WHERE user_id = %s AND host = %s",
+        (user_id, _host_key(host)),
+    ).fetchone()
+    if row is None:
+        return None
+    return str(row[0])
