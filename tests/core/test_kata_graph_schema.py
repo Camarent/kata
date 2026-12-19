@@ -11,6 +11,7 @@ from support.scratch_db import ScratchDatabase
 
 VERSION = "0033_kata_graph"
 PREVIOUS_VERSION = "0032_quiz_allowed_source"
+LATEST_VERSION = "0034_study_core"
 
 # Each case: an INSERT with %(value)s in the enum column, a value the CHECK refuses, and one it accepts.
 # Named parameters: user, concept, other, source, topic come from _seed.
@@ -189,6 +190,8 @@ def test_rollback_drops_kg_tables_and_reapply_restores_columns(db: ScratchDataba
     assert _kg_tables(db)
 
     with db.connect() as conn:
+        # 0034 is applied on top of this graph migration: revert it first.
+        assert rollback(conn) == LATEST_VERSION
         assert rollback(conn) == VERSION
 
     assert _kg_tables(db) == set()
@@ -197,7 +200,7 @@ def test_rollback_drops_kg_tables_and_reapply_restores_columns(db: ScratchDataba
     assert PREVIOUS_VERSION in applied
 
     with db.connect() as conn:
-        assert migrate(conn) == [VERSION]
+        assert migrate(conn) == [VERSION, LATEST_VERSION]
 
     assert _kg_columns(db) == columns_before
 
