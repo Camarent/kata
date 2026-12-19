@@ -12,3 +12,7 @@ A normal Windows app, always running, for the case "Blender is open and I do not
 - Needs: screenshot capture, speech to text, an MCP client, and knowledge lookup through the existing client API.
 - The same API will serve the planned VS Code client, so the client and API cleanup comes first.
 - Out of scope until then: an agent that clicks for the user.
+
+## Latency log and summary
+
+The core API writes one latency log line per request, and `scripts/dev/latency_summary.py` summarises those lines per route, while the client and API cleanup item stays open for the owner because it is not a small job.
