@@ -32,7 +32,7 @@ SCAN_STATES = ("idle", "running", "failed")
 SCAN_VIEW_SELECTOR = {
     "idle": ".card-main .scan",
     "running": ".card-scan .status.scanning",
-    "failed": ".card-scan .status.error",
+    "failed": ".card-scan .banner.err",
 }
 CLASSIFICATION = {"area_id": 2, "topic_id": 3, "area": "net", "topic": "tcp", "candidates": []}
 # The idle case never starts a scan, so the stub needs no routes for it.

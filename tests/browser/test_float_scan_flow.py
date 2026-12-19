@@ -28,7 +28,7 @@ SCAN_BUTTON_SELECTOR = ".card-main .scan"
 STOP_BUTTON_SELECTOR = ".card-scan .stop"
 # Scan card status classes: `status scanning` while running, `status error` when failed.
 RUNNING_STATUS_SELECTOR = ".card-scan .status.scanning"
-FAILED_STATUS_SELECTOR = ".card-scan .status.error"
+FAILED_STATUS_SELECTOR = ".card-scan .banner.err"
 # Back to idle: Stop returns the card to the main screen, whose scan button is shown again.
 IDLE_SELECTOR = ".card-main .scan"
 # Centre of the element in viewport CSS pixels, plus its size: a hidden (display none) element has no size.
