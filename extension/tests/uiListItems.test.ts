@@ -121,4 +121,13 @@ describe("list detail items", () => {
     const labels = [...root.querySelectorAll("li span.label")].map((el) => el.textContent);
     expect(labels).toEqual(["Vectors"]);
   });
+
+  it("ready: an item without concept_id is dropped, not drawn", async () => {
+    const { root } = await openWeekOne(async () => ({
+      ok: true,
+      data: [{ label: "Orphan", topic_label: "T" }, TWO_ITEMS[1]],
+    }));
+    const labels = [...root.querySelectorAll("li span.label")].map((el) => el.textContent);
+    expect(labels).toEqual(["Matrices"]);
+  });
 });

@@ -64,6 +64,12 @@ async function loadConcepts(
   draw();
 }
 
+/** A list item the panel can draw: a string label and a numeric concept_id (ListItemOut). Anything else is false. */
+function isListItem(value: unknown): value is ListItem {
+  if (typeof value !== "object" || value === null) return false;
+  return "label" in value && typeof value.label === "string" && "concept_id" in value && typeof value.concept_id === "number";
+}
+
 /**
  * Loads the concepts of a list into `screen` (the list-detail screen). The screen may be closed while the
  * request runs, so only the screen that asked takes the answer; a refused or rejected request marks it as failed.
@@ -79,10 +85,8 @@ async function loadListItems(
     const reply = await api.runtime.sendMessage({ type: "panel:listItems", listId });
     if (!isCurrent()) return;
     const items: unknown = reply.ok ? reply.data : undefined;
-    // Entries without a string label are dropped: a blank row is never drawn.
-    screen.items = Array.isArray(items)
-      ? (items as ListItem[]).filter((item) => typeof item?.label === "string")
-      : [];
+    // Entries without a string label or a numeric concept_id are dropped: a blank row is never drawn.
+    screen.items = Array.isArray(items) ? items.filter(isListItem) : [];
     screen.itemsFailed = !reply.ok;
   } catch {
     // The background did not answer (reloaded or unreachable): the screen shows the could-not-load line.

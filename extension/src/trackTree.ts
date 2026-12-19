@@ -43,24 +43,25 @@ export type TrackTreePath =
  * Labels are plain strings; nothing in them is parsed as markup.
  */
 export function buildTree(concepts: readonly TrackTreeInput[]): TrackTree {
-  const areas: {
-    area: string;
-    topics: { topic: string; concepts: TrackTreeConcept[] }[];
-  }[] = [];
+  // Maps keep insertion order, so areas and topics stay in the order the input first names them.
+  const areas = new Map<string, Map<string, TrackTreeConcept[]>>();
   for (const concept of concepts) {
-    let area = areas.find((entry) => entry.area === concept.area);
-    if (area === undefined) {
-      area = { area: concept.area, topics: [] };
-      areas.push(area);
+    let topics = areas.get(concept.area);
+    if (topics === undefined) {
+      topics = new Map();
+      areas.set(concept.area, topics);
     }
-    let topic = area.topics.find((entry) => entry.topic === concept.topic);
-    if (topic === undefined) {
-      topic = { topic: concept.topic, concepts: [] };
-      area.topics.push(topic);
+    let topicConcepts = topics.get(concept.topic);
+    if (topicConcepts === undefined) {
+      topicConcepts = [];
+      topics.set(concept.topic, topicConcepts);
     }
-    topic.concepts.push({ id: concept.id, label: concept.label });
+    topicConcepts.push({ id: concept.id, label: concept.label });
   }
-  return areas;
+  return [...areas].map(([area, topics]) => ({
+    area,
+    topics: [...topics].map(([topic, topicConcepts]) => ({ topic, concepts: topicConcepts })),
+  }));
 }
 
 /**
