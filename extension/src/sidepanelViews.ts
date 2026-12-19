@@ -9,6 +9,7 @@ import type { PanelState, PanelStatus, ScanFailure } from "./sidepanelState";
 import { SCAN_EXTRACT_WINDOW } from "./conceptScan";
 import type { GraphPageOut } from "./coreClient";
 import { renderGraphView, type GraphViewData } from "./ui/panel/graphView";
+import type { ReportSend } from "./ui/reportWrong";
 import { renderSortControl, type SortKey, type SortOrder } from "./ui/sortControl";
 import type { FailureDetailsContext } from "./ui/panel/failureDetails";
 
@@ -60,7 +61,7 @@ function scanFailure(
 }
 
 /** The graph view data of a loaded page graph: its concept refs as concepts with their page contexts, plus its mentions. */
-function graphViewDataOf(page: GraphPageOut, order?: SortOrder): GraphViewData {
+function graphViewDataOf(page: GraphPageOut, order?: SortOrder, reportWrong?: ReportSend): GraphViewData {
   return {
     topics: [],
     concepts: page.concepts.map((ref) => ({
@@ -72,6 +73,7 @@ function graphViewDataOf(page: GraphPageOut, order?: SortOrder): GraphViewData {
     points: page.points,
     mentions: page.mentions,
     ...(order === undefined ? {} : { order }),
+    reportWrong,
   };
 }
 
@@ -109,7 +111,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   screen.append(toolbar);
   if (serverDown) screen.append(el("span", SCAN_STATUS_COPY.scanPageDisabledHint, "scan-page-hint"));
   // A loaded page graph stays on the tab under a failed scan's banner.
-  if (state.graph != null) screen.append(renderGraphView(graphViewDataOf(state.graph, state.graphSortOrder)));
+  if (state.graph != null) screen.append(renderGraphView(graphViewDataOf(state.graph, state.graphSortOrder, handlers.onReportWrong)));
   if (failure !== null && !stripShowsError) {
     screen.append(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
   } else if (state.graph == null && !scanning && state.status.kind === "idle") {
