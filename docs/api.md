@@ -110,7 +110,7 @@ Notes:
 | POST | /quiz/answer | user |  | authorization | AnswerIn | 200 AnswerOut | 404 the question, or the concept, is not visible to the caller; 422 the choice is not one of the question's choices |
 | GET | /quiz/mini | user |  | limit, authorization | none | 200 list of QuestionOut | 422 Validation Error |
 | GET | /quiz/sources | user |  | authorization | none | 200 list of AllowedSourceOut | 422 Validation Error |
-| POST | /quiz/sources | user |  | authorization | kata_core__api__routes__quiz__SourceIn | 202 EnqueueResponse | 400 the URL has no host, or the host is pending: the owner must trust it first (nothing is fetched); 422 Validation Error |
+| POST | /quiz/sources | user |  | authorization | kata_core__api__routes__quiz__SourceIn | 202 EnqueueResponse | 400 the URL has no host, the host is pending (the owner must trust it first; nothing is fetched), or the user is at the pending-source cap (too many pending sources); 422 Validation Error |
 | POST | /quiz/sources/{source_id}/revoke | user |  | source_id, authorization | none | 204 none | 404 the row is not the caller's; 422 Validation Error |
 | POST | /quiz/sources/{source_id}/trust | user |  | source_id, authorization | none | 204 none | 404 the row is not the caller's; 422 Validation Error |
 | POST | /reader/documents | user |  | authorization | none | 202 DocumentAccepted | 400 magic bytes do not match the type; 409 reader_disabled: [reader] enabled is off; 413 body over [reader] max_file_bytes; 415 content type not accepted; 422 Validation Error |
