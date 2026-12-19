@@ -48,7 +48,8 @@ def test_host_file_without_rules_keys_takes_example_values(tmp_path: Path) -> No
     assert cfg.get("exam_mode", "max_selector_chars") == 300
 
 
-def test_host_file_missing_other_exam_mode_key_still_raises(tmp_path: Path) -> None:
-    path = _host_without(tmp_path, ("idle_timeout_seconds",))
-    with pytest.raises(ConfigError, match="exam_mode.idle_timeout_seconds"):
+def test_host_file_missing_no_default_key_still_raises(tmp_path: Path) -> None:
+    # exam_mode has no NO_DEFAULT key, so the required key checked here is oidc.issuer.
+    path = _host_without(tmp_path, ("issuer",))
+    with pytest.raises(ConfigError, match="oidc.issuer"):
         load_config(path, env={})

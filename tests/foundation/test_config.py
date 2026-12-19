@@ -280,8 +280,8 @@ def test_missing_file_raises(tmp_path: Path) -> None:
 
 def test_missing_key_raises_naming_key(tmp_path: Path) -> None:
     path = _copy_example(tmp_path)
-    _drop_key(path, "worker", "poll_interval_seconds")
-    with pytest.raises(ConfigError, match="worker.poll_interval_seconds"):
+    _drop_key(path, "learn_api", "base_url")
+    with pytest.raises(ConfigError, match="learn_api.base_url"):
         load_config(path, env={})
 
 
@@ -379,5 +379,7 @@ def test_old_host_file_loads_and_ignores_every_old_section(
     assert old
     with caplog.at_level(logging.WARNING, logger="kata_core.config"):
         cfg = load_config(OLD_HOST, env={})
-    assert len(_config_warnings(caplog)) == 1
+    # Defaulted keys the old file leaves out also log a warning; this pins the one for the old section.
+    targets_warnings = [r for r in _config_warnings(caplog) if "is ignored" in r.getMessage()]
+    assert len(targets_warnings) == 1
     assert not old & set(cfg.sections)

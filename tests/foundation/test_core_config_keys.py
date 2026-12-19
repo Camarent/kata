@@ -30,7 +30,7 @@ def test_env_overrides_worker_core_hosts_as_comma_list() -> None:
     assert cfg.get("worker", "core_hosts") == ["core", "other"]
 
 
-@pytest.mark.parametrize("line", ["\nlease_seconds = 900\n"])
+@pytest.mark.parametrize("line", ['\ncore_url = "http://127.0.0.1:8080"\n'])
 def test_missing_new_key_raises_config_error(tmp_path: Path, line: str) -> None:
     text = EXAMPLE_PATH.read_text(encoding="utf-8")
     assert text.count(line) == 1
@@ -65,11 +65,13 @@ def test_example_policy_int_keys_are_positive(key: str) -> None:
 
 
 @pytest.mark.parametrize("key", POLICY_BOOL_KEYS + POLICY_INT_KEYS)
-def test_missing_policy_key_raises_config_error(tmp_path: Path, key: str) -> None:
+def test_missing_policy_key_takes_example_value(tmp_path: Path, key: str) -> None:
+    # Policy keys have safe defaults (not in NO_DEFAULT_KEYS): a host file that leaves one out
+    # loads with the example value.
     text = EXAMPLE_PATH.read_text(encoding="utf-8")
     line = next(row + "\n" for row in text.splitlines() if row.startswith(f"{key} = "))
     assert text.count(line) == 1
     target = tmp_path / "kata.toml"
     target.write_text(text.replace(line, ""), encoding="utf-8")
-    with pytest.raises(ConfigError):
-        load_config(target, env={})
+    cfg = load_config(target, env={})
+    assert cfg.get("policy", key) == load_config(EXAMPLE_PATH, env={}).get("policy", key)
