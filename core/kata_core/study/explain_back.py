@@ -194,14 +194,17 @@ def queue_explain_back(
         label = str(index)
         refs[label] = point["id"]
         labelled.append((label, f"{point['question']} Answer: {point['answer']}"))
-    prompt = build_explain_back_prompt(explanation, _anchor_names(conn, user_id, detail), labelled)
+    prompt = build_explain_back_prompt(explanation, anchor_names(conn, user_id, detail), labelled)
     return queue_ask(conn, user_id, TUTOR, EXPLAIN_BACK, prompt, refs)
 
 
-def _anchor_names(
+def anchor_names(
     conn: psycopg.Connection[Any], user_id: int, detail: Mapping[str, Any]
 ) -> list[str]:
-    """Names of the known concepts that best support this concept, from its direct edges only."""
+    """Names of the known concepts that best support this concept, from its direct edges only.
+
+    `detail` is the concept_detail of the target concept the caller already loaded.
+    """
     target = detail["id"]
     names = {str(edge["concept_id"]): edge["name"] for edge in detail["edges"]}
     edges = [

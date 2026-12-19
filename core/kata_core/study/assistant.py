@@ -27,11 +27,11 @@ from kata_core.study.calibration import (
 )
 from kata_core.study.daily_session import daily_items
 from kata_core.study.explain_back import queue_explain_back
+from kata_core.study.assistant_reply import ROLE_KATA, queue_reply
 from kata_core.study.quizzes import create_quiz
 from kata_core.study.reports import ReportTargetNotFound, create_report
 
 ROLE_USER = "user"
-ROLE_KATA = "kata"
 PAGE_TITLE_KEY = "page_title"
 CONVERSATION_IS_ASSISTANT_SQL = f"mode <> '{RUN_MODE}'"
 
@@ -204,20 +204,48 @@ def post_turn(
     now: datetime,
     limits: AssistantLimits,
 ) -> None:
-    """Store the user turn; a button turn also runs its target and stores the kata turn."""
-    _owned(conn, user_id, conversation_id, for_update=True)
+    """Store the user turn; a button turn also runs its target and stores the kata turn.
+
+    A free-text turn (no button, text given) queues a tutor ask; the user turn carries its ask id
+    and the kata turn follows when the reply is applied.
+    """
+    owned = _owned(conn, user_id, conversation_id, for_update=True)
     selection = turn.selection[: limits.selection_max_chars]
     if turn.page_url:
         conn.execute(
             "UPDATE study_conversations SET page_url = %s, updated_at = now() WHERE id = %s",
             (turn.page_url, conversation_id),
         )
-    _insert_turn(conn, conversation_id, ROLE_USER, turn.text, selection, None, None)
+    ask_id = None
+    if turn.button is None and turn.text:
+        ask_id = _queue_free_text(conn, user_id, conversation_id, owned, selection, turn)
+    _insert_turn(conn, conversation_id, ROLE_USER, turn.text, selection, None, None, ask_id)
     if turn.button is None:
         return
     handler = BUTTONS[turn.button]
     ref_kind, ref_id = handler(conn, user_id, turn, now, limits)
     _insert_turn(conn, conversation_id, ROLE_KATA, "", "", ref_kind, ref_id)
+
+
+def _queue_free_text(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    conversation_id: int,
+    owned: tuple[Any, ...],
+    selection: str,
+    turn: TurnInput,
+) -> int:
+    try:
+        return queue_reply(
+            conn,
+            user_id,
+            conversation_id,
+            _page_title(owned[3]),
+            selection,
+            turn.concept_id,
+        )
+    except LookupError as err:
+        raise ButtonTargetMissing(f"no visible concept with id {turn.concept_id}") from err
 
 
 def get_conversation(
@@ -279,9 +307,10 @@ def _insert_turn(
     selection: str,
     ref_kind: str | None,
     ref_id: int | None,
+    ask_id: int | None = None,
 ) -> None:
     conn.execute(
-        "INSERT INTO study_turns (conversation_id, role, text, selection, ref_kind, ref_id) "
-        "VALUES (%s, %s, %s, %s, %s, %s)",
-        (conversation_id, role, text, selection, ref_kind, ref_id),
+        "INSERT INTO study_turns (conversation_id, role, text, selection, ref_kind, ref_id, ask_id) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (conversation_id, role, text, selection, ref_kind, ref_id, ask_id),
     )

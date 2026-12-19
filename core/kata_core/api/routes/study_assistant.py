@@ -2,7 +2,7 @@
 
 The user id always comes from `current_user`. Another user's conversation answers 404, as a missing
 one does. A mode button turn runs its target in the same transaction as the user turn: when the target
-fails, neither turn is stored. Free-text replies come in a later route.
+fails, neither turn is stored. A free-text turn queues a tutor ask; its user turn carries the ask id.
 """
 
 from __future__ import annotations
