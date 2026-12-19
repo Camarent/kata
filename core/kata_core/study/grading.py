@@ -96,7 +96,7 @@ def grade_recall(
         raise ValueError(f"point {point_id} does not exist")
     question, stored_answer, quote, qtype = row[0], row[1], row[2], row[3]
     quote = quote or ""
-    if _is_exact(stored_answer, answer):
+    if is_exact_answer(stored_answer, answer):
         attempt_id = write_attempt(
             conn,
             NewAttempt(
@@ -118,7 +118,7 @@ def grade_recall(
     return GradeResult(status="pending", verdict=None, quote=quote, ask_id=ask_id)
 
 
-def _is_exact(stored_answer: str, learner_answer: str) -> bool:
+def is_exact_answer(stored_answer: str, learner_answer: str) -> bool:
     """True when the stored answer matches the learner answer without a model.
 
     Exact when the shared norm of both is equal, or when the stored answer has at most

@@ -62,7 +62,7 @@ class Quiz:
 
 
 @dataclass(frozen=True, slots=True)
-class _PointText:
+class PointText:
     question: str
     qtype: str
 
@@ -78,12 +78,12 @@ def create_quiz(conn: psycopg.Connection[Any], user_id: int, now: datetime) -> Q
     if now.tzinfo is None:
         raise ValueError("quiz time must be timezone-aware")
     profile = read_profile(conn, user_id)
-    candidates, texts = _load_candidates(conn, user_id, now)
+    candidates, texts = load_candidates(conn, user_id, now)
     planned = plan_session(
         user_id=str(user_id),
         candidates=candidates,
-        requires=_requires_edges(conn),
-        known=_known_states(conn, user_id),
+        requires=requires_edges(conn),
+        known=known_states(conn, user_id),
         profile=profile,
         now=now,
     )
@@ -204,7 +204,7 @@ def _store_item(
     quiz_id: int,
     pos: int,
     point: CandidatePoint,
-    text: _PointText,
+    text: PointText,
 ) -> QuizItem:
     point_id = int(point.point_id)
     qtype, question_text = _item_question(conn, user_id, point_id, text)
@@ -219,7 +219,7 @@ def _store_item(
 
 
 def _item_question(
-    conn: psycopg.Connection[Any], user_id: int, point_id: int, text: _PointText
+    conn: psycopg.Connection[Any], user_id: int, point_id: int, text: PointText
 ) -> tuple[str, str]:
     verdicts = _recent_recall_verdicts(conn, user_id, point_id)
     choice = choose_type(text.qtype, verdicts)
@@ -241,9 +241,9 @@ def _recent_recall_verdicts(
     return [str(row[0]) for row in rows]
 
 
-def _load_candidates(
+def load_candidates(
     conn: psycopg.Connection[Any], user_id: int, now: datetime
-) -> tuple[list[CandidatePoint], dict[int, _PointText]]:
+) -> tuple[list[CandidatePoint], dict[int, PointText]]:
     rows = conn.execute(
         "SELECT p.id, p.concept_id, p.priority, p.qtype, p.owner_user_id, "
         "p.merged_into IS NOT NULL, p.question, "
@@ -256,7 +256,7 @@ def _load_candidates(
         (user_id, user_id, user_id),
     ).fetchall()
     candidates: list[CandidatePoint] = []
-    texts: dict[int, _PointText] = {}
+    texts: dict[int, PointText] = {}
     for (
         point_id,
         concept_id,
@@ -270,7 +270,7 @@ def _load_candidates(
         stability,
         last_seen,
     ) in rows:
-        texts[int(point_id)] = _PointText(question=str(question), qtype=str(qtype))
+        texts[int(point_id)] = PointText(question=str(question), qtype=str(qtype))
         state_is_review = next_review is not None
         retention = (
             retrievability(float(stability), (now - last_seen).total_seconds() / SECONDS_PER_DAY)
@@ -294,7 +294,7 @@ def _load_candidates(
     return candidates, texts
 
 
-def _requires_edges(conn: psycopg.Connection[Any]) -> list[Edge]:
+def requires_edges(conn: psycopg.Connection[Any]) -> list[Edge]:
     rows = conn.execute(
         "SELECT from_concept_id, to_concept_id FROM kg_edges WHERE kind = %s", (REQUIRES_KIND,)
     ).fetchall()
@@ -303,7 +303,7 @@ def _requires_edges(conn: psycopg.Connection[Any]) -> list[Edge]:
     ]
 
 
-def _known_states(conn: psycopg.Connection[Any], user_id: int) -> list[KnownState]:
+def known_states(conn: psycopg.Connection[Any], user_id: int) -> list[KnownState]:
     return [
         KnownState(
             concept=str(known.concept_id),
