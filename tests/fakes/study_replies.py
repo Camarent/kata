@@ -9,3 +9,7 @@ GRADE_REPLY = "GRADE|partial|names the lease but not the expiry time\n"
 EXPLAIN_BACK_REPLY = (
     "COVERED|1\nMISSED|2\nWRONG|3|says the expiry is never set\nASK|2|When does a lease expire?\n"
 )
+
+OFFER_REPLY = "OFFER|lease expiry|It decides when a claimed job becomes claimable again.\n"
+
+ASSISTANT_REPLY = "REPLY|A lease is a timed claim on a job that a worker must renew.\n"

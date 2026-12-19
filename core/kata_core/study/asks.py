@@ -24,7 +24,9 @@ TASK_CLASSES = (STUDY_QUICK, TUTOR)
 REWRITE = "rewrite"
 GRADE = "grade"
 EXPLAIN_BACK = "explain_back"
-PURPOSES = (REWRITE, GRADE, EXPLAIN_BACK)
+TRANSCRIPT = "transcript"
+ASSISTANT = "assistant"
+PURPOSES = (REWRITE, GRADE, EXPLAIN_BACK, TRANSCRIPT, ASSISTANT)
 
 AskStatus = Literal["pending", "answered", "failed"]
 

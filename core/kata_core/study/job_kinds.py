@@ -17,7 +17,16 @@ import psycopg
 
 from kata_core.jobs.queue import Job
 from kata_core.jobs.runner import Handler, OutputHook
-from kata_core.study.asks import EXPLAIN_BACK, GRADE, REWRITE, STUDY_ASK_KIND, Ask, ask_from_job
+from kata_core.study.asks import (
+    ASSISTANT,
+    EXPLAIN_BACK,
+    GRADE,
+    REWRITE,
+    STUDY_ASK_KIND,
+    TRANSCRIPT,
+    Ask,
+    ask_from_job,
+)
 from kata_core.study.lines import ParsedLine, parse_reply
 from kata_core.study.prompts import LINE_FIELDS
 
@@ -28,6 +37,8 @@ PURPOSE_TARGETS: Mapping[str, tuple[str, str]] = {
     REWRITE: ("kata_core.study.questions", "apply_reply"),
     GRADE: ("kata_core.study.grading", "apply_reply"),
     EXPLAIN_BACK: ("kata_core.study.explain_back", "apply_reply"),
+    TRANSCRIPT: ("kata_core.study.transcripts", "apply_reply"),
+    ASSISTANT: ("kata_core.study.assistant_reply", "apply_reply"),
 }
 
 # Replies dropped because their purpose has no target, counted per purpose.
