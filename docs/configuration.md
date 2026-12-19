@@ -116,6 +116,8 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `model_chains.quiz_generate` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_QUIZ_GENERATE` |
 | `model_chains.exam_analyse` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXAM_ANALYSE` |
 | `model_chains.vision` | ["mid"] | `KATA_MODEL_CHAINS_VISION` |
+| `model_chains.study_quick` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_STUDY_QUICK` |
+| `model_chains.tutor` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_TUTOR` |
 | `policy.quiet_mark_enabled` | true | `KATA_POLICY_QUIET_MARK_ENABLED` |
 | `policy.quiet_mark_idle_seconds` | 600 | `KATA_POLICY_QUIET_MARK_IDLE_SECONDS` |
 | `policy.nudge_enabled` | true | `KATA_POLICY_NUDGE_ENABLED` |
@@ -214,6 +216,15 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `exam_mode.rules_path` | "" | `KATA_EXAM_MODE_RULES_PATH` |
 | `exam_mode.max_rules` | 50 | `KATA_EXAM_MODE_MAX_RULES` |
 | `exam_mode.max_selector_chars` | 300 | `KATA_EXAM_MODE_MAX_SELECTOR_CHARS` |
+| `study.target_retention` | 0.8 | `KATA_STUDY_TARGET_RETENTION` |
+| `study.daily_cap` | 20 | `KATA_STUDY_DAILY_CAP` |
+| `study.daily_minutes` | 30 | `KATA_STUDY_DAILY_MINUTES` |
+| `study.calibration_max_questions` | 10 | `KATA_STUDY_CALIBRATION_MAX_QUESTIONS` |
+| `study.calibration_minutes` | 10 | `KATA_STUDY_CALIBRATION_MINUTES` |
+| `study.misconception_retest_days` | 7 | `KATA_STUDY_MISCONCEPTION_RETEST_DAYS` |
+| `study.cold_test_interval_days` | 30 | `KATA_STUDY_COLD_TEST_INTERVAL_DAYS` |
+| `study.transcript_max_chars` | 6000 | `KATA_STUDY_TRANSCRIPT_MAX_CHARS` |
+| `study.selection_max_chars` | 2000 | `KATA_STUDY_SELECTION_MAX_CHARS` |
 
 `relay.timeout_seconds` defaults to 210 in [config/kata.example.toml](../config/kata.example.toml). The local attempt and the cloud fallback both run inside one relay call and must answer within `RELAY_ANSWER_BUDGET_MS`, which is below `relay.timeout_seconds`, which is below `relay.lease_seconds` (240).
 

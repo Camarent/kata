@@ -30,6 +30,11 @@ _FALSE = {"0", "false", "no", "off"}
 MAX_COURSES_UNLIMITED = 0
 _COURSE_LIMIT_KEY = ("trainer", "max_courses_per_user")
 
+# [study].target_retention: the recall the scheduler aims for; a value outside the range is rejected.
+_RETENTION_KEY = ("study", "target_retention")
+TARGET_RETENTION_MIN = 0.70
+TARGET_RETENTION_MAX = 0.85
+
 # [temperature]: per task class, the sampling temperature (0..2) sent with each call, or "" to send none.
 TEMPERATURE_SECTION = "temperature"
 TEMPERATURE_UNSET = ""
@@ -41,8 +46,11 @@ TARGETS_SECTION = "targets"
 MODELS_SECTION = "models"
 MODEL_TIERS_SECTION = "model_tiers"
 MODEL_CHAINS_SECTION = "model_chains"
+STUDY_SECTION = "study"
 # A section a host file may leave out (or leave partly out): its missing keys take the example value.
-OPTIONAL_SECTIONS = frozenset({MODELS_SECTION, MODEL_TIERS_SECTION, MODEL_CHAINS_SECTION})
+OPTIONAL_SECTIONS = frozenset(
+    {MODELS_SECTION, MODEL_TIERS_SECTION, MODEL_CHAINS_SECTION, STUDY_SECTION}
+)
 # Sections whose keys are names the host file picks (tier and task class names): every key the host
 # file gives is read, not only the keys the example defines. load_routing checks their values.
 DYNAMIC_SECTIONS = frozenset({MODEL_TIERS_SECTION, MODEL_CHAINS_SECTION})
@@ -178,6 +186,13 @@ def _is_course_limit(value: Any) -> bool:
     return value >= MAX_COURSES_UNLIMITED
 
 
+def _is_target_retention(value: Any) -> bool:
+    # bool is an int subclass in Python; TOML true/false must not pass as a retention.
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return TARGET_RETENTION_MIN <= value <= TARGET_RETENTION_MAX
+
+
 def _section_values(
     section: str,
     keys: Mapping[str, Any],
@@ -207,6 +222,11 @@ def _section_values(
             raise ConfigError(
                 f"{section}.{field} must be an integer >= {MAX_COURSES_UNLIMITED} "
                 f"(0 = unlimited), got a {type(value).__name__}"
+            )
+        if (section, field) == _RETENTION_KEY and not _is_target_retention(value):
+            raise ConfigError(
+                f"{section}.{field} must be a number from {TARGET_RETENTION_MIN} to "
+                f"{TARGET_RETENTION_MAX}, got {value!r} in {file_arg}"
             )
         values[field] = value
     return MappingProxyType(values)

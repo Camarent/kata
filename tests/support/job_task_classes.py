@@ -24,6 +24,8 @@ TASK_CLASSES = frozenset(
         "quiz_generate",
         "vision",
         "exam_analyse",
+        "study_quick",
+        "tutor",
     }
 )
 
