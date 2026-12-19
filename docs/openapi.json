@@ -1579,6 +1579,103 @@
         "title": "ExamOut",
         "type": "object"
       },
+      "ExplainIn": {
+        "properties": {
+          "concept_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Concept Id",
+            "type": "integer"
+          },
+          "explanation": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Explanation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept_id",
+          "explanation"
+        ],
+        "title": "ExplainIn",
+        "type": "object"
+      },
+      "ExplainQueuedOut": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "status": {
+            "const": "pending",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "status"
+        ],
+        "title": "ExplainQueuedOut",
+        "type": "object"
+      },
+      "ExplainResultOut": {
+        "properties": {
+          "covered": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Covered",
+            "type": "array"
+          },
+          "follow_up": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FollowUpOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "missed": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Missed",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "answered",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "wrong": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/WrongOut"
+            },
+            "title": "Wrong",
+            "type": "array"
+          }
+        },
+        "required": [
+          "job_id",
+          "status"
+        ],
+        "title": "ExplainResultOut",
+        "type": "object"
+      },
       "ExtensionSettingsOut": {
         "description": "GET 200: the public OIDC issuer and the extension's client id. Nothing else.",
         "properties": {
@@ -1678,6 +1775,24 @@
         ],
         "title": "FailureReason",
         "type": "string"
+      },
+      "FollowUpOut": {
+        "properties": {
+          "point_id": {
+            "title": "Point Id",
+            "type": "integer"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "point_id",
+          "question"
+        ],
+        "title": "FollowUpOut",
+        "type": "object"
       },
       "GoalIn": {
         "properties": {
@@ -4645,6 +4760,24 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WrongOut": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "point_id": {
+            "title": "Point Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "point_id",
+          "detail"
+        ],
+        "title": "WrongOut",
         "type": "object"
       },
       "kata_core__api__routes__exam_mode__PageIn": {
@@ -9867,6 +10000,130 @@
           }
         ],
         "summary": "Reassign Route",
+        "x-kata-auth": "user"
+      }
+    },
+    "/study/explain-back": {
+      "post": {
+        "description": "Queue the explanation for the model to mark against the concept's points.",
+        "operationId": "request_explain_back_study_explain_back_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplainQueuedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "concept is not visible to the caller"
+          },
+          "422": {
+            "description": "concept has no visible points to explain back"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request Explain Back",
+        "x-kata-auth": "user"
+      }
+    },
+    "/study/explain-back/{job_id}": {
+      "get": {
+        "description": "Return the ask status; once answered, the covered, missed and wrong points and the follow-up.",
+        "operationId": "get_explain_back_study_explain_back__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplainResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no explain back ask with this id for the caller"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Explain Back",
         "x-kata-auth": "user"
       }
     },

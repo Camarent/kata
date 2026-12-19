@@ -57,9 +57,13 @@ export interface Schemas {
   EvidenceOut: { score: number; source_ref: string; };
   ExamConceptOut: { concept_id: number; confirmed: boolean; correct: boolean; };
   ExamOut: { concepts: Schemas["ExamConceptOut"][]; id: number; origin: string; passed: boolean | null; score: number | null; status: string; taken_at: string; };
+  ExplainIn: { concept_id: number; explanation: string; };
+  ExplainQueuedOut: { job_id: number; status: "pending"; };
+  ExplainResultOut: { covered?: number[]; follow_up?: Schemas["FollowUpOut"] | null; job_id: number; missed?: number[]; status: "pending" | "answered" | "failed"; wrong?: Schemas["WrongOut"][]; };
   ExtensionSettingsOut: { client_id: string; issuer: string; };
   FailRequest: { attempts?: Schemas["Attempt"][] | null; found_in?: "system" | "user" | null; reason: Schemas["FailureReason"]; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
   FailureReason: "model_error" | "timeout" | "refused" | "no_key" | "auth" | "model_rejected" | "no_engine" | "secret_blocked" | "local_unreachable" | "local_timeout" | "local_busy" | "cloud_error" | "all_failed";
+  FollowUpOut: { point_id: number; question: string; };
   GoalIn: { deadline?: string | null; name: string; };
   GoalListOut: { id: number; item_count: number; name: string; };
   GoalOut: { created_at: string; deadline: string | null; id: number; known: number; name: string; pace: string; progress: number; projected_finish: string | null; total: number; track_id: number; velocity_per_day: number; };
@@ -156,6 +160,7 @@ export interface Schemas {
   UsageOut: { calls: number; day: string; micro_usd: number; };
   UsageReadOut: { addon?: Schemas["AddonModelUsageOut"][]; calls: number; day: string; micro_usd: number; };
   ValidationError: { ctx?: Record<string, unknown>; input?: unknown; loc: (string | number)[]; msg: string; type: string; };
+  WrongOut: { detail: string; point_id: number; };
   kata_core__api__routes__exam_mode__PageIn: { text: string; };
   kata_core__api__routes__exam_mode_import__ConfirmIn: { positions: number[]; };
   kata_core__api__routes__exam_mode_proposals__ConfirmIn: { key: string; topic_id?: number | null; };
@@ -208,6 +213,7 @@ export interface Routes {
   "GET /relay/presence": { path: Record<string, never>; query: { user_id: number; kind?: "relay.chat" | "relay.cloud"; }; body: never; response: Schemas["PresenceResponse"]; status: 200; };
   "GET /scan/classification": { path: Record<string, never>; query: { page_key: string; }; body: never; response: Schemas["ClassificationOut"]; status: 200; };
   "GET /scan/overview": { path: Record<string, never>; query: { topic_id: number; }; body: never; response: Schemas["ScanOverviewOut"]; status: 200; };
+  "GET /study/explain-back/{job_id}": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["ExplainResultOut"]; status: 200; };
   "GET /summary": { path: Record<string, never>; query: { url: string; text_sha256: string; }; body: never; response: Schemas["SummaryOut"]; status: 200; };
   "GET /topics": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["kata_core__api__routes__topics__TopicOut"][]; status: 200; };
   "GET /usage": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["UsageReadOut"]; status: 200; };
@@ -279,6 +285,7 @@ export interface Routes {
   "POST /relay/{job_id}/result": { path: { job_id: number; }; query: { lease_expires_at: string; }; body: Schemas["AnswerRequest"]; response: void; status: 204; };
   "POST /scan/choice": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ChoiceIn"]; response: void; status: 204; };
   "POST /scan/reassign": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ReassignIn"]; response: void; status: 204; };
+  "POST /study/explain-back": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ExplainIn"]; response: Schemas["ExplainQueuedOut"]; status: 202; };
   "POST /summary": { path: Record<string, never>; query: Record<string, never>; body: Schemas["kata_core__api__routes__summary__PageIn"]; response: Schemas["SummaryDoneOut"] | Schemas["EnqueueResponse"]; status: 200 | 202; };
   "POST /topics": { path: Record<string, never>; query: Record<string, never>; body: Schemas["TopicIn"]; response: Schemas["kata_core__api__routes__topics__TopicOut"]; status: 200; };
   "POST /topics/{topic_id}/aliases": { path: { topic_id: number; }; query: Record<string, never>; body: Schemas["AliasIn"]; response: Schemas["AliasOut"]; status: 200; };
