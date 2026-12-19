@@ -14,6 +14,7 @@ Waits are on observable state only: the panel's rows, the session the core retur
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 from pathlib import Path
@@ -22,8 +23,11 @@ from typing import Any
 import httpx
 import pytest
 from browser.panel_page import panel_url
+from kata_core.config import Config, load_config
 
 from e2e.relay_stub_support import open_add_on_on_stub, stub_ollama
+
+LOCAL_ENABLED_ENV = "KATA_MODELS_LOCAL_ENABLED"
 
 USER = "learner"
 ADD_ON_LABEL = "e2e-add-on"
@@ -48,6 +52,13 @@ HTTP_TIMEOUT_SECONDS = 10.0
 WAIT_SECONDS = 60.0
 POLL_SECONDS = 0.05
 _PAUSE = threading.Event()
+
+
+@pytest.fixture
+def cfg(cfg: Config, monkeypatch: pytest.MonkeyPatch) -> Config:
+    """The shared `cfg` with local tiers on, so the exam route holds the local model. The env var also reaches the worker."""
+    monkeypatch.setenv(LOCAL_ENABLED_ENV, "true")
+    return load_config(env=os.environ)
 
 
 def _auth(token: str) -> dict[str, str]:

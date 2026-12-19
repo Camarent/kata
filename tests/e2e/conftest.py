@@ -90,6 +90,7 @@ driver = _browser_conftest.driver
 loopback_grant = _browser_conftest.loopback_grant
 page_server = _browser_conftest.page_server
 granted_hosts = _browser_conftest.granted_hosts
+browser_run_root = _browser_conftest.browser_run_root
 
 
 @pytest.fixture
@@ -111,7 +112,11 @@ def live_core(cfg: Config, db: _core_conftest.ScratchDatabase) -> Iterator[str]:
     # The deep health check opens its own connection from the config: point it at the scratch database,
     # or the panel sees a failing health check and turns its Scan button off.
     scratch_cfg = replace(
-        cfg, sections={**cfg.sections, "database": {**cfg.sections["database"], "name": db.name}}
+        cfg,
+        sections={
+            **cfg.sections,
+            "database": {**cfg.sections["database"], "name": db.name},
+        },
     )
     app.dependency_overrides[get_cfg] = lambda: scratch_cfg
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
