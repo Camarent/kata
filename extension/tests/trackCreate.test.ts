@@ -58,7 +58,9 @@ function makeSend(refuseGoal: { value: boolean }) {
     }
     if (message.type === "panel:createGoal") {
       if (refuseGoal.value) return Promise.reject(new Error("goal refused"));
-      return Promise.resolve(makeGoal(message.trackId, message.input.name) as T);
+      return Promise.resolve(
+        makeGoal(message.trackId, message.input.name) as T,
+      );
     }
     return Promise.reject(new Error(`unexpected message ${message.type}`));
   };
@@ -89,7 +91,7 @@ describe("track create resume marker", () => {
 
     // Assert
     await expect(attempt).rejects.toThrow("goal refused");
-    expect(state.trackCreated).toEqual({ trackId: TRACK_ID });
+    expect(state.trackCreated).toEqual({ trackId: 7 });
   });
 
   it("retry after a refused goal sends only the goal for the saved track", async () => {
@@ -113,7 +115,10 @@ describe("track create resume marker", () => {
 
     // Assert
     expect(sent.map((message) => message.type)).toEqual(["panel:createGoal"]);
-    expect(sent[0]).toMatchObject({ type: "panel:createGoal", trackId: TRACK_ID });
+    expect(sent[0]).toMatchObject({
+      type: "panel:createGoal",
+      trackId: TRACK_ID,
+    });
   });
 
   it("clears the marker, the screen and reloads the list once on success", async () => {
