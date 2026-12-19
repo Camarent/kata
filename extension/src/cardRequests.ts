@@ -6,6 +6,8 @@ import type { MiniQuestion, SummaryReply } from "./coreClientTypes";
 import type { PanelMessage, PanelReply } from "./messages";
 import type { StudyConversationOut } from "./coreClientStudyFront";
 import type { AssistantApi } from "./ui/card/cardAssistant";
+import type { CalibrationApi } from "./ui/card/cardCalibrate";
+import type { StudyCalibrationOut } from "./coreClientStudy";
 
 /** The part of the card runtime the requests need: send one message to the background script. */
 export interface RequestRuntime {
@@ -37,7 +39,7 @@ export function newConceptLabels(result: ConceptScanResult): string[] {
 /** Runs the concept scan through the background script and maps its reply to a card status. */
 export async function requestScan(
   runtime: RequestRuntime,
-): Promise<ScanStatus & { counts?: PageCounts; topGaps?: string[] }> {
+): Promise<ScanStatus & { counts?: PageCounts; topGaps?: string[]; conceptId?: number | null }> {
   let reply: PanelReply;
   try {
     reply = (await runtime.sendMessage({ type: "panel:scanConcepts" })) as PanelReply;
@@ -52,7 +54,7 @@ export async function requestScan(
   if (states.includes("failed") && !states.includes("done")) return { kind: "error" };
   const counts = countConcepts(data);
   if (counts.new + counts.learning + counts.known === 0) return { kind: "empty" };
-  return { kind: "done", counts, topGaps: newConceptLabels(data) };
+  return { kind: "done", counts, topGaps: newConceptLabels(data), conceptId: pageConceptId(data) };
 }
 
 /**
@@ -91,6 +93,29 @@ export function assistantApi(runtime: RequestRuntime): AssistantApi {
     postStudyAssistantTurn: (conversationId, input) =>
       send({ type: "panel:studyAssistantTurn", conversationId, input }),
   };
+}
+
+/** The calibration calls of the card's Calibrate view, sent through the background script. */
+export function calibrationApi(runtime: RequestRuntime): CalibrationApi {
+  const send = async (message: PanelMessage): Promise<StudyCalibrationOut> => {
+    const reply = (await runtime.sendMessage(message)) as PanelReply | undefined;
+    if (reply?.ok !== true) throw new Error(reply?.ok === false ? reply.error : NO_REPLY_MESSAGE);
+    return reply.data as StudyCalibrationOut;
+  };
+  return {
+    startStudyCalibration: (input) => send({ type: "panel:studyCalibrationStart", input }),
+    answerStudyCalibration: (runId, input) => send({ type: "panel:studyCalibrationAnswer", runId, input }),
+  };
+}
+
+/** The concept of a scan result the Calibrate button runs on: the first new one with a core id, else the first with an id. */
+export function pageConceptId(result: ConceptScanResult): number | null {
+  const found = result.blocks
+    .filter((block) => !block.skipped)
+    .flatMap((block) => block.concepts)
+    .filter((concept) => concept.conceptId !== null);
+  const pick = found.find((concept) => concept.state === "new") ?? found[0];
+  return pick?.conceptId ?? null;
 }
 
 /**

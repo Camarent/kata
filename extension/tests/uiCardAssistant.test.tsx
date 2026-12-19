@@ -250,6 +250,19 @@ describe("CardAssistant", () => {
     },
   );
 
+  it("Calibrate with no calibration wiring still posts the calibrate turn", async () => {
+    const { api, post } = fakeApi();
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      calibration: () => undefined,
+      onBack: NOOP,
+    });
+    clickButton(root, "Calibrate");
+    await flush();
+    expect(post).toHaveBeenCalledWith(7, expect.objectContaining({ button: "calibrate" }));
+  });
+
   it("posts the selection read at click time, not at mount time", async () => {
     const { api, post } = fakeApi();
     let selection = "first";

@@ -3,6 +3,7 @@ import type { Backend } from "./backgroundBackendTypes";
 import * as sourceReadApi from "./coreClientSourceRead";
 import * as trackApi from "./coreClientTracks";
 import { postStudyAssistantTurn, startStudyAssistant } from "./coreClientStudyFront";
+import { answerStudyCalibration, startStudyCalibration } from "./coreClientStudy";
 import { getAddonUsage } from "./coreClientUsage";
 import type { Session } from "./types";
 
@@ -32,6 +33,8 @@ export type LibraryBackend = Pick<
   | "miniQuiz"
   | "studyAssistantStart"
   | "studyAssistantTurn"
+  | "studyCalibrationStart"
+  | "studyCalibrationAnswer"
   | "importExamResult"
   | "confirmExamResult"
   | "dismissExamResult"
@@ -124,6 +127,14 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async studyAssistantTurn(conversationId, input) {
       return postStudyAssistantTurn(clientFor(await requireSession()), conversationId, input);
+    },
+
+    async studyCalibrationStart(input) {
+      return startStudyCalibration(clientFor(await requireSession()), input);
+    },
+
+    async studyCalibrationAnswer(runId, input) {
+      return answerStudyCalibration(clientFor(await requireSession()), runId, input);
     },
 
     async importExamResult(payload) {

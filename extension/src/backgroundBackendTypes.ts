@@ -11,6 +11,7 @@ import type {
 } from "./coreClientExamMode";
 import type { ExamSessionReply } from "./examMode";
 import type { StudyAssistantStartIn, StudyAssistantTurnIn, StudyConversationOut } from "./coreClientStudyFront";
+import type { StudyCalibrationAnswerIn, StudyCalibrationOut, StudyCalibrationStartIn } from "./coreClientStudy";
 import type { AddonModelUsage } from "./coreClientUsage";
 import type { DecisionPoint, ExamResult, ConceptAlias, Goal, GoalIn, GoalList, GoalListIn, GoalSource, IgnoredConcept, Joke, JokeSource, ListItem, MiniQuestion, NamedList, PointIn, SourceIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
 import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
@@ -109,6 +110,10 @@ export interface Backend {
   studyAssistantStart(input: StudyAssistantStartIn): Promise<StudyConversationOut>;
   /** Posts one turn to an assistant conversation; returns the conversation with its turns. */
   studyAssistantTurn(conversationId: number, input: StudyAssistantTurnIn): Promise<StudyConversationOut>;
+  /** Starts a calibration run on one concept. */
+  studyCalibrationStart(input: StudyCalibrationStartIn): Promise<StudyCalibrationOut>;
+  /** Records the answer to the probe of a calibration run. */
+  studyCalibrationAnswer(runId: number, input: StudyCalibrationAnswerIn): Promise<StudyCalibrationOut>;
   /** Stores an exam result JSON as pending; changes no mark. */
   importExamResult(payload: string): Promise<ExamResult>;
   confirmExamResult(resultId: number, conceptIds: number[]): Promise<ExamResult>;

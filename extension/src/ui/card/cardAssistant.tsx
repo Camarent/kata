@@ -8,6 +8,7 @@ import type { JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { Btn } from "../jsx/Btn";
 import { ExplainBackTurn, QuizTurn } from "../studyTurns";
+import { CardCalibrate, type CalibrationApi } from "./cardCalibrate";
 import { userMessage } from "../userMessage";
 import type {
   StudyAssistantStartIn,
@@ -49,15 +50,23 @@ export interface AssistantApi {
   ): Promise<StudyConversationOut>;
 }
 
+/** The calibration run of the card: the client and the concept of the page it calibrates. */
+export interface CalibrationWiring {
+  readonly api: CalibrationApi;
+  readonly conceptId: number;
+}
+
 export interface CardAssistantProps {
   readonly api: AssistantApi;
   /** Read at each call, so the selection is the one shown at click time. */
   readonly context: () => AssistantPageContext;
+  /** Read at render and at click, so a scan finished after the screen was drawn is seen. When it gives wiring, the Calibrate button mounts the calibration view; otherwise Calibrate posts its turn only. */
+  readonly calibration?: () => CalibrationWiring | undefined;
   readonly onBack: () => void;
 }
 
 /** Mode buttons: the turn button each one posts, and the shared view it mounts (if any). */
-type ModeView = "explain" | "quiz" | null;
+type ModeView = "explain" | "quiz" | "calibrate" | null;
 const MODE_BUTTONS: readonly {
   readonly label: string;
   readonly button: StudyAssistantTurnIn["button"];
@@ -65,7 +74,7 @@ const MODE_BUTTONS: readonly {
 }[] = [
   { label: EXPLAIN, button: "explain_back", view: "explain" },
   { label: QUIZ, button: "quiz", view: "quiz" },
-  { label: CALIBRATE, button: "calibrate", view: null },
+  { label: CALIBRATE, button: "calibrate", view: "calibrate" },
   { label: DAILY, button: "daily", view: null },
   { label: REPORT, button: "report", view: null },
 ];
@@ -101,6 +110,7 @@ function TurnList({
 export function CardAssistant({
   api,
   context,
+  calibration,
   onBack,
 }: CardAssistantProps): JSX.Element {
   const [turns, setTurns] = useState<StudyConversationOut["turns"]>([]);
@@ -181,6 +191,10 @@ export function CardAssistant({
       }}
     />
   );
+  const wiring = calibration?.();
+  const calibrationView = view === "calibrate" && wiring !== undefined && (
+    <CardCalibrate api={wiring.api} conceptId={wiring.conceptId} />
+  );
   const lastKata = [...turns].reverse().find((turn) => turn.role === ROLE_KATA);
   const quizView = view === "quiz" && lastKata !== undefined && (
     <QuizTurn
@@ -205,7 +219,12 @@ export function CardAssistant({
             label={mode.label}
             disabled={pending}
             onClick={() => {
-              if (mode.view !== null) setView(mode.view);
+              if (mode.view === "calibrate" && calibration?.() !== undefined) {
+                setView("calibrate");
+                return;
+              }
+              if (mode.view === "explain" || mode.view === "quiz")
+                setView(mode.view);
               void post({ button: mode.button });
             }}
             cls={`mode ${mode.button ?? ""}`}
@@ -214,6 +233,7 @@ export function CardAssistant({
       </div>
       {explainView}
       {quizView}
+      {calibrationView}
       <div class="assistant-free-text">
         <input
           type="text"

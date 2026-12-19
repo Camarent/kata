@@ -2,7 +2,8 @@ import { render, type ComponentChild } from "preact";
 import { CardMain, type PageCounts } from "./ui/card/cardMain";
 import type { ScanStatus } from "./ui/card/cardScan";
 import { CardQuiz } from "./ui/card/cardQuiz";
-import { CardAssistant, type AssistantApi } from "./ui/card/cardAssistant";
+import { CardAssistant, type AssistantApi, type CalibrationWiring } from "./ui/card/cardAssistant";
+import type { CalibrationApi } from "./ui/card/cardCalibrate";
 import { contentExamMode, toggleExamMode } from "./examModeContent";
 import { isFocusOn } from "./ui/card/focus";
 import { PageChanged } from "./ui/overlay/pageChanged";
@@ -29,6 +30,8 @@ export interface CardHostOptions {
   onOpenPanel?: () => void;
   /** The assistant calls of the card screen; without it every call fails and the screen shows the error text. */
   assistant?: AssistantApi;
+  /** The calibration run of the assistant's Calibrate button: its client and the page concept. Absent: Calibrate posts its turn only. */
+  calibrationApi?: CalibrationApi;
   /** Runs after each scan that found concepts; the page script starts watching for page changes. */
   onScanned?: () => void;
   /** Called when an undoable action happens (`undo` reverts it) or is gone (`null`). */
@@ -309,11 +312,18 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   });
   const quizActions = { onStop: () => screen.showMain() };
   const assistantApi: AssistantApi = options.assistant ?? UNWIRED_ASSISTANT;
+  /** The Calibrate wiring: the client and the concept of the last scan; absent until a scan found a concept. */
+  function calibrationWiring(): CalibrationWiring | undefined {
+    const conceptId = run.pageConceptId();
+    if (options.calibrationApi === undefined || conceptId === null) return undefined;
+    return { api: options.calibrationApi, conceptId };
+  }
   /** The card's assistant entry: draws the assistant screen; its calls read the page url, title and selection at call time. */
   function showAssistant(): void {
     screen.draw(
       <CardAssistant
         api={assistantApi}
+        calibration={calibrationWiring}
         context={() => ({
           pageUrl: doc.location.href,
           pageTitle: doc.title,

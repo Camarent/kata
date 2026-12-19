@@ -39,6 +39,8 @@ export interface ScanRun {
   scanCard(status: ScanStatus): ComponentChild;
   counts(): PageCounts | null;
   topGaps(): string[];
+  /** The concept of the last done scan the Calibrate button runs on; null before a scan or when none has an id. */
+  pageConceptId(): number | null;
   pinNewCount(): number | null;
   serverDown(): boolean;
 }
@@ -51,6 +53,7 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
   let counts: PageCounts | null = null;
   /** Labels of the new concepts of the last done scan, shown as the card's top gaps. Kept like counts: a page change or a stopped scan does not clear them. */
   let topGaps: string[] = [];
+  let conceptId: number | null = null;
   /** New concepts the pin shows: from the current scan only, null after an empty, failed or stopped scan. */
   let pinNewCount: number | null = null;
   let serverDown = false;
@@ -125,6 +128,7 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     if (run !== scanRun) return;
     serverDown = status.kind === "serverDown";
     pinNewCount = status.kind === "done" ? status.counts.new : null;
+    conceptId = status.kind === "done" ? (status.conceptId ?? null) : null;
     if (status.kind === "done") {
       counts = status.counts;
       topGaps = status.topGaps ?? [];
@@ -137,6 +141,7 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     scanRun += 1;
     deps.runtime.sendMessage({ type: "panel:scanCancel" }).catch(() => undefined);
     pinNewCount = null;
+    conceptId = null;
     deps.reportPage();
     deps.showMain();
   };
@@ -148,6 +153,7 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     scanCard,
     counts: () => counts,
     topGaps: () => topGaps,
+    pageConceptId: () => conceptId,
     pinNewCount: () => pinNewCount,
     serverDown: () => serverDown,
   };

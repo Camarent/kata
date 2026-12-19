@@ -7,6 +7,7 @@ import type { ModelhostEngine, ModelhostFailure, ModelhostFailureDetail, Modelho
 import type { ConceptMarkState, GoalIn, GoalListIn, PointIn, ReviewSortChoice, SourceIn, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
 import type { StudyAssistantStartIn, StudyAssistantTurnIn } from "./coreClientStudyFront";
+import type { StudyCalibrationAnswerIn, StudyCalibrationStartIn } from "./coreClientStudy";
 import type { StorageChangeSource } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
 
@@ -251,6 +252,8 @@ export type PanelMessage =
   | { type: "panel:miniQuiz" }
   | { type: "panel:studyAssistantStart"; input: StudyAssistantStartIn }
   | { type: "panel:studyAssistantTurn"; conversationId: number; input: StudyAssistantTurnIn }
+  | { type: "panel:studyCalibrationStart"; input: StudyCalibrationStartIn }
+  | { type: "panel:studyCalibrationAnswer"; runId: number; input: StudyCalibrationAnswerIn }
   | { type: "panel:importExamResult"; payload: string }
   | { type: "panel:confirmExamResult"; resultId: number; conceptIds: number[] }
   | { type: "panel:dismissExamResult"; resultId: number }
