@@ -39,6 +39,7 @@ export interface Schemas {
   ConceptMarkIn: { evidence?: string; state: "known" | "learning" | "new"; };
   ConceptMarkOut: { concept_id: number; created_at: string; evidence: string; label: string; state: string; updated_at: string; };
   ConceptOut: { definition: string; id: number; label: string; topic_id: number; };
+  ConversationOut: { id: number; mode: string; page_title: string; page_url: string; turns: Schemas["TurnOut"][]; };
   CountsOut: { known: number; learning: number; new: number; };
   CourseAcceptedOut: { concept_ids: number[]; created_at: string; error: string | null; id: number; job_id: number; open_url: string | null; publish_state: string; status: string; title: string; updated_at: string; version: number; };
   CourseFromListIn: { learning_rung?: number | null; title: string; };
@@ -166,6 +167,8 @@ export interface Schemas {
   TrackPageOut: { items: Schemas["TrackOut"][]; next_before_id: number | null; };
   TrackPatch: { deadline?: string | null; items?: Schemas["ItemIn"][] | null; name?: string | null; priority?: number | null; status?: "active" | "paused" | "dropped" | null; };
   TrackPlanOut: { allocated: Schemas["PlacedOut"][]; deferred: number[]; track_id: number; };
+  TurnIn: { button?: "explain_back" | "quiz" | "calibrate" | "daily" | "report" | null; concept_id?: number | null; page_url?: string; selection?: string; text?: string; };
+  TurnOut: { ask_id: number | null; id: number; ref_id: number | null; ref_kind: string | null; role: string; selection: string; text: string; };
   UsageIn: { micro_usd: number; };
   UsageOut: { calls: number; day: string; micro_usd: number; };
   UsageReadOut: { addon?: Schemas["AddonModelUsageOut"][]; calls: number; day: string; micro_usd: number; };
@@ -181,6 +184,7 @@ export interface Schemas {
   kata_core__api__routes__quiz__AnswerOut: { correct: boolean; state: string; };
   kata_core__api__routes__quiz__SourceIn: { page_text?: string | null; url: string; };
   kata_core__api__routes__review__TopicOut: { counts: Schemas["CountsOut"]; topic: string; topicId: number; };
+  kata_core__api__routes__study_assistant__StartIn: { mode: "assistant" | "explain_back" | "quiz" | "daily" | "offer"; page_title?: string; page_url?: string; };
   kata_core__api__routes__study_calibration__AnswerIn: { correct: boolean; };
   kata_core__api__routes__study_calibration__StartIn: { concept_id: number; };
   kata_core__api__routes__study_daily__AnswerIn: { answer: string; };
@@ -260,6 +264,7 @@ export interface Routes {
   "GET /v1/review/concepts": { path: Record<string, never>; query: { q?: string | null; state?: ("new" | "learning" | "known")[] | null; ids?: string | null; sort?: "name" | "added" | "viewed" | "relevance"; order?: "asc" | "desc"; }; body: never; response: Schemas["ReviewConceptOut"][]; status: 200; };
   "GET /v1/review/tree": { path: Record<string, never>; query: { q?: string | null; state?: ("new" | "learning" | "known")[] | null; ids?: string | null; }; body: never; response: Schemas["AreaOut"][]; status: 200; };
   "GET /v1/study/asks/{job_id}": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["AskOut"]; status: 200; };
+  "GET /v1/study/assistant/conversations/{conversation_id}": { path: { conversation_id: number; }; query: Record<string, never>; body: never; response: Schemas["ConversationOut"]; status: 200; };
   "GET /v1/study/attempts": { path: Record<string, never>; query: { limit?: number; }; body: never; response: Schemas["AttemptOut"][]; status: 200; };
   "GET /v1/study/daily": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["DailyOut"]; status: 200; };
   "GET /v1/study/goals": { path: Record<string, never>; query: { include_archived?: boolean; }; body: never; response: Schemas["kata_core__api__routes__study_goals__GoalOut"][]; status: 200; };
@@ -332,6 +337,8 @@ export interface Routes {
   "POST /v1/lists/{list_id}/concepts": { path: { list_id: number; }; query: Record<string, never>; body: Schemas["ConceptIdsIn"]; response: Schemas["AddedOut"]; status: 200; };
   "POST /v1/lists/{list_id}/course": { path: { list_id: number; }; query: Record<string, never>; body: Schemas["CourseFromListIn"]; response: Schemas["CourseAcceptedOut"]; status: 202; };
   "POST /v1/lists/{list_id}/topics/{topic_id}": { path: { list_id: number; topic_id: number; }; query: Record<string, never>; body: never; response: Schemas["AddedOut"]; status: 200; };
+  "POST /v1/study/assistant/conversations": { path: Record<string, never>; query: Record<string, never>; body: Schemas["kata_core__api__routes__study_assistant__StartIn"]; response: Schemas["ConversationOut"]; status: 201; };
+  "POST /v1/study/assistant/conversations/{conversation_id}/turns": { path: { conversation_id: number; }; query: Record<string, never>; body: Schemas["TurnIn"]; response: Schemas["ConversationOut"]; status: 200; };
   "POST /v1/study/attempts": { path: Record<string, never>; query: Record<string, never>; body: Schemas["AttemptIn"]; response: Schemas["AttemptCreated"]; status: 201; };
   "POST /v1/study/daily/items/{point_id}/answer": { path: { point_id: number; }; query: Record<string, never>; body: Schemas["kata_core__api__routes__study_daily__AnswerIn"]; response: Schemas["kata_core__api__routes__study_daily__AnswerOut"]; status: 200; };
   "POST /v1/study/goals": { path: Record<string, never>; query: Record<string, never>; body: Schemas["kata_core__api__routes__study_goals__GoalIn"]; response: Schemas["kata_core__api__routes__study_goals__GoalOut"]; status: 201; };

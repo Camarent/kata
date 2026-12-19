@@ -1144,6 +1144,42 @@
         "title": "ConceptOut",
         "type": "object"
       },
+      "ConversationOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "page_title": {
+            "title": "Page Title",
+            "type": "string"
+          },
+          "page_url": {
+            "title": "Page Url",
+            "type": "string"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/TurnOut"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "mode",
+          "page_url",
+          "page_title",
+          "turns"
+        ],
+        "title": "ConversationOut",
+        "type": "object"
+      },
       "CountsOut": {
         "properties": {
           "known": {
@@ -5155,6 +5191,124 @@
         "title": "TrackPlanOut",
         "type": "object"
       },
+      "TurnIn": {
+        "properties": {
+          "button": {
+            "anyOf": [
+              {
+                "enum": [
+                  "explain_back",
+                  "quiz",
+                  "calibrate",
+                  "daily",
+                  "report"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Button"
+          },
+          "concept_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "page_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Page Url",
+            "type": "string"
+          },
+          "selection": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Selection",
+            "type": "string"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "title": "TurnIn",
+        "type": "object"
+      },
+      "TurnOut": {
+        "properties": {
+          "ask_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ref_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Id"
+          },
+          "ref_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Kind"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "selection": {
+            "title": "Selection",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "text",
+          "selection",
+          "ask_id",
+          "ref_kind",
+          "ref_id"
+        ],
+        "title": "TurnOut",
+        "type": "object"
+      },
       "UsageIn": {
         "properties": {
           "micro_usd": {
@@ -5483,6 +5637,38 @@
           "counts"
         ],
         "title": "TopicOut",
+        "type": "object"
+      },
+      "kata_core__api__routes__study_assistant__StartIn": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "assistant",
+              "explain_back",
+              "quiz",
+              "daily",
+              "offer"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "page_title": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Page Title",
+            "type": "string"
+          },
+          "page_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Page Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "StartIn",
         "type": "object"
       },
       "kata_core__api__routes__study_calibration__AnswerIn": {
@@ -14029,6 +14215,202 @@
           }
         ],
         "summary": "Get Ask",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/assistant/conversations": {
+      "post": {
+        "description": "Open a conversation for one mode on the page the caller is reading.",
+        "operationId": "start_assistant_v1_study_assistant_conversations_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__study_assistant__StartIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start Assistant",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/assistant/conversations/{conversation_id}": {
+      "get": {
+        "description": "One conversation of the caller with its turns. 404 for a missing one and for another user's.",
+        "operationId": "get_assistant_v1_study_assistant_conversations__conversation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no conversation with this id for the caller"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Assistant",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/assistant/conversations/{conversation_id}/turns": {
+      "post": {
+        "description": "Store the caller's turn; a button turn creates its study object and records it.",
+        "operationId": "post_assistant_turn_v1_study_assistant_conversations__conversation_id__turns_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no conversation or button target with this id for the caller"
+          },
+          "422": {
+            "description": "a button turn without the concept it needs"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Assistant Turn",
         "x-kata-auth": "user"
       }
     },
