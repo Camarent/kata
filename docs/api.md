@@ -181,6 +181,10 @@ Notes:
 | POST | /v1/study/quizzes | user |  | authorization | none | 201 QuizOut | 422 Validation Error |
 | GET | /v1/study/quizzes/{quiz_id} | user |  | quiz_id, authorization | none | 200 QuizOut | 404 no quiz with this id for the caller; 422 Validation Error |
 | POST | /v1/study/quizzes/{quiz_id}/items/{pos}/answer | user |  | quiz_id, pos, authorization | kata_core__api__routes__study_quiz__AnswerIn | 200 kata_core__api__routes__study_quiz__AnswerOut | 404 no quiz item with this id for the caller; 409 the item is already answered or awaiting its model grade; 422 Validation Error; 503 the study_quick model chain is not configured |
+| GET | /v1/study/reports | user |  | authorization | none | 200 list of ReportOut | 422 Validation Error |
+| POST | /v1/study/reports | user |  | authorization | ReportIn | 201 ReportOut | 404 the concept or point is not visible to the caller; 422 Validation Error |
+| POST | /v1/study/reports/{report_id}/accept | user |  | report_id, authorization | none | 200 ReportOut | 404 no report of the caller has this id; 422 Validation Error |
+| POST | /v1/study/reports/{report_id}/reject | user |  | report_id, authorization | none | 200 ReportOut | 404 no report of the caller has this id; 422 Validation Error |
 | GET | /v1/syllabi | user | syllabus | limit, before_id, authorization | none | 200 SyllabusPageOut | 422 limit outside 1..100 |
 | POST | /v1/syllabi | user | syllabus | authorization | SyllabusIn | 201 SyllabusOut; 202 SyllabusOut | 413 text over [syllabus] max_bytes; 422 blank text or parse error |
 | DELETE | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 204 none | 404 syllabus not found or not the caller's; 422 Validation Error |

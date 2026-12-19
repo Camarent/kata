@@ -134,6 +134,8 @@ export interface Schemas {
   QuizOut: { id: number; items: Schemas["QuizItemOut"][]; };
   ReassignIn: { from_concept_id: number; to_concept_id: number; topic_id: number; word: string; };
   RegeneratePreviewOut: { added: Schemas["CarriedConceptOut"][]; carried: Schemas["CarriedConceptOut"][]; dropped: Schemas["CarriedConceptOut"][]; };
+  ReportIn: { entity: "concept" | "point"; entity_id: number; note?: string; };
+  ReportOut: { created_at: string; entity: "concept" | "point"; entity_id: number; id: number; note: string; prior_trust: string | null; reviewed_at: string | null; status: "open" | "accepted" | "rejected"; };
   ResultIn: { passed: boolean; picked_topic_ids: number[]; result_date: string; score: string; };
   ResultRequest: { category: string; topic: string; };
   ReviewConceptOut: { added_at: string; concept_id: number; label: string; last_viewed_at: string | null; relevance: number; state: string; };
@@ -255,6 +257,7 @@ export interface Routes {
   "GET /v1/study/known": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["KnownOut"][]; status: 200; };
   "GET /v1/study/profile": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ProfileOut"]; status: 200; };
   "GET /v1/study/quizzes/{quiz_id}": { path: { quiz_id: number; }; query: Record<string, never>; body: never; response: Schemas["QuizOut"]; status: 200; };
+  "GET /v1/study/reports": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ReportOut"][]; status: 200; };
   "GET /v1/syllabi": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["SyllabusPageOut"]; status: 200; };
   "GET /v1/syllabi/{syllabus_id}": { path: { syllabus_id: number; }; query: Record<string, never>; body: never; response: Schemas["SyllabusOut"]; status: 200; };
   "GET /v1/tracks": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["TrackPageOut"]; status: 200; };
@@ -323,6 +326,9 @@ export interface Routes {
   "POST /v1/study/attempts": { path: Record<string, never>; query: Record<string, never>; body: Schemas["AttemptIn"]; response: Schemas["AttemptCreated"]; status: 201; };
   "POST /v1/study/quizzes": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["QuizOut"]; status: 201; };
   "POST /v1/study/quizzes/{quiz_id}/items/{pos}/answer": { path: { quiz_id: number; pos: number; }; query: Record<string, never>; body: Schemas["kata_core__api__routes__study_quiz__AnswerIn"]; response: Schemas["kata_core__api__routes__study_quiz__AnswerOut"]; status: 200; };
+  "POST /v1/study/reports": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ReportIn"]; response: Schemas["ReportOut"]; status: 201; };
+  "POST /v1/study/reports/{report_id}/accept": { path: { report_id: number; }; query: Record<string, never>; body: never; response: Schemas["ReportOut"]; status: 200; };
+  "POST /v1/study/reports/{report_id}/reject": { path: { report_id: number; }; query: Record<string, never>; body: never; response: Schemas["ReportOut"]; status: 200; };
   "POST /v1/syllabi": { path: Record<string, never>; query: Record<string, never>; body: Schemas["SyllabusIn"]; response: Schemas["SyllabusOut"]; status: 201 | 202; };
   "POST /v1/tracks": { path: Record<string, never>; query: Record<string, never>; body: Schemas["TrackIn"]; response: Schemas["TrackOut"]; status: 201; };
   "POST /v1/tracks/{track_id}/decision-points": { path: { track_id: number; }; query: Record<string, never>; body: Schemas["PointIn"]; response: Schemas["PointOut"]; status: 201; };
