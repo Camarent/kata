@@ -95,9 +95,9 @@ def plan_session(
     """
     retests = set(retest_point_ids)
     failed_qtypes = retest_failed_qtypes or {}
-    prerequisites = _prerequisite_map(requires)
+    prerequisites = prerequisite_map(requires)
     states = {item.concept: item.state for item in known}
-    visible = [point for point in candidates if _is_visible(point, user_id)]
+    visible = [point for point in candidates if is_visible(point, user_id)]
     by_id = {point.point_id: point for point in visible}
     hooked = [
         _retest_point(by_id[point_id], failed_qtypes.get(point_id))
@@ -109,7 +109,7 @@ def plan_session(
         for point in visible
         if point.point_id not in retests
         and _is_due_or_new(point, now)
-        and (point.state == "review" or _requires_ready(point.concept, prerequisites, states))
+        and (point.state == "review" or requires_ready(point.concept, prerequisites, states))
     ]
     eligible.sort(key=_plan_key)
     ordered = [*hooked, *_space_concepts(eligible)]
@@ -156,7 +156,8 @@ def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
-def _is_visible(point: CandidatePoint, user_id: str) -> bool:
+def is_visible(point: CandidatePoint, user_id: str) -> bool:
+    """False for merged or reported points and for another user's private point."""
     if point.merged or point.reported:
         return False
     return point.owner is None or point.owner == user_id
@@ -175,7 +176,7 @@ def _plan_key(point: CandidatePoint) -> tuple[int, bool, float]:
     return (point.priority, False, point.retrievability)
 
 
-def _prerequisite_map(requires: Sequence[Edge]) -> dict[str, list[str]]:
+def prerequisite_map(requires: Sequence[Edge]) -> dict[str, list[str]]:
     """Map each concept to the concepts it requires directly (`source` requires `target`)."""
     prerequisites: dict[str, list[str]] = {}
     for edge in requires:
@@ -184,7 +185,7 @@ def _prerequisite_map(requires: Sequence[Edge]) -> dict[str, list[str]]:
     return prerequisites
 
 
-def _requires_ready(
+def requires_ready(
     concept: str, prerequisites: dict[str, list[str]], states: dict[str, str]
 ) -> bool:
     """True when every requires concept within MAX_REQUIRES_DEPTH hops is learning or known.
