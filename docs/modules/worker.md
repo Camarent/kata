@@ -135,6 +135,12 @@ Who calls it: the job handlers, through `Router.route` and `Router.route_vision`
 
 How it differs from a direct cloud provider: a direct provider would hold the API key in the worker's config and call the API from the worker process. Here the key stays in the add-on, the worker only sees the answer, and the cloud call uses the same relay and polling code as the local call. The config side is explained in [configuration](../configuration.md).
 
+## Study ask job (`study.ask`)
+
+The handler `handle` in `worker/kata_worker/handlers/study_ask.py` reads the payload with `read_request` and runs one prompt
+through the model route. It accepts only the task classes in `STUDY_CLASSES` (`study_quick`, `tutor`); any other class fails the job.
+It posts the raw reply as the job output, `raw`. Parsing and the line format are core's (`study/job_kinds.py`, `study/lines.py`).
+
 ## Depends on / used by
 - Depends on: `core/` (`kata_core.config.Config`) for settings; `kata_core.egress.scanner` (`scan`) on the core side; the core HTTP API (`/jobs/next` with `kind` query, `/jobs/{id}/result`, `/jobs/{id}/output`, `/jobs/{id}/fail`, and the relay routes the client providers use).
 - Routing config: `[models]`, `[model_tiers]` and `[model_chains]` in [config/kata.example.toml](../../config/kata.example.toml) give each task class its tiers; `[relay]` holds `timeout_seconds`, `max_tokens`, `presence_window_seconds`, `max_request_bytes` and `max_chunk_bytes`.

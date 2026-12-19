@@ -183,6 +183,12 @@ Separate from the dojo course exam above. Exam mode records the owner's answers 
 - Screens: [extension/src/ui/panel/examModeResult.tsx](../../extension/src/ui/panel/examModeResult.tsx) (`em-result`, `renderExamModeResult`) and [extension/src/ui/panel/examModeProposals.tsx](../../extension/src/ui/panel/examModeProposals.tsx) (`em-proposals`, `renderExamModeProposals`), both registered in [extension/src/ui/panel/screens.ts](../../extension/src/ui/panel/screens.ts); the mode switch is [extension/src/ui/panel/examModeSwitch.tsx](../../extension/src/ui/panel/examModeSwitch.tsx).
 - Pin dot: [extension/src/ui/card/pinView.tsx](../../extension/src/ui/card/pinView.tsx) draws a small red dot (`pin-exam-dot`) on the floating pin while exam mode is on. The controller `mountPin` in [extension/src/ui/card/pin.tsx](../../extension/src/ui/card/pin.tsx) owns the state and draws the view again on each change.
 
+## Report wrong (study)
+
+`ReportWrong` in `extension/src/ui/reportWrong.tsx` is the shared "this is wrong" control. It posts a report for a concept or a point
+and is used by the card and by the panel graph view. The report stays private to the reporter; the server lowers the trust of the
+entity to provisional until the report is reviewed.
+
 ## UI layers
 - Side panel: Preact components written in JSX under `extension/src/ui/` (the panel screens, `ui/panel/`). They are mounted with `mountPreact` or `mountPreactRoot` ([extension/src/ui/jsx/mount.tsx](../../extension/src/ui/jsx/mount.tsx)). Preact is pinned at 11.3.0.
 - Web Awesome (`@awesome.me/webawesome`, pinned at 3.15.0, core components only, no Pro tier) is used in the panel only. [extension/src/ui/jsx/webAwesome.ts](../../extension/src/ui/jsx/webAwesome.ts) imports each component it uses on its own, so the rest of the library stays out of the bundle. `loadWebAwesome` sets the base path to the `webawesome/` folder that the build copies into the add-on, so no asset comes from a CDN.

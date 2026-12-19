@@ -2,6 +2,102 @@
 
 Status note: the entries on server model calls (cost cap, provider chains and routing defaults, needs-cloud refusal, provider and model keys, the real-model smoke, the relay breaker) describe the code before client-cloud phase 2. The entry "Server stops calling models; the add-on makes every model call" supersedes them.
 
+## Study scheduler: power forgetting curve, SM-2 rejected (L4, L5)
+
+The personal scheduler keeps a stability S and a difficulty D (1 to 10) per user and point. Recall after t days
+is R(t) = (1 + t / (9 S)) ** -1, and the next interval for a target retention r is 9 S (1 / r - 1). The curve is
+the power curve with decay -1 and factor 9 (original FSRS form); the default weights follow FSRS-4.5. The weights
+are named constants, so no dependency is added.
+The verdict maps to a rating: correct is Good, partial is Hard, wrong is Again, and skipped changes nothing.
+
+Option A, this model, was chosen. Option B, SM-2 with its ease factor, was rejected. It has no retention target, so it cannot aim at the 70 to 85 percent band
+that the profile allows. Pure code takes `now` as an argument and reads no clock. The point state is a cache: a
+pure replay of the attempts rebuilds it, and a test checks that incremental updates equal the replay.
+
+## Study model calls: core builds prompts, replies are lines (L8)
+
+Core builds every study prompt, one prompt version per purpose. It queues a `study.ask` job with the task class,
+the purpose, the prompt and the ids the reply refers to. The worker handler accepts only the task classes in its
+allow-list, `study_quick` and `tutor`, and posts the raw reply back. The output hook dispatches on the purpose and
+parses the reply.
+
+Every model reply is a line format, `KIND|field|field`, parsed by code. A reply is never model JSON. Unknown kinds
+and wrong field counts are dropped. A request returns a pending ask id, and the client polls for the answer, the
+same way the summary route works. Tests feed canned line replies, so no test calls a model.
+
+## Study task classes: study_quick and tutor (L9)
+
+Two task classes exist. `study_quick` (chain `kata-l`, then `low`) covers question rewrites and answer grading,
+where one mistake is transient. `tutor` (chain `kata-m`, then `mid`) covers explain-back comparison, connections,
+calibration follow-ups, transcript extraction and assistant replies, whose output is saved or shown as teaching.
+The model names live in configuration only. Cloud-only setups work because local tiers drop when local models are
+disabled. The `[study]` section holds the limits: target retention, caps, probe sizes and text caps.
+
+## Study reports: a wrong fact drops to provisional trust (L11)
+
+A user reports a concept or a point as wrong. The report keeps the trust it replaced, and the entity drops to
+provisional trust through the graph store, with a version row. A point with an open or accepted report is left
+out of every quiz, for every user, so a wrong public fact is not asked. Reject restores the saved trust and returns
+the point to quizzes. Accept keeps it provisional. Nothing is deleted, and a report note stays private to the
+reporter. The review list returns the caller's own reports. The shared `ReportWrong` component serves both the
+card and the panel graph view.
+
+## Study table: attempts
+
+`study_attempts` is append-only. Each row is one scored attempt on a point or a concept, with a CHECK that names
+exactly one of them. The mode, question type, verdict, wrong kind and grader are stored as columns, not as JSON.
+There is no update or delete route. Every read filters by the user from the token.
+
+## Study table: known concepts and history
+
+`study_known` holds the state (new, learning or known) and the confidence (provisional, confirmed or built) of each
+concept, per user. Each change also writes a `study_known_history` row in the same transaction, with the reason and
+the attempt id. Old concept marks are neither read nor written. Merged concepts resolve through `merged_into` on
+read. A state or confidence never goes down, except a failed cold test, which is the only reason that lowers Known.
+
+## Study table: point state and profile
+
+`study_point_state` caches the stability, difficulty, counts and next review of each point and user. The pure replay
+in the scheduler is the source of truth. `study_profile` holds one row per user with target retention, daily
+limits, seconds per item, interval bias and the notify flag. Values are clamped on write and on read, so a stored
+row cannot leave its range. A user without a row reads the defaults.
+
+## Study table: reports
+
+`study_reports` holds one row per report: the entity (concept or point), the note, the status (open, accepted or
+rejected), the prior trust and the review time. Rows are never deleted. Only the reporter may read the note.
+
+## Study table: question cache
+
+`study_question_cache` holds the rewritten question text for a point and question type when the stored question is
+not used. Public points use a cache row with no owner. Each row carries its prompt version, so a new prompt version
+does not reuse old text.
+
+## Study tables: quizzes and quiz items
+
+`study_quizzes` and `study_quiz_items` hold one quiz per run. Each item is one point, with its question type, its
+question text and the attempt it was answered with. A point is answered once per quiz. Points are chosen by the
+session planner, which skips reported points.
+
+## Study table: misconceptions
+
+`study_misconceptions` opens a row when a wrong attempt names a confused concept or a wrong fact. The row is due
+after a configured number of days, and the retest attempt closes it as fixed or again. Only the attempt writer
+opens these rows.
+
+## Study tables: conversations and turns
+
+`study_conversations` holds one assistant conversation with its mode, state, page address and times. `study_turns`
+holds each message, from the user or from kata, with the optional selection text and the ask id. Turns hold text
+only. Study text never enters a graph row.
+
+## Superseded owner decisions for point review (L25)
+
+The owner decisions "no due, kata does no scheduling" (the UI redesign notes, decisions 39 and 48) are superseded
+for point review by roadmap step 5, recorded on 2026-12-17. Course rungs still follow the dojo ladder. Decisions 19
+and 36, "never lowered", stay in force for quizzes and exams. Only a failed cold test lowers Known, and it writes a
+history row.
+
 ## Local model calls reach the worker through the add-on relay
 
 The worker runs the local model, but a client (the browser add-on, or any client that asks for a
