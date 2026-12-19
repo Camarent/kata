@@ -8,7 +8,7 @@
 
 export const CARD_RULES_CSS = `
 :host { color: var(--color-text); }
-.kata-float { position: absolute; z-index: var(--z-float); right: 20px; bottom: 20px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.4; }
+.kata-float { position: fixed; z-index: var(--z-float); right: 20px; bottom: 20px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.4; }
 .pinwrap { display: flex; align-items: center; gap: var(--space-2); color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 28px; padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-1); box-shadow: var(--shadow); }
 .pinbtn { min-height: 36px; min-width: 36px; background: none; border: 0; padding: var(--space-0-5); border-radius: 50%; cursor: pointer; color: var(--color-text); display: flex; }
 .pinbtn svg { width: 36px; height: 36px; }
