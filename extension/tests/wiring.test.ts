@@ -1980,7 +1980,8 @@ describe("content script floating UI mount", () => {
           ],
         },
       });
-      await vi.waitFor(() => expect(scanStatus()).toBe("error"));
+      // The error state is the shared error banner, not a status line.
+      await vi.waitFor(() => expect(deep(".card-scan .banner.err")).not.toBeNull());
     } finally {
       ui.dispose();
     }

@@ -68,6 +68,10 @@ const ALLOWED_LITERALS: ReadonlyMap<string, string> = new Map([
     "the popover caret straddles the popover top edge by half its 10 px square less the border; no spacing step matches",
   ],
   [
+    "margin-left: auto",
+    "the scan strip's first button is pushed to the row's end; an auto margin is a layout idiom, not a scale step",
+  ],
+  [
     "padding-left: 18px",
     "the top-gap list indent clears its bullet; no spacing step matches",
   ],
