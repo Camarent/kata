@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
+from kata_core.config import ConfigError
 from kata_core.study.transcripts import (
     Offer,
     TRANSCRIPT_STATUS_PENDING,
@@ -75,7 +76,7 @@ def post_transcript(body: TranscriptIn, ctx: Caller, conn: Conn) -> TranscriptQu
         job_id = queue_transcript(conn, ctx.user_id, body.text)
     except TranscriptTooLong as err:
         raise HTTPException(status_code=413, detail=str(err)) from err
-    except ValueError as err:
+    except (ValueError, ConfigError) as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
     return TranscriptQueuedOut(job_id=job_id, status=TRANSCRIPT_STATUS_PENDING)
 

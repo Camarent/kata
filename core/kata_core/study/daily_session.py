@@ -18,7 +18,6 @@ from typing import Any, Final, Literal
 
 import psycopg
 
-from kata_core.config import STUDY_SECTION, process_config
 from kata_core.study.asks import GRADE, STUDY_ASK_KIND
 from kata_core.study.cold_tests import (
     COLD_TEST_MODE,
@@ -32,6 +31,7 @@ from kata_core.study.grading import GRADER_EXACT, GradeResult, grade_recall, is_
 from kata_core.study.scheduler import Verdict
 from kata_core.study.quizzes import known_states, load_candidates, requires_edges
 from kata_core.study.session import CandidatePoint, is_visible
+from kata_core.study.settings import study_setting_int
 
 DAILY_MODE = "daily"
 # Advisory lock key of one item: `DAILY_LOCK_KEY_PREFIX` + "user_id:point_id", seeded by DAILY_LOCK_SEED.
@@ -168,10 +168,7 @@ def _goal_concepts(conn: psycopg.Connection[Any], user_id: int) -> set[str]:
 
 
 def _cold_interval_days() -> int:
-    study = process_config().sections.get(STUDY_SECTION, {})
-    if COLD_INTERVAL_KEY not in study:
-        return DEFAULT_COLD_INTERVAL_DAYS
-    return int(study[COLD_INTERVAL_KEY])
+    return study_setting_int(COLD_INTERVAL_KEY, DEFAULT_COLD_INTERVAL_DAYS)
 
 
 def _answered_today(

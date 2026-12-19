@@ -265,7 +265,7 @@ def test_follow_up_asks_about_the_first_missed_core_point(db: ScratchDatabase) -
 
 def test_retest_gap_comes_from_the_config(db: ScratchDatabase) -> None:
     config = Config(sections={STUDY_SECTION: {RETEST_DAYS_KEY: 14}})
-    with patch("kata_core.study.explain_back.process_config", return_value=config):
+    with patch("kata_core.study.settings.process_config", return_value=config):
         with db.connect() as conn:
             alice = _user(conn, "alice")
             ids = _seed(conn)
@@ -279,7 +279,7 @@ def test_retest_gap_comes_from_the_config(db: ScratchDatabase) -> None:
 
 def test_retest_gap_falls_back_to_the_default_when_the_key_is_missing(db: ScratchDatabase) -> None:
     config = Config(sections={STUDY_SECTION: {}})
-    with patch("kata_core.study.explain_back.process_config", return_value=config):
+    with patch("kata_core.study.settings.process_config", return_value=config):
         with db.connect() as conn:
             alice = _user(conn, "alice")
             ids = _seed(conn)
@@ -293,7 +293,7 @@ def test_retest_gap_falls_back_to_the_default_when_the_key_is_missing(db: Scratc
 
 def test_invalid_retest_days_in_config_raises_and_writes_no_row(db: ScratchDatabase) -> None:
     with patch(
-        "kata_core.study.explain_back.process_config",
+        "kata_core.study.settings.process_config",
         side_effect=ConfigError(
             "study.misconception_retest_days must be a whole number of days >= 1"
         ),

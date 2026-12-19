@@ -16,7 +16,6 @@ from typing import Any
 
 import psycopg
 
-from kata_core.config import STUDY_SECTION, process_config
 from kata_core.graph.reads import concept_detail
 from kata_core.jobs.queue import get_job
 from kata_core.study.asks import (
@@ -39,6 +38,7 @@ from kata_core.study.prompts import (
     build_explain_back_prompt,
 )
 from kata_core.study.scheduler import Verdict
+from kata_core.study.settings import study_setting_int
 
 # Keys of the ask's ref_ids besides the point labels: the canonical concept id and how many of the
 # labelled points are core (labels 1..core_count are core, the rest detail).
@@ -53,10 +53,7 @@ def _retest_days() -> int:
 
     A key that is present is taken as loaded: a bad value raises ConfigError to the caller.
     """
-    study = process_config().sections.get(STUDY_SECTION, {})
-    if RETEST_DAYS_KEY not in study:
-        return DEFAULT_RETEST_DAYS
-    return int(study[RETEST_DAYS_KEY])
+    return study_setting_int(RETEST_DAYS_KEY, DEFAULT_RETEST_DAYS)
 
 
 COVERED = "COVERED"

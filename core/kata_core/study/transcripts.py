@@ -13,13 +13,13 @@ from typing import Any, Final
 
 import psycopg
 
-from kata_core.config import STUDY_SECTION, process_config
 from kata_core.jobs.queue import get_job
 from kata_core.study.asks import STUDY_ASK_KIND, TRANSCRIPT, TUTOR, Ask, ask_from_job, queue_ask
 from kata_core.study.concept_names import resolve_concept_names
 from kata_core.study.known import DEFAULT_CONFIDENCE, set_known
 from kata_core.study.lines import ParsedLine
 from kata_core.study.prompts import build_transcript_prompt
+from kata_core.study.settings import study_setting_int
 
 TRANSCRIPT_KEY = "transcript"
 OFFER_KIND = "OFFER"
@@ -53,10 +53,7 @@ class Offer:
 
 def transcript_max_chars() -> int:
     """Return [study].transcript_max_chars, or the default when the config lacks the key."""
-    study = process_config().sections.get(STUDY_SECTION, {})
-    if TRANSCRIPT_MAX_CHARS_KEY not in study:
-        return DEFAULT_TRANSCRIPT_MAX_CHARS
-    return int(study[TRANSCRIPT_MAX_CHARS_KEY])
+    return study_setting_int(TRANSCRIPT_MAX_CHARS_KEY, DEFAULT_TRANSCRIPT_MAX_CHARS)
 
 
 def queue_transcript(conn: psycopg.Connection[Any], user_id: int, text: str) -> int:

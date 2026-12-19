@@ -101,7 +101,7 @@ def test_queue_stores_the_pasted_text_and_queues_a_tutor_transcript_ask(
 
 
 def test_text_over_the_configured_cap_is_refused_and_stores_nothing(db: ScratchDatabase) -> None:
-    with patch("kata_core.study.transcripts.process_config", return_value=_limit(SMALL_LIMIT)):
+    with patch("kata_core.study.settings.process_config", return_value=_limit(SMALL_LIMIT)):
         with db.connect() as conn:
             alice = _user(conn, "alice")
             with pytest.raises(TranscriptTooLong):
@@ -111,7 +111,7 @@ def test_text_over_the_configured_cap_is_refused_and_stores_nothing(db: ScratchD
 
 
 def test_default_cap_applies_when_the_config_lacks_the_key(db: ScratchDatabase) -> None:
-    with patch("kata_core.study.transcripts.process_config", return_value=Config(sections={})):
+    with patch("kata_core.study.settings.process_config", return_value=Config(sections={})):
         with db.connect() as conn:
             alice = _user(conn, "alice")
             with pytest.raises(TranscriptTooLong):
@@ -219,7 +219,7 @@ def test_route_queues_a_transcript_and_returns_offers_once_answered(
 
 def test_route_refuses_text_over_the_cap_with_413(db: ScratchDatabase, client: TestClient) -> None:
     _, headers = bearer_and_user(db, "alice")
-    with patch("kata_core.study.transcripts.process_config", return_value=_limit(SMALL_LIMIT)):
+    with patch("kata_core.study.settings.process_config", return_value=_limit(SMALL_LIMIT)):
         response = client.post(TRANSCRIPTS, json={"text": "x" * (SMALL_LIMIT + 1)}, headers=headers)
     assert response.status_code == 413
 
@@ -228,6 +228,15 @@ def test_route_refuses_blank_text_with_422(db: ScratchDatabase, client: TestClie
     _, headers = bearer_and_user(db, "alice")
     response = client.post(TRANSCRIPTS, json={"text": "   "}, headers=headers)
     assert response.status_code == 422
+
+
+def test_route_maps_a_bad_configured_cap_to_422(db: ScratchDatabase, client: TestClient) -> None:
+    _, headers = bearer_and_user(db, "alice")
+    bad = Config(sections={STUDY_SECTION: {TRANSCRIPT_MAX_CHARS_KEY: "many"}})
+    with patch("kata_core.study.settings.process_config", return_value=bad):
+        response = client.post(TRANSCRIPTS, json={"text": TRANSCRIPT_TEXT}, headers=headers)
+    assert response.status_code == 422
+    assert "transcript_max_chars" in response.json()["detail"]
 
 
 def test_accept_never_lowers_a_higher_stored_state(db: ScratchDatabase) -> None:
