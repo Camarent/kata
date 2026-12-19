@@ -11,7 +11,8 @@ from typing import Any, Literal
 import psycopg
 from psycopg.types.json import Jsonb
 
-from kata_core.events.envelope import Envelope
+from kata_core.events.envelope import PROJECT_CHECK_TYPE, Envelope
+from kata_core.study.project_check import record_project_check
 
 IngestResult = Literal["accepted", "duplicate"]
 
@@ -39,4 +40,8 @@ def ingest(
             Jsonb(env.payload),
         ),
     ).fetchone()
-    return "duplicate" if row is None else "accepted"
+    if row is None:
+        return "duplicate"
+    if env.type == PROJECT_CHECK_TYPE:
+        record_project_check(conn, user_id, env.payload, env.occurred_at)
+    return "accepted"

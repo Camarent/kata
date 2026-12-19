@@ -56,7 +56,8 @@ def _envelope(event_id: str = "evt-1", payload: dict[str, Any] | None = None) ->
 
 
 @pytest.mark.parametrize(
-    "event_type", ["terminal.command", "terminal.error", "editor.vim", "editor.emacs-29"]
+    "event_type",
+    ["terminal.command", "terminal.error", "editor.vim", "editor.emacs-29", "project.check"],
 )
 def test_allowed_types_are_accepted(event_type: str) -> None:
     result = validate(_raw(type=event_type), NOW)
