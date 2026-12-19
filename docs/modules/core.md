@@ -447,7 +447,9 @@ Invariants and gotchas:
 
 ## Study (`core/kata_core/study/`)
 
-Schema: [core/migrations/0034_study_core.sql](../../core/migrations/0034_study_core.sql) (with its down file) holds the `study_` tables.
+Schema: [core/migrations/0034_study_core.sql](../../core/migrations/0034_study_core.sql) (with its down file) holds the phase 1 `study_` tables;
+[core/migrations/0035_study_goals.sql](../../core/migrations/0035_study_goals.sql) (additive only, with its down file) adds `study_goals`,
+`study_goal_concepts`, `study_cold_tests`, `study_transcripts` and `study_offers`.
 
 Pure modules and store modules, split by job: the scheduler (`scheduler`, FSRS-style, `now` passed in), the session planner and profile
 adaptation (`session`, `profile`), the attempt writer (`attempts`), known concepts and history (`known`), reports (`reports`), quizzes
@@ -456,6 +458,16 @@ misconceptions (`misconceptions`), connections (`connections`) and the model-ask
 every prompt and queues a `study.ask` job; the output hook parses the line reply by purpose. Routes live in the `study*` modules under
 `core/kata_core/api/routes/` (`study` for attempts, profile, known and the ask poll; `study_reports`, `study_quiz`, `study_explain`, `study_calibration`). The decisions behind the package are in
 [docs/decisions.md](../decisions.md).
+
+Phase 2 modules and routes, all per user and under `/v1/study`:
+- Goals: [core/kata_core/study/goals.py](../../core/kata_core/study/goals.py) `create_goal` (:83), `list_goals` (:99), `archive_goal` (:113), `import_track_concepts` (:128, resolves the linked track's concept names with `resolve_concept_names` and reports an unmatched count); routes [core/kata_core/api/routes/study_goals.py](../../core/kata_core/api/routes/study_goals.py) prefix `/v1/study/goals` (:32): create, list, archive, import.
+- Concept name resolver: [core/kata_core/study/concept_names.py](../../core/kata_core/study/concept_names.py) `resolve_concept_names` (:38) - normalise, alias, canonical, with an unmatched count; used by goals import and the project-check event.
+- Daily: [core/kata_core/study/daily.py](../../core/kata_core/study/daily.py) `plan_daily` (:28) - pure planner, 3 lowest-R due or near-due points plus 1 new core goal point with prerequisites met; [core/kata_core/study/daily_session.py](../../core/kata_core/study/daily_session.py) `daily_items` (:79), `answer_daily_item` (:84) build the day with the lazy cold test and answer one item; routes [core/kata_core/api/routes/study_daily.py](../../core/kata_core/api/routes/study_daily.py) prefix `/v1/study/daily` (:30): `GET /v1/study/daily`, `POST /v1/study/daily/items/{point_id}/answer`.
+- Cold tests: [core/kata_core/study/cold_tests.py](../../core/kata_core/study/cold_tests.py) `pick_cold_test` (:51) - lazy pick when the daily session is built, one per `[study] cold_test_interval_days` (30), deterministic by user and month; `record_cold_test_answer` (:88) - a fail lowers known to learning with a history row, a pass keeps; the only path that lowers known.
+- Transcripts: [core/kata_core/study/transcripts.py](../../core/kata_core/study/transcripts.py) `queue_transcript` (:62) - refuses empty or over `[study] transcript_max_chars`; `apply_reply` (:90) parses `OFFER|name|why` lines and clears the transcript body in the same step it marks it extracted; `accept_offer` (:152), `dismiss_offer` (:175); never writes a kg row. Routes [core/kata_core/api/routes/study_transcripts.py](../../core/kata_core/api/routes/study_transcripts.py) prefix `/v1/study/transcripts` (:25).
+- Assistant: [core/kata_core/study/assistant.py](../../core/kata_core/study/assistant.py) `start_conversation` (:180), `post_turn` (:199) - one conversation per mode, mode buttons dispatch by name (explain back, quiz, calibrate, today's five minutes, report wrong), free text gets a tutor reply ([assistant_reply.py](../../core/kata_core/study/assistant_reply.py)); turns never enter a kg row. Routes [core/kata_core/api/routes/study_assistant.py](../../core/kata_core/api/routes/study_assistant.py) prefix `/v1/study/assistant` (:33): conversations, turns.
+- `project.check` event: [core/kata_core/events/envelope.py](../../core/kata_core/events/envelope.py) `PROJECT_CHECK_TYPE` (:21) is a known type; [core/kata_core/events/store.py](../../core/kata_core/events/store.py):45-46 calls [core/kata_core/study/project_check.py](../../core/kata_core/study/project_check.py) `parse_project_check` (:48) and `record_project_check` (:74), which write one build attempt per concept and set known with confidence `built` only when the check passed; a failed check never lowers known.
+- Study limits come from the `[study]` section ([config/kata.example.toml](../../config/kata.example.toml)): `target_retention` (validated 0.70..0.85 in [core/kata_core/config.py](../../core/kata_core/config.py)), `daily_cap`, `daily_minutes`, `calibration_*`, `misconception_retest_days`, `cold_test_interval_days`, `transcript_max_chars`, `selection_max_chars`; the `study.ask` model classes are `study_quick` and `tutor` ([asks.py](../../core/kata_core/study/asks.py) `TASK_CLASSES`, :22).
 
 ## Knowledge graph (`core/kata_core/graph/`)
 The graph lives in the `kg_` tables ([core/migrations/0033_kata_graph.sql](../../core/migrations/0033_kata_graph.sql)). Every write adds a `kg_versions` row, and rescans only add or update: nothing is deleted.
