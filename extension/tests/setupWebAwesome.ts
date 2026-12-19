@@ -17,14 +17,13 @@ if (typeof ElementInternals === "function") {
   if (typeof ElementInternals.prototype.setValidity !== "function") {
     ElementInternals.prototype.setValidity = function (): void {};
   }
+  // wa-input and wa-switch call setFormValue when their value changes; jsdom has no form-value surface.
   if (typeof ElementInternals.prototype.setFormValue !== "function") {
     ElementInternals.prototype.setFormValue = function (): void {};
   }
   if (!("validity" in ElementInternals.prototype)) {
-    Object.defineProperty(ElementInternals.prototype, "validity", { get: () => ({ valid: true }) });
-  }
-  // wa-input and wa-switch call setFormValue when their value changes; jsdom has no form-value surface.
-  if (typeof ElementInternals.prototype.setFormValue !== "function") {
-    ElementInternals.prototype.setFormValue = function (): void {};
+    Object.defineProperty(ElementInternals.prototype, "validity", {
+      get: () => ({ valid: true }),
+    });
   }
 }
