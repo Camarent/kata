@@ -18,11 +18,14 @@ Sources read:
    - Stage later-sweep task-10 (pin card-open listener): commit `0e59bd01` ("fix(extension): pin press handlers work while the stored position loads"), report-a87 final PASS. No repeat line quoted in that report, so no repeat proof is recorded here.
 2. `tests/browser/test_scan_quality_flow.py::test_failed_chunk_shows_one_row_then_retry_clears_it[firefox]`
    - Red in 2 of 3 split merge runs of `test-speed-build` (audit-arch-3, finding W3). Timing wait suspected; not yet traced.
-   - Status: flaky, blocks the merge gate.
+   - Test name corrected: the function in `tests/browser/test_scan_quality_flow.py` is `test_failed_chunk_shows_failed_line_then_retry_clears_it`.
+   - Cause not found: the failed chunk answers `JOB_FAILED` on its first extract job only and the retry answers with output, but no wait was traced to a missed panel redraw, which needs a real browser run to confirm.
+   - Status: flaky, open, blocks the merge gate.
    - Stage later-sweep task-9 (scan quality flow, firefox): report-a150 final PASS, change in `tests/browser/test_scan_quality_flow.py`. Stage commit `bd7a2225`: the only commit since base that touches this file (matched by file; its subject names repeat-loaded.sh, not this test). No repeat line quoted in that report, so no repeat proof is recorded here.
 3. `tests/browser/test_scan_quality_flow.py::test_stop_ends_the_scan_and_keeps_highlights[firefox]`
    - FLAKE entry 2026-12-08 (preflight run 2 of test-speed-2, 446 s). Also a `FAILED` line in the `addon-cloud-key` stage logs.
-   - Status: flaky, blocks the planner preflight.
+   - Cause not found. Read: the stop test waits for the core-side quiet window (`_scan_ended_condition`), which is time-based and reads only the stub's poll count, so the panel strip redraw does not gate it. The strip's stopped text is waited on last. Ruled out by reading: a missing held-poll baseline (the test asserts a poll ran before the stop click). Not traced to a timing edge; needs a real browser run.
+   - Status: flaky, open, blocks the planner preflight.
    - Stage later-sweep task-9 (same file, firefox): report-a150 final PASS. Stage commit `bd7a2225` (see item 2; matched by file). No repeat line quoted in that report, so no repeat proof is recorded here.
 
 ## Extras (found in the evidence; not named in the brief)
@@ -31,8 +34,8 @@ Entries are ordered by how strong the evidence is. Cause column: what the report
 
 4. `tests/browser/test_panel_cloud_key.py::test_cloud_key_round_trip[firefox]` and `[chrome]`
    - Selenium timeouts in several `addon-cloud-key` stage runs.
-   - Report-a135 (addon-cloud-key): the stub server appends bodies, received and headers from separate threads in separate statements. Overlapping requests misalign the lists, so the test reads the wrong body. Shared state; proven by reading the code, not yet by a repro.
-   - Status: flaky, probable cause known.
+   - Report-a135 (addon-cloud-key) named an append race in the stub server. That race is ruled out: `_answer` in the stub appends bodies, queries, headers and received under `record_lock`, so overlapping requests cannot misalign them. Cause not found.
+   - Status: flaky, open.
    - Stage later-sweep task-11 (cloud key round trip): commit `2069e7e7` ("fix(tests): cloud key round trip sends the neutral request and leases only cloud polls"), report-a105 (commit `03b92c08` in that report). Repeat proof in report-a105: "repeat-loaded: 10 repeats, 10 passed of 10" for firefox and chrome.
 5. `tests/browser/test_loopback_spike.py::test_background_reaches_loopback_model[chrome-granted]`
    - Red in `addon-local-model` runs ("no extension service worker within the deadline") and in `addon-model-host` report-a134 and report-a135: "flake under full-gate load, green alone (84 passed)".
@@ -44,7 +47,9 @@ Entries are ordered by how strong the evidence is. Cause column: what the report
    - Stage later-sweep task-4: report-a69 final PASS, the only change is the helper `scripts/dev/repeat-loaded.sh`, which adds the browser marker. Repeat run green, and the report quotes no count line. Not reproduced, so no test change. Stage commit not named by the report: no stage commit since base touches `tests/browser/test_list_picker.py`; the only file the report names, `scripts/dev/repeat-loaded.sh`, is touched by `348cb195` and `1cefbe87` (candidates, not confirmed).
 7. Component pin drag test in `tests/browser/test_ui_flow.py` [firefox] (exact test id not given in the report)
    - `review-fixes` report-a225: run A failed only `test_image_menu` [firefox]; run B also failed this test, which passed in run A.
-   - Status: flaky, id to confirm before the fix task.
+   - Test id: `tests/browser/test_ui_flow.py::test_component_pin_drag_is_kept_after_reload` (browser parameter from the driver fixture).
+   - Probable cause, unproven: the test reads the pin box right after the drag and again right after the reload's ready marker. The stored position is applied after load (see the pin press change), so the post-reload read can land before it. Not reproduced; a fix would wait for the position to equal the moved box, which is a narrow wait and no wider timeout. Open until a repeat run shows it.
+   - Status: flaky, open, probable cause known.
    - Stage later-sweep task-8 (Firefox component pin drag and image pin hover menu): report-a72 final PASS, both test files untouched, change in `scripts/dev/repeat-loaded.sh` and its test. Repeat proof in report-a72: "repeat-loaded: 10 repeats, 10 passed of 10", twice. Stage commit not named by the report; candidates touching `scripts/dev/repeat-loaded.sh` or `tests/scripts/test_repeat_loaded.py` since base: `348cb195`, `1cefbe87`, `89390b87` (not confirmed).
 8. `tests/e2e/test_lesson_round_trip.py::test_lesson_round_trip`
    - `coverage` report-a31: 2 of 4 gate runs red ("no block got a topic", `r["topic"]` is None). The e2e `_test_conn` fixture commits per request; teardown timing against the worker's next request is the suspected cause. Not proven.
@@ -59,9 +64,10 @@ Entries are ordered by how strong the evidence is. Cause column: what the report
     - Selenium TimeoutException in several runs (`addon-model-host`, `addon-cloud-key` logs). No report names it as a flake, and the gate-fail pattern may be a real defect.
     - Status: fixed before this phase. Base `e42c8e3f` already sends a contract v2 relay request in `tests/browser/test_panel_local_model.py`; the add-on drops v1, so the answer never posted. It was a real defect, not a flake. The commit that added the v2 request, `d2dc9731`, is not reachable from any ref.
     - Stage later-sweep task-7 (local model panel relay answer): no stage commit touches this test since base. Report-a107 records `1cefbe87` as the hand merge of task-7, but that commit changes `scripts/dev/repeat-loaded.sh`, so it is not named here. Report-a75 final PASS, but its cause check on the earlier red was UNCLEAR and the report quotes no repeat line. No repeat proof is recorded here.
-11. `tests/browser/test_panel_signin_theme_contrast[firefox-dark]` and one light-scheme contrast test (name not given in `exam-mode` report-a185)
+11. `tests/browser/test_panel_contrast.py::test_panel_signin_theme_contrast[firefox-dark]` and one light-scheme contrast test (name not given in `exam-mode` report-a185; the test is in `test_panel_contrast.py`, not a file of the name the earlier entry gave)
     - `setup-vision` audit-context: red once under load, green on rerun. `exam-mode` report-a185: did not reproduce on rerun, no code change in stage.
-    - Status: intermittent, one red each, not repeated.
+    - Cause not found. Read: the test disables CSS transitions and animations before the first colour read and reads again until two reads agree. Ruled out: a colour read mid-fade (both guards are in place). The one red is not repeated, so no further cause can be named.
+    - Status: intermittent, open, not repeated.
 
 ## Count
 
