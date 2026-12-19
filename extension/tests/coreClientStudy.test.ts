@@ -75,6 +75,7 @@ const cases: StudyCase[] = [
         qtype: "recall",
         concept_id: 3,
         answer: "x",
+        verdict: "correct",
       }),
   },
   {
