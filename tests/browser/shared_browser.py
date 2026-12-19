@@ -6,10 +6,13 @@ as a callable, so this module never imports conftest.
 
 from __future__ import annotations
 
+import atexit
 import json
+import signal
 import urllib.request
 from collections.abc import Callable
 from contextlib import AbstractContextManager, ExitStack, suppress
+from types import FrameType
 from typing import Any
 
 import pytest
@@ -19,6 +22,8 @@ CDP_TIMEOUT_SECONDS = 20
 DEFAULT_COLOR_SCHEME = "dark"
 SHARED_HOSTS = [LOOPBACK_HOST_PATTERN]
 SHARED_BROWSERS_KEY = pytest.StashKey["_SharedBrowsers"]()
+# Signals that end a run early (a CI cancel, a closed terminal): the shared browsers must not outlive them.
+CLOSE_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 
 # Starts one driver for (browser_name, color_scheme, loopback_grant, granted_hosts); the driver quits when the context exits.
 OpenDriver = Callable[[str, str, bool, list[str]], AbstractContextManager[Any]]
@@ -75,13 +80,43 @@ def _shareable(loopback_grant: bool, granted_hosts: list[str]) -> bool:
     return loopback_grant and list(granted_hosts) == SHARED_HOSTS
 
 
+def _signal_closer(
+    shared: _SharedBrowsers, signum: int, previous: Any
+) -> Callable[[int, FrameType | None], None]:
+    """Handler that quits the shared browsers, runs the previous handler, then ends by the same signal."""
+
+    def _on_signal(received: int, frame: FrameType | None) -> None:
+        shared.close()
+        if callable(previous):
+            previous(received, frame)
+        signal.signal(signum, signal.SIG_DFL)
+        signal.raise_signal(signum)
+
+    return _on_signal
+
+
+def _close_on_exit_and_signals(shared: _SharedBrowsers) -> None:
+    """Quit the shared browsers at interpreter exit and on CLOSE_SIGNALS, chaining the earlier handlers.
+
+    A signal whose handler is SIG_IGN stays ignored. Must run in the main thread (signal.signal raises
+    ValueError elsewhere).
+    """
+    atexit.register(shared.close)
+    for signum in CLOSE_SIGNALS:
+        previous = signal.getsignal(signum)
+        if previous == signal.SIG_IGN:
+            continue
+        signal.signal(signum, _signal_closer(shared, signum, previous))
+
+
 def _shared_browsers(request: pytest.FixtureRequest) -> _SharedBrowsers:
-    """The worker's shared browsers; created on first use, quit by a config cleanup at worker exit."""
+    """The worker's shared browsers; created on first use, quit by a config cleanup, an exit hook or a signal."""
     stash = request.config.stash
     if SHARED_BROWSERS_KEY not in stash:
         shared = _SharedBrowsers()
         stash[SHARED_BROWSERS_KEY] = shared
         request.config.add_cleanup(shared.close)
+        _close_on_exit_and_signals(shared)
     return stash[SHARED_BROWSERS_KEY]
 
 
