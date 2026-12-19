@@ -24,6 +24,9 @@ const [
   PANEL_NOTE,
 ] = TEXT_CARD_MAIN;
 
+/** The assistant menu entry. Not in the screen inventory yet, so it is kept here, not in TEXT_CARD_MAIN. */
+const ASK = "Ask kata";
+
 /** Most top gaps the card lists. */
 export const TOP_GAPS_MAX = 3;
 
@@ -50,6 +53,8 @@ export interface CardMainActions {
   onSummary(): void;
   onQuiz(): void;
   onFocus(): void;
+  /** Opens the assistant screen. */
+  onAssistant(): void;
   /** Starts or ends exam mode, as the pin menu's exam mode item does. */
   onExamToggle(): void;
   onOpenPanel(): void;
@@ -103,6 +108,7 @@ export function CardMain({ state, actions }: { state: CardMainState; actions: Ca
         <Btn label={QUIZ} onClick={actions.onQuiz} cls="quiz" disabled={serverDown} />
         <Btn label={FOCUS} onClick={actions.onFocus} cls={focusOn ? "focus on" : "focus"} />
         <Btn label={EXAM_MODE_TEXT.pinMenu} onClick={actions.onExamToggle} cls={examOn ? "exam-mode on" : "exam-mode"} />
+        <Btn label={ASK} onClick={actions.onAssistant} cls="assistant" />
         <Btn label={OPEN_PANEL} onClick={actions.onOpenPanel} cls="open-panel" />
         <Btn label={COLLAPSE} onClick={actions.onCollapse} cls="x" />
       </div>

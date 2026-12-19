@@ -2,6 +2,7 @@ import { render, type ComponentChild } from "preact";
 import { CardMain, type PageCounts } from "./ui/card/cardMain";
 import type { ScanStatus } from "./ui/card/cardScan";
 import { CardQuiz } from "./ui/card/cardQuiz";
+import { CardAssistant, type AssistantApi } from "./ui/card/cardAssistant";
 import { contentExamMode, toggleExamMode } from "./examModeContent";
 import { isFocusOn } from "./ui/card/focus";
 import { PageChanged } from "./ui/overlay/pageChanged";
@@ -26,6 +27,8 @@ export interface CardRuntime {
 /** Actions that need the browser side panel or a backend call not wired yet; default to no-ops. */
 export interface CardHostOptions {
   onOpenPanel?: () => void;
+  /** The assistant calls of the card screen; without it every call fails and the screen shows the error text. */
+  assistant?: AssistantApi;
   /** Runs after each scan that found concepts; the page script starts watching for page changes. */
   onScanned?: () => void;
   /** Called when an undoable action happens (`undo` reverts it) or is gone (`null`). */
@@ -105,6 +108,8 @@ interface CardScreenDeps {
   showFocus(): void;
   /** Opens the on-page quiz card: the mini quiz questions drawn into the card shadow root. */
   showQuiz(): void;
+  /** Opens the assistant screen of the card. */
+  showAssistant(): void;
   onOpenPanel(): void;
   onCollapse?(): void;
 }
@@ -178,6 +183,7 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
         onSummary: deps.showSummary,
         onQuiz: deps.showQuiz,
         onFocus: deps.showFocus,
+        onAssistant: deps.showAssistant,
         onExamToggle: () => toggleExamMode(!contentExamMode().isOn()),
         onOpenPanel: deps.onOpenPanel,
         onCollapse: collapse,
@@ -257,6 +263,13 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
 /** Id of the host element of the card shadow root. */
 const CARD_HOST_ID = "kata-card-host";
 
+/** The assistant api used when the host gets none: every call rejects, so the screen shows the shared error text. */
+const UNWIRED_ASSISTANT_MESSAGE = "assistant not wired";
+const UNWIRED_ASSISTANT: AssistantApi = {
+  startStudyAssistant: () => Promise.reject(new Error(UNWIRED_ASSISTANT_MESSAGE)),
+  postStudyAssistantTurn: () => Promise.reject(new Error(UNWIRED_ASSISTANT_MESSAGE)),
+};
+
 /**
  * Mounts the page cards (main, scan, summary) and the page-changed prompt into one shadow root on
  * the page body (createShadowHost); the card stylesheet is that shadow root's overlay stylesheet.
@@ -290,10 +303,26 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     showSummary: () => run.showSummary(),
     showFocus: () => focus.showFocus(),
     showQuiz,
+    showAssistant,
     onOpenPanel: options.onOpenPanel ?? ((): void => undefined),
     onCollapse: options.onCollapse,
   });
   const quizActions = { onStop: () => screen.showMain() };
+  const assistantApi: AssistantApi = options.assistant ?? UNWIRED_ASSISTANT;
+  /** The card's assistant entry: draws the assistant screen; its calls read the page url, title and selection at call time. */
+  function showAssistant(): void {
+    screen.draw(
+      <CardAssistant
+        api={assistantApi}
+        context={() => ({
+          pageUrl: doc.location.href,
+          pageTitle: doc.title,
+          selection: doc.getSelection()?.toString() ?? "",
+        })}
+        onBack={() => screen.showMain()}
+      />,
+    );
+  }
   /** The card's Quiz button: draws the quiz card, then fills it when the mini quiz reply arrives. */
   function showQuiz(): void {
     const loading = <CardQuiz status={{ kind: "loading" }} actions={quizActions} />;

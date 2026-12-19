@@ -82,6 +82,7 @@ const noopMainActions = {
   onSummary: vi.fn(),
   onQuiz: vi.fn(),
   onFocus: vi.fn(),
+  onAssistant: vi.fn(),
   onExamToggle: vi.fn(),
   onOpenPanel: vi.fn(),
   onCollapse: vi.fn(),
@@ -102,6 +103,7 @@ describe("floating card, main screen", () => {
       TEXT_CARD_MAIN[7],
       TEXT_CARD_MAIN[8],
       EXAM_MODE_TEXT.pinMenu,
+      "Ask kata",
       TEXT_CARD_MAIN[9],
       TEXT_CARD_MAIN[10],
     ]);
@@ -209,6 +211,7 @@ describe("floating card, main screen", () => {
       onSummary: vi.fn(),
       onQuiz: vi.fn(),
       onFocus: vi.fn(),
+      onAssistant: vi.fn(),
       onExamToggle: vi.fn(),
       onOpenPanel: vi.fn(),
       onCollapse: vi.fn(),
@@ -221,6 +224,7 @@ describe("floating card, main screen", () => {
     card.querySelector<HTMLButtonElement>(".summary")?.click();
     card.querySelector<HTMLButtonElement>(".quiz")?.click();
     card.querySelector<HTMLButtonElement>(".focus")?.click();
+    card.querySelector<HTMLButtonElement>(".assistant")?.click();
     card.querySelector<HTMLButtonElement>(".exam-mode")?.click();
     card.querySelector<HTMLButtonElement>(".open-panel")?.click();
     card.querySelector<HTMLButtonElement>(".x")?.click();

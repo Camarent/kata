@@ -3,7 +3,9 @@ import type { ScanStatus } from "./ui/card/cardScan";
 import type { SummaryStatus } from "./ui/card/cardSummary";
 import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
 import type { MiniQuestion, SummaryReply } from "./coreClientTypes";
-import type { PanelReply } from "./messages";
+import type { PanelMessage, PanelReply } from "./messages";
+import type { StudyConversationOut } from "./coreClientStudyFront";
+import type { AssistantApi } from "./ui/card/cardAssistant";
 
 /** The part of the card runtime the requests need: send one message to the background script. */
 export interface RequestRuntime {
@@ -69,6 +71,26 @@ export async function requestSummary(runtime: RequestRuntime, url: string, text:
   const data = reply.data as SummaryReply;
   if ("id" in data) return { kind: "queued" };
   return { kind: "ready", text: data.summary, topics: [] };
+}
+
+/** Error text of a background reply that carries no answer at all. */
+const NO_REPLY_MESSAGE = "no reply from background";
+
+/**
+ * The assistant calls of the card screen, sent through the background script. A failed reply throws the
+ * background's error text, so the screen shows it through the shared error text.
+ */
+export function assistantApi(runtime: RequestRuntime): AssistantApi {
+  const send = async (message: PanelMessage): Promise<StudyConversationOut> => {
+    const reply = (await runtime.sendMessage(message)) as PanelReply | undefined;
+    if (reply?.ok !== true) throw new Error(reply?.ok === false ? reply.error : NO_REPLY_MESSAGE);
+    return reply.data as StudyConversationOut;
+  };
+  return {
+    startStudyAssistant: (input) => send({ type: "panel:studyAssistantStart", input }),
+    postStudyAssistantTurn: (conversationId, input) =>
+      send({ type: "panel:studyAssistantTurn", conversationId, input }),
+  };
 }
 
 /**

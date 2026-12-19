@@ -10,6 +10,7 @@ import type {
   ExamModeSignalOutcome,
 } from "./coreClientExamMode";
 import type { ExamSessionReply } from "./examMode";
+import type { StudyAssistantStartIn, StudyAssistantTurnIn, StudyConversationOut } from "./coreClientStudyFront";
 import type { AddonModelUsage } from "./coreClientUsage";
 import type { DecisionPoint, ExamResult, ConceptAlias, Goal, GoalIn, GoalList, GoalListIn, GoalSource, IgnoredConcept, Joke, JokeSource, ListItem, MiniQuestion, NamedList, PointIn, SourceIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
 import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
@@ -104,6 +105,10 @@ export interface Backend {
   addQuizSource(url: string): Promise<number>;
   /** Up to five cached mini quiz questions for the section quiz pin. */
   miniQuiz(): Promise<MiniQuestion[]>;
+  /** Starts a study assistant conversation for the page; returns it with its turns. */
+  studyAssistantStart(input: StudyAssistantStartIn): Promise<StudyConversationOut>;
+  /** Posts one turn to an assistant conversation; returns the conversation with its turns. */
+  studyAssistantTurn(conversationId: number, input: StudyAssistantTurnIn): Promise<StudyConversationOut>;
   /** Stores an exam result JSON as pending; changes no mark. */
   importExamResult(payload: string): Promise<ExamResult>;
   confirmExamResult(resultId: number, conceptIds: number[]): Promise<ExamResult>;
