@@ -31,6 +31,8 @@ case "$1 $2" in
     mkdir -p "$4/deploy" "$4/scripts/deploy"
     cp "$FAKE_TEMPLATE" "$4/deploy/kata.host.toml"
     cp "$FAKE_COMPARER" "$4/scripts/deploy/host_config_keys.py"
+    mkdir -p "$4/core/kata_core"
+    cp "$FAKE_CORE_CONFIG" "$4/core/kata_core/config.py"
     ;;
   "worktree remove") rm -rf "$4" ;;
 esac
@@ -45,18 +47,33 @@ esac
 exit 0
 """
 
+# core.host has no default in the core config (a no-default key); core.url and core.token have defaults.
 VM_TEMPLATE = """[core]
+host = "template-host"
 url = "template-url"
 token = "template-token"
+[jobs]
+source_read_lease_seconds = 7200
 """
 
 VM_MATCHING = """[core]
+host = "vm-host"
 url = "vm-only-value"
 token = "vm-token"
+[jobs]
+source_read_lease_seconds = 60
 """
 
 VM_MISSING_KEY = """[core]
 url = "vm-only-value"
+token = "vm-token"
+"""
+
+# Lacks only jobs.source_read_lease_seconds, a key with a default in the core config.
+VM_MISSING_DEFAULTED_KEY = """[core]
+host = "vm-host"
+url = "vm-only-value"
+token = "vm-token"
 """
 
 FAKE_GH = """echo "gh $*" >> "$FAKE_LOG"
@@ -173,6 +190,7 @@ def sandbox() -> Iterator[Sandbox]:
             "FAKE_VM_FILE": str(vm_file),
             "FAKE_TEMPLATE": str(template),
             "FAKE_COMPARER": str(REPO_ROOT / "scripts" / "deploy" / "host_config_keys.py"),
+            "FAKE_CORE_CONFIG": str(REPO_ROOT / "core" / "kata_core" / "config.py"),
             "KATA_DEPLOY_ENV_FILE": str(env_file),
             "KATA_DEPLOY_SHIP": str(ship),
         }
@@ -347,7 +365,8 @@ def test_refuses_when_vm_host_config_lacks_a_template_key(sandbox: Sandbox) -> N
     result = sandbox.run()
 
     assert result.returncode != 0
-    assert "core.token" in result.stdout
+    assert "core.host" in result.stdout
+    assert "without a default" in result.stderr
     assert "ship cwd=" not in sandbox.log_text()
     assert not sandbox.state_file.exists()
     combined = result.stdout + result.stderr
@@ -359,6 +378,19 @@ def test_deploys_when_vm_host_config_has_every_template_key(sandbox: Sandbox) ->
     result = sandbox.run()
 
     assert result.returncode == 0, result.stderr
+    assert "ship cwd=" in sandbox.log_text()
+    assert sandbox.state_file.read_text() == MASTER_SHA + "\n"
+
+
+def test_deploys_when_vm_host_config_lacks_only_a_defaulted_key(sandbox: Sandbox) -> None:
+    lacking = sandbox.root / "vm-defaulted.toml"
+    lacking.write_text(VM_MISSING_DEFAULTED_KEY)
+    sandbox.env["FAKE_VM_FILE"] = str(lacking)
+
+    result = sandbox.run()
+
+    assert result.returncode == 0, result.stderr
+    assert "jobs.source_read_lease_seconds: default used" in result.stdout
     assert "ship cwd=" in sandbox.log_text()
     assert sandbox.state_file.read_text() == MASTER_SHA + "\n"
 

@@ -5,7 +5,7 @@
 #
 #   (none)            fetch origin/master; skip when it is the commit already recorded as deployed;
 #                     otherwise require the master CI run for that commit green, refuse when the VM's
-#                     kata.host.toml lacks a template key, run deploy/ship.sh from a
+#                     kata.host.toml lacks a template key without a default, run deploy/ship.sh from a
 #                     temporary detached worktree of that commit, check the core answers 200 on
 #                     /v1/oidc/extension-settings, and record the commit
 #   --force           deploy even when origin/master is the recorded commit
@@ -67,7 +67,7 @@ require_settings() {
   done
 }
 
-# Refuse to ship when the VM's kata.host.toml lacks a key the template has. A missing VM file passes:
+# Refuse to deploy when the VM's kata.host.toml lacks a template key without a default. A missing VM file passes:
 # ship copies the template. An ssh failure refuses, because the VM state is then unknown. Only key
 # names are printed (by host_config_keys.py); no host name or value reaches the output.
 check_host_config() {
@@ -93,7 +93,7 @@ check_host_config() {
   VM_CONFIG_DIR=""
   case "$rc" in
     0) ;;
-    1) die "the VM host config lacks template keys (names above); refusing to deploy" ;;
+    1) die "the VM host config lacks template keys without a default (names above); refusing to deploy" ;;
     *) die "host config key check failed (exit $rc); refusing to deploy" ;;
   esac
 }

@@ -89,6 +89,9 @@ def work(tmp_path: Path) -> Iterator[Path]:
     shutil.copytree(REPO_ROOT / "deploy", repo / "deploy", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(REPO_ROOT / "scripts" / "deploy", repo / "scripts" / "deploy",
                     ignore=shutil.ignore_patterns("__pycache__"))
+    # host_config_keys.py loads the core config module for its defaults, found above the script.
+    (repo / "core" / "kata_core").mkdir(parents=True)
+    shutil.copy(REPO_ROOT / "core" / "kata_core" / "config.py", repo / "core" / "kata_core" / "config.py")
     (repo / "config").mkdir()
     shutil.copy(REPO_ROOT / "config" / "kata.example.toml", repo / "config" / "kata.example.toml")
     shutil.copy(REPO_ROOT / ".dockerignore", repo / ".dockerignore")
@@ -210,11 +213,33 @@ def test_reset_host_config_overwrites_existing_file(work: Path):
     assert "test -e" not in _log(work)
 
 
-def test_vm_host_config_missing_key_refuses_and_lists_it(work: Path):
-    """The kept VM copy lacks a template key: the ship exits 1, names the key, and copies nothing."""
+def test_vm_host_config_missing_defaulted_key_still_ships(work: Path):
+    """The kept VM copy lacks only a key with a default: the ship lists it and goes on."""
     vm_file = work / "vm-kata.host.toml"
     template = (work / "repo" / "deploy" / "kata.host.toml").read_text(encoding="utf-8")
-    vm_file.write_text(template.replace("port = 8080", ""), encoding="utf-8")
+    vm_file.write_text(template.replace("source_read_lease_seconds = 7200", ""), encoding="utf-8")
+    tmp_dir = work / "tmp"
+    tmp_dir.mkdir()
+    result = _ship(
+        work,
+        overrides={
+            "FAKE_HOST_CONFIG_RC": "0",
+            "FAKE_VM_HOST_CONFIG_FILE": str(vm_file),
+            "TMPDIR": str(tmp_dir),
+        },
+    )
+    assert result.returncode == 0, result.stderr
+    assert "lacks key jobs.source_read_lease_seconds: default used" in result.stdout
+    assert "keeping the VM copy" in result.stdout
+    assert "compose.yaml" in _tar_names(work)
+    assert list(tmp_dir.iterdir()) == [], "the VM config copy must not outlive the ship"
+
+
+def test_vm_host_config_missing_no_default_key_refuses_and_lists_it(work: Path):
+    """The kept VM copy lacks a no-default key: the ship exits 1, names the key, copies nothing."""
+    vm_file = work / "vm-kata.host.toml"
+    template = (work / "repo" / "deploy" / "kata.host.toml").read_text(encoding="utf-8")
+    vm_file.write_text(template.replace('host = "0.0.0.0"\n', "", 1), encoding="utf-8")
     tmp_dir = work / "tmp"
     tmp_dir.mkdir()
     result = _ship(
@@ -226,7 +251,7 @@ def test_vm_host_config_missing_key_refuses_and_lists_it(work: Path):
         },
     )
     assert result.returncode == 1
-    assert "lacks key core.port" in result.stdout
+    assert "lacks key core.host: no default" in result.stdout
     assert "refusing to ship" in result.stderr
     assert "keeping the VM copy" in result.stdout
     assert not (work / "tar.bin").exists()

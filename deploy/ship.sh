@@ -152,7 +152,7 @@ check_vm_host_config_keys() {
   VM_CONFIG_DIR=""
   case "$rc" in
     0) ;;
-    1) echo "ship: $host_config on $target lacks template keys (names above); refusing to ship" >&2; exit 1 ;;
+    1) echo "ship: $host_config on $target lacks template keys without a default (names above); refusing to ship" >&2; exit 1 ;;
     *) echo "ship: host config key check failed (exit $rc); refusing to ship" >&2; exit 1 ;;
   esac
 }
