@@ -98,6 +98,62 @@ for point review by roadmap step 5, recorded on 2026-12-17. Course rungs still f
 and 36, "never lowered", stay in force for quizzes and exams. Only a failed cold test lowers Known, and it writes a
 history row.
 
+## Study goals and daily plan: a goal is a list of concepts (L18)
+
+A study goal holds its text, an optional linked track and its concepts in `study_goals` and
+`study_goal_concepts`. Archiving keeps the row. Importing a linked track matches each old concept label to a kg
+concept by normalise. The unmatched labels are counted and returned, and no kg concept is ever created by an
+import. The daily plan is pure: `plan_daily` takes the candidate points and `now`, and picks the 3 points with the
+lowest R among those due or near due, plus 1 new core point toward an active goal whose prerequisites are met.
+The floating card shows the plan. The optional notifications permission is requested only on the user's click in Settings. Reason: an import counts and returns unmatched labels instead of creating them, so a track import never adds kg rows the owner did not choose.
+
+## Cold tests: only a failed cold test lowers known (L19)
+
+A cold test checks a concept that is known but has not been tested for 30 days. It is picked lazily, when
+`daily_items` builds the day, and never by a timer. The pick is deterministic by user and year-month, and it
+creates at most one row per 30 days in `study_cold_tests`. The item is shown as a normal item, with no label.
+A pass keeps the state. A fail on a core point moves known to learning and writes a history row with reason
+`cold_test` and the attempt id. Every other path keeps the rule that known is never lowered, so only cold tests
+lower known. Reason: decisions 19 and 36 ("never lowered") still hold for quizzes and exams, so the cold test is the only path that lowers known.
+
+## Build it: project file and project.check event (L20)
+
+The owner's project file is `.kata/project.json` in the workspace root. It lists named checks, each with an argv
+command, the concept names it covers and a timeout. The editor runs a check only in a trusted workspace, starts it
+with an argv list and no shell, enforces the timeout, and posts one `project.check` device event. The event
+carries the check result and no output text. The core accepts the type in the envelope known-type check and
+`parse_project_check` validates it. `record_project_check` resolves the names with `resolve_concept_names`
+(normalise, alias, canonical), writes one build attempt per concept, and sets known with confidence `built`
+when the check passed. A failed check writes its attempts and never changes known state. The project file
+format awaits the owner's sign-off, listed in the report. Reason: a check runs by argv with no shell and under its timeout, and only a passed check sets known.
+
+## Transcripts: body cleared after extraction (L21)
+
+A transcript is pasted text, or a file the user picks in the panel; the browser reads only that file. The core
+stores it in `study_transcripts` with a size cap from the `[study]` section, and `queue_transcript` refuses an
+empty or too long text. Extraction is a tutor-class `study.ask`. Each reply line `OFFER|name|why` becomes one row
+in `study_offers` with status open, accepted or dismissed. `apply_reply` clears the transcript body in the same
+step it marks the transcript extracted, so the text is kept only until extraction. `accept_offer` and
+`dismiss_offer` change one offer. The module never writes a kg row, and a test counts kg rows before and after.
+Reason: the body is cleared once extraction marks the transcript extracted, so the offers are the only part kept, and an offer changes the kg only when accepted.
+An editor command for transcripts by path is out of scope and listed in the report.
+
+## Study assistant: mode buttons pick the mode, free text gets a tutor reply (L22)
+
+The assistant is one conversation per mode, stored in `study_conversations` with its turns in `study_turns`
+(migration 0034). A turn records the page url, the title and a capped selection. The mode buttons are fixed:
+explain back, quiz, calibrate, today's five minutes and report wrong. They dispatch by name, so no model call
+picks a mode. Free text gets a tutor reply with the L16 anchors. The assistant is text only, and its turns never
+enter a kg row. The card screen opens from the floating card menu, and it uses the shared turn views. Reason: the mode buttons dispatch by name, so no model call picks a mode, and the assistant writes no kg row.
+
+## Phase 2 study tables: goals, cold tests, transcripts and offers (migration 0035)
+
+Migration 0035 adds the phase 2 tables: `study_goals` and `study_goal_concepts` for goals, `study_cold_tests` for
+cold tests, and `study_transcripts` and `study_offers` for transcripts. Each table has a user id, every row is per
+user, and no table references a kg row except through a concept id. A down migration for 0035 rolls the change back.
+The migration is additive: it changes no phase 1 table. The schema test applies the migration, checks every CHECK,
+rolls it back and applies it again. Reason: the migration is additive and changes no phase 1 table, so the phase 1 schema stays as it was and the down migration only removes these tables.
+
 ## Local model calls reach the worker through the add-on relay
 
 The worker runs the local model, but a client (the browser add-on, or any client that asks for a
