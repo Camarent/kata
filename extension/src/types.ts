@@ -169,6 +169,14 @@ export interface PanelHandlers {
   onOpenList?: (listName: string) => void;
   /** Back from the list-detail screen to the Courses tab. */
   onCloseList?: () => void;
+  /** List-detail screen: the user removed one concept (by its row index) from the open list. */
+  onRemoveListItem?: (index: number) => void;
+  /** List-detail screen: the user chose Delete list; the panel draws the delete screen. */
+  onOpenListDelete?: () => void;
+  /** Delete-list screen: Cancel leaves the list as it is. */
+  onCloseListDelete?: () => void;
+  /** Delete-list screen: the undo window passed; the panel deletes the list. */
+  onConfirmDeleteList?: () => void;
   /** Tracks tab: the user opened one track; the panel draws its detail screen when it has one. */
   onOpenTrack?: (trackId: number) => void;
   /** Tracks tab: the user chose New track; the panel draws the create screen when it has one. */

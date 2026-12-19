@@ -277,4 +277,6 @@ export type PanelMessage =
   | { type: "panel:lists" }
   | { type: "panel:createList"; name: string }
   | { type: "panel:listItems"; listId: number }
-  | { type: "panel:addToList"; listName: string; conceptIds: number[] };
+  | { type: "panel:addToList"; listName: string; conceptIds: number[] }
+  | { type: "panel:removeListItem"; listId: number; conceptId: number }
+  | { type: "panel:deleteList"; listId: number };

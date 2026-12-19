@@ -149,6 +149,8 @@ export interface Backend {
   createNamedList(name: string): Promise<NamedList>;
   /** The visible concepts of one list in label order; a refusal from the core rejects with CoreHttpError (404 not owned). */
   listListItems(listId: number): Promise<ListItem[]>;
+  removeConceptFromList(listId: number, conceptId: number): Promise<void>;
+  deleteNamedList(listId: number): Promise<void>;
   /** Adds concepts to the list called `listName`; returns how many were added. */
   addToList(listName: string, conceptIds: number[]): Promise<number>;
   /** Summary of a page: the cached one or a queued job id. */

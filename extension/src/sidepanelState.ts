@@ -50,6 +50,10 @@ export interface ListScreenState {
   items?: ListItem[];
   /** True when the items could not be loaded: the detail shows its could-not-load line. */
   itemsFailed?: boolean;
+  /** True while the delete-list screen is open over this detail. */
+  deleteOpen?: boolean;
+  /** True when the last delete-list call was refused: the delete screen shows its error line. */
+  deleteFailed?: boolean;
 }
 
 /** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */

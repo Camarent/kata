@@ -194,6 +194,9 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:createList": (backend, message) => refusable(() => backend.createNamedList(message.name)),
   "panel:listItems": (backend, message) => refusable(() => backend.listListItems(message.listId)),
   "panel:addToList": (backend, message) => refusable(() => backend.addToList(message.listName, message.conceptIds)),
+  "panel:removeListItem": (backend, message) =>
+    refusable(() => backend.removeConceptFromList(message.listId, message.conceptId)),
+  "panel:deleteList": (backend, message) => refusable(() => backend.deleteNamedList(message.listId)),
 };
 
 /** Routes one panel message to the backend and returns its reply. */

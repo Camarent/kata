@@ -131,7 +131,7 @@ describe("courses tab, one test per inventory state", () => {
     expect(onNewList).toHaveBeenCalledTimes(1);
   });
 
-  it("lists each named list in the Lists section with an Open list button that calls onOpenList", () => {
+  it("lists each named list in the Lists section with its name as the open button that calls onOpenList", () => {
     const onOpenList = vi.fn();
     root.append(
       renderCoursesTab(handlers(), {
@@ -147,9 +147,10 @@ describe("courses tab, one test per inventory state", () => {
       }),
     );
     expect(root.querySelector("section.lists-section h3")?.textContent).toBe(TEXT_COURSES_TAB[1]);
-    expect(textsOf(root, ".lists-list .list-card > span:first-child")).toEqual(["Week 1", "Week 2"]);
+    expect(textsOf(root, ".lists-list .list-card > button.list-title")).toEqual(["Week 1", "Week 2"]);
     expect(textsOf(root, ".lists-list .list-count")).toEqual(["3", "0"]);
-    buttonNamed(root, TEXT_COURSES_TAB[6]).click();
+    expect(Array.from(root.querySelectorAll("button"), (b) => b.textContent)).not.toContain(TEXT_COURSES_TAB[6]);
+    root.querySelector<HTMLButtonElement>(".lists-list .list-title")?.click();
     expect(onOpenList).toHaveBeenCalledWith("Week 1");
     expect(textsOf(root, "p.empty")).toEqual([TEXT_COURSES_TAB[3]]);
   });
@@ -675,7 +676,7 @@ describe("new list screen through the panel handlers", () => {
     root.replaceChildren();
     root.append(renderCoursesView(state, h));
     expect(root.querySelector("section.courses-tab")).not.toBeNull();
-    expect(textsOf(root, ".lists-list .list-card > span:first-child")).toEqual(["Week 1", "Week 2"]);
+    expect(textsOf(root, ".lists-list .list-card > button.list-title")).toEqual(["Week 1", "Week 2"]);
   });
 
   it("a duplicate name (409) keeps the screen with the duplicate line", async () => {
