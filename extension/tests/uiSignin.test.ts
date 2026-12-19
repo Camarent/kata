@@ -98,3 +98,14 @@ describe("sign-in form", () => {
     expect(screen.querySelector(".signed-out-sign-in")?.getAttribute("variant")).toBe("brand");
   });
 });
+
+describe("sign-in help", () => {
+  it("links to the deployment help in a new tab, and draws no Code field", () => {
+    const screen = renderSignIn(handlers(), { prefill: "", canCancel: false, connected: false });
+    const help = screen.querySelector<HTMLAnchorElement>("a.signin-help");
+    expect(help?.getAttribute("href")).toBe("https://github.com/Camarent/kata/blob/master/docs/deployment.md");
+    expect(help?.getAttribute("target")).toBe("_blank");
+    expect(screen.querySelectorAll("form.signin wa-input")).toHaveLength(1);
+    expect(screen.querySelector('[name="code"]')).toBeNull();
+  });
+});

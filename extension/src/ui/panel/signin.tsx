@@ -12,6 +12,9 @@ import { isOfflineError, isTimeoutError, userMessage } from "../userMessage";
 const [HEADING, SERVER_LABEL, SUBMIT, SIGNING_IN, FAILED] = TEXT_SIGNIN;
 const [SIGNED_OUT, SIGN_IN_BUTTON, NEEDS_DEVICE] = TEXT_SIGNED_OUT;
 const [CONNECTED] = TEXT_CONN_DETAIL;
+/** Deployment help: where the sign-in server address comes from (docs/deployment.md). */
+const SIGNIN_HELP_URL = "https://github.com/Camarent/kata/blob/master/docs/deployment.md";
+const SIGNIN_HELP_LABEL = "Where do I find the server address?";
 
 /**
  * Form copy for a rejected sign-in: the failure-table copy when the core is offline, times out or
@@ -113,6 +116,9 @@ function SignInForm({ prefill, canCancel, connected, handlers }: SignInFormProps
             Cancel
           </wa-button>
         )}
+        <a class="signin-help" href={SIGNIN_HELP_URL} target="_blank" rel="noopener noreferrer">
+          {SIGNIN_HELP_LABEL}
+        </a>
         <p class="error" role="alert">
           {message}
         </p>
