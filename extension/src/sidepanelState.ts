@@ -57,6 +57,8 @@ export interface ScanProgress {
   running: boolean;
   /** Set by Stop (panel:scanCancel); a new scan starts without it. */
   stopped?: boolean;
+  /** Id of the scan run the strip shows, from its progress events; absent until one arrives. */
+  scanId?: string;
   chunks: ScanStripChunk[];
 }
 

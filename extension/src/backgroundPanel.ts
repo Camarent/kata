@@ -1,4 +1,4 @@
-import type { Backend } from "./backgroundBackend";
+import { currentScanId, type Backend } from "./backgroundBackend";
 import type { ConceptScanError } from "./conceptScan";
 import { CoreHttpError } from "./coreClient";
 import type { PanelMessage, PanelReply } from "./messages";
@@ -100,8 +100,10 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     }
   },
   "panel:scanCancel": async () => {
+    // The reply names the run that was reporting, so the panel holds that run's late events as stopped.
+    const scanId = currentScanId();
     for (const cancel of runningScanCancels) cancel();
-    return { ok: true };
+    return { ok: true, ...(scanId === undefined ? {} : { data: { scanId } }) };
   },
   "panel:chooseConcept": async (backend, message) => {
     await backend.chooseConcept(message.topicId, message.word, message.conceptId);

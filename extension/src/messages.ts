@@ -156,6 +156,8 @@ export interface ScanProgressMessage {
   state: ScanChunkState;
   index: number;
   total: number;
+  /** Id of the scan run the event belongs to: a stopped scan's late events differ from a new scan's start. */
+  scanId?: string | undefined;
   /** 1-based place of the chunk among the chunks the scan extracts; absent on a skipped chunk. */
   position?: number | undefined;
   provider?: string | undefined;

@@ -101,8 +101,10 @@ describe("reportChunks", () => {
     } as unknown as ChromeLike;
     const report = reportChunks(api, TAB);
     report({ chunkId: 3, state: "running", index: 2, total: 5, provider: "local", model: "m1" });
+    // The scan run's id: one per reporter, the same on every event it sends.
     const progress = {
       type: "scan:progress",
+      scanId: expect.any(String),
       chunkId: 3,
       state: "running",
       index: 2,
