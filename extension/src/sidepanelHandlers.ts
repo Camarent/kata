@@ -315,8 +315,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         await openIgnoredPage(state, send, draw);
         return;
       }
-      // Models and Allowed sources read no settings store, so the panel opens them directly.
-      if (page === "models" || page === "allowlist") {
+      // Models, Allowed sources and Transcripts read no settings store, so the panel opens them directly.
+      if (page === "models" || page === "allowlist" || page === "transcripts") {
         state.settingsPage = page;
         draw();
         if (page === "allowlist") await loadAllowlist();

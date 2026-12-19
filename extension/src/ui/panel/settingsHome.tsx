@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { mountPreact } from "../jsx/mount";
 import { TEXT_SETTINGS_HOME } from "../strings";
 import { SettingsNotify, type SettingsNotifyProps } from "./settingsNotify";
+import { TEXT_TRANSCRIPTS_LINK } from "./transcripts";
 
 const [
   TITLE,
@@ -32,13 +33,16 @@ export type SettingsPage =
   | "allowlist"
   | "ignored"
   | "models"
-  | "cloudKey";
+  | "cloudKey"
+  | "transcripts";
 
 /** Opens one settings page; the caller swaps the screen. */
 interface SettingsHomeHandlers {
   onOpen: (page: SettingsPage) => void;
   /** Daily-notifications switch inputs; the switch is drawn only when given. */
   notify?: SettingsNotifyProps;
+  /** Opens the transcript screen; the link is drawn only when given. */
+  onTranscripts?: () => void;
 }
 
 /** Settings home buttons in display order: one per settings page. */
@@ -70,6 +74,7 @@ const PAGE_LABELS: Record<SettingsPage, string> = {
   ignored: IGNORED,
   models: TEXT_MODELS_PAGE.heading,
   cloudKey: CLOUD_KEY,
+  transcripts: TEXT_TRANSCRIPTS_LINK,
 };
 
 /** Extension version from the manifest; empty where the extension runtime is absent (unit tests). */
@@ -78,7 +83,11 @@ function extensionVersion(): string {
 }
 
 /** Settings home body: the title, one button per settings page in order, then the About line. */
-function SettingsHomeView({ onOpen, notify }: SettingsHomeHandlers): JSX.Element {
+function SettingsHomeView({
+  onOpen,
+  notify,
+  onTranscripts,
+}: SettingsHomeHandlers): JSX.Element {
   return (
     <section class="settings-home">
       <h2>{TITLE}</h2>
@@ -95,6 +104,18 @@ function SettingsHomeView({ onOpen, notify }: SettingsHomeHandlers): JSX.Element
             </wa-button>
           </li>
         ))}
+        {onTranscripts === undefined ? null : (
+          <li class="settings-row">
+            <wa-button
+              type="button"
+              appearance="plain"
+              class="btn open-transcripts"
+              onClick={onTranscripts}
+            >
+              {TEXT_TRANSCRIPTS_LINK}
+            </wa-button>
+          </li>
+        )}
       </ul>
       {notify === undefined ? null : <SettingsNotify {...notify} />}
       <section class="settings-section">
@@ -111,5 +132,9 @@ function SettingsHomeView({ onOpen, notify }: SettingsHomeHandlers): JSX.Element
 export function renderSettingsHome(
   handlers: SettingsHomeHandlers,
 ): HTMLElement {
-  return mountPreact(SettingsHomeView, { onOpen: handlers.onOpen, notify: handlers.notify });
+  return mountPreact(SettingsHomeView, {
+    onOpen: handlers.onOpen,
+    notify: handlers.notify,
+    onTranscripts: handlers.onTranscripts,
+  });
 }

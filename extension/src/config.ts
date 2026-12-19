@@ -12,6 +12,9 @@ export const LINK_PROBE_INTERVAL_MS = 15000;
 /** Delay between two job status polls, in milliseconds. */
 export const POLL_MS = 500;
 
+/** Most polls of one transcript job before the screen gives up and shows the failure text. */
+export const MAX_JOB_POLLS = 120;
+
 /** Time after which an unfinished tagging job counts as timed out, in milliseconds. */
 export const MAX_WAIT_MS = 30000;
 

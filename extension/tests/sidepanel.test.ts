@@ -89,8 +89,9 @@ describe("settings tab rows", () => {
         },
       });
       redraw();
+      // One row per mounted page, plus the transcript link row, which the home draws with an open session.
       expect(root.querySelectorAll("li.settings-row")).toHaveLength(
-        MOUNTED_SETTINGS_PAGES.length,
+        MOUNTED_SETTINGS_PAGES.length + 1,
       );
       for (const page of MOUNTED_SETTINGS_PAGES) {
         state.settingsPage = null;

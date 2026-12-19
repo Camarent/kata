@@ -14,6 +14,13 @@ import {
   renderSettingsSites,
 } from "./ui/panel/settingsPages";
 import { renderSettingsAllowlist, type AllowlistProps } from "./ui/panel/settingsAllowlist";
+import { renderTranscripts, unmountTranscripts, type TranscriptsProps } from "./ui/panel/transcripts";
+import {
+  acceptStudyOffer,
+  dismissStudyOffer,
+  getStudyTranscriptOffers,
+  postStudyTranscript,
+} from "./coreClientStudyFront";
 import {
   renderSettingsConnection,
   renderSignOutConfirm,
@@ -149,6 +156,32 @@ function allowlistProps(sources: readonly AllowedSource[] | null | undefined): A
   };
 }
 
+/** Transcript screen props over the core client: each call is one transcript client method. */
+function transcriptProps(client: CoreClient, onBack: () => void): TranscriptsProps {
+  return {
+    send: async (text) => (await postStudyTranscript(client, { text })).job_id,
+    fetchOffers: (jobId) => getStudyTranscriptOffers(client, jobId),
+    accept: (offerId) => acceptStudyOffer(client, offerId),
+    dismiss: (offerId) => dismissStudyOffer(client, offerId),
+    onBack,
+  };
+}
+
+/**
+ * The transcript screen kept across panel redraws: the panel redraws every few seconds and rebuilds its DOM,
+ * so a screen mounted fresh each time would lose its offers and stop showing the job. Null off the transcripts page.
+ */
+let transcriptScreen: { baseUrl: string; host: HTMLElement } | null = null;
+
+/** The transcript host for the session: the kept screen while it is for the same base URL, else a new one. */
+function transcriptHost(session: Session, client: CoreClient, onBack: () => void): HTMLElement {
+  if (transcriptScreen !== null && transcriptScreen.baseUrl === session.baseUrl) return transcriptScreen.host;
+  if (transcriptScreen !== null) unmountTranscripts(transcriptScreen.host);
+  const host = renderTranscripts(transcriptProps(client, onBack));
+  transcriptScreen = { baseUrl: session.baseUrl, host };
+  return host;
+}
+
 /** A core client over the open session, for the settings home's profile calls; null when signed out. */
 function sessionClient(session: Session | null): CoreClient | null {
   if (session === null) return null;
@@ -162,6 +195,10 @@ export function renderSettingsView(
   handlers: PanelHandlers,
 ): HTMLElement {
   const tab = el("div", undefined, "settings-tab");
+  if (state.settingsPage !== "transcripts" && transcriptScreen !== null) {
+    unmountTranscripts(transcriptScreen.host);
+    transcriptScreen = null;
+  }
   if (state.settingsPage === "models") {
     tab.append(modelsPage(state, handlers));
     return tab;
@@ -179,6 +216,13 @@ export function renderSettingsView(
   if (state.settingsPage === "cloudKey" && handlers.cloudKey !== undefined) {
     tab.append(renderCloudKeySettings(state.cloudKey, handlers.cloudKey));
     return tab;
+  }
+  if (state.settingsPage === "transcripts") {
+    const transcriptClient = sessionClient(state.session);
+    if (transcriptClient !== null && state.session !== null) {
+      tab.append(transcriptHost(state.session, transcriptClient, () => handlers.settingsPages?.onBack()));
+      return tab;
+    }
   }
   if (state.settingsPage === "allowlist") {
     tab.append(
@@ -268,9 +312,12 @@ export function renderSettingsView(
   // The notifications switch draws once the study profile is loaded: its save goes through the profile client method.
   const profile = state.studyProfile;
   const client = profile == null ? null : sessionClient(state.session);
+  // The transcript link needs the session client; it is drawn only when the session is open.
+  const transcriptLink = sessionClient(state.session) === null ? {} : { onTranscripts: () => open("transcripts") };
   tab.append(
     routeScreen("settings-home", undefined, {
       onOpen: open,
+      ...transcriptLink,
       ...(profile == null || client === null
         ? {}
         : {
