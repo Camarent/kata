@@ -26,6 +26,7 @@ import * as marks from "./coreClientMarks";
 import * as graph from "./coreClientGraph";
 export * from "./coreClientErrors";
 export * from "./coreClientStudy";
+export * from "./coreClientStudyFront";
 export { courseErrorText } from "./coreClientCourses";
 export type { CourseProgress, ProgressSaved } from "./coreClientCourses";
 export type {
