@@ -447,12 +447,14 @@ Invariants and gotchas:
 
 ## Study (`core/kata_core/study/`)
 
+Schema: [core/migrations/0034_study_core.sql](../../core/migrations/0034_study_core.sql) (with its down file) holds the `study_` tables.
+
 Pure modules and store modules, split by job: the scheduler (`scheduler`, FSRS-style, `now` passed in), the session planner and profile
 adaptation (`session`, `profile`), the attempt writer (`attempts`), known concepts and history (`known`), reports (`reports`), quizzes
 (`quizzes`), questions and their rewrite cache (`questions`), grading (`grading`), explain back (`explain_back`), calibration (`calibration`),
 misconceptions (`misconceptions`), connections (`connections`) and the model-ask path (`asks`, `prompts`, `lines`, `job_kinds`). Core builds
 every prompt and queues a `study.ask` job; the output hook parses the line reply by purpose. Routes live in the `study*` modules under
-`core/kata_core/api/routes/` (`study_reports`, `study_quiz`, `study_explain`, `study_calibration`). The decisions behind the package are in
+`core/kata_core/api/routes/` (`study` for attempts, profile, known and the ask poll; `study_reports`, `study_quiz`, `study_explain`, `study_calibration`). The decisions behind the package are in
 [docs/decisions.md](../decisions.md).
 
 ## Knowledge graph (`core/kata_core/graph/`)
