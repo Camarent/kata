@@ -125,7 +125,7 @@ carries the check result and no output text. The core accepts the type in the en
 `parse_project_check` validates it. `record_project_check` resolves the names with `resolve_concept_names`
 (normalise, alias, canonical), writes one build attempt per concept, and sets known with confidence `built`
 when the check passed. A failed check writes its attempts and never changes known state. The project file
-format awaits the owner's sign-off, listed in the report. Reason: a check runs by argv with no shell and under its timeout, and only a passed check sets known.
+format awaits the owner's sign-off, listed in the report. The editor command that runs project checks is deferred: it is not yet in the editor package manifest (`editor/package.json`), so the editor cannot start a check from a command yet. Reason: a check runs by argv with no shell and under its timeout, and only a passed check sets known.
 
 ## Transcripts: body cleared after extraction (L21)
 

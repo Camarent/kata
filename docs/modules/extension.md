@@ -190,6 +190,12 @@ Separate from the dojo course exam above. Exam mode records the owner's answers 
 and is used by the card and by the panel graph view. The report stays private to the reporter; the server lowers the trust of the
 entity to provisional until the report is reviewed.
 
+## Study UI (card and panel)
+
+The study screens are split by surface. `cardAssistant` (`extension/src/ui/card/cardAssistant.tsx`) is the card's study assistant: it offers Explain back and Quiz me. `cardDaily` (`extension/src/ui/card/cardDaily.tsx`) is the daily session, opened from the main card's daily line. `cardCalibrate` (`extension/src/ui/card/cardCalibrate.tsx`) is the calibration screen, reached from the card. `studyTurns` (`extension/src/ui/studyTurns.tsx`) holds the shared turn views (Explain back and Quiz turns) that the assistant and the daily session both mount. The transcripts panel (`extension/src/ui/panel/transcripts.tsx`) lists pasted or picked transcripts and their offers.
+
+The daily notification needs the `notifications` permission. `extension/manifest.base.json` lacks it (its permissions list has `alarms` but no `notifications`), so the owner adds it by hand.
+
 ## UI layers
 - Side panel: Preact components written in JSX under `extension/src/ui/` (the panel screens, `ui/panel/`). They are mounted with `mountPreact` or `mountPreactRoot` ([extension/src/ui/jsx/mount.tsx](../../extension/src/ui/jsx/mount.tsx)). Preact is pinned at 11.3.0.
 - Web Awesome (`@awesome.me/webawesome`, pinned at 3.15.0, core components only, no Pro tier) is used in the panel only. [extension/src/ui/jsx/webAwesome.ts](../../extension/src/ui/jsx/webAwesome.ts) imports each component it uses on its own, so the rest of the library stays out of the bundle. `loadWebAwesome` sets the base path to the `webawesome/` folder that the build copies into the add-on, so no asset comes from a CDN.
