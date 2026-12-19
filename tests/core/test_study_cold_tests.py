@@ -1,0 +1,228 @@
+"""Cold tests (task-5): lazy pick per interval, pass and fail outcomes, user isolation."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import psycopg
+import pytest
+from kata_core.study.cold_tests import ColdTest, pick_cold_test, record_cold_test_answer
+from kata_core.study.known import get_known, known_for_user, set_known
+from kata_core.study.scheduler import Verdict
+from support.scratch_db import ScratchDatabase
+
+START = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+INTERVAL_DAYS = 30
+USER_A = 1
+USER_B = 2
+KNOWN_NAMES = ("Cell", "Membrane", "Nucleus")
+
+
+def _concept(conn: psycopg.Connection[Any], name: str) -> int:
+    row = conn.execute(
+        "INSERT INTO kg_concepts (name, norm_name) VALUES (%s, %s) RETURNING id",
+        (name, name.lower()),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def _point(conn: psycopg.Connection[Any], concept_id: int, priority: str, key: str) -> int:
+    row = conn.execute(
+        "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
+        "VALUES (%s, 'q', 'a', %s, 'recall', %s) RETURNING id",
+        (concept_id, priority, key),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def _seed_known(
+    conn: psycopg.Connection[Any], user_id: int, names: tuple[str, ...]
+) -> dict[str, int]:
+    """Make each named concept known for `user_id`, with one core and one detail point per concept."""
+    ids: dict[str, int] = {}
+    for name in names:
+        concept_id = _concept(conn, name)
+        set_known(conn, user_id, concept_id, "known", "confirmed", None, "quiz")
+        ids[f"{name}:core"] = _point(conn, concept_id, "core", f"{name}-core")
+        ids[f"{name}:detail"] = _point(conn, concept_id, "detail", f"{name}-detail")
+        ids[name] = concept_id
+    return ids
+
+
+def _pick(conn: psycopg.Connection[Any], user_id: int, now: datetime) -> ColdTest | None:
+    return pick_cold_test(conn, user_id, now, INTERVAL_DAYS)
+
+
+def _answer(
+    conn: psycopg.Connection[Any], test: ColdTest, point_id: int, verdict: Verdict, at: datetime
+) -> int:
+    return record_cold_test_answer(conn, test, point_id, verdict, "exact", at)
+
+
+def _pick_then_remove(
+    conn: psycopg.Connection[Any], user_id: int, now: datetime
+) -> ColdTest | None:
+    """Pick, then delete the committed cold test so the next pick starts from the same state."""
+    picked = _pick(conn, user_id, now)
+    conn.execute("DELETE FROM study_cold_tests WHERE user_id = %s", (user_id,))
+    conn.commit()
+    return picked
+
+
+def test_equal_inputs_pick_the_same_concept(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed_known(conn, USER_A, KNOWN_NAMES)
+        conn.commit()
+        first = _pick_then_remove(conn, USER_A, START)
+        second = _pick_then_remove(conn, USER_A, START)
+    assert first is not None and second is not None
+    assert first.concept_id == second.concept_id
+    assert first.concept_id in {ids[name] for name in KNOWN_NAMES}
+
+
+def test_a_later_month_may_pick_another_concept(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _seed_known(conn, USER_A, KNOWN_NAMES)
+        conn.commit()
+        picks = set()
+        for month in range(1, 13):
+            picked = _pick_then_remove(conn, USER_A, datetime(2027, month, 1, 9, 0, tzinfo=UTC))
+            assert picked is not None
+            picks.add(picked.concept_id)
+    assert len(picks) > 1
+
+
+def test_no_second_pick_inside_the_interval(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed_known(conn, USER_A, KNOWN_NAMES)
+        first = _pick(conn, USER_A, START)
+        assert first is not None
+        core_point = {ids[name]: ids[f"{name}:core"] for name in KNOWN_NAMES}[first.concept_id]
+        _answer(conn, first, core_point, "correct", START)
+        inside = _pick(conn, USER_A, START + timedelta(days=INTERVAL_DAYS - 1, hours=23))
+        on_interval = _pick(conn, USER_A, START + timedelta(days=INTERVAL_DAYS))
+    assert inside is None
+    assert on_interval is not None
+    assert on_interval.id != first.id
+
+
+def test_second_pick_after_a_committed_first_pick_is_none_across_connections(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as first_conn:
+        ids = _seed_known(first_conn, USER_A, KNOWN_NAMES)
+        first_conn.commit()
+        first = _pick(first_conn, USER_A, START)
+        assert first is not None
+        core_point = {ids[name]: ids[f"{name}:core"] for name in KNOWN_NAMES}[first.concept_id]
+        _answer(first_conn, first, core_point, "correct", START)
+        first_conn.commit()
+    with db.connect() as second_conn:
+        second = _pick(second_conn, USER_A, START + timedelta(days=1))
+        count = second_conn.execute(
+            "SELECT count(*) FROM study_cold_tests WHERE user_id = %s", (USER_A,)
+        ).fetchone()
+    assert second is None
+    assert count is not None and int(count[0]) == 1
+
+
+def test_open_cold_test_is_returned_again_not_duplicated(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _seed_known(conn, USER_A, KNOWN_NAMES)
+        first = _pick(conn, USER_A, START)
+        again = _pick(conn, USER_A, START + timedelta(days=1))
+        count = conn.execute(
+            "SELECT count(*) FROM study_cold_tests WHERE user_id = %s", (USER_A,)
+        ).fetchone()
+    assert first is not None and again is not None
+    assert again.id == first.id
+    assert count is not None and int(count[0]) == 1
+
+
+def test_no_pick_without_a_known_concept(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        concept_id = _concept(conn, "Cell")
+        set_known(conn, USER_A, concept_id, "learning", "provisional", None, "quiz")
+        picked = _pick(conn, USER_A, START)
+    assert picked is None
+
+
+def test_pass_keeps_known_and_writes_pass_outcome(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed_known(conn, USER_A, ("Cell",))
+        test = _pick(conn, USER_A, START)
+        assert test is not None
+        attempt_id = _answer(conn, test, ids["Cell:core"], "correct", START)
+        known = get_known(conn, USER_A, ids["Cell"])
+        row = conn.execute(
+            "SELECT outcome, attempt_id FROM study_cold_tests WHERE id = %s", (test.id,)
+        ).fetchone()
+        mode = conn.execute(
+            "SELECT mode FROM study_attempts WHERE id = %s", (attempt_id,)
+        ).fetchone()
+    assert known is not None and known.state == "known" and known.confidence == "confirmed"
+    assert row == ("pass", attempt_id)
+    assert mode == ("cold_test",)
+
+
+def test_fail_on_core_point_lowers_known_to_learning_with_history(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed_known(conn, USER_A, ("Cell",))
+        test = _pick(conn, USER_A, START)
+        assert test is not None
+        attempt_id = _answer(conn, test, ids["Cell:core"], "wrong", START)
+        known = get_known(conn, USER_A, ids["Cell"])
+        outcome = conn.execute(
+            "SELECT outcome FROM study_cold_tests WHERE id = %s", (test.id,)
+        ).fetchone()
+        history = conn.execute(
+            "SELECT from_state, to_state, reason, attempt_id FROM study_known_history "
+            "WHERE user_id = %s AND concept_id = %s AND reason = 'cold_test'",
+            (USER_A, ids["Cell"]),
+        ).fetchall()
+    assert known is not None and known.state == "learning"
+    assert outcome == ("fail",)
+    assert history == [("known", "learning", "cold_test", attempt_id)]
+
+
+def test_fail_on_detail_point_keeps_known(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed_known(conn, USER_A, ("Cell",))
+        test = _pick(conn, USER_A, START)
+        assert test is not None
+        _answer(conn, test, ids["Cell:detail"], "wrong", START)
+        known = get_known(conn, USER_A, ids["Cell"])
+        outcome = conn.execute(
+            "SELECT outcome FROM study_cold_tests WHERE id = %s", (test.id,)
+        ).fetchone()
+    assert known is not None and known.state == "known"
+    assert outcome == ("fail",)
+
+
+def test_answer_for_another_users_cold_test_is_refused(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed_known(conn, USER_A, ("Cell",))
+        _seed_known(conn, USER_B, ("Membrane",))
+        test_a = _pick(conn, USER_A, START)
+        assert test_a is not None
+        stolen = ColdTest(test_a.id, USER_B, test_a.concept_id, test_a.due_on, None, None)
+        with pytest.raises(ValueError, match="not open for user"):
+            _answer(conn, stolen, ids["Cell:core"], "wrong", START)
+        known_a = get_known(conn, USER_A, ids["Cell"])
+    assert known_a is not None and known_a.state == "known"
+
+
+def test_user_isolation_of_the_interval(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _seed_known(conn, USER_A, ("Cell",))
+        _seed_known(conn, USER_B, ("Membrane",))
+        test_a = _pick(conn, USER_A, START)
+        test_b = _pick(conn, USER_B, START)
+        ready_b = known_for_user(conn, USER_B)
+    assert test_a is not None and test_b is not None
+    assert test_b.user_id == USER_B
+    assert test_b.concept_id == ready_b[0].concept_id
+    assert test_b.id != test_a.id
