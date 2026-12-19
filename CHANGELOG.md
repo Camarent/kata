@@ -5,6 +5,33 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.5.0] - 2026-12-19
+
+### Added
+
+- list title opens the list, remove item and delete list wired to the core
+- Summary topic list says what it counts on panel and card
+- Quiz me on the card opens the on-page quiz
+- scope the exam controls to the Scan tab and track detail
+
+### Fixed
+
+- drop dead state-button CSS and its allowlist names
+- error state is the banner; allow auto margin on scan strip button
+- concept offset rule applies without graph-view; browser test
+- which-one imports hover helpers from hover_flow
+- a stopped strip with no id takes a new run's events, Stop learns the run id from the cancel reply
+- tint fill on pressed state buttons, pin token colours in browser test
+- pin course list and remove copy in the screen inventory
+- wrap course generate JSDoc and keep base formatting
+- float card fixed in the viewport, with scroll and pin open tests
+- card and tab text use the type scale tokens
+
+### Changed
+
+- fix sort control key set in decisions.md
+- unlink deleted exam run screen in module doc
+
 ## [0.4.39] - 2026-12-19
 
 ### Added
