@@ -287,13 +287,6 @@ describe("panel and card stylesheets", () => {
   it("gives every scan status class a rule in SCAN_STATUS_CSS", () => {
     const classes = [
       "scan-status-slot",
-      "scan-strip",
-      "scan-strip-wrap",
-      "scan-strip-row",
-      "scan-progress",
-      "scan-failed",
-      "scan-retry",
-      "scan-stop",
       "jobs-line",
       "jobs-open",
       "scan-failed-details",
@@ -303,20 +296,60 @@ describe("panel and card stylesheets", () => {
       expect(SCAN_STATUS_CSS, `.${name}`).toMatch(
         new RegExp(`\\.${name}(?![\\w-])`),
       );
-    const strip = parseRules(SCAN_STATUS_CSS).find((r) =>
+    expect(SCAN_STATUS_CSS).toMatch(/\.btn\.primary\.scan-page\s*\{/);
+  });
+
+  it("gives every strip and banner class a rule once, in SHARED_RULES_CSS, so the card and the panel draw the same strip", () => {
+    const classes = [
+      "scan-strip",
+      "scan-strip-wrap",
+      "scan-strip-row",
+      "scan-strip-state",
+      "scan-strip-chunk",
+      "scan-strip-model",
+      "scan-progress",
+      "scan-failed",
+      "scan-failed-chunk",
+      "scan-failed-count",
+      "scan-failed-reason",
+      "scan-retry",
+      "scan-stop",
+      "banner",
+    ];
+    for (const name of classes)
+      expect(SHARED_RULES_CSS, `.${name}`).toMatch(
+        new RegExp(`\\.${name}(?![\\w-])`),
+      );
+    // The strip rules live in the shared sheet only, not duplicated in the panel's scan status sheet.
+    for (const name of classes)
+      expect(SCAN_STATUS_CSS, `.${name}`).not.toMatch(
+        new RegExp(`\\.${name}(?![\\w-])`),
+      );
+    const strip = parseRules(SHARED_RULES_CSS).find((r) =>
       r.selectors.includes(".scan-strip-row"),
     );
     expect(strip?.decls.get("display"), ".scan-strip-row").toBe("flex");
     expect(strip?.decls.get("align-items"), ".scan-strip-row").toBe("center");
-    expect(SCAN_STATUS_CSS).toMatch(/\.banner\.err::before/);
-    expect(SCAN_STATUS_CSS).toMatch(/\.banner\.warn::before/);
-    expect(SCAN_STATUS_CSS).toMatch(/\.btn\.primary\.scan-page\s*\{/);
+    expect(SHARED_RULES_CSS).toMatch(/\.banner\.err::before/);
+    expect(SHARED_RULES_CSS).toMatch(/\.banner\.warn::before/);
+    expect(SHARED_RULES_CSS).toMatch(/\.banner\.err\s*\{/);
   });
 
   it("writes no literal colour or px size in SCAN_STATUS_CSS: lengths are tokens, only 0 and 1px borders", () => {
     expect(SCAN_STATUS_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(SCAN_STATUS_CSS).not.toMatch(/rgb\(|hsl\(/);
     expect(SCAN_STATUS_CSS).not.toMatch(/(?<![\w-])(?!0px|1px)\d+(\.\d+)?px/);
+  });
+
+  it("writes no literal colour in the shared strip and banner rules, and no px size but 0 and 1px borders there", () => {
+    const stripAndBanner = SHARED_RULES_CSS.split("/* The scan strip")[1] ?? "";
+    expect(stripAndBanner).not.toBe("");
+    expect(SHARED_RULES_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(SHARED_RULES_CSS).not.toMatch(/rgb\(|hsl\(/);
+    expect(stripAndBanner).not.toMatch(/(?<![\w-])(?!0px|1px)\d+(\.\d+)?px/);
+    // The banner base predates the strip block; check it with the strip rules.
+    const bannerBase = SHARED_RULES_CSS.match(/\.banner \{[^}]*\}/)?.[0] ?? "";
+    expect(bannerBase).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(|(?<![\w-])(?!0px|1px)\d+(\.\d+)?px/);
   });
 
   it("gives the panel and the banner the one gutter token for horizontal padding", () => {

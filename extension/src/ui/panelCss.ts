@@ -86,10 +86,7 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .tabs wa-tab::part(base) { padding: var(--space-2) var(--space-2); font-size: var(--font-size-xs); width: 100%; justify-content: center; white-space: nowrap; text-align: center; }
 .tabs .tab { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: none; padding: var(--space-2) 0; font-size: var(--type-small-size); }
 .tabs .tab[aria-pressed="true"], .tabs .tab[aria-selected="true"] { background: none; color: var(--color-text); border-bottom-color: var(--color-accent); font-weight: 600; }
-.banner { border-radius: var(--radius); padding: var(--space-2) var(--gutter); font-size: var(--font-size-small); margin-bottom: var(--space-3); border: 1px solid var(--color-border); background: var(--color-surface); }
-.banner.warn { background: var(--color-warning-bg); color: var(--color-warning); border-color: var(--color-warning); }
-.banner.err { background: var(--color-error-bg); color: var(--color-error); border-color: var(--color-error); }
-
+/* The banner family (.banner, .banner.warn, .banner.err) lives in sharedCss.ts: the overlay's error banner reads it too. */
 .tree { display: flex; flex-direction: column; gap: var(--space-1); }
 .tnode { margin: 0; }
 .thead { display: flex; align-items: center; gap: var(--gap); width: 100%; text-align: left; min-height: 36px; min-width: 36px; padding: 0 var(--gap); background: var(--color-surface); border-color: transparent; font-weight: 600; }

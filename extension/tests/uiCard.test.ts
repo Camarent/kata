@@ -376,17 +376,19 @@ describe("floating card, scan screen", () => {
     ]);
   });
 
-  it("empty and error show their inventory text", () => {
+  it("empty shows the shared empty strip, error the shared error banner, neither a status line", () => {
     const empty = renderCardScan(
       { status: { kind: "empty" }, focusOn: false },
       actions,
     );
-    expect(paragraphs(empty)).toEqual([TEXT_CARD_SCAN[2]]);
+    expect(empty.querySelector(".scan-strip .scan-strip-state")?.textContent).toBe(TEXT_CARD_SCAN[2]);
+    expect(empty.querySelector("p.status")).toBeNull();
     const error = renderCardScan(
       { status: { kind: "error" }, focusOn: false },
       actions,
     );
-    expect(paragraphs(error)).toEqual([TEXT_CARD_SCAN[3]]);
+    expect(error.querySelector(".banner.err .scan-error-message")?.textContent).toBe(TEXT_CARD_SCAN[3]);
+    expect(error.querySelector("p.status")).toBeNull();
   });
 
   it("server down shows its notice and turns Scan again off", () => {
@@ -405,7 +407,8 @@ describe("floating card, scan screen", () => {
       { status: { kind: "empty" }, focusOn: true },
       actions,
     );
-    expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[2], TEXT_CARD_SCAN[7]]);
+    expect(card.querySelector(".scan-strip .scan-strip-state")?.textContent).toBe(TEXT_CARD_SCAN[2]);
+    expect(paragraphs(card)).toEqual([TEXT_CARD_SCAN[7]]);
   });
 });
 

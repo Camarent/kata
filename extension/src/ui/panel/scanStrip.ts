@@ -68,6 +68,20 @@ export function errorBanner(message: string): HTMLElement {
   return banner;
 }
 
+/**
+ * An empty-result strip: one strip with a single row whose state is the empty message. The card's
+ * empty scan shows it; the strip classes and rules are the scan strip's, so both surfaces share them.
+ */
+export function emptyScanStrip(message: string): HTMLElement {
+  const wrap = el("div", undefined, "scan-strip-wrap");
+  const strip = el("div", undefined, "scan-strip");
+  const row = el("div", undefined, "scan-strip-row");
+  row.append(el("span", message, "scan-strip-state"));
+  strip.append(row);
+  wrap.append(strip);
+  return wrap;
+}
+
 /** The status copy with its {done} and {total} parts filled in. */
 function progressText(done: number, total: number): string {
   return SCAN_STATUS_COPY.progressDone.replace("{done}", String(done)).replace("{total}", String(total));

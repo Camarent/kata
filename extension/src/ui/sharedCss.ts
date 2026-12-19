@@ -1,7 +1,8 @@
 /**
  * Base rules shared by the side panel and the page overlay: the box reset, the button family,
- * icon and row helpers, and muted notes. Both stylesheets include this one string so the two
- * surfaces read the same controls; each sheet adds its own rules after it.
+ * icon and row helpers, muted notes, the banner family and the scan strip. Both stylesheets include
+ * this one string so the two surfaces read the same controls and the same strip; each sheet adds
+ * its own rules after it.
  */
 export const SHARED_RULES_CSS = `
 * { box-sizing: border-box; }
@@ -55,7 +56,24 @@ export const SHARED_RULES_CSS = `
 .mc.known { color: var(--color-known); }
 .mc.learning { color: var(--color-learning); }
 .mc.new { color: var(--color-new); }
+.banner { border-radius: var(--radius); padding: var(--space-2) var(--gutter); font-size: var(--font-size-small); margin-bottom: var(--space-3); border: 1px solid var(--color-border); background: var(--color-surface); }
 .banner.ok { background: var(--color-known-tint); border-color: var(--color-known); }
+.banner.warn { background: var(--color-warning-bg); color: var(--color-warning); border-color: var(--color-warning); }
+.banner.err { background: var(--color-error-bg); color: var(--color-error); border-color: var(--color-error); }
+.banner.err::before, .banner.warn::before { content: "!"; display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--space-4); height: var(--space-4); margin-right: var(--space-1-5); border-radius: 50%; background: currentColor; color: var(--color-bg); font-size: var(--font-size-xs); font-weight: 600; }
+/* The scan strip, its failed-chunk rows and its buttons: shared so the card's empty and error strips and the panel's strip read the same. */
+.scan-strip-wrap { display: flex; flex-direction: column; gap: var(--gap); }
+.scan-strip { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-2-5); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); font-size: var(--font-size-small); }
+.scan-strip-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.scan-strip-row > button:first-of-type { margin-left: auto; }
+.scan-strip-state { font-weight: 600; }
+.scan-strip-chunk, .scan-strip-model { color: var(--color-text-muted); font-size: var(--font-size-xs); }
+.scan-progress { display: block; width: 100%; height: var(--space-2); margin-bottom: var(--space-2); --indicator-color: var(--color-accent); --track-color: var(--color-border); }
+.scan-stop, .scan-retry-scan, .scan-retry-failed, .scan-retry, .scan-open-settings { min-height: var(--touch-min); min-width: var(--touch-min); }
+.scan-failed-count { margin: 0; color: var(--color-error); font-size: var(--font-size-small); }
+.scan-failed { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
+.scan-failed-chunk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.scan-failed-reason { color: var(--color-error); overflow-wrap: anywhere; }
 .choice.right { border-color: var(--color-known); background: var(--color-known-tint); }
 .count[data-state="new"] { background: var(--color-new-tint); }
 .count[data-state="learning"] { background: var(--color-learning-tint); }
