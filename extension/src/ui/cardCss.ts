@@ -45,6 +45,10 @@ export const CARD_RULES_CSS = `
 .assistant-turn-text { margin: 0; }
 .assistant-error { margin: 0; }
 .card-assistant .err { color: var(--color-error); }
+.card-daily { display: flex; flex-direction: column; gap: var(--space-2); }
+.daily-line { width: 100%; text-align: left; }
+.daily-status, .daily-rest, .daily-done { margin: 0; color: var(--color-text-muted); }
+.daily-error { margin: 0; color: var(--color-error); }
 .card-calibrate { display: flex; flex-direction: column; gap: var(--space-2); }
 .calibrate-probe { display: flex; flex-direction: column; gap: var(--space-2); }
 .calibrate-asked, .calibrate-status { font-size: var(--font-size-small); color: var(--color-text-muted); margin: 0; }

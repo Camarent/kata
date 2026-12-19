@@ -1435,6 +1435,8 @@ describe("content script floating UI mount", () => {
     const runtime = {
       async sendMessage(message: unknown) {
         sent.push(message);
+        // The card's daily line loads today's session when the main card opens; it needs its own shape.
+        if ((message as { type?: string }).type === "panel:studyDaily") return { ok: true, data: { items: [] } };
         return {
           ok: true,
           data: {
@@ -1482,8 +1484,11 @@ describe("content script floating UI mount", () => {
       deep<HTMLButtonElement>(".card-main .scan")?.click();
       await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
       // The scan also asks for a joke to show while it runs; the joke waits for its due check, so the order is not fixed.
-      expect(sent).toHaveLength(2);
-      expect(sent).toEqual(expect.arrayContaining([{ type: "panel:nextJoke" }, { type: "panel:scanConcepts" }]));
+      // Opening the main card also loads the daily line's session.
+      expect(sent).toHaveLength(3);
+      expect(sent).toEqual(
+        expect.arrayContaining([{ type: "panel:nextJoke" }, { type: "panel:scanConcepts" }, { type: "panel:studyDaily" }]),
+      );
       expect(deep(".card-scan .status")?.textContent).toContain("2");
 
       // A page change after the scan shows the page-changed prompt.

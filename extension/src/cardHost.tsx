@@ -327,15 +327,16 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   function loadDailyCount(): void {
     const daily = options.daily;
     if (daily === undefined) return;
-    void daily.getStudyDaily().then(
-      (out) => {
+    void daily
+      .getStudyDaily()
+      .then((out) => {
         dailyCount = out.items.length;
         if (!screen.isDisposed() && screen.isMainShown()) screen.repaintMain();
-      },
-      () => {
+      })
+      .catch(() => {
+        // A failed or malformed read (no items) leaves the line out.
         dailyCount = undefined;
-      },
-    );
+      });
   }
   /** Today's five minutes: draws the daily session; its back returns to the main card. */
   function showDaily(): void {

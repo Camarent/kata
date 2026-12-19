@@ -242,7 +242,7 @@ describe("the daily entry points", () => {
 describe("the card host wires the daily session into the assistant", () => {
   it("Today's five minutes in the real card mounts the session, not a turn post", async () => {
     const { api } = fakeApi(ITEMS);
-    const post = vi.fn(async () => ({ ok: true, data: null }));
+    const post = vi.fn(async () => ({ id: 1, mode: "study", page_title: "", page_url: "", turns: [] }));
     const runtime = { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) };
     const cards = mountCardHost(document, runtime as never, {
       daily: api,
