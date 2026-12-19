@@ -52,13 +52,13 @@ def test_knip_baseline_entries_are_justified():
     text = (TOOLS / "knip-baseline.txt").read_text(encoding="utf-8")
     assert _unjustified_entries(text) == []
     assert "localModel" not in text
-    # exactly one entry: examRun.tsx (unmounted: pending owner decision); engineRoute.ts is mounted by task-11
-    assert len(_entries(TOOLS / "knip-baseline.txt")) == 1
+    # no entry: examRun.tsx was deleted (exams run in dojo, decision 58)
+    assert len(_entries(TOOLS / "knip-baseline.txt")) == 0
 
 
 def test_unjustified_entry_check_reports_entry_with_blank_line_above():
-    decoy = "# reason\n\nsrc/ui/panel/examRun.tsx\n"
-    assert _unjustified_entries(decoy) == ["src/ui/panel/examRun.tsx"]
+    decoy = "# reason\n\nsrc/ui/panel/unmounted.tsx\n"
+    assert _unjustified_entries(decoy) == ["src/ui/panel/unmounted.tsx"]
 
 
 def test_baseline_files_merge_with_union():

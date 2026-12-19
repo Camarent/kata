@@ -467,9 +467,8 @@ describe("ignored list", () => {
   it("restores a row and shows Restored. with Undo for that concept", () => {
     const onRestore = vi.fn();
     const onUndo = vi.fn();
-    const row = { conceptId: 4, label: "decimals", kind: "word" as const };
+    const row = { conceptId: 4, label: "decimals" };
     const screen = renderIgnoredList({ rows: [row] }, { onRestore, onUndo });
-    expect(allText(screen)).toContain(TEXT_IGNORED_LIST[6]);
     buttonLabelled(screen, TEXT_IGNORED_LIST[3]).click();
     expect(onRestore).toHaveBeenCalledWith(4);
 
@@ -484,7 +483,7 @@ describe("ignored list", () => {
 
   it("a click on the wa-button Restore of a row calls onRestore with its concept id", () => {
     const onRestore = vi.fn();
-    const row = { conceptId: 9, label: "fractions", kind: "topic" as const };
+    const row = { conceptId: 9, label: "fractions" };
     const screen = renderIgnoredList(
       { rows: [row] },
       { onRestore, onUndo: vi.fn() },
@@ -499,29 +498,13 @@ describe("ignored list", () => {
     expect(onRestore).toHaveBeenCalledWith(9);
   });
 
-  it("shows the type tag of each row: Topic or Word", () => {
-    const screen = renderIgnoredList(
-      {
-        rows: [
-          { conceptId: 4, label: "decimals", kind: "word" },
-          { conceptId: 9, label: "fractions", kind: "topic" },
-        ],
-      },
-      { onRestore: vi.fn(), onUndo: vi.fn() },
-    );
-    const tags = [...screen.querySelectorAll(".ignored-row .kind")].map(
-      (node) => node.textContent,
-    );
-    expect(tags).toEqual([TEXT_IGNORED_LIST[6], TEXT_IGNORED_LIST[5]]);
-  });
-
   it("gives every row a Restore icon button named Restore that restores that row", () => {
     const onRestore = vi.fn();
     const screen = renderIgnoredList(
       {
         rows: [
-          { conceptId: 4, label: "decimals", kind: "word" },
-          { conceptId: 9, label: "fractions", kind: "topic" },
+          { conceptId: 4, label: "decimals" },
+          { conceptId: 9, label: "fractions" },
         ],
       },
       { onRestore, onUndo: vi.fn() },
@@ -563,7 +546,7 @@ describe("ignored list", () => {
 
   it("keeps the row when the Restore handler rejects, without an unhandled rejection", async () => {
     const onRestore = vi.fn().mockRejectedValue(new Error("down"));
-    const row = { conceptId: 4, label: "decimals", kind: "word" as const };
+    const row = { conceptId: 4, label: "decimals" };
     const screen = renderIgnoredList(
       { rows: [row] },
       { onRestore, onUndo: vi.fn() },
@@ -580,7 +563,7 @@ describe("ignored list", () => {
       ignoreConcept: vi.fn(),
       unignoreConcept: vi.fn().mockRejectedValue(new Error("down")),
     };
-    const row = { conceptId: 4, label: "decimals", kind: "word" as const };
+    const row = { conceptId: 4, label: "decimals" };
     const screen = renderIgnoredList(
       { rows: [row] },
       ignoredClientHandlers(client, vi.fn()),
@@ -595,7 +578,7 @@ describe("ignored list", () => {
 
   it("keeps the Restored line when the Undo handler rejects, without an unhandled rejection", async () => {
     const onUndo = vi.fn().mockRejectedValue(new Error("down"));
-    const row = { conceptId: 4, label: "decimals", kind: "word" as const };
+    const row = { conceptId: 4, label: "decimals" };
     const screen = renderIgnoredList(
       { rows: [], restored: row },
       { onRestore: vi.fn(), onUndo },

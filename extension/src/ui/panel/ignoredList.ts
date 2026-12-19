@@ -10,8 +10,6 @@ const {
   empty: EMPTY,
   restore: RESTORE,
   back: BACK,
-  topic: TOPIC,
-  word: WORD,
   restored: RESTORED,
   restoreFailed: RESTORE_FAILED,
 } = IGNORED_LIST_TEXT;
@@ -73,11 +71,10 @@ function restoreIcon(): JSX.Element {
   );
 }
 
-/** One ignored concept on the list: its id, its label and its kind when the core tells it. */
+/** One ignored concept on the list: its id and its label. The core sends no kind, so no type tag is shown. */
 export interface IgnoredRowView {
   conceptId: number;
   label: string;
-  kind?: "topic" | "word";
 }
 
 /** Props of the ignored list: the rows, and the concept restored last (its Undo stays until the next action). */
@@ -141,7 +138,6 @@ function IgnoredListView({
                 "li",
                 { class: "ignored-row" },
                 h("span", { class: "label" }, row.label),
-                row.kind !== undefined ? h("span", { class: "kind" }, row.kind === "topic" ? TOPIC : WORD) : null,
                 h(
                   "wa-button",
                   {
