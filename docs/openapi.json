@@ -2061,33 +2061,6 @@
         "title": "FollowUpOut",
         "type": "object"
       },
-      "GoalIn": {
-        "properties": {
-          "deadline": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Deadline"
-          },
-          "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "GoalIn",
-        "type": "object"
-      },
       "GoalListOut": {
         "properties": {
           "id": {
@@ -2111,92 +2084,12 @@
         "title": "GoalListOut",
         "type": "object"
       },
-      "GoalOut": {
-        "properties": {
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "deadline": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Deadline"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "known": {
-            "title": "Known",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "pace": {
-            "title": "Pace",
-            "type": "string"
-          },
-          "progress": {
-            "title": "Progress",
-            "type": "number"
-          },
-          "projected_finish": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projected Finish"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          },
-          "track_id": {
-            "title": "Track Id",
-            "type": "integer"
-          },
-          "velocity_per_day": {
-            "title": "Velocity Per Day",
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "track_id",
-          "name",
-          "deadline",
-          "created_at",
-          "known",
-          "total",
-          "progress",
-          "velocity_per_day",
-          "pace",
-          "projected_finish"
-        ],
-        "title": "GoalOut",
-        "type": "object"
-      },
       "GoalsBatchOut": {
         "properties": {
           "goals": {
             "additionalProperties": {
               "items": {
-                "$ref": "#/components/schemas/GoalOut"
+                "$ref": "#/components/schemas/kata_core__api__routes__track_goals__GoalOut"
               },
               "type": "array"
             },
@@ -2607,6 +2500,24 @@
           "session_id"
         ],
         "title": "ImportConfirmedOut",
+        "type": "object"
+      },
+      "ImportOut": {
+        "properties": {
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "unmatched": {
+            "title": "Unmatched",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "matched",
+          "unmatched"
+        ],
+        "title": "ImportOut",
         "type": "object"
       },
       "ImportPendingOut": {
@@ -5547,6 +5458,91 @@
         "title": "StartIn",
         "type": "object"
       },
+      "kata_core__api__routes__study_goals__GoalIn": {
+        "properties": {
+          "text": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "GoalIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__study_goals__GoalOut": {
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "concept_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Concept Ids",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "track_id",
+          "created_at",
+          "archived_at",
+          "concept_ids"
+        ],
+        "title": "GoalOut",
+        "type": "object"
+      },
       "kata_core__api__routes__study_quiz__AnswerIn": {
         "properties": {
           "answer": {
@@ -5667,6 +5663,113 @@
           "private"
         ],
         "title": "TopicOut",
+        "type": "object"
+      },
+      "kata_core__api__routes__track_goals__GoalIn": {
+        "properties": {
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "GoalIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__track_goals__GoalOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "known": {
+            "title": "Known",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pace": {
+            "title": "Pace",
+            "type": "string"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "number"
+          },
+          "projected_finish": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projected Finish"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "track_id": {
+            "title": "Track Id",
+            "type": "integer"
+          },
+          "velocity_per_day": {
+            "title": "Velocity Per Day",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "track_id",
+          "name",
+          "deadline",
+          "created_at",
+          "known",
+          "total",
+          "progress",
+          "velocity_per_day",
+          "pace",
+          "projected_finish"
+        ],
+        "title": "GoalOut",
         "type": "object"
       },
       "kata_core__api__routes__track_goals__SourceIn": {
@@ -13925,6 +14028,260 @@
         "x-kata-auth": "user"
       }
     },
+    "/v1/study/goals": {
+      "get": {
+        "description": "The caller's goals in creation order. Archived goals are listed only with include_archived.",
+        "operationId": "get_goals_v1_study_goals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Archived",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/kata_core__api__routes__study_goals__GoalOut"
+                  },
+                  "title": "Response Get Goals V1 Study Goals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Goals",
+        "x-kata-auth": "user"
+      },
+      "post": {
+        "description": "Create a goal of the caller, optionally linked to one of the caller's tracks.",
+        "operationId": "post_goal_v1_study_goals_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__study_goals__GoalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/kata_core__api__routes__study_goals__GoalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no track with this id for the caller"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Goal",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/goals/{goal_id}/archive": {
+      "post": {
+        "description": "Archive a goal of the caller. The row stays; it leaves the default list.",
+        "operationId": "post_archive_v1_study_goals__goal_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "title": "Goal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/kata_core__api__routes__study_goals__GoalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no goal with this id for the caller"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Archive",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/goals/{goal_id}/import": {
+      "post": {
+        "description": "Link the concepts that the linked track's labels match. Unmatched labels are counted only.",
+        "operationId": "post_import_v1_study_goals__goal_id__import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "title": "Goal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no goal with this id for the caller"
+          },
+          "422": {
+            "description": "the goal has no track to import from"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Import",
+        "x-kata-auth": "user"
+      }
+    },
     "/v1/study/known": {
       "get": {
         "description": "Every concept the caller has a known state for.",
@@ -15309,7 +15666,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/GoalOut"
+                    "$ref": "#/components/schemas/kata_core__api__routes__track_goals__GoalOut"
                   },
                   "title": "Response List Goals Route V1 Tracks  Track Id  Goals Get",
                   "type": "array"
@@ -15377,7 +15734,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GoalIn"
+                "$ref": "#/components/schemas/kata_core__api__routes__track_goals__GoalIn"
               }
             }
           },
@@ -15388,7 +15745,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GoalOut"
+                  "$ref": "#/components/schemas/kata_core__api__routes__track_goals__GoalOut"
                 }
               }
             },

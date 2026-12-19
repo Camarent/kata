@@ -175,6 +175,10 @@ Notes:
 | GET | /v1/study/asks/{job_id} | user |  | job_id, authorization | none | 200 AskOut | 404 no study ask with this id for the caller; 422 Validation Error |
 | GET | /v1/study/attempts | user |  | limit, authorization | none | 200 list of AttemptOut | 422 Validation Error |
 | POST | /v1/study/attempts | user |  | authorization | AttemptIn | 201 AttemptCreated | 422 the attempt names no point or concept, or a point or concept is unknown |
+| GET | /v1/study/goals | user |  | include_archived, authorization | none | 200 list of kata_core__api__routes__study_goals__GoalOut | 422 Validation Error |
+| POST | /v1/study/goals | user |  | authorization | kata_core__api__routes__study_goals__GoalIn | 201 kata_core__api__routes__study_goals__GoalOut | 404 no track with this id for the caller; 422 Validation Error |
+| POST | /v1/study/goals/{goal_id}/archive | user |  | goal_id, authorization | none | 200 kata_core__api__routes__study_goals__GoalOut | 404 no goal with this id for the caller; 422 Validation Error |
+| POST | /v1/study/goals/{goal_id}/import | user |  | goal_id, authorization | none | 200 ImportOut | 404 no goal with this id for the caller; 422 the goal has no track to import from |
 | GET | /v1/study/known | user |  | authorization | none | 200 list of KnownOut | 422 Validation Error |
 | GET | /v1/study/profile | user |  | authorization | none | 200 ProfileOut | 422 Validation Error |
 | PUT | /v1/study/profile | user |  | authorization | ProfileIn | 200 ProfileOut | 422 Validation Error |
@@ -196,8 +200,8 @@ Notes:
 | GET | /v1/tracks/{track_id} | user | planning | track_id, authorization | none | 200 TrackOut | 404 the track is missing or belongs to another user; 422 Validation Error |
 | PATCH | /v1/tracks/{track_id} | user | planning | track_id, authorization | TrackPatch | 200 TrackOut | 404 the track is missing or not the caller's; 422 an item names a module the caller cannot see (nothing is stored) |
 | POST | /v1/tracks/{track_id}/decision-points | user | planning | track_id, authorization | PointIn | 201 PointOut | 404 the track is missing or belongs to another user; 422 invalid body |
-| GET | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | none | 200 list of GoalOut | 404 the track is missing or not the caller's; 422 Validation Error |
-| POST | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | GoalIn | 201 GoalOut | 404 the track is missing or belongs to another user; 422 Validation Error |
+| GET | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | none | 200 list of kata_core__api__routes__track_goals__GoalOut | 404 the track is missing or not the caller's; 422 Validation Error |
+| POST | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | kata_core__api__routes__track_goals__GoalIn | 201 kata_core__api__routes__track_goals__GoalOut | 404 the track is missing or belongs to another user; 422 Validation Error |
 | DELETE | /v1/tracks/{track_id}/goals/{goal_id} | user | planning | track_id, goal_id, authorization | none | 204 none | 404 the goal is missing or not on the track; 422 Validation Error |
 | DELETE | /v1/tracks/{track_id}/goals/{goal_id}/concepts/{concept_id} | user | planning | track_id, goal_id, concept_id, authorization | none | 204 none | 404 the goal is missing or not on the track; 422 Validation Error |
 | POST | /v1/tracks/{track_id}/goals/{goal_id}/list | user | planning | track_id, goal_id, authorization | ListIn | 201 GoalListOut | 404 the goal is missing or not on the track; 409 the user already has a list with that name; 422 the list name is blank |

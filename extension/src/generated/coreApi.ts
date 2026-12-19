@@ -67,10 +67,8 @@ export interface Schemas {
   FailRequest: { attempts?: Schemas["Attempt"][] | null; found_in?: "system" | "user" | null; reason: Schemas["FailureReason"]; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
   FailureReason: "model_error" | "timeout" | "refused" | "no_key" | "auth" | "model_rejected" | "no_engine" | "secret_blocked" | "local_unreachable" | "local_timeout" | "local_busy" | "cloud_error" | "all_failed";
   FollowUpOut: { point_id: number; question: string; };
-  GoalIn: { deadline?: string | null; name: string; };
   GoalListOut: { id: number; item_count: number; name: string; };
-  GoalOut: { created_at: string; deadline: string | null; id: number; known: number; name: string; pace: string; progress: number; projected_finish: string | null; total: number; track_id: number; velocity_per_day: number; };
-  GoalsBatchOut: { goals: { [key: string]: Schemas["GoalOut"][]; }; };
+  GoalsBatchOut: { goals: { [key: string]: Schemas["kata_core__api__routes__track_goals__GoalOut"][]; }; };
   GraphConceptOut: { contexts: Schemas["GraphContextOut"][]; edges: Schemas["GraphEdgeOut"][]; id: number; name: string; points: Schemas["GraphPointOut"][]; trust: string; };
   GraphConceptRefOut: { id: number; name: string; trust: string; };
   GraphContextOut: { id: number; text: string; };
@@ -84,6 +82,7 @@ export interface Schemas {
   HealthChecksOut: { db: boolean; migrations: boolean; };
   IgnoredConceptOut: { concept_id: number; label: string; };
   ImportConfirmedOut: { session_id: number; };
+  ImportOut: { matched: number; unmatched: number; };
   ImportPendingOut: { status: string; ticket: number; };
   ImportReadyOut: { preview: { [key: string]: unknown; }; status: string; ticket: number; };
   ImportResponse: { created_topics: number; marked: number; };
@@ -182,10 +181,14 @@ export interface Schemas {
   kata_core__api__routes__review__TopicOut: { counts: Schemas["CountsOut"]; topic: string; topicId: number; };
   kata_core__api__routes__study_calibration__AnswerIn: { correct: boolean; };
   kata_core__api__routes__study_calibration__StartIn: { concept_id: number; };
+  kata_core__api__routes__study_goals__GoalIn: { text: string; track_id?: number | null; };
+  kata_core__api__routes__study_goals__GoalOut: { archived_at: string | null; concept_ids: number[]; created_at: string; id: number; text: string; track_id: number | null; };
   kata_core__api__routes__study_quiz__AnswerIn: { answer: string; };
   kata_core__api__routes__study_quiz__AnswerOut: { ask_id: number | null; attempt_id: number | null; quote: string; status: "graded" | "pending"; verdict: string | null; };
   kata_core__api__routes__summary__PageIn: { text: string; url: string; };
   kata_core__api__routes__topics__TopicOut: { category: string; id: number; label: string; private: boolean; };
+  kata_core__api__routes__track_goals__GoalIn: { deadline?: string | null; name: string; };
+  kata_core__api__routes__track_goals__GoalOut: { created_at: string; deadline: string | null; id: number; known: number; name: string; pace: string; progress: number; projected_finish: string | null; total: number; track_id: number; velocity_per_day: number; };
   kata_core__api__routes__track_goals__SourceIn: { body: string; concept_ids?: number[]; kind: "text" | "file" | "page"; label: string; };
   kata_core__api__routes__track_goals__SourceOut: { added_at: string; body: string; goal_id: number; id: number; kind: string; label: string; };
 }
@@ -254,6 +257,7 @@ export interface Routes {
   "GET /v1/review/tree": { path: Record<string, never>; query: { q?: string | null; state?: ("new" | "learning" | "known")[] | null; ids?: string | null; }; body: never; response: Schemas["AreaOut"][]; status: 200; };
   "GET /v1/study/asks/{job_id}": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["AskOut"]; status: 200; };
   "GET /v1/study/attempts": { path: Record<string, never>; query: { limit?: number; }; body: never; response: Schemas["AttemptOut"][]; status: 200; };
+  "GET /v1/study/goals": { path: Record<string, never>; query: { include_archived?: boolean; }; body: never; response: Schemas["kata_core__api__routes__study_goals__GoalOut"][]; status: 200; };
   "GET /v1/study/known": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["KnownOut"][]; status: 200; };
   "GET /v1/study/profile": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ProfileOut"]; status: 200; };
   "GET /v1/study/quizzes/{quiz_id}": { path: { quiz_id: number; }; query: Record<string, never>; body: never; response: Schemas["QuizOut"]; status: 200; };
@@ -263,7 +267,7 @@ export interface Routes {
   "GET /v1/tracks": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["TrackPageOut"]; status: 200; };
   "GET /v1/tracks/goals": { path: Record<string, never>; query: { track_ids: string; }; body: never; response: Schemas["GoalsBatchOut"]; status: 200; };
   "GET /v1/tracks/{track_id}": { path: { track_id: number; }; query: Record<string, never>; body: never; response: Schemas["TrackOut"]; status: 200; };
-  "GET /v1/tracks/{track_id}/goals": { path: { track_id: number; }; query: Record<string, never>; body: never; response: Schemas["GoalOut"][]; status: 200; };
+  "GET /v1/tracks/{track_id}/goals": { path: { track_id: number; }; query: Record<string, never>; body: never; response: Schemas["kata_core__api__routes__track_goals__GoalOut"][]; status: 200; };
   "GET /v1/tracks/{track_id}/goals/{goal_id}/sources": { path: { track_id: number; goal_id: number; }; query: Record<string, never>; body: never; response: Schemas["kata_core__api__routes__track_goals__SourceOut"][]; status: 200; };
   "PATCH /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: Record<string, never>; body: never; response: unknown; status: 200; };
   "PATCH /v1/lists/{list_id}": { path: { list_id: number; }; query: Record<string, never>; body: Schemas["ListNameIn"]; response: Schemas["ListOut"]; status: 200; };
@@ -324,6 +328,9 @@ export interface Routes {
   "POST /v1/lists/{list_id}/course": { path: { list_id: number; }; query: Record<string, never>; body: Schemas["CourseFromListIn"]; response: Schemas["CourseAcceptedOut"]; status: 202; };
   "POST /v1/lists/{list_id}/topics/{topic_id}": { path: { list_id: number; topic_id: number; }; query: Record<string, never>; body: never; response: Schemas["AddedOut"]; status: 200; };
   "POST /v1/study/attempts": { path: Record<string, never>; query: Record<string, never>; body: Schemas["AttemptIn"]; response: Schemas["AttemptCreated"]; status: 201; };
+  "POST /v1/study/goals": { path: Record<string, never>; query: Record<string, never>; body: Schemas["kata_core__api__routes__study_goals__GoalIn"]; response: Schemas["kata_core__api__routes__study_goals__GoalOut"]; status: 201; };
+  "POST /v1/study/goals/{goal_id}/archive": { path: { goal_id: number; }; query: Record<string, never>; body: never; response: Schemas["kata_core__api__routes__study_goals__GoalOut"]; status: 200; };
+  "POST /v1/study/goals/{goal_id}/import": { path: { goal_id: number; }; query: Record<string, never>; body: never; response: Schemas["ImportOut"]; status: 200; };
   "POST /v1/study/quizzes": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["QuizOut"]; status: 201; };
   "POST /v1/study/quizzes/{quiz_id}/items/{pos}/answer": { path: { quiz_id: number; pos: number; }; query: Record<string, never>; body: Schemas["kata_core__api__routes__study_quiz__AnswerIn"]; response: Schemas["kata_core__api__routes__study_quiz__AnswerOut"]; status: 200; };
   "POST /v1/study/reports": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ReportIn"]; response: Schemas["ReportOut"]; status: 201; };
@@ -332,7 +339,7 @@ export interface Routes {
   "POST /v1/syllabi": { path: Record<string, never>; query: Record<string, never>; body: Schemas["SyllabusIn"]; response: Schemas["SyllabusOut"]; status: 201 | 202; };
   "POST /v1/tracks": { path: Record<string, never>; query: Record<string, never>; body: Schemas["TrackIn"]; response: Schemas["TrackOut"]; status: 201; };
   "POST /v1/tracks/{track_id}/decision-points": { path: { track_id: number; }; query: Record<string, never>; body: Schemas["PointIn"]; response: Schemas["PointOut"]; status: 201; };
-  "POST /v1/tracks/{track_id}/goals": { path: { track_id: number; }; query: Record<string, never>; body: Schemas["GoalIn"]; response: Schemas["GoalOut"]; status: 201; };
+  "POST /v1/tracks/{track_id}/goals": { path: { track_id: number; }; query: Record<string, never>; body: Schemas["kata_core__api__routes__track_goals__GoalIn"]; response: Schemas["kata_core__api__routes__track_goals__GoalOut"]; status: 201; };
   "POST /v1/tracks/{track_id}/goals/{goal_id}/list": { path: { track_id: number; goal_id: number; }; query: Record<string, never>; body: Schemas["ListIn"]; response: Schemas["GoalListOut"]; status: 201; };
   "POST /v1/tracks/{track_id}/goals/{goal_id}/sources": { path: { track_id: number; goal_id: number; }; query: Record<string, never>; body: Schemas["kata_core__api__routes__track_goals__SourceIn"]; response: Schemas["kata_core__api__routes__track_goals__SourceOut"]; status: 201; };
   "POST /v1/tracks/{track_id}/source-reads": { path: { track_id: number; }; query: Record<string, never>; body: Schemas["SourceReadIn"]; response: Schemas["SourceReadQueuedOut"]; status: 202; };
