@@ -15,7 +15,7 @@ import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortOrder } from "./ui/sortControl";
 import { MISSING_LIST_PREFIX } from "./ui/strings";
-import { sortTrackRows } from "./trackViews";
+import { sortTrackRows } from "./sidepanelTrackSort";
 import type { TrackTreeInput } from "./trackTree";
 import { loadTrackList, loadTrackSources } from "./trackSources";
 import { pickTextFile, type PickedTextFile } from "./sourcePickers";

@@ -7,7 +7,7 @@ import { renderTracksTab, type TrackRowView } from "../src/ui/panel/tracksTab";
 import type { Goal, Track } from "../src/coreClientTypes";
 import type { PanelMessage } from "../src/messages";
 import type { PanelState } from "../src/sidepanelState";
-import { sortTrackRows } from "../src/trackViews";
+import { sortTrackRows } from "../src/sidepanelTrackSort";
 import { loadTrackList } from "../src/trackSources";
 import { failureMessage } from "../src/ui/failureMessages";
 
