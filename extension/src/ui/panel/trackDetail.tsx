@@ -115,7 +115,7 @@ function Sources({ sources }: { sources: TrackSourceRow[] }): JSX.Element {
           <SortControl
             sort="added"
             order={order}
-            hidden={["name", "viewed", "relevance"]}
+            hidden={["name", "topic", "viewed", "relevance"]}
             onChange={(_key, next) => setOrder(next)}
           />
           <ul>

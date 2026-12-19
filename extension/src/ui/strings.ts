@@ -1153,12 +1153,6 @@ export const TRACKS_TAB_TEXT = {
   loadFailed: TEXT_TRACKS_TAB[20],
 } as const;
 
-/** Direction toggle labels of the sort control; not a TEXT_ table, so the inventory test skips it. */
-export const SORT_DIRECTION_LABEL = {
-  direct: "Direct",
-  inverse: "Inverse",
-} as const;
-
 /** Name prefix of the list that a track detail's Create list makes; the track name follows it. Not a TEXT_ table. */
 export const MISSING_LIST_PREFIX = "Missing: ";
 

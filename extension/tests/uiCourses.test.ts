@@ -742,17 +742,19 @@ describe("courses tab sort", () => {
     const root = document.createElement("div");
     document.body.append(root);
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
-    expect(root.querySelector("select")).toBeNull();
-    expect(root.querySelector(".sort-control .sort-order")?.getAttribute("data-order")).toBe("direct");
+    expect(root.querySelectorAll(".sort-control select")).toHaveLength(2);
+    expect(root.querySelector<HTMLSelectElement>(".sort-control .sort-order")?.value).toBe("direct");
     expect(titles(root)).toEqual(["Linear algebra", "Zoology"]);
   });
 
-  it("reports a click on the direction button to onSort with the name key and the toggled direction", () => {
+  it("reports choosing Z to A in the direction select to onSort with the name key and the toggled direction", () => {
     const onSort = vi.fn();
     const root = document.createElement("div");
     document.body.append(root);
     root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), onSort }));
-    root.querySelector<HTMLButtonElement>(".sort-control .sort-order")?.click();
+    const order = root.querySelector<HTMLSelectElement>(".sort-control .sort-order");
+    order!.value = "inverse";
+    order!.dispatchEvent(new Event("change", { bubbles: true }));
     expect(onSort).toHaveBeenCalledWith("name", "inverse");
   });
 
@@ -761,7 +763,7 @@ describe("courses tab sort", () => {
     document.body.append(inverse);
     inverse.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), order: "inverse" }));
     expect(titles(inverse)).toEqual(["Zoology", "Linear algebra"]);
-    expect(inverse.querySelector(".sort-control .sort-order")?.getAttribute("data-order")).toBe("inverse");
+    expect(inverse.querySelector<HTMLSelectElement>(".sort-control .sort-order")?.value).toBe("inverse");
   });
 
   it("a redraw with the stored order keeps it", () => {
@@ -770,6 +772,6 @@ describe("courses tab sort", () => {
     document.body.append(redraw);
     redraw.append(renderCoursesTab(handlers(), props));
     expect(titles(redraw)).toEqual(["Zoology", "Linear algebra"]);
-    expect(redraw.querySelector(".sort-control .sort-order")?.getAttribute("data-order")).toBe("inverse");
+    expect(redraw.querySelector<HTMLSelectElement>(".sort-control .sort-order")?.value).toBe("inverse");
   });
 });

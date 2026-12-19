@@ -69,6 +69,12 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+const choose = (select: HTMLSelectElement | null | undefined, value: string) => {
+  if (!select) throw new Error("no select");
+  select.value = value;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
 describe("tracks tab", () => {
   it("ready: one row per track with progress, the too-slow note and the sort control", () => {
     const handlers = tabHandlers();
@@ -79,9 +85,9 @@ describe("tracks tab", () => {
     expect(screen.querySelector(".track-row .progress")?.textContent).toBe("Progress: 40%");
     expect(screen.querySelectorAll(".too-slow")).toHaveLength(1);
     expect(screen.querySelector(".too-slow")?.textContent).toBe("Too slow for the deadline.");
-    expect(screen.querySelector("select")).toBeNull();
-    expect(screen.querySelector('.sort-key[aria-pressed="true"]')?.textContent).toBe("Name");
-    expect(Array.from(screen.querySelectorAll(".sort-control .sort-key")).map((b) => b.textContent)).toEqual([
+    expect(screen.querySelectorAll(".sort-control select")).toHaveLength(2);
+    expect(screen.querySelector<HTMLSelectElement>(".sort-key")?.value).toBe("name");
+    expect(Array.from(screen.querySelectorAll(".sort-control .sort-key option")).map((o) => o.textContent)).toEqual([
       "Name",
       "Added date",
       "Relevance",
@@ -111,14 +117,14 @@ describe("tracks tab", () => {
   it("ready: a sort key no row has is hidden; the direction toggle shows inverse when set", () => {
     const bare: TrackRowView[] = [{ id: 1, name: "Algebra", progress: "40%", tooSlow: false }];
     const screen = renderTracksTab({ state: "ready", rows: bare, sort: "name", order: "inverse" }, tabHandlers());
-    expect(Array.from(screen.querySelectorAll(".sort-control .sort-key")).map((b) => b.textContent)).toEqual(["Name"]);
+    expect(Array.from(screen.querySelectorAll(".sort-control .sort-key option")).map((o) => o.textContent)).toEqual(["Name"]);
     expect(screen.querySelector(".sort-order")?.getAttribute("data-order")).toBe("inverse");
   });
 
-  it("ready: the direction toggle calls onSort with the same key and the other direction", () => {
+  it("ready: the direction select calls onSort with the same key and the other direction", () => {
     const handlers = tabHandlers();
     const screen = renderTracksTab({ state: "ready", rows, sort: "name" }, handlers);
-    screen.querySelector<HTMLButtonElement>(".sort-order")?.click();
+    choose(screen.querySelector<HTMLSelectElement>(".sort-order"), "inverse");
     expect(handlers.onSort).toHaveBeenCalledWith("name", "inverse");
   });
 
@@ -132,10 +138,10 @@ describe("tracks tab", () => {
     expect(handlers.onNew).toHaveBeenCalledOnce();
   });
 
-  it("ready: clicking a sort key button calls onSort with the key", () => {
+  it("ready: choosing a sort key in the key select calls onSort with the key", () => {
     const handlers = tabHandlers();
     const screen = renderTracksTab({ state: "ready", rows, sort: "name" }, handlers);
-    screen.querySelectorAll<HTMLButtonElement>(".sort-control .sort-key")[1]?.click();
+    choose(screen.querySelector<HTMLSelectElement>(".sort-control .sort-key"), "added");
     expect(handlers.onSort).toHaveBeenCalledWith("added", "direct");
   });
 
@@ -293,9 +299,9 @@ describe("track detail", () => {
     const screen = renderTrackDetail({ state: "ready", track: withSources, serverDown: false }, detailHandlers());
     const sourceRows = (): (string | undefined)[] =>
       Array.from(screen.querySelectorAll(".sources li")).map((li) => li.textContent?.trim());
-    expect(Array.from(screen.querySelectorAll(".sources .sort-key")).map((b) => b.textContent)).toEqual(["Added date"]);
+    expect(Array.from(screen.querySelectorAll(".sources .sort-key option")).map((o) => o.textContent)).toEqual(["Added date"]);
     expect(sourceRows()).toEqual(["A 2026-01-05", "B 2026-03-01"]);
-    screen.querySelector<HTMLButtonElement>(".sources .sort-order")?.click();
+    choose(screen.querySelector<HTMLSelectElement>(".sources .sort-order"), "inverse");
     await vi.waitFor(() => expect(sourceRows()).toEqual(["B 2026-03-01", "A 2026-01-05"]));
   });
 

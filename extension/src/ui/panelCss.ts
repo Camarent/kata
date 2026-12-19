@@ -128,9 +128,6 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .sort-control { display: flex; gap: var(--space-1); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-2); }
 .sort-label { color: var(--color-text-muted); margin-right: var(--space-1); }
 .sort-key, .sort-order { min-height: 36px; min-width: 36px; padding: 0 var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); cursor: pointer; }
-.sort-key[aria-pressed="true"] { border-color: var(--color-accent); font-weight: 600; }
-.sort-order-icon { width: 16px; height: 16px; transition: transform 0.15s; }
-.sort-order[data-order="inverse"] .sort-order-icon { transform: rotate(180deg); }
 .choice { display: block; width: 100%; min-height: 36px; min-width: 36px; text-align: left; margin-bottom: var(--space-1-5); }
 .choice.right { border-color: var(--color-known); background: var(--color-known-tint); }
 .choice.wrong { border-color: var(--color-error); background: var(--color-error-bg); }

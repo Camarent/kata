@@ -59,9 +59,9 @@ interface TracksTabHandlers {
   onSort: (sort: TrackSortKey, order: SortOrder) => void;
 }
 
-/** Sort keys a track list cannot offer: viewed (the core has no viewed field), and each key whose field no row has. */
+/** Sort keys a track list cannot offer: viewed and topic (the track row has neither field), and each key whose field no row has. */
 function hiddenTrackSortKeys(rows: TrackRowView[]): SortKey[] {
-  const hidden: SortKey[] = ["viewed"];
+  const hidden: SortKey[] = ["viewed", "topic"];
   if (!rows.some((row) => row.added !== undefined)) hidden.push("added");
   if (!rows.some((row) => row.priority !== undefined)) hidden.push("relevance");
   return hidden;
