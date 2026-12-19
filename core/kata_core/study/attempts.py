@@ -150,3 +150,41 @@ def attempts_for_point(conn: psycopg.Connection[Any], user_id: int, point_id: in
         (user_id, point_id),
     ).fetchall()
     return [Attempt(verdict=row[0], at=row[1]) for row in rows]
+
+
+@dataclass(frozen=True, slots=True)
+class StoredAttempt:
+    """One stored attempt as its owner reads it back."""
+
+    id: int
+    point_id: int | None
+    concept_id: int | None
+    mode: str
+    qtype: str
+    verdict: str
+    grader: str
+    created_at: datetime
+
+
+def attempts_for_user(
+    conn: psycopg.Connection[Any], user_id: int, limit: int
+) -> list[StoredAttempt]:
+    """Return up to `limit` attempts of `user_id`, newest first."""
+    rows = conn.execute(
+        "SELECT id, point_id, concept_id, mode, qtype, verdict, grader, created_at "
+        "FROM study_attempts WHERE user_id = %s ORDER BY created_at DESC, id DESC LIMIT %s",
+        (user_id, limit),
+    ).fetchall()
+    return [
+        StoredAttempt(
+            id=int(row[0]),
+            point_id=None if row[1] is None else int(row[1]),
+            concept_id=None if row[2] is None else int(row[2]),
+            mode=row[3],
+            qtype=row[4],
+            verdict=row[5],
+            grader=row[6],
+            created_at=row[7],
+        )
+        for row in rows
+    ]
