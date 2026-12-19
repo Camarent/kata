@@ -154,6 +154,125 @@ def study_report_routes() -> dict[str, Any]:
     return {STUDY_REPORTS_PATH: dict(STUDY_REPORT_REPLY)}
 
 
+STUDY_QUIZ_ID = 1
+STUDY_QUIZ_POINT_ID = 21
+STUDY_QUIZ_QUOTE = "Heat spreads through the base"
+STUDY_QUIZ_ANSWER_REPLY = {
+    "ask_id": None,
+    "attempt_id": 1,
+    "quote": STUDY_QUIZ_QUOTE,
+    "status": "graded",
+    "verdict": "correct",
+}
+EXPLAIN_JOB_ID = 1
+EXPLAIN_COVERED_CONCEPT = 1
+EXPLAIN_MISSED_CONCEPT = 2
+CALIBRATION_RUN_ID = 1
+CALIBRATION_FIRST_PROBE = 30
+# Probes a calibration run serves before it is done: the next call after the cap answers done with no probe.
+CALIBRATION_PROBE_CAP = 4
+DAILY_POINT_IDS = (11, 12, 13, 14)
+ASSISTANT_CONVERSATION_ID = 1
+ASSISTANT_USER_TURN_ID = 1
+ASSISTANT_KATA_TURN_ID = 2
+KATA_ROLE = "kata"
+USER_ROLE = "user"
+
+
+def study_routes() -> dict[str, Any]:
+    """Routes for the study quiz, explain back, calibration, daily and assistant calls, with canned replies.
+
+    A quiz item is graded correct with its exact quote. An explain back covers one concept and misses
+    another. A calibration run serves CALIBRATION_PROBE_CAP probes, then answers done. A daily session holds
+    one item per DAILY_POINT_IDS entry, each answered correct. An assistant conversation holds one user turn
+    and one kata turn.
+    """
+    probes_served = 0
+
+    def next_probe() -> dict[str, Any]:
+        nonlocal probes_served
+        probes_served += 1
+        done = probes_served > CALIBRATION_PROBE_CAP
+        return {
+            "run_id": CALIBRATION_RUN_ID,
+            "asked": min(probes_served, CALIBRATION_PROBE_CAP),
+            "done": done,
+            "probe": None if done else CALIBRATION_FIRST_PROBE + probes_served,
+            "written": [],
+            "detail": None,
+        }
+
+    user_turn = {
+        "ask_id": None,
+        "id": ASSISTANT_USER_TURN_ID,
+        "ref_id": None,
+        "ref_kind": None,
+        "role": USER_ROLE,
+        "selection": "",
+        "text": "What does the base do?",
+    }
+    kata_turn = {
+        "ask_id": None,
+        "id": ASSISTANT_KATA_TURN_ID,
+        "ref_id": None,
+        "ref_kind": None,
+        "role": KATA_ROLE,
+        "selection": "",
+        "text": "The base spreads heat to the whole pan.",
+    }
+    conversation = {
+        "id": ASSISTANT_CONVERSATION_ID,
+        "mode": "assistant",
+        "page_title": GRAPH_CLAIM_SOURCE,
+        "page_url": "https://example.test/lesson",
+        "turns": [user_turn, kata_turn],
+    }
+    daily_items = [
+        {
+            "concept_id": point_id,
+            "kind": kind,
+            "point_id": point_id,
+            "qtype": "fact",
+            "question_text": f"Daily question {point_id}",
+        }
+        for point_id, kind in zip(DAILY_POINT_IDS, ("review", "new", "cold", "review"), strict=True)
+    ]
+    routes: dict[str, Any] = {
+        "/v1/study/quizzes": {
+            "id": STUDY_QUIZ_ID,
+            "items": [
+                {
+                    "attempt_id": None,
+                    "point_id": STUDY_QUIZ_POINT_ID,
+                    "pos": 0,
+                    "qtype": "exact",
+                    "question_text": "How does heat move?",
+                }
+            ],
+        },
+        f"/v1/study/quizzes/{STUDY_QUIZ_ID}/items/0/answer": dict(STUDY_QUIZ_ANSWER_REPLY),
+        "/study/explain-back": {"job_id": EXPLAIN_JOB_ID, "status": "pending"},
+        f"/study/explain-back/{EXPLAIN_JOB_ID}": {
+            "job_id": EXPLAIN_JOB_ID,
+            "status": "answered",
+            "covered": [EXPLAIN_COVERED_CONCEPT],
+            "missed": [EXPLAIN_MISSED_CONCEPT],
+            "wrong": [],
+            "follow_up": None,
+        },
+        "/study/calibration": next_probe,
+        f"/study/calibration/{CALIBRATION_RUN_ID}/next": next_probe,
+        f"/study/calibration/{CALIBRATION_RUN_ID}/answer": next_probe,
+        "/v1/study/daily": {"items": daily_items},
+        "/v1/study/assistant/conversations": dict(conversation, turns=[]),
+        f"/v1/study/assistant/conversations/{ASSISTANT_CONVERSATION_ID}": conversation,
+        f"/v1/study/assistant/conversations/{ASSISTANT_CONVERSATION_ID}/turns": kata_turn,
+    }
+    for point_id in DAILY_POINT_IDS:
+        routes[f"/v1/study/daily/items/{point_id}/answer"] = dict(STUDY_QUIZ_ANSWER_REPLY)
+    return routes
+
+
 GRAPH_CLAIM_SOURCE = "Kitchen guide"
 GRAPH_CLAIM_ANSWER = "Heat spreads through the base"
 CLAIM_POINT_ID = 3
