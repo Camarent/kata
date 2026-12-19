@@ -192,7 +192,7 @@ entity to provisional until the report is reviewed.
 
 ## Study UI (card and panel)
 
-The study screens are split by surface. `cardAssistant` (`extension/src/ui/card/cardAssistant.tsx`) is the card's study assistant: it offers Explain back and Quiz me. `cardDaily` (`extension/src/ui/card/cardDaily.tsx`) is the daily session, opened from the main card's daily line. `cardCalibrate` (`extension/src/ui/card/cardCalibrate.tsx`) is the calibration screen, reached from the card. `studyTurns` (`extension/src/ui/studyTurns.tsx`) holds the shared turn views (Explain back and Quiz turns) that the assistant and the daily session both mount. The transcripts panel (`extension/src/ui/panel/transcripts.tsx`) lists pasted or picked transcripts and their offers.
+The study screens are split by surface. `cardAssistant` (`extension/src/ui/card/cardAssistant.tsx`) is the card's study assistant: it offers five modes, Explain it back, Quiz me, Calibrate, Today's five minutes and Report wrong. `cardDaily` (`extension/src/ui/card/cardDaily.tsx`) is the daily session, opened from the main card's daily line. `cardCalibrate` (`extension/src/ui/card/cardCalibrate.tsx`) is the calibration screen, reached from the card. `studyTurns` (`extension/src/ui/studyTurns.tsx`) holds the shared turn views (Explain back and Quiz turns) that the assistant and the daily session both mount. The transcripts panel (`extension/src/ui/panel/transcripts.tsx`) lists pasted or picked transcripts and their offers.
 
 The daily notification needs the `notifications` permission. `extension/manifest.base.json` lacks it (its permissions list has `alarms` but no `notifications`), so the owner adds it by hand.
 
