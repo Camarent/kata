@@ -102,6 +102,11 @@ SCHEMA_TABLES = {
     "study_misconceptions",
     "study_conversations",
     "study_turns",
+    "study_goals",
+    "study_goal_concepts",
+    "study_cold_tests",
+    "study_transcripts",
+    "study_offers",
 }
 
 
