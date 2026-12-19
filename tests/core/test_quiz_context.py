@@ -12,7 +12,7 @@ import pytest
 from kata_core.config import Config
 from kata_core.jobs.queue import Job, claim_next, enqueue
 from kata_core.quiz import job_kinds, service
-from kata_core.quiz.context import CONTEXT_PAGE_MAX_CHARS, build_context
+from kata_core.quiz.context import CONTEXT_PAGE_MAX_CHARS, MAX_CONTEXT_CONCEPTS, build_context
 from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND, QUIZ_GENERATE_KIND
 from kata_core.quiz.questions import CONTEXT_BEGIN, CONTEXT_END
 from kata_core.storage.concepts import create_concept, set_concept_mark
@@ -76,6 +76,18 @@ def test_context_is_empty_without_concepts_or_page_text(conn: psycopg.Connection
     user_id = _user(conn, "ctx-empty")
 
     assert build_context(conn, user_id, "") == ""
+
+
+def test_context_caps_concept_names(conn: psycopg.Connection[Any]) -> None:
+    user_id = _user(conn, "ctx-concept-cap")
+    for index in range(MAX_CONTEXT_CONCEPTS + 1):
+        set_concept_mark(conn, user_id, _concept(conn, f"cap-known-{index:03d}"), "known")
+
+    context = build_context(conn, user_id, "")
+
+    assert context.startswith(CONTEXT_HEAD)
+    names = context[len(CONTEXT_HEAD) :].split(", ")
+    assert len(names) == MAX_CONTEXT_CONCEPTS
 
 
 def test_context_caps_page_text(conn: psycopg.Connection[Any]) -> None:
