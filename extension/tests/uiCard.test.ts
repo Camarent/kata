@@ -27,6 +27,7 @@ import {
   type FocusActions,
 } from "../src/ui/card/focus";
 import { JokeCloud } from "../src/ui/card/jokeCloud";
+import { TOPIC_LIST_HEADING } from "../src/ui/summaryText";
 import { mountCardHost, newConceptLabels } from "../src/cardHost";
 import {
   OVERLAY_HOST_ID,
@@ -446,7 +447,7 @@ describe("floating card, summary screen", () => {
       actions,
     );
     const headings = [...card.querySelectorAll("h3")].map((h) => h.textContent);
-    expect(headings).toEqual([TEXT_CARD_SUMMARY[1], TEXT_CARD_SUMMARY[2]]);
+    expect(headings).toEqual([TEXT_CARD_SUMMARY[1], TOPIC_LIST_HEADING]);
     expect(paragraphs(card)).toEqual(["A page about TCP."]);
     const topics = [...card.querySelectorAll("li")].map((li) => li.textContent);
     expect(topics).toEqual(["Networking basics", "SYN-ACK"]);

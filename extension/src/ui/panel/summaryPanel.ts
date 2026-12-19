@@ -1,8 +1,9 @@
 import { Fragment, h, type JSX } from "preact";
 import { mountPreact } from "../jsx/mount";
 import { TEXT_CONN_DETAIL, TEXT_SUMMARY_PANEL } from "../strings";
+import { conceptCountLabel, TOPIC_LIST_HEADING } from "../summaryText";
 
-const [TITLE, PAGE_SUMMARY, TOPICS, PER_TOPIC, EMPTY, LOADING, ERROR, BACK, ADD_TOPIC] = TEXT_SUMMARY_PANEL;
+const [TITLE, PAGE_SUMMARY, , , EMPTY, LOADING, ERROR, BACK, ADD_TOPIC] = TEXT_SUMMARY_PANEL;
 /** Offline text: the summary has no offline line of its own, so it reuses the connection line. */
 const [, SERVER_DOWN] = TEXT_CONN_DETAIL;
 
@@ -34,8 +35,7 @@ export function SummaryTopics({
   return h(
     Fragment,
     null,
-    h("h3", null, TOPICS),
-    h("p", { class: "note" }, PER_TOPIC),
+    h("h3", null, TOPIC_LIST_HEADING),
     h(
       "ul",
       { class: "rows" },
@@ -44,7 +44,7 @@ export function SummaryTopics({
           "li",
           { class: "rrow" },
           h("span", { class: "nm clamp2" }, topic.name),
-          h("span", { class: "cnt" }, String(topic.conceptCount)),
+          h("span", { class: "cnt" }, conceptCountLabel(topic.conceptCount)),
           onAddTopic
             ? h(
                 "wa-button",
