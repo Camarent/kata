@@ -122,8 +122,8 @@ export interface Schemas {
   PointIn: { after_position: number; due_on: string; };
   PointOut: { after_position: number; choice: string | null; created_at: string; decided_at: string | null; due_on: string; id: number; status: string; target_track_id: number | null; track_id: number; };
   PresenceResponse: { polled_recently: boolean; };
-  ProfileIn: { daily_cap: number; daily_minutes: number; interval_bias: number; seconds_per_item: number; target_retention: number; };
-  ProfileOut: { daily_cap: number; daily_minutes: number; interval_bias: number; seconds_per_item: number; target_retention: number; };
+  ProfileIn: { daily_cap: number; daily_minutes: number; interval_bias: number; notify?: boolean; seconds_per_item: number; target_retention: number; };
+  ProfileOut: { daily_cap: number; daily_minutes: number; interval_bias: number; notify?: boolean; seconds_per_item: number; target_retention: number; };
   ProgressGetOut: { doc: { [key: string]: unknown; } | null; revision: number; };
   ProgressPutOut: { evidence_written: number; revision: number; skipped_items: number; };
   ProgressRevisionConflictOut: { doc: { [key: string]: unknown; } | null; revision: number; };

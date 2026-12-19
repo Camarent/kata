@@ -3719,6 +3719,11 @@
             "title": "Interval Bias",
             "type": "number"
           },
+          "notify": {
+            "default": false,
+            "title": "Notify",
+            "type": "boolean"
+          },
           "seconds_per_item": {
             "gt": 0,
             "title": "Seconds Per Item",
@@ -3754,6 +3759,11 @@
           "interval_bias": {
             "title": "Interval Bias",
             "type": "number"
+          },
+          "notify": {
+            "default": false,
+            "title": "Notify",
+            "type": "boolean"
           },
           "seconds_per_item": {
             "gt": 0,

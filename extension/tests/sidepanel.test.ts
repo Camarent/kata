@@ -6,6 +6,7 @@ import {
   type PanelState,
 } from "../src/sidepanel";
 import type { SettingsPageHandlers } from "../src/types";
+import type { StudyProfileOut } from "../src/coreClientStudy";
 import { MOUNTED_SETTINGS_PAGES } from "../src/ui/panel/settingsHome";
 import {
   EXAM_MODE_TEXT,
@@ -108,6 +109,78 @@ describe("settings tab rows", () => {
     } finally {
       root.remove();
     }
+  });
+});
+
+describe("settings home notifications switch", () => {
+  let root: HTMLElement;
+
+  const PROFILE: StudyProfileOut = {
+    daily_cap: 30,
+    daily_minutes: 20,
+    interval_bias: 1,
+    notify: false,
+    seconds_per_item: 20,
+    target_retention: 0.8,
+  };
+
+  function homeState(): PanelState {
+    return {
+      session,
+      status: { kind: "idle" },
+      tab: "settings",
+      studyProfile: PROFILE,
+    };
+  }
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    root.remove();
+  });
+
+  it("draws the notifications switch on the settings home through the panel", () => {
+    renderPanel(root, homeState(), handlers());
+    expect(root.querySelector(".settings-home .settings-notify-switch")).not.toBeNull();
+  });
+
+  it("hides the switch while the profile is not loaded", () => {
+    const state = homeState();
+    state.studyProfile = undefined;
+    renderPanel(root, state, handlers());
+    expect(root.querySelector(".settings-home .settings-notify-switch")).toBeNull();
+  });
+
+  it("requests permission from the click and saves notify true through the study profile call", async () => {
+    const requestPermission = vi.fn(async (): Promise<NotificationPermission> => "granted");
+    vi.stubGlobal("Notification", { requestPermission });
+    const fetchSpy = vi.fn(
+      async (_input: string, _init?: RequestInit): Promise<Response> =>
+        new Response(JSON.stringify({ ...PROFILE, notify: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    renderPanel(root, homeState(), handlers());
+    const sw = root.querySelector(".settings-notify-switch");
+    if (sw === null) throw new Error("no notify switch on the settings home");
+    sw.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    const call = fetchSpy.mock.calls[0];
+    if (call === undefined) throw new Error("no fetch call recorded");
+    const [input, init] = call;
+    expect(new URL(input).pathname).toBe("/v1/study/profile");
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(String(init?.body))).toMatchObject({ notify: true });
+    await vi.waitFor(() =>
+      expect(sw.getAttribute("aria-checked")).toBe("true"),
+    );
   });
 });
 

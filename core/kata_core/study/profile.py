@@ -19,6 +19,7 @@ DEFAULT_PROFILE = StudyProfile(
     seconds_per_item=20.0,
     interval_bias=1.0,
     target_retention=0.80,
+    notify=False,
 )
 
 
@@ -32,13 +33,14 @@ def clamp_profile(profile: StudyProfile) -> StudyProfile:
         seconds_per_item=profile.seconds_per_item,
         interval_bias=min(max(profile.interval_bias, low_bias), high_bias),
         target_retention=min(max(profile.target_retention, low_retention), high_retention),
+        notify=profile.notify,
     )
 
 
 def read_profile(conn: psycopg.Connection[Any], user_id: int) -> StudyProfile:
     """Return the stored profile of `user_id`, or DEFAULT_PROFILE when none is stored."""
     row = conn.execute(
-        "SELECT daily_cap, daily_minutes, seconds_per_item, interval_bias, target_retention "
+        "SELECT daily_cap, daily_minutes, seconds_per_item, interval_bias, target_retention, notify "
         "FROM study_profile WHERE user_id = %s",
         (user_id,),
     ).fetchone()
@@ -50,6 +52,7 @@ def read_profile(conn: psycopg.Connection[Any], user_id: int) -> StudyProfile:
         seconds_per_item=float(row[2]),
         interval_bias=float(row[3]),
         target_retention=float(row[4]),
+        notify=bool(row[5]),
     )
 
 
@@ -63,14 +66,15 @@ def write_profile(
     stored = clamp_profile(profile)
     conn.execute(
         "INSERT INTO study_profile "
-        "(user_id, target_retention, daily_minutes, daily_cap, seconds_per_item, interval_bias) "
-        "VALUES (%s, %s, %s, %s, %s, %s) "
+        "(user_id, target_retention, daily_minutes, daily_cap, seconds_per_item, interval_bias, notify) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s) "
         "ON CONFLICT (user_id) DO UPDATE SET "
         "target_retention = EXCLUDED.target_retention, "
         "daily_minutes = EXCLUDED.daily_minutes, "
         "daily_cap = EXCLUDED.daily_cap, "
         "seconds_per_item = EXCLUDED.seconds_per_item, "
-        "interval_bias = EXCLUDED.interval_bias",
+        "interval_bias = EXCLUDED.interval_bias, "
+        "notify = EXCLUDED.notify",
         (
             user_id,
             stored.target_retention,
@@ -78,6 +82,7 @@ def write_profile(
             stored.daily_cap,
             stored.seconds_per_item,
             stored.interval_bias,
+            stored.notify,
         ),
     )
     return stored

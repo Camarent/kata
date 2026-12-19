@@ -97,6 +97,7 @@ def test_profile_defaults_then_put_clamps(client: TestClient, db: ScratchDatabas
             "seconds_per_item": 25,
             "interval_bias": 3.0,
             "target_retention": 0.95,
+            "notify": True,
         },
         headers=headers,
     )
@@ -105,6 +106,7 @@ def test_profile_defaults_then_put_clamps(client: TestClient, db: ScratchDatabas
     assert stored["target_retention"] == 0.85
     assert stored["interval_bias"] == 1.5
     assert stored["daily_cap"] == 30
+    assert stored["notify"] is True
     assert client.get(f"{STUDY_PREFIX}/profile", headers=headers).json() == stored
 
 
@@ -161,6 +163,7 @@ def test_profile_put_rejects_nan_target_retention(client: TestClient, db: Scratc
         "seconds_per_item": DEFAULT_PROFILE.seconds_per_item,
         "interval_bias": DEFAULT_PROFILE.interval_bias,
         "target_retention": DEFAULT_PROFILE.target_retention,
+        "notify": DEFAULT_PROFILE.notify,
     }
 
 

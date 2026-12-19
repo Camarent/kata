@@ -58,6 +58,7 @@ class StudyProfile:
     seconds_per_item: float
     interval_bias: float
     target_retention: float
+    notify: bool = False
 
 
 def session_cap(profile: StudyProfile) -> int:

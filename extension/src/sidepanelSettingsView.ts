@@ -1,5 +1,7 @@
 import type { AllowedSource } from "./coreClientTypes";
-import type { PanelHandlers, SettingsPageHandlers } from "./types";
+import { CoreClient, putStudyProfile } from "./coreClient";
+import { REQUEST_TIMEOUT_MS } from "./config";
+import type { PanelHandlers, Session, SettingsPageHandlers } from "./types";
 import { el } from "./ui/dom";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import { routeScreen } from "./ui/panel/router";
@@ -147,6 +149,13 @@ function allowlistProps(sources: readonly AllowedSource[] | null | undefined): A
   };
 }
 
+/** A core client over the open session, for the settings home's profile calls; null when signed out. */
+function sessionClient(session: Session | null): CoreClient | null {
+  if (session === null) return null;
+  // Wrapped: the transport calls fetchImpl as a method, and a bare window fetch throws "Illegal invocation" then.
+  return new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
+}
+
 /** Settings tab: the Models page, the ignored list or cloud key page when open, else the settings home. */
 export function renderSettingsView(
   state: PanelState,
@@ -256,6 +265,23 @@ export function renderSettingsView(
   const open = (page: SettingsPage) => {
     void handlers.onOpenSettingsPage?.(page);
   };
-  tab.append(routeScreen("settings-home", undefined, { onOpen: open }));
+  // The notifications switch draws once the study profile is loaded: its save goes through the profile client method.
+  const profile = state.studyProfile;
+  const client = profile == null ? null : sessionClient(state.session);
+  tab.append(
+    routeScreen("settings-home", undefined, {
+      onOpen: open,
+      ...(profile == null || client === null
+        ? {}
+        : {
+            notify: {
+              profile,
+              // Runs inside the switch's click handler, where Chrome grants the user gesture the request needs.
+              requestNotifications: () => Notification.requestPermission().then((permission) => permission === "granted"),
+              saveProfile: (next) => putStudyProfile(client, next),
+            },
+          }),
+    }),
+  );
   return tab;
 }

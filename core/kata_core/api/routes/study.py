@@ -86,6 +86,7 @@ class ProfileIn(BaseModel):
     seconds_per_item: Annotated[FiniteFloat, Field(gt=0)]
     interval_bias: FiniteFloat
     target_retention: FiniteFloat
+    notify: bool = False
 
 
 class ProfileOut(ProfileIn):
@@ -176,6 +177,7 @@ def put_profile(body: ProfileIn, ctx: Caller, conn: Conn) -> ProfileOut:
             seconds_per_item=body.seconds_per_item,
             interval_bias=body.interval_bias,
             target_retention=body.target_retention,
+            notify=body.notify,
         ),
     )
     return _profile_out(stored)
