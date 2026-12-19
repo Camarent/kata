@@ -599,7 +599,6 @@ export const INLINE_PENDING_COPY = {
   knownSaved: "Saved",
   knownQueuedOffline: "Queued offline",
   knownFailed: "Failed to save",
-  knownIKnowThis: "I know this",
   localModel: "Local model",
   addDomain: "Add area",
 } as const;

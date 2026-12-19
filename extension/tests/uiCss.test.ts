@@ -2,9 +2,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PANEL_CSS } from "../src/ui/panelCss";
+import { PANEL_CSS, PANEL_RULES_CSS } from "../src/ui/panelCss";
+import { SHARED_RULES_CSS } from "../src/ui/sharedCss";
 import { COURSE_CSS } from "../src/ui/panel/courseCss";
 import { EM_CSS } from "../src/ui/panel/emCss";
+import { GRAPH_VIEW_CSS } from "../src/ui/panel/graphCss";
 import { HEADER_CSS } from "../src/ui/panel/headerCss";
 import { REVIEW_CSS } from "../src/ui/panel/reviewCss";
 import { SCAN_FRAME_CSS } from "../src/ui/panel/scanFrameCss";
@@ -255,6 +257,13 @@ describe("shared design tokens", () => {
 });
 
 describe("panel and card stylesheets", () => {
+  it("defines the state tints once in sharedCss: no panel or card stylesheet names a state tint token", () => {
+    const tint = /--color-(new|learning|known)-tint\b/;
+    const ownStyles = [PANEL_RULES_CSS, HEADER_CSS, SCAN_FRAME_CSS, SCAN_STATUS_CSS, SCAN_ROWS_CSS, REVIEW_CSS, SETTINGS_CSS, TRACKS_CSS, COURSE_CSS, EM_CSS, GRAPH_VIEW_CSS, CARD_RULES_CSS, PAGE_RULES_CSS];
+    for (const css of ownStyles) expect(css).not.toMatch(tint);
+    expect(SHARED_RULES_CSS).toMatch(tint);
+  });
+
   it("narrows the track create inputs to 20rem, the reference form width", () => {
     expect(PANEL_CSS).toContain(".track-create input { max-width: 20rem; }");
   });

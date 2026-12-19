@@ -48,13 +48,9 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .field { margin: 0 0 var(--gap-lg); }
 
 /* State chip: text is --color-text on the state tint (contrast 4.5:1 or more in both schemes); the state
-   shows as tint and border. Web Awesome reads its fill, text and border from the --wa-color-*-loud vars. */
-.sg { display: inline-flex; vertical-align: middle; color: var(--color-text);
-  --wa-color-on-loud: var(--color-text); --wa-color-fill-loud: var(--color-new-tint); --wa-color-border-loud: var(--color-new); }
+   shows as tint and border. The state tints and borders come from sharedCss; Web Awesome reads them from the --wa-color-*-loud vars. */
+.sg { display: inline-flex; vertical-align: middle; color: var(--color-text); --wa-color-on-loud: var(--color-text); }
 .sg .ico { width: 16px; height: 16px; }
-.sg.known { --wa-color-fill-loud: var(--color-known-tint); --wa-color-border-loud: var(--color-known); }
-.sg.learning { --wa-color-fill-loud: var(--color-learning-tint); --wa-color-border-loud: var(--color-learning); }
-.sg.new { --wa-color-fill-loud: var(--color-new-tint); --wa-color-border-loud: var(--color-new); }
 /* Course page: the known-of-total bar, and the primary Open course page button of the course detail. */
 .course-bar { display: block; width: 100%; height: 8px; margin: 0 0 var(--gap); }
 .course-concept { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap); }
@@ -92,7 +88,6 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .banner { border-radius: var(--radius); padding: var(--space-2) var(--gutter); font-size: var(--font-size-small); margin-bottom: var(--space-3); border: 1px solid var(--color-border); background: var(--color-surface); }
 .banner.warn { background: var(--color-warning-bg); color: var(--color-warning); border-color: var(--color-warning); }
 .banner.err { background: var(--color-error-bg); color: var(--color-error); border-color: var(--color-error); }
-.banner.ok { background: var(--color-known-tint); border-color: var(--color-known); }
 
 .tree { display: flex; flex-direction: column; gap: var(--space-1); }
 .tnode { margin: 0; }
@@ -107,9 +102,6 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .mcs { display: inline-flex; gap: var(--gap); font-weight: 400; font-size: var(--font-size-xs); }
 .mc { display: inline-flex; align-items: center; gap: var(--space-0-5); }
 .mc .ico { width: 14px; height: 14px; }
-.mc.known { color: var(--color-known); }
-.mc.learning { color: var(--color-learning); }
-.mc.new { color: var(--color-new); }
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .settings-home ul { list-style: none; margin: 0; padding: 0; }
 .modelhost-engine-row { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--gap); }
@@ -131,7 +123,6 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .sort-label { color: var(--color-text-muted); margin-right: var(--space-1); }
 .sort-key, .sort-order { min-height: 36px; min-width: 36px; padding: 0 var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); cursor: pointer; }
 .choice { display: block; width: 100%; min-height: 36px; min-width: 36px; text-align: left; margin-bottom: var(--space-1-5); }
-.choice.right { border-color: var(--color-known); background: var(--color-known-tint); }
 .choice.wrong { border-color: var(--color-error); background: var(--color-error-bg); }
 .confirm { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap); padding: var(--gap); border: 1px solid var(--color-error); border-radius: var(--radius); background: var(--color-error-bg); }
 .rvsearch { position: relative; }

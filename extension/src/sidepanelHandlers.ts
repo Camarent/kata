@@ -62,8 +62,6 @@ export function clearPanelSession(state: PanelState): void {
   // The link state belongs to the dropped server: a stale serverUp would draw Connected for the next one.
   state.link = undefined;
   state.scan = undefined;
-  // Marks made in the dropped session must not show on the next user's scan of the same blocks.
-  state.knownBlocks = new Set();
   state.review = null;
   state.courses = [];
   state.coursesFailed = false;
@@ -216,14 +214,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       graph: { client: allowlistClient },
     }),
 
-    async onKnown(topicId: number, blockId?: string): Promise<MarkOutcome> {
+    async onKnown(topicId: number): Promise<MarkOutcome> {
       const reply = await api.runtime.sendMessage({
         type: "panel:known",
         topicId,
       });
       if (!reply.ok) throw new Error(reply.error);
-      // Remember the marked block: a re-scan of the same page reports it new again, the mark stays.
-      if (blockId !== undefined) state.knownBlocks = new Set(state.knownBlocks).add(blockId);
       return reply.data as MarkOutcome;
     },
 

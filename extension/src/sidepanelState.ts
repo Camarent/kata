@@ -206,8 +206,6 @@ export interface PanelState {
     | { kind: "em-proposals"; rows: ExamModeProposalRow[] }
     | { kind: "em-import"; view: ExamImportConfirmProps }
     | null;
-  /** Block ids the user marked "I know this" this session. */
-  knownBlocks?: Set<string>;
   /** Ignored concepts for the ignored list page. */
   ignored?: IgnoredRowView[];
   /** Exam mode is on; the settings tab draws its switch in this state. */

@@ -37,11 +37,43 @@ export const SHARED_RULES_CSS = `
 .ibgroup, .ibrow { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
 .ico { width: var(--icon); height: var(--icon); display: block; flex: none; }
 .state-menu { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
-.state-button { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0; }
+.state-button { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0; background: var(--color-bg); }
 .state-button .state-icon { width: var(--icon); height: var(--icon); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .state-button.state-new { color: var(--color-new); }
 .state-button.state-learning { color: var(--color-learning); }
 .state-button.state-known { color: var(--color-known); }
 .state-button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
+.state-button.state-new[aria-pressed="true"] { background: var(--color-new-tint); }
+.state-button.state-learning[aria-pressed="true"] { background: var(--color-learning-tint); }
+.state-button.state-known[aria-pressed="true"] { background: var(--color-known-tint); }
+/* State colours, defined once for the card and the panel: New grey, Learning yellow, Known green. The state
+   tint fills a chip, count, badge, highlight or Web Awesome loud chip; the solid colour marks text, dots and outlines. */
+.sg { --wa-color-fill-loud: var(--color-new-tint); --wa-color-border-loud: var(--color-new); }
+.sg.known { --wa-color-fill-loud: var(--color-known-tint); --wa-color-border-loud: var(--color-known); }
+.sg.learning { --wa-color-fill-loud: var(--color-learning-tint); --wa-color-border-loud: var(--color-learning); }
+.sg.new { --wa-color-fill-loud: var(--color-new-tint); --wa-color-border-loud: var(--color-new); }
+.mc.known { color: var(--color-known); }
+.mc.learning { color: var(--color-learning); }
+.mc.new { color: var(--color-new); }
+.banner.ok { background: var(--color-known-tint); border-color: var(--color-known); }
+.choice.right { border-color: var(--color-known); background: var(--color-known-tint); }
+.count[data-state="new"] { background: var(--color-new-tint); }
+.count[data-state="learning"] { background: var(--color-learning-tint); }
+.count[data-state="known"] { background: var(--color-known-tint); }
+.state-chip[data-state="new"] { background: var(--color-new-tint); }
+.state-chip[data-state="learning"] { background: var(--color-learning-tint); }
+.state-chip[data-state="known"] { background: var(--color-known-tint); }
+.status-dot[data-state="new"] { background: var(--color-new); }
+.status-dot[data-state="learning"] { background: var(--color-learning); }
+.status-dot[data-state="known"] { background: var(--color-known); }
+.block[data-bstate="known"]:hover, .block[data-bstate="known"]:focus-within { outline-color: var(--color-known); }
+.block[data-bstate="learning"]:hover, .block[data-bstate="learning"]:focus-within { outline-color: var(--color-learning); outline-style: dashed; }
+.block[data-bstate="new"]:hover, .block[data-bstate="new"]:focus-within { outline-color: var(--color-new); outline-style: dotted; }
+.badge.known { background: var(--color-known-tint); border-color: var(--color-known); }
+.badge.learning { background: var(--color-learning-tint); border-color: var(--color-learning); }
+.badge.new { background: var(--color-new-tint); border-color: var(--color-new); }
+.hl[data-state="known"] { background: var(--color-known-tint); text-decoration-color: var(--color-known); }
+.hl[data-state="learning"] { background: var(--color-learning-tint); text-decoration-color: var(--color-learning); text-decoration-style: dashed; }
+.hl[data-state="new"] { background: var(--color-new-tint); text-decoration-color: var(--color-new); text-decoration-style: dotted; }
 .note { font-size: var(--font-size-small); color: var(--color-text-muted); }
 `;

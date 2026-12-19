@@ -1,6 +1,6 @@
 /**
- * Scan-results row styles: the "I know this" control stays on its item row at the 390 px panel width,
- * and the row actions take the quiet button style so the concept name reads first. Colours come from
+ * Scan-results row styles: the row wraps at the 390 px panel width, the row actions take the quiet
+ * button style so the concept name reads first, and the state buttons come from stateMenu. Colours come from
  * the theme tokens (tokens.ts), so the rows follow dark and light the same way the frame does. The
  * css hub joins this string into the panel stylesheet.
  */

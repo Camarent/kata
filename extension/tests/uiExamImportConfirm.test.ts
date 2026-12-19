@@ -144,7 +144,6 @@ describe("exam import wiring", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
     };
     const send = vi.fn(async (message: { type: string }) => {
       if (message.type === "panel:examMode:importStart") return { ticket: 7 };
@@ -256,7 +255,6 @@ describe("exam import wiring", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
     };
     const send = vi.fn(async (message: { type: string }) => {
       if (message.type === "panel:examMode:importStart") {

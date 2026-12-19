@@ -650,7 +650,6 @@ function panelState(): PanelState {
   return {
     session: { baseUrl: "https://kata.example" },
     status: { kind: "idle" },
-    knownBlocks: new Set(),
   };
 }
 

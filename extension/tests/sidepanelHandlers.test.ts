@@ -30,22 +30,10 @@ import { userMessage } from "../src/ui/userMessage";
 import { coreReply } from "./helpers/coreMocks";
 
 describe("clearPanelSession", () => {
-  it("forgets the blocks marked known in the dropped session", () => {
-    const state: PanelState = {
-      session: null,
-      status: { kind: "idle" },
-      knownBlocks: new Set(["b3"]),
-    };
-    clearPanelSession(state);
-    expect(state.knownBlocks?.has("b3")).toBe(false);
-    expect(state.knownBlocks?.size ?? 0).toBe(0);
-  });
-
   it("forgets the allowed sources of the dropped session", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
       allowlist: [{ id: 1, host: "a.example", tier: 1, status: "trusted" }],
     };
     clearPanelSession(state);
@@ -56,7 +44,6 @@ describe("clearPanelSession", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
       link: { serverUp: true, unsynced: 0 },
     };
     clearPanelSession(state);
@@ -94,7 +81,6 @@ describe("onOpenSettingsPage", () => {
       const state: PanelState = {
         session: null,
         status: { kind: "idle" },
-        knownBlocks: new Set(),
       };
       const handlers = buildPanelHandlers({
         api,
@@ -125,7 +111,6 @@ describe("onOpenSettingsPage", () => {
       const state: PanelState = {
         session: null,
         status: { kind: "idle" },
-        knownBlocks: new Set(),
       };
       const draw = vi.fn();
       const handlers = buildPanelHandlers({
@@ -190,7 +175,6 @@ describe("Allowed sources page", () => {
     const state: PanelState = {
       session: { baseUrl: CORE_URL },
       status: { kind: "idle" },
-      knownBlocks: new Set(),
       allowlist,
     };
     const draw = vi.fn();
@@ -303,7 +287,6 @@ describe("onSortCourses", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
     };
     const draw = vi.fn();
     // onSortCourses never reads the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
@@ -336,7 +319,6 @@ describe("onShowQueue", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
     };
     const draw = vi.fn();
     const handlers = buildPanelHandlers({
@@ -389,7 +371,6 @@ describe("onFocusToggle", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
       focusEnds: null,
     };
     const { handlers, set } = focusHandlers(state);
@@ -408,7 +389,6 @@ describe("onFocusToggle", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
       focusEnds: Date.now() + HOUR_MS,
     };
     const { handlers, set } = focusHandlers(state);
@@ -436,7 +416,6 @@ describe("onReviewSort", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
     };
     const draw = vi.fn();
     // onReviewSort never reads the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
@@ -474,7 +453,6 @@ describe("onReviewSort", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
       reviewSort: previous,
     };
     const draw = vi.fn();
@@ -518,7 +496,6 @@ describe("onReviewSort with held replies", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
       reviewSort: CONFIRMED,
     };
     // Each draw records the review sort it shows, so a test reads what the panel displayed last.
@@ -664,7 +641,6 @@ describe("onSortCourses draw", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
     };
     const draw = vi.fn();
     // onSortCourses never reads the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
@@ -697,7 +673,6 @@ function reviewQuizHarness(reply: unknown) {
   const state: PanelState = {
     session: null,
     status: { kind: "idle" },
-    knownBlocks: new Set(),
     trackScreen: null,
   };
   const draw = vi.fn();
@@ -843,7 +818,6 @@ describe("examResult onOpenItems", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      knownBlocks: new Set(),
       courses,
     };
     const handlers = buildPanelHandlers({
@@ -1001,7 +975,6 @@ function trackPanel(
   const state: PanelState = {
     session: null,
     status: { kind: "idle" },
-    knownBlocks: new Set(),
   };
   const draw = vi.fn();
   // The track handlers never read the token store or the exam mode wiring; the fakes only satisfy buildPanelHandlers.
