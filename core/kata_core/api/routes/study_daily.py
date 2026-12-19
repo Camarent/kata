@@ -16,14 +16,13 @@ from pydantic import BaseModel, Field
 from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
-from kata_core.model_routing import RoutingError
+from kata_core.api.routes.study_support import grading_model_or_503
 from kata_core.study.daily_session import (
     DailyItemAlreadyAnswered,
     DailyItemNotFound,
     answer_daily_item,
     daily_items,
 )
-from kata_core.study.grading import grading_model
 
 MAX_TEXT_CHARS = 2000
 
@@ -86,7 +85,7 @@ def get_daily(ctx: Caller, conn: Conn) -> DailyOut:
 )
 def post_answer(point_id: int, body: AnswerIn, ctx: Caller, conn: Conn, cfg: Cfg) -> AnswerOut:
     """Grade the caller's answer to item `point_id` of today's day; one answer per item."""
-    model = _model_name(cfg)
+    model = grading_model_or_503(cfg)
     try:
         result = answer_daily_item(
             conn,
@@ -107,11 +106,3 @@ def post_answer(point_id: int, body: AnswerIn, ctx: Caller, conn: Conn, cfg: Cfg
         attempt_id=result.attempt_id,
         ask_id=result.ask_id,
     )
-
-
-def _model_name(cfg: Config) -> str:
-    """The grading engine's name for the model path. 503 when the study_quick chain is missing."""
-    try:
-        return grading_model(cfg)
-    except RoutingError as exc:
-        raise HTTPException(status_code=503, detail="study grading chain not configured") from exc

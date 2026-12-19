@@ -16,8 +16,7 @@ from pydantic import BaseModel, Field
 from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
-from kata_core.model_routing import RoutingError
-from kata_core.study.grading import grading_model
+from kata_core.api.routes.study_support import grading_model_or_503
 from kata_core.study.quizzes import (
     ItemAlreadyAnswered,
     Quiz,
@@ -119,7 +118,7 @@ def post_answer(
             pos,
             body.answer,
             now=datetime.now(UTC),
-            model=_model_name(cfg),
+            model=grading_model_or_503(cfg),
         )
     except QuizNotFound as exc:
         raise HTTPException(status_code=404, detail="quiz item not found") from exc
@@ -132,15 +131,3 @@ def post_answer(
         attempt_id=result.attempt_id,
         ask_id=result.ask_id,
     )
-
-
-def _model_name(cfg: Config) -> str:
-    """The grading engine's name for the model path. 503 when the study_quick chain is missing.
-
-    Checked on every answer, exact ones included: grading needs the chain configured, and a quiz
-    must not queue a grade ask with no engine name.
-    """
-    try:
-        return grading_model(cfg)
-    except RoutingError as exc:
-        raise HTTPException(status_code=503, detail="study grading chain not configured") from exc
