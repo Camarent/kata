@@ -25,7 +25,7 @@ from browser.stub_core import stub_core
 SAMPLE_PATH = "/hover.html"
 WAIT_SECONDS = 10
 SESSION_ID = 1
-SETTINGS_TAB_SELECTOR = ".panel-head wa-button.open-settings"
+SCAN_TAB_SELECTOR = "nav.tabs wa-tab.tab-scan"
 SWITCH_SELECTOR = "wa-switch.exam-mode-switch"
 PIN_DOT_SELECTOR = ".pin-exam-dot"
 HIGHLIGHT_SELECTOR = "span.hl"
@@ -95,8 +95,8 @@ def test_exam_mode_recorder_pin_signal_and_end(
         grant_host_permission(driver, base_url)
         driver.get(panel_url(browser_name))
         wait = WebDriverWait(driver, WAIT_SECONDS)
-        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SETTINGS_TAB_SELECTOR))
-        driver.find_element(By.CSS_SELECTOR, SETTINGS_TAB_SELECTOR).click()
+        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SCAN_TAB_SELECTOR))
+        driver.find_element(By.CSS_SELECTOR, SCAN_TAB_SELECTOR).click()
 
         # A real click on the switch turns exam mode on; the stub core gets the start.
         wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SWITCH_SELECTOR))
@@ -116,8 +116,8 @@ def test_exam_mode_recorder_pin_signal_and_end(
 
         # The end click in the panel ends the session; the result screen heading shows.
         driver.get(panel_url(browser_name))
-        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SETTINGS_TAB_SELECTOR))
-        driver.find_element(By.CSS_SELECTOR, SETTINGS_TAB_SELECTOR).click()
+        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SCAN_TAB_SELECTOR))
+        driver.find_element(By.CSS_SELECTOR, SCAN_TAB_SELECTOR).click()
         wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SWITCH_SELECTOR))
         driver.find_element(By.CSS_SELECTOR, SWITCH_SELECTOR).click()
         wait.until(lambda d: END_REQUEST in received)
@@ -138,12 +138,12 @@ TWO_QUESTION_TEXTS = ["What is a kata?", "What is a dojo?"]
 def _set_exam_mode(
     driver: Any, browser_name: str, wait: Any, switch_on: bool, received: list[str]
 ) -> None:
-    # Opens the panel Settings tab and clicks the exam mode switch; the start or end request must arrive.
+    # Opens the panel Scan tab, where the exam mode switch shows, and clicks it; the start or end request must arrive.
     from selenium.webdriver.common.by import By
 
     driver.get(panel_url(browser_name))
-    wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SETTINGS_TAB_SELECTOR))
-    driver.find_element(By.CSS_SELECTOR, SETTINGS_TAB_SELECTOR).click()
+    wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SCAN_TAB_SELECTOR))
+    driver.find_element(By.CSS_SELECTOR, SCAN_TAB_SELECTOR).click()
     wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SWITCH_SELECTOR))
     driver.find_element(By.CSS_SELECTOR, SWITCH_SELECTOR).click()
     wanted = START_REQUEST if switch_on else END_REQUEST

@@ -41,11 +41,12 @@ function importEntryButton(onOpenImport: () => void): HTMLElement {
 
 /**
  * Exam mode helper line and error line, under the header. The switch itself is in the header row (renderConnection);
- * the helper line shows only while exam mode is on, the error line only when exam mode has an error.
+ * the helper line and the import button show only while exam mode is on and the scoped flag is set (Scan tab and track detail);
+ * the error line shows on every tab when exam mode has an error.
  * Settings holds no exam control. The exam result entry button is on the track detail.
  */
-function drawExamControls(root: HTMLElement, state: PanelState, onOpenImport: (() => void) | undefined): void {
-  if (state.examMode === true) {
+function drawExamControls(root: HTMLElement, state: PanelState, onOpenImport: (() => void) | undefined, scoped: boolean): void {
+  if (scoped && state.examMode === true) {
     root.append(el("p", EXAM_MODE_TEXT.switchEffect, "em-switch-effect"));
     if (onOpenImport !== undefined) root.append(importEntryButton(onOpenImport));
   }
@@ -88,11 +89,13 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
     on: isFocusOn(state.focusEnds ?? null, Date.now),
     onToggle: () => void handlers.onFocusToggle?.(),
   };
+  // The exam controls show on the Scan tab and the track detail only; other tabs keep their space above the tab bar.
+  const examScoped = tab === "scan" || (tab === "tracks" && state.trackScreen?.kind === "detail");
   const onExamModeToggle = handlers.onExamModeToggle;
-  const examToggle = onExamModeToggle === undefined ? undefined : { on: state.examMode === true, onToggle: onExamModeToggle };
+  const examToggle = !examScoped || onExamModeToggle === undefined ? undefined : { on: state.examMode === true, onToggle: onExamModeToggle };
   root.append(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle, examToggle));
   if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
-  drawExamControls(root, state, handlers.onOpenExamImport);
+  drawExamControls(root, state, handlers.onOpenExamImport, examScoped);
   root.append(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));
   // The jobs line sits under the tab bar on every other tab, so a running job stays visible and reachable.
   const jobs = renderJobsLine(state, handlers, tab);
