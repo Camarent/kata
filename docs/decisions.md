@@ -169,7 +169,7 @@ A retrieval hit counts as evidence only when its fused RRF score is at least `[l
 
 ## Lesson check: thresholds are placeholders for the benchmark phase
 
-`min_score` 0.02, `known_hits` 3 and `search_limit` 5 in [config/kata.example.toml](../config/kata.example.toml) are starting values, not measured ones. The thresholds stay unmeasured placeholders. The benchmark runner that would measure them was removed and can be restored from git history; change them in config, not in code.
+`min_score` 0.02, `known_hits` 3 and `search_limit` 5 in [config/kata.example.toml](../config/kata.example.toml) are starting values, not measured ones. The thresholds stay unmeasured placeholders: no benchmark measures them yet. Change them in config, not in code.
 
 ## Lesson check stays synchronous in the core
 

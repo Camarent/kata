@@ -1051,6 +1051,71 @@ const goal = (overrides: Partial<Goal> = {}): Goal => ({
 
 const trackPage = { items: [track(1, "Rust")], next_before_id: null };
 
+describe("onSortTracks", () => {
+  /** Rows as loadTrackList leaves them: ids 1, 2, 3 with names and added dates out of order. */
+  const sortRows = [
+    {
+      id: 1,
+      name: "Zig",
+      progress: "",
+      progressPercent: null,
+      velocity: "",
+      tooSlow: false,
+      added: "2026-01-03T00:00:00Z",
+      priority: 2,
+    },
+    {
+      id: 2,
+      name: "Rust",
+      progress: "",
+      progressPercent: null,
+      velocity: "",
+      tooSlow: false,
+      added: "2026-01-01T00:00:00Z",
+      priority: 1,
+    },
+    {
+      id: 3,
+      name: "Go",
+      progress: "",
+      progressPercent: null,
+      velocity: "",
+      tooSlow: false,
+      added: "2026-01-02T00:00:00Z",
+      priority: 3,
+    },
+  ];
+
+  it("sorts the rows by name and draws once", () => {
+    const { state, draw, handlers } = trackPanel({});
+    state.tracks = { state: "ready", rows: sortRows, sort: "viewed", order: "direct" };
+
+    handlers.onSortTracks?.("name", "direct");
+
+    expect(state.tracks?.rows.map((row) => row.id)).toEqual([3, 2, 1]);
+    expect(state.tracks?.sort).toBe("name");
+    expect(state.tracks?.order).toBe("direct");
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+
+  it("sorts the rows by added in the inverse order and does nothing when the tracks are not loaded", () => {
+    const { state, draw, handlers } = trackPanel({});
+    state.tracks = { state: "ready", rows: sortRows, sort: "name", order: "direct" };
+
+    handlers.onSortTracks?.("added", "inverse");
+
+    expect(state.tracks?.rows.map((row) => row.id)).toEqual([1, 3, 2]);
+    expect(draw).toHaveBeenCalledTimes(1);
+
+    state.tracks = undefined;
+    draw.mockClear();
+    handlers.onSortTracks?.("name", "direct");
+
+    expect(state.tracks).toBeUndefined();
+    expect(draw).not.toHaveBeenCalled();
+  });
+});
+
 describe("track goals", () => {
   it("the rows and the detail take progress, velocity and pace from the first goal", async () => {
     const { sendMessage, state, handlers } = trackPanel({

@@ -1,8 +1,9 @@
 """Config loader: TOML file plus KATA_<SECTION>_<KEY> env override.
 
 The key set and the defaults live in config/kata.example.toml. This module
-holds no default literals: every key the example defines must be present in
-the loaded file, and env vars override the file value, cast to its type.
+holds no default literals: a host file may leave out any key the example
+defines that is not in NO_DEFAULT_KEYS (that key takes its example value),
+and env vars override the file value, cast to its type.
 """
 
 from __future__ import annotations
@@ -45,20 +46,34 @@ OPTIONAL_SECTIONS = frozenset({MODELS_SECTION, MODEL_TIERS_SECTION, MODEL_CHAINS
 # Sections whose keys are names the host file picks (tier and task class names): every key the host
 # file gives is read, not only the keys the example defines. load_routing checks their values.
 DYNAMIC_SECTIONS = frozenset({MODEL_TIERS_SECTION, MODEL_CHAINS_SECTION})
-# Single keys a host file may leave out (a host file written before the key existed): each takes its example value.
-OPTIONAL_KEYS = frozenset(
+# (section, key) pairs a host file must give: a missing one is a ConfigError naming it. These are the
+# secrets, secret files and env names, hosts, URLs, endpoints, issuer and audience values, and the
+# host-specific paths and dirs. Any other key the example defines takes its example value when the host
+# file leaves it out.
+NO_DEFAULT_KEYS = frozenset(
     {
-        ("exam_mode", "rules_path"),
-        ("exam_mode", "max_rules"),
-        ("exam_mode", "max_selector_chars"),
-        ("exam_mode", "max_page_chars"),
-        ("exam_mode", "max_import_chars"),
-        ("exam_mode", "max_import_questions"),
-        ("exam_mode", "max_choices_per_question"),
-        ("exam_mode", "preview_max_items"),
-        ("exam_mode", "preview_ttl_seconds"),
-        ("worker", "extract_concurrency"),
-        ("jobs", "source_read_lease_seconds"),
+        ("core", "host"),
+        ("database", "host"),
+        ("database", "password_env"),
+        ("oidc", "issuer"),
+        ("oidc", "audience"),
+        ("oidc", "audiences"),
+        ("learn_api", "base_url"),
+        ("learn_api", "token_endpoint"),
+        ("learn_api", "audience"),
+        ("learn_api", "client_secret_env"),
+        ("learn_api", "client_secret_file"),
+        ("learn_api", "open_url_template"),
+        ("term", "client_secret_env"),
+        ("term", "client_secret_file"),
+        ("modelhost", "info_url"),
+        ("modelhost", "modelctl_path"),
+        ("modelhost", "modelhost_dir"),
+        ("reader", "spool_dir"),
+        ("worker", "core_url"),
+        ("worker", "core_hosts"),
+        ("worker", "client_secret_env"),
+        ("worker", "client_secret_file"),
     }
 )
 
@@ -176,10 +191,13 @@ def _section_values(
     for field in fields:
         if field in given:
             value = given[field]
-        elif (section, field) in OPTIONAL_KEYS:
-            value = keys[field]
-        else:
+        elif (section, field) in NO_DEFAULT_KEYS:
             raise ConfigError(f"missing key {section}.{field} in {file_arg}")
+        else:
+            value = keys[field]
+            logger.warning(
+                "%s.%s is missing in %s: taking the example value", section, field, file_arg
+            )
         env_name = f"{ENV_PREFIX}_{section}_{field}".upper()
         if section == TEMPERATURE_SECTION:
             value = _temperature_value(field, value, env, env_name, file_arg)

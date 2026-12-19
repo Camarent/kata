@@ -1,12 +1,13 @@
 /**
  * Side panel action handlers for the tabs and screens. Course handlers live in sidepanelCourse.ts,
+ * review handlers in sidepanelReview.ts,
  * scan handlers in sidepanelScan.ts and sign-in in sidepanelSignIn.ts. Each handler sends one panel
  * message or changes the panel state, then redraws. bootPanel builds them once with its state, draw
  * helper and exam-mode wiring.
  */
 
-import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewRow, ReviewState } from "./messages";
-import { DEFAULT_REVIEW_SORT, type MiniQuestion, type ReviewSortChoice } from "./coreClientTypes";
+import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewState } from "./messages";
+import type { MiniQuestion } from "./coreClientTypes";
 import type { PanelState } from "./sidepanelState";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
@@ -29,10 +30,12 @@ import { signInHandlers } from "./sidepanelSignIn";
 import { trackHandlers } from "./sidepanelTracks";
 import type { TrackTreeInput } from "./trackTree";
 import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
+import { reviewHandlers } from "./sidepanelReview";
 import { listAllowedSources, removeAllowedSource, trustAllowedSource } from "./coreClientTracks";
 import { scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
 import { focusEndsAt, isFocusOn } from "./ui/card/focus";
+import { applyThenReload } from "./panelApply";
 
 /** Everything the handlers read or change; bootPanel owns each of them. */
 export interface PanelHandlerDeps {
@@ -87,29 +90,6 @@ function queuedMarkView(mark: QueuedMark): QueuedMarkView {
   return { label: `${mark.kind} ${mark.id}`, state: mark.state, time: "", synced: false };
 }
 
-/**
- * Applies a panel change and draws it, then runs the optional reload and draws its result. A reload that
- * resolves false or throws runs the optional revert and draws again; with no revert the applied change stays.
- */
-async function applyThenReload(
-  draw: () => void,
-  apply: () => void,
-  reload?: () => Promise<boolean>,
-  revert?: () => void,
-): Promise<void> {
-  apply();
-  draw();
-  if (reload === undefined) return;
-  let ok: boolean;
-  try {
-    ok = await reload();
-  } catch {
-    ok = false;
-  }
-  if (!ok && revert !== undefined) revert();
-  draw();
-}
-
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   const { api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry } = deps;
@@ -127,33 +107,6 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     } finally {
       await loadPanelLists(api, state);
     }
-  };
-
-  /** The last review sort the core confirmed; a failed reload restores it. */
-  let confirmedReviewSort: ReviewSortChoice =
-    state.reviewSort ?? DEFAULT_REVIEW_SORT;
-  /** The sort of the newest click; only its reply may change the panel. */
-  let latestReviewSort: ReviewSortChoice = confirmedReviewSort;
-  /**
-   * Loads the review rows for a sort choice; true when the panel:review reply was ok.
-   * The panel changes only while isCurrent() holds when the reply arrives, so a late reply for an older click writes nothing.
-   */
-  const fetchReview = async (
-    choice: ReviewSortChoice,
-    isCurrent: () => boolean = () => true,
-  ): Promise<boolean> => {
-    const reply = await api.runtime.sendMessage({
-      type: "panel:review",
-      choice,
-    });
-    if (!isCurrent()) return reply.ok === true;
-    if (!reply.ok) {
-      state.status = { kind: "error", reason: "failed" };
-      return false;
-    }
-    state.review = reply.data as ReviewRow[];
-    state.tab = "review";
-    return true;
   };
 
   const { reloadTracks, ...trackScreens } = trackHandlers({
@@ -222,6 +175,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   };
 
   const courses = courseHandlers({ api, state, draw });
+  const review = reviewHandlers({ api, state, draw });
 
   const handlers: PanelHandlers = {
     localModel,
@@ -423,34 +377,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       },
     },
 
-    async onReview() {
-      await fetchReview(state.reviewSort ?? DEFAULT_REVIEW_SORT);
-      draw();
-    },
-
-    /** The choice shows at once; a failed reload restores the last confirmed sort. */
-    onReviewSort(choice: ReviewSortChoice) {
-      latestReviewSort = choice;
-      return applyThenReload(
-        draw,
-        () => {
-          state.reviewSort = choice;
-        },
-        async () => {
-          const isCurrent = () => choice === latestReviewSort;
-          const ok = await fetchReview(choice, isCurrent);
-          // A late reply for an older click must not overwrite the newest choice.
-          if (ok && isCurrent()) {
-            confirmedReviewSort = choice;
-            state.reviewSort = choice;
-          }
-          return ok;
-        },
-        () => {
-          if (choice === latestReviewSort) state.reviewSort = confirmedReviewSort;
-        },
-      );
-    },
+    ...review,
 
     // Quiz me on the Review tab loads the mini quiz and opens its run on the Review tab; no open track is needed.
     async onReviewQuiz() {

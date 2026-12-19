@@ -30,9 +30,6 @@ ADD_ON_POLL_SECONDS = 0.1
 THREAD_JOIN_TIMEOUT_SECONDS = 10.0
 TAG_KIND = "tag"
 CLOUD_KIND = "relay.cloud"
-# The worker reads [targets] tag from this env override (KATA_<SECTION>_<FIELD>): "cloud" sends the call to the add-on.
-TARGETS_TAG_ENV = "KATA_TARGETS_TAG"
-CLOUD_TARGET = "cloud"
 LOCAL_TARGET = "local"
 LESSON_TEXT = "A ratio compares two quantities by dividing one by the other."
 CLOUD_MODEL = "claude-e2e-cloud"
@@ -66,7 +63,6 @@ def cloud_only(monkeypatch: pytest.MonkeyPatch) -> None:
     """Send the tag class to the cloud target alone. Set before running_worker loads its config."""
     # The route table sends a class to the cloud alone when local is off ([models] local_enabled).
     monkeypatch.setenv("KATA_MODELS_LOCAL_ENABLED", "false")
-    monkeypatch.setenv(TARGETS_TAG_ENV, CLOUD_TARGET)
 
 
 def _messages_body(text: str) -> dict[str, Any]:
@@ -117,7 +113,7 @@ class FakeAddon:
                 self._serve_one(client)
 
     def _serve_one(self, client: httpx.Client) -> None:
-        polled = client.get("/relay/next", params={"target": CLOUD_TARGET, "format": 2})
+        polled = client.get("/relay/next", params={"target": "cloud", "format": 2})
         if polled.status_code == 204:
             self._stop.wait(ADD_ON_POLL_SECONDS)
             return
@@ -179,7 +175,7 @@ def test_cloud_call_answered_by_addon_and_usage_recorded(
     assert len(addon.requests) == 1
     # The leased request is the neutral one for the cloud target: no Messages body in the poll.
     leased = json.loads(addon.requests[0])
-    assert leased["target"] == CLOUD_TARGET, leased
+    assert leased["target"] == "cloud", leased
     assert addon.answer_statuses == [204]
     after = _read_usage(live_core, token)
     assert after["micro_usd"] == before["micro_usd"], after
@@ -222,7 +218,7 @@ def test_no_addon_poll_gives_no_cloud_key_error(
     assert failed["status"] == "failed", failed
     assert failed["output"] == {
         "error": NO_CLOUD_KEY_CODE,
-        "detail": [{"provider": CLOUD_TARGET, "outcome": NO_CLOUD_KEY_CODE}],
+        "detail": [{"provider": "cloud", "outcome": NO_CLOUD_KEY_CODE}],
     }, failed
 
 
@@ -252,7 +248,7 @@ def test_local_poll_never_leases_a_cloud_call(
     assert local.status_code == 204, local.text
     current = httpx.get(
         f"{live_core}/relay/next",
-        params={"target": CLOUD_TARGET, "format": 2},
+        params={"target": "cloud", "format": 2},
         headers=headers,
         timeout=HTTP_TIMEOUT_SECONDS,
     )

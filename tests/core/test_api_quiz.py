@@ -16,6 +16,7 @@ from kata_core.config import Config
 from kata_core.storage.concepts import set_concept_mark
 from kata_core.storage.quiz import put_questions, put_source
 from kata_core.storage.quiz_sources import (
+    MAX_PENDING_SOURCES,
     TRUSTED,
     ensure_seeded,
     list_source_rows,
@@ -132,6 +133,36 @@ def test_source_off_allowlist_is_400_and_enqueues_nothing(
     a = _token_for(client, db, cfg, "ana")
     resp = client.post("/quiz/sources", json={"url": "https://evil.test/page"}, headers=a)
     assert resp.status_code == 400
+    assert _quiz_jobs(db) == []
+
+
+def test_trusted_host_on_plain_http_is_400_not_the_cap(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    _trust(db, "ana", "example.org")
+    resp = client.post("/quiz/sources", json={"url": "http://example.org/x"}, headers=a)
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "source is not on the allowlist"
+    assert _quiz_jobs(db) == []
+
+
+def test_new_host_at_the_pending_cap_is_400_with_the_cap_detail(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    user_id = _user_id(db, "ana")
+    with db.connect() as conn:
+        for index in range(MAX_PENDING_SOURCES):
+            request_pending(conn, user_id, f"host{index}.example.test")
+        conn.commit()
+    resp = client.post(
+        "/quiz/sources", json={"url": "https://one-too-many.example.test/x"}, headers=a
+    )
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == (
+        "too many pending sources: the owner must trust or remove one first"
+    )
     assert _quiz_jobs(db) == []
 
 

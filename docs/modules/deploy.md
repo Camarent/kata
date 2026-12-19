@@ -10,7 +10,7 @@ Runs kata on one Ubuntu VM with Docker compose. The VM runs no builds: one image
 ## Target VM
 - Host: Ubuntu Server LTS, 2 cores, 3 GB memory, 32 GB disk; Docker installed by [deploy/provision-vm.sh](../../deploy/provision-vm.sh); the private network client is a prerequisite installed by hand (ufw allows its interface, [provision-vm.sh](../../deploy/provision-vm.sh)).
 - No public access: the reverse proxy (caddy) serves TLS over the private network only, with cert files written by `deploy/systemd/kata-cert.service`.
-- [deploy/ship.sh](../../deploy/ship.sh) runs a deep health check after each start ([deploy/ship.sh](../../deploy/ship.sh) `deep_health`). It refuses to ship when the VM's kept host config lacks a key the template has, and prints only the key names.
+- [deploy/ship.sh](../../deploy/ship.sh) runs a deep health check after each start ([deploy/ship.sh](../../deploy/ship.sh) `deep_health`). It refuses to ship when the VM's kept host config lacks a template key without a default (the core loader fills the other missing keys from the example file), and prints only the key names.
 
 ## Public surface
 - `deploy/Dockerfile` base stage `FROM ${PY_BASE_IMAGE}@${PY_BASE_DIGEST}` (base stage; the image runs Python 3.14, the `PY_BASE_IMAGE` pin); runtime stage; `USER kata`; `CMD ["python", "-m", "kata_core"]`.

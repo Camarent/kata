@@ -10,7 +10,7 @@ Load [config/kata.example.toml](../../config/kata.example.toml)-shaped TOML into
 ## Public surface
 - [core/kata_core/config.py](../../core/kata_core/config.py) `load_config(...)` - reads the file, applies env overrides, returns `Config`.
 - [core/kata_core/config.py](../../core/kata_core/config.py) `Config` - frozen dataclass; `sections` mapping; `get(section, key)`.
-- [core/kata_core/config.py](../../core/kata_core/config.py) `ConfigError` - missing file, missing key, or bad cast.
+- [core/kata_core/config.py](../../core/kata_core/config.py) `ConfigError` - missing file, a missing key in `NO_DEFAULT_KEYS`, or bad cast.
 - [core/kata_core/config.py](../../core/kata_core/config.py) `CONFIG_ENV` = `"KATA_CONFIG"` - env var that names the file when no path is passed.
 - [core/kata_core/config.py](../../core/kata_core/config.py) `ENV_PREFIX` = `"KATA"` - prefix of override env vars.
 - [core/kata_core/config.py](../../core/kata_core/config.py) `EXAMPLE_PATH` - [config/kata.example.toml](../../config/kata.example.toml).
@@ -35,7 +35,7 @@ Load [config/kata.example.toml](../../config/kata.example.toml)-shaped TOML into
 ## Invariants and gotchas
 - Env override keys cast to the type of the TOML template value; a bad cast raises `ConfigError`.
 - Database password is never in the file: `[database] password_env` names the env var that holds it.
-- Missing key raises `ConfigError` naming the key; no silent defaults.
+- A missing key raises `ConfigError` naming the key only when it is in `NO_DEFAULT_KEYS` ([core/kata_core/config.py](../../core/kata_core/config.py):53); any other missing key takes its example value, with a warning logged.
 - Adding a key: add it to the example file and to the settings table in [docs/configuration.md](../configuration.md) (checked by [tests/foundation/test_docs.py](../../tests/foundation/test_docs.py); that file also pins the decision headings in [docs/decisions.md](../decisions.md)).
 - The server holds no model key: there is no `[provider_*]` section. Model calls go through the chains in `[model_chains]` to the owner's add-on ([docs/decisions.md](../decisions.md)).
 

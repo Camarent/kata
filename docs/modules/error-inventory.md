@@ -40,7 +40,7 @@ Each place that shows the generic copy, which is the unknown row of the failure 
 - `extension/src/ui/userMessage.ts`, `userMessage`: any error with no mapped code shows the unknown row. It also logs the error name to the console.
 - `extension/src/ui/panel/statusText.ts`, `ERROR_TEXT` (`failed` reason): shows `failureMessage("unknown")`. This is the `ERROR_TEXT.failed` fallback for the status line.
 - `extension/src/sidepanelScan.ts`, `applyScanReply` (a scan reply that is neither a result nor an error payload) and `scanHandlers` → `onScan` (a thrown `sendMessage`): set reason `failed`, which reads `ERROR_TEXT.failed`.
-- `extension/src/sidepanelHandlers.ts`, `fetchReview`: a non-ok review reply sets reason `failed`.
+- `extension/src/sidepanelReview.ts`, `fetchReview`: a non-ok review reply sets reason `failed`.
 - `extension/src/ui/panel/courseGenerate.tsx`, submit handler: any other thrown value shows `FAILED`.
 - `extension/src/ui/panel/signin.tsx`, `signInFailureText`: any other error shows `FAILED` ("Could not sign in").
 - `extension/src/ui/panel/trackCreate.tsx`: form error line falls back to `FAILED`.

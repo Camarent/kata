@@ -6,11 +6,14 @@ from that file with plain code, so the test does not import the script under tes
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
 from itertools import product
 from pathlib import Path
+from types import ModuleType
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "dev" / "shots-report.py"
@@ -116,9 +119,29 @@ def _write_all(shot_dir: Path, names: list[str]) -> None:
         (shot_dir / name).write_bytes(b"png")
 
 
+def _load_report_module() -> ModuleType:
+    """Import scripts/dev/shots-report.py by path. Caller patches sys.path so its own imports resolve."""
+    spec = importlib.util.spec_from_file_location("shots_report", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def test_screen_list_names_every_screen() -> None:
     plan = json.loads(SCREEN_LIST.read_text(encoding="utf-8"))
     assert plan["screens"] == EXPECTED_SCREENS
+
+
+def test_report_requires_exactly_the_json_screens() -> None:
+    # sys.path is restored when the block ends: the script inserts REPO_ROOT into it on import.
+    with patch.object(sys, "path", [str(REPO_ROOT), *sys.path]):
+        report = _load_report_module()
+        plan = report.load_shot_plan()
+        required = set(report.expected_names(plan))
+    assert required == set(_expected_pngs())
+    # EXPECTED_SCREENS is the independent source: a json drop turns this red.
+    assert set(plan.screens) == set(EXPECTED_SCREENS)
 
 
 def test_screen_list_has_browsers_sizes_and_schemes() -> None:

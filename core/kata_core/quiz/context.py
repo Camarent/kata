@@ -14,6 +14,8 @@ from kata_core.storage.concepts import concept_mark_states, list_visible_concept
 
 # Largest page text, in characters, that goes into the quiz context. Longer text is cut to this.
 CONTEXT_PAGE_MAX_CHARS = 8_000
+# Most concept names that go into the quiz context. More names are dropped, not summarised.
+MAX_CONTEXT_CONCEPTS = 200
 CONTEXT_CONCEPT_STATES = frozenset({"known", "learning"})
 
 
@@ -22,7 +24,7 @@ def build_context(conn: psycopg.Connection[Any], user_id: int, page_text: str) -
 
     Return "" when the user has no such concept and `page_text` is empty.
     """
-    names = _known_and_learning_names(conn, user_id)
+    names = _known_and_learning_names(conn, user_id)[:MAX_CONTEXT_CONCEPTS]
     page = page_text[:CONTEXT_PAGE_MAX_CHARS]
     parts = []
     if names:

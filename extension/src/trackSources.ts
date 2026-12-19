@@ -1,7 +1,8 @@
 import type { PanelMessage } from "./messages";
 import type { PanelState } from "./sidepanelState";
 import type { Goal, GoalSource, TrackPage } from "./coreClientTypes";
-import { trackDetailView, trackRowView, sortTrackRows } from "./trackViews";
+import { trackDetailView, trackRowView } from "./trackViews";
+import { sortTrackRows } from "./sidepanelTrackSort";
 
 /** Length of the date part of an ISO timestamp (`YYYY-MM-DD`). */
 const ISO_DATE_LENGTH = 10;

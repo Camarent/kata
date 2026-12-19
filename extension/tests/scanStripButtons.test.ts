@@ -27,6 +27,68 @@ describe("scan strip buttons: when each one shows", () => {
     root.remove();
   });
 
+  it("Stop shows while the scan runs", () => {
+    // Arrange: a running scan with one chunk in flight.
+    root.append(renderScanStrip({ running: true, chunks: [chunk(0, "running")], onStop: vi.fn(), onRetryChunk: vi.fn() }));
+    // Assert
+    expect(root.querySelector(".scan-stop")).not.toBeNull();
+  });
+
+  it("Retry scan shows on a whole failure with a handler", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        failed: true,
+        chunks: [chunk(0, "failed", { failedCode: "no_engine" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        onRetryScan: vi.fn(),
+      }),
+    );
+    expect(root.querySelector(".scan-retry-scan")).not.toBeNull();
+  });
+
+  it("Retry failed chunks shows on a partial failure with a handler", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        chunks: [chunk(0, "done"), chunk(1, "failed", { failedCode: "relay_offline" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        onRetryFailed: vi.fn(),
+      }),
+    );
+    expect(root.querySelector(".scan-retry-failed")).not.toBeNull();
+  });
+
+  it("Open Settings shows when the failure names settings and a handler is given", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        failed: true,
+        chunks: [chunk(0, "failed", { failedCode: "no_engine" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        errorText: "No model available.",
+        errorAction: "settings",
+        onOpenSettings: vi.fn(),
+      }),
+    );
+    expect(root.querySelector(".scan-open-settings")).not.toBeNull();
+  });
+
+  it("the per-chunk Retry button shows on a failed chunk of a partial failure", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        chunks: [chunk(0, "done"), chunk(1, "failed", { failedCode: "relay_offline" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+      }),
+    );
+    expect(root.querySelector("button.scan-retry")).not.toBeNull();
+  });
+
   it("Retry scan is absent when the scan is not failed, even with a handler", () => {
     // Arrange: every chunk done, so the scan is not failed.
     const props = {

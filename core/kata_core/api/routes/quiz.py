@@ -1,8 +1,8 @@
 """Quiz routes: request a source, serve the mini quiz, apply the answer.
 
-The user id always comes from `current_user`, never from the body or the query. The answer is checked
-here against the stored `answer_index`; the client sends only its choice. A correct answer moves a New
-concept to Learning (D19); it never sets Known (D40) and a wrong answer changes nothing.
+The user id always comes from `current_user`, never from the body or the query. The answer is
+checked here against the stored `answer_index`; the client sends only its choice. A correct answer
+moves a New concept to Learning (D19); it never sets Known (D40) and a wrong answer changes nothing.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from kata_core.storage.quiz_sources import (
     ensure_seeded,
     list_source_rows,
     request_pending,
+    row_status,
     set_source_status,
 )
 
@@ -136,9 +137,17 @@ def request_source(body: SourceIn, ctx: Caller, conn: Conn) -> EnqueueResponse:
         raise HTTPException(status_code=400, detail="source is not on the allowlist")
     ensure_seeded(conn, ctx.user_id)
     if allowed_tier(conn, ctx.user_id, body.url) is None:
-        request_pending(conn, ctx.user_id, host)
+        written = request_pending(conn, ctx.user_id, host)
         # The 400 rolls the request back, so commit the pending row first.
         conn.commit()
+        if not written:
+            # Nothing written: a trusted row on a non-https URL, or a new host at the cap.
+            if row_status(conn, ctx.user_id, host) == TRUSTED:
+                raise HTTPException(status_code=400, detail="source is not on the allowlist")
+            raise HTTPException(
+                status_code=400,
+                detail="too many pending sources: the owner must trust or remove one first",
+            )
         raise HTTPException(
             status_code=400,
             detail="source is pending: the owner must trust it before a quiz uses it",

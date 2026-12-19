@@ -450,6 +450,31 @@ describe("mountPin", () => {
     expect(pin.collapsed).toBe(false);
   });
 
+  it("a mascot press made while the stored position is still loading calls onMascot once", async () => {
+    let finishLoad: (items: Record<string, unknown>) => void = () => {};
+    const area: StorageArea = {
+      get: () =>
+        new Promise<Record<string, unknown>>((resolve) => {
+          finishLoad = resolve;
+        }),
+      async set() {},
+      async remove() {},
+    };
+    const onMascot = vi.fn();
+    const mounting = mountPin(parent, new PinPositionStore(area), {
+      lastAction: () => null,
+      onUndo: () => {},
+      onMascot,
+    });
+    // The read is still pending: the mascot press is made on the bar that is already drawn.
+    parent.querySelector<HTMLButtonElement>(".pinwrap .pinbtn")?.click();
+    expect(onMascot).toHaveBeenCalledTimes(1);
+    finishLoad({});
+    const pin = await mounting;
+    pins.push(pin);
+    expect(onMascot).toHaveBeenCalledTimes(1);
+  });
+
   it("the connection dot reads Core connected, and Server down when the core is unreachable", async () => {
     const { pin } = await mount(new PinPositionStore(fakeArea()));
     const dot = () => pin.element.querySelector<HTMLElement>(".pin-conn");
