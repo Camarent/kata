@@ -12,4 +12,11 @@ EXPLAIN_BACK_REPLY = (
 
 OFFER_REPLY = "OFFER|lease expiry|It decides when a claimed job becomes claimable again.\n"
 
+TRANSCRIPT_REPLY = (
+    "OFFER|Lease Expiry|It decides when a claimed job becomes claimable again.\n"
+    "OFFER|Heartbeat Interval\n"
+    "OFFER|Retry Backoff|" + "x" * 320 + "\n"
+    "not an offer line\n"
+)
+
 ASSISTANT_REPLY = "REPLY|A lease is a timed claim on a job that a worker must renew.\n"
