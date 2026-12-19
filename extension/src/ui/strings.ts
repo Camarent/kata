@@ -761,7 +761,10 @@ export const TEXT_QUIZ_RUN = [
 
 /** Named quiz-run strings: read these by key, not by TEXT_QUIZ_RUN position. Each value is one TEXT_QUIZ_RUN entry. */
 export const QUIZ_RUN_TEXT = {
+  stop: TEXT_QUIZ_RUN[3],
+  error: TEXT_QUIZ_RUN[7],
   offline: TEXT_QUIZ_RUN[8],
+  loading: TEXT_QUIZ_RUN[9],
 } as const;
 
 export const TEXT_QUIZ_END = [

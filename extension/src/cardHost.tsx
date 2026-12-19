@@ -1,6 +1,7 @@
 import { render, type ComponentChild } from "preact";
 import { CardMain, type PageCounts } from "./ui/card/cardMain";
 import type { ScanStatus } from "./ui/card/cardScan";
+import { CardQuiz } from "./ui/card/cardQuiz";
 import { contentExamMode, toggleExamMode } from "./examModeContent";
 import { isFocusOn } from "./ui/card/focus";
 import { PageChanged } from "./ui/overlay/pageChanged";
@@ -11,6 +12,7 @@ import { placeCards, type AnchorRect } from "./cardPlacement";
 import { createFocus } from "./cardFocus";
 import { createProgress } from "./cardProgress";
 import { createScanRun } from "./cardScanRun";
+import { requestMiniQuiz } from "./cardRequests";
 
 export { newConceptLabels } from "./cardRequests";
 
@@ -24,7 +26,6 @@ export interface CardRuntime {
 /** Actions that need the browser side panel or a backend call not wired yet; default to no-ops. */
 export interface CardHostOptions {
   onOpenPanel?: () => void;
-  onQuiz?: () => void;
   /** Runs after each scan that found concepts; the page script starts watching for page changes. */
   onScanned?: () => void;
   /** Called when an undoable action happens (`undo` reverts it) or is gone (`null`). */
@@ -102,7 +103,8 @@ interface CardScreenDeps {
   scan(): void;
   showSummary(): void;
   showFocus(): void;
-  onQuiz(): void;
+  /** Opens the on-page quiz card: the mini quiz questions drawn into the card shadow root. */
+  showQuiz(): void;
   onOpenPanel(): void;
   onCollapse?(): void;
 }
@@ -174,7 +176,7 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
       actions={{
         onScan: deps.scan,
         onSummary: deps.showSummary,
-        onQuiz: deps.onQuiz,
+        onQuiz: deps.showQuiz,
         onFocus: deps.showFocus,
         onExamToggle: () => toggleExamMode(!contentExamMode().isOn()),
         onOpenPanel: deps.onOpenPanel,
@@ -287,10 +289,26 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     scan: () => void run.scan(),
     showSummary: () => run.showSummary(),
     showFocus: () => focus.showFocus(),
-    onQuiz: options.onQuiz ?? ((): void => undefined),
+    showQuiz,
     onOpenPanel: options.onOpenPanel ?? ((): void => undefined),
     onCollapse: options.onCollapse,
   });
+  const quizActions = { onStop: () => screen.showMain() };
+  /** The card's Quiz button: draws the quiz card, then fills it when the mini quiz reply arrives. */
+  function showQuiz(): void {
+    const loading = <CardQuiz status={{ kind: "loading" }} actions={quizActions} />;
+    screen.draw(loading);
+    void requestMiniQuiz(runtime).then((questions) => {
+      // The user stopped the quiz or moved to another card while waiting: drop the reply.
+      if (!screen.isCurrent(loading)) return;
+      screen.draw(
+        <CardQuiz
+          status={questions === null ? { kind: "error" } : { kind: "ready", questions }}
+          actions={quizActions}
+        />,
+      );
+    });
+  }
   const focus = createFocus(
     {
       isDisposed: () => screen.isDisposed(),

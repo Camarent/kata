@@ -1652,7 +1652,7 @@ describe("content script floating UI mount", () => {
     }
   });
 
-  it("open panel and quiz message the background, focus is undoable from the pin, a scan shows a joke", async () => {
+  it("the panel button messages the background, quiz opens the on-page quiz, focus is undoable from the pin, a scan shows a joke", async () => {
     document.body.innerHTML = "";
     const sent: unknown[] = [];
     const runtime = {
@@ -1660,6 +1660,20 @@ describe("content script floating UI mount", () => {
         sent.push(message);
         const type = (message as { type: string }).type;
         if (type === "panel:nextJoke") return { ok: true, data: { text: "A joke." } };
+        if (type === "panel:miniQuiz")
+          return {
+            ok: true,
+            data: [
+              {
+                id: 1,
+                question: "What is a kata?",
+                choices: ["a practised form", "a bird"],
+                source_url: "https://example.test/kata",
+                tier: 1,
+                licence: "CC-BY",
+              },
+            ],
+          };
         // The scan reply waits until the test has seen the joke cloud.
         await scanGate;
         return { ok: true, data: { blocks: [] } };
@@ -1676,8 +1690,15 @@ describe("content script floating UI mount", () => {
         .find((button) => !button.closest(".pinwrap"))
         ?.click();
       deep<HTMLButtonElement>(".card-main .open-panel")?.click();
+      expect(sent.filter((m) => (m as { type: string }).type === "card:openPanel")).toHaveLength(1);
+
+      // Quiz me opens the on-page quiz in the card shadow root and asks for the mini quiz; it sends no open-panel message.
       deep<HTMLButtonElement>(".card-main .quiz")?.click();
-      expect(sent.filter((m) => (m as { type: string }).type === "card:openPanel")).toHaveLength(2);
+      await vi.waitFor(() => expect(deep(".card-quiz")?.textContent).toContain("What is a kata?"));
+      expect(sent).toContainEqual({ type: "panel:miniQuiz" });
+      expect(sent.filter((m) => (m as { type: string }).type === "card:openPanel")).toHaveLength(1);
+      deep<HTMLButtonElement>(".card-quiz .stop")?.click();
+      expect(deep(".card-main")).not.toBeNull();
 
       deep<HTMLButtonElement>(".card-main .scan")?.click();
       await vi.waitFor(() => expect(sent).toContainEqual({ type: "panel:nextJoke" }));

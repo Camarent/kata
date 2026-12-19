@@ -2,7 +2,7 @@ import type { PageCounts } from "./ui/card/cardMain";
 import type { ScanStatus } from "./ui/card/cardScan";
 import type { SummaryStatus } from "./ui/card/cardSummary";
 import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
-import type { SummaryReply } from "./coreClientTypes";
+import type { MiniQuestion, SummaryReply } from "./coreClientTypes";
 import type { PanelReply } from "./messages";
 
 /** The part of the card runtime the requests need: send one message to the background script. */
@@ -69,4 +69,19 @@ export async function requestSummary(runtime: RequestRuntime, url: string, text:
   const data = reply.data as SummaryReply;
   if ("id" in data) return { kind: "queued" };
   return { kind: "ready", text: data.summary, topics: [] };
+}
+
+/**
+ * Asks the background script for the mini quiz (`panel:miniQuiz`, core `GET /quiz/mini`) and returns
+ * its questions, or null when the background refused or did not answer with a list.
+ */
+export async function requestMiniQuiz(runtime: RequestRuntime): Promise<MiniQuestion[] | null> {
+  let reply: PanelReply;
+  try {
+    reply = (await runtime.sendMessage({ type: "panel:miniQuiz" })) as PanelReply;
+  } catch {
+    return null;
+  }
+  if (!reply || !reply.ok || !Array.isArray(reply.data)) return null;
+  return reply.data as MiniQuestion[];
 }
