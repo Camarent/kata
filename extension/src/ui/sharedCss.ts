@@ -19,23 +19,7 @@ export const SHARED_RULES_CSS = `
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.danger { color: var(--color-error); border-color: var(--color-error); }
 .btn[aria-pressed="true"], .btn.on { background: var(--color-accent); color: var(--color-accent-text); border-color: var(--color-accent); }
-.btn.s-known[aria-pressed="true"] { background: var(--color-known); border-color: var(--color-known); color: var(--color-accent-text); }
-.btn.s-learning[aria-pressed="true"] { background: var(--color-learning-tint); color: var(--color-text); border-color: var(--color-learning); }
-.btn.s-new[aria-pressed="true"] { background: var(--color-new-tint); color: var(--color-text); border-color: var(--color-new); }
 .btn:disabled, select:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
-.btn.ib { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0; }
-.btn.ib.s-known { color: var(--color-known); }
-.btn.ib.s-learning { color: var(--color-learning); }
-.btn.ib.s-new { color: var(--color-new); }
-.btn.ib[aria-pressed="true"] { background: var(--color-surface); border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
-.btn.ib.s-known[aria-pressed="true"] { background: var(--color-known-tint); }
-.btn.ib.s-learning[aria-pressed="true"] { background: var(--color-learning-tint); }
-.btn.ib.s-new[aria-pressed="true"] { background: var(--color-new-tint); }
-.btn.ib.st-known { color: var(--color-known); }
-.btn.ib.st-learning { color: var(--color-learning); }
-.btn.ib.st-new { color: var(--color-new); }
-.btn.ib.st-mixed { color: var(--color-accent); }
-.ibgroup, .ibrow { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
 .ico { width: var(--icon); height: var(--icon); display: block; flex: none; }
 .state-menu { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
 .state-button { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0; background: var(--color-bg); }

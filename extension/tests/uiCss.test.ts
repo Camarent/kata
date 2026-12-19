@@ -82,7 +82,7 @@ const REQUIRED_TARGETS = [
 
 /** Class names of the approved prototype stylesheet, minus the dev bar, drawer and sample page. */
 const PROTOTYPE_CLASSES =
-  "alert badge banner bar bicon block btn card card-item check chev choice cloud cnt confirm connind count counts danger def dot down drag err field fig flash hl ib ibgroup ibrow ico indent known learning ln mc mcs mixed muted new nm note ok on open panel-head path pinbtn pincount pinwrap primary right rname row rows rrow rvsearch s-known s-learning s-new seg sel selwrap sg shell sico small space st-known st-learning st-mixed st-new stack sync tab tabs tag thead title tn tnode topic tree up warn wrong x"
+  "alert badge banner bar bicon block btn card card-item check chev choice cloud cnt confirm connind count counts danger def dot down drag err field fig flash hl ico indent known learning ln mc mcs mixed muted new nm note ok on open panel-head path pinbtn pincount pinwrap primary right rname row rows rrow rvsearch seg sel selwrap sg shell sico small space stack sync tab tabs tag thead title tn tnode topic tree up warn wrong x"
     .split(" ")
     .filter((n) => n !== "shell");
 
