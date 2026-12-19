@@ -13,7 +13,7 @@ export const SCAN_STATUS_CSS = `
 .scan-strip-row > button:first-of-type { margin-left: auto; }
 .scan-strip-state { font-weight: 600; }
 .scan-strip-chunk, .scan-strip-model { color: var(--color-text-muted); font-size: var(--font-size-xs); }
-.scan-progress { display: block; width: 100%; height: var(--space-2); --indicator-color: var(--color-accent); --track-color: var(--color-border); }
+.scan-progress { display: block; width: 100%; height: var(--space-2); margin-bottom: var(--space-2); --indicator-color: var(--color-accent); --track-color: var(--color-border); }
 .scan-stop, .scan-retry-scan, .scan-retry-failed, .scan-retry, .scan-open-settings { min-height: var(--touch-min); min-width: var(--touch-min); }
 .scan-failed-count { margin: 0; color: var(--color-error); font-size: var(--font-size-small); }
 .scan-failed { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
