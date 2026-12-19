@@ -157,11 +157,13 @@ def list_reports(conn: psycopg.Connection[Any], user_id: int) -> list[StudyRepor
 
 
 def reported_point_ids(conn: psycopg.Connection[Any], user_id: int) -> set[int]:
-    """Return the point ids the planner must leave out: open or accepted reports of the caller."""
+    """Return the point ids the planner must leave out: points with an open or accepted report of the caller, and the points of a reported concept."""
     rows = conn.execute(
-        "SELECT entity_id FROM study_reports WHERE user_id = %s AND entity = 'point' "
-        "AND status IN ('open', 'accepted')",
-        (user_id,),
+        "SELECT r.entity_id FROM study_reports r WHERE r.user_id = %s AND r.entity = 'point' "
+        "AND r.status IN ('open', 'accepted') "
+        "UNION SELECT p.id FROM study_reports r JOIN kg_points p ON p.concept_id = r.entity_id "
+        "WHERE r.user_id = %s AND r.entity = 'concept' AND r.status IN ('open', 'accepted')",
+        (user_id, user_id),
     ).fetchall()
     return {int(row[0]) for row in rows}
 

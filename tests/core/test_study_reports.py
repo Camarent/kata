@@ -101,6 +101,19 @@ def test_reported_point_is_left_out_of_plan_while_open_and_accepted(db: ScratchD
         assert _plan_ids(conn, point_id) == []
 
 
+def test_concept_report_hides_its_points_from_plan_and_quizzes_until_rejected(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        concept_id, point_id = _seed_point(conn)
+        report = create_report(conn, USER_A, "concept", concept_id, "wrong")
+        assert _plan_ids(conn, point_id) == []
+        quiz = create_quiz(conn, USER_A, NOW)
+        assert point_id not in {item.point_id for item in quiz.items}
+        reject_report(conn, USER_A, report.id)
+        assert _plan_ids(conn, point_id) == [str(point_id)]
+
+
 def test_create_quiz_leaves_out_point_after_accept(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         _, point_id = _seed_point(conn)
