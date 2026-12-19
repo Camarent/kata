@@ -1,0 +1,259 @@
+"""Explain back (task-14): prompt labels and anchors, reply rules, never-lower known, isolation, follow-up."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+import psycopg
+import pytest
+from kata_core.jobs.queue import claim_next, complete, get_job, store_output
+from kata_core.study.asks import EXPLAIN_BACK, STUDY_ASK_KIND, Ask, ask_from_job
+from kata_core.study.explain_back import (
+    FollowUp,
+    apply_reply,
+    queue_explain_back,
+    read_outcome,
+)
+from kata_core.study.known import get_known, set_known
+from kata_core.study.lines import parse_reply
+from kata_core.study.prompts import LINE_FIELDS
+from support.scratch_db import ScratchDatabase
+from fakes.study_replies import EXPLAIN_BACK_REPLY
+
+T0 = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+LEASE_SECONDS = 60
+EXPLANATION = "A cell is the unit of life; its membrane guards entry."
+
+
+def _user(conn: psycopg.Connection[Any], name: str) -> int:
+    row = conn.execute("INSERT INTO users (name) VALUES (%s) RETURNING id", (name,)).fetchone()
+    assert row is not None
+    user_id: int = row[0]
+    return user_id
+
+
+def _seed(conn: psycopg.Connection[Any]) -> dict[str, int]:
+    """Cell requires Membrane. Cell has two core points and one detail point; Membrane has one.
+
+    An edge is listed only when the other concept has a visible point, so Membrane needs one.
+    """
+    cell = conn.execute(
+        "INSERT INTO kg_concepts (name, norm_name) VALUES ('Cell', 'cell') RETURNING id"
+    ).fetchone()
+    membrane = conn.execute(
+        "INSERT INTO kg_concepts (name, norm_name) VALUES ('Membrane', 'membrane') RETURNING id"
+    ).fetchone()
+    assert cell is not None and membrane is not None
+    conn.execute(
+        "INSERT INTO kg_edges (from_concept_id, to_concept_id, kind) VALUES (%s, %s, 'requires')",
+        (cell[0], membrane[0]),
+    )
+    ids = {"cell": int(cell[0]), "membrane": int(membrane[0])}
+    points = [
+        ("core", "What is a cell?", "the unit of life", "k1"),
+        ("core", "What does the membrane do?", "guards entry", "k2"),
+        ("detail", "How big is a cell?", "small", "k3"),
+    ]
+    for index, (priority, question, answer, key) in enumerate(points, start=1):
+        row = conn.execute(
+            "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
+            "VALUES (%s, %s, %s, %s, 'recall', %s) RETURNING id",
+            (ids["cell"], question, answer, priority, key),
+        ).fetchone()
+        assert row is not None
+        ids[f"p{index}"] = int(row[0])
+    membrane_point = conn.execute(
+        "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
+        "VALUES (%s, 'What is a membrane?', 'a boundary', 'core', 'recall', 'k4') RETURNING id",
+        (ids["membrane"],),
+    ).fetchone()
+    assert membrane_point is not None
+    ids["membrane_point"] = int(membrane_point[0])
+    return ids
+
+
+def _queue(conn: psycopg.Connection[Any], user: int, concept: int) -> Ask:
+    job_id = queue_explain_back(conn, user, concept, EXPLANATION)
+    job = get_job(conn, job_id, user)
+    assert job is not None
+    return ask_from_job(job)
+
+
+def _reply(conn: psycopg.Connection[Any], ask: Ask, reply: str) -> None:
+    lines = parse_reply(reply, LINE_FIELDS[EXPLAIN_BACK]).lines
+    apply_reply(conn, ask, lines, now=lambda: T0)
+
+
+def _attempts(conn: psycopg.Connection[Any], user: int) -> list[tuple[Any, ...]]:
+    return list(
+        conn.execute(
+            "SELECT point_id, concept_id, verdict, wrong_kind, wrong_detail, mode, qtype, grader "
+            "FROM study_attempts WHERE user_id = %s ORDER BY id",
+            (user,),
+        ).fetchall()
+    )
+
+
+def test_prompt_labels_core_points_first_and_names_known_anchor(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn)
+        set_known(conn, alice, ids["membrane"], "known", "confirmed", None, "seed")
+        ask = _queue(conn, alice, ids["cell"])
+    assert ask.purpose == EXPLAIN_BACK
+    assert ask.ref_ids == {
+        "concept": ids["cell"],
+        "core_count": 2,
+        "1": ids["p1"],
+        "2": ids["p2"],
+        "3": ids["p3"],
+    }
+    assert "Point 1: What is a cell? Answer: the unit of life" in ask.prompt
+    assert "Point 3: How big is a cell? Answer: small" in ask.prompt
+    assert "Related concepts: Membrane" in ask.prompt
+
+
+def test_reply_writes_one_concept_attempt_then_point_attempts(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn)
+        ask = _queue(conn, alice, ids["cell"])
+        _reply(conn, ask, EXPLAIN_BACK_REPLY)
+        rows = _attempts(conn, alice)
+    assert rows == [
+        (None, ids["cell"], "partial", None, "", "explain_back", "explain", "model"),
+        (ids["p2"], ids["cell"], "wrong", "missing", "", "explain_back", "explain", "model"),
+        (
+            ids["p3"],
+            ids["cell"],
+            "wrong",
+            "wrong_fact",
+            "says the expiry is never set",
+            "explain_back",
+            "explain",
+            "model",
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "reply, verdict",
+    [
+        pytest.param("COVERED|1\nCOVERED|2\nCOVERED|3\n", "correct", id="all_core_covered"),
+        pytest.param(
+            "COVERED|1\nCOVERED|2\nWRONG|3|off\n", "partial", id="wrong_point_blocks_correct"
+        ),
+        pytest.param("COVERED|1\n", "partial", id="some_core_covered"),
+        pytest.param("MISSED|1\nMISSED|2\n", "wrong", id="no_point_covered"),
+    ],
+)
+def test_concept_verdict_follows_core_coverage(
+    db: ScratchDatabase, reply: str, verdict: str
+) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn)
+        ask = _queue(conn, alice, ids["cell"])
+        _reply(conn, ask, reply)
+        rows = _attempts(conn, alice)
+    concept_rows = [row for row in rows if row[0] is None]
+    assert [row[2] for row in concept_rows] == [verdict]
+
+
+def test_unknown_label_is_dropped(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn)
+        ask = _queue(conn, alice, ids["cell"])
+        _reply(conn, ask, "COVERED|9\nMISSED|2\n")
+        rows = _attempts(conn, alice)
+    assert [row[0] for row in rows] == [None, ids["p2"]]
+
+
+def test_reply_with_only_unknown_labels_writes_nothing(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn)
+        ask = _queue(conn, alice, ids["cell"])
+        _reply(conn, ask, "COVERED|9\n")
+        rows = _attempts(conn, alice)
+        state = get_known(conn, alice, ids["cell"])
+    assert rows == []
+    assert state is None
+
+
+def test_wrong_explanation_keeps_a_known_concept_known(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn)
+        set_known(conn, alice, ids["cell"], "known", "confirmed", None, "seed")
+        ask = _queue(conn, alice, ids["cell"])
+        _reply(conn, ask, "MISSED|1\nMISSED|2\nWRONG|3|off\n")
+        state = get_known(conn, alice, ids["cell"])
+    assert state is not None
+    assert (state.state, state.confidence) == ("known", "confirmed")
+
+
+def test_explanation_moves_an_unknown_concept_to_learning(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn)
+        ask = _queue(conn, alice, ids["cell"])
+        _reply(conn, ask, "COVERED|1\n")
+        state = get_known(conn, alice, ids["cell"])
+    assert state is not None
+    assert state.state == "learning"
+
+
+def test_other_users_cannot_queue_or_read_an_explain_back(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        bob = _user(conn, "bob")
+        _seed(conn)
+        nucleus = conn.execute(
+            "INSERT INTO kg_concepts (name, norm_name) VALUES ('Nucleus', 'nucleus') RETURNING id"
+        ).fetchone()
+        assert nucleus is not None
+        conn.execute(
+            "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key, "
+            "owner_user_id) VALUES (%s, 'Private?', 'yes', 'core', 'recall', 'kp', %s)",
+            (nucleus[0], alice),
+        )
+        with pytest.raises(LookupError, match="not visible"):
+            queue_explain_back(conn, bob, nucleus[0], EXPLANATION)
+        job_id = queue_explain_back(conn, alice, nucleus[0], EXPLANATION)
+        assert read_outcome(conn, job_id, bob) is None
+        assert read_outcome(conn, job_id, alice) is not None
+
+
+def test_concept_without_any_points_is_refused(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        bare = conn.execute(
+            "INSERT INTO kg_concepts (name, norm_name) VALUES ('Bare', 'bare') RETURNING id"
+        ).fetchone()
+        assert bare is not None
+        with pytest.raises(ValueError, match="no visible points"):
+            queue_explain_back(conn, alice, bare[0], EXPLANATION)
+
+
+def test_follow_up_asks_about_the_first_missed_core_point(db: ScratchDatabase) -> None:
+    reply = (
+        "COVERED|1\nMISSED|2\nMISSED|3\n"
+        "ASK|3|How big is a cell?\nASK|2|What does the membrane do?\n"
+    )
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn)
+        ask = _queue(conn, alice, ids["cell"])
+        pending = read_outcome(conn, ask.job_id, alice)
+        claim_next(conn, alice, T0, LEASE_SECONDS, kinds=(STUDY_ASK_KIND,))
+        store_output(conn, ask.job_id, alice, {"raw": reply})
+        complete(conn, ask.job_id, alice, None)
+        outcome = read_outcome(conn, ask.job_id, alice)
+    assert pending is not None and pending.status == "pending" and pending.result is None
+    assert outcome is not None and outcome.status == "answered"
+    assert outcome.result is not None
+    assert outcome.result.missed == (ids["p2"], ids["p3"])
+    assert outcome.follow_up == FollowUp(point_id=ids["p2"], question="What does the membrane do?")

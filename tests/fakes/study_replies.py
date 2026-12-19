@@ -6,4 +6,6 @@ REWRITE_REPLY = "QUESTION|What does a lease expiry release?|The job becomes clai
 
 GRADE_REPLY = "GRADE|partial|names the lease but not the expiry time\n"
 
-EXPLAIN_BACK_REPLY = "ANCHOR|lease|covered\nANCHOR|expiry|missing\n"
+EXPLAIN_BACK_REPLY = (
+    "COVERED|1\nMISSED|2\nWRONG|3|says the expiry is never set\nASK|2|When does a lease expire?\n"
+)
