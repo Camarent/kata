@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import type { CoreClient } from "../../coreClient";
 import type { ScanConceptItem } from "../../coreClientTypes";
 import type { ReviewState } from "../../messages";
+import { ConceptTooltip } from "../conceptTooltip";
 import { createPopover } from "../popover";
 import { renderStateMenu } from "../stateMenu";
 import { HL_HOVER_MENU_TEXT, REVIEW_TEXT } from "../strings";
@@ -57,7 +58,7 @@ function HlMenuBody(props: HlMenuBodyProps): ComponentChild {
     "div",
     { className: "hl-hover-menu" },
     h("div", { className: "concept-line" }, h("h2", { className: "concept" }, item.label), slot(props.chip)),
-    item.definition !== "" && h("p", { className: "definition" }, item.definition),
+    h(ConceptTooltip, { explanation: item.definition, sources: [] }),
     merges.length > 0 &&
       h(
         "p",

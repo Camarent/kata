@@ -3,6 +3,7 @@ import { mountPreact } from "../jsx/mount";
 import type { GraphConceptOut, GraphTopicOut } from "../../coreClient";
 import type { Schemas } from "../../generated/coreApi";
 import type { SortOrder } from "../sortControl";
+import { ConceptTooltip } from "../conceptTooltip";
 
 type GraphMentionOut = Schemas["GraphMentionOut"];
 type GraphPointOut = Schemas["GraphPointOut"];
@@ -50,14 +51,20 @@ function renderPoint(point: GraphPointOut): JSX.Element {
 }
 
 function renderConcept(concept: GraphConceptOut, order?: SortOrder): JSX.Element {
+  const points = sortPoints(concept.points, order);
   return h(
     "li",
     { class: "graph-concept" },
     h("span", { class: "nm" }, concept.name),
+    // References only: the explanation is already printed by renderPoint under each point.
+    h(ConceptTooltip, {
+      explanation: "",
+      sources: points.flatMap((point) => (point.claim_source === null ? [] : [point.claim_source])),
+    }),
     h(
       "ul",
       { class: "graph-points" },
-      sortPoints(concept.points, order).map(renderPoint),
+      points.map(renderPoint),
     ),
     concept.contexts.length > 0
       ? h(
