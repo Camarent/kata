@@ -105,7 +105,10 @@ export interface ReviewSortChoice {
 }
 
 /** Review list sort before the owner picks one: name, ascending. */
-export const DEFAULT_REVIEW_SORT: ReviewSortChoice = { sort: "name", order: "asc" };
+export const DEFAULT_REVIEW_SORT: ReviewSortChoice = {
+  sort: "name",
+  order: "asc",
+};
 
 /** New, learning and known counts of a review tree node. */
 export type ReviewCounts = Schemas["CountsOut"];
@@ -188,7 +191,8 @@ export interface TrackPatch {
 export type Goal = Schemas["kata_core__api__routes__track_goals__GoalOut"];
 
 /** A text source added to a goal (`SourceOut`). */
-export type GoalSource = Schemas["kata_core__api__routes__track_goals__SourceOut"];
+export type GoalSource =
+  Schemas["kata_core__api__routes__track_goals__SourceOut"];
 
 /** Body of `POST /v1/tracks/{id}/goals/{goal_id}/sources` (`SourceIn`). `concept_ids` links the source to concepts. */
 export interface SourceIn {
@@ -235,3 +239,9 @@ export type ExamConcept = Schemas["ExamConceptOut"];
 
 /** A stored exam result (`ExamOut`). `passed` and `score` are null when the result has none. */
 export type ExamResult = Schemas["ExamOut"];
+
+/** One open match question: `answer` may mean concept `to_concept_id` instead of `from_concept_id` (`MatchQuestionOut`). */
+export type MatchQuestion = Schemas["MatchQuestionOut"];
+
+/** Reason of one concept merge: quote, model, prompt version and undone state (`ConceptMergeOut`). */
+export type MergeReason = Schemas["ConceptMergeOut"];
