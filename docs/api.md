@@ -9,7 +9,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 - The schema of every route, the exam-mode `/exam-mode` routes included, is committed in [docs/openapi.json](openapi.json); the route table below is generated from it. Exam-mode request bodies have size caps: `site_host` at most 253 chars, `choices` at most 10 items of 300 chars each, `picked_topic_ids` at most 100 items; an oversized body is 422 before any row is written.
 - Every route except `GET /v1/health/deep` and `GET /v1/oidc/extension-settings` needs `Authorization: Bearer <token>`, an OIDC access token from Pocket ID. A missing or malformed header returns 401 `missing bearer token`. An invalid token returns 401 `invalid or revoked token`.
 - The user id always comes from the token, never from the body or the path.
-- A route marked with a feature (`trainer`, `syllabus`, `planning`) answers 404 with detail `feature disabled: <name>` when that feature is off in the config (`[<name>] enabled`).
+- A route marked with a feature (`trainer`, `planning`) answers 404 with detail `feature disabled: <name>` when that feature is off in the config (`[<name>] enabled`).
 
 ## Routes
 

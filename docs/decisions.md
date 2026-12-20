@@ -1,5 +1,11 @@
 # Decisions
 
+## Legacy routes removed: syllabus import, plan triage, concept definition PUT, planning_budget (2026-12-20)
+
+Owner ruling 2026-12-20: the syllabus import, plan triage (`GET /v1/plan`, budget routes, decision points' plan), and the concept definition PUT route are removed with their code, tests and generated exports. The `planning_budget` table is dropped by migration 0038, with its down file.
+
+Kept on purpose: the editor extension, the reader sandbox, the journal, the learn link, the study goal and report client functions. The syllabus tables (`syllabus*`) stay, because `tracks_store` module titles and `storage/concept_rank` still read them. `set_concept_definition` stays, because scan and resolve call it. Both are removed only after the marks rebuild.
+
 Status note: the entries on server model calls (cost cap, provider chains and routing defaults, needs-cloud refusal, provider and model keys, the real-model smoke, the relay breaker) describe the code before client-cloud phase 2. The entry "Server stops calling models; the add-on makes every model call" supersedes them.
 
 ## Study scheduler: power forgetting curve, SM-2 rejected (L4, L5)
