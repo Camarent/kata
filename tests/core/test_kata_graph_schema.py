@@ -14,6 +14,7 @@ PREVIOUS_VERSION = "0032_quiz_allowed_source"
 LATEST_VERSION = "0034_study_core"
 NEWEST_VERSION = "0035_study_goals"
 VECTORS_VERSION = "0036_concept_vectors"
+MATCHING_VERSION = "0037_concept_matching"
 
 # Each case: an INSERT with %(value)s in the enum column, a value the CHECK refuses, and one it accepts.
 # Named parameters: user, concept, other, source, topic come from _seed.
@@ -192,7 +193,8 @@ def test_rollback_drops_kg_tables_and_reapply_restores_columns(db: ScratchDataba
     assert _kg_tables(db)
 
     with db.connect() as conn:
-        # 0034, 0035 and 0036 are applied on top of this graph migration: revert them first.
+        # 0034 to 0037 are applied on top of this graph migration: revert them first.
+        assert rollback(conn) == MATCHING_VERSION
         assert rollback(conn) == VECTORS_VERSION
         assert rollback(conn) == NEWEST_VERSION
         assert rollback(conn) == LATEST_VERSION
@@ -204,7 +206,13 @@ def test_rollback_drops_kg_tables_and_reapply_restores_columns(db: ScratchDataba
     assert PREVIOUS_VERSION in applied
 
     with db.connect() as conn:
-        assert migrate(conn) == [VERSION, LATEST_VERSION, NEWEST_VERSION, VECTORS_VERSION]
+        assert migrate(conn) == [
+            VERSION,
+            LATEST_VERSION,
+            NEWEST_VERSION,
+            VECTORS_VERSION,
+            MATCHING_VERSION,
+        ]
 
     assert _kg_columns(db) == columns_before
 

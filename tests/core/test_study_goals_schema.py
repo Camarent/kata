@@ -11,6 +11,7 @@ from support.scratch_db import ScratchDatabase
 
 VERSION = "0035_study_goals"
 NEXT_VERSION = "0036_concept_vectors"
+MATCHING_VERSION = "0037_concept_matching"
 PREVIOUS_VERSION = "0034_study_core"
 
 # Each case: an INSERT with %(value)s in the CHECK column, a value the CHECK refuses, and one it accepts.
@@ -89,13 +90,18 @@ def _study_0035_columns(db: ScratchDatabase) -> list[tuple[Any, ...]]:
 
 
 def _kg_and_0034_columns(db: ScratchDatabase) -> list[tuple[Any, ...]]:
-    # kg_concept_vectors is added on purpose by 0036, which is reverted and re-applied around this
-    # comparison; compare every other kg_ table.
+    # kg_concept_vectors (0036) and kg_match_questions (0037) are added on purpose, and the 0037
+    # columns on kg_ tables too; they are reverted and re-applied around this comparison, so
+    # compare every other kg_ table and column.
     with db.connect() as conn:
         return conn.execute(
             "SELECT table_name, column_name, data_type, is_nullable, column_default "
             "FROM information_schema.columns "
-            "WHERE table_schema = 'public' AND table_name <> 'kg_concept_vectors' "
+            "WHERE table_schema = 'public' AND table_name NOT IN ('kg_concept_vectors', 'kg_match_questions') "
+            "AND NOT (table_name, column_name) IN ("
+            "('kg_aliases', 'source_id'), ('kg_aliases', 'kind'), "
+            "('kg_edges', 'quote'), ('kg_edges', 'model'), ('kg_edges', 'prompt_version'), ('kg_edges', 'status'), "
+            "('kg_merges', 'quote'), ('kg_merges', 'model'), ('kg_merges', 'prompt_version')) "
             "AND (starts_with(table_name, 'kg_') OR table_name IN "
             "('study_attempts', 'study_known', 'study_known_history', 'study_point_state', 'study_profile', "
             "'study_reports', 'study_question_cache', 'study_quizzes', 'study_quiz_items', "
@@ -216,13 +222,14 @@ def test_offer_concept_may_be_null(db: ScratchDatabase) -> None:
 
 def test_migration_leaves_kg_and_0034_columns_unchanged(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        # 0036 is applied on top of 0035: revert it first.
+        # 0036 and 0037 are applied on top of 0035: revert them first.
+        assert rollback(conn) == MATCHING_VERSION
         assert rollback(conn) == NEXT_VERSION
         assert rollback(conn) == VERSION
     before = _kg_and_0034_columns(db)
 
     with db.connect() as conn:
-        assert migrate(conn) == [VERSION, NEXT_VERSION]
+        assert migrate(conn) == [VERSION, NEXT_VERSION, MATCHING_VERSION]
 
     assert _kg_and_0034_columns(db) == before
 
@@ -239,7 +246,8 @@ def test_rollback_drops_study_goal_tables_and_reapply_restores_them(db: ScratchD
     columns_before = _study_0035_columns(db)
 
     with db.connect() as conn:
-        # 0036 is applied on top of 0035: revert it first.
+        # 0036 and 0037 are applied on top of 0035: revert them first.
+        assert rollback(conn) == MATCHING_VERSION
         assert rollback(conn) == NEXT_VERSION
         assert rollback(conn) == VERSION
 
@@ -249,7 +257,7 @@ def test_rollback_drops_study_goal_tables_and_reapply_restores_them(db: ScratchD
     assert PREVIOUS_VERSION in applied
 
     with db.connect() as conn:
-        assert migrate(conn) == [VERSION, NEXT_VERSION]
+        assert migrate(conn) == [VERSION, NEXT_VERSION, MATCHING_VERSION]
 
     assert _study_0035_tables(db) == tables
     assert _study_0035_columns(db) == columns_before

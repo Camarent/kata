@@ -10,6 +10,7 @@ from support.scratch_db import ScratchDatabase
 
 TABLE = "kg_concept_vectors"
 VERSION = "0036_concept_vectors"
+MATCHING_VERSION = "0037_concept_matching"
 
 
 def _tables(db: ScratchDatabase) -> set[str]:
@@ -91,12 +92,14 @@ def test_migration_0036_rollback_drops_table_and_reapply_restores_it(
     db: ScratchDatabase,
 ) -> None:
     with db.connect() as conn:
+        # 0037 is applied on top of 0036: revert it first.
+        assert rollback(conn) == MATCHING_VERSION
         assert rollback(conn) == VERSION
 
     assert TABLE not in _tables(db)
 
     with db.connect() as conn:
-        assert migrate(conn) == [VERSION]
+        assert migrate(conn) == [VERSION, MATCHING_VERSION]
 
     assert TABLE in _tables(db)
     assert "kg_concept_vectors_hnsw_idx" in _index_names(db)
