@@ -38,6 +38,7 @@ export interface Schemas {
   ConceptListOut: { added_at: string; concept_id: number; label: string; last_viewed_at: string | null; relevance: number; state: string; };
   ConceptMarkIn: { evidence?: string; state: "known" | "learning" | "new"; };
   ConceptMarkOut: { concept_id: number; created_at: string; evidence: string; label: string; state: string; updated_at: string; };
+  ConceptMergeOut: { canonical_id: number; id: number; merged_id: number; model: string | null; prompt_version: string | null; quote: string | null; undone: boolean; };
   ConceptOut: { definition: string; id: number; label: string; topic_id: number; };
   ConversationOut: { id: number; mode: string; page_title: string; page_url: string; turns: Schemas["TurnOut"][]; };
   CountsOut: { known: number; learning: number; new: number; };
@@ -107,6 +108,7 @@ export interface Schemas {
   ListOut: { id: number; item_count: number; name: string; };
   MarkIn: { status: "known"; };
   MarkOut: { category: string; status: string; topic: string; topic_id: number; };
+  MatchQuestionOut: { answer: string; from_concept_id: number; id: number; model: string | null; prompt_version: string | null; quote: string | null; to_concept_id: number; };
   MeResponse: { name: string; user_id: number; };
   MessageOut: { body: { [key: string]: unknown; }; created_at: string; id: number; kind: string; };
   MessagesOut: { messages: Schemas["MessageOut"][]; };
@@ -133,6 +135,7 @@ export interface Schemas {
   ProgressRevisionConflictOut: { doc: { [key: string]: unknown; } | null; revision: number; };
   ProposalOut: { concept_id: number | null; decision: Schemas["DecisionOut"] | null; key: string; name: string | null; target: string; topic_id: number | null; };
   ProviderOutcome: { found_in?: "system" | "user" | null; message?: string | null; outcome: "not_configured" | "class_not_allowed" | "skipped" | "no_vision" | "timeout" | "unreachable" | "model_error" | "parse_error" | "no_cloud_key" | "unavailable" | "no_engine" | "secret_blocked"; provider: string; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
+  QuestionDecisionOut: { id: number; state: "accepted" | "rejected"; };
   QuestionOut: { choices: string[]; id: number; licence: string; question: string; source_url: string; tier: number; };
   QuizItemOut: { attempt_id: number | null; point_id: number; pos: number; qtype: string; question_text: string; };
   QuizOut: { id: number; items: Schemas["QuizItemOut"][]; };
@@ -253,6 +256,9 @@ export interface Routes {
   "GET /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["ProgressGetOut"]; status: 200; };
   "GET /v1/courses/{course_id}/regenerate-preview": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["RegeneratePreviewOut"]; status: 200; };
   "GET /v1/graph/concepts/{concept_id}": { path: { concept_id: number; }; query: Record<string, never>; body: never; response: Schemas["GraphConceptOut"]; status: 200; };
+  "GET /v1/graph/concepts/{concept_id}/merges": { path: { concept_id: number; }; query: Record<string, never>; body: never; response: Schemas["ConceptMergeOut"][]; status: 200; };
+  "GET /v1/graph/match/questions": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["MatchQuestionOut"][]; status: 200; };
+  "GET /v1/graph/merges/{merge_id}": { path: { merge_id: number; }; query: Record<string, never>; body: never; response: Schemas["ConceptMergeOut"]; status: 200; };
   "GET /v1/graph/pages": { path: Record<string, never>; query: { page_key: string; }; body: never; response: Schemas["GraphPageOut"]; status: 200; };
   "GET /v1/graph/topics": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["GraphTopicOut"][]; status: 200; };
   "GET /v1/health/deep": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["DeepHealthOkOut"]; status: 200; };
@@ -338,6 +344,9 @@ export interface Routes {
   "POST /v1/courses/{course_id}/regenerate": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["CourseAcceptedOut"]; status: 202; };
   "POST /v1/decision-points/{point_id}/decide": { path: { point_id: number; }; query: Record<string, never>; body: Schemas["DecideIn"]; response: Schemas["PointOut"]; status: 200; };
   "POST /v1/events": { path: Record<string, never>; query: Record<string, never>; body: Schemas["EventsIn"]; response: Schemas["EventsOut"]; status: 200; };
+  "POST /v1/graph/match/questions/{question_id}/accept": { path: { question_id: number; }; query: Record<string, never>; body: never; response: Schemas["QuestionDecisionOut"]; status: 200; };
+  "POST /v1/graph/match/questions/{question_id}/reject": { path: { question_id: number; }; query: Record<string, never>; body: never; response: Schemas["QuestionDecisionOut"]; status: 200; };
+  "POST /v1/graph/merges/{merge_id}/undo": { path: { merge_id: number; }; query: Record<string, never>; body: never; response: Schemas["ConceptMergeOut"]; status: 200; };
   "POST /v1/lists": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ListNameIn"]; response: Schemas["ListOut"]; status: 200; };
   "POST /v1/lists/{list_id}/concepts": { path: { list_id: number; }; query: Record<string, never>; body: Schemas["ConceptIdsIn"]; response: Schemas["AddedOut"]; status: 200; };
   "POST /v1/lists/{list_id}/course": { path: { list_id: number; }; query: Record<string, never>; body: Schemas["CourseFromListIn"]; response: Schemas["CourseAcceptedOut"]; status: 202; };
