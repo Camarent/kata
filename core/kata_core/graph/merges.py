@@ -56,9 +56,14 @@ def merge(
     canonical_id: int,
     merged_id: int,
     actor_user_id: int | None,
+    *,
+    quote: str | None = None,
+    model: str | None = None,
+    prompt_version: str | None = None,
 ) -> int:
     """Merge `merged_id` into `canonical_id` and return the kg_merges id.
 
+    `quote`, `model` and `prompt_version` record the answer that made the merge; None stores NULL.
     Raises ValueError when the ids are equal, the canonical row is itself merged, or the merged row
     already has an active merge. Raises LookupError when a row does not exist. No row changes on error.
     """
@@ -77,8 +82,9 @@ def merge(
     try:
         with conn.transaction():
             row = conn.execute(
-                "INSERT INTO kg_merges (entity, canonical_id, merged_id) VALUES (%s, %s, %s) RETURNING id",
-                (entity, canonical_id, merged_id),
+                "INSERT INTO kg_merges (entity, canonical_id, merged_id, quote, model, prompt_version) "
+                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                (entity, canonical_id, merged_id, quote, model, prompt_version),
             ).fetchone()
     except psycopg.errors.UniqueViolation as err:
         raise ValueError(

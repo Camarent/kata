@@ -103,6 +103,48 @@ def test_undo_keeps_merge_row_and_writes_merge_and_undo_versions(db: ScratchData
     assert ops == ["create", "create", "merge", "undo"]
 
 
+def test_merge_with_answer_fields_stores_quote_model_and_prompt_version(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        canonical = upsert_concept(conn, "Organ", [], topic, "m1", "p1")
+        loser = upsert_concept(conn, "Tissue", [], topic, "m1", "p1")
+        merge_id = merge(
+            conn,
+            "concept",
+            canonical,
+            loser,
+            ACTOR,
+            quote="A tissue is a group of cells.",
+            model="m2",
+            prompt_version="p2",
+        )
+        stored = conn.execute(
+            "SELECT quote, model, prompt_version FROM kg_merges WHERE id = %s", (merge_id,)
+        ).fetchone()
+        undo_merge(conn, "concept", merge_id, ACTOR)
+        merges = _merge_rows(conn)
+        merged_into = conn.execute(
+            "SELECT merged_into FROM kg_concepts WHERE id = %s", (loser,)
+        ).fetchone()
+    assert stored == ("A tissue is a group of cells.", "m2", "p2")
+    assert merges == [("concept", canonical, loser, True)]
+    assert merged_into == (None,)
+
+
+def test_merge_without_answer_fields_stores_null(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        canonical = upsert_concept(conn, "Organ", [], topic, "m1", "p1")
+        loser = upsert_concept(conn, "Tissue", [], topic, "m1", "p1")
+        merge_id = merge(conn, "concept", canonical, loser, ACTOR)
+        stored = conn.execute(
+            "SELECT quote, model, prompt_version FROM kg_merges WHERE id = %s", (merge_id,)
+        ).fetchone()
+    assert stored == (None, None, None)
+
+
 def test_canonical_of_follows_chain_a_to_b_to_c(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
