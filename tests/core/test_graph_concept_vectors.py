@@ -1,0 +1,162 @@
+"""Concept vectors: text and hash, refresh skip and rewrite, nearest candidates by embedder and merge.
+
+Runs against a real Postgres scratch database with the FakeEmbedder; every test gets its own
+migrated database.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from typing import Any
+
+import psycopg
+import pytest
+from kata_core.graph.concept_vectors import concept_text, nearest, refresh_vector, text_hash
+from kata_core.graph.concepts import upsert_concept, upsert_topic_path
+from kata_core.graph.merges import merge
+from kata_core.retrieval.embedder import FakeEmbedder
+from support.scratch_db import ScratchDatabase
+
+ACTOR = None
+DIMENSIONS = 384
+
+
+def _embedder() -> FakeEmbedder:
+    return FakeEmbedder(DIMENSIONS)
+
+
+def _other_embedder() -> FakeEmbedder:
+    other = FakeEmbedder(DIMENSIONS)
+    other.name = "other:384"
+    return other
+
+
+def _concept(conn: psycopg.Connection[Any], name: str, topic: int) -> int:
+    return upsert_concept(conn, name, [], topic, "m1", "p1")
+
+
+def _point(
+    conn: psycopg.Connection[Any], concept_id: int, question: str, priority: str = "core"
+) -> int:
+    row = conn.execute(
+        "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
+        "VALUES (%s, %s, %s, %s, 'recall', %s) RETURNING id",
+        (concept_id, question, f"answer to {question}", priority, question),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def _stored_distance(conn: psycopg.Connection[Any], concept_id: int, vector: list[float]) -> float:
+    row = conn.execute(
+        "SELECT embedding <=> %s::vector FROM kg_concept_vectors WHERE concept_id = %s",
+        (vector, concept_id),
+    ).fetchone()
+    assert row is not None
+    return float(row[0])
+
+
+def test_concept_text_is_name_then_core_points_in_id_order(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        concept = _concept(conn, "Organ", topic)
+        _point(conn, concept, "What is a tissue?")
+        _point(conn, concept, "What is detail?", priority="detail")
+        _point(conn, concept, "What is an organ?")
+        text = concept_text(conn, concept)
+    assert text == (
+        "Organ\n\nWhat is a tissue?\nanswer to What is a tissue?\n\n"
+        "What is an organ?\nanswer to What is an organ?"
+    )
+
+
+def test_text_hash_is_sha256_of_the_utf8_text() -> None:
+    assert text_hash("Organ") == hashlib.sha256("Organ".encode()).hexdigest()
+
+
+def test_refresh_skips_when_hash_is_unchanged(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        concept = _concept(conn, "Organ", topic)
+        _point(conn, concept, "What is an organ?")
+        refresh_vector(conn, _embedder(), concept)
+        sentinel = [1.0] + [0.0] * (DIMENSIONS - 1)
+        conn.execute(
+            "UPDATE kg_concept_vectors SET embedding = %s::vector WHERE concept_id = %s",
+            (sentinel, concept),
+        )
+        refresh_vector(conn, _embedder(), concept)
+        distance = _stored_distance(conn, concept, sentinel)
+    assert distance == pytest.approx(0.0, abs=1e-9)
+
+
+def test_refresh_rewrites_when_points_change(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        concept = _concept(conn, "Organ", topic)
+        _point(conn, concept, "What is an organ?")
+        refresh_vector(conn, _embedder(), concept)
+        _point(conn, concept, "What is a tissue?")
+        refresh_vector(conn, _embedder(), concept)
+        row = conn.execute(
+            "SELECT text_hash FROM kg_concept_vectors WHERE concept_id = %s", (concept,)
+        ).fetchone()
+        current_text = concept_text(conn, concept)
+        new_vector = _embedder().embed([current_text])[0]
+        distance = _stored_distance(conn, concept, new_vector)
+    assert row is not None
+    assert row[0] == text_hash(current_text)
+    assert distance == pytest.approx(0.0, abs=1e-6)
+
+
+def test_nearest_excludes_the_concept_itself(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        organ = _concept(conn, "Organ", topic)
+        tissue = _concept(conn, "Tissue", topic)
+        _point(conn, organ, "What is an organ?")
+        _point(conn, tissue, "What is a tissue?")
+        refresh_vector(conn, _embedder(), organ)
+        refresh_vector(conn, _embedder(), tissue)
+        result = nearest(conn, _embedder(), organ, 5)
+    assert result == [tissue]
+
+
+def test_nearest_skips_merged_concepts_and_resolves_them(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        organ = _concept(conn, "Organ", topic)
+        tissue = _concept(conn, "Tissue", topic)
+        cell = _concept(conn, "Cell", topic)
+        for concept, question in ((organ, "organ"), (tissue, "tissue"), (cell, "cell")):
+            _point(conn, concept, question)
+            refresh_vector(conn, _embedder(), concept)
+        merge(conn, "concept", tissue, cell, ACTOR)
+        from_organ = nearest(conn, _embedder(), organ, 5)
+        from_cell = nearest(conn, _embedder(), cell, 5)
+    assert from_organ == [tissue]
+    assert from_cell == [organ]
+
+
+def test_nearest_only_compares_vectors_of_the_same_embedder(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        organ = _concept(conn, "Organ", topic)
+        tissue = _concept(conn, "Tissue", topic)
+        other_only = _concept(conn, "Other", topic)
+        _point(conn, organ, "organ")
+        _point(conn, tissue, "tissue")
+        _point(conn, other_only, "organ")
+        refresh_vector(conn, _embedder(), organ)
+        refresh_vector(conn, _embedder(), tissue)
+        refresh_vector(conn, _other_embedder(), other_only)
+        result = nearest(conn, _embedder(), organ, 5)
+    assert result == [tissue]
+
+
+def test_nearest_rejects_k_below_one(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        organ = _concept(conn, "Organ", topic)
+        with pytest.raises(ValueError, match="k must be at least 1"):
+            nearest(conn, _embedder(), organ, 0)
