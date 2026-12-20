@@ -9,7 +9,7 @@ Status: early release (0.x). Interfaces may change between releases.
 - Keeps a model of what each learner already knows, per area, topic and concept. Each concept is marked new, learning or known.
 - Organises concepts into areas, topics and concepts. Aliases merge duplicate names, and the API can ignore or delete a concept.
 - Reads the lesson page open in the browser when you click "Scan this page", classifies the page, and shows which parts are new to you. The core asks "Which one?" when the topic is unclear. A rescan after the page changes keeps your marks.
-- Lets you mark a whole page as known with an "I know this" button.
+- Lets you mark each concept on a page as New, Learning or Known with the state buttons, on the scan card and in the side panel. The pressed button shows the current state.
 - Imports a skill list as text to set your marks in bulk.
 - Turns knowledge gaps into short practice courses. A course can be regenerated in place, with a preview of what carries over, and opens in the browser through a signed link. The side panel lists, creates and deletes courses; each user has a course limit and unique course names.
 - Keeps named concept lists and tracks with goals, progress and pace. Plans a syllabus into time-boxed tracks that share one time budget. Course progress is saved back from the course page through the extension.
