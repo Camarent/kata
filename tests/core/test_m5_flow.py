@@ -13,7 +13,6 @@ from fastapi.testclient import TestClient
 from kata_core.api.routes.plan import get_now
 from kata_core.config import Config
 from kata_core.knowledge.store import TRAINER_UPDATE_KIND
-from kata_core.planning.syllabus_store import create_syllabus
 from kata_core.storage.concepts import concept_mark_source, create_concept
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.trainer.store import add_item_map, create_course, set_status
@@ -89,10 +88,21 @@ def test_syllabus_import_plans_budgeted_track_and_decision_changes_plan(
 
     # 1. Syllabus with two modules, written straight into the database (no import route).
     with db.connect() as conn:
-        syllabus = create_syllabus(
-            conn, uid, "Py", [("Lists", "basics of lists"), ("Dicts", "keys and values")]
+        syllabus_id = int(
+            conn.execute(
+                "INSERT INTO syllabus (user_id, title) VALUES (%s, 'Py') RETURNING id", (uid,)
+            ).fetchone()[0]
         )
-    modules = [{"id": m.id, "title": m.title} for m in syllabus.modules]
+        modules = []
+        for position, (title, body) in enumerate(
+            [("Lists", "basics of lists"), ("Dicts", "keys and values")]
+        ):
+            row = conn.execute(
+                "INSERT INTO syllabus_module (syllabus_id, position, title, body, words) "
+                "VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                (syllabus_id, position, title, body, len(body.split())),
+            ).fetchone()
+            modules.append({"id": int(row[0]), "title": title})
     assert [m["title"] for m in modules] == ["Lists", "Dicts"]
 
     # 2. Track from the modules; weekly budget set; the plan fits the budget.

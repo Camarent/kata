@@ -10,7 +10,6 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from kata_core.config import Config
-from kata_core.planning.syllabus_store import create_syllabus
 from support.oidc import bearer_and_user, bearer_for
 from support.scratch_db import ScratchDatabase
 
@@ -44,10 +43,23 @@ def _create(
 def _seed_module(db: ScratchDatabase, user_id: int) -> int:
     """Insert a two-module syllabus for `user_id` into the database; return the first module id."""
     with db.connect() as conn:
-        syllabus = create_syllabus(
-            conn, user_id, "Py", [("Lists", "basics of lists"), ("Dicts", "keys")]
+        row = conn.execute(
+            "INSERT INTO syllabus (user_id, title) VALUES (%s, 'Py') RETURNING id", (user_id,)
+        ).fetchone()
+        assert row is not None
+        syllabus_id = int(row[0])
+        first = conn.execute(
+            "INSERT INTO syllabus_module (syllabus_id, position, title, body, words) "
+            "VALUES (%s, 0, 'Lists', 'basics of lists', 3) RETURNING id",
+            (syllabus_id,),
+        ).fetchone()
+        conn.execute(
+            "INSERT INTO syllabus_module (syllabus_id, position, title, body, words) "
+            "VALUES (%s, 1, 'Dicts', 'keys', 1)",
+            (syllabus_id,),
         )
-    return syllabus.modules[0].id
+    assert first is not None
+    return int(first[0])
 
 
 def _journal(db: ScratchDatabase, kind: str) -> list[dict[str, Any]]:
