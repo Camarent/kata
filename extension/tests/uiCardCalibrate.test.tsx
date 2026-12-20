@@ -1,0 +1,218 @@
+import { describe, expect, it, vi } from "vitest";
+import { mountPreactRoot } from "../src/ui/jsx/mount";
+import {
+  CardCalibrate,
+  type CalibrationApi,
+} from "../src/ui/card/cardCalibrate";
+import { CardAssistant, type AssistantApi } from "../src/ui/card/cardAssistant";
+import type { StudyCalibrationOut } from "../src/coreClientStudy";
+import { userMessage } from "../src/ui/userMessage";
+
+const PROBING_5: StudyCalibrationOut = {
+  run_id: 11,
+  probe: 5,
+  done: false,
+  asked: 0,
+  written: [],
+};
+
+const NOOP = (): void => undefined;
+
+/** Flushes pending Preact renders and resolved promises. */
+const flush = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0));
+
+function clickButton(root: ParentNode, label: string): void {
+  const found = [...root.querySelectorAll("button")].find(
+    (b) => b.textContent === label,
+  );
+  if (!found) throw new Error(`no button ${label}`);
+  found.click();
+}
+
+function fakeApi(
+  start: CalibrationApi["startStudyCalibration"],
+  answer: CalibrationApi["answerStudyCalibration"],
+): {
+  api: CalibrationApi;
+  startSpy: ReturnType<typeof vi.fn>;
+  answerSpy: ReturnType<typeof vi.fn>;
+} {
+  const startSpy = vi.fn(start);
+  const answerSpy = vi.fn(answer);
+  return {
+    api: { startStudyCalibration: startSpy, answerStudyCalibration: answerSpy },
+    startSpy,
+    answerSpy,
+  };
+}
+
+describe("CardCalibrate", () => {
+  it("starts a run on the page concept and shows the first probe", async () => {
+    const { api, startSpy } = fakeApi(
+      async () => PROBING_5,
+      async () => PROBING_5,
+    );
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: 3 });
+    clickButton(root, "Start calibration");
+    await flush();
+    expect(startSpy).toHaveBeenCalledWith({ concept_id: 3 });
+    expect(root.querySelector(".calibrate-concept")?.textContent).toBe(
+      "Concept 5",
+    );
+  });
+
+  it("an answer sends the yes or no and moves to the next probe", async () => {
+    const next: StudyCalibrationOut = {
+      run_id: 11,
+      probe: 6,
+      done: false,
+      asked: 1,
+      written: [],
+    };
+    const { api, answerSpy } = fakeApi(
+      async () => PROBING_5,
+      async () => next,
+    );
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: 3 });
+    clickButton(root, "Start calibration");
+    await flush();
+    clickButton(root, "Yes, I know it");
+    await flush();
+    expect(answerSpy).toHaveBeenCalledWith(11, { correct: true });
+    expect(root.querySelector(".calibrate-concept")?.textContent).toBe(
+      "Concept 6",
+    );
+    expect(root.querySelector(".calibrate-asked")?.textContent).toBe(
+      "Question 2",
+    );
+  });
+
+  it("a done reply shows the finish text with the concepts set known", async () => {
+    const capped: StudyCalibrationOut = {
+      run_id: 11,
+      probe: null,
+      done: true,
+      asked: 3,
+      written: [4, 5],
+    };
+    const { api } = fakeApi(
+      async () => PROBING_5,
+      async () => capped,
+    );
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: 3 });
+    clickButton(root, "Start calibration");
+    await flush();
+    clickButton(root, "No");
+    await flush();
+    expect(root.querySelector(".calibrate-finish")?.textContent).toBe(
+      "Calibration finished. Concepts set known: 2.",
+    );
+    expect(root.querySelector(".calibrate-yes")).toBeNull();
+  });
+
+  it("shows the pending state while the answer is graded", async () => {
+    let resolveAnswer: (out: StudyCalibrationOut) => void = NOOP;
+    const answered = new Promise<StudyCalibrationOut>((resolve) => {
+      resolveAnswer = resolve;
+    });
+    const { api } = fakeApi(
+      async () => PROBING_5,
+      async () => answered,
+    );
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: 3 });
+    clickButton(root, "Start calibration");
+    await flush();
+    clickButton(root, "No");
+    await flush();
+    expect(root.querySelector(".calibrate-status")?.textContent).toBe(
+      "Checking...",
+    );
+    resolveAnswer({ run_id: 11, probe: 7, done: false, asked: 1, written: [] });
+    await flush();
+    expect(root.querySelector(".calibrate-status")).toBeNull();
+    expect(root.querySelector(".calibrate-concept")?.textContent).toBe(
+      "Concept 7",
+    );
+  });
+
+  it("shows the shared error text when the answer fails", async () => {
+    const failure = new Error("core unreachable");
+    const { api } = fakeApi(
+      async () => PROBING_5,
+      async () => {
+        throw failure;
+      },
+    );
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: 3 });
+    clickButton(root, "Start calibration");
+    await flush();
+    clickButton(root, "Yes, I know it");
+    await flush();
+    expect(root.querySelector(".calibrate-error")?.textContent).toBe(
+      userMessage(failure),
+    );
+  });
+});
+
+describe("CardAssistant Calibrate button", () => {
+  const PAGE = { pageUrl: "https://example.test/", pageTitle: "t", selection: "" };
+
+  function assistantApiSpies(): {
+    api: AssistantApi;
+    postSpy: ReturnType<typeof vi.fn>;
+  } {
+    const startSpy = vi.fn(async () => ({ id: 1 }));
+    const postSpy = vi.fn(async () => ({ turns: [] }));
+    return {
+      api: {
+        startStudyAssistant: startSpy,
+        postStudyAssistantTurn: postSpy,
+      } as unknown as AssistantApi,
+      postSpy,
+    };
+  }
+
+  const hasStart = (root: ParentNode): boolean =>
+    [...root.querySelectorAll("button")].some(
+      (b) => b.textContent === "Start calibration",
+    );
+
+  it("mounts the calibration view and posts no turn when wiring is given", async () => {
+    const { api: calApi } = fakeApi(
+      async () => PROBING_5,
+      async () => PROBING_5,
+    );
+    const { api, postSpy } = assistantApiSpies();
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      calibration: () => ({ api: calApi, conceptId: 3 }),
+      onBack: NOOP,
+    });
+    clickButton(root, "Calibrate");
+    await flush();
+    expect(hasStart(root)).toBe(true);
+    expect(postSpy).not.toHaveBeenCalled();
+  });
+
+  it("reads the wiring at click time, so a later scan enables the view", async () => {
+    const { api: calApi } = fakeApi(
+      async () => PROBING_5,
+      async () => PROBING_5,
+    );
+    const { api, postSpy } = assistantApiSpies();
+    let wired = false;
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      calibration: () => (wired ? { api: calApi, conceptId: 3 } : undefined),
+      onBack: NOOP,
+    });
+    wired = true;
+    clickButton(root, "Calibrate");
+    await flush();
+    expect(hasStart(root)).toBe(true);
+    expect(postSpy).not.toHaveBeenCalled();
+  });
+});

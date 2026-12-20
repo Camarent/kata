@@ -394,3 +394,20 @@ scan_extract = ["kata-m", "mid"]
 quiz_generate = ["kata-m", "mid"]
 exam_analyse = ["kata-m", "mid"]
 vision = ["mid"]
+study_quick = ["kata-l", "low"]
+tutor = ["kata-m", "mid"]
+
+# [study]: the study core's limits. target_retention is the recall the scheduler aims for (0.70 to 0.85).
+# daily_cap and daily_minutes bound one day's study; calibration_* bound the first-use probe.
+# misconception_retest_days and cold_test_interval_days set the retest gaps; transcript_max_chars and
+# selection_max_chars cap the text sent to a model.
+[study]
+target_retention = 0.80
+daily_cap = 20
+daily_minutes = 30
+calibration_max_questions = 10
+calibration_minutes = 10
+misconception_retest_days = 7
+cold_test_interval_days = 30
+transcript_max_chars = 6000
+selection_max_chars = 2000

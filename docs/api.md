@@ -107,7 +107,7 @@ Notes:
 | DELETE | /marks/{topic_id} | user |  | topic_id, authorization | none | 204 none | 404 caller has no mark on the topic; 422 Validation Error |
 | PUT | /marks/{topic_id} | user |  | topic_id, authorization | MarkIn | 200 MarkOut | 404 topic not visible to the caller; 422 Validation Error |
 | POST | /mcp | user |  | authorization | none | 200 none | 401 the bearer token is missing or invalid; 403 a machine token is refused; 422 Validation Error |
-| POST | /quiz/answer | user |  | authorization | AnswerIn | 200 AnswerOut | 404 the question, or the concept, is not visible to the caller; 422 the choice is not one of the question's choices |
+| POST | /quiz/answer | user |  | authorization | kata_core__api__routes__quiz__AnswerIn | 200 kata_core__api__routes__quiz__AnswerOut | 404 the question, or the concept, is not visible to the caller; 422 the choice is not one of the question's choices |
 | GET | /quiz/mini | user |  | limit, authorization | none | 200 list of QuestionOut | 422 Validation Error |
 | GET | /quiz/sources | user |  | authorization | none | 200 list of AllowedSourceOut | 422 Validation Error |
 | POST | /quiz/sources | user |  | authorization | kata_core__api__routes__quiz__SourceIn | 202 EnqueueResponse | 400 the URL has no host, or the host is pending: the owner must trust it first (nothing is fetched); 422 Validation Error |
@@ -126,6 +126,11 @@ Notes:
 | GET | /scan/classification | user |  | page_key, authorization | none | 200 ClassificationOut | 404 no cached classification for the page, or its topic not visible; 422 Validation Error |
 | GET | /scan/overview | user |  | topic_id, authorization | none | 200 ScanOverviewOut | 404 topic not visible to the caller; 422 Validation Error |
 | POST | /scan/reassign | user |  | authorization | ReassignIn | 204 none | 404 topic or a concept not visible to the caller; 422 concept is not in the topic |
+| POST | /study/calibration | user |  | authorization | kata_core__api__routes__study_calibration__StartIn | 201 CalibrationOut | 404 no concept with this id; 422 Validation Error |
+| POST | /study/calibration/{run_id}/answer | user |  | run_id, authorization | kata_core__api__routes__study_calibration__AnswerIn | 200 CalibrationOut | 404 no calibration run with this id for the caller; 409 the run has ended, or the question cap, the minute cap or a closed bracket refuses the answer; 422 Validation Error |
+| POST | /study/calibration/{run_id}/next | user |  | run_id, authorization | none | 200 CalibrationOut | 404 no calibration run with this id for the caller; 422 Validation Error |
+| POST | /study/explain-back | user |  | authorization | ExplainIn | 202 ExplainQueuedOut | 404 concept is not visible to the caller; 422 concept has no visible points to explain back |
+| GET | /study/explain-back/{job_id} | user |  | job_id, authorization | none | 200 ExplainResultOut | 404 no explain back ask with this id for the caller; 422 Validation Error |
 | GET | /summary | user |  | url, text_sha256, authorization | none | 200 SummaryOut | 404 no summary cached for (url, text_sha256); 422 Validation Error |
 | POST | /summary | user |  | authorization | kata_core__api__routes__summary__PageIn | 200 SummaryDoneOut; 202 EnqueueResponse | 413 text over [summary] max_text_chars; 422 text holds a prompt marker |
 | GET | /topics | user |  | authorization | none | 200 list of kata_core__api__routes__topics__TopicOut | 422 Validation Error |
@@ -167,6 +172,32 @@ Notes:
 | PUT | /v1/plan/budget | user | planning | authorization | BudgetIn | 200 BudgetOut | 422 negative or non-integer minutes |
 | GET | /v1/review/concepts | user |  | q, state, ids, sort, order, authorization | none | 200 list of ReviewConceptOut | 422 a bad sort or order, or an ids item that is not an integer |
 | GET | /v1/review/tree | user |  | q, state, ids, authorization | none | 200 list of AreaOut | 422 ids is not a comma list of integers |
+| GET | /v1/study/asks/{job_id} | user |  | job_id, authorization | none | 200 AskOut | 404 no study ask with this id for the caller; 422 Validation Error |
+| POST | /v1/study/assistant/conversations | user |  | authorization | kata_core__api__routes__study_assistant__StartIn | 201 ConversationOut | 422 Validation Error |
+| GET | /v1/study/assistant/conversations/{conversation_id} | user |  | conversation_id, authorization | none | 200 ConversationOut | 404 no conversation with this id for the caller; 422 Validation Error |
+| POST | /v1/study/assistant/conversations/{conversation_id}/turns | user |  | conversation_id, authorization | TurnIn | 200 ConversationOut | 404 no conversation or button target with this id for the caller; 422 a button turn without the concept it needs |
+| GET | /v1/study/attempts | user |  | limit, authorization | none | 200 list of AttemptOut | 422 Validation Error |
+| POST | /v1/study/attempts | user |  | authorization | AttemptIn | 201 AttemptCreated | 422 the attempt names no point or concept, or a point or concept is unknown |
+| GET | /v1/study/daily | user |  | authorization | none | 200 DailyOut | 422 Validation Error |
+| POST | /v1/study/daily/items/{point_id}/answer | user |  | point_id, authorization | kata_core__api__routes__study_daily__AnswerIn | 200 kata_core__api__routes__study_daily__AnswerOut | 404 no item of today's day with this point id for the caller; 409 the item is already answered today; 422 Validation Error; 503 the study_quick model chain is not configured |
+| GET | /v1/study/goals | user |  | include_archived, authorization | none | 200 list of kata_core__api__routes__study_goals__GoalOut | 422 Validation Error |
+| POST | /v1/study/goals | user |  | authorization | kata_core__api__routes__study_goals__GoalIn | 201 kata_core__api__routes__study_goals__GoalOut | 404 no track with this id for the caller; 422 Validation Error |
+| POST | /v1/study/goals/{goal_id}/archive | user |  | goal_id, authorization | none | 200 kata_core__api__routes__study_goals__GoalOut | 404 no goal with this id for the caller; 422 Validation Error |
+| POST | /v1/study/goals/{goal_id}/import | user |  | goal_id, authorization | none | 200 ImportOut | 404 no goal with this id for the caller; 422 the goal has no track to import from |
+| GET | /v1/study/known | user |  | authorization | none | 200 list of KnownOut | 422 Validation Error |
+| GET | /v1/study/profile | user |  | authorization | none | 200 ProfileOut | 422 Validation Error |
+| PUT | /v1/study/profile | user |  | authorization | ProfileIn | 200 ProfileOut | 422 Validation Error |
+| POST | /v1/study/quizzes | user |  | authorization | none | 201 QuizOut | 422 Validation Error |
+| GET | /v1/study/quizzes/{quiz_id} | user |  | quiz_id, authorization | none | 200 QuizOut | 404 no quiz with this id for the caller; 422 Validation Error |
+| POST | /v1/study/quizzes/{quiz_id}/items/{pos}/answer | user |  | quiz_id, pos, authorization | kata_core__api__routes__study_quiz__AnswerIn | 200 kata_core__api__routes__study_quiz__AnswerOut | 404 no quiz item with this id for the caller; 409 the item is already answered or awaiting its model grade; 422 Validation Error; 503 the study_quick model chain is not configured |
+| GET | /v1/study/reports | user |  | authorization | none | 200 list of ReportOut | 422 Validation Error |
+| POST | /v1/study/reports | user |  | authorization | ReportIn | 201 ReportOut | 404 the concept or point is not visible to the caller; 422 Validation Error |
+| POST | /v1/study/reports/{report_id}/accept | user |  | report_id, authorization | none | 200 ReportOut | 404 no report of the caller has this id; 422 Validation Error |
+| POST | /v1/study/reports/{report_id}/reject | user |  | report_id, authorization | none | 200 ReportOut | 404 no report of the caller has this id; 422 Validation Error |
+| POST | /v1/study/transcripts | user |  | authorization | TranscriptIn | 202 TranscriptQueuedOut | 413 transcript is longer than [study].transcript_max_chars; 422 Validation Error |
+| POST | /v1/study/transcripts/offers/{offer_id}/accept | user |  | offer_id, authorization | none | 200 OfferOut | 404 no open offer with this id for the caller; 422 Validation Error |
+| POST | /v1/study/transcripts/offers/{offer_id}/dismiss | user |  | offer_id, authorization | none | 200 OfferOut | 404 no open offer with this id for the caller; 422 Validation Error |
+| GET | /v1/study/transcripts/{job_id} | user |  | job_id, authorization | none | 200 OffersOut | 404 no transcript ask with this id for the caller; 422 Validation Error |
 | GET | /v1/syllabi | user | syllabus | limit, before_id, authorization | none | 200 SyllabusPageOut | 422 limit outside 1..100 |
 | POST | /v1/syllabi | user | syllabus | authorization | SyllabusIn | 201 SyllabusOut; 202 SyllabusOut | 413 text over [syllabus] max_bytes; 422 blank text or parse error |
 | DELETE | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 204 none | 404 syllabus not found or not the caller's; 422 Validation Error |
@@ -178,8 +209,8 @@ Notes:
 | GET | /v1/tracks/{track_id} | user | planning | track_id, authorization | none | 200 TrackOut | 404 the track is missing or belongs to another user; 422 Validation Error |
 | PATCH | /v1/tracks/{track_id} | user | planning | track_id, authorization | TrackPatch | 200 TrackOut | 404 the track is missing or not the caller's; 422 an item names a module the caller cannot see (nothing is stored) |
 | POST | /v1/tracks/{track_id}/decision-points | user | planning | track_id, authorization | PointIn | 201 PointOut | 404 the track is missing or belongs to another user; 422 invalid body |
-| GET | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | none | 200 list of GoalOut | 404 the track is missing or not the caller's; 422 Validation Error |
-| POST | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | GoalIn | 201 GoalOut | 404 the track is missing or belongs to another user; 422 Validation Error |
+| GET | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | none | 200 list of kata_core__api__routes__track_goals__GoalOut | 404 the track is missing or not the caller's; 422 Validation Error |
+| POST | /v1/tracks/{track_id}/goals | user | planning | track_id, authorization | kata_core__api__routes__track_goals__GoalIn | 201 kata_core__api__routes__track_goals__GoalOut | 404 the track is missing or belongs to another user; 422 Validation Error |
 | DELETE | /v1/tracks/{track_id}/goals/{goal_id} | user | planning | track_id, goal_id, authorization | none | 204 none | 404 the goal is missing or not on the track; 422 Validation Error |
 | DELETE | /v1/tracks/{track_id}/goals/{goal_id}/concepts/{concept_id} | user | planning | track_id, goal_id, concept_id, authorization | none | 204 none | 404 the goal is missing or not on the track; 422 Validation Error |
 | POST | /v1/tracks/{track_id}/goals/{goal_id}/list | user | planning | track_id, goal_id, authorization | ListIn | 201 GoalListOut | 404 the goal is missing or not on the track; 409 the user already has a list with that name; 422 the list name is blank |

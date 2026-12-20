@@ -28,6 +28,8 @@ TASK_CLASSES = (
     "quiz_generate",
     "vision",
     "exam_analyse",
+    "study_quick",
+    "tutor",
 )
 
 

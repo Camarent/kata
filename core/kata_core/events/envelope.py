@@ -18,6 +18,7 @@ EVENT_TYPE_MAX_LENGTH = 128
 MAX_FUTURE_SKEW_SECONDS = 300
 EDITOR_TYPE_PREFIX = "editor."
 TERMINAL_TYPES = frozenset({"terminal.command", "terminal.error"})
+PROJECT_CHECK_TYPE = "project.check"
 
 BAD_ENVELOPE = "bad_envelope"
 UNKNOWN_TYPE = "unknown_type"
@@ -49,7 +50,7 @@ def _has_nul(value: Any) -> bool:
 
 
 def _is_known_type(event_type: str) -> bool:
-    if event_type in TERMINAL_TYPES:
+    if event_type in TERMINAL_TYPES or event_type == PROJECT_CHECK_TYPE:
         return True
     return event_type.startswith(EDITOR_TYPE_PREFIX) and len(event_type) > len(EDITOR_TYPE_PREFIX)
 
@@ -79,8 +80,9 @@ def validate(raw: Any, now: datetime) -> Envelope | Rejection:
         return Rejection(BAD_ENVELOPE)
     if not isinstance(event_type, str) or not isinstance(payload, dict):
         return Rejection(BAD_ENVELOPE)
+    # Postgres jsonb and text columns refuse NUL and the batch would fail
     if len(event_type) > EVENT_TYPE_MAX_LENGTH or _has_nul(payload) or _has_nul(event_id):
-        return Rejection(BAD_ENVELOPE)  # Postgres jsonb and text columns refuse NUL and the batch would fail
+        return Rejection(BAD_ENVELOPE)
     occurred_at = _parse_occurred_at(raw.get("occurred_at"))
     if occurred_at is None:
         return Rejection(BAD_ENVELOPE)

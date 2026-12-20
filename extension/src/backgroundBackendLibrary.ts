@@ -2,6 +2,13 @@ import type { CoreClient } from "./coreClient";
 import type { Backend } from "./backgroundBackendTypes";
 import * as sourceReadApi from "./coreClientSourceRead";
 import * as trackApi from "./coreClientTracks";
+import {
+  answerStudyDailyItem,
+  getStudyDaily,
+  postStudyAssistantTurn,
+  startStudyAssistant,
+} from "./coreClientStudyFront";
+import { answerStudyCalibration, answerStudyQuizItem, getStudyExplainBack, postStudyExplainBack, startStudyCalibration } from "./coreClientStudy";
 import { getAddonUsage } from "./coreClientUsage";
 import type { Session } from "./types";
 
@@ -29,6 +36,16 @@ export type LibraryBackend = Pick<
   | "addDecisionPoint"
   | "addQuizSource"
   | "miniQuiz"
+  | "studyDaily"
+  | "studyDailyAnswer"
+  | "studyAssistantStart"
+  | "studyAssistantTurn"
+  | "studyQuizAnswer"
+  | "studyExplainBack"
+  | "studyExplainResult"
+  | "graphConcept"
+  | "studyCalibrationStart"
+  | "studyCalibrationAnswer"
   | "importExamResult"
   | "confirmExamResult"
   | "dismissExamResult"
@@ -113,6 +130,46 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async miniQuiz() {
       return trackApi.miniQuiz(clientFor(await requireSession()));
+    },
+
+    async studyDaily() {
+      return getStudyDaily(clientFor(await requireSession()));
+    },
+
+    async studyDailyAnswer(pointId, input) {
+      return answerStudyDailyItem(clientFor(await requireSession()), pointId, input);
+    },
+
+    async studyAssistantStart(input) {
+      return startStudyAssistant(clientFor(await requireSession()), input);
+    },
+
+    async studyAssistantTurn(conversationId, input) {
+      return postStudyAssistantTurn(clientFor(await requireSession()), conversationId, input);
+    },
+
+    async studyQuizAnswer(quizId, pos, input) {
+      return answerStudyQuizItem(clientFor(await requireSession()), quizId, pos, input);
+    },
+
+    async studyExplainBack(input) {
+      return postStudyExplainBack(clientFor(await requireSession()), input);
+    },
+
+    async studyExplainResult(jobId) {
+      return getStudyExplainBack(clientFor(await requireSession()), jobId);
+    },
+
+    async graphConcept(conceptId) {
+      return clientFor(await requireSession()).graphConcept(conceptId);
+    },
+
+    async studyCalibrationStart(input) {
+      return startStudyCalibration(clientFor(await requireSession()), input);
+    },
+
+    async studyCalibrationAnswer(runId, input) {
+      return answerStudyCalibration(clientFor(await requireSession()), runId, input);
     },
 
     async importExamResult(payload) {

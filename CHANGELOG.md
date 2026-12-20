@@ -5,6 +5,69 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.5.1] - 2026-12-19
+
+### Added
+
+- extension client methods for goals, daily, transcripts and assistant
+- project check event writes build attempts and known built
+- goals store and routes with track concept import
+- transcript and assistant ask purposes with prompts, line formats and targets
+- pure daily planner with lowest-R due points and one core goal point
+- shared concept name resolver with unmatched count
+- extension study client methods
+- explain back compare, attempts and route
+- pure parser for KIND|field model reply lines
+- pure connection anchors over known concepts
+- add migration 0034 study core tables
+
+### Fixed
+
+- map bad [study] setting to 422 on transcript route
+- a concept report hides its points from plans and quizzes
+- name explain-back points by question, clear grade per check, cover waits
+- fix merge gate after daily card
+- keep daily item on pending answer
+- style calibrate card classes and list its button hooks
+- clear the page concept after an empty, failed or cancelled scan
+- style the assistant screen classes and list the ask action as JS-only
+- keep the typed assistant text when the post fails
+- include study turn styles in the panel css so the module is used
+- baseline unmounted studyTurns module in knip
+- keep transcript screen mounted across panel redraws
+- token styles for study turns and list render for points
+- regenerate openapi schema, TS client and route reference for study routes
+- explain back on invisible concept answers 404
+- type transcript pending status as Final literal for mypy
+- regenerate openapi schema, TS client and route reference
+- daily item lock and pending-ask 409
+- use qualified GoalOut schema name for Goal type
+- regenerate openapi, typescript and api.md after merge
+- wire the notifications switch into the settings home
+- lock cold test pick per user, name pick constants
+- add verdict to postStudyAttempt test input
+- regenerate OpenAPI artifacts after merge
+- planner leaves out accepted reports too
+- map pydantic value bounds in openapi TypeScript emitter; regenerate OpenAPI artifacts
+- close calibration run on minute-cap refusal
+- raise on invalid retest days; due retests return str point ids
+- quiz item refuses a second model answer; report scoped per user; grading chain 503
+- grade ask payload carries the model name from the study_quick chain
+- annotate choice reason so mypy passes
+- retests follow given order
+- count replies dropped for an unknown purpose
+- reject out-of-order skipped attempts
+
+### Changed
+
+- list all five cardAssistant modes
+- share grading_model_or_503 route helper
+- study UI, notification permission gap, deferred editor check
+- document phase 2 goals, daily, cold tests, transcripts, assistant
+- add reason to decisions for L18-L22 and phase 2 tables
+- study core modules and architecture map
+- state FSRS curve form in study scheduler entry
+
 ## [0.5.0] - 2026-12-19
 
 ### Added

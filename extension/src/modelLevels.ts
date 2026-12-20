@@ -16,6 +16,8 @@ export const TASK_CLASSES = [
   "quiz_generate",
   "vision",
   "exam_analyse",
+  "study_quick",
+  "tutor",
 ] as const;
 
 /** Model level a task class uses when the table has no entry for it. */

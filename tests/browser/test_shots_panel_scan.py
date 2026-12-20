@@ -184,7 +184,15 @@ def _open_settings_tab(driver: Any) -> None:
     # The header Settings button opens the settings home; the local model form is on the Models page.
     driver.find_element("css selector", SETTINGS_TAB_SELECTOR).click()
     _wait_until(driver, "return !!document.querySelector('section.settings-home')")
-    driver.find_element("css selector", "section.settings-home wa-button.open-models").click()
+    # The settings home redraws once the study profile loads and stales a button found before; click again.
+    stale = pytest.importorskip("selenium.common.exceptions").StaleElementReferenceException
+    clicker = pytest.importorskip("selenium.webdriver.support.ui").WebDriverWait(
+        driver, PANEL_WAIT_SECONDS, ignored_exceptions=(stale,)
+    )
+    clicker.until(
+        lambda d: d.find_element("css selector", "section.settings-home wa-button.open-models").click()
+        or True
+    )
     _wait_until(driver, f"return !!document.querySelector('{ADDRESS_SELECTOR}')")
 
 

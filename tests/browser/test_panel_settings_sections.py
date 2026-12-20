@@ -23,7 +23,7 @@ SECTION_SELECTOR = "section.settings-section"
 EXAM_CONTROL_SELECTORS = ("wa-switch.exam-mode-switch", "button.open-exam-entry")
 
 OPEN_MODELS_SCRIPT = "document.querySelector('section.settings-home wa-button.open-models').click();"
-# The settings home is one button per page, in this order, then the About section.
+# The settings home is one button per page, in this order (the transcripts button last, signed in), then the About section.
 EXPECTED_HOME_BUTTONS = [
     "Connection",
     "Auto-scan sites",
@@ -33,6 +33,7 @@ EXPECTED_HOME_BUTTONS = [
     "Ignored words and topics",
     "Models",
     "Cloud key",
+    "Transcripts",
 ]
 
 

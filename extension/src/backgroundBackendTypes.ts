@@ -1,5 +1,6 @@
 import type { ConceptMarkState, TopicOverview } from "./coreClient";
 import type { ReviewSortChoice } from "./coreClientTypes";
+import type { GraphConceptOut } from "./coreClientGraph";
 import type {
   ExamImportPreviewBody,
   ExamImportTicket,
@@ -10,6 +11,15 @@ import type {
   ExamModeSignalOutcome,
 } from "./coreClientExamMode";
 import type { ExamSessionReply } from "./examMode";
+import type {
+  StudyAssistantStartIn,
+  StudyAssistantTurnIn,
+  StudyConversationOut,
+  StudyDailyAnswerIn,
+  StudyDailyAnswerOut,
+  StudyDailyOut,
+} from "./coreClientStudyFront";
+import type { StudyCalibrationAnswerIn, StudyCalibrationOut, StudyCalibrationStartIn, StudyExplainIn, StudyExplainQueuedOut, StudyExplainResultOut, StudyQuizAnswerIn, StudyQuizAnswerOut } from "./coreClientStudy";
 import type { AddonModelUsage } from "./coreClientUsage";
 import type { DecisionPoint, ExamResult, ConceptAlias, Goal, GoalIn, GoalList, GoalListIn, GoalSource, IgnoredConcept, Joke, JokeSource, ListItem, MiniQuestion, NamedList, PointIn, SourceIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
 import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
@@ -104,6 +114,25 @@ export interface Backend {
   addQuizSource(url: string): Promise<number>;
   /** Up to five cached mini quiz questions for the section quiz pin. */
   miniQuiz(): Promise<MiniQuestion[]>;
+  /** Today's daily session items. */
+  studyDaily(): Promise<StudyDailyOut>;
+  /** Answers one daily item by its point; returns the grade and the point quote. */
+  studyDailyAnswer(pointId: number, input: StudyDailyAnswerIn): Promise<StudyDailyAnswerOut>;
+  /** Starts a study assistant conversation for the page; returns it with its turns. */
+  studyAssistantStart(input: StudyAssistantStartIn): Promise<StudyConversationOut>;
+  /** Posts one turn to an assistant conversation; returns the conversation with its turns. */
+  studyAssistantTurn(conversationId: number, input: StudyAssistantTurnIn): Promise<StudyConversationOut>;
+  /** Grades one quiz item answer; returns the verdict and the point quote. */
+  studyQuizAnswer(quizId: number, pos: number, input: StudyQuizAnswerIn): Promise<StudyQuizAnswerOut>;
+  /** Queues an explain-back check of the explanation; returns the job to poll. */
+  studyExplainBack(input: StudyExplainIn): Promise<StudyExplainQueuedOut>;
+  /** Reads one explain-back job: pending until the core has checked the explanation. */
+  studyExplainResult(jobId: number): Promise<StudyExplainResultOut>;
+  graphConcept(conceptId: number): Promise<GraphConceptOut>;
+  /** Starts a calibration run on one concept. */
+  studyCalibrationStart(input: StudyCalibrationStartIn): Promise<StudyCalibrationOut>;
+  /** Records the answer to the probe of a calibration run. */
+  studyCalibrationAnswer(runId: number, input: StudyCalibrationAnswerIn): Promise<StudyCalibrationOut>;
   /** Stores an exam result JSON as pending; changes no mark. */
   importExamResult(payload: string): Promise<ExamResult>;
   confirmExamResult(resultId: number, conceptIds: number[]): Promise<ExamResult>;

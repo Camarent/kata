@@ -90,6 +90,23 @@ SCHEMA_TABLES = {
     "kg_edges",
     "kg_merges",
     "kg_versions",
+    "study_attempts",
+    "study_known",
+    "study_known_history",
+    "study_point_state",
+    "study_profile",
+    "study_reports",
+    "study_question_cache",
+    "study_quizzes",
+    "study_quiz_items",
+    "study_misconceptions",
+    "study_conversations",
+    "study_turns",
+    "study_goals",
+    "study_goal_concepts",
+    "study_cold_tests",
+    "study_transcripts",
+    "study_offers",
 }
 
 

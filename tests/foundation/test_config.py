@@ -78,6 +78,7 @@ def test_example_has_required_sections() -> None:
         "exams",
         "quiz",
         "summary",
+        "study",
         "reader",
         "jokes",
         "relay",

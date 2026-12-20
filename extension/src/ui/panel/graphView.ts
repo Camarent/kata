@@ -4,6 +4,7 @@ import type { GraphConceptOut, GraphTopicOut } from "../../coreClient";
 import type { Schemas } from "../../generated/coreApi";
 import type { SortOrder } from "../sortControl";
 import { ConceptTooltip } from "../conceptTooltip";
+import type { ReportSend } from "../reportWrong";
 
 type GraphMentionOut = Schemas["GraphMentionOut"];
 type GraphPointOut = Schemas["GraphPointOut"];
@@ -22,6 +23,8 @@ export interface GraphViewData {
   mentions: GraphMentionOut[];
   /** Sort direction of the point lists; unset means direct. */
   order?: SortOrder;
+  /** Sends a Report wrong for a concept; unset means the concepts carry no control. */
+  reportWrong?: ReportSend | undefined;
 }
 
 /** Core points come first in direct order and last in inverse; inverse reverses the whole sorted list, so the input order inside each group is reversed too. */
@@ -50,7 +53,7 @@ function renderPoint(point: GraphPointOut): JSX.Element {
   );
 }
 
-function renderConcept(concept: GraphConceptOut, order?: SortOrder): JSX.Element {
+function renderConcept(concept: GraphConceptOut, order?: SortOrder, reportWrong?: ReportSend): JSX.Element {
   const points = sortPoints(concept.points, order);
   return h(
     "li",
@@ -60,6 +63,7 @@ function renderConcept(concept: GraphConceptOut, order?: SortOrder): JSX.Element
     h(ConceptTooltip, {
       explanation: "",
       sources: points.flatMap((point) => (point.claim_source === null ? [] : [point.claim_source])),
+      reportWrong: reportWrong === undefined ? undefined : { entity: "concept", entityId: concept.id, send: reportWrong },
     }),
     h(
       "ul",
@@ -86,6 +90,7 @@ function renderTopic(
   topic: GraphTopicOut,
   conceptsById: ReadonlyMap<number, GraphConceptOut>,
   order?: SortOrder,
+  reportWrong?: ReportSend,
 ): JSX.Element {
   return h(
     "section",
@@ -97,11 +102,11 @@ function renderTopic(
       topic.concepts.map((ref) => {
         const concept = conceptsById.get(ref.id);
         return concept
-          ? renderConcept(concept, order)
+          ? renderConcept(concept, order, reportWrong)
           : h("li", { class: "nm" }, ref.name);
       }),
     ),
-    topic.children.map((child) => renderTopic(child, conceptsById, order)),
+    topic.children.map((child) => renderTopic(child, conceptsById, order, reportWrong)),
   );
 }
 
@@ -131,9 +136,9 @@ function GraphView(data: GraphViewData): JSX.Element {
   return h(
     Fragment,
     null,
-    data.topics.map((topic) => renderTopic(topic, conceptsById, data.order)),
+    data.topics.map((topic) => renderTopic(topic, conceptsById, data.order, data.reportWrong)),
     orphans.length > 0
-      ? h("ul", { class: "graph-orphans" }, orphans.map((concept) => renderConcept(concept, data.order)))
+      ? h("ul", { class: "graph-orphans" }, orphans.map((concept) => renderConcept(concept, data.order, data.reportWrong)))
       : null,
     data.points.length > 0
       ? h("ul", { class: "graph-points" }, sortPoints(data.points, data.order).map(renderPoint))

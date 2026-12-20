@@ -2,6 +2,9 @@ import { render, type ComponentChild } from "preact";
 import { CardMain, type PageCounts } from "./ui/card/cardMain";
 import type { ScanStatus } from "./ui/card/cardScan";
 import { CardQuiz } from "./ui/card/cardQuiz";
+import { CardAssistant, type AssistantApi, type CalibrationWiring } from "./ui/card/cardAssistant";
+import { CardDaily, type DailyApi } from "./ui/card/cardDaily";
+import type { CalibrationApi } from "./ui/card/cardCalibrate";
 import { contentExamMode, toggleExamMode } from "./examModeContent";
 import { isFocusOn } from "./ui/card/focus";
 import { PageChanged } from "./ui/overlay/pageChanged";
@@ -26,6 +29,12 @@ export interface CardRuntime {
 /** Actions that need the browser side panel or a backend call not wired yet; default to no-ops. */
 export interface CardHostOptions {
   onOpenPanel?: () => void;
+  /** The assistant calls of the card screen; without it every call fails and the screen shows the error text. */
+  assistant?: AssistantApi;
+  /** The calibration run of the assistant's Calibrate button: its client and the page concept. Absent: Calibrate posts its turn only. */
+  calibrationApi?: CalibrationApi;
+  /** The daily session client: its item count shows as the main card's daily line, and the line opens the session. Absent: no daily line. */
+  daily?: DailyApi;
   /** Runs after each scan that found concepts; the page script starts watching for page changes. */
   onScanned?: () => void;
   /** Called when an undoable action happens (`undo` reverts it) or is gone (`null`). */
@@ -97,6 +106,10 @@ interface CardScreenDeps {
   /** Places the container beside the pin; called on each repaint. */
   place(): void;
   getCounts(): PageCounts | null;
+  /** Today's daily item count for the main card's daily line; undefined: no line. */
+  getDailyCount(): number | undefined;
+  /** Opens today's five minutes, the daily session. */
+  showDaily(): void;
   getTopGaps(): string[];
   getServerDown(): boolean;
   getFocusOn(): boolean;
@@ -105,6 +118,8 @@ interface CardScreenDeps {
   showFocus(): void;
   /** Opens the on-page quiz card: the mini quiz questions drawn into the card shadow root. */
   showQuiz(): void;
+  /** Opens the assistant screen of the card. */
+  showAssistant(): void;
   onOpenPanel(): void;
   onCollapse?(): void;
 }
@@ -172,12 +187,15 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
         serverDown: deps.getServerDown(),
         focusOn: deps.getFocusOn(),
         examOn: contentExamMode().isOn(),
+        dailyCount: deps.getDailyCount(),
       }}
       actions={{
         onScan: deps.scan,
         onSummary: deps.showSummary,
         onQuiz: deps.showQuiz,
         onFocus: deps.showFocus,
+        onAssistant: deps.showAssistant,
+        onDaily: deps.showDaily,
         onExamToggle: () => toggleExamMode(!contentExamMode().isOn()),
         onOpenPanel: deps.onOpenPanel,
         onCollapse: collapse,
@@ -257,6 +275,13 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
 /** Id of the host element of the card shadow root. */
 const CARD_HOST_ID = "kata-card-host";
 
+/** The assistant api used when the host gets none: every call rejects, so the screen shows the shared error text. */
+const UNWIRED_ASSISTANT_MESSAGE = "assistant not wired";
+const UNWIRED_ASSISTANT: AssistantApi = {
+  startStudyAssistant: () => Promise.reject(new Error(UNWIRED_ASSISTANT_MESSAGE)),
+  postStudyAssistantTurn: () => Promise.reject(new Error(UNWIRED_ASSISTANT_MESSAGE)),
+};
+
 /**
  * Mounts the page cards (main, scan, summary) and the page-changed prompt into one shadow root on
  * the page body (createShadowHost); the card stylesheet is that shadow root's overlay stylesheet.
@@ -278,11 +303,14 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   container.style.zIndex = "var(--z-menu)";
   shadowHost.shadow.append(container);
   let anchor: AnchorRect | null = null;
+  let dailyCount: number | undefined;
   const screen = createCardScreen({
     doc,
     container,
     place: () => placeCards(container, anchor),
     getCounts: () => run.counts(),
+    getDailyCount: () => dailyCount,
+    showDaily,
     getTopGaps: () => run.topGaps(),
     getServerDown: () => run.serverDown(),
     getFocusOn: () => isFocusOn(focus.focusEnds(), Date.now),
@@ -290,10 +318,56 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     showSummary: () => run.showSummary(),
     showFocus: () => focus.showFocus(),
     showQuiz,
+    showAssistant,
     onOpenPanel: options.onOpenPanel ?? ((): void => undefined),
     onCollapse: options.onCollapse,
   });
   const quizActions = { onStop: () => screen.showMain() };
+  /** Reads today's item count for the main card's daily line; a failed read leaves the line out. */
+  function loadDailyCount(): void {
+    const daily = options.daily;
+    if (daily === undefined) return;
+    void daily
+      .getStudyDaily()
+      .then((out) => {
+        dailyCount = out.items.length;
+        if (!screen.isDisposed() && screen.isMainShown()) screen.repaintMain();
+      })
+      .catch(() => {
+        // A failed or malformed read (no items) leaves the line out.
+        dailyCount = undefined;
+      });
+  }
+  /** Today's five minutes: draws the daily session; its back returns to the main card. */
+  function showDaily(): void {
+    const daily = options.daily;
+    if (daily === undefined) return;
+    screen.draw(<CardDaily api={daily} onBack={() => screen.showMain()} />);
+  }
+  loadDailyCount();
+  const assistantApi: AssistantApi = options.assistant ?? UNWIRED_ASSISTANT;
+  /** The Calibrate wiring: the client and the concept of the last scan; absent until a scan found a concept. */
+  function calibrationWiring(): CalibrationWiring | undefined {
+    const conceptId = run.pageConceptId();
+    if (options.calibrationApi === undefined || conceptId === null) return undefined;
+    return { api: options.calibrationApi, conceptId };
+  }
+  /** The card's assistant entry: draws the assistant screen; its calls read the page url, title and selection at call time. */
+  function showAssistant(): void {
+    screen.draw(
+      <CardAssistant
+        api={assistantApi}
+        calibration={calibrationWiring}
+        context={() => ({
+          pageUrl: doc.location.href,
+          pageTitle: doc.title,
+          selection: doc.getSelection()?.toString() ?? "",
+        })}
+        daily={options.daily}
+        onBack={() => screen.showMain()}
+      />,
+    );
+  }
   /** The card's Quiz button: draws the quiz card, then fills it when the mini quiz reply arrives. */
   function showQuiz(): void {
     const loading = <CardQuiz status={{ kind: "loading" }} actions={quizActions} />;

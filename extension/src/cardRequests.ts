@@ -3,7 +3,14 @@ import type { ScanStatus } from "./ui/card/cardScan";
 import type { SummaryStatus } from "./ui/card/cardSummary";
 import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
 import type { MiniQuestion, SummaryReply } from "./coreClientTypes";
-import type { PanelReply } from "./messages";
+import type { PanelMessage, PanelReply } from "./messages";
+import type { StudyConversationOut, StudyDailyAnswerOut, StudyDailyOut } from "./coreClientStudyFront";
+import type { StudyExplainQueuedOut, StudyExplainResultOut, StudyQuizAnswerOut } from "./coreClientStudy";
+import type { AssistantApi } from "./ui/card/cardAssistant";
+import type { DailyApi } from "./ui/card/cardDaily";
+import type { CalibrationApi } from "./ui/card/cardCalibrate";
+import type { StudyCalibrationOut } from "./coreClientStudy";
+import type { GraphConceptOut } from "./coreClientGraph";
 
 /** The part of the card runtime the requests need: send one message to the background script. */
 export interface RequestRuntime {
@@ -35,7 +42,7 @@ export function newConceptLabels(result: ConceptScanResult): string[] {
 /** Runs the concept scan through the background script and maps its reply to a card status. */
 export async function requestScan(
   runtime: RequestRuntime,
-): Promise<ScanStatus & { counts?: PageCounts; topGaps?: string[] }> {
+): Promise<ScanStatus & { counts?: PageCounts; topGaps?: string[]; conceptId?: number | null }> {
   let reply: PanelReply;
   try {
     reply = (await runtime.sendMessage({ type: "panel:scanConcepts" })) as PanelReply;
@@ -50,7 +57,7 @@ export async function requestScan(
   if (states.includes("failed") && !states.includes("done")) return { kind: "error" };
   const counts = countConcepts(data);
   if (counts.new + counts.learning + counts.known === 0) return { kind: "empty" };
-  return { kind: "done", counts, topGaps: newConceptLabels(data) };
+  return { kind: "done", counts, topGaps: newConceptLabels(data), conceptId: pageConceptId(data) };
 }
 
 /**
@@ -69,6 +76,70 @@ export async function requestSummary(runtime: RequestRuntime, url: string, text:
   const data = reply.data as SummaryReply;
   if ("id" in data) return { kind: "queued" };
   return { kind: "ready", text: data.summary, topics: [] };
+}
+
+/** Error text of a background reply that carries no answer at all. */
+const NO_REPLY_MESSAGE = "no reply from background";
+
+/**
+ * The assistant calls of the card screen, sent through the background script. A failed reply throws the
+ * background's error text, so the screen shows it through the shared error text.
+ */
+export function assistantApi(runtime: RequestRuntime): AssistantApi {
+  const send = async <T>(message: PanelMessage): Promise<T> => {
+    const reply = (await runtime.sendMessage(message)) as PanelReply | undefined;
+    if (reply?.ok !== true) throw new Error(reply?.ok === false ? reply.error : NO_REPLY_MESSAGE);
+    return reply.data as T;
+  };
+  return {
+    startStudyAssistant: (input) => send<StudyConversationOut>({ type: "panel:studyAssistantStart", input }),
+    postStudyAssistantTurn: (conversationId, input) =>
+      send<StudyConversationOut>({ type: "panel:studyAssistantTurn", conversationId, input }),
+    answerStudyQuizItem: (quizId, pos, input) =>
+      send<StudyQuizAnswerOut>({ type: "panel:studyQuizAnswer", quizId, pos, input }),
+    postStudyExplainBack: (input) => send<StudyExplainQueuedOut>({ type: "panel:studyExplainBack", input }),
+    getStudyExplainBack: (jobId) => send<StudyExplainResultOut>({ type: "panel:studyExplainResult", jobId }),
+    getGraphConcept: (conceptId) => send<GraphConceptOut>({ type: "panel:graphConcept", conceptId }),
+  };
+}
+
+/**
+ * The daily session calls of the card, sent through the background script. A failed reply throws the
+ * background's error text, so the screen shows it through the shared error text.
+ */
+export function dailyApi(runtime: RequestRuntime): DailyApi {
+  const send = async <T>(message: PanelMessage): Promise<T> => {
+    const reply = (await runtime.sendMessage(message)) as PanelReply | undefined;
+    if (reply?.ok !== true) throw new Error(reply?.ok === false ? reply.error : NO_REPLY_MESSAGE);
+    return reply.data as T;
+  };
+  return {
+    getStudyDaily: () => send<StudyDailyOut>({ type: "panel:studyDaily" }),
+    answerStudyDailyItem: (pointId, input) => send<StudyDailyAnswerOut>({ type: "panel:studyDailyAnswer", pointId, input }),
+  };
+}
+
+/** The calibration calls of the card's Calibrate view, sent through the background script. */
+export function calibrationApi(runtime: RequestRuntime): CalibrationApi {
+  const send = async (message: PanelMessage): Promise<StudyCalibrationOut> => {
+    const reply = (await runtime.sendMessage(message)) as PanelReply | undefined;
+    if (reply?.ok !== true) throw new Error(reply?.ok === false ? reply.error : NO_REPLY_MESSAGE);
+    return reply.data as StudyCalibrationOut;
+  };
+  return {
+    startStudyCalibration: (input) => send({ type: "panel:studyCalibrationStart", input }),
+    answerStudyCalibration: (runId, input) => send({ type: "panel:studyCalibrationAnswer", runId, input }),
+  };
+}
+
+/** The concept of a scan result the Calibrate button runs on: the first new one with a core id, else the first with an id. */
+export function pageConceptId(result: ConceptScanResult): number | null {
+  const found = result.blocks
+    .filter((block) => !block.skipped)
+    .flatMap((block) => block.concepts)
+    .filter((concept) => concept.conceptId !== null);
+  const pick = found.find((concept) => concept.state === "new") ?? found[0];
+  return pick?.conceptId ?? null;
 }
 
 /**

@@ -183,7 +183,7 @@ export interface TrackPatch {
 }
 
 /** A goal on a track (`GoalOut`). `pace` is "slow", "ok", "fast" or "no_deadline". */
-export type Goal = Schemas["GoalOut"];
+export type Goal = Schemas["kata_core__api__routes__track_goals__GoalOut"];
 
 /** A text source added to a goal (`SourceOut`). */
 export type GoalSource = Schemas["kata_core__api__routes__track_goals__SourceOut"];

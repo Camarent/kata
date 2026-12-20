@@ -136,6 +136,165 @@ def graph_routes(
     }
 
 
+STUDY_REPORTS_PATH = "/v1/study/reports"
+STUDY_REPORT_REPLY = {
+    "created_at": "2026-01-01T00:00:00Z",
+    "entity": "concept",
+    "entity_id": 0,
+    "id": 1,
+    "note": "",
+    "prior_trust": None,
+    "reviewed_at": None,
+    "status": "open",
+}
+
+
+def study_report_routes() -> dict[str, Any]:
+    """Routes for the study report create method: POST /v1/study/reports answers one open report."""
+    return {STUDY_REPORTS_PATH: dict(STUDY_REPORT_REPLY)}
+
+
+STUDY_QUIZ_ID = 1
+STUDY_QUIZ_POINT_ID = 21
+STUDY_QUIZ_QUOTE = "Heat spreads through the base"
+STUDY_QUIZ_ANSWER_REPLY = {
+    "ask_id": None,
+    "attempt_id": 1,
+    "quote": STUDY_QUIZ_QUOTE,
+    "status": "graded",
+    "verdict": "correct",
+}
+EXPLAIN_JOB_ID = 1
+EXPLAIN_COVERED_CONCEPT = 1
+EXPLAIN_MISSED_CONCEPT = 2
+CALIBRATION_RUN_ID = 1
+CALIBRATION_FIRST_PROBE = 30
+# Probes a calibration run serves before it is done: the next call after the cap answers done with no probe.
+CALIBRATION_PROBE_CAP = 4
+DAILY_POINT_IDS = (11, 12, 13, 14)
+ASSISTANT_CONVERSATION_ID = 1
+ASSISTANT_USER_TURN_ID = 1
+ASSISTANT_KATA_TURN_ID = 2
+ASSISTANT_KATA_TEXT = "The base spreads heat to the whole pan."
+# The kata turn the stub answers a posted text turn with (the second and later posts to the turns route):
+# distinct from ASSISTANT_KATA_TEXT, so a test can tell the submit's reply apart from the mode button's.
+ASSISTANT_REPLY_TEXT = "Noted: heat moves through the base by conduction."
+KATA_ROLE = "kata"
+USER_ROLE = "user"
+
+
+def study_routes() -> dict[str, Any]:
+    """Routes for the study quiz, explain back, calibration, daily and assistant calls, with canned replies.
+
+    A quiz item is graded correct with its exact quote. An explain back covers one concept and misses
+    another. A calibration run serves CALIBRATION_PROBE_CAP probes, then answers done. A daily session holds
+    one item per DAILY_POINT_IDS entry, each answered correct. An assistant conversation holds one user turn
+    and one kata turn that references the quiz (ref_kind quiz, ref_id STUDY_QUIZ_ID), so the assistant's quiz
+    view can grade its answer through the quiz item route. The first post to the turns route answers that
+    conversation; later posts answer it with an extra kata turn of ASSISTANT_REPLY_TEXT.
+    """
+    probes_served = 0
+
+    def next_probe() -> dict[str, Any]:
+        nonlocal probes_served
+        probes_served += 1
+        done = probes_served > CALIBRATION_PROBE_CAP
+        return {
+            "run_id": CALIBRATION_RUN_ID,
+            "asked": min(probes_served, CALIBRATION_PROBE_CAP),
+            "done": done,
+            "probe": None if done else CALIBRATION_FIRST_PROBE + probes_served,
+            "written": [],
+            "detail": None,
+        }
+
+    user_turn = {
+        "ask_id": None,
+        "id": ASSISTANT_USER_TURN_ID,
+        "ref_id": None,
+        "ref_kind": None,
+        "role": USER_ROLE,
+        "selection": "",
+        "text": "What does the base do?",
+    }
+    kata_turn = {
+        "ask_id": None,
+        "id": ASSISTANT_KATA_TURN_ID,
+        "ref_id": STUDY_QUIZ_ID,
+        "ref_kind": "quiz",
+        "role": KATA_ROLE,
+        "selection": "",
+        "text": ASSISTANT_KATA_TEXT,
+    }
+    conversation = {
+        "id": ASSISTANT_CONVERSATION_ID,
+        "mode": "assistant",
+        "page_title": GRAPH_CLAIM_SOURCE,
+        "page_url": "https://example.test/lesson",
+        "turns": [user_turn, kata_turn],
+    }
+    turns_posts = 0
+
+    def post_turn() -> dict[str, Any]:
+        # The first post is a mode button (its reply is the base conversation); a posted text turn gets
+        # ASSISTANT_REPLY_TEXT as its kata turn, so a test can wait on the submit's own reply.
+        nonlocal turns_posts
+        turns_posts += 1
+        if turns_posts == 1:
+            return conversation
+        reply = {
+            **kata_turn,
+            "id": ASSISTANT_KATA_TURN_ID + turns_posts,
+            "text": ASSISTANT_REPLY_TEXT,
+        }
+        return dict(conversation, turns=[user_turn, kata_turn, reply])
+
+    daily_items = [
+        {
+            "concept_id": point_id,
+            "kind": kind,
+            "point_id": point_id,
+            "qtype": "fact",
+            "question_text": f"Daily question {point_id}",
+        }
+        for point_id, kind in zip(DAILY_POINT_IDS, ("review", "new", "cold", "review"), strict=True)
+    ]
+    routes: dict[str, Any] = {
+        "/v1/study/quizzes": {
+            "id": STUDY_QUIZ_ID,
+            "items": [
+                {
+                    "attempt_id": None,
+                    "point_id": STUDY_QUIZ_POINT_ID,
+                    "pos": 0,
+                    "qtype": "exact",
+                    "question_text": "How does heat move?",
+                }
+            ],
+        },
+        f"/v1/study/quizzes/{STUDY_QUIZ_ID}/items/0/answer": dict(STUDY_QUIZ_ANSWER_REPLY),
+        "/study/explain-back": {"job_id": EXPLAIN_JOB_ID, "status": "pending"},
+        f"/study/explain-back/{EXPLAIN_JOB_ID}": {
+            "job_id": EXPLAIN_JOB_ID,
+            "status": "answered",
+            "covered": [EXPLAIN_COVERED_CONCEPT],
+            "missed": [EXPLAIN_MISSED_CONCEPT],
+            "wrong": [],
+            "follow_up": None,
+        },
+        "/study/calibration": next_probe,
+        f"/study/calibration/{CALIBRATION_RUN_ID}/next": next_probe,
+        f"/study/calibration/{CALIBRATION_RUN_ID}/answer": next_probe,
+        "/v1/study/daily": {"items": daily_items},
+        "/v1/study/assistant/conversations": dict(conversation, turns=[]),
+        f"/v1/study/assistant/conversations/{ASSISTANT_CONVERSATION_ID}": conversation,
+        f"/v1/study/assistant/conversations/{ASSISTANT_CONVERSATION_ID}/turns": post_turn,
+    }
+    for point_id in DAILY_POINT_IDS:
+        routes[f"/v1/study/daily/items/{point_id}/answer"] = dict(STUDY_QUIZ_ANSWER_REPLY)
+    return routes
+
+
 GRAPH_CLAIM_SOURCE = "Kitchen guide"
 GRAPH_CLAIM_ANSWER = "Heat spreads through the base"
 CLAIM_POINT_ID = 3

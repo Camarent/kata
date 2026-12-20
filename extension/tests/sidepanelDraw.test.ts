@@ -100,3 +100,53 @@ describe("panel draw", () => {
     expect(root.querySelectorAll(".scan-tab")).toHaveLength(1);
   });
 });
+
+describe("transcript screen across a panel redraw", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const json = (body: unknown, status = 200): Response =>
+        new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+      if (init?.method === "POST" && url.endsWith("/v1/study/transcripts")) return json({ job_id: 11 });
+      if (url.includes("/v1/study/transcripts/11")) {
+        return json({
+          job_id: 11,
+          status: "done",
+          offers: [{
+            concept_id: null, concept_name: "Photosynthesis", offer_id: 7,
+            status: "pending", transcript_id: 3, why: "Core of the plant energy lesson.",
+          }],
+        });
+      }
+      return json({}, 404);
+    }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    root.remove();
+  });
+
+  it("keeps the offer rows after the panel redraws", async () => {
+    const state: PanelState = { ...stateFor("settings"), settingsPage: "transcripts" };
+    renderPanel(root, state, handlers());
+    await settle();
+    const area = root.querySelector<HTMLTextAreaElement>("textarea.transcript-text");
+    if (area === null) throw new Error("no transcript box on the screen");
+    area.value = "Lesson text.";
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    root.querySelector<HTMLButtonElement>("button.transcript-send")?.click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(root.querySelector(".transcript-offer")).not.toBeNull();
+
+    renderPanel(root, state, handlers());
+    await settle();
+
+    expect(root.querySelector(".transcript-offer strong")?.textContent).toBe("Photosynthesis");
+  });
+});
