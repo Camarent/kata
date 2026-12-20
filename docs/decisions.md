@@ -1107,3 +1107,39 @@ Type sizes, weights and line heights are design tokens (`--type-title-*`, `--typ
 ## Summary text says what it counts
 
 The card and panel summary label what the number means (`conceptCountLabel`, `TOPIC_LIST_HEADING`): a bare count such as "19" is never shown. Reason: "Video Game Console Emulators 19" had no meaning to the owner.
+
+## concept-matching: embedder model and dimensions (provisional pending owner measurement)
+
+Retrieval embedder is `retrieval.embedder`, default `fake` (hashed token buckets, offline, no model). The `model` choice loads `retrieval.model_name` (`intfloat/multilingual-e5-small`) through sentence_transformers, only when chosen. Width is `retrieval.dimensions` = 384. The model choice and its width stay provisional until the owner measures them on the real model. Reason: CI and dev runs need no model download.
+
+## concept-matching: pgvector with hnsw
+
+Concept vectors live in `kg_concept_vectors` (migration 0036): one row per concept and embedder, `vector(384)`, with an hnsw index using cosine ops. Vectors from different embedders are never compared (the embedder name is part of the key). Reason: nearest-candidate search for `scan.match` runs in the database, not in Python.
+
+## concept-matching: name table reuses kg_aliases
+
+Names that match resolve through `kg_aliases` (migration 0037), which gains `source_id` and `kind` (`scan` or `match`). No new name table. Reason: one lookup for every name, with its source kept.
+
+## concept-matching: same is a merge with undo, other answers are edges
+
+A `same` answer at confidence 0.8 or more merges the two concepts; the merge keeps its quote, model and prompt version and can be undone from the merge list. Any other answer at that confidence becomes an edge in `kg_edges` (status `auto` until the owner confirms). Reason: a merge is hard to see, so it must be reversible; an edge is cheap to keep.
+
+## concept-matching: confidence rule and unsure queue
+
+Confidence at or above `HIGH_CONFIDENCE` (0.8) applies the answer. A lower-confidence answer waits in `kg_match_questions` until the owner accepts or rejects it. Applying the same answer twice changes nothing. The scan merge threshold is `scan.alias_merge_threshold` = 0.95, and when unsure the scan does not merge. Reason: the owner decides the doubtful cases, never the model alone.
+
+## concept-matching: task class scan_match
+
+The judge call runs under the routed task class `scan_match`, configured in the provider routing. Reason: its model and budget can be set apart from the scan's classify calls.
+
+## concept-matching: aliases removed from the scan
+
+The scan no longer writes aliases. Name merging moves to the `scan.match` job, which judges the nearest candidates per scanned concept. Reason: a scan that merges names on its own cannot be undone per answer.
+
+## concept-matching: precision and recall pending owner measurement
+
+Precision and recall of the match judge and the embedder are not measured yet. The labelled set and the scoring runner come from task-13 (`core/kata_core/graph/match_eval.py`, run by `scripts/match_eval.py`). No numbers are recorded here until the owner runs them. Owner items: run the real-model check (the embedder with `retrieval.embedder = "model"`), and download the embedder model (`intfloat/multilingual-e5-small`) on the machine that runs it.
+
+## concept-matching: VM rollout order
+
+Lead ops step, not run by this stage. Order: (1) backup with `deploy/ship.sh`; (2) install the pgvector image on the VM (docker mode takes the image; the local dev Postgres 19 already has pgvector); (3) run migration 0036, which creates the `vector` extension and `kg_concept_vectors`; then migration 0037. Rollback of 0036 leaves the extension in place.
