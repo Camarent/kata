@@ -20,7 +20,7 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { SortKey, SortOrder } from "./ui/sortControl";
-import { CoreClient, createStudyReport, getStudyProfile } from "./coreClient";
+import { CoreClient, createStudyReport, getStudyProfile, type BearerSource } from "./coreClient";
 export { panelSend } from "./panelSend";
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
@@ -43,6 +43,8 @@ export interface PanelHandlerDeps {
   api: PanelChromeLike;
   state: PanelState;
   tokens: TokenStore;
+  /** Bearer of the signed-in OIDC session for the panel's direct core calls (the match and allowlist routes need it); unset sends no bearer. */
+  bearer?: BearerSource;
   draw: () => void;
   send: <T>(message: PanelMessage) => Promise<T>;
   examMode: ExamModeWiring;
@@ -107,7 +109,7 @@ async function mergeReasonsOf(client: CoreClient, conceptIds: readonly number[])
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
-  const { api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry } = deps;
+  const { api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry } = deps;
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -132,12 +134,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     readSource: deps.readSource,
   });
 
-  /** A client for the open session, or null when signed out. */
+  /** A client for the open session, or null when signed out. Carries the session bearer: the authed routes (match, allowlist) answer 401 without it. */
   const allowlistClient = (): CoreClient | null => {
     const session = state.session;
     if (session === null) return null;
     // Wrapped: the transport calls fetchImpl as a method, and a bare window fetch throws "Illegal invocation" then.
-    return new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
+    return new CoreClient({ baseUrl: session.baseUrl, auth: bearer, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
   };
 
   /** Loads the allowed sources into the state and redraws. A failed list keeps the last one and shows the failed status. */
@@ -344,7 +346,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     async onShowQueue() {
       const session = state.session;
       if (session === null) return;
-      const client = new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
+      const client = new CoreClient({ baseUrl: session.baseUrl, auth: bearer, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
       const marks = await new OfflineQueue(api.storage.local, client).pending();
       state.queue = marks.map(queuedMarkView);
       draw();

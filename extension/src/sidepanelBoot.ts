@@ -19,6 +19,7 @@ import { requestActiveSite, settingsPageHandlers } from "./sidepanelSettings";
 import { SETTINGS_KEYS, SettingsStore, type Theme } from "./settingsStore";
 import type { AddonModelUsage } from "./coreClientUsage";
 import type { ConceptAlias } from "./coreClientTypes";
+import type { BearerSource } from "./coreClient";
 import { PANEL_CSS } from "./ui/panelCss";
 import { loadWebAwesome, WEB_AWESOME_DIR } from "./ui/jsx/webAwesome";
 import { type KeepalivePort, startPanelKeepalive } from "./relayKeepalive";
@@ -125,7 +126,12 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     addCurrentSite: (origin) => send<void>({ type: "panel:addCurrentSite", origin }),
   });
   const link = api.fetchFn === undefined ? undefined : linkProbe({ state, area: api.storage.local, draw, fetchFn: api.fetchFn });
-  const handlers = buildPanelHandlers({ api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages, ...(link === undefined ? {} : { onRetry: link.run }) });
+  // The panel's direct core calls send the stored OIDC access token; the background worker owns the refresh, so a 401 re-reads the store.
+  const bearer: BearerSource = {
+    accessToken: async () => (await tokens.loadOidcTokens())?.accessToken ?? null,
+    refresh: async () => (await tokens.loadOidcTokens())?.accessToken ?? null,
+  };
+  const handlers = buildPanelHandlers({ api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, ...(link === undefined ? {} : { onRetry: link.run }) });
 
   // Chunk progress of a running scan updates the strip on the Scan tab as each event arrives.
   api.runtime.onMessage?.addListener((message) => {
