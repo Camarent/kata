@@ -1,0 +1,162 @@
+"""Match routes: open questions, accept or reject, the merges of a concept, and undo, through the app.
+
+Each test gets its own migrated scratch database. Every route takes the user id from the token.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import psycopg
+from fastapi.testclient import TestClient
+from kata_core.graph.concepts import upsert_concept, upsert_topic_path
+from kata_core.graph.merges import merge
+from support.oidc import bearer_and_user
+from support.scratch_db import ScratchDatabase
+
+MODEL = "m1"
+PROMPT = "p1"
+QUOTE = "Mitosis is cell division."
+
+
+def _two_concepts(conn: psycopg.Connection[Any]) -> tuple[int, int]:
+    """Return (canonical id 'Mitosis', id 'Cell division')."""
+    topic = upsert_topic_path(conn, ["Biology"])
+    canonical = upsert_concept(conn, "Mitosis", topic, MODEL, PROMPT)
+    other = upsert_concept(conn, "Cell division", topic, MODEL, PROMPT)
+    return canonical, other
+
+
+def _open_question(conn: psycopg.Connection[Any], from_id: int, to_id: int) -> int:
+    row = conn.execute(
+        "INSERT INTO kg_match_questions (from_concept_id, to_concept_id, answer, quote, model, "
+        "prompt_version) VALUES (%s, %s, 'same', %s, %s, %s) RETURNING id",
+        (from_id, to_id, QUOTE, MODEL, PROMPT),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def _merged_into(conn: psycopg.Connection[Any], concept_id: int) -> int | None:
+    row = conn.execute(
+        "SELECT merged_into FROM kg_concepts WHERE id = %s", (concept_id,)
+    ).fetchone()
+    assert row is not None
+    return None if row[0] is None else int(row[0])
+
+
+def test_open_question_is_listed_then_accepted_and_gone(
+    db: ScratchDatabase, client: TestClient
+) -> None:
+    _, ana = bearer_and_user(db, "ana")
+    with db.connect() as conn:
+        canonical, other = _two_concepts(conn)
+        question = _open_question(conn, other, canonical)
+
+    listed = client.get("/v1/graph/match/questions", headers=ana)
+    assert listed.status_code == 200
+    assert [q["id"] for q in listed.json()] == [question]
+    assert listed.json()[0]["quote"] == QUOTE
+
+    accepted = client.post(f"/v1/graph/match/questions/{question}/accept", headers=ana)
+    assert accepted.status_code == 200
+    assert accepted.json() == {"id": question, "state": "accepted"}
+    assert client.get("/v1/graph/match/questions", headers=ana).json() == []
+    with db.connect() as conn:
+        assert _merged_into(conn, canonical) == other
+
+
+def test_reject_marks_question_and_applies_nothing(db: ScratchDatabase, client: TestClient) -> None:
+    _, ana = bearer_and_user(db, "ana")
+    with db.connect() as conn:
+        canonical, other = _two_concepts(conn)
+        question = _open_question(conn, other, canonical)
+
+    rejected = client.post(f"/v1/graph/match/questions/{question}/reject", headers=ana)
+    assert rejected.status_code == 200
+    assert rejected.json() == {"id": question, "state": "rejected"}
+    with db.connect() as conn:
+        assert _merged_into(conn, other) is None
+
+
+def test_unknown_question_gives_404(db: ScratchDatabase, client: TestClient) -> None:
+    _, ana = bearer_and_user(db, "ana")
+
+    assert client.post("/v1/graph/match/questions/999999/accept", headers=ana).status_code == 404
+    assert client.post("/v1/graph/match/questions/999999/reject", headers=ana).status_code == 404
+
+
+def test_answered_question_gives_409_for_the_other_answer(
+    db: ScratchDatabase, client: TestClient
+) -> None:
+    _, ana = bearer_and_user(db, "ana")
+    with db.connect() as conn:
+        canonical, other = _two_concepts(conn)
+        question = _open_question(conn, other, canonical)
+
+    assert (
+        client.post(f"/v1/graph/match/questions/{question}/reject", headers=ana).status_code == 200
+    )
+    accept = client.post(f"/v1/graph/match/questions/{question}/accept", headers=ana)
+    assert accept.status_code == 409
+
+
+def test_concept_merges_list_shows_quote_model_prompt_and_undone_state(
+    db: ScratchDatabase, client: TestClient
+) -> None:
+    _, ana = bearer_and_user(db, "ana")
+    with db.connect() as conn:
+        canonical, other = _two_concepts(conn)
+        merge_id = merge(
+            conn, "concept", canonical, other, None, quote=QUOTE, model=MODEL, prompt_version=PROMPT
+        )
+
+    merges = client.get(f"/v1/graph/concepts/{canonical}/merges", headers=ana)
+    assert merges.status_code == 200
+    assert merges.json() == [
+        {
+            "id": merge_id,
+            "canonical_id": canonical,
+            "merged_id": other,
+            "quote": QUOTE,
+            "model": MODEL,
+            "prompt_version": PROMPT,
+            "undone": False,
+        }
+    ]
+
+    one = client.get(f"/v1/graph/merges/{merge_id}", headers=ana)
+    assert one.status_code == 200
+    assert one.json()["quote"] == QUOTE
+
+    client.post(f"/v1/graph/merges/{merge_id}/undo", headers=ana)
+    after = client.get(f"/v1/graph/concepts/{canonical}/merges", headers=ana).json()
+    assert [m["undone"] for m in after] == [True]
+
+
+def test_undo_restores_the_merged_concept(db: ScratchDatabase, client: TestClient) -> None:
+    _, ana = bearer_and_user(db, "ana")
+    with db.connect() as conn:
+        canonical, other = _two_concepts(conn)
+        merge_id = merge(
+            conn, "concept", canonical, other, None, quote=QUOTE, model=MODEL, prompt_version=PROMPT
+        )
+        assert _merged_into(conn, other) == canonical
+
+    undone = client.post(f"/v1/graph/merges/{merge_id}/undo", headers=ana)
+    assert undone.status_code == 200
+    assert undone.json()["undone"] is True
+    with db.connect() as conn:
+        assert _merged_into(conn, other) is None
+
+
+def test_unknown_concept_and_merge_give_404(db: ScratchDatabase, client: TestClient) -> None:
+    _, ana = bearer_and_user(db, "ana")
+
+    assert client.get("/v1/graph/concepts/999999/merges", headers=ana).status_code == 404
+    assert client.get("/v1/graph/merges/999999", headers=ana).status_code == 404
+    assert client.post("/v1/graph/merges/999999/undo", headers=ana).status_code == 404
+
+
+def test_no_token_gives_401(db: ScratchDatabase, client: TestClient) -> None:
+    assert client.get("/v1/graph/match/questions").status_code == 401
