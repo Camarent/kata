@@ -12,6 +12,8 @@ from support.scratch_db import ScratchDatabase
 VERSION = "0034_study_core"
 PREVIOUS_VERSION = "0033_kata_graph"
 NEWEST_VERSION = "0035_study_goals"
+VECTORS_VERSION = "0036_concept_vectors"
+VECTORS_TABLE = "kg_concept_vectors"
 
 # Each case: an INSERT with %(value)s in the CHECK column, a value the CHECK refuses, and one it accepts.
 # Named parameters: user, concept, other, point, attempt, quiz, conversation come from _seed.
@@ -287,15 +289,18 @@ def test_attempt_accepts_row_with_point_or_concept(db: ScratchDatabase, sql_text
 
 def test_study_migration_leaves_kg_columns_unchanged(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        # 0035 is applied on top of this study migration: revert it first.
+        # 0035 and 0036 are applied on top of this study migration: revert them first.
+        assert rollback(conn) == VECTORS_VERSION
         assert rollback(conn) == NEWEST_VERSION
         assert rollback(conn) == VERSION
     kg_before_apply = _kg_columns(db)
 
     with db.connect() as conn:
-        assert migrate(conn) == [VERSION, NEWEST_VERSION]
+        assert migrate(conn) == [VERSION, NEWEST_VERSION, VECTORS_VERSION]
 
-    assert _kg_columns(db) == kg_before_apply
+    # 0036 adds kg_concept_vectors on purpose: compare every other kg_ table.
+    kg_after_apply = [row for row in _kg_columns(db) if row[0] != VECTORS_TABLE]
+    assert kg_after_apply == kg_before_apply
 
 
 def test_rollback_drops_study_tables_and_reapply_restores_columns(db: ScratchDatabase) -> None:
@@ -303,7 +308,8 @@ def test_rollback_drops_study_tables_and_reapply_restores_columns(db: ScratchDat
     assert _study_tables(db)
 
     with db.connect() as conn:
-        # 0035 is applied on top of this study migration: revert it first.
+        # 0035 and 0036 are applied on top of this study migration: revert them first.
+        assert rollback(conn) == VECTORS_VERSION
         assert rollback(conn) == NEWEST_VERSION
         assert rollback(conn) == VERSION
 
@@ -313,7 +319,7 @@ def test_rollback_drops_study_tables_and_reapply_restores_columns(db: ScratchDat
     assert PREVIOUS_VERSION in applied
 
     with db.connect() as conn:
-        assert migrate(conn) == [VERSION, NEWEST_VERSION]
+        assert migrate(conn) == [VERSION, NEWEST_VERSION, VECTORS_VERSION]
 
     assert _study_tables(db)
     assert _study_columns(db) == columns_before

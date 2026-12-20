@@ -103,7 +103,7 @@ embedder = "fake"
 model_name = ""
 rrf_k = 60
 candidate_limit = 50
-dimensions = 64
+dimensions = 384
 
 [lesson_check]
 min_score = 0.02
