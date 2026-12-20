@@ -70,6 +70,17 @@ def _journal(db: ScratchDatabase, kind: str) -> list[dict[str, Any]]:
     return [row[0] for row in rows]
 
 
+def test_plan_and_budget_routes_are_gone(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+
+    assert client.get("/v1/plan", headers=headers).status_code == 404
+    assert client.get("/v1/plan/budget", headers=headers).status_code == 404
+    budget = {"minutes_per_week": 60}
+    assert client.put("/v1/plan/budget", json=budget, headers=headers).status_code == 404
+
+
 def test_create_returns_track_with_items_and_journals(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:

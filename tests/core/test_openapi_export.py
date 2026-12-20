@@ -194,9 +194,6 @@ def test_exam_mode_operations_document_error_statuses_and_semantics(
 
 # (method, path, error statuses with a condition, distinctive phrase of a semantics fact or None)
 PLAN_AND_TRACK_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | None]] = [
-    ("get", "/v1/plan/budget", (), None),
-    ("put", "/v1/plan/budget", (422,), "in one transaction"),
-    ("get", "/v1/plan", (), "writes no journal entry"),
     ("post", "/v1/tracks", (422,), "foreign module"),
     ("get", "/v1/tracks", (422,), "newest first"),
     ("get", "/v1/tracks/{track_id}", (404,), "belongs to another user"),

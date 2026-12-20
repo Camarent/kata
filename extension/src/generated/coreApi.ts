@@ -17,8 +17,6 @@ export interface Schemas {
   AttemptOut: { concept_id: number | null; created_at: string; grader: string; id: number; mode: string; point_id: number | null; qtype: string; verdict: string; };
   BlockStateIn: { concept_ids: number[]; };
   BlockStateOut: { state: string; };
-  BudgetIn: { minutes_per_week: number; };
-  BudgetOut: { minutes_per_week: number | null; };
   CalibrationOut: { asked: number; detail?: string | null; done: boolean; probe: number | null; run_id: number; written?: number[]; };
   CallRequest: { kind?: "relay.chat" | "relay.cloud" | null; request: string | Schemas["NeutralRequest"]; target?: "local" | "cloud" | null; user_id: number; };
   CallResponse: { id: number; };
@@ -121,8 +119,6 @@ export interface Schemas {
   OffersOut: { job_id: number; offers: Schemas["OfferOut"][]; status: string; };
   OutputRequest: { output: { [key: string]: unknown; }; };
   PageAcceptedOut: { queued: boolean; status: string; };
-  PlacedOut: { minutes: number; position: number; };
-  PlanOut: { tracks: Schemas["TrackPlanOut"][]; };
   PointIn: { after_position: number; due_on: string; };
   PointOut: { after_position: number; choice: string | null; created_at: string; decided_at: string | null; due_on: string; id: number; status: string; target_track_id: number | null; track_id: number; };
   PresenceResponse: { polled_recently: boolean; };
@@ -165,7 +161,6 @@ export interface Schemas {
   TrackOut: { created_at: string; deadline: string; id: number; items: Schemas["ItemOut"][]; name: string; priority: number; status: string; updated_at: string; };
   TrackPageOut: { items: Schemas["TrackOut"][]; next_before_id: number | null; };
   TrackPatch: { deadline?: string | null; items?: Schemas["ItemIn"][] | null; name?: string | null; priority?: number | null; status?: "active" | "paused" | "dropped" | null; };
-  TrackPlanOut: { allocated: Schemas["PlacedOut"][]; deferred: number[]; track_id: number; };
   TranscriptIn: { text: string; };
   TranscriptQueuedOut: { job_id: number; status: "pending"; };
   TurnIn: { button?: "explain_back" | "quiz" | "calibrate" | "daily" | "report" | null; concept_id?: number | null; page_url?: string; selection?: string; text?: string; };
@@ -262,8 +257,6 @@ export interface Routes {
   "GET /v1/lists/{list_id}/items": { path: { list_id: number; }; query: Record<string, never>; body: never; response: Schemas["ListItemsOut"]; status: 200; };
   "GET /v1/messages": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["MessagesOut"]; status: 200; };
   "GET /v1/oidc/extension-settings": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ExtensionSettingsOut"]; status: 200; };
-  "GET /v1/plan": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["PlanOut"]; status: 200; };
-  "GET /v1/plan/budget": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["BudgetOut"]; status: 200; };
   "GET /v1/review/concepts": { path: Record<string, never>; query: { q?: string | null; state?: ("new" | "learning" | "known")[] | null; ids?: string | null; sort?: "name" | "added" | "viewed" | "relevance"; order?: "asc" | "desc"; }; body: never; response: Schemas["ReviewConceptOut"][]; status: 200; };
   "GET /v1/review/tree": { path: Record<string, never>; query: { q?: string | null; state?: ("new" | "learning" | "known")[] | null; ids?: string | null; }; body: never; response: Schemas["AreaOut"][]; status: 200; };
   "GET /v1/study/asks/{job_id}": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["AskOut"]; status: 200; };
@@ -367,6 +360,5 @@ export interface Routes {
   "PUT /concepts/{concept_id}/mark": { path: { concept_id: number; }; query: Record<string, never>; body: Schemas["ConceptMarkIn"]; response: Schemas["ConceptMarkOut"]; status: 200; };
   "PUT /marks/{topic_id}": { path: { topic_id: number; }; query: Record<string, never>; body: Schemas["MarkIn"]; response: Schemas["MarkOut"]; status: 200; };
   "PUT /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: { import?: boolean; }; body: never; response: Schemas["ProgressPutOut"]; status: 200; };
-  "PUT /v1/plan/budget": { path: Record<string, never>; query: Record<string, never>; body: Schemas["BudgetIn"]; response: Schemas["BudgetOut"]; status: 200; };
   "PUT /v1/study/profile": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ProfileIn"]; response: Schemas["ProfileOut"]; status: 200; };
 }

@@ -172,9 +172,6 @@ Notes:
 | POST | /v1/lists/{list_id}/topics/{topic_id} | user |  | list_id, topic_id, authorization | none | 200 AddedOut | 404 list or topic not found or not the caller's; 422 Validation Error |
 | GET | /v1/messages | user |  | authorization | none | 200 MessagesOut | 422 Validation Error |
 | GET | /v1/oidc/extension-settings | none |  | none | none | 200 ExtensionSettingsOut | 503 extension sign-in is not configured when [oidc] issuer or extension_client_id is empty |
-| GET | /v1/plan | user | planning | authorization | none | 200 PlanOut | 422 Validation Error |
-| GET | /v1/plan/budget | user | planning | authorization | none | 200 BudgetOut | 422 Validation Error |
-| PUT | /v1/plan/budget | user | planning | authorization | BudgetIn | 200 BudgetOut | 422 negative or non-integer minutes |
 | GET | /v1/review/concepts | user |  | q, state, ids, sort, order, authorization | none | 200 list of ReviewConceptOut | 422 a bad sort or order, or an ids item that is not an integer |
 | GET | /v1/review/tree | user |  | q, state, ids, authorization | none | 200 list of AreaOut | 422 ids is not a comma list of integers |
 | GET | /v1/study/asks/{job_id} | user |  | job_id, authorization | none | 200 AskOut | 404 no study ask with this id for the caller; 422 Validation Error |
