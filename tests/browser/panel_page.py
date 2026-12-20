@@ -140,6 +140,20 @@ def deep_click(driver: Any, css: str) -> bool:
     return True
 
 
+def click_retrying_stale(driver: Any, css: str) -> None:
+    """Click the element matching css, finding it again while a panel redraw stales it.
+
+    The signed-in panel redraws right after its tabs and settings rows appear; a node found before the
+    redraw is detached. Waits up to PANEL_WAIT_SECONDS; raises TimeoutException when it never clicks.
+    """
+    from selenium.common.exceptions import StaleElementReferenceException
+
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    webdriver_support.WebDriverWait(
+        driver, PANEL_WAIT_SECONDS, ignored_exceptions=(StaleElementReferenceException,)
+    ).until(lambda d: d.find_element("css selector", css).click() or True)
+
+
 def force_scheme(driver: Any, browser_name: str, scheme: str) -> None:
     """Make the page report prefers-color-scheme: <scheme> (light or dark) for every page opened next.
 
