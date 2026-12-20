@@ -208,7 +208,7 @@ export function scanHandlers(deps: {
    * the job poll timings. Absent in tests that never queue a graph job.
    */
   graph?: {
-    client: () => Pick<CoreClient, "scanGraph" | "jobStatus" | "graphPage"> | null;
+    client: () => Pick<CoreClient, "scanGraph" | "jobStatus" | "graphPage" | "graphTopics"> | null;
     pollMs?: number;
     maxWaitMs?: number;
   };
@@ -258,9 +258,13 @@ export function scanHandlers(deps: {
         throw err;
       });
       if (run !== graphRun) return;
+      // The topic tree is optional: its failure leaves it empty and does not fail the graph view.
+      const topics = client.graphTopics().catch(() => []);
       const graphPage = await client.graphPage(page.pageKey);
+      const graphTopics = await topics;
       if (run !== graphRun) return;
       state.graph = graphPage;
+      state.graphTopics = graphTopics;
     } catch {
       if (run !== graphRun) return;
       state.lastJob = { kind: "scan", outcome: "failed" };
@@ -277,6 +281,7 @@ export function scanHandlers(deps: {
       state.scan = { running: true, chunks: [] };
       // The graph view of an earlier scan goes too: the new scan loads its own.
       state.graph = undefined;
+      state.graphTopics = undefined;
       const run = ++graphRun;
       draw();
       try {

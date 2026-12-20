@@ -7,7 +7,7 @@ import { errorBanner, renderScanStrip } from "./ui/panel/scanStrip";
 import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
 import type { PanelState, PanelStatus, ScanFailure } from "./sidepanelState";
 import { SCAN_EXTRACT_WINDOW } from "./conceptScan";
-import type { GraphPageOut } from "./coreClient";
+import type { GraphPageOut, GraphTopicOut } from "./coreClient";
 import { renderGraphView, type GraphViewData } from "./ui/panel/graphView";
 import type { ReportSend } from "./ui/reportWrong";
 import { renderSortControl, type SortKey, type SortOrder } from "./ui/sortControl";
@@ -60,10 +60,22 @@ function scanFailure(
   return { status: error.reason === "timeout" ? "offline" : "error", message: userMessage(err) };
 }
 
-/** The graph view data of a loaded page graph: its concept refs as concepts with their page contexts, plus its mentions. */
-function graphViewDataOf(page: GraphPageOut, order?: SortOrder, reportWrong?: ReportSend): GraphViewData {
+/**
+ * The topics of the knowledge graph that hold the page's concepts: each topic keeps only its page concept refs,
+ * and a topic with no page concept below it drops out.
+ */
+function topicsOnPage(topics: readonly GraphTopicOut[], conceptIds: ReadonlySet<number>): GraphTopicOut[] {
+  return topics.flatMap((topic) => {
+    const children = topicsOnPage(topic.children, conceptIds);
+    const concepts = topic.concepts.filter((ref) => conceptIds.has(ref.id));
+    return concepts.length === 0 && children.length === 0 ? [] : [{ ...topic, concepts, children }];
+  });
+}
+
+/** The graph view data of a loaded page graph: its topics on the page, its concept refs as concepts with their page contexts, plus its mentions. */
+function graphViewDataOf(page: GraphPageOut, topics: readonly GraphTopicOut[], order?: SortOrder, reportWrong?: ReportSend): GraphViewData {
   return {
-    topics: [],
+    topics: topicsOnPage(topics, new Set(page.concepts.map((ref) => ref.id))),
     concepts: page.concepts.map((ref) => ({
       ...ref,
       edges: [],
@@ -111,7 +123,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   screen.append(toolbar);
   if (serverDown) screen.append(el("span", SCAN_STATUS_COPY.scanPageDisabledHint, "scan-page-hint"));
   // A loaded page graph stays on the tab under a failed scan's banner.
-  if (state.graph != null) screen.append(renderGraphView(graphViewDataOf(state.graph, state.graphSortOrder, handlers.onReportWrong)));
+  if (state.graph != null) screen.append(renderGraphView(graphViewDataOf(state.graph, state.graphTopics ?? [], state.graphSortOrder, handlers.onReportWrong)));
   if (failure !== null && !stripShowsError) {
     screen.append(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
   } else if (state.graph == null && !scanning && state.status.kind === "idle") {
