@@ -1,5 +1,5 @@
 """E2E round trip: the extension scans a lesson, the worker tags each block through a fake model,
-the user presses "I know this" on the first topic, and a second device of the same user reads the mark back."""
+the user presses the "Known" state button on the first topic, and a second device of the same user reads the mark back."""
 
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ def test_lesson_round_trip(
     assert all(r["known"] is False for r in results)
     assert len(fake_model.requests) == len(PARAGRAPHS)
 
-    # The driver presses "I know this" on the first block's topic.
+    # The driver presses the "Known" state button on the first block's topic.
     first_topic = results[0]["topic"]
     expected_mark = [
         {
