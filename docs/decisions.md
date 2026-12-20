@@ -1143,3 +1143,13 @@ Precision and recall of the match judge and the embedder are not measured yet. T
 ## concept-matching: VM rollout order
 
 Lead ops step, not run by this stage. Order: (1) backup with `deploy/ship.sh`; (2) install the pgvector image on the VM (docker mode takes the image; the local dev Postgres 19 already has pgvector); (3) run migration 0036, which creates the `vector` extension and `kg_concept_vectors`; then migration 0037. Rollback of 0036 leaves the extension in place.
+
+## concept-matching: single-user assumption
+
+The product serves one user per database. The match routes (list, accept, reject, undo) are therefore not scoped per user. A multi-user change needs a user column in migration 0037 and route scoping on every match route.
+
+Open items for the maintainer:
+
+- Flip the retrieval embedder setting from `fake` to `model` (host config model name and pinned revision) after the match_eval script has run.
+- The vector size 384 is fixed by migration 0036.
+- The model loads from the Hugging Face hub at first use, unless it is prefetched into the image with `HF_HUB_OFFLINE=1`.
