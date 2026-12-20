@@ -1539,7 +1539,7 @@ describe("match merges on the scan tab", () => {
     await handlers.onTab("scan");
     await vi.waitFor(() => expect(state.matchQuestions).toEqual([QUESTION]));
 
-    await handlers.onMatchAnswer(QUESTION.id, "accept");
+    await handlers.onMatchAnswer?.(QUESTION.id, "accept");
     expect(state.matchQuestions).toEqual([]);
     expect(state.status).toEqual({ kind: "idle" });
   });
@@ -1565,7 +1565,7 @@ describe("match merges on the scan tab", () => {
     const { handlers, state } = matchPanel();
     state.matchQuestions = [QUESTION, OTHER_QUESTION];
 
-    await handlers.onMatchAnswer(QUESTION.id, "reject");
+    await handlers.onMatchAnswer?.(QUESTION.id, "reject");
 
     expect(seen).toContain("POST /v1/graph/match/questions/3/reject");
     expect(seen).not.toContain("POST /v1/graph/match/questions/3/accept");
@@ -1578,7 +1578,7 @@ describe("match merges on the scan tab", () => {
     state.matchQuestions = [QUESTION];
     state.mergeReasons = [MERGE];
 
-    await handlers.onUndoMerge(MERGE.id);
+    await handlers.onUndoMerge?.(MERGE.id);
 
     expect(seen).toContain("POST /v1/graph/merges/7/undo");
     expect(state.mergeReasons).toEqual([{ ...MERGE, undone: true }]);
