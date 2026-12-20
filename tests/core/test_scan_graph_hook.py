@@ -71,7 +71,7 @@ def _output(rows: list[dict[str, Any]], bad_lines: int = 0) -> dict[str, Any]:
 
 
 def _concept(name: str = "Mitosis") -> dict[str, Any]:
-    return {"kind": "concept", "name": name, "aliases": [], "topic": TOPIC}
+    return {"kind": "concept", "name": name, "topic": TOPIC}
 
 
 def _point(**overrides: Any) -> dict[str, Any]:
@@ -210,7 +210,7 @@ def test_public_point_has_no_owner_and_private_point_has_the_user(
         pytest.param(
             [
                 {"kind": "topic", "path": TOPIC},
-                {"kind": "concept", "name": "X", "aliases": [], "topic": None},
+                {"kind": "concept", "name": "X", "topic": None},
             ],
             id="concept-without-topic",
         ),

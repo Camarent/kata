@@ -24,21 +24,16 @@ def test_topic_nesting_keeps_parent_chain() -> None:
     ]
 
 
-def test_concept_with_alias_carries_current_topic() -> None:
-    text = "TOPIC: Cells\nCONCEPT: Mitochondrion | alias: mitochondria, powerhouse"
+def test_concept_carries_current_topic() -> None:
+    text = "TOPIC: Cells\nCONCEPT: Mitochondrion"
 
     concept = rows_of(text)[1]
 
-    assert concept == {
-        "kind": "concept",
-        "name": "Mitochondrion",
-        "aliases": ["mitochondria", "powerhouse"],
-        "topic": ["Cells"],
-    }
+    assert concept == {"kind": "concept", "name": "Mitochondrion", "topic": ["Cells"]}
 
 
-def test_concept_without_alias_has_no_aliases() -> None:
-    assert rows_of("CONCEPT: Osmosis")[0]["aliases"] == []
+def test_concept_row_has_no_aliases_key() -> None:
+    assert "aliases" not in rows_of("CONCEPT: Osmosis")[0]
 
 
 def test_point_with_all_trailing_fields() -> None:
@@ -108,7 +103,7 @@ def test_point_unknown_scope_is_private() -> None:
 def test_bad_point_is_dropped_and_counted(line: str) -> None:
     parsed = parse_scan("CONCEPT: Osmosis\n" + line)
 
-    assert parsed["rows"] == [{"kind": "concept", "name": "Osmosis", "aliases": [], "topic": None}]
+    assert parsed["rows"] == [{"kind": "concept", "name": "Osmosis", "topic": None}]
     assert parsed["bad_lines"] == 1
 
 
@@ -203,8 +198,8 @@ def test_bad_lines_are_dropped_and_counted() -> None:
     assert parsed["bad_lines"] == 5
 
 
-def test_concept_with_empty_alias_entry_is_bad() -> None:
-    parsed = parse_scan("CONCEPT: Osmosis | alias: a, , b")
+def test_concept_with_alias_field_is_bad() -> None:
+    parsed = parse_scan("CONCEPT: Osmosis | alias: a, b")
 
     assert parsed == {"rows": [], "bad_lines": 1}
 

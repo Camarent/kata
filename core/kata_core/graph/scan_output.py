@@ -51,7 +51,7 @@ class ScanOutputTypeError(ValueError):
 # Field name and accepted types per row kind. A list field holds strings only.
 _ROW_FIELDS: dict[str, dict[str, tuple[type, ...]]] = {
     "topic": {"path": (list,)},
-    "concept": {"name": (str,), "aliases": (list,), "topic": (list,)},
+    "concept": {"name": (str,), "topic": (list,)},
     "point": {
         "concept": (str,),
         "question": (str,),
@@ -174,7 +174,7 @@ def _store_topic(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]
 def _store_concept(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]) -> None:
     topic_id = upsert_topic_path(conn, row["topic"])
     concept_id = upsert_concept(
-        conn, row["name"], row["aliases"], topic_id, scan.model, scan.prompt_version
+        conn, row["name"], topic_id, scan.model, scan.prompt_version, scan.source_id
     )
     scan.concepts[norm(row["name"])] = concept_id
     scan.counts["concepts"] += 1

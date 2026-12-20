@@ -28,7 +28,7 @@ SCAN_GRAPH_PROMPT = (
     "You read one course page for a trainer and write its knowledge graph as tagged lines, one item per line. "
     "Use exactly these six line tags: "
     "TOPIC: <area> > <topic>; "
-    "CONCEPT: <name>, or CONCEPT: <name> | alias: <alias>, <alias>; "
+    "CONCEPT: <name>; "
     "POINT: <question> | <answer> | <quote> | <core or detail>, then optional trailing fields "
     "type: <recall, why, apply or compare>, claim: <source>, scope: <public or private>; "
     "CONTEXT: <text>, then an optional scope: <public or private> field; "

@@ -1,5 +1,5 @@
 TOPIC: Physics > Quantum physics
-CONCEPT: Quantum entanglement | alias: entanglement
+CONCEPT: Quantum entanglement
 CONTEXT: The column opens with a remark about a visit to a lab that cools its chips with liquid helium
 POINT: What does entanglement link? | Two particles that share one joint state. | Quantum entanglement links two particles so that measuring one fixes what the other shows | core | type: recall
 POINT: Does entanglement send a signal? | No; the link is a property of the joint state, not a message. | It is a property of the joint state the pair shares, not a message sent between them | core | type: why

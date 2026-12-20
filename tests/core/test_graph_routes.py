@@ -43,7 +43,7 @@ def _seed_ana_private_claim(conn: psycopg.Connection[Any], ana_id: int) -> tuple
     Return (concept_id, ana's source id).
     """
     topic = upsert_topic_path(conn, ["Biology"])
-    concept = upsert_concept(conn, "Mitosis", [], topic, MODEL, PROMPT)
+    concept = upsert_concept(conn, "Mitosis", topic, MODEL, PROMPT)
     source = upsert_source(conn, ana_id, PAGE, URL, "A")
     upsert_point(
         conn,

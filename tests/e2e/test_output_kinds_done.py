@@ -141,7 +141,6 @@ OUTPUT_CASES: list[OutputCase] = [
                 {
                     "kind": "concept",
                     "name": "Fraction",
-                    "aliases": [],
                     "topic": ["Maths", "Fractions"],
                 },
                 {

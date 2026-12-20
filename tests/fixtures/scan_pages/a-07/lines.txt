@@ -1,5 +1,5 @@
 TOPIC: Software engineering > Debugging > Debugging techniques
-CONCEPT: Rubber duck debugging | alias: rubberducking, rubber ducking
+CONCEPT: Rubber duck debugging
 CONTEXT: The name comes from a book anecdote about a programmer who carried a duck
 POINT: What is rubber duck debugging? | Debugging by explaining code step by step in natural language. | the programmer explains their code step by step in natural language to reveal mistakes and misunderstandings | core | type: recall
 POINT: Can the explanation be spoken or written? | It can be spoken aloud or written. | The explanation can be spoken aloud or written | detail | type: recall

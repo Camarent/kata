@@ -137,29 +137,43 @@ def _refresh_model(
     write_version(conn, "concept", concept_id, "update", before, after)
 
 
-def _add_alias(conn: psycopg.Connection[Any], concept_id: int, alias: str, norm_name: str) -> None:
-    norm_alias = norm(alias)
-    if not norm_alias or norm_alias == norm_name:
+def add_name(
+    conn: psycopg.Connection[Any],
+    concept_id: int,
+    name: str,
+    source_id: int | None,
+    kind: str,
+) -> None:
+    """Store `name` as a surface form of `concept_id` in the name table (kg_aliases), once.
+
+    A name whose norm equals the concept's own norm name is not stored. `kind` is 'scan' or 'match'.
+    """
+    norm_alias = norm(name)
+    if not norm_alias:
+        return
+    row = conn.execute("SELECT norm_name FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
+    if row is None or row[0] == norm_alias:
         return
     conn.execute(
-        "INSERT INTO kg_aliases (concept_id, alias, norm_alias) VALUES (%s, %s, %s) "
-        "ON CONFLICT (concept_id, norm_alias) DO NOTHING",
-        (concept_id, alias, norm_alias),
+        "INSERT INTO kg_aliases (concept_id, alias, norm_alias, source_id, kind) "
+        "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (concept_id, norm_alias) DO NOTHING",
+        (concept_id, name, norm_alias, source_id, kind),
     )
 
 
 def upsert_concept(
     conn: psycopg.Connection[Any],
     name: str,
-    aliases: Sequence[str],
     topic_id: int,
     model: str,
     prompt_version: str,
+    source_id: int | None = None,
 ) -> int:
     """Return the canonical concept id for `name`, creating it when no name or alias matches.
 
-    Links the concept to `topic_id`, stores the aliases, and refreshes model and prompt_version
-    (with an update version row) when they changed. Raises ValueError when `name` has nothing to compare.
+    Links the concept to `topic_id`, refreshes model and prompt_version (with an update version
+    row) when they changed, and records the scanned surface form in the name table when it
+    resolved an existing concept. Raises ValueError when `name` has nothing to compare.
     """
     norm_name = norm(name)
     if not norm_name:
@@ -170,13 +184,12 @@ def upsert_concept(
     else:
         concept_id = canonical_concept_id(conn, found)
         _refresh_model(conn, concept_id, model, prompt_version)
+        add_name(conn, concept_id, name, source_id, "scan")
     conn.execute(
         "INSERT INTO kg_concept_topics (concept_id, topic_id) VALUES (%s, %s) "
         "ON CONFLICT (concept_id, topic_id) DO NOTHING",
         (concept_id, topic_id),
     )
-    for alias in aliases:
-        _add_alias(conn, concept_id, alias, norm_name)
     return concept_id
 
 
@@ -186,16 +199,25 @@ def upsert_edge(
     to_id: int,
     kind: str,
     source_id: int | None,
+    *,
+    quote: str | None = None,
+    model: str | None = None,
+    prompt_version: str | None = None,
+    status: str = "auto",
 ) -> int | None:
-    """Return the id of the edge (from, to, kind), creating it once. Returns None for a self-loop, which is skipped."""
+    """Return the id of the edge (from, to, kind), creating it once. Returns None for a self-loop, which is skipped.
+
+    `quote`, `model`, `prompt_version` and `status` record the answer that made the edge; they are
+    written on creation only. The defaults match a scanned edge.
+    """
     if from_id == to_id:
         return None
     # DO UPDATE to itself so RETURNING gives the existing row on a repeat (DO NOTHING returns none).
     row = conn.execute(
-        "INSERT INTO kg_edges (from_concept_id, to_concept_id, kind, source_id) "
-        "VALUES (%s, %s, %s, %s) "
+        "INSERT INTO kg_edges (from_concept_id, to_concept_id, kind, source_id, quote, model, "
+        "prompt_version, status) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
         "ON CONFLICT (from_concept_id, to_concept_id, kind) DO UPDATE SET source_id = kg_edges.source_id "
         "RETURNING id",
-        (from_id, to_id, kind, source_id),
+        (from_id, to_id, kind, source_id, quote, model, prompt_version, status),
     ).fetchone()
     return _returned_id(row)

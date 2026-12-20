@@ -25,7 +25,7 @@ PAYLOAD = json.dumps(
 REPLY = "\n".join(
     [
         "TOPIC: Food > Pasta",
-        "CONCEPT: Boiling | alias: simmering",
+        "CONCEPT: Boiling",
         "POINT: How is pasta cooked? | In salted water. | Cooked in salted water. | core | type: recall",
         "EDGE: Boiling | related | Pasta",
     ]
@@ -116,7 +116,6 @@ def test_normal_page_sends_one_request_and_posts_rows_and_counts(fake_model: Fak
                     {
                         "kind": "concept",
                         "name": "Boiling",
-                        "aliases": ["simmering"],
                         "topic": ["Food", "Pasta"],
                     },
                     {
@@ -150,7 +149,7 @@ def test_bad_line_is_counted_and_job_still_completes(fake_model: FakeModel) -> N
     assert len(client.outputs) == 1
     _, output = client.outputs[0]
     assert output["bad_lines"] == 1
-    assert output["rows"] == [{"kind": "concept", "name": "Boiling", "aliases": [], "topic": None}]
+    assert output["rows"] == [{"kind": "concept", "name": "Boiling", "topic": None}]
 
 
 def test_page_over_the_cap_is_split_and_rows_keep_order(fake_model: FakeModel) -> None:

@@ -2,7 +2,7 @@ TOPIC: Computer science > Concurrency > Deadlock
 CONCEPT: Deadlock
 POINT: What is a deadlock? | No member of a group can proceed, because each waits for another member to act. | A deadlock is a situation where no member of a group of entities can proceed, because each waits for another member (possibly itself) to act | core | type: recall
 CONTEXT: Operating systems respond to deadlocks in different, non-standard ways
-CONCEPT: Coffman conditions | alias: four conditions
+CONCEPT: Coffman conditions
 POINT: Which four conditions must hold for deadlock on a resource? | Mutual exclusion, hold and wait, no preemption, circular wait. | A deadlock on a resource can arise only if all four conditions hold at the same time: mutual exclusion, hold and wait, no preemption, circular wait | core | type: recall
 POINT: Are the four conditions sufficient with single-instance resources? | Yes, they are sufficient for deadlock. | On systems with single-instance resources the four conditions are sufficient for deadlock | core | type: why
 POINT: What do the four conditions show with multiple instances? | Only that deadlock is possible. | On systems with multiple instances of resources they only indicate that deadlock is possible | detail | type: why
@@ -23,10 +23,10 @@ POINT: What is circular wait? | Each waiting process waits for the next, and the
 POINT: How does ordering resources remove circular wait? | Request resources in a fixed partial order. | impose a partial order on resources through a hierarchy, and request resources in that order | detail | type: apply
 CONCEPT: Deadlock handling approaches
 POINT: Which approaches are the major ones? | Ignore deadlock, detect and recover, prevent, avoid. | The major approaches are: ignore deadlock, detect and recover, prevent, avoid | core | type: recall
-CONCEPT: Ignoring deadlock | alias: Ostrich algorithm
+CONCEPT: Ignoring deadlock
 POINT: When is ignoring deadlock used? | When deadlocks are far apart in time and the lost data is tolerable. | It is used when deadlocks are far apart in time and the data lost each time is tolerable | detail | type: why
 POINT: When is ignoring deadlock safe? | Only if deadlocks are formally proven never to occur. | It is safe only if deadlocks are formally proven never to occur | detail | type: why
-CONCEPT: Deadlock detection and recovery | alias: detection and recovery
+CONCEPT: Deadlock detection and recovery
 POINT: What does detection and recovery do? | Lets deadlocks occur, then detects one and corrects it. | Deadlocks are allowed to occur; the system state is examined to detect one, then it is corrected | core | type: recall
 POINT: What is process termination as a recovery option? | Abort all deadlocked processes: certain and fast, but partial work is lost. | abort all deadlocked processes, which is certain and fast but loses all their partial work | detail | type: recall
 CONCEPT: Deadlock prevention

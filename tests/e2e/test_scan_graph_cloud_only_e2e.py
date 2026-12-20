@@ -38,7 +38,7 @@ PAGE_TEXT = (
 D10_REPLY = "\n".join(
     [
         "TOPIC: Maths > Ratios",
-        "CONCEPT: Ratio | alias: proportion",
+        "CONCEPT: Ratio",
         "POINT: What does a ratio compare? | Two quantities by division"
         " | A ratio compares two quantities by dividing one by the other | core",
         "POINT: Why is a rate a ratio? | It divides two different units"
