@@ -51,7 +51,7 @@ from kata_core.trainer.job_kinds import (
 router = APIRouter(prefix="/jobs")
 
 # Kinds only the core or the worker queues. Their output is written to shared tables (the quiz cache,
-# courses, syllabi), so an interactive user may not enqueue them. modelhost.* stays open: the extension
+# courses), so an interactive user may not enqueue them. modelhost.* stays open: the extension
 # queues those for its own user and the payload allow-list checks them at enqueue.
 WORKER_ONLY_KINDS = frozenset(
     {
@@ -270,7 +270,7 @@ def report_output(
     try:
         run_output_hook(conn, registry, job, body.output)
     except (ValueError, TypeError, LookupError) as exc:
-        # A LookupError is a course or syllabus deleted mid-job: fail it here, not on lease expiry.
+        # A LookupError is a course deleted mid-job: fail it here, not on lease expiry.
         # Reject the reply: drop the stored output, mark the job failed, commit that, then 422.
         conn.rollback()
         fail(conn, job_id, ctx.user_id, lease)

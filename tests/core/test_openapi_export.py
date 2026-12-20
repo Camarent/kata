@@ -475,7 +475,7 @@ def test_journal_usage_health_and_jokes_operations_document_error_statuses_and_s
 
 
 # (method, path, error statuses with a condition, distinctive phrase of a semantics fact)
-SYLLABUS_READER_IMPORT_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] = [
+READER_IMPORT_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] = [
     ("post", "/reader/documents", (400, 409, 413, 415), "Nothing is stored on a refusal"),
     ("get", "/reader/documents/{document_id}", (404,), "404 for other users' documents"),
     ("get", "/reader/documents/{document_id}/file", (404,), "already gone"),
@@ -489,10 +489,8 @@ SYLLABUS_READER_IMPORT_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] =
 ]
 
 
-@pytest.mark.parametrize(
-    ("method", "path", "statuses", "phrase"), SYLLABUS_READER_IMPORT_OPERATIONS
-)
-def test_syllabus_reader_and_import_operations_document_error_statuses_and_semantics(
+@pytest.mark.parametrize(("method", "path", "statuses", "phrase"), READER_IMPORT_OPERATIONS)
+def test_reader_and_import_operations_document_error_statuses_and_semantics(
     method: str, path: str, statuses: tuple[int, ...], phrase: str
 ) -> None:
     operation = _schema()["paths"][path][method]
