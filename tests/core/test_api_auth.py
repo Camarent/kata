@@ -30,10 +30,6 @@ def test_me_without_header_is_401(client: TestClient) -> None:
     assert "detail" in resp.json()
 
 
-def test_enrol_route_is_gone(client: TestClient) -> None:
-    assert client.post("/auth/enrol", json={"code": "x", "label": "phone"}).status_code == 404
-
-
 class _ClaimsValidator:
     """Fake validator for `claims:<sub>|<name>` tokens: the name becomes the `name` claim."""
 

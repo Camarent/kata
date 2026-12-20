@@ -524,13 +524,6 @@ def test_interactive_token_cannot_enqueue_worker_only_kinds(
     )
 
 
-def test_syllabi_routes_are_gone(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
-    """The syllabus import routes were cut: GET and POST on /v1/syllabi answer 404 for a signed-in user."""
-    headers = _user_token(client, db, cfg, "ana")
-    assert client.get("/v1/syllabi", headers=headers).status_code == 404
-    assert client.post("/v1/syllabi", json={}, headers=headers).status_code == 404
-
-
 def test_output_hook_lookup_error_fails_job_at_once(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:

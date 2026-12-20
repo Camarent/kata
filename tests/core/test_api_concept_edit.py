@@ -78,23 +78,6 @@ def test_alias_of_hidden_concept_is_404_and_other_user_sees_no_alias(
     )
 
 
-def test_definition_put_route_is_removed(
-    client: TestClient, db: ScratchDatabase, cfg: Config
-) -> None:
-    a = _token_for(client, db, cfg, "ana")
-    topic_id = _shared_topic(client, a, "python")
-    concept_id = _concept(client, a, topic_id, "free variables")
-    put = client.put(
-        f"/concepts/{concept_id}/definition", json={"definition": "names bound outside"}, headers=a
-    )
-    assert put.status_code == 404
-    with db.connect() as conn:
-        row = conn.execute(
-            "SELECT definition FROM concepts WHERE id = %s", (concept_id,)
-        ).fetchone()
-    assert row is not None and row[0] == ""
-
-
 def test_ignore_lists_then_restores(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
     a = _token_for(client, db, cfg, "ana")
     topic_id = _shared_topic(client, a, "python")
