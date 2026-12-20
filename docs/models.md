@@ -7,7 +7,7 @@ A model call names a task class. `[model_chains]` maps each task class to its ti
 | Tier | Engine | Model | Deadline | Chains that use it |
 |---|---|---|---|---|
 | `kata-l` | local | the client's own model | 45 s | `tag`, `summary`, `batch`, `scan_classify` (first) |
-| `kata-m` | local | the client's own model | 90 s | `explain`, `generate_course`, `extract_syllabus`, `scan_extract`, `quiz_generate`, `exam_analyse` (first) |
+| `kata-m` | local | the client's own model | 90 s | `explain`, `generate_course`, `scan_extract`, `quiz_generate`, `exam_analyse` (first) |
 | `low` | cloud | `claude-haiku-5-5` | 60 s | last tier of the `kata-l` chains |
 | `mid` | cloud | `claude-sonnet-5-5` | 90 s | last tier of the `kata-m` chains |
 
