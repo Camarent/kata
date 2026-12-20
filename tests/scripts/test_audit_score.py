@@ -128,7 +128,6 @@ def test_cases_file_has_the_realistic_variants() -> None:
     cases = load_audit_cases().cases
     by_id = {case.id: case for case in cases}
     assert any(case.script != "latin" for case in cases)
-    assert len(by_id["extract-syllabus-long"].prompt) > 1000
     generate = by_id["generate-course-20"]
     assert (generate.min_items, generate.max_items) == (20, 20)
     thinking = {case.thinking for case in cases if case.model == "kata-m"}

@@ -17,7 +17,6 @@ TASK_CLASSES = frozenset(
         "summary",
         "batch",
         "generate_course",
-        "extract_syllabus",
         "scan_classify",
         "scan_extract",
         "scan_match",

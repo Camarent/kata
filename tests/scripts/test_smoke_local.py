@@ -31,12 +31,11 @@ GOOD_ENV = {GATE_ENV: "1", BASE_URL_ENV: ENV_URL}
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_REFUSED = 2
-CASE_COUNT = 4
+CASE_COUNT = 3
 STEP_SECONDS = 2.0
 WARMUP_SECONDS = 600.0
 CASE_SECONDS = 180.0
 COURSE_REPLY = '{"items": []}'
-SYLLABUS_REPLY = '{"modules": [{"title": "a", "body": "b"}]}'
 PROMPT_TOKENS = 12
 COMPLETION_TOKENS = 7
 
@@ -93,8 +92,8 @@ class Recorder:
 
 
 def _replies_for_cases() -> list[str]:
-    """Warm-up reply first, then one reply per case in case order: two texts, then two JSON shapes."""
-    return ["ready", "a short answer", "a short answer", COURSE_REPLY, SYLLABUS_REPLY]
+    """Warm-up reply first, then one reply per case in case order: two texts, then the JSON shape."""
+    return ["ready", "a short answer", "a short answer", COURSE_REPLY]
 
 
 def _run(
@@ -206,7 +205,7 @@ def test_warmup_then_timed_case_lines_and_summary(
     expected_rate = COMPLETION_TOKENS / STEP_SECONDS
     assert f"prompt_tokens={PROMPT_TOKENS} completion_tokens={COMPLETION_TOKENS}" in first
     assert f"seconds={STEP_SECONDS:.2f} tokens_per_s={expected_rate:.1f}" in first
-    assert lines[-1].startswith("summary model=kata-l passes=4/4 ")
+    assert lines[-1].startswith("summary model=kata-l passes=3/3 ")
     assert "mean_tokens_per_s=" in lines[-1]
     assert not any("ready" in line for line in lines)
 
@@ -348,14 +347,14 @@ def test_missing_usage_is_a_fail_line(cli: ModuleType, capsys: pytest.CaptureFix
 
 
 def test_shape_failure_is_a_fail_line(cli: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
-    # Plain texts pass; the two JSON cases get a non-JSON reply and fail their shape check.
-    recorder = Recorder(["ready", "a short answer", "a short answer", "not json", "not json"])
+    # Plain texts pass; the JSON case gets a non-JSON reply and fails its shape check.
+    recorder = Recorder(["ready", "a short answer", "a short answer", "not json"])
     code, lines = _run(cli, capsys, ["--base-url", FLAG_URL], GOOD_ENV, recorder)
     assert code == EXIT_FAILED
     cases = _case_lines(lines)
-    assert [" PASS " in line for line in cases] == [True, True, False, False]
+    assert [" PASS " in line for line in cases] == [True, True, False]
     assert all(f'reason="{cli.SHAPE_REASON}"' in line for line in cases[2:])
-    assert lines[-1].startswith("summary model=kata-l passes=2/4 ")
+    assert lines[-1].startswith("summary model=kata-l passes=2/3 ")
 
 
 def test_warn_line_when_prompt_estimate_is_over_context_share(

@@ -22,7 +22,6 @@ from kata_worker.handlers.scan_classify import SCAN_SYSTEM_PROMPT as SCAN_CLASSI
 from kata_worker.handlers.scan_classify import parse_classification
 from kata_worker.handlers.scan_extract import SCAN_SYSTEM_PROMPT as SCAN_EXTRACT_SYSTEM_PROMPT
 from kata_worker.handlers.scan_extract import parse_extraction
-from kata_worker.handlers.syllabus import SYLLABUS_SYSTEM_PROMPT, parse_modules
 from kata_worker.json_repair import parse_model_json
 from kata_worker.model import strip_fence
 
@@ -42,22 +41,14 @@ DEFAULT_CASES = DATA_DIR / "cases.json"
 # Case entries name a system prompt by its constant; the runner sends the prompt text itself.
 PROMPTS: dict[str, str] = {
     "COURSE_SYSTEM_PROMPT": COURSE_SYSTEM_PROMPT,
-    "SYLLABUS_SYSTEM_PROMPT": SYLLABUS_SYSTEM_PROMPT,
     "SCAN_CLASSIFY_SYSTEM_PROMPT": SCAN_CLASSIFY_SYSTEM_PROMPT,
     "SCAN_EXTRACT_SYSTEM_PROMPT": SCAN_EXTRACT_SYSTEM_PROMPT,
 }
 
 
-def _syllabus_modules(reply: str) -> object:
-    """Decode the reply the way ask_json does, then check the modules shape."""
-    data, _repaired = parse_model_json(reply)
-    return parse_modules(data)
-
-
 # Shape check per task class for JSON replies; other JSON cases only need json.loads to pass.
 SHAPE_CHECKS: dict[str, Callable[[str], object]] = {
     "generate_course": lambda reply: parse_drafts(parse_model_json(reply)[0]),
-    "extract_syllabus": _syllabus_modules,
     "scan_classify": parse_classification,
     # parse_extraction reads decoded data, so decode the reply the way the handler does.
     "scan_extract": lambda reply: parse_extraction(parse_model_json(reply)[0]),

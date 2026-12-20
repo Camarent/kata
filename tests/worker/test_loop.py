@@ -43,7 +43,6 @@ from kata_worker.handlers import scan_graph as scan_graph_handler
 from kata_worker.handlers import scan_match as scan_match_handler
 from kata_worker.handlers import source_read as source_read_handler
 from kata_worker.handlers import summary as summary_handler
-from kata_worker.handlers import syllabus as syllabus_handler
 from kata_worker.handlers import tag as tag_handler
 from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS
 from kata_worker.handlers.tag import TAG_CLASS
@@ -268,7 +267,6 @@ def test_handler_registry_discovers_every_kind() -> None:
     assert load_handlers() == {
         tag_handler.KIND: tag_handler.handle,
         course_handler.KIND: course_handler.handle,
-        syllabus_handler.KIND: syllabus_handler.handle,
         quiz_handler.KIND: quiz_handler.handle,
         summary_handler.KIND: summary_handler.handle,
         reader_extract_handler.KIND: reader_extract_handler.handle,

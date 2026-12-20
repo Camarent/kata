@@ -22,7 +22,6 @@ TASK_CLASSES = (
     "summary",
     "batch",
     "generate_course",
-    "extract_syllabus",
     "scan_classify",
     "scan_extract",
     "scan_match",

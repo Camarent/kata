@@ -247,7 +247,7 @@ Per-language guideline files that agents follow when they edit code: `python.md`
   date.
 - End-to-end tests need `node` and `npm ci` in `extension/`; without them they fail with a
   message that says so.
-- Planning tests ([tests/core/test_allocate.py](../tests/core/test_allocate.py), [test_plan_service.py](../tests/core/test_plan_service.py), [test_api_plan.py](../tests/core/test_api_plan.py), [test_api_tracks.py](../tests/core/test_api_tracks.py), `test_api_syllabi.py`, [tests/worker/test_handler_syllabus.py](../tests/worker/test_handler_syllabus.py)) run in the normal pytest step. [test_allocate.py](../tests/core/test_allocate.py) runs 200 fixed seeds (`range(200)`); `pytest tests/core/test_allocate.py -k test_allocation_fits_budget` runs all of them.
+- Planning tests ([tests/core/test_allocate.py](../tests/core/test_allocate.py), [test_plan_service.py](../tests/core/test_plan_service.py), [test_api_plan.py](../tests/core/test_api_plan.py), [test_api_tracks.py](../tests/core/test_api_tracks.py), `test_api_syllabi.py`) run in the normal pytest step. [test_allocate.py](../tests/core/test_allocate.py) runs 200 fixed seeds (`range(200)`); `pytest tests/core/test_allocate.py -k test_allocation_fits_budget` runs all of them.
 
 The `[trainer]` open-link keys are no longer in [config/kata.example.toml](../config/kata.example.toml) (removed with the signed open link). The `[learn_api]` path templates use `/api/v1/courses/{course}/...` and the bundle caps are `bundle_max_files`, `bundle_max_file_bytes` and `bundle_max_total_bytes`. The `[learn_api]` scopes, audience and resource default to empty, and `open_url_template` is `https://learn.invalid/courses/{learn_course_id}/`. `[oidc] audiences` is an empty list in both files.
 

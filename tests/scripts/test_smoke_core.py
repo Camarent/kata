@@ -25,7 +25,7 @@ MODULE_NAME = "smoke_core_under_test"
 HAIKU = "claude-haiku-5-5"
 REFUSED_MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-5")
 KEY = "sk-ant-test-SECRET-0123456789"
-EXPECTED_IDS = ["explain", "summary", "generate_course", "extract_syllabus"]
+EXPECTED_IDS = ["explain", "summary", "generate_course"]
 
 
 @pytest.fixture
@@ -160,9 +160,7 @@ def test_run_case_empty_reply_fails(smoke: ModuleType) -> None:
     assert result.passed is False
 
 
-SCAN_EXTRACT_REPLY = (
-    '{"blocks": [{"id": 1, "concepts": [{"word": "w", "name": "n", "definition": "d", "candidates": []}]}]}'
-)
+SCAN_EXTRACT_REPLY = '{"blocks": [{"id": 1, "concepts": [{"word": "w", "name": "n", "definition": "d", "candidates": []}]}]}'
 
 
 def _scan_extract_case(smoke: ModuleType) -> Any:
@@ -202,18 +200,18 @@ def test_completion_error_is_a_fail_not_a_stop(smoke: ModuleType) -> None:
     assert result.excerpt == "boom"
 
 
-def test_run_cases_runs_all_four_in_order(smoke: ModuleType) -> None:
+def test_run_cases_runs_all_three_in_order(smoke: ModuleType) -> None:
     complete = FakeComplete()
     results = smoke.run_cases(smoke.load_cases(), complete)
     assert [result.case_id for result in results] == EXPECTED_IDS
-    assert len(complete.calls) == 4
+    assert len(complete.calls) == 3
 
 
 def test_run_cases_goes_on_after_a_completion_error(smoke: ModuleType) -> None:
     complete = FakeComplete(error=smoke.CompletionError("down"))
     results = smoke.run_cases(smoke.load_cases(), complete)
-    assert [result.passed for result in results] == [False] * 4
-    assert len(complete.calls) == 4
+    assert [result.passed for result in results] == [False] * 3
+    assert len(complete.calls) == 3
 
 
 def test_dev_completer_sends_one_request_and_returns_the_text(smoke: ModuleType) -> None:

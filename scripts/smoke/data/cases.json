@@ -21,14 +21,6 @@
       "system_source": "worker/kata_worker/handlers/course.py:17",
       "input": "scripts/smoke/data/course_concepts.json",
       "json": true
-    },
-    {
-      "id": "extract_syllabus",
-      "task_class": "extract_syllabus",
-      "system": "SYLLABUS_SYSTEM_PROMPT",
-      "system_source": "worker/kata_worker/handlers/syllabus.py:17",
-      "input": "scripts/smoke/data/syllabus.txt",
-      "json": true
     }
   ]
 }
