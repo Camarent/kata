@@ -95,7 +95,6 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `temperature.summary` | "" | `KATA_TEMPERATURE_SUMMARY` |
 | `temperature.batch` | "" | `KATA_TEMPERATURE_BATCH` |
 | `temperature.generate_course` | "" | `KATA_TEMPERATURE_GENERATE_COURSE` |
-| `temperature.extract_syllabus` | "" | `KATA_TEMPERATURE_EXTRACT_SYLLABUS` |
 | `temperature.scan_classify` | 0.0 | `KATA_TEMPERATURE_SCAN_CLASSIFY` |
 | `temperature.scan_extract` | 0.0 | `KATA_TEMPERATURE_SCAN_EXTRACT` |
 | `temperature.quiz_generate` | "" | `KATA_TEMPERATURE_QUIZ_GENERATE` |
@@ -113,7 +112,6 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `model_chains.scan_classify` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_SCAN_CLASSIFY` |
 | `model_chains.explain` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXPLAIN` |
 | `model_chains.generate_course` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_GENERATE_COURSE` |
-| `model_chains.extract_syllabus` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXTRACT_SYLLABUS` |
 | `model_chains.scan_extract` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_SCAN_EXTRACT` |
 | `model_chains.scan_match` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_SCAN_MATCH` |
 | `model_chains.quiz_generate` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_QUIZ_GENERATE` |
@@ -149,9 +147,6 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `knowledge.base_known` | 0.9 | `KATA_KNOWLEDGE_BASE_KNOWN` |
 | `knowledge.base_learning` | 0.5 | `KATA_KNOWLEDGE_BASE_LEARNING` |
 | `knowledge.base_new` | 0.1 | `KATA_KNOWLEDGE_BASE_NEW` |
-| `syllabus.enabled` | true | `KATA_SYLLABUS_ENABLED` |
-| `syllabus.model_extract` | false | `KATA_SYLLABUS_MODEL_EXTRACT` |
-| `syllabus.max_bytes` | 524288 | `KATA_SYLLABUS_MAX_BYTES` |
 | `planning.enabled` | true | `KATA_PLANNING_ENABLED` |
 | `planning.skim_share` | 0.5 | `KATA_PLANNING_SKIM_SHARE` |
 | `planning.words_per_unit` | 400 | `KATA_PLANNING_WORDS_PER_UNIT` |

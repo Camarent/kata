@@ -1,6 +1,6 @@
-"""Tracks, weekly budget and decision points (migration 0013). Every query filters by user_id.
+"""Tracks and decision points (migration 0013). Every query filters by user_id.
 
-A track, point or budget that belongs to another user reads as None and writes as
+A track or point that belongs to another user reads as None and writes as
 False, so callers answer 404 for both. Child rows are only written after the
 ownership check passes.
 """
@@ -214,25 +214,6 @@ def list_tracks(
     return [_track(row, items[int(row[0])]) for row in rows]
 
 
-def list_all_tracks(conn: psycopg.Connection[Any], user_id: int) -> list[Track]:
-    """Return every track of `user_id` with its items, oldest id first (the planner needs all of them)."""
-    rows = conn.execute(
-        f"SELECT {_TRACK_COLUMNS} FROM track WHERE user_id = %s ORDER BY id",
-        (user_id,),
-    ).fetchall()
-    items = _load_items(conn, [int(row[0]) for row in rows])
-    return [_track(row, items[int(row[0])]) for row in rows]
-
-
-def list_open_points(conn: psycopg.Connection[Any], user_id: int) -> list[DecisionPoint]:
-    """Return the open decision points of `user_id`, oldest id first."""
-    rows = conn.execute(
-        f"SELECT {_POINT_COLUMNS} FROM decision_point WHERE user_id = %s AND status = 'open' ORDER BY id",
-        (user_id,),
-    ).fetchall()
-    return [_point(row) for row in rows]
-
-
 def update_track(
     conn: psycopg.Connection[Any],
     user_id: int,
@@ -271,33 +252,6 @@ def delete_track(conn: psycopg.Connection[Any], user_id: int, track_id: int) -> 
         (track_id, user_id),
     )
     return cur.rowcount == 1
-
-
-def get_budget(conn: psycopg.Connection[Any], user_id: int) -> int | None:
-    """Return the weekly minutes of `user_id`, or None when no budget is set."""
-    row = conn.execute(
-        "SELECT minutes_per_week FROM planning_budget WHERE user_id = %s",
-        (user_id,),
-    ).fetchone()
-    return None if row is None else int(row[0])
-
-
-def set_budget(
-    conn: psycopg.Connection[Any], user_id: int, minutes_per_week: int, at: datetime
-) -> int:
-    """Create or replace the weekly budget of `user_id` and return the stored minutes.
-
-    The database CHECK rejects negative minutes.
-    """
-    row = conn.execute(
-        "INSERT INTO planning_budget (user_id, minutes_per_week, updated_at) VALUES (%s, %s, %s) "
-        "ON CONFLICT (user_id) DO UPDATE SET minutes_per_week = EXCLUDED.minutes_per_week, "
-        "updated_at = EXCLUDED.updated_at RETURNING minutes_per_week",
-        (user_id, minutes_per_week, at),
-    ).fetchone()
-    if row is None:
-        raise RuntimeError("set_budget: upsert returned no row")
-    return int(row[0])
 
 
 def create_point(

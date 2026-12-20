@@ -22,13 +22,12 @@ _SAVED_PATH = list(sys.path)
 sys.path.insert(0, str(WORKER_DIR))
 try:
     from kata_worker.handlers.course import COURSE_SYSTEM_PROMPT
-    from kata_worker.handlers.syllabus import SYLLABUS_SYSTEM_PROMPT
 finally:
     sys.path[:] = _SAVED_PATH
 
 SMOKE_PATH = REPO_ROOT / "scripts" / "smoke" / "smoke_core.py"
 MODULE_NAME = "smoke_core_from_cli_tests"
-EXPECTED_IDS = ["explain", "summary", "generate_course", "extract_syllabus"]
+EXPECTED_IDS = ["explain", "summary", "generate_course"]
 
 
 @pytest.fixture
@@ -56,13 +55,12 @@ def _case(smoke: ModuleType, case_id: str) -> Any:
     return next(case for case in smoke.load_cases() if case.id == case_id)
 
 
-def test_load_cases_lists_four_cases_with_inputs(smoke: ModuleType) -> None:
+def test_load_cases_lists_three_cases_with_inputs(smoke: ModuleType) -> None:
     cases = smoke.load_cases()
     assert [case.id for case in cases] == EXPECTED_IDS
     for case in cases:
         assert case.input_path.is_file(), case.input_path
     assert _case(smoke, "generate_course").system == COURSE_SYSTEM_PROMPT
-    assert _case(smoke, "extract_syllabus").system == SYLLABUS_SYSTEM_PROMPT
 
 
 def test_run_case_json_shape_checks(smoke: ModuleType) -> None:
@@ -70,12 +68,7 @@ def test_run_case_json_shape_checks(smoke: ModuleType) -> None:
         ("generate_course", '{"items": []}', True),
         ("generate_course", '{"items": "not a list"}', False),
         ("generate_course", "not json", False),
-        ("extract_syllabus", '{"modules": [{"title": "a", "body": "b"}]}', True),
-        ("extract_syllabus", '{"modules": [{"title": "a"}]}', False),
-        ("extract_syllabus", "plain words", False),
         ("generate_course", '```json\n{"items": []}\n```', True),
-        ("extract_syllabus", '```\n{"modules": [{"title": "a", "body": "b"}]}\n```', True),
-        ("extract_syllabus", '```json\n{"modules": [{"title": "a"}]}\n```', False),
     )
     for case_id, reply, expected in cases:
         result = smoke.run_case(_case(smoke, case_id), FakeComplete(reply))

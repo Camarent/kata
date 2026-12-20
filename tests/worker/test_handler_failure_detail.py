@@ -10,13 +10,13 @@ from typing import cast
 
 import pytest
 from kata_worker.core_client import CoreClient, Job
-from kata_worker.handlers import course, quiz, summary, syllabus, tag
+from kata_worker.handlers import course, quiz, summary, tag
 from kata_worker.providers.base import ProviderAttempt
 from kata_worker.providers.router import RouteExhausted, Router
 
 PAYLOAD = json.dumps({"source_id": 4, "text": "JSON is a text format.", "prompt": "Write quiz."})
 JOB_ID = 9
-HANDLERS = [course, quiz, summary, syllabus, tag]
+HANDLERS = [course, quiz, summary, tag]
 
 pytestmark = pytest.mark.usefixtures("config_example")
 

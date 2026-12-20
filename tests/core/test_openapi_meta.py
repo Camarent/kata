@@ -59,23 +59,10 @@ def test_bearer_scheme_is_in_components() -> None:
     assert schema["components"]["securitySchemes"]["bearer"] == {"type": "http", "scheme": "bearer"}
 
 
-def test_feature_guard_is_router_level_for_plan_and_syllabi() -> None:
+def test_plan_routes_are_not_in_schema() -> None:
     schema = _schema()
-    plan_ops = [
-        op
-        for path, ops in schema["paths"].items()
-        if path.startswith("/v1/plan")
-        for op in ops.values()
-    ]
-    syllabi_ops = [
-        op
-        for path, ops in schema["paths"].items()
-        if path.startswith("/v1/syllabi")
-        for op in ops.values()
-    ]
 
-    assert plan_ops and all(op["x-kata-feature"] == "planning" for op in plan_ops)
-    assert syllabi_ops and all(op["x-kata-feature"] == "syllabus" for op in syllabi_ops)
+    assert [path for path in schema["paths"] if path.startswith("/v1/plan")] == []
 
 
 def test_route_level_feature_guard_marks_only_its_operation() -> None:

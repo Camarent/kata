@@ -15,7 +15,6 @@ import httpx
 import pytest
 from kata_core.jobs.queue import enqueue
 from kata_core.jobs.runner import load_registry
-from kata_core.planning.syllabus_store import create_syllabus
 from kata_core.quiz.service import generate_payload
 from kata_core.storage.quiz import put_source
 from kata_core.storage.reader_documents import insert_document
@@ -84,11 +83,6 @@ def _reader_payload(conn: Any, uid: int) -> str:
     return json.dumps({"document_id": document})
 
 
-def _syllabus_payload(conn: Any, uid: int) -> str:
-    syllabus = create_syllabus(conn, uid, "Maths", [("Old", "old body")])
-    return json.dumps({"syllabus_id": syllabus.id, "text": ITEM_TEXT})
-
-
 def _source_read_payload(_conn: Any, _uid: int) -> str:
     return json.dumps({"track_id": 1, "body": ITEM_TEXT})
 
@@ -120,11 +114,6 @@ OUTPUT_CASES: list[OutputCase] = [
     ("scan.extract", _extract_payload, {"blocks": [{"id": 1, "concepts": []}]}),
     ("page.summary", _summary_payload, {"raw": "A fraction is a part of a whole."}),
     ("reader.extract", _reader_payload, {"pages": [{"n": 1, "text": ITEM_TEXT}]}),
-    (
-        "syllabus.extract",
-        _syllabus_payload,
-        {"modules": [{"title": "Fractions", "body": ITEM_TEXT}]},
-    ),
     (
         "track.source_read",
         _source_read_payload,

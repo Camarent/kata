@@ -156,7 +156,6 @@ Each row: file, mode (rule above), measured seconds or `not timed`.
 | tests/core/test_api_named_lists.py | integration | not timed |
 | tests/core/test_api_needs_cloud.py | integration | not timed |
 | tests/core/test_api_oidc_settings.py | integration | not timed |
-| tests/core/test_api_plan.py | integration | not timed |
 | tests/core/test_api_progress_wire.py | integration | 1.34 (testing.md durations); 1.42 after (test-speed-report) |
 | tests/core/test_api_quiz.py | integration | not timed |
 | tests/core/test_api_reader.py | integration | not timed |

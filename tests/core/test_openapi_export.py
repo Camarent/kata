@@ -194,9 +194,6 @@ def test_exam_mode_operations_document_error_statuses_and_semantics(
 
 # (method, path, error statuses with a condition, distinctive phrase of a semantics fact or None)
 PLAN_AND_TRACK_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | None]] = [
-    ("get", "/v1/plan/budget", (), None),
-    ("put", "/v1/plan/budget", (422,), "in one transaction"),
-    ("get", "/v1/plan", (), "writes no journal entry"),
     ("post", "/v1/tracks", (422,), "foreign module"),
     ("get", "/v1/tracks", (422,), "newest first"),
     ("get", "/v1/tracks/{track_id}", (404,), "belongs to another user"),
@@ -249,7 +246,6 @@ CONCEPT_LIST_AND_MARK_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | No
     ("delete", "/concepts/{concept_id}/mark", (404,), "Remove the caller's mark"),
     ("post", "/concepts/{concept_id}/aliases", (404, 409), "private alias the caller owns"),
     ("get", "/concepts/{concept_id}/aliases", (404,), "Shared aliases"),
-    ("put", "/concepts/{concept_id}/definition", (404, 403), "a concept the caller owns"),
     ("put", "/concepts/{concept_id}/ignore", (404,), "Its marks stay"),
     ("delete", "/concepts/{concept_id}/ignore", (404,), "lists again"),
     ("delete", "/concepts/{concept_id}", (404, 403), "with its marks, aliases and ignore rows"),
@@ -479,11 +475,7 @@ def test_journal_usage_health_and_jokes_operations_document_error_statuses_and_s
 
 
 # (method, path, error statuses with a condition, distinctive phrase of a semantics fact)
-SYLLABUS_READER_IMPORT_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] = [
-    ("post", "/v1/syllabi", (413, 422), "queued in the same transaction"),
-    ("get", "/v1/syllabi", (422,), "newest first"),
-    ("get", "/v1/syllabi/{syllabus_id}", (404,), "belongs to another user"),
-    ("delete", "/v1/syllabi/{syllabus_id}", (404,), "Delete one syllabus of the caller"),
+READER_IMPORT_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] = [
     ("post", "/reader/documents", (400, 409, 413, 415), "Nothing is stored on a refusal"),
     ("get", "/reader/documents/{document_id}", (404,), "404 for other users' documents"),
     ("get", "/reader/documents/{document_id}/file", (404,), "already gone"),
@@ -497,10 +489,8 @@ SYLLABUS_READER_IMPORT_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] =
 ]
 
 
-@pytest.mark.parametrize(
-    ("method", "path", "statuses", "phrase"), SYLLABUS_READER_IMPORT_OPERATIONS
-)
-def test_syllabus_reader_and_import_operations_document_error_statuses_and_semantics(
+@pytest.mark.parametrize(("method", "path", "statuses", "phrase"), READER_IMPORT_OPERATIONS)
+def test_reader_and_import_operations_document_error_statuses_and_semantics(
     method: str, path: str, statuses: tuple[int, ...], phrase: str
 ) -> None:
     operation = _schema()["paths"][path][method]

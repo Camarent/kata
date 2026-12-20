@@ -5,6 +5,27 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.1] - 2026-12-20
+
+### Added
+
+- drop planning_budget table in migration 0038 with down script
+
+### Fixed
+
+- drop dead links to removed syllabus and triage files
+- drop links to removed syllabi files and sync generated API outputs
+
+### Changed
+
+- delete dead list_all_tracks and list_open_points
+- drop dead links to removed planning tests
+- drop definition route, note planning_budget drop in core doc
+- unlink docs references to removed planning files
+- remove plan routes and their tests
+- drop links to removed syllabus handler and test
+- remove concept definition PUT route
+
 ## [0.6.0] - 2026-12-20
 
 ### Added

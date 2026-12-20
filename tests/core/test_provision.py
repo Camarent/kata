@@ -62,7 +62,6 @@ SCHEMA_TABLES = {
     "syllabus_module_concept",
     "track",
     "track_item",
-    "planning_budget",
     "decision_point",
     "track_goal",
     "track_goal_source",

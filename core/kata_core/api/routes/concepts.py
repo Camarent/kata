@@ -27,7 +27,6 @@ from kata_core.storage.concepts import (
     ignore_concept,
     list_concept_marks_detail,
     list_ignored,
-    set_concept_definition,
     set_concept_mark,
     unignore_concept,
 )
@@ -59,10 +58,6 @@ class ConceptAliasOut(BaseModel):
     concept_id: int
     alias: str
     private: bool
-
-
-class ConceptDefinitionIn(BaseModel):
-    definition: str = Field(max_length=2000)
 
 
 class IgnoredConceptOut(BaseModel):
@@ -219,26 +214,6 @@ def list_concept_aliases_route(concept_id: int, ctx: Caller, conn: Conn) -> list
         ConceptAliasOut(id=alias_id, concept_id=concept_id, alias=alias, private=owner is not None)
         for alias_id, alias, owner in list_concept_aliases(conn, ctx.user_id, concept_id)
     ]
-
-
-@router.put(
-    "/{concept_id}/definition",
-    status_code=204,
-    responses={
-        404: {"description": "concept not visible to the caller"},
-        403: {"description": "concept is shared, so its owner alone edits it"},
-    },
-)
-def put_concept_definition(
-    concept_id: int, body: ConceptDefinitionIn, ctx: Caller, conn: Conn
-) -> Response:
-    """Set the definition of a concept the caller owns. 404 when not visible, 403 when the concept is shared."""
-    _require_concept(conn, ctx.user_id, concept_id)
-    try:
-        set_concept_definition(conn, ctx.user_id, concept_id, body.definition)
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail="shared concept cannot be edited") from exc
-    return Response(status_code=204)
 
 
 @router.get("/ignored", response_model=list[IgnoredConceptOut])

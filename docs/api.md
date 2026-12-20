@@ -9,7 +9,7 @@ This guide covers the core HTTP API, the skill list file format, the database an
 - The schema of every route, the exam-mode `/exam-mode` routes included, is committed in [docs/openapi.json](openapi.json); the route table below is generated from it. Exam-mode request bodies have size caps: `site_host` at most 253 chars, `choices` at most 10 items of 300 chars each, `picked_topic_ids` at most 100 items; an oversized body is 422 before any row is written.
 - Every route except `GET /v1/health/deep` and `GET /v1/oidc/extension-settings` needs `Authorization: Bearer <token>`, an OIDC access token from Pocket ID. A missing or malformed header returns 401 `missing bearer token`. An invalid token returns 401 `invalid or revoked token`.
 - The user id always comes from the token, never from the body or the path.
-- A route marked with a feature (`trainer`, `syllabus`, `planning`) answers 404 with detail `feature disabled: <name>` when that feature is off in the config (`[<name>] enabled`).
+- A route marked with a feature (`trainer`, `planning`) answers 404 with detail `feature disabled: <name>` when that feature is off in the config (`[<name>] enabled`).
 
 ## Routes
 
@@ -62,7 +62,6 @@ Notes:
 | DELETE | /concepts/{concept_id} | user |  | concept_id, authorization | none | 204 none | 403 concept is shared, so it cannot be deleted; 404 concept not visible to the caller; 422 Validation Error |
 | GET | /concepts/{concept_id}/aliases | user |  | concept_id, authorization | none | 200 list of ConceptAliasOut | 404 concept not visible to the caller; 422 Validation Error |
 | POST | /concepts/{concept_id}/aliases | user |  | concept_id, authorization | ConceptAliasIn | 200 ConceptAliasOut | 404 concept not visible to the caller; 409 alias already exists; 422 Validation Error |
-| PUT | /concepts/{concept_id}/definition | user |  | concept_id, authorization | ConceptDefinitionIn | 204 none | 403 concept is shared, so its owner alone edits it; 404 concept not visible to the caller; 422 Validation Error |
 | DELETE | /concepts/{concept_id}/ignore | user |  | concept_id, authorization | none | 204 none | 404 caller does not ignore the concept; 422 Validation Error |
 | PUT | /concepts/{concept_id}/ignore | user |  | concept_id, authorization | none | 204 none | 404 concept not visible to the caller; 422 Validation Error |
 | DELETE | /concepts/{concept_id}/mark | user |  | concept_id, authorization | none | 204 none | 404 caller has no mark on the concept; 422 Validation Error |
@@ -173,9 +172,6 @@ Notes:
 | POST | /v1/lists/{list_id}/topics/{topic_id} | user |  | list_id, topic_id, authorization | none | 200 AddedOut | 404 list or topic not found or not the caller's; 422 Validation Error |
 | GET | /v1/messages | user |  | authorization | none | 200 MessagesOut | 422 Validation Error |
 | GET | /v1/oidc/extension-settings | none |  | none | none | 200 ExtensionSettingsOut | 503 extension sign-in is not configured when [oidc] issuer or extension_client_id is empty |
-| GET | /v1/plan | user | planning | authorization | none | 200 PlanOut | 422 Validation Error |
-| GET | /v1/plan/budget | user | planning | authorization | none | 200 BudgetOut | 422 Validation Error |
-| PUT | /v1/plan/budget | user | planning | authorization | BudgetIn | 200 BudgetOut | 422 negative or non-integer minutes |
 | GET | /v1/review/concepts | user |  | q, state, ids, sort, order, authorization | none | 200 list of ReviewConceptOut | 422 a bad sort or order, or an ids item that is not an integer |
 | GET | /v1/review/tree | user |  | q, state, ids, authorization | none | 200 list of AreaOut | 422 ids is not a comma list of integers |
 | GET | /v1/study/asks/{job_id} | user |  | job_id, authorization | none | 200 AskOut | 404 no study ask with this id for the caller; 422 Validation Error |
@@ -204,10 +200,6 @@ Notes:
 | POST | /v1/study/transcripts/offers/{offer_id}/accept | user |  | offer_id, authorization | none | 200 OfferOut | 404 no open offer with this id for the caller; 422 Validation Error |
 | POST | /v1/study/transcripts/offers/{offer_id}/dismiss | user |  | offer_id, authorization | none | 200 OfferOut | 404 no open offer with this id for the caller; 422 Validation Error |
 | GET | /v1/study/transcripts/{job_id} | user |  | job_id, authorization | none | 200 OffersOut | 404 no transcript ask with this id for the caller; 422 Validation Error |
-| GET | /v1/syllabi | user | syllabus | limit, before_id, authorization | none | 200 SyllabusPageOut | 422 limit outside 1..100 |
-| POST | /v1/syllabi | user | syllabus | authorization | SyllabusIn | 201 SyllabusOut; 202 SyllabusOut | 413 text over [syllabus] max_bytes; 422 blank text or parse error |
-| DELETE | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 204 none | 404 syllabus not found or not the caller's; 422 Validation Error |
-| GET | /v1/syllabi/{syllabus_id} | user | syllabus | syllabus_id, authorization | none | 200 SyllabusOut | 404 syllabus not found or not the caller's; 422 Validation Error |
 | GET | /v1/tracks | user | planning | limit, before_id, authorization | none | 200 TrackPageOut | 422 limit outside 1..100 |
 | POST | /v1/tracks | user | planning | authorization | TrackIn | 201 TrackOut | 422 an item names a module the caller cannot see (nothing is stored) |
 | GET | /v1/tracks/goals | user | planning | track_ids, authorization | none | 200 GoalsBatchOut | 422 more than 50 ids, or an id that is not a positive integer |

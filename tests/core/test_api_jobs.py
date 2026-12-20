@@ -515,13 +515,20 @@ def test_interactive_token_cannot_enqueue_worker_only_kinds(
 ) -> None:
     """Worker-only kinds (quiz.generate, course.publish, ...) answer 403 and queue nothing for a user."""
     headers = _user_token(client, db, cfg, "ana")
-    for kind in ("quiz.generate", "course.publish", "course.unpublish", "syllabus.extract"):
+    for kind in ("quiz.generate", "course.publish", "course.unpublish"):
         resp = client.post("/jobs", json={"kind": kind, "payload": "{}"}, headers=headers)
         assert resp.status_code == 403, kind
     assert (
         client.get("/jobs/next", params={"kind": "quiz.generate"}, headers=headers).status_code
         == 204
     )
+
+
+def test_syllabi_routes_are_gone(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+    """The syllabus import routes were cut: GET and POST on /v1/syllabi answer 404 for a signed-in user."""
+    headers = _user_token(client, db, cfg, "ana")
+    assert client.get("/v1/syllabi", headers=headers).status_code == 404
+    assert client.post("/v1/syllabi", json={}, headers=headers).status_code == 404
 
 
 def test_output_hook_lookup_error_fails_job_at_once(

@@ -70,7 +70,6 @@ def test_example_has_required_sections() -> None:
         "policy",
         "trainer",
         "knowledge",
-        "syllabus",
         "planning",
         "smoke",
         "smoke_local",
