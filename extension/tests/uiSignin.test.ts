@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderSignIn, renderSignedOut } from "../src/ui/panel/signin";
 import { TEXT_APP_NAME, TEXT_CONN_DETAIL } from "../src/ui/strings";
 import type { PanelHandlers } from "../src/types";
@@ -49,6 +49,9 @@ describe("sign-in form", () => {
   it("calls onSignIn with the typed server URL when the form is submitted", async () => {
     const onSignIn = vi.fn(async () => {});
     const screen = renderSignIn(handlers({ onSignIn }), { prefill: "", canCancel: false, connected: false });
+    // The panel attaches the screen before a user can click; a detached form ignores requestSubmit (jsdom 31.3).
+    document.body.append(screen);
+    onTestFinished(() => screen.remove());
     screen.querySelector<WaInput>('wa-input[name="baseUrl"]')!.value = "https://kata.example.org";
     screen.querySelector<HTMLElement>('wa-button[type="submit"]')!.click();
     await vi.waitFor(() => expect(onSignIn).toHaveBeenCalledWith({ baseUrl: "https://kata.example.org" }));
