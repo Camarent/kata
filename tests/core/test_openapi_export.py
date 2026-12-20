@@ -249,7 +249,6 @@ CONCEPT_LIST_AND_MARK_OPERATIONS: list[tuple[str, str, tuple[int, ...], str | No
     ("delete", "/concepts/{concept_id}/mark", (404,), "Remove the caller's mark"),
     ("post", "/concepts/{concept_id}/aliases", (404, 409), "private alias the caller owns"),
     ("get", "/concepts/{concept_id}/aliases", (404,), "Shared aliases"),
-    ("put", "/concepts/{concept_id}/definition", (404, 403), "a concept the caller owns"),
     ("put", "/concepts/{concept_id}/ignore", (404,), "Its marks stay"),
     ("delete", "/concepts/{concept_id}/ignore", (404,), "lists again"),
     ("delete", "/concepts/{concept_id}", (404, 403), "with its marks, aliases and ignore rows"),

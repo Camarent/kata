@@ -78,24 +78,21 @@ def test_alias_of_hidden_concept_is_404_and_other_user_sees_no_alias(
     )
 
 
-def test_definition_is_stored_and_hidden_concept_is_404(
+def test_definition_put_route_is_removed(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
     a = _token_for(client, db, cfg, "ana")
-    b = _token_for(client, db, cfg, "ben")
     topic_id = _shared_topic(client, a, "python")
     concept_id = _concept(client, a, topic_id, "free variables")
     put = client.put(
         f"/concepts/{concept_id}/definition", json={"definition": "names bound outside"}, headers=a
     )
-    assert put.status_code == 204
+    assert put.status_code == 404
     with db.connect() as conn:
         row = conn.execute(
             "SELECT definition FROM concepts WHERE id = %s", (concept_id,)
         ).fetchone()
-    assert row is not None and row[0] == "names bound outside"
-    denied = client.put(f"/concepts/{concept_id}/definition", json={"definition": "x"}, headers=b)
-    assert denied.status_code == 404
+    assert row is not None and row[0] == ""
 
 
 def test_ignore_lists_then_restores(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
@@ -149,36 +146,6 @@ def test_shared_concept_cannot_be_deleted(
     with db.connect() as conn:
         shared_id = create_concept(conn, topic_id, "shared idea", None)
     assert client.delete(f"/concepts/{shared_id}", headers=a).status_code == 403
-
-
-def test_definition_on_shared_concept_is_403_and_unchanged(
-    client: TestClient, db: ScratchDatabase, cfg: Config
-) -> None:
-    a = _token_for(client, db, cfg, "ana")
-    topic_id = _shared_topic(client, a, "python")
-    with db.connect() as conn:
-        shared_id = create_concept(conn, topic_id, "shared idea", None)
-    put = client.put(f"/concepts/{shared_id}/definition", json={"definition": "edited"}, headers=a)
-    assert put.status_code == 403
-    with db.connect() as conn:
-        row = conn.execute("SELECT definition FROM concepts WHERE id = %s", (shared_id,)).fetchone()
-    assert row is not None and row[0] == ""
-
-
-def test_definition_over_2000_chars_is_422(
-    client: TestClient, db: ScratchDatabase, cfg: Config
-) -> None:
-    a = _token_for(client, db, cfg, "ana")
-    topic_id = _shared_topic(client, a, "python")
-    concept_id = _concept(client, a, topic_id, "free variables")
-    too_long = client.put(
-        f"/concepts/{concept_id}/definition", json={"definition": "x" * 2001}, headers=a
-    )
-    assert too_long.status_code == 422
-    at_limit = client.put(
-        f"/concepts/{concept_id}/definition", json={"definition": "x" * 2000}, headers=a
-    )
-    assert at_limit.status_code == 204
 
 
 def test_alias_over_200_chars_is_422(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:

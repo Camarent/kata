@@ -955,20 +955,6 @@
         "title": "ConceptCheckOut",
         "type": "object"
       },
-      "ConceptDefinitionIn": {
-        "properties": {
-          "definition": {
-            "maxLength": 2000,
-            "title": "Definition",
-            "type": "string"
-          }
-        },
-        "required": [
-          "definition"
-        ],
-        "title": "ConceptDefinitionIn",
-        "type": "object"
-      },
       "ConceptIdsIn": {
         "properties": {
           "concept_ids": {
@@ -6918,77 +6904,6 @@
           }
         ],
         "summary": "Create Concept Alias Route",
-        "x-kata-auth": "user"
-      }
-    },
-    "/concepts/{concept_id}/definition": {
-      "put": {
-        "description": "Set the definition of a concept the caller owns. 404 when not visible, 403 when the concept is shared.",
-        "operationId": "put_concept_definition_concepts__concept_id__definition_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "concept_id",
-            "required": true,
-            "schema": {
-              "title": "Concept Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConceptDefinitionIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "403": {
-            "description": "concept is shared, so its owner alone edits it"
-          },
-          "404": {
-            "description": "concept not visible to the caller"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Put Concept Definition",
         "x-kata-auth": "user"
       }
     },

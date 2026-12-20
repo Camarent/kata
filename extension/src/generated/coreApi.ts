@@ -32,7 +32,6 @@ export interface Schemas {
   ConceptAliasIn: { alias: string; };
   ConceptAliasOut: { alias: string; concept_id: number; id: number; private: boolean; };
   ConceptCheckOut: { concept_id: number; evidence: string | Schemas["EvidenceOut"][]; label: string; source: string; state: string; };
-  ConceptDefinitionIn: { definition: string; };
   ConceptIdsIn: { concept_ids: number[]; };
   ConceptIn: { label: string; topic_id: number; };
   ConceptListOut: { added_at: string; concept_id: number; label: string; last_viewed_at: string | null; relevance: number; state: string; };
@@ -364,7 +363,6 @@ export interface Routes {
   "POST /v1/tracks/{track_id}/goals/{goal_id}/list": { path: { track_id: number; goal_id: number; }; query: Record<string, never>; body: Schemas["ListIn"]; response: Schemas["GoalListOut"]; status: 201; };
   "POST /v1/tracks/{track_id}/goals/{goal_id}/sources": { path: { track_id: number; goal_id: number; }; query: Record<string, never>; body: Schemas["kata_core__api__routes__track_goals__SourceIn"]; response: Schemas["kata_core__api__routes__track_goals__SourceOut"]; status: 201; };
   "POST /v1/tracks/{track_id}/source-reads": { path: { track_id: number; }; query: Record<string, never>; body: Schemas["SourceReadIn"]; response: Schemas["SourceReadQueuedOut"]; status: 202; };
-  "PUT /concepts/{concept_id}/definition": { path: { concept_id: number; }; query: Record<string, never>; body: Schemas["ConceptDefinitionIn"]; response: void; status: 204; };
   "PUT /concepts/{concept_id}/ignore": { path: { concept_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "PUT /concepts/{concept_id}/mark": { path: { concept_id: number; }; query: Record<string, never>; body: Schemas["ConceptMarkIn"]; response: Schemas["ConceptMarkOut"]; status: 200; };
   "PUT /marks/{topic_id}": { path: { topic_id: number; }; query: Record<string, never>; body: Schemas["MarkIn"]; response: Schemas["MarkOut"]; status: 200; };

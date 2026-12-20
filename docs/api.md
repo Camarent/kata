@@ -62,7 +62,6 @@ Notes:
 | DELETE | /concepts/{concept_id} | user |  | concept_id, authorization | none | 204 none | 403 concept is shared, so it cannot be deleted; 404 concept not visible to the caller; 422 Validation Error |
 | GET | /concepts/{concept_id}/aliases | user |  | concept_id, authorization | none | 200 list of ConceptAliasOut | 404 concept not visible to the caller; 422 Validation Error |
 | POST | /concepts/{concept_id}/aliases | user |  | concept_id, authorization | ConceptAliasIn | 200 ConceptAliasOut | 404 concept not visible to the caller; 409 alias already exists; 422 Validation Error |
-| PUT | /concepts/{concept_id}/definition | user |  | concept_id, authorization | ConceptDefinitionIn | 204 none | 403 concept is shared, so its owner alone edits it; 404 concept not visible to the caller; 422 Validation Error |
 | DELETE | /concepts/{concept_id}/ignore | user |  | concept_id, authorization | none | 204 none | 404 caller does not ignore the concept; 422 Validation Error |
 | PUT | /concepts/{concept_id}/ignore | user |  | concept_id, authorization | none | 204 none | 404 concept not visible to the caller; 422 Validation Error |
 | DELETE | /concepts/{concept_id}/mark | user |  | concept_id, authorization | none | 204 none | 404 caller has no mark on the concept; 422 Validation Error |
