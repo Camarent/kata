@@ -58,7 +58,7 @@ function HlMenuBody(props: HlMenuBodyProps): ComponentChild {
     "div",
     { className: "hl-hover-menu" },
     h("div", { className: "concept-line" }, h("h2", { className: "concept" }, item.label), slot(props.chip)),
-    h(ConceptTooltip, { explanation: item.definition, sources: [] }),
+    h(ConceptTooltip, { explanation: item.definition, sources: item.sources ?? [] }),
     merges.length > 0 &&
       h(
         "p",
