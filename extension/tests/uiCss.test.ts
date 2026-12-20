@@ -282,6 +282,11 @@ describe("panel and card stylesheets", () => {
     expect(SHARED_RULES_CSS).toMatch(tint);
   });
 
+  it("drops the scan row rules: no scan-results rule styles an rrow or also-known element", () => {
+    expect(SCAN_ROWS_CSS).not.toMatch(/\.rrow\b/);
+    expect(SCAN_ROWS_CSS).not.toMatch(/\.also-known\b/);
+  });
+
   it("narrows the track create inputs to 20rem, the reference form width", () => {
     expect(PANEL_CSS).toContain(".track-create input { max-width: 20rem; }");
   });

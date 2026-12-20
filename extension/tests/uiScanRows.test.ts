@@ -81,10 +81,6 @@ describe("failed scan error text", () => {
 });
 
 describe("scan row css", () => {
-  it("has a rule for the row actions", () => {
-    expect(SCAN_ROWS_CSS).toContain(".scan-results .rrow .btn");
-  });
-
   it("uses no hex colour", () => {
     expect(SCAN_ROWS_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
