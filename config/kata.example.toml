@@ -118,10 +118,10 @@ max_blocks_per_job = 40
 
 [retrieval]
 embedder = "fake"
-model_name = ""
+model_name = "intfloat/multilingual-e5-small"
 rrf_k = 60
 candidate_limit = 50
-dimensions = 64
+dimensions = 384
 
 [lesson_check]
 min_score = 0.02
