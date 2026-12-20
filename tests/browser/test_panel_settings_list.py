@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
+from browser.panel_page import PANEL_WAIT_SECONDS, click_retrying_stale, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 from browser.waits import page_text, wait_text
@@ -45,12 +45,8 @@ def _wait_for_tabs(driver: Any) -> None:
 
 def _open_settings_tab(driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    stale = pytest.importorskip("selenium.common.exceptions").StaleElementReferenceException
-    # The panel can redraw right after its tabs appear; retry the click when it hits a detached node.
-    clicker = webdriver_support.WebDriverWait(
-        driver, PANEL_WAIT_SECONDS, ignored_exceptions=(stale,)
-    )
-    clicker.until(lambda d: d.find_element("css selector", SETTINGS_TAB_SELECTOR).click() or True)
+    # The panel can redraw right after its tabs appear; click_retrying_stale finds the tab again when it goes stale.
+    click_retrying_stale(driver, SETTINGS_TAB_SELECTOR)
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     wait.until(
         lambda d: d.execute_script(f"return !!document.querySelector('{HOME_ROW_SELECTOR}')")
@@ -60,7 +56,7 @@ def _open_settings_tab(driver: Any) -> None:
 def _open_models_page(driver: Any) -> None:
     """From the settings home, open the Models page where the local model host input lives."""
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    driver.find_element("css selector", MODELS_BUTTON_SELECTOR).click()
+    click_retrying_stale(driver, MODELS_BUTTON_SELECTOR)
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     wait.until(
         lambda d: d.execute_script(f"return !!document.querySelector('{HOST_INPUT_SELECTOR}')")

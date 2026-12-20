@@ -63,13 +63,13 @@ const GRAPH_TOPICS: GraphTopicOut[] = [
   {
     id: 1,
     name: "Systems",
-    concepts: [{ id: 7, name: "Pregel" }],
+    concepts: [{ id: 7, name: "Pregel", trust: "high" }],
     children: [],
   },
   {
     id: 2,
     name: "Unrelated",
-    concepts: [{ id: 99, name: "Elsewhere" }],
+    concepts: [{ id: 99, name: "Elsewhere", trust: "high" }],
     children: [],
   },
 ];
