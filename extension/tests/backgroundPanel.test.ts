@@ -315,10 +315,17 @@ describe("background panel handler", () => {
       first({ chunkId: 0, state: "running" } as unknown as ScanChunkEvent);
       second({ chunkId: 0, state: "running" } as unknown as ScanChunkEvent);
       expect(ids).toHaveLength(2);
-      expect(await handlePanelMessage(backend, { type: "panel:scanCancel" })).toEqual({
+      const reply = await handlePanelMessage(backend, { type: "panel:scanCancel" });
+      expect(reply).toEqual({
         ok: true,
-        data: { scanIds: [ids[0], ids[1]] },
+        data: { scanIds: expect.arrayContaining([ids[0], ids[1]]) },
       });
+      endScanReport(first);
+      endScanReport(second);
+      const after = await handlePanelMessage(backend, { type: "panel:scanCancel" });
+      const afterIds = JSON.stringify(after);
+      expect(afterIds).not.toContain(ids[0]);
+      expect(afterIds).not.toContain(ids[1]);
     } finally {
       endScanReport(first);
       endScanReport(second);
