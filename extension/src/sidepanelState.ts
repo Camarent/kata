@@ -64,6 +64,8 @@ export interface ScanProgress {
   stopped?: boolean;
   /** Id of the scan run the strip shows, from its progress events; absent until one arrives. */
   scanId?: string;
+  /** Ids of the scan runs Stop cancelled: their late events stay held; a run with another id is a new scan. */
+  cancelledScanIds?: ReadonlyArray<string>;
   chunks: ScanStripChunk[];
 }
 

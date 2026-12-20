@@ -74,12 +74,26 @@ export function shownHighlights(result: ConceptScanResult): Map<string, Highligh
   return new Map(highlightsOf(result, result.blocks).map((item): [string, HighlightResult] => [item.blockId, item]));
 }
 
-/** Id of the scan run that reported last; Stop reads it so the panel knows which run it stopped. */
-let latestScanId: string | undefined;
+/** A scan run's chunk reporter, as `reportChunks` returns it. */
+type ScanReporter = (event: ScanChunkEvent) => void;
 
-/** The scan id of the run that reported last, or undefined before any scan ran in this page session. */
-export function currentScanId(): string | undefined {
-  return latestScanId;
+/** The scan id of each reporter, by reporter. */
+const scanIdOfReporter = new WeakMap<ScanReporter, string>();
+
+/** The reporters of the scan runs that report now; a run leaves the set when `endScanReport` ends it. */
+const runningReporters = new Set<ScanReporter>();
+
+/** The scan ids of the runs that report now: Stop reads them so the panel knows which runs it stopped. */
+export function currentScanIds(): ReadonlyArray<string> {
+  return [...runningReporters].flatMap((report) => {
+    const scanId = scanIdOfReporter.get(report);
+    return scanId === undefined ? [] : [scanId];
+  });
+}
+
+/** Ends a scan run: its id leaves `currentScanIds`. */
+export function endScanReport(report: ScanReporter): void {
+  runningReporters.delete(report);
 }
 
 /**
@@ -92,11 +106,10 @@ export function reportChunks(
   api: ChromeLike,
   tabId: number,
   shown: Map<string, HighlightResult> = new Map(),
-): (event: ScanChunkEvent) => void {
+): ScanReporter {
   // One id per reporter: the scan run's events share it, so the panel tells a stopped scan's late events apart.
   const scanId = globalThis.crypto.randomUUID();
-  latestScanId = scanId;
-  return (event) => {
+  const reporter: ScanReporter = (event) => {
     const progress: ScanProgressMessage = {
       type: "scan:progress",
       scanId,
@@ -120,6 +133,9 @@ export function reportChunks(
       api.tabs.sendMessage(tabId, { type: "highlight", results: [...shown.values()] }).catch(() => undefined);
     }
   };
+  scanIdOfReporter.set(reporter, scanId);
+  runningReporters.add(reporter);
+  return reporter;
 }
 
 /** The token store, the OIDC session and the bearer source of the core client, over one storage area. */
@@ -180,7 +196,13 @@ export function createBackend(
   /** Scans one tab's page and starts its rescan when the scan succeeds; the Scan button and a page load both use it. */
   const scanTabPage = async (session: Session, tabId: number, url: string, signal?: AbortSignal) => {
     const pageKey = pageKeyOf(url);
-    const result = await scanner.scanPage(session, tabId, pageKey, signal, reportChunks(api, tabId));
+    const report = reportChunks(api, tabId);
+    let result: Awaited<ReturnType<typeof scanner.scanPage>>;
+    try {
+      result = await scanner.scanPage(session, tabId, pageKey, signal, report);
+    } finally {
+      endScanReport(report);
+    }
     if (!("error" in result)) {
       // No concept in this scan: clear the marks an earlier scan left on the tab.
       if (result.blocks.length === 0) api.tabs.sendMessage(tabId, { type: "highlight", results: [] }).catch(() => undefined);
@@ -265,7 +287,20 @@ export function createBackend(
 
     async retryScanChunk(chunkId, signal) {
       const session = await requireSession();
-      return scanner.retryChunk(session, chunkId, (watched) => reportChunks(api, watched.tabId, shownHighlights(watched.result)), signal);
+      let report: ScanReporter | undefined;
+      try {
+        return await scanner.retryChunk(
+          session,
+          chunkId,
+          (watched) => {
+            report = reportChunks(api, watched.tabId, shownHighlights(watched.result));
+            return report;
+          },
+          signal,
+        );
+      } finally {
+        if (report !== undefined) endScanReport(report);
+      }
     },
 
     async chooseConcept(topicId, word, conceptId) {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireBackground } from "../src/background";
-import { createBackend, reportChunks, shownHighlights, type Backend } from "../src/backgroundBackend";
+import { createBackend, endScanReport, reportChunks, shownHighlights, type Backend } from "../src/backgroundBackend";
 import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "../src/conceptScan";
 import { createConceptScanner } from "../src/backgroundRescan";
 import { createPublishBackend } from "../src/backgroundBackendPublish";
@@ -295,6 +295,34 @@ describe("background panel handler", () => {
     expect(await second).toEqual({ ok: true, data: { error: "scan cancelled" } });
     expect(scans[0].signal?.aborted).toBe(true);
     expect(scans[1].signal?.aborted).toBe(true);
+  });
+
+  it("a cancel reply names every scan run that reports, not only the last one", async () => {
+    const { backend } = scanBackend();
+    const ids: string[] = [];
+    const api = {
+      runtime: {
+        sendMessage(message: { scanId?: string }) {
+          if (message.scanId !== undefined) ids.push(message.scanId);
+          return Promise.resolve(undefined);
+        },
+      },
+      tabs: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const first = reportChunks(api, TAB);
+    const second = reportChunks(api, TAB);
+    try {
+      first({ chunkId: 0, state: "running" } as unknown as ScanChunkEvent);
+      second({ chunkId: 0, state: "running" } as unknown as ScanChunkEvent);
+      expect(ids).toHaveLength(2);
+      expect(await handlePanelMessage(backend, { type: "panel:scanCancel" })).toEqual({
+        ok: true,
+        data: { scanIds: [ids[0], ids[1]] },
+      });
+    } finally {
+      endScanReport(first);
+      endScanReport(second);
+    }
   });
 
   it("an older scan that ends does not clear the cancel of the newer scan", async () => {
