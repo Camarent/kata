@@ -205,7 +205,7 @@ The daily notification needs the `notifications` permission. `extension/manifest
 
 The floating card and the side panel draw each control with the same module, so the markup matches (the parity tests compare the two).
 
-- State buttons: `renderStateMenu` ([extension/src/ui/stateMenu.ts](../../extension/src/ui/stateMenu.ts)) draws New, Learning and Known in the `STATE_ORDER` order. The current state has `aria-pressed="true"`; there is no separate reset or "I know this" button. The element is `button` or `wa-button` (`StateButtonTag`); both tags render the same states.
+- State buttons: `renderStateMenu` ([extension/src/ui/stateMenu.ts](../../extension/src/ui/stateMenu.ts)) draws New, Learning and Known in the `STATE_ORDER` order. The current state has `aria-pressed="true"`; there is no separate reset button. The element is `button` or `wa-button` (`StateButtonTag`); both tags render the same states.
 - Sort: `SortControl` and `renderSortControl` ([extension/src/ui/sortControl.tsx](../../extension/src/ui/sortControl.tsx)) draw two dropdowns, the key and the order. The labels are `SORT_TEXT` ([extension/src/ui/sortText.ts](../../extension/src/ui/sortText.ts)). Each list passes its own key set.
 - Tooltips: `ConceptTooltip` ([extension/src/ui/conceptTooltip.tsx](../../extension/src/ui/conceptTooltip.tsx)) shows the concept explanation and its references; `referenceLabel` in [extension/src/ui/conceptTooltipText.ts](../../extension/src/ui/conceptTooltipText.ts) turns a stored source into a URL or a file name without its path.
 - Empty and error strips: `emptyScanStrip` and `errorBanner` ([extension/src/ui/panel/scanStrip.ts](../../extension/src/ui/panel/scanStrip.ts)) are the only strip and banner markup; their CSS lives once in the shared sheet.
