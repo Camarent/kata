@@ -3,7 +3,7 @@ import { el } from "./dom";
 import { mountPreact } from "./jsx/mount";
 import { INLINE_PENDING_COPY } from "./strings";
 
-export interface ConfirmOptions {
+interface ConfirmOptions {
   message: string;
   confirmLabel: string;
   cancelLabel?: string;

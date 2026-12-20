@@ -3,7 +3,7 @@ import { mountPreact } from "../jsx/mount";
 import { EXAM_MODE_TEXT } from "../strings";
 
 /** One parsed question on the confirmation screen; `kept` is the untick state. */
-export interface ImportQuestionRow {
+interface ImportQuestionRow {
   position: number;
   question: string;
   choices: readonly string[];
@@ -13,7 +13,7 @@ export interface ImportQuestionRow {
 }
 
 /** One concept on the confirmation screen: a new name or an existing concept the answers match. Listed only: core saves concepts itself. */
-export interface ImportConceptRow {
+interface ImportConceptRow {
   key: string;
   label: string;
   kind: "new" | "updated";

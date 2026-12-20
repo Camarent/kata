@@ -45,7 +45,7 @@ export function defaultReadSource(
 }
 
 /** What the add-source handlers need from the panel: its state, message sender, redraw and the back step to the detail. */
-export interface SourceAddDeps {
+interface SourceAddDeps {
   state: PanelState;
   send: <T>(message: PanelMessage) => Promise<T>;
   draw: () => void;

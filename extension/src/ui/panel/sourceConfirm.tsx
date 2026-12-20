@@ -7,7 +7,7 @@ import type { TrackTree, TrackTreePath } from "../../trackTree";
 const [TITLE, NOTE, REMOVE, ADD, CANCEL, FAILED, ADD_FAILED] = TEXT_SOURCE_CONFIRM_TREE;
 
 /** Props of the confirm-new-topics screen: the area > topic > concept tree and whether the read failed. */
-export interface SourceConfirmProps {
+interface SourceConfirmProps {
   tree: TrackTree;
   failed: boolean;
   /** Why the read failed, shown as plain text under the failed line; unset when the read did not fail. */

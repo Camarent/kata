@@ -17,7 +17,7 @@ const {
   drag: DRAG_LABEL,
 } = PIN_TEXT;
 /** The bar's count alerts from this many new concepts up; below it the bar shows the plain name. */
-export const NEW_ALERT_MIN = 3;
+const NEW_ALERT_MIN = 3;
 const [OPEN_COLLAPSED_LABEL] = TEXT_PIN_COLLAPSED;
 /** Drag grip glyph: a 2 by 3 dot grid, two columns. The grip's title carries the label. */
 const GRIP_GLYPH = "⠿";

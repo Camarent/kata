@@ -33,12 +33,12 @@ export interface KeepalivePort {
 }
 
 /** The part of the runtime API the background uses to receive keepalive ports. */
-export interface KeepaliveReceiverRuntime {
+interface KeepaliveReceiverRuntime {
   onConnect: { addListener(listener: (port: { name: string }) => void): void };
 }
 
 /** The part of the runtime API the side panel uses to open a keepalive port. */
-export interface KeepaliveSenderRuntime {
+interface KeepaliveSenderRuntime {
   connect(info: { name: string }): KeepalivePort;
 }
 

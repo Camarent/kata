@@ -51,7 +51,7 @@ export interface TrackDetailView {
 }
 
 /** One source of the track's first goal: its label and the date it was added (YYYY-MM-DD). */
-export interface TrackSourceRow {
+interface TrackSourceRow {
   label: string;
   added: string;
 }

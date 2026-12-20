@@ -12,7 +12,7 @@ import { OVERLAY_HOST_ID, overlayMount, overlayRoot } from "./shadowHost";
 const NOTICE_ID = "kata-exam-unreadable";
 
 /** The notice box; its placement and colours come from the cardCss rule for kata-exam-unreadable. */
-export function ExamUnreadable(): JSX.Element {
+function ExamUnreadable(): JSX.Element {
   return (
     <div id={NOTICE_ID} class="kata-exam-unreadable" role="status">
       {EXAM_MODE_TEXT.unreadableText}

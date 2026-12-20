@@ -1,17 +1,17 @@
 /** One concept as the track tree reads it: its id and the label shown on its row. */
-export interface TrackTreeConcept {
+interface TrackTreeConcept {
   readonly id: number;
   readonly label: string;
 }
 
 /** One topic of an area and the concepts under it. */
-export interface TrackTreeTopic {
+interface TrackTreeTopic {
   readonly topic: string;
   readonly concepts: readonly TrackTreeConcept[];
 }
 
 /** One area of the tree and the topics under it. */
-export interface TrackTreeArea {
+interface TrackTreeArea {
   readonly area: string;
   readonly topics: readonly TrackTreeTopic[];
 }

@@ -1,7 +1,7 @@
 import { h, render, type ClassAttributes, type ComponentType, type HTMLAttributes } from "preact";
 
 /** A Web Awesome form control: a custom element whose value and checked state are properties, not attributes. */
-export type WaControl = HTMLElement & { value: string; checked: boolean };
+type WaControl = HTMLElement & { value: string; checked: boolean };
 
 /** Props of a Web Awesome element in Preact JSX: the common HTML attributes plus the ones the panel sets. */
 type WaElementProps<TElement extends EventTarget> = HTMLAttributes<TElement> &

@@ -31,7 +31,7 @@ export interface ScanRunDeps {
 }
 
 /** The scan state of the card host and the actions that change it. */
-export interface ScanRun {
+interface ScanRun {
   scan(): Promise<void>;
   cancelScan(): void;
   showSummary(): void;

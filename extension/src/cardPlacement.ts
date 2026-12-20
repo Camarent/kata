@@ -2,13 +2,13 @@
 export type AnchorRect = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
 
 /** Gap between the pin's box and the cards, in px. shortcut: a literal, not the --space-2 token; read the token from CSS when the cards need it. */
-export const CARD_PIN_GAP_PX = 8;
+const CARD_PIN_GAP_PX = 8;
 
 /**
  * Top-left of a box of `size` beside `anchor`: above the anchor with right edges aligned; below it when there is
  * no room above; left-aligned to the anchor when there is no room to its left. Clamped inside the viewport.
  */
-export function anchoredBox(
+function anchoredBox(
   anchor: AnchorRect,
   size: { width: number; height: number },
   viewport: { width: number; height: number },

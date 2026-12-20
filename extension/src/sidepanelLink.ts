@@ -5,7 +5,7 @@ import type { PanelState } from "./sidepanelState";
 import type { StorageArea } from "./tokenStore";
 
 /** What the link probe needs; bootPanel passes the panel's own state, storage and redraw. */
-export interface LinkProbeDeps {
+interface LinkProbeDeps {
   state: PanelState;
   area: StorageArea;
   draw: () => void;
@@ -13,7 +13,7 @@ export interface LinkProbeDeps {
 }
 
 /** The probe: `run` checks now, `start` runs once and then on the repeat timer, `stop` ends the timer. */
-export interface LinkProbe {
+interface LinkProbe {
   run(): Promise<void>;
   start(): void;
   stop(): void;

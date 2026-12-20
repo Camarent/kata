@@ -64,7 +64,7 @@ function engineStatusLine(last: LastEngine | null, missing: EngineMissing | null
 }
 
 /** Dependencies of the page: storage, the test fetch, the permission API, the panel state, redraw and the usage read. */
-export interface CloudKeyDeps {
+interface CloudKeyDeps {
   area: StorageArea;
   fetchFn: CloudFetch;
   permissions: LoopbackPermissionsApi;

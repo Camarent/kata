@@ -4,13 +4,13 @@ import type { PanelState } from "./sidepanelState";
 import type { IgnoredClient, IgnoredRowView } from "./ui/panel/ignoredList";
 
 /** Sends one panel message and returns its data; the same sender the boot module uses. */
-export type PanelSend = <T>(message: PanelMessage) => Promise<T>;
+type PanelSend = <T>(message: PanelMessage) => Promise<T>;
 
 /**
  * Ignored concepts for the ignored list page, from the panel:ignored reply.
  * The caller passes the panel state and its message sender.
  */
-export async function loadIgnored(state: PanelState, send: PanelSend): Promise<void> {
+async function loadIgnored(state: PanelState, send: PanelSend): Promise<void> {
   const list = await send<IgnoredConcept[]>({ type: "panel:ignored" });
   state.ignored = list.map((concept): IgnoredRowView => ({ conceptId: concept.concept_id, label: concept.label }));
 }

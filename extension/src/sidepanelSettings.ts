@@ -35,7 +35,7 @@ export async function requestActiveSite(api: SiteGrantApi): Promise<string> {
 }
 
 /** Dependencies of the settings page handlers: storage, the panel state, redraw and the sign-out. */
-export interface SettingsPagesDeps {
+interface SettingsPagesDeps {
   area: StorageArea;
   state: PanelState;
   draw: () => void;

@@ -39,7 +39,7 @@ export interface ServerSignIn {
 }
 
 /** The active page picked for the add-source screen. */
-export interface PagePick {
+interface PagePick {
   url: string;
   text: string;
 }

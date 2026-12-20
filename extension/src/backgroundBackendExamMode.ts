@@ -41,7 +41,7 @@ export interface ExamModeDeps {
 }
 
 /** The exam-mode methods of the Backend, built over the shared deps. */
-export type ExamModeBackend = Pick<
+type ExamModeBackend = Pick<
   Backend,
   | "examModeStart"
   | "examModeEnd"

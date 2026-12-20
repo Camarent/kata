@@ -9,12 +9,12 @@ import { answerMatchQuestion, listConceptMerges, listMatchQuestions, undoMerge, 
 import type { PanelState } from "./sidepanelState";
 
 /** The concept ids of the questions, each once: the scan tab lists the merges of these concepts. */
-export function questionConceptIds(questions: readonly MatchQuestion[]): number[] {
+function questionConceptIds(questions: readonly MatchQuestion[]): number[] {
   return [...new Set(questions.map((question) => question.from_concept_id))];
 }
 
 /** The merges of each concept, one entry per merge id. A failed concept call is skipped; the other concepts still land. */
-export async function mergeReasonsOf(client: CoreClient, conceptIds: readonly number[]): Promise<MergeReason[]> {
+async function mergeReasonsOf(client: CoreClient, conceptIds: readonly number[]): Promise<MergeReason[]> {
   const replies = await Promise.allSettled(conceptIds.map((conceptId) => listConceptMerges(client, conceptId)));
   const byId = new Map<number, MergeReason>();
   for (const reply of replies) {
@@ -25,7 +25,7 @@ export async function mergeReasonsOf(client: CoreClient, conceptIds: readonly nu
 }
 
 /** The match handlers' dependencies: the panel state, its redraw and status line, the open-session client, and the error text. */
-export interface MatchHandlerDeps {
+interface MatchHandlerDeps {
   state: PanelState;
   draw: () => void;
   notice: (text: string) => void;

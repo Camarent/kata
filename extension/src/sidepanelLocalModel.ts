@@ -47,7 +47,7 @@ export {
 } from "./ui/panel/LocalModelForm";
 
 /** Notice shown after a save succeeded. */
-export const LOCAL_MODEL_SAVED_NOTICE = "Saved.";
+const LOCAL_MODEL_SAVED_NOTICE = "Saved.";
 
 /** Failure code of a failed modelhost job that stored no code: the unknown row of the failure table. */
 const NO_FAILURE_CODE = "unknown";

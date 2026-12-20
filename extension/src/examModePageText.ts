@@ -27,7 +27,7 @@ export function pageTextOf(doc: Document): string {
 }
 
 /** Decides whether a page url may send its page text now: at most once per PAGE_TEXT_MIN_INTERVAL_MS. */
-export interface PageTextLimiter {
+interface PageTextLimiter {
   allow(url: string): boolean;
 }
 

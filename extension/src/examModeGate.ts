@@ -6,7 +6,7 @@ import type { TopicOverview, Joke, JokeSource, MiniQuestion, SummaryReply } from
 import type { ModelhostResult } from "./messages";
 
 /** The one question the gate asks: is an exam session on? `ExamModeFlag` satisfies it. */
-export interface ExamFlagLike {
+interface ExamFlagLike {
   isOn(): boolean;
 }
 

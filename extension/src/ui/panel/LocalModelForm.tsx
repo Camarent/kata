@@ -45,7 +45,7 @@ export function localModelStatusText(probe: ProbeResult | null): string {
 }
 
 /** Class of the answer line: a failed check gets the error colour (`err`), so it stands out from the ok state. */
-export function localModelStatusClass(probe: ProbeResult | null): string {
+function localModelStatusClass(probe: ProbeResult | null): string {
   if (probe === null) return "local-model-status";
   return probe.ok ? "local-model-status ok" : "local-model-status err";
 }

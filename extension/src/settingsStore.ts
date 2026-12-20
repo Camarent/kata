@@ -13,11 +13,11 @@ export const SETTINGS_KEYS = {
 } as const;
 
 /** Theme choices. "system" follows the browser setting. */
-export const THEMES = ["light", "dark", "system"] as const;
+const THEMES = ["light", "dark", "system"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** Defaults used when a key is missing or holds a bad value. */
-export const SETTINGS_DEFAULTS = {
+const SETTINGS_DEFAULTS = {
   autoScanSites: [] as readonly string[],
   jokesEnabled: true,
   jokeIntervalHours: 2,
@@ -52,7 +52,7 @@ function isEpochMs(value: unknown): value is number {
 const MS_PER_HOUR = 60 * 60 * 1000;
 
 /** True when a joke is due: none shown yet, or at least intervalHours passed since shownAt (epoch ms). */
-export function isJokeDue(shownAt: number | null, intervalHours: number, nowMs: number): boolean {
+function isJokeDue(shownAt: number | null, intervalHours: number, nowMs: number): boolean {
   return shownAt === null || nowMs - shownAt >= intervalHours * MS_PER_HOUR;
 }
 

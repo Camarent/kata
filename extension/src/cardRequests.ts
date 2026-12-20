@@ -18,7 +18,7 @@ export interface RequestRuntime {
 }
 
 /** Counts concepts of a scan result by state; a concept with no id is counted once per mention. */
-export function countConcepts(result: ConceptScanResult): PageCounts {
+function countConcepts(result: ConceptScanResult): PageCounts {
   const counts: PageCounts = { new: 0, learning: 0, known: 0 };
   for (const block of result.blocks) {
     if (block.skipped) continue;

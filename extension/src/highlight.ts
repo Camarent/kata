@@ -22,9 +22,9 @@ export const STYLE_ID = "kata-highlight-style";
 /** Class of the word span wrapped around each concept word in a block. */
 export const CLASS_HL = "hl";
 /** Attribute on a word span holding its concept id; absent when the concept is null. */
-export const ATTR_CONCEPT = "data-kata-concept";
+const ATTR_CONCEPT = "data-kata-concept";
 /** Marker attribute on every word span this module creates; unwrap touches only marked spans. */
-export const ATTR_HL = "data-kata-hl";
+const ATTR_HL = "data-kata-hl";
 
 /** Highlight rules; the colours are the fallbacks of the page-level custom properties. */
 const HIGHLIGHT_CSS = `

@@ -34,7 +34,7 @@ export type ScanChunkState = "waiting" | "running" | "done" | "failed" | "skippe
  * The state of one chunk (one text block of the page); `chunkId` is its index in the page.
  * `code` and `detail` are set only on a failed chunk whose job stored a failure code: the code and the per-provider outcomes.
  */
-export interface ScanChunkStatus {
+interface ScanChunkStatus {
   chunkId: number;
   state: ScanChunkState;
   reason?: string;
@@ -78,7 +78,7 @@ export function extractedChunks<T extends { chunkId: number; state: ScanChunkSta
     .sort((a, b) => a.chunkId - b.chunkId);
 }
 
-export interface ConceptScanOptions {
+interface ConceptScanOptions {
   /** Delay between two `jobStatus` polls, in milliseconds. */
   pollMs: number;
   /** Time after which an unfinished job is reported as timed out, in milliseconds. */
@@ -279,7 +279,7 @@ async function extractChunk(
 }
 
 /** The output of one extracted chunk: its blocks and, when the core reports them, the provider and model. */
-export type ChunkExtract = { blocks: ChunkBlock[] } & { provider?: string; model?: string };
+type ChunkExtract = { blocks: ChunkBlock[] } & { provider?: string; model?: string };
 
 /** Extract jobs a scan keeps in flight at once. The worker and relay cap the real parallelism; a larger window only queues jobs. */
 export const SCAN_EXTRACT_WINDOW = 4;

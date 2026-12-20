@@ -97,14 +97,14 @@ function withChunkEvent(
 }
 
 /** The watched page: its tab, page key and last merged result. */
-export interface WatchedScan {
+interface WatchedScan {
   tabId: number;
   pageKey: string;
   result: ConceptScanResult;
 }
 
 /** What the concept scan and its rescan need from the backend. */
-export interface ConceptScannerDeps {
+interface ConceptScannerDeps {
   api: ChromeLike;
   tokens: TokenStore;
   clientFor(session: Session): CoreClient;
@@ -115,7 +115,7 @@ export interface ConceptScannerDeps {
 }
 
 /** The concept scan of a page and the rescan that follows it. */
-export interface ConceptScanner {
+interface ConceptScanner {
   /** Asks the page for its blocks and runs the concept scan over them; `onChunk` gets every chunk event. */
   scanPage(
     session: Session,

@@ -7,18 +7,18 @@
 import type { CoreClient } from "./coreClient";
 import type { Schemas } from "./generated/coreApi";
 
-export type StudyGoalIn =
+type StudyGoalIn =
   Schemas["kata_core__api__routes__study_goals__GoalIn"];
-export type StudyGoalOut =
+type StudyGoalOut =
   Schemas["kata_core__api__routes__study_goals__GoalOut"];
-export type StudyImportOut = Schemas["ImportOut"];
+type StudyImportOut = Schemas["ImportOut"];
 export type StudyDailyOut = Schemas["DailyOut"];
 export type StudyDailyAnswerIn =
   Schemas["kata_core__api__routes__study_daily__AnswerIn"];
 export type StudyDailyAnswerOut =
   Schemas["kata_core__api__routes__study_daily__AnswerOut"];
-export type StudyTranscriptIn = Schemas["TranscriptIn"];
-export type StudyTranscriptQueuedOut = Schemas["TranscriptQueuedOut"];
+type StudyTranscriptIn = Schemas["TranscriptIn"];
+type StudyTranscriptQueuedOut = Schemas["TranscriptQueuedOut"];
 export type StudyOffersOut = Schemas["OffersOut"];
 export type StudyOfferOut = Schemas["OfferOut"];
 export type StudyAssistantStartIn =

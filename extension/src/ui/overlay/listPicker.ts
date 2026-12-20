@@ -118,7 +118,7 @@ export function renderListPicker(
 export type ListNameError = null | "save" | "duplicate";
 
 /** Callbacks of the new list form: `onSave` gets the typed name, trimmed. */
-export interface ListNameActions {
+interface ListNameActions {
   onSave(name: string): void;
   onCancel(): void;
 }

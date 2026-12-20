@@ -1,7 +1,7 @@
 import { isLoopbackHost } from "./loopbackHost";
 
 /** Result of validating a user-typed server URL. */
-export type ServerUrlResult =
+type ServerUrlResult =
   | { ok: true; baseUrl: string; origin: string; pattern: string }
   | { ok: false; reason: string };
 

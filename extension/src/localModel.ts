@@ -13,10 +13,10 @@ const LOCAL_MODEL_KEY = "kata.localModel";
 const DEFAULT_PORT = 11434;
 
 /** Schemes the local model server may be reached with. */
-export const LOCAL_MODEL_SCHEMES = ["http", "https"] as const;
+const LOCAL_MODEL_SCHEMES = ["http", "https"] as const;
 
 /** One scheme from LOCAL_MODEL_SCHEMES. */
-export type LocalModelScheme = (typeof LOCAL_MODEL_SCHEMES)[number];
+type LocalModelScheme = (typeof LOCAL_MODEL_SCHEMES)[number];
 
 /**
  * Local model server settings. host is any hostname or IP; models maps each task class to its model level.
@@ -55,7 +55,7 @@ export type ProbeResult =
   { ok: true; model: string } | { ok: false; errorText: string };
 
 /** Result of splitting a typed host box value: scheme is null when the input had no scheme. */
-export interface HostInput {
+interface HostInput {
   scheme: LocalModelScheme | null;
   host: string;
 }

@@ -19,7 +19,7 @@ export const KIND_DEFAULTS: Readonly<Record<CloudKind, { model: string; baseUrl:
 };
 
 /** Which provider a key is for and the model it calls. */
-export interface CloudTarget {
+interface CloudTarget {
   kind: CloudKind;
   model: string;
 }

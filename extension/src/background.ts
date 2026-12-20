@@ -56,7 +56,7 @@ function isExamPageTextMessage(message: unknown): message is ExamPageTextMessage
 }
 
 /** The exam flag the readings belong to, and the clock the idle timeout is read against (injected for tests). */
-export interface ExamReadingSource {
+interface ExamReadingSource {
   flag: ExamModeFlag;
   now?: () => number;
 }
@@ -185,11 +185,6 @@ let entryRelay: RelayLoop | undefined;
 /** The backend the service worker entry built (before the exam gate); undefined until the entry runs. */
 export function backgroundBackend(): Backend | undefined {
   return entryBackend;
-}
-
-/** The relay loop of the service worker entry; undefined until the entry starts it. */
-export function backgroundRelay(): RelayLoop | undefined {
-  return entryRelay;
 }
 
 // Service worker entry: runs only where the extension runtime exists (not under tests).

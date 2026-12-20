@@ -563,7 +563,7 @@ export const FAILURE_PENDING_COPY = {
 } as const;
 
 /** Inventory pin of the failure-pending screen: every FAILURE_PENDING_COPY part flattened, verbatim from tests/fixtures/screen-inventory.json. */
-export const TEXT_FAILURE_PENDING: readonly string[] = Object.values(
+const TEXT_FAILURE_PENDING: readonly string[] = Object.values(
   FAILURE_PENDING_COPY,
 ).flatMap((entry) => {
   if (typeof entry === "string") return [entry];
@@ -783,7 +783,7 @@ export const TEXT_QUIZ_END = [
   "Not synced",
 ] as const;
 
-export const TEXT_EXAM_RUN = [
+const TEXT_EXAM_RUN = [
   "Exam",
   "Question 1 of 10",
   "Source: Tier 1",
@@ -804,7 +804,7 @@ export const TEXT_EXAM_RESULT = [
   "Could not load the result.",
 ] as const;
 
-export const TEXT_TRACKS_TAB = [
+const TEXT_TRACKS_TAB = [
   "Tracks",
   "You have no tracks yet.",
   "Open track",
@@ -828,7 +828,7 @@ export const TEXT_TRACKS_TAB = [
   "Could not load tracks.",
 ] as const;
 
-export const TEXT_TRACK_CREATE = [
+const TEXT_TRACK_CREATE = [
   "New track",
   "Name",
   "Goal",
@@ -839,7 +839,7 @@ export const TEXT_TRACK_CREATE = [
   "Could not create the track.",
 ] as const;
 
-export const TEXT_TRACK_DETAIL = [
+const TEXT_TRACK_DETAIL = [
   "Track",
   "Goal",
   "Deadline",
@@ -1053,7 +1053,7 @@ export const TEXT_SETTINGS_ALLOWLIST = [
 export const OFF_INVENTORY_SETTINGS_ALLOWLIST = ["Pending", "Trust"] as const;
 
 /** Name attribute of the add-domain input in the allowed sources form; a form field name, not visible copy. */
-export const SETTINGS_DOMAIN_FIELD_NAME = "domain";
+const SETTINGS_DOMAIN_FIELD_NAME = "domain";
 
 export const TEXT_IGNORED_LIST = [
   "Ignored words and topics",
@@ -1189,19 +1189,19 @@ export const LIST_DELETE_TEXT = {
   error: TEXT_LIST_DELETE[4],
 } as const;
 
-export const TEXT_EM_SWITCH = [
+const TEXT_EM_SWITCH = [
   "Exam mode",
   "Answers on this page are recorded while on.",
   "Import exam",
 ] as const;
 
-export const TEXT_EM_PIN = ["Exam mode", "Exam mode is on: recording"] as const;
+const TEXT_EM_PIN = ["Exam mode", "Exam mode is on: recording"] as const;
 
-export const TEXT_EM_UNREADABLE = [
+const TEXT_EM_UNREADABLE = [
   "This question cannot be read. Exam mode skips it.",
 ] as const;
 
-export const TEXT_EM_RESULT = [
+const TEXT_EM_RESULT = [
   "Exam mode result",
   "Topics",
   "Suggestions",
@@ -1218,7 +1218,7 @@ export const TEXT_EM_PROPOSALS = [
   "Known",
 ] as const;
 
-export const TEXT_EM_ERROR = [
+const TEXT_EM_ERROR = [
   "Kata core is not reachable. Exam mode is off.",
   "Exam mode ended: the session was idle.",
 ] as const;

@@ -24,13 +24,13 @@ function indicatorText(link: ConnectionDetailProps | undefined): string {
 }
 
 /** Focus mode of the header: whether it is on, and the toggle that turns it on or off. */
-export interface FocusToggle {
+interface FocusToggle {
   on: boolean;
   onToggle: () => void;
 }
 
 /** Exam mode of the header: whether it is on, and the toggle that switches it. */
-export interface ExamToggle {
+interface ExamToggle {
   on: boolean;
   onToggle: (next: boolean) => void;
 }

@@ -17,7 +17,7 @@ export type AdapterOutcome =
 export type AdapterConfig = { baseUrl: string; model: string; key: string };
 
 /** Optional behaviour of one call. A call that passes none behaves as before. */
-export type AdapterCallOptions = {
+type AdapterCallOptions = {
   /** One retry after backoffMs when the reply is HTTP 429 or 5xx. Never after an aborted signal. */
   retry?: { backoffMs: number };
   /** Waits the backoff before the retry. Default: a setTimeout promise. */
@@ -27,7 +27,7 @@ export type AdapterCallOptions = {
 };
 
 /** One cloud wire protocol: turns a neutral request into a provider call and back. */
-export interface CloudAdapter {
+interface CloudAdapter {
   call(
     request: NeutralRequest,
     config: AdapterConfig,

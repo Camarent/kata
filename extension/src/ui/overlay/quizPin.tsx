@@ -31,7 +31,7 @@ export interface QuizPinProps {
 }
 
 /** Callback of the section quiz pin: start a mini quiz for this section only. */
-export interface QuizPinActions {
+interface QuizPinActions {
   onStart(): void;
 }
 

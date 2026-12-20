@@ -43,7 +43,7 @@ type CalibrationView =
     }
   | { readonly kind: "finished"; readonly written: readonly number[] };
 
-export interface CardCalibrateProps {
+interface CardCalibrateProps {
   readonly api: CalibrationApi;
   /** The concept of the page the run calibrates from. */
   readonly conceptId: number;
