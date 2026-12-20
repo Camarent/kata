@@ -164,6 +164,26 @@ with open("pyproject.toml", "rb") as f:
     data = tomllib.load(f)
 print("\n".join(data["project"]["dependencies"] + data["dependency-groups"]["dev"]))
 PY
+  # uv pip install ignores [tool.uv.sources]: pass the project's own extra index (the CPU torch index) by hand.
+  extra_index="$(python3 - <<'PY'
+import tomllib
+
+with open("pyproject.toml", "rb") as f:
+    uv = tomllib.load(f).get("tool", {}).get("uv", {})
+# The index the torch source names, not the first index listed.
+name = uv.get("sources", {}).get("torch", {}).get("index")
+if name:
+    url = next((i["url"] for i in uv.get("index", []) if i.get("name") == name), None)
+    if url is None:
+        # A source naming an undeclared index must not fall back to the default (CUDA) torch wheels.
+        raise SystemExit(f"pyproject: torch source index {name!r} has no [[tool.uv.index]] entry")
+    print(url)
+PY
+)" || return 1
+  if [ -n "$extra_index" ]; then
+    # torch alone comes from the CPU index; every other package keeps the default index (no best-match across indexes).
+    uv pip install -q --python .venv/bin/python --index-url "$extra_index" torch
+  fi
   uv pip install -q --python .venv/bin/python -r .venv/requirements.txt
   # Browser test deps: installed only on this fresh-venv path, so an existing .venv is untouched.
   if [ -f requirements-browser.txt ]; then

@@ -35,7 +35,10 @@ echo "Python $VENV_PY_VERSION"
 
 
 def _setup_run(
-    root: Path, browser_requirements: bool, venv_python_version: str | None = None
+    root: Path,
+    browser_requirements: bool,
+    venv_python_version: str | None = None,
+    pyproject: str = PYPROJECT,
 ) -> tuple[subprocess.CompletedProcess[str], str]:
     """Run check-all.sh --setup in ROOT; return the result and the uv call log.
 
@@ -45,7 +48,7 @@ def _setup_run(
     (root / "scripts" / "dev" / "check-all.sh").write_text(
         SCRIPT.read_text(encoding="utf-8"), encoding="utf-8"
     )
-    (root / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
+    (root / "pyproject.toml").write_text(pyproject, encoding="utf-8")
     if browser_requirements:
         (root / "requirements-browser.txt").write_text(BROWSER_REQUIREMENTS, encoding="utf-8")
     for rel in ("extension/node_modules", "editor/node_modules"):
@@ -100,6 +103,46 @@ def test_setup_without_browser_requirements_installs_no_browser_deps() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "-r .venv/requirements.txt" in calls, calls
     assert "requirements-browser.txt" not in calls, calls
+
+
+def test_setup_passes_the_pyproject_index_to_the_project_install() -> None:
+    # A decoy index listed first: torch must still resolve to the index its source names.
+    index = (
+        '\n[[tool.uv.index]]\nname = "decoy"\nurl = "https://example.invalid/decoy"\n'
+        '\n[[tool.uv.index]]\nname = "x"\nurl = "https://example.invalid/cpu"\n'
+        '\n[tool.uv.sources]\ntorch = { index = "x" }\n'
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        result, calls = _setup_run(
+            Path(tmp), browser_requirements=False, pyproject=PYPROJECT + index
+        )
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = calls.splitlines()
+    project = [i for i, line in enumerate(lines) if "-r .venv/requirements.txt" in line]
+    torch = [i for i, line in enumerate(lines) if "--index-url https://example.invalid/cpu" in line]
+    assert len(project) == 1, calls
+    assert len(torch) == 1, calls
+    assert lines[torch[0]].rstrip().endswith(" torch"), calls
+    assert torch[0] < project[0], calls
+    # The project install keeps the default index: no second index, no best-match strategy.
+    assert "example.invalid" not in lines[project[0]], calls
+    assert "unsafe-best-match" not in calls, calls
+    assert "--extra-index-url" not in calls, calls
+
+
+def test_setup_fails_when_the_torch_source_names_a_missing_index() -> None:
+    index = (
+        '\n[[tool.uv.index]]\nname = "decoy"\nurl = "https://example.invalid/decoy"\n'
+        '\n[tool.uv.sources]\ntorch = { index = "misspelt" }\n'
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        result, calls = _setup_run(
+            Path(tmp), browser_requirements=False, pyproject=PYPROJECT + index
+        )
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "misspelt" in result.stderr, result.stderr
+    assert " torch" not in calls, calls
+    assert "-r .venv/requirements.txt" not in calls, calls
 
 
 def test_setup_rebuilds_a_venv_on_the_wrong_python_minor() -> None:
