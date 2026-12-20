@@ -79,19 +79,11 @@ def _topic(body: str, state: _Scan) -> Row:
 
 def _concept(body: str, state: _Scan) -> Row:
     parts = _fields(body)
-    if len(parts) > 2:
+    if len(parts) != 1:
         raise _BadLine
-    aliases: list[str] = []
-    if len(parts) == 2:
-        label, _, values = parts[1].partition(":")
-        if label.strip() != "alias":
-            raise _BadLine
-        aliases = [alias.strip() for alias in values.split(",")]
-        if "" in aliases:
-            raise _BadLine
     name = parts[0]
     state.concept = name
-    return {"kind": "concept", "name": name, "aliases": aliases, "topic": state.topic}
+    return {"kind": "concept", "name": name, "topic": state.topic}
 
 
 def _point(body: str, state: _Scan) -> Row:

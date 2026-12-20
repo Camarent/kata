@@ -40,6 +40,7 @@ from kata_worker.handlers import study_ask as study_ask_handler
 from kata_worker.handlers import scan_classify as scan_classify_handler
 from kata_worker.handlers import scan_extract as scan_extract_handler
 from kata_worker.handlers import scan_graph as scan_graph_handler
+from kata_worker.handlers import scan_match as scan_match_handler
 from kata_worker.handlers import source_read as source_read_handler
 from kata_worker.handlers import summary as summary_handler
 from kata_worker.handlers import syllabus as syllabus_handler
@@ -274,6 +275,7 @@ def test_handler_registry_discovers_every_kind() -> None:
         scan_classify_handler.KIND: scan_classify_handler.handle,
         scan_extract_handler.KIND: scan_extract_handler.handle,
         scan_graph_handler.KIND: scan_graph_handler.handle,
+        scan_match_handler.KIND: scan_match_handler.handle,
         source_read_handler.KIND: source_read_handler.handle,
         modelhost_up.KIND: modelhost_up.handle,
         modelhost_use.KIND: modelhost_use.handle,

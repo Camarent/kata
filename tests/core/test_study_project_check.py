@@ -32,7 +32,7 @@ def _user(conn: psycopg.Connection[Any], name: str) -> int:
 
 def _concept(conn: psycopg.Connection[Any], name: str) -> int:
     topic = upsert_topic_path(conn, ["Build"])
-    return upsert_concept(conn, name, [], topic, "m1", "p1")
+    return upsert_concept(conn, name, topic, "m1", "p1")
 
 
 def _payload(concepts: Any, **overrides: Any) -> dict[str, Any]:

@@ -2,7 +2,7 @@ TOPIC: Medicine > Hematology > Anemia
 CONCEPT: Anemia
 POINT: What is anemia? | A decrease in red blood cells or in the amount of hemoglobin. | It is a decrease in the number of red blood cells or in the amount of hemoglobin in the blood | core | type: recall
 POINT: How is anemia defined by a lab value? | A hemoglobin value below normal limits. | By definition it is a hemoglobin lab value below normal limits | core | type: recall
-CONCEPT: Iron-deficiency anemia | alias: iron deficiency anemia, iron deficiency anaemia
+CONCEPT: Iron-deficiency anemia
 CONTEXT: A lack of dietary iron is estimated to cause about half of all anemia cases globally
 POINT: What is iron-deficiency anemia? | Anemia caused by a lack of iron. | It is anemia caused by a lack of iron | core | type: recall
 POINT: Can iron-deficiency anemia have symptoms? | Mild or moderate cases may have none. | Mild or moderate cases may have no symptoms | detail | type: recall
@@ -16,7 +16,7 @@ POINT: What is associated with iron deficiency in children? | Poor neurological 
 POINT: Why does iron deficiency affect the brain? | Red blood cells get priority and iron shifts away from brain neurons. | When iron is low, red blood cells get priority and iron is shifted away from brain neurons | detail | type: why
 CONCEPT: Increased iron demand
 POINT: When does increased iron demand often occur? | In periods of growth, such as in children and pregnant women. | It often occurs in periods of growth, such as in children and pregnant women | detail | type: recall
-CONCEPT: Hookworm infection as a cause | alias: helminthiasis
+CONCEPT: Hookworm infection as a cause
 POINT: What is the leading cause worldwide? | Helminthiasis, specifically hookworms. | The leading cause worldwide is helminthiasis, infestation with parasitic worms, specifically hookworms | core | type: recall
 POINT: How do hookworms cause blood loss? | Through inflammation and chronic blood loss. | They cause inflammation and chronic blood loss through feeding and degradation | detail | type: why
 CONCEPT: Blood loss as a cause
@@ -37,7 +37,7 @@ CONCEPT: Iron malabsorption
 POINT: Where is iron from food absorbed? | In the small intestine, primarily the duodenum. | Iron from food is absorbed in the small intestine, primarily the duodenum | core | type: recall
 POINT: What does stomach acid do for iron? | Converts ferric iron to absorbable ferrous iron. | Stomach acid is needed to convert ferric iron to absorbable ferrous iron | detail | type: why
 POINT: Why does low stomach acid cause malabsorption? | It blocks the conversion of ferric to ferrous iron. | Hypochlorhydria or achlorhydria (low stomach acid) blocks that conversion | detail | type: why
-CONCEPT: Roux-en-Y gastric bypass | alias: gastric bypass
+CONCEPT: Roux-en-Y gastric bypass
 POINT: How often does iron deficiency follow it? | In about 17–45% of people. | About 17–45% of people develop iron deficiency after it | detail | type: recall
 CONCEPT: Iron deficiency in pregnancy
 POINT: Why do pregnant people need extra iron? | Iron stores serve the mother's blood volume and the baby. | Reason: iron stores serve the mother's increased blood volume and are a hemoglobin source for the baby and placenta | detail | type: why
@@ -47,7 +47,7 @@ POINT: Should women with adequate hemoglobin take supplements? | No, they are ad
 CONCEPT: Iron deficiency in babies and children
 POINT: When do babies' iron stores typically run out? | By 4–6 months of age. | Babies are born with iron stores that typically run out by 4–6 months of age | detail | type: recall
 POINT: How much cow's milk puts children aged 1–5 at risk? | More than 24 ounces (700 mL) a day. | Children aged 1–5 drinking more than 24 ounces (700 mL) of cow's milk a day are at risk | detail | type: recall
-CONCEPT: Body iron stores | alias: ferritin stores, iron stores
+CONCEPT: Body iron stores
 POINT: Where is surplus iron stored? | Mostly in bone marrow and liver. | Iron beyond the functional need is stored in cells, mostly in bone marrow and liver | core | type: recall
 POINT: How much iron do men store? | About 3.5 g; women about 2.5 g. | Men store about 3.5 g of iron, women about 2.5 g | detail | type: recall
 POINT: How much body iron is bound to hemoglobin? | About 70%. | About 70% of body iron is bound to hemoglobin | detail | type: recall
@@ -94,7 +94,7 @@ POINT: When is oral iron best absorbed? | On an empty stomach. | It is best abso
 POINT: What is the adult oral dose? | Up to 100–200 mg per day. | Adult dose is up to 100–200 mg per day; children 3–6 mg per kilogram | detail | type: recall
 POINT: Which side effect is most common? | Constipation, in 15–20% of patients. | Constipation affects 15–20% of patients | detail | type: recall
 POINT: Does oral iron work when the cause is malabsorption? | It may not work. | It may not work when the cause is malabsorption (celiac disease, IBD, H. pylori) | detail | type: why
-CONCEPT: Intravenous iron | alias: IV iron, parenteral iron
+CONCEPT: Intravenous iron
 POINT: When is intravenous iron used? | For people who do not tolerate oral iron or are unlikely to respond. | It is used for people who do not tolerate oral iron, are unlikely to respond, or need iron long term | core | type: recall
 POINT: What is the serious risk of IV iron? | An allergic response as serious as anaphylaxis. | It can cause an allergic response as serious as anaphylaxis | core | type: why
 POINT: What is the result in chronic kidney disease? | 1.71 times as likely to reach target hemoglobin (low-certainty). | In chronic kidney disease, IV iron recipients were 1.71 times as likely to reach target hemoglobin (low-certainty evidence) | detail | type: recall
@@ -104,7 +104,7 @@ POINT: When may transfusion be considered? | For severe anemia, for example from
 CONCEPT: US dietary reference intakes for iron
 POINT: What is the RDA for women aged 19–50? | 18 mg/day. | RDA for women aged 19–50: 18 mg/day; after that 8 mg/day | detail | type: recall
 POINT: What is the RDA in pregnancy? | 27 mg/day. | RDA in pregnancy: 27 mg/day; in lactation: 9 mg/day | detail | type: recall
-CONCEPT: EU dietary reference values for iron | alias: EFSA dietary reference values
+CONCEPT: EU dietary reference values for iron
 POINT: What is the PRI for premenopausal women aged 18 and over? | 16 mg/day. | PRI for premenopausal women 18+: 16 mg/day; postmenopausal: 11 mg/day | detail | type: recall
 POINT: Are the PRIs higher than the US RDAs? | Yes, except in pregnancy. | PRIs are higher than the US RDAs except in pregnancy | detail | type: compare
 CONCEPT: Absolute versus functional iron deficiency

@@ -2,7 +2,7 @@ import type { EngineMissing } from "./engineStatus";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
-import type { AllowedSource, ExamResult, ListItem, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
+import type { AllowedSource, ExamResult, ListItem, MatchQuestion, MergeReason, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
 import type { CloudKeyView } from "./ui/panel/CloudKeyForm";
@@ -145,6 +145,9 @@ export interface PanelState {
   graph?: GraphPageOut | null;
   /** Topic tree of the knowledge graph, loaded with the graph; the graph view keeps its concepts. Unset until the graph loads. */
   graphTopics?: GraphTopicOut[] | null;
+  /** Open match questions and merge details the scan tab shows; unset until a load fills them. */
+  matchQuestions?: MatchQuestion[];
+  mergeReasons?: MergeReason[];
   /** The engine note the last job stored, read when a scan chunk failed; the failed-chunk rows read its copy. */
   engineMissing?: EngineMissing | null;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */

@@ -161,6 +161,19 @@
       "thinking": "unset"
     },
     {
+      "id": "scan-match-pair",
+      "task_class": "scan_match",
+      "system": "You judge how two concepts from one study source relate. Answer with one line: ANSWER: <label> | confidence: <high or low> | reason: <one short sentence>.",
+      "prompt": "Concept A: Three-way handshake\nDescription A: The SYN, SYN-ACK, ACK exchange that opens a TCP connection.\nQuote A: The three-way handshake sends SYN, SYN-ACK and ACK before any data moves.\n\nConcept B: TCP connection setup\nDescription B: The steps a client and server follow to establish a reliable TCP session.\nQuote B: A TCP session starts with a handshake, then data flows in both directions.",
+      "json": false,
+      "script": "latin",
+      "min_chars": 40,
+      "max_chars": 800,
+      "max_seconds": 120,
+      "model": "kata-l",
+      "thinking": "unset"
+    },
+    {
       "id": "quiz-generate-en",
       "task_class": "quiz_generate",
       "system": "You write one multiple-choice question about the text the user gives. Reply with the question, four options and the answer.",

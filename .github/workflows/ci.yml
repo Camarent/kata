@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:19
+        image: pgvector/pgvector:pg19
         env:
           POSTGRES_USER: kata_dev
           POSTGRES_DB: kata_dev
@@ -54,6 +54,8 @@ jobs:
               d = tomllib.load(f)
           print("\n".join(d["project"]["dependencies"] + d["dependency-groups"]["dev"]))
           PY
+          torch_index="$(python3 -c "import tomllib; uv = tomllib.load(open('pyproject.toml', 'rb')).get('tool', {}).get('uv', {}); name = uv.get('sources', {}).get('torch', {}).get('index'); print(next((i['url'] for i in uv.get('index', []) if name and i.get('name') == name), ''))")"
+          uv pip install --python .venv/bin/python --index-url "$torch_index" torch
           uv pip install --python .venv/bin/python -r requirements-ci.txt
       - run: .venv/bin/ruff check .
       - run: MYPYPATH=worker:scripts/dev .venv/bin/mypy core scripts/smoke/local_model.py scripts/smoke/smoke_core.py

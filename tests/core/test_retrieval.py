@@ -7,7 +7,7 @@ import sys
 import types
 
 import pytest
-from kata_core.config import Config
+from kata_core.config import Config, ConfigError
 from kata_core.retrieval.embedder import FakeEmbedder, cosine, load_embedder
 from kata_core.retrieval.fusion import rrf
 
@@ -70,28 +70,45 @@ def test_load_embedder_rejects_unknown_name() -> None:
         load_embedder(_cfg("bogus"))
 
 
+def test_load_embedder_model_without_revision_is_rejected() -> None:
+    with pytest.raises(ConfigError, match="retrieval.revision"):
+        load_embedder(_cfg("model"))
+
+
 def test_load_embedder_model_missing_raises_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
     # A None entry in sys.modules makes the import fail, so no model package is needed.
     monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+    cfg = Config(sections={"retrieval": {"embedder": "model", "revision": "pinned-rev"}})
     with pytest.raises(RuntimeError, match="sentence_transformers"):
-        load_embedder(_cfg("model"))
+        load_embedder(cfg)
 
 
 def test_load_embedder_model_reads_model_name(monkeypatch: pytest.MonkeyPatch) -> None:
     # A fake package in sys.modules records the model id the embedder passes on.
     seen: list[str] = []
+    revisions: list[str] = []
 
     class FakeSentenceTransformer:
-        def __init__(self, model_id: str) -> None:
+        def __init__(self, model_id: str, revision: str = "") -> None:
             seen.append(model_id)
+            revisions.append(revision)
 
         def get_sentence_embedding_dimension(self) -> int:
             return 4
 
     fake_package = types.SimpleNamespace(SentenceTransformer=FakeSentenceTransformer)
     monkeypatch.setitem(sys.modules, "sentence_transformers", fake_package)
-    cfg = Config(sections={"retrieval": {"embedder": "model", "model_name": "fake-model-id"}})
+    cfg = Config(
+        sections={
+            "retrieval": {
+                "embedder": "model",
+                "model_name": "fake-model-id",
+                "revision": "pinned-rev",
+            }
+        }
+    )
     embedder = load_embedder(cfg)
     assert seen == ["fake-model-id"]
+    assert revisions == ["pinned-rev"]
     assert embedder.name == "model:fake-model-id"
     assert embedder.dimensions == 4

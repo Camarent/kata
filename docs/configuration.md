@@ -74,11 +74,13 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `scan.max_candidates` | 5 | `KATA_SCAN_MAX_CANDIDATES` |
 | `scan.min_block_chars` | 40 | `KATA_SCAN_MIN_BLOCK_CHARS` |
 | `scan.max_blocks_per_job` | 40 | `KATA_SCAN_MAX_BLOCKS_PER_JOB` |
+| `scan.match_candidates` | 5 | `KATA_SCAN_MATCH_CANDIDATES` |
 | `retrieval.embedder` | "fake" | `KATA_RETRIEVAL_EMBEDDER` |
-| `retrieval.model_name` | "" | `KATA_RETRIEVAL_MODEL_NAME` |
+| `retrieval.model_name` | "intfloat/multilingual-e5-small" | `KATA_RETRIEVAL_MODEL_NAME` |
+| `retrieval.revision` | "" | `KATA_RETRIEVAL_REVISION` |
 | `retrieval.rrf_k` | 60 | `KATA_RETRIEVAL_RRF_K` |
 | `retrieval.candidate_limit` | 50 | `KATA_RETRIEVAL_CANDIDATE_LIMIT` |
-| `retrieval.dimensions` | 64 | `KATA_RETRIEVAL_DIMENSIONS` |
+| `retrieval.dimensions` | 384 | `KATA_RETRIEVAL_DIMENSIONS` |
 | `lesson_check.min_score` | 0.02 | `KATA_LESSON_CHECK_MIN_SCORE` |
 | `lesson_check.known_hits` | 3 | `KATA_LESSON_CHECK_KNOWN_HITS` |
 | `lesson_check.search_limit` | 5 | `KATA_LESSON_CHECK_SEARCH_LIMIT` |
@@ -113,6 +115,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `model_chains.generate_course` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_GENERATE_COURSE` |
 | `model_chains.extract_syllabus` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXTRACT_SYLLABUS` |
 | `model_chains.scan_extract` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_SCAN_EXTRACT` |
+| `model_chains.scan_match` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_SCAN_MATCH` |
 | `model_chains.quiz_generate` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_QUIZ_GENERATE` |
 | `model_chains.exam_analyse` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXAM_ANALYSE` |
 | `model_chains.vision` | ["mid"] | `KATA_MODEL_CHAINS_VISION` |

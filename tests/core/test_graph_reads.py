@@ -39,7 +39,7 @@ def _point_row(**overrides: Any) -> dict[str, Any]:
 
 def _topic_and_concept(conn: psycopg.Connection[Any], name: str = "Mitosis") -> tuple[int, int]:
     topic = upsert_topic_path(conn, ["Biology"])
-    concept = upsert_concept(conn, name, [], topic, MODEL, PROMPT)
+    concept = upsert_concept(conn, name, topic, MODEL, PROMPT)
     return topic, concept
 
 
@@ -93,7 +93,7 @@ def test_merged_concept_id_returns_canonical_detail_and_undo_returns_itself(
 ) -> None:
     with db.connect() as conn:
         topic, canonical = _topic_and_concept(conn, "Cell division")
-        loser = upsert_concept(conn, "Mitosis", [], topic, MODEL, PROMPT)
+        loser = upsert_concept(conn, "Mitosis", topic, MODEL, PROMPT)
         merge_id = merge(conn, "concept", canonical, loser, ALICE)
         merged_detail = concept_detail(conn, ALICE, loser)
         undo_merge(conn, "concept", merge_id, ALICE)
@@ -189,9 +189,9 @@ def test_topic_tree_nests_topics_and_lists_concepts_with_visible_points(
 ) -> None:
     with db.connect() as conn:
         leaf = upsert_topic_path(conn, ["Biology", "Cells"])
-        mitosis = upsert_concept(conn, "Mitosis", [], leaf, MODEL, PROMPT)
+        mitosis = upsert_concept(conn, "Mitosis", leaf, MODEL, PROMPT)
         chemistry = upsert_topic_path(conn, ["Chemistry"])
-        bobs_only = upsert_concept(conn, "Titration", [], chemistry, MODEL, PROMPT)
+        bobs_only = upsert_concept(conn, "Titration", chemistry, MODEL, PROMPT)
         alice_source = upsert_source(conn, ALICE, PAGE, "https://example.test/a", "A")
         bob_source = upsert_source(conn, BOB, PAGE, "https://example.test/a", "A")
         upsert_point(conn, ALICE, mitosis, _point_row(), alice_source, MODEL, PROMPT)
@@ -258,7 +258,7 @@ def test_concept_detail_drops_edge_to_concept_only_another_users_private_point_u
 ) -> None:
     with db.connect() as conn:
         topic, mitosis = _topic_and_concept(conn)
-        meiosis = upsert_concept(conn, "Meiosis", [], topic, MODEL, PROMPT)
+        meiosis = upsert_concept(conn, "Meiosis", topic, MODEL, PROMPT)
         alice_source = upsert_source(conn, ALICE, PAGE, "https://example.test/a", "A")
         bob_source = upsert_source(conn, BOB, PAGE, "https://example.test/b", "B")
         upsert_point(
@@ -289,7 +289,7 @@ def test_concept_detail_drops_edge_to_concept_only_another_users_private_point_u
 def test_concept_detail_keeps_edge_to_concept_the_reader_sees(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic, mitosis = _topic_and_concept(conn)
-        meiosis = upsert_concept(conn, "Meiosis", [], topic, MODEL, PROMPT)
+        meiosis = upsert_concept(conn, "Meiosis", topic, MODEL, PROMPT)
         alice_source = upsert_source(conn, ALICE, PAGE, "https://example.test/a", "A")
         upsert_point(
             conn,
@@ -322,7 +322,7 @@ def test_concept_detail_hides_edge_to_concept_with_no_points_or_contexts(
 ) -> None:
     with db.connect() as conn:
         topic, mitosis = _topic_and_concept(conn)
-        bare = upsert_concept(conn, "Bare", [], topic, MODEL, PROMPT)
+        bare = upsert_concept(conn, "Bare", topic, MODEL, PROMPT)
         alice_source = upsert_source(conn, ALICE, PAGE, "https://example.test/a", "A")
         upsert_point(
             conn,
@@ -344,7 +344,7 @@ def test_concept_detail_hides_edge_to_concept_whose_only_point_is_private_and_me
 ) -> None:
     with db.connect() as conn:
         topic, mitosis = _topic_and_concept(conn)
-        hidden = upsert_concept(conn, "Hidden", [], topic, MODEL, PROMPT)
+        hidden = upsert_concept(conn, "Hidden", topic, MODEL, PROMPT)
         alice_source = upsert_source(conn, ALICE, PAGE, "https://example.test/a", "A")
         public_point = upsert_point(
             conn,

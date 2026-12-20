@@ -12,7 +12,7 @@ SEMVER = r"\d+\.\d+\.\d+"  # the version moves with every release; tests/scripts
 PINNED_DEP = re.compile(
     rf"(?P<name>[A-Za-z0-9_.-]+)(?P<extras>\[[A-Za-z0-9_,.-]+\])?==(?P<version>{SEMVER})"
 )
-DEP_NAMES = ["fastapi", "psycopg", "httpx", "uvicorn", "PyJWT"]
+DEP_NAMES = ["fastapi", "psycopg", "httpx", "uvicorn", "PyJWT", "sentence-transformers", "torch"]
 DEP_EXTRAS = {"psycopg": "[binary]", "PyJWT": "[crypto]"}
 
 
@@ -34,6 +34,13 @@ def test_project_metadata() -> None:
     assert [m.group("name") for m in matches] == DEP_NAMES
     extras = {m.group("name"): m.group("extras") or "" for m in matches}
     assert extras == {name: DEP_EXTRAS.get(name, "") for name in DEP_NAMES}
+
+
+def test_torch_resolves_from_the_cpu_index() -> None:
+    uv = _pyproject()["tool"]["uv"]
+    assert uv["sources"]["torch"] == {"index": "pytorch-cpu"}
+    indexes = {i["name"]: i for i in uv["index"]}
+    assert indexes["pytorch-cpu"]["url"].endswith("/whl/cpu")
 
 
 def test_tool_sections_present() -> None:

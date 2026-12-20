@@ -101,9 +101,11 @@ max_output_bytes = 262144
 [retrieval]
 embedder = "fake"
 model_name = ""
+# pin the commit hash when the embedder flips from fake to model
+revision = ""
 rrf_k = 60
 candidate_limit = 50
-dimensions = 64
+dimensions = 384
 
 [lesson_check]
 min_score = 0.02
@@ -241,6 +243,8 @@ alias_merge_threshold = 0.95
 min_block_chars = 40
 # Cap on the blocks one scan job may process.
 max_blocks_per_job = 40
+# How many nearest vector candidates one scan.match job judges per scanned concept.
+match_candidates = 5
 
 [exams]
 # Cap on the bytes one exam result import body may have. Larger bodies get 413.
@@ -366,6 +370,7 @@ explain = ["kata-m", "mid"]
 generate_course = ["kata-m", "mid"]
 extract_syllabus = ["kata-m", "mid"]
 scan_extract = ["kata-m", "mid"]
+scan_match = ["kata-m", "mid"]
 quiz_generate = ["kata-m", "mid"]
 exam_analyse = ["kata-m", "mid"]
 vision = ["mid"]

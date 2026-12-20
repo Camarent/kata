@@ -10,6 +10,7 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.graph.concepts import (
+    add_name,
     upsert_concept,
     upsert_edge,
     upsert_source,
@@ -51,9 +52,10 @@ def test_topic_child_parent_is_the_parent_id(db: ScratchDatabase) -> None:
 def test_concept_by_name_other_case_or_alias_returns_one_id(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
-        first = upsert_concept(conn, "Cell", ["Cyte"], topic, "m1", "p1")
-        by_case = upsert_concept(conn, "cell", [], topic, "m1", "p1")
-        by_alias = upsert_concept(conn, "CYTE", [], topic, "m1", "p1")
+        first = upsert_concept(conn, "Cell", topic, "m1", "p1")
+        add_name(conn, first, "Cyte", None, "match")
+        by_case = upsert_concept(conn, "cell", topic, "m1", "p1")
+        by_alias = upsert_concept(conn, "CYTE", topic, "m1", "p1")
         count = conn.execute("SELECT count(*) FROM kg_concepts").fetchone()
     assert first == by_case == by_alias
     assert count == (1,)
@@ -62,10 +64,10 @@ def test_concept_by_name_other_case_or_alias_returns_one_id(db: ScratchDatabase)
 def test_concept_with_merged_into_returns_canonical_id(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
-        canonical = upsert_concept(conn, "Organ", [], topic, "m1", "p1")
-        loser = upsert_concept(conn, "Tissue", [], topic, "m1", "p1")
+        canonical = upsert_concept(conn, "Organ", topic, "m1", "p1")
+        loser = upsert_concept(conn, "Tissue", topic, "m1", "p1")
         conn.execute("UPDATE kg_concepts SET merged_into = %s WHERE id = %s", (canonical, loser))
-        found = upsert_concept(conn, "tissue", [], topic, "m1", "p1")
+        found = upsert_concept(conn, "tissue", topic, "m1", "p1")
     assert found == canonical
 
 
@@ -73,8 +75,8 @@ def test_concept_sits_under_two_topics(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         cells = upsert_topic_path(conn, ["Biology", "Cells"])
         exams = upsert_topic_path(conn, ["Exams"])
-        concept = upsert_concept(conn, "Membrane", [], cells, "m1", "p1")
-        again = upsert_concept(conn, "Membrane", [], exams, "m1", "p1")
+        concept = upsert_concept(conn, "Membrane", cells, "m1", "p1")
+        again = upsert_concept(conn, "Membrane", exams, "m1", "p1")
         links = conn.execute(
             "SELECT topic_id FROM kg_concept_topics WHERE concept_id = %s ORDER BY topic_id",
             (concept,),
@@ -83,21 +85,57 @@ def test_concept_sits_under_two_topics(db: ScratchDatabase) -> None:
     assert sorted(row[0] for row in links) == sorted([cells, exams])
 
 
-def test_alias_row_is_stored(db: ScratchDatabase) -> None:
+def test_scanned_name_of_merged_concept_is_stored_on_canonical(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
-        concept = upsert_concept(conn, "Cell", ["Cyte", "  cyte "], topic, "m1", "p1")
-        aliases = conn.execute(
+        canonical = upsert_concept(conn, "Organ", topic, "m1", "p1")
+        loser = upsert_concept(conn, "Tissue", topic, "m1", "p1")
+        conn.execute("UPDATE kg_concepts SET merged_into = %s WHERE id = %s", (canonical, loser))
+        upsert_concept(conn, "tissue", topic, "m1", "p1", source_id=None)
+        names = conn.execute(
+            "SELECT norm_alias, kind FROM kg_aliases WHERE concept_id = %s", (canonical,)
+        ).fetchall()
+    assert names == [("tissue", "scan")]
+
+
+def test_concept_own_name_is_not_stored_in_name_table(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        concept = upsert_concept(conn, "Cell", topic, "m1", "p1")
+        upsert_concept(conn, "cell", topic, "m1", "p1")
+        names = conn.execute(
             "SELECT norm_alias FROM kg_aliases WHERE concept_id = %s", (concept,)
         ).fetchall()
-    assert aliases == [("cyte",)]
+    assert names == []
+
+
+def test_edge_stores_answer_provenance_when_given(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        cell = upsert_concept(conn, "Cell", topic, "m1", "p1")
+        membrane = upsert_concept(conn, "Membrane", topic, "m1", "p1")
+        edge = upsert_edge(
+            conn,
+            membrane,
+            cell,
+            "part_of",
+            None,
+            quote="a membrane wraps the cell",
+            model="m2",
+            prompt_version="p2",
+            status="confirmed",
+        )
+        row = conn.execute(
+            "SELECT quote, model, prompt_version, status FROM kg_edges WHERE id = %s", (edge,)
+        ).fetchone()
+    assert row == ("a membrane wraps the cell", "m2", "p2", "confirmed")
 
 
 def test_edge_upserted_twice_gives_one_row(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
-        cell = upsert_concept(conn, "Cell", [], topic, "m1", "p1")
-        membrane = upsert_concept(conn, "Membrane", [], topic, "m1", "p1")
+        cell = upsert_concept(conn, "Cell", topic, "m1", "p1")
+        membrane = upsert_concept(conn, "Membrane", topic, "m1", "p1")
         first = upsert_edge(conn, membrane, cell, "part_of", None)
         again = upsert_edge(conn, membrane, cell, "part_of", None)
         count = conn.execute("SELECT count(*) FROM kg_edges").fetchone()
@@ -108,7 +146,7 @@ def test_edge_upserted_twice_gives_one_row(db: ScratchDatabase) -> None:
 def test_self_loop_gives_no_row_and_no_error(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
-        cell = upsert_concept(conn, "Cell", [], topic, "m1", "p1")
+        cell = upsert_concept(conn, "Cell", topic, "m1", "p1")
         result = upsert_edge(conn, cell, cell, "related", None)
         count = conn.execute("SELECT count(*) FROM kg_edges").fetchone()
     assert result is None
@@ -126,7 +164,7 @@ def _concept_versions(conn: psycopg.Connection[Any], concept_id: int) -> list[tu
 def test_first_insert_writes_one_create_version_row(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
-        concept = upsert_concept(conn, "Cell", [], topic, "m1", "p1")
+        concept = upsert_concept(conn, "Cell", topic, "m1", "p1")
         versions = _concept_versions(conn, concept)
     assert [row[0] for row in versions] == ["create"]
 
@@ -134,8 +172,8 @@ def test_first_insert_writes_one_create_version_row(db: ScratchDatabase) -> None
 def test_changed_model_writes_update_row_with_before_and_after(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
-        concept = upsert_concept(conn, "Cell", [], topic, "m1", "p1")
-        upsert_concept(conn, "Cell", [], topic, "m2", "p1")
+        concept = upsert_concept(conn, "Cell", topic, "m1", "p1")
+        upsert_concept(conn, "Cell", topic, "m2", "p1")
         versions = _concept_versions(conn, concept)
     assert [row[0] for row in versions] == ["create", "update"]
     assert versions[1][1] == {"model": "m1"}
@@ -145,8 +183,8 @@ def test_changed_model_writes_update_row_with_before_and_after(db: ScratchDataba
 def test_identical_rescan_writes_no_version_row(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
-        concept = upsert_concept(conn, "Cell", [], topic, "m1", "p1")
-        upsert_concept(conn, "Cell", [], topic, "m1", "p1")
+        concept = upsert_concept(conn, "Cell", topic, "m1", "p1")
+        upsert_concept(conn, "Cell", topic, "m1", "p1")
         versions = _concept_versions(conn, concept)
     assert [row[0] for row in versions] == ["create"]
 

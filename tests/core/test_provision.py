@@ -73,6 +73,8 @@ SCHEMA_TABLES = {
     "exam_result",
     "exam_result_concept",
     "page_summary",
+    "kg_concept_vectors",
+    "kg_match_questions",
     "reader_document",
     "joke_cache",
     "exam_mode_session",

@@ -5,6 +5,38 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.0] - 2026-12-20
+
+### Added
+
+- match question, merge list and undo client calls
+- embedder candidate list at k for match eval
+- add candidate-list match prompt builder with tests
+- merge stores quote, model and prompt_version on kg_merges
+- concept text, text hash and nearest concept vectors
+
+### Fixed
+
+- pin retrieval.revision in model embedder tests
+- reject model embedder with empty retrieval.revision
+- key the scan.match embedder cache on retrieval.revision
+- shared concept_name, scan.match cache, shared-points-only judge side
+- optional-call match and undo handlers in sidepanel test
+- delete unmounted coreClientMatch module, empty knip baseline
+- baseline unmounted coreClientMatch module for knip
+- sync scan_match into extension task classes and regen OpenAPI artifacts
+- document shared match merges, name 404 literals, assert accept applies merge
+- scan.match applies the answer to the judged concept
+- reverse-pair block by rejected only; rescan resolves names; cover error branches
+- drop stray empty-list topic arg from upsert_concept test calls
+- fail setup when torch source index is undeclared
+
+### Changed
+
+- single-user assumption and open items
+- move match handlers to sidepanelMatch
+- decisions entries for matching choices
+
 ## [0.5.2] - 2026-12-20
 
 ### Added

@@ -43,7 +43,7 @@ def _concept_and_source(
     conn: psycopg.Connection[Any], page_key: str = "page-1"
 ) -> tuple[int, int, int]:
     topic = upsert_topic_path(conn, ["Biology"])
-    concept = upsert_concept(conn, "Mitosis", [], topic, MODEL, PROMPT)
+    concept = upsert_concept(conn, "Mitosis", topic, MODEL, PROMPT)
     source = upsert_source(conn, USER, page_key, "https://example.test/a", "A")
     return topic, concept, source
 

@@ -150,6 +150,12 @@ Notes:
 | POST | /v1/decision-points/{point_id}/decide | user | planning | point_id, authorization | DecideIn | 200 PointOut | 404 the point is missing, not the caller's, decided, or the switch is bad; 422 unknown choice |
 | POST | /v1/events | user-or-machine:events.ingest |  | authorization | EventsIn | 200 EventsOut | 404 machine token names a `user_sub` that no user has; 422 more than 100 events, body not in that shape, `user_sub` sent by an interactive token, or `user_sub` missing from a machine token |
 | GET | /v1/graph/concepts/{concept_id} | user |  | concept_id, authorization | none | 200 GraphConceptOut | 404 concept not found; 422 Validation Error |
+| GET | /v1/graph/concepts/{concept_id}/merges | user |  | concept_id, authorization | none | 200 list of ConceptMergeOut | 404 concept not found; 422 Validation Error |
+| GET | /v1/graph/match/questions | user |  | authorization | none | 200 list of MatchQuestionOut | 422 Validation Error |
+| POST | /v1/graph/match/questions/{question_id}/accept | user |  | question_id, authorization | none | 200 QuestionDecisionOut | 404 question not found; 409 already rejected; 422 Validation Error |
+| POST | /v1/graph/match/questions/{question_id}/reject | user |  | question_id, authorization | none | 200 QuestionDecisionOut | 404 question not found; 409 already accepted; 422 Validation Error |
+| GET | /v1/graph/merges/{merge_id} | user |  | merge_id, authorization | none | 200 ConceptMergeOut | 404 merge not found; 422 Validation Error |
+| POST | /v1/graph/merges/{merge_id}/undo | user |  | merge_id, authorization | none | 200 ConceptMergeOut | 404 merge not found; 422 Validation Error |
 | GET | /v1/graph/pages | user |  | page_key, authorization | none | 200 GraphPageOut | 422 Validation Error |
 | GET | /v1/graph/topics | user |  | authorization | none | 200 list of GraphTopicOut | 422 Validation Error |
 | GET | /v1/health/deep | none |  | none | none | 200 DeepHealthOkOut | 503 the database is unreachable or migrations are pending |

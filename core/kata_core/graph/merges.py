@@ -5,8 +5,9 @@ one `kg_versions` merge row. Undo clears `merged_into`, sets `undone_at` and wri
 Refusals raise ValueError before any write. A demoted process step is a concept merged into its process
 concept; promoting it undoes that merge, so the step's points keep their ids and concept_id.
 
-No production caller of merge, undo_merge, demote_step or promote_step exists yet. Only canonical_of is
-read in production, by the graph reads module. A graph-management view will call the write functions.
+`match_apply.apply_answer` is the production caller of merge; the match route is the caller of undo_merge.
+Only demote_step and promote_step have no caller. Only canonical_of is read in production, by the graph
+reads module.
 """
 
 from __future__ import annotations
@@ -56,9 +57,14 @@ def merge(
     canonical_id: int,
     merged_id: int,
     actor_user_id: int | None,
+    *,
+    quote: str | None = None,
+    model: str | None = None,
+    prompt_version: str | None = None,
 ) -> int:
     """Merge `merged_id` into `canonical_id` and return the kg_merges id.
 
+    `quote`, `model` and `prompt_version` record the answer that made the merge; None stores NULL.
     Raises ValueError when the ids are equal, the canonical row is itself merged, or the merged row
     already has an active merge. Raises LookupError when a row does not exist. No row changes on error.
     """
@@ -77,8 +83,9 @@ def merge(
     try:
         with conn.transaction():
             row = conn.execute(
-                "INSERT INTO kg_merges (entity, canonical_id, merged_id) VALUES (%s, %s, %s) RETURNING id",
-                (entity, canonical_id, merged_id),
+                "INSERT INTO kg_merges (entity, canonical_id, merged_id, quote, model, prompt_version) "
+                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                (entity, canonical_id, merged_id, quote, model, prompt_version),
             ).fetchone()
     except psycopg.errors.UniqueViolation as err:
         raise ValueError(

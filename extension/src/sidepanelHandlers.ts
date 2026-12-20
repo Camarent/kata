@@ -20,7 +20,7 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { SortKey, SortOrder } from "./ui/sortControl";
-import { CoreClient, createStudyReport, getStudyProfile } from "./coreClient";
+import { CoreClient, createStudyReport, getStudyProfile, type BearerSource } from "./coreClient";
 export { panelSend } from "./panelSend";
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
@@ -36,12 +36,15 @@ import { scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
 import { focusEndsAt, isFocusOn } from "./ui/card/focus";
 import { applyThenReload } from "./panelApply";
+import { buildMatchHandlers } from "./sidepanelMatch";
 
 /** Everything the handlers read or change; bootPanel owns each of them. */
 export interface PanelHandlerDeps {
   api: PanelChromeLike;
   state: PanelState;
   tokens: TokenStore;
+  /** Bearer of the signed-in OIDC session for the panel's direct core calls (the match and allowlist routes need it); unset sends no bearer. */
+  bearer?: BearerSource;
   draw: () => void;
   send: <T>(message: PanelMessage) => Promise<T>;
   examMode: ExamModeWiring;
@@ -90,7 +93,7 @@ function queuedMarkView(mark: QueuedMark): QueuedMarkView {
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
-  const { api, state, tokens, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry } = deps;
+  const { api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry } = deps;
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -115,12 +118,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     readSource: deps.readSource,
   });
 
-  /** A client for the open session, or null when signed out. */
+  /** A client for the open session, or null when signed out. Carries the session bearer: the authed routes (match, allowlist) answer 401 without it. */
   const allowlistClient = (): CoreClient | null => {
     const session = state.session;
     if (session === null) return null;
     // Wrapped: the transport calls fetchImpl as a method, and a bare window fetch throws "Illegal invocation" then.
-    return new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
+    return new CoreClient({ baseUrl: session.baseUrl, auth: bearer, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
   };
 
   /** Loads the allowed sources into the state and redraws. A failed list keeps the last one and shows the failed status. */
@@ -171,6 +174,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     }
     draw();
   };
+
+  const matchHandlers = buildMatchHandlers({ state, draw, notice, client: allowlistClient, userMessage });
 
   /** Back from the ignored list page to the settings home. */
   const backToSettings = (): void => {
@@ -223,6 +228,9 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       if (client === null) throw new Error("not signed in");
       return createStudyReport(client, input);
     },
+    // The scan tab's match block: answer and undo handlers from sidepanelMatch.
+    onMatchAnswer: matchHandlers.onMatchAnswer,
+    onUndoMerge: matchHandlers.onUndoMerge,
     // The panel queues the scanned page's scan.graph job itself, over the open session's core.
     ...scanHandlers({
       api,
@@ -266,6 +274,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         // The home draws at once; the profile load redraws when it lands, so a slow core does not hold the tab.
         void loadStudyProfile();
       }
+      if (tab === "scan") void matchHandlers.loadMatchQuestions();
       draw();
     },
 
@@ -273,7 +282,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     async onShowQueue() {
       const session = state.session;
       if (session === null) return;
-      const client = new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
+      const client = new CoreClient({ baseUrl: session.baseUrl, auth: bearer, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
       const marks = await new OfflineQueue(api.storage.local, client).pending();
       state.queue = marks.map(queuedMarkView);
       draw();

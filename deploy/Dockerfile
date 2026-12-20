@@ -41,6 +41,8 @@ FROM base AS deps
 COPY pyproject.toml /build/pyproject.toml
 RUN python -m venv /opt/venv \
  && python -c "import tomllib; project = tomllib.load(open('/build/pyproject.toml', 'rb'))['project']; print('\n'.join(project['dependencies'] + project['optional-dependencies']['reader']))" > /build/requirements.txt \
+ && python -c "import tomllib; uv = tomllib.load(open('/build/pyproject.toml', 'rb')).get('tool', {}).get('uv', {}); name = uv.get('sources', {}).get('torch', {}).get('index'); print(next((i['url'] for i in uv.get('index', []) if name and i.get('name') == name), ''))" > /build/torch-index \
+ && /opt/venv/bin/pip install --no-cache-dir --index-url "$(cat /build/torch-index)" torch \
  && /opt/venv/bin/pip install --no-cache-dir -r /build/requirements.txt
 
 # Runtime: non-root user, venv, fetched tools, and the core package only.

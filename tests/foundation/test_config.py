@@ -133,10 +133,12 @@ def test_example_has_required_sections() -> None:
         "alias_merge_threshold",
         "min_block_chars",
         "max_blocks_per_job",
+        "match_candidates",
     }
     assert set(data["retrieval"]) == {
         "embedder",
         "model_name",
+        "revision",
         "rrf_k",
         "candidate_limit",
         "dimensions",
