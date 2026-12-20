@@ -12,7 +12,7 @@ SEMVER = r"\d+\.\d+\.\d+"  # the version moves with every release; tests/scripts
 PINNED_DEP = re.compile(
     rf"(?P<name>[A-Za-z0-9_.-]+)(?P<extras>\[[A-Za-z0-9_,.-]+\])?==(?P<version>{SEMVER})"
 )
-DEP_NAMES = ["fastapi", "psycopg", "httpx", "uvicorn", "PyJWT", "sentence-transformers"]
+DEP_NAMES = ["fastapi", "psycopg", "httpx", "uvicorn", "PyJWT", "sentence-transformers", "torch"]
 DEP_EXTRAS = {"psycopg": "[binary]", "PyJWT": "[crypto]"}
 
 
