@@ -1,4 +1,4 @@
-"""Tracks, budget and decision points against a real migrated Postgres: scope and CHECK rules."""
+"""Tracks and decision points against a real migrated Postgres: scope and CHECK rules."""
 
 from __future__ import annotations
 
@@ -15,10 +15,8 @@ from kata_core.planning.tracks_store import (
     create_point,
     create_track,
     delete_track,
-    get_budget,
     get_track,
     list_tracks,
-    set_budget,
     set_decided,
     update_track,
 )
@@ -101,18 +99,6 @@ def test_track_check_rejects_unknown_status(conn: psycopg.Connection[Any]) -> No
             "INSERT INTO track (user_id, name, deadline, status) VALUES (%s, 'x', %s, 'done')",
             (user, DEADLINE),
         )
-
-
-def test_budget_upsert_and_scope(conn: psycopg.Connection[Any]) -> None:
-    user = _user(conn, "owner")
-    other = _user(conn, "other")
-    assert get_budget(conn, user) is None
-    assert set_budget(conn, user, 300, AT) == 300
-    assert set_budget(conn, user, 120, AT) == 120
-    assert get_budget(conn, user) == 120
-    assert get_budget(conn, other) is None
-    with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
-        set_budget(conn, user, -1, AT)
 
 
 def test_point_is_user_scoped_and_open(conn: psycopg.Connection[Any]) -> None:

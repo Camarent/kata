@@ -1,6 +1,6 @@
-"""Tracks, weekly budget and decision points (migration 0013). Every query filters by user_id.
+"""Tracks and decision points (migration 0013). Every query filters by user_id.
 
-A track, point or budget that belongs to another user reads as None and writes as
+A track or point that belongs to another user reads as None and writes as
 False, so callers answer 404 for both. Child rows are only written after the
 ownership check passes.
 """
@@ -271,33 +271,6 @@ def delete_track(conn: psycopg.Connection[Any], user_id: int, track_id: int) -> 
         (track_id, user_id),
     )
     return cur.rowcount == 1
-
-
-def get_budget(conn: psycopg.Connection[Any], user_id: int) -> int | None:
-    """Return the weekly minutes of `user_id`, or None when no budget is set."""
-    row = conn.execute(
-        "SELECT minutes_per_week FROM planning_budget WHERE user_id = %s",
-        (user_id,),
-    ).fetchone()
-    return None if row is None else int(row[0])
-
-
-def set_budget(
-    conn: psycopg.Connection[Any], user_id: int, minutes_per_week: int, at: datetime
-) -> int:
-    """Create or replace the weekly budget of `user_id` and return the stored minutes.
-
-    The database CHECK rejects negative minutes.
-    """
-    row = conn.execute(
-        "INSERT INTO planning_budget (user_id, minutes_per_week, updated_at) VALUES (%s, %s, %s) "
-        "ON CONFLICT (user_id) DO UPDATE SET minutes_per_week = EXCLUDED.minutes_per_week, "
-        "updated_at = EXCLUDED.updated_at RETURNING minutes_per_week",
-        (user_id, minutes_per_week, at),
-    ).fetchone()
-    if row is None:
-        raise RuntimeError("set_budget: upsert returned no row")
-    return int(row[0])
 
 
 def create_point(
