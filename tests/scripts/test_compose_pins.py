@@ -15,6 +15,8 @@ REPO_ROOT = Path(__file__).parents[2]
 COMPOSE = REPO_ROOT / "deploy" / "compose.yaml"
 COMPOSE_BUILD = REPO_ROOT / "deploy" / "compose.build.yaml"
 VERSIONS = REPO_ROOT / "deploy" / "versions.env"
+PG_SCRIPT = REPO_ROOT / "scripts" / "dev" / "pg.sh"
+CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 LOCAL_IMAGE = re.compile(r"kata:\$\{KATA_IMAGE_TAG:\?[^}]*\}")
 BUILT_SERVICES = ("migrate", "core", "worker")
 PINNED_IMAGE = re.compile(
@@ -118,6 +120,23 @@ def test_worker_disables_the_image_healthcheck():
     text = COMPOSE.read_text()
     block = text.split("\n  worker:\n", 1)[1].split("\n  caddy:\n", 1)[0]
     assert "healthcheck:\n      disable: true" in block
+
+
+def test_dev_pg_ci_and_compose_use_the_same_postgres_image():
+    """The dev pg.sh docker default, the CI postgres service and the compose postgres image must match."""
+    versions = dict(
+        line.split("=", 1)
+        for line in VERSIONS.read_text().splitlines()
+        if "=" in line and not line.startswith("#")
+    )
+    compose_image = versions["POSTGRES_IMAGE"].strip()
+    pg_default = re.search(r'image="\$\{KATA_PG_IMAGE:-([^}]+)\}"', PG_SCRIPT.read_text())
+    assert pg_default is not None, "pg.sh has no KATA_PG_IMAGE default"
+    ci_service = re.search(
+        r"\n    services:\n      postgres:\n        image: (\S+)\n", CI_WORKFLOW.read_text()
+    )
+    assert ci_service is not None, "ci.yml has no postgres service image"
+    assert pg_default.group(1) == compose_image == ci_service.group(1)
 
 
 def test_postgres_mounts_pgdata_at_var_lib_postgresql():
