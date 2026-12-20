@@ -113,6 +113,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `model_chains.generate_course` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_GENERATE_COURSE` |
 | `model_chains.extract_syllabus` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXTRACT_SYLLABUS` |
 | `model_chains.scan_extract` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_SCAN_EXTRACT` |
+| `model_chains.scan_match` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_SCAN_MATCH` |
 | `model_chains.quiz_generate` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_QUIZ_GENERATE` |
 | `model_chains.exam_analyse` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXAM_ANALYSE` |
 | `model_chains.vision` | ["mid"] | `KATA_MODEL_CHAINS_VISION` |
