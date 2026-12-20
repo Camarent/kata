@@ -108,8 +108,8 @@ def test_merge_with_answer_fields_stores_quote_model_and_prompt_version(
 ) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
-        canonical = upsert_concept(conn, "Organ", [], topic, "m1", "p1")
-        loser = upsert_concept(conn, "Tissue", [], topic, "m1", "p1")
+        canonical = upsert_concept(conn, "Organ", topic, "m1", "p1")
+        loser = upsert_concept(conn, "Tissue", topic, "m1", "p1")
         merge_id = merge(
             conn,
             "concept",
@@ -136,8 +136,8 @@ def test_merge_with_answer_fields_stores_quote_model_and_prompt_version(
 def test_merge_without_answer_fields_stores_null(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
-        canonical = upsert_concept(conn, "Organ", [], topic, "m1", "p1")
-        loser = upsert_concept(conn, "Tissue", [], topic, "m1", "p1")
+        canonical = upsert_concept(conn, "Organ", topic, "m1", "p1")
+        loser = upsert_concept(conn, "Tissue", topic, "m1", "p1")
         merge_id = merge(conn, "concept", canonical, loser, ACTOR)
         stored = conn.execute(
             "SELECT quote, model, prompt_version FROM kg_merges WHERE id = %s", (merge_id,)

@@ -32,7 +32,7 @@ def _other_embedder() -> FakeEmbedder:
 
 
 def _concept(conn: psycopg.Connection[Any], name: str, topic: int) -> int:
-    return upsert_concept(conn, name, [], topic, "m1", "p1")
+    return upsert_concept(conn, name, topic, "m1", "p1")
 
 
 def _point(
