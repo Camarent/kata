@@ -17,8 +17,11 @@ from kata_core.relay import service as relay_service
 from kata_core.storage.provision import connect
 
 TESTS_DIR = Path(__file__).resolve().parents[1]
-if str(TESTS_DIR) not in sys.path:
-    sys.path.insert(0, str(TESTS_DIR))
+WORKER_DIR = TESTS_DIR.parent / "worker"
+# test_worker_scan_match.py lives here (the tier pin keeps tests/worker unmarked) and imports kata_worker
+for _path in (str(TESTS_DIR), str(WORKER_DIR)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 from support.oidc import FakeOidcValidator  # noqa: E402 - sys.path set above
 from support.scratch_db import (  # noqa: E402 - sys.path set above

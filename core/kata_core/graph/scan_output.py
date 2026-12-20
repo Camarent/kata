@@ -1,4 +1,4 @@
-"""Scan graph output hook: store one page's parsed rows in the kg_ tables and rewrite the job output.
+"""Scan graph output hook: store one page's rows in the kg_ tables and queue their match jobs.
 
 The worker posts `{rows, bad_lines, prompt_version, engine}` for a `scan.graph` job. `rows` are the
 D10 rows that `kata_worker.scan_lines` parses, in file order, and `engine` is the model name. The
@@ -29,8 +29,10 @@ from kata_core.graph.concepts import (
 from kata_core.graph.contexts import upsert_context, upsert_mention
 from kata_core.graph.normalise import norm
 from kata_core.graph.points import upsert_point
-from kata_core.jobs.queue import Job, store_output
+from kata_core.jobs.queue import Job, enqueue, store_output
 
+# The kind of the match job queued per stored concept. job_kinds re-exports it.
+SCAN_MATCH_KIND = "scan.match"
 PAYLOAD_KEYS = ("page_key", "url", "title", "text")
 POINT_LEVELS = ("core", "detail")
 # Edge relation in the D10 line format mapped to the kg_edges kind (CHECK in migration 0033).
@@ -106,6 +108,12 @@ def scan_graph_output_hook(
         )
         for row in rows:
             _STORE[row["kind"]](conn, scan, row)
+        # one match job per concept this scan stored; a concept whose match job is queued, leased or
+        # done keeps that one, so a rescan adds no copy and judges no pair again
+        for concept_id in scan.concepts.values():
+            payload = _match_payload(concept_id)
+            if not _match_scheduled(conn, job.user_id, payload):
+                enqueue(conn, job.user_id, payload, kind=SCAN_MATCH_KIND)
         result = {
             "counts": scan.counts,
             "quote_missing": scan.quote_missing,
@@ -117,6 +125,21 @@ def scan_graph_output_hook(
         }
         if store_output(conn, job.id, job.user_id, result) is None:
             raise LookupError(f"job {job.id} of user {job.user_id} is not leased")
+
+
+def _match_payload(concept_id: int) -> str:
+    """The payload of the scan.match job for one concept, as the worker reads it."""
+    return json.dumps({"concept_id": concept_id})
+
+
+def _match_scheduled(conn: psycopg.Connection[Any], user_id: int, payload: str) -> bool:
+    """True when a scan.match job with this payload is queued, leased or done for the user."""
+    row = conn.execute(
+        "SELECT 1 FROM jobs WHERE user_id = %s AND kind = %s AND payload = %s "
+        "AND status IN ('queued', 'leased', 'done') LIMIT 1",
+        (user_id, SCAN_MATCH_KIND, payload),
+    ).fetchone()
+    return row is not None
 
 
 def _page(job: Job) -> dict[str, Any]:

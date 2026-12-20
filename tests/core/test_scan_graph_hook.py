@@ -12,7 +12,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.graph.job_kinds import SCAN_GRAPH_KIND
+from kata_core.graph.job_kinds import SCAN_GRAPH_KIND, SCAN_MATCH_KIND
 from kata_core.graph.scan_output import scan_graph_output_hook
 from kata_core.jobs.queue import Job, claim_next, enqueue, get_job
 from kata_core.jobs.runner import load_registry
@@ -102,6 +102,44 @@ def _count(conn: psycopg.Connection[Any], table: str) -> int:
 
 def test_registry_maps_scan_graph_to_hook() -> None:
     assert load_registry().output_hooks[SCAN_GRAPH_KIND] is scan_graph_output_hook
+
+
+def test_finished_scan_graph_job_queues_one_scan_match_job_per_concept(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user = _user(conn, "owner")
+    _run(conn, user, _output([{"kind": "topic", "path": TOPIC}, _concept(), _concept("Nucleus")]))
+
+    queued = conn.execute(
+        "SELECT payload FROM jobs WHERE kind = %s ORDER BY id", (SCAN_MATCH_KIND,)
+    ).fetchall()
+    concept_ids = sorted(_ids(conn, "kg_concepts"))
+
+    assert sorted(json.loads(str(r[0]))["concept_id"] for r in queued) == concept_ids
+    assert len(concept_ids) == 2
+
+
+def test_rescan_while_match_jobs_are_queued_adds_none(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "owner")
+    output = _output([{"kind": "topic", "path": TOPIC}, _concept(), _concept("Nucleus")])
+    _run(conn, user, output)
+
+    _run(conn, user, output)
+
+    queued = conn.execute("SELECT id FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,)).fetchall()
+    assert len(queued) == 2
+
+
+def test_rescan_after_match_jobs_are_done_adds_none(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "owner")
+    output = _output([{"kind": "topic", "path": TOPIC}, _concept(), _concept("Nucleus")])
+    _run(conn, user, output)
+    conn.execute("UPDATE jobs SET status = 'done' WHERE kind = %s", (SCAN_MATCH_KIND,))
+
+    _run(conn, user, output)
+
+    queued = conn.execute("SELECT id FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,)).fetchall()
+    assert len(queued) == 2
 
 
 def test_rescan_of_same_output_keeps_every_id_and_adds_no_row(

@@ -1,0 +1,317 @@
+"""The scan.match handler: vector refresh, name-table skip, judge per candidate, apply, idempotence.
+
+Runs against a real Postgres scratch database; every test gets its own migrated database. The judge
+and the embedder are fakes with canned replies.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from typing import Any
+
+import psycopg
+import pytest
+from kata_core.config import load_config
+from kata_core.graph.concept_vectors import refresh_vector
+from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
+from kata_core.graph.match_apply import apply_answer
+from kata_core.graph.merges import canonical_of
+from kata_core.graph.points import upsert_point
+from kata_core.retrieval.embedder import FakeEmbedder
+from support.scratch_db import ScratchDatabase, close_scratch_database, open_scratch_database
+
+from kata_worker.core_client import CoreError, Job
+from kata_worker.handlers import scan_match as scan_match_handler
+from kata_worker.handlers.scan_match import Judged, run_match
+from kata_worker.match_prompt import PROMPT_VERSION
+from kata_worker.providers.router import Routed
+
+DIMENSIONS = 384
+MODEL = "match-model"
+PROMPT = "match-prompt-v1"
+SURE = 0.95
+
+
+@pytest.fixture
+def db() -> Iterator[ScratchDatabase]:
+    """Create '<configured name>_t<uuid8>', migrate it, and drop it after the test."""
+    database = open_scratch_database(load_config())
+    yield database
+    close_scratch_database(database)
+
+
+class FakeJudge:
+    """Canned replies keyed by the (A name, B name) pair. An unknown pair fails the test loudly."""
+
+    def __init__(self, replies: dict[tuple[str, str], str]) -> None:
+        self._replies = dict(replies)
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, first: Any, second: Any) -> Judged:
+        self.calls.append((first.name, second.name))
+        return Judged(self._replies[(first.name, second.name)], "fake-engine")
+
+
+@dataclass
+class FakeClient:
+    """Records the calls a handler makes on the core client."""
+
+    outputs: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
+    failed: list[int] = field(default_factory=list)
+
+    def output(self, job_id: int, obj: dict[str, Any]) -> None:
+        self.outputs.append((job_id, obj))
+
+    def fail(
+        self, job_id: int, error: str | None = None, detail: list[dict[str, str]] | None = None
+    ) -> None:
+        self.failed.append(job_id)
+
+
+class FakeRouter:
+    """One canned reply per routed call, as the real router returns for the scan_match task class."""
+
+    def __init__(self, reply: str) -> None:
+        self._reply = reply
+        self.calls: list[str] = []
+
+    def route(self, task_class: str, system: str, user: str) -> Routed:
+        self.calls.append(task_class)
+        return Routed(self._reply, "local")
+
+
+def _setup(conn: psycopg.Connection[Any]) -> tuple[int, int, int]:
+    """Return (source id, topic id, user id) for the scratch database."""
+    user = conn.execute("INSERT INTO users (name) VALUES ('match-user') RETURNING id").fetchone()
+    assert user is not None
+    user_id = int(user[0])
+    source_id = upsert_source(conn, user_id, "page-1", "https://example.org/1", "One")
+    topic_id = upsert_topic_path(conn, ["Biology"])
+    return source_id, topic_id, user_id
+
+
+def _concept(conn: psycopg.Connection[Any], name: str, topic_id: int) -> int:
+    return upsert_concept(conn, name, topic_id, MODEL, PROMPT)
+
+
+def _point(conn: psycopg.Connection[Any], user_id: int, concept_id: int, source_id: int) -> None:
+    upsert_point(
+        conn,
+        user_id,
+        concept_id,
+        {
+            "question": f"What is concept {concept_id}?",
+            "answer": f"The answer about concept {concept_id}.",
+            "quote": f"Quote about concept {concept_id}.",
+            "level": "core",
+            "type": "recall",
+            "claim_source": None,
+            "scope": "private",
+        },
+        source_id,
+        MODEL,
+        PROMPT,
+    )
+
+
+def _refresh_all(conn: psycopg.Connection[Any], *concept_ids: int) -> None:
+    """Store a vector per concept, as earlier scans would have, so nearest finds them as candidates."""
+    embedder = FakeEmbedder(DIMENSIONS)
+    for concept_id in concept_ids:
+        refresh_vector(conn, embedder, concept_id)
+
+
+def _rows(
+    conn: psycopg.Connection[Any], sql: str, params: tuple[Any, ...] = ()
+) -> list[tuple[Any, ...]]:
+    return [tuple(row) for row in conn.execute(sql, params).fetchall()]
+
+
+def test_run_match_judges_the_nearest_candidate_and_applies_the_answer(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _point(conn, user_id, division, source_id)
+        _refresh_all(conn, mitosis, division)
+        judge = FakeJudge(
+            {("Mitosis", "Cell division"): "ANSWER: same | confidence: high | reason: one concept"}
+        )
+
+        run = run_match(conn, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
+
+        assert run.candidates == (division,)
+        assert run.counts == {
+            "name_hit": False,
+            "candidates": 1,
+            "judged": 1,
+            "applied": 1,
+            "skipped": 0,
+            "undecided": 0,
+        }
+        assert judge.calls == [("Mitosis", "Cell division")]
+        assert canonical_of(conn, "concept", division) == mitosis
+        assert _rows(conn, "SELECT norm_alias FROM kg_aliases") == [("cell division",)]
+
+
+def test_name_table_hit_skips_the_model(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _, topic_id, _ = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        # a match merged Cell division into Mitosis, so the name now resolves to Mitosis
+        apply_answer(conn, mitosis, division, "same", SURE, "q", MODEL, PROMPT)
+        judge = FakeJudge({})
+
+        run = run_match(conn, FakeEmbedder(DIMENSIONS), judge, division, 5, PROMPT_VERSION)
+
+    assert run.candidates == ()
+    assert run.counts["name_hit"] is True
+    assert run.counts["judged"] == 0
+    assert judge.calls == []
+
+
+def test_pairs_already_queued_are_skipped_so_a_rescan_changes_nothing(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _, topic_id, _ = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        cells = _concept(conn, "Cells", topic_id)
+        _refresh_all(conn, mitosis, division, cells)
+        # one open question per pair: both pairs are already queued, so no model call
+        apply_answer(conn, mitosis, division, "related", 0.3, "q", MODEL, PROMPT)
+        apply_answer(conn, mitosis, cells, "part_of", 0.3, "q", MODEL, PROMPT)
+        judge = FakeJudge({})
+
+        first = run_match(conn, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
+        second = run_match(conn, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
+        states = _rows(conn, "SELECT state FROM kg_match_questions ORDER BY id")
+
+    assert len(first.candidates) == 2
+    assert first.counts["candidates"] == 2
+    assert first.counts["skipped"] == 2
+    assert first.counts["judged"] == 0
+    assert second == first
+    assert judge.calls == []
+    assert states == [("open",), ("open",)]
+
+
+def test_model_failure_leaves_the_pair_undecided_not_merged(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _point(conn, user_id, division, source_id)
+        _refresh_all(conn, mitosis, division)
+
+        def broken(first: Any, second: Any) -> Judged:
+            raise RuntimeError("model down")
+
+        run = run_match(conn, FakeEmbedder(DIMENSIONS), broken, mitosis, 5, PROMPT_VERSION)
+
+        assert run.counts["undecided"] == 1
+        assert run.counts["applied"] == 0
+        assert canonical_of(conn, "concept", division) == division
+        assert _rows(conn, "SELECT 1 FROM kg_match_questions") == []
+        assert _rows(conn, "SELECT 1 FROM kg_merges") == []
+
+
+def test_judge_runs_with_no_transaction_open(db: ScratchDatabase) -> None:
+    with db.connect(autocommit=True) as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _point(conn, user_id, division, source_id)
+        _refresh_all(conn, mitosis, division)
+        states: list[Any] = []
+
+        def judge(first: Any, second: Any) -> Judged:
+            states.append(conn.info.transaction_status)
+            return Judged("ANSWER: related | confidence: high | reason: linked", "fake-engine")
+
+        run = run_match(conn, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
+
+        assert run.counts["applied"] == 1
+        assert states == [psycopg.pq.TransactionStatus.IDLE]
+
+
+def test_malformed_reply_leaves_the_pair_undecided(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _point(conn, user_id, division, source_id)
+        _refresh_all(conn, mitosis, division)
+        judge = FakeJudge({("Mitosis", "Cell division"): "garbage"})
+
+        run = run_match(conn, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
+
+        assert run.counts["undecided"] == 1
+        assert run.counts["applied"] == 0
+        assert _rows(conn, "SELECT 1 FROM kg_match_questions") == []
+
+
+def test_core_error_from_the_judge_is_not_swallowed(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _point(conn, user_id, division, source_id)
+        _refresh_all(conn, mitosis, division)
+
+        def core_down(first: Any, second: Any) -> Judged:
+            raise CoreError("core down")
+
+        with pytest.raises(CoreError, match="core down"):
+            run_match(conn, FakeEmbedder(DIMENSIONS), core_down, mitosis, 5, PROMPT_VERSION)
+
+
+def test_handle_posts_counts_as_output(
+    db: ScratchDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _point(conn, user_id, division, source_id)
+        _refresh_all(conn, mitosis, division)
+        conn.commit()
+    monkeypatch.setattr(scan_match_handler, "connect", lambda cfg, **kw: db.connect(**kw))
+    monkeypatch.setattr(scan_match_handler, "load_embedder", lambda cfg: FakeEmbedder(DIMENSIONS))
+    router = FakeRouter("ANSWER: related | confidence: high | reason: linked")
+    client = FakeClient()
+    job = Job(id=9, payload=json.dumps({"concept_id": mitosis}), kind=scan_match_handler.KIND)
+
+    scan_match_handler.handle(job, router, client)  # type: ignore[arg-type]  # FakeClient stands in for CoreClient
+
+    assert client.failed == []
+    assert len(client.outputs) == 1
+    job_id, output = client.outputs[0]
+    assert job_id == 9
+    assert output["concept_id"] == mitosis
+    assert output["candidates"] == [division]
+    assert output["prompt_version"] == PROMPT_VERSION
+    assert output["counts"]["judged"] == 1
+    assert output["counts"]["applied"] == 1
+    assert router.calls == [scan_match_handler.MATCH_CLASS]
+    with db.connect() as conn:
+        edges = _rows(conn, "SELECT from_concept_id, to_concept_id, kind FROM kg_edges")
+    assert edges == [(mitosis, division, "related")]
+
+
+def test_handle_fails_the_job_on_a_bad_payload() -> None:
+    client = FakeClient()
+    job = Job(id=10, payload="{}", kind=scan_match_handler.KIND)
+
+    scan_match_handler.handle(job, FakeRouter(""), client)  # type: ignore[arg-type]  # FakeClient stands in for CoreClient
+
+    assert client.outputs == []
+    assert client.failed == [10]

@@ -115,6 +115,8 @@ alias_merge_threshold = 0.95
 min_block_chars = 40
 # Cap on the blocks one scan job may process.
 max_blocks_per_job = 40
+# How many nearest vector candidates one scan.match job judges per scanned concept.
+match_candidates = 5
 
 [retrieval]
 embedder = "fake"
