@@ -7,7 +7,7 @@ import types
 from typing import Any
 
 import pytest
-from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_core.config import EXAMPLE_PATH, Config, ConfigError, load_config
 from kata_core.retrieval.embedder import _ModelEmbedder, load_embedder
 
 
@@ -50,17 +50,9 @@ def _model_config(revision: str | None) -> Config:
     return Config(sections={"retrieval": retrieval})
 
 
-@pytest.mark.parametrize(
-    ("revision", "expected_kwargs"),
-    [
-        pytest.param("abc123", {"revision": "abc123"}, id="pinned-revision-is-passed"),
-        pytest.param("", {}, id="empty-revision-is-omitted"),
-        pytest.param(None, {}, id="missing-revision-is-omitted"),
-    ],
-)
-def test_load_embedder_passes_the_pinned_revision_only_when_set(
-    monkeypatch: pytest.MonkeyPatch, revision: str | None, expected_kwargs: dict[str, str]
-) -> None:
+def _install_stub_sentence_transformers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[tuple[str, dict[str, str]]]:
     calls: list[tuple[str, dict[str, str]]] = []
 
     def sentence_transformer(model_id: str, **kwargs: str) -> StubModel:
@@ -70,8 +62,42 @@ def test_load_embedder_passes_the_pinned_revision_only_when_set(
     stub = types.ModuleType("sentence_transformers")
     setattr(stub, "SentenceTransformer", sentence_transformer)
     monkeypatch.setitem(sys.modules, "sentence_transformers", stub)
+    return calls
 
-    embedder = load_embedder(_model_config(revision))
 
-    assert calls == [("stub-model", expected_kwargs)]
+def test_load_embedder_passes_the_pinned_revision_only_when_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _install_stub_sentence_transformers(monkeypatch)
+
+    embedder = load_embedder(_model_config("abc123"))
+
+    assert calls == [("stub-model", {"revision": "abc123"})]
     assert embedder.name == "model:stub-model"
+
+
+@pytest.mark.parametrize(
+    "revision",
+    [
+        pytest.param("", id="empty-revision-is-rejected"),
+        pytest.param(None, id="missing-revision-is-rejected"),
+    ],
+)
+def test_load_embedder_rejects_model_without_pinned_revision(
+    monkeypatch: pytest.MonkeyPatch, revision: str | None
+) -> None:
+    calls = _install_stub_sentence_transformers(monkeypatch)
+
+    with pytest.raises(ConfigError, match="retrieval.revision"):
+        load_embedder(_model_config(revision))
+
+    assert calls == []
+
+
+def test_load_embedder_fake_embedder_loads_with_empty_revision() -> None:
+    cfg = Config(sections={"retrieval": {"embedder": "fake", "dimensions": 8, "revision": ""}})
+
+    embedder = load_embedder(cfg)
+
+    assert embedder.name == "fake:8"
+    assert embedder.dimensions == 8

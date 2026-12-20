@@ -99,6 +99,11 @@ def load_embedder(cfg: Config) -> Embedder:
     if kind == "fake":
         return FakeEmbedder(int(cfg.get("retrieval", "dimensions")))
     if kind == "model":
+        if not revision_setting(cfg):
+            raise ConfigError(
+                "retrieval.revision must be set to a pinned model revision when "
+                "retrieval.embedder = 'model'; an empty or missing value would load an unpinned model"
+            )
         try:
             st = importlib.import_module("sentence_transformers")
         except ImportError as exc:
