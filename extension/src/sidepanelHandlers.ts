@@ -7,7 +7,7 @@
  */
 
 import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewState } from "./messages";
-import type { MiniQuestion } from "./coreClientTypes";
+import type { MatchQuestion, MergeReason, MiniQuestion } from "./coreClientTypes";
 import type { PanelState } from "./sidepanelState";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
@@ -36,6 +36,7 @@ import { scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
 import { focusEndsAt, isFocusOn } from "./ui/card/focus";
 import { applyThenReload } from "./panelApply";
+import { answerMatchQuestion, listConceptMerges, listMatchQuestions, undoMerge, type MatchAnswer } from "./coreClientMatch";
 
 /** Everything the handlers read or change; bootPanel owns each of them. */
 export interface PanelHandlerDeps {
@@ -86,6 +87,22 @@ export function clearPanelSession(state: PanelState): void {
 /** One queue row: a queued mark keeps no name, so its kind and id label it; it is not synced yet. */
 function queuedMarkView(mark: QueuedMark): QueuedMarkView {
   return { label: `${mark.kind} ${mark.id}`, state: mark.state, time: "", synced: false };
+}
+
+/** The concept ids of the questions, each once: the scan tab lists the merges of these concepts. */
+function questionConceptIds(questions: readonly MatchQuestion[]): number[] {
+  return [...new Set(questions.map((question) => question.from_concept_id))];
+}
+
+/** The merges of each concept, one entry per merge id. A failed concept call is skipped; the other concepts still land. */
+async function mergeReasonsOf(client: CoreClient, conceptIds: readonly number[]): Promise<MergeReason[]> {
+  const replies = await Promise.allSettled(conceptIds.map((conceptId) => listConceptMerges(client, conceptId)));
+  const byId = new Map<number, MergeReason>();
+  for (const reply of replies) {
+    if (reply.status !== "fulfilled") continue;
+    for (const merge of reply.value) byId.set(merge.id, merge);
+  }
+  return [...byId.values()];
 }
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
@@ -172,6 +189,43 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     draw();
   };
 
+  /** Loads the open match questions and the merges of their concepts the scan tab shows, then redraws; a failed question load keeps the last lists. */
+  const loadMatchQuestions = async (): Promise<void> => {
+    const client = allowlistClient();
+    if (client === null) return;
+    try {
+      const questions = await listMatchQuestions(client);
+      state.matchQuestions = questions;
+      state.mergeReasons = await mergeReasonsOf(client, questionConceptIds(questions));
+    } catch {
+      return;
+    }
+    draw();
+  };
+
+  /** Sends one match call over the open session's core, applies its local change, then reloads the open questions and their merges. A refused call shows its message on the status line and keeps the rows. A landed call that fails to reload keeps the local change and shows no error. */
+  const matchCall = async (call: (client: CoreClient) => Promise<void>, onDone?: () => void): Promise<void> => {
+    const client = allowlistClient();
+    if (client === null) return;
+    // The concepts of the questions before the call too: an accepted question leaves the list, its merge keeps its undo row.
+    const conceptIds = questionConceptIds(state.matchQuestions ?? []);
+    try {
+      await call(client);
+    } catch (err) {
+      notice(userMessage(err));
+      return;
+    }
+    onDone?.();
+    try {
+      const questions = await listMatchQuestions(client);
+      state.matchQuestions = questions;
+      state.mergeReasons = await mergeReasonsOf(client, [...new Set([...conceptIds, ...questionConceptIds(questions)])]);
+    } catch {
+      // The call landed: the local change stands until the next reload.
+    }
+    draw();
+  };
+
   /** Back from the ignored list page to the settings home. */
   const backToSettings = (): void => {
     state.settingsPage = null;
@@ -223,6 +277,22 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       if (client === null) throw new Error("not signed in");
       return createStudyReport(client, input);
     },
+    // The scan tab's match block: an answer or an undo over the open session's core; a refused call keeps the rows and shows its message.
+    onMatchAnswer: (questionId: number, answer: MatchAnswer) =>
+      matchCall(
+        (client) => answerMatchQuestion(client, questionId, answer),
+        // The answered question leaves the list at once, so a failed reload cannot leave it for a second answer.
+        () => {
+          state.matchQuestions = (state.matchQuestions ?? []).filter((question) => question.id !== questionId);
+        },
+      ),
+    onUndoMerge: (mergeId: number) =>
+      matchCall(
+        (client) => undoMerge(client, mergeId),
+        () => {
+          state.mergeReasons = (state.mergeReasons ?? []).map((merge) => (merge.id === mergeId ? { ...merge, undone: true } : merge));
+        },
+      ),
     // The panel queues the scanned page's scan.graph job itself, over the open session's core.
     ...scanHandlers({
       api,
@@ -266,6 +336,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         // The home draws at once; the profile load redraws when it lands, so a slow core does not hold the tab.
         void loadStudyProfile();
       }
+      if (tab === "scan") void loadMatchQuestions();
       draw();
     },
 

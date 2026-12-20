@@ -1285,3 +1285,13 @@ export const PROPOSAL_ALSO_KNOWN_AS = "Also known as:";
 
 /** Review tab line when the mini quiz has no questions. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */
 export const REVIEW_QUIZ_EMPTY = "No quiz questions exist yet.";
+
+/** Match question and merge detail copy. The question quotes the word (`quote`) and the existing concept (`answer`). */
+export const TEXT_MATCH = {
+  questionQuoted: 'Is "{answer}" the same as this word: "{quote}"?',
+  questionBare: 'Is "{answer}" the same concept as this word?',
+  accept: "Same concept",
+  reject: "Different",
+  undo: "Undo merge",
+  noModel: "No model recorded",
+} as const;

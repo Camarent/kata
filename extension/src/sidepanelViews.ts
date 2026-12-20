@@ -9,6 +9,8 @@ import type { PanelState, PanelStatus, ScanFailure } from "./sidepanelState";
 import { SCAN_EXTRACT_WINDOW } from "./conceptScan";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
 import { renderGraphView, type GraphViewData } from "./ui/panel/graphView";
+import { MatchSection } from "./ui/panel/matchQuestion";
+import { mountPreact } from "./ui/jsx/mount";
 import type { ReportSend } from "./ui/reportWrong";
 import { renderSortControl, type SortKey, type SortOrder } from "./ui/sortControl";
 import type { FailureDetailsContext } from "./ui/panel/failureDetails";
@@ -92,6 +94,28 @@ function graphViewDataOf(page: GraphPageOut, topics: readonly GraphTopicOut[], o
 /** Sort keys the graph points cannot offer: a point has only its priority, so only relevance sorts. */
 const GRAPH_HIDDEN_SORT_KEYS: readonly SortKey[] = ["name", "topic", "added", "viewed"];
 
+/** Runs one match handler call. A rejection is caught here: the handler shows its own message and the rows stay as they are. */
+function settledMatchCall(call: () => void | Promise<void>): void {
+  new Promise<void>((resolve) => resolve(call())).then(undefined, () => undefined);
+}
+
+/** Match block of the scan tab: the open questions and merge details, mounted only when the state has some and the client handlers exist. */
+function matchBlockOf(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
+  const questions = state.matchQuestions ?? [];
+  const merges = state.mergeReasons ?? [];
+  const { onMatchAnswer, onUndoMerge } = handlers;
+  if (onMatchAnswer === undefined || onUndoMerge === undefined) return [];
+  if (questions.length === 0 && merges.length === 0) return [];
+  return [
+    mountPreact(MatchSection, {
+      questions,
+      merges,
+      onAnswer: (questionId, answer) => settledMatchCall(() => onMatchAnswer(questionId, answer)),
+      onUndo: (mergeId) => settledMatchCall(() => onUndoMerge(mergeId)),
+    }),
+  ];
+}
+
 /**
  * Scan tab: the Scan page button leftmost with the shared sort control right-aligned on the same row,
  * the page's graph view under it. A failed scan shows its banner
@@ -124,6 +148,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   if (serverDown) screen.append(el("span", SCAN_STATUS_COPY.scanPageDisabledHint, "scan-page-hint"));
   // A loaded page graph stays on the tab under a failed scan's banner.
   if (state.graph != null) screen.append(renderGraphView(graphViewDataOf(state.graph, state.graphTopics ?? [], state.graphSortOrder, handlers.onReportWrong)));
+  screen.append(...matchBlockOf(state, handlers));
   if (failure !== null && !stripShowsError) {
     screen.append(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
   } else if (state.graph == null && !scanning && state.status.kind === "idle") {
