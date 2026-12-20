@@ -1,6 +1,6 @@
 """Job kind `scan.match`: match one scanned concept against its nearest vector candidates.
 
-The payload carries `{"concept_id": n}`. The handler refreshes the concept's vector, skips the
+The payload carries `{"concept_id": n}`. The handler refreshes the canonical concept's vector, skips the
 model when the name table already resolves the name to another concept, else judges each of the
 k nearest candidates with one routed call of task class `scan_match` and applies the answer.
 Pairs already decided or queued are skipped, so a rescan changes nothing; a model failure leaves
@@ -22,7 +22,7 @@ from kata_core.graph.concepts import concept_name
 from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer, lookup_name
 from kata_core.graph.merges import canonical_of
 from kata_core.graph.normalise import norm
-from kata_core.retrieval.embedder import Embedder, load_embedder
+from kata_core.retrieval.embedder import Embedder, load_embedder, revision_setting
 from kata_core.storage.provision import connect
 
 from kata_worker.config import worker_config
@@ -52,7 +52,7 @@ NEW = "new"
 log = logging.getLogger(__name__)
 
 # Embedders this process built, keyed by the retrieval settings that choose them. Guarded by the lock.
-_EMBEDDERS: dict[tuple[str, str, int], Embedder] = {}
+_EMBEDDERS: dict[tuple[str, str, int, str], Embedder] = {}
 _EMBEDDERS_LOCK = threading.Lock()
 
 
@@ -88,14 +88,17 @@ def run_match(
 ) -> MatchRun:
     """Match `concept_id` against its k nearest candidates; return the candidate ids and the counts.
 
+    The canonical concept's vector is refreshed first, because `nearest` reads that stored vector: a
+    merged `concept_id` would otherwise read a missing or stale vector of its canonical.
     A name-table hit (the concept's name now resolves to a concept other than `concept_id`, as after
     a merge) skips the model and returns no candidates. A pair with an existing match question or the
     same canonical concept is skipped. A judge failure or a reply with no answer line leaves the pair
     undecided.
     """
     with conn.transaction():
-        refresh_vector(conn, embedder, concept_id)
         canonical = canonical_of(conn, "concept", concept_id)
+        # nearest reads the canonical concept's stored vector, so that is the one to refresh.
+        refresh_vector(conn, embedder, canonical)
         hit = lookup_name(conn, norm(concept_name(conn, concept_id)))
         name_hit = hit is not None and hit != concept_id
         first = None if name_hit else _side(conn, concept_id)
@@ -205,6 +208,7 @@ def _embedder_for(cfg: Config) -> Embedder:
         str(cfg.get("retrieval", "embedder")),
         str(cfg.get("retrieval", "model_name")),
         int(cfg.get("retrieval", "dimensions")),
+        revision_setting(cfg),
     )
     with _EMBEDDERS_LOCK:
         embedder = _EMBEDDERS.get(key)

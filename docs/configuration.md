@@ -77,6 +77,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `scan.match_candidates` | 5 | `KATA_SCAN_MATCH_CANDIDATES` |
 | `retrieval.embedder` | "fake" | `KATA_RETRIEVAL_EMBEDDER` |
 | `retrieval.model_name` | "intfloat/multilingual-e5-small" | `KATA_RETRIEVAL_MODEL_NAME` |
+| `retrieval.revision` | "" | `KATA_RETRIEVAL_REVISION` |
 | `retrieval.rrf_k` | 60 | `KATA_RETRIEVAL_RRF_K` |
 | `retrieval.candidate_limit` | 50 | `KATA_RETRIEVAL_CANDIDATE_LIMIT` |
 | `retrieval.dimensions` | 384 | `KATA_RETRIEVAL_DIMENSIONS` |

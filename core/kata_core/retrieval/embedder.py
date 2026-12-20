@@ -12,7 +12,7 @@ import math
 import re
 from typing import Any, Protocol
 
-from kata_core.config import Config
+from kata_core.config import Config, ConfigError
 
 _TOKEN = re.compile(r"\w+")
 
@@ -28,7 +28,7 @@ class Embedder(Protocol):
 
 
 class FakeEmbedder:
-    """Hashed token buckets with a sign, L2-normalised. Same text gives the same vector."""
+    """Deterministic vectors from hashed word buckets, L2-normalised; equal texts give equal vectors."""
 
     def __init__(self, dimensions: int) -> None:
         if dimensions < 1:
@@ -76,6 +76,23 @@ def cosine(a: list[float], b: list[float]) -> float:
     return dot / (norm_a * norm_b)
 
 
+def revision_setting(cfg: Config) -> str:
+    """Return retrieval.revision, or "" when empty or missing (the model's default revision)."""
+    try:
+        return str(cfg.get("retrieval", "revision"))
+    except ConfigError:
+        return ""
+
+
+def _revision_kwargs(cfg: Config) -> dict[str, str]:
+    """Return the revision argument for SentenceTransformer when retrieval.revision is set.
+
+    An empty or missing value gives no argument, so the model loads its default revision.
+    """
+    revision = revision_setting(cfg)
+    return {"revision": revision} if revision else {}
+
+
 def load_embedder(cfg: Config) -> Embedder:
     """Build the embedder named by retrieval.embedder: 'fake' or 'model'."""
     kind = cfg.get("retrieval", "embedder")
@@ -90,5 +107,5 @@ def load_embedder(cfg: Config) -> Embedder:
                 "which is not installed"
             ) from exc
         model_id = str(cfg.get("retrieval", "model_name"))
-        return _ModelEmbedder(st.SentenceTransformer(model_id), model_id)
+        return _ModelEmbedder(st.SentenceTransformer(model_id, **_revision_kwargs(cfg)), model_id)
     raise ValueError(f"retrieval.embedder must be 'fake' or 'model', got {kind!r}")

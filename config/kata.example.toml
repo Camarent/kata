@@ -121,6 +121,8 @@ match_candidates = 5
 [retrieval]
 embedder = "fake"
 model_name = "intfloat/multilingual-e5-small"
+# pin the commit hash when the embedder flips from fake to model
+revision = ""
 rrf_k = 60
 candidate_limit = 50
 dimensions = 384

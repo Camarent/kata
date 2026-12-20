@@ -13,11 +13,11 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.config import load_config
+from kata_core.config import Config, load_config
 from kata_core.graph.concept_vectors import refresh_vector
 from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
 from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer
-from kata_core.graph.merges import canonical_of
+from kata_core.graph.merges import canonical_of, merge
 from kata_core.graph.points import upsert_point
 from kata_core.retrieval.embedder import FakeEmbedder
 from support.scratch_db import ScratchDatabase, close_scratch_database, open_scratch_database
@@ -199,6 +199,33 @@ def test_name_table_hit_skips_the_model(db: ScratchDatabase) -> None:
     assert judge.calls == []
 
 
+def test_a_merged_concept_is_a_name_hit_and_refreshes_its_canonical_vector(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        merged = _concept(conn, "Mitosis", topic_id)
+        canonical = _concept(conn, "Cell division", topic_id)
+        other = _concept(conn, "Cells", topic_id)
+        _point(conn, user_id, merged, source_id)
+        _point(conn, user_id, canonical, source_id)
+        _point(conn, user_id, other, source_id)
+        # a bare merge writes no alias; lookup_name still resolves the name to the canonical
+        merge(conn, "concept", canonical, merged, user_id)
+        _refresh_all(conn, other)
+        judge = RecordingJudge()
+
+        run = run_match(conn, FakeEmbedder(DIMENSIONS), judge, merged, 5, PROMPT_VERSION)
+
+        stored = _rows(conn, "SELECT concept_id FROM kg_concept_vectors ORDER BY concept_id")
+    # the merged concept never reaches nearest: its name resolves to the canonical, a name hit
+    assert run.candidates == ()
+    assert run.counts["name_hit"] is True
+    assert judge.sides == []
+    # the canonical concept's vector is the one refreshed; the merged concept's is never read
+    assert stored == [(canonical,), (other,)]
+
+
 def test_pairs_already_queued_are_skipped_so_a_rescan_changes_nothing(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         _, topic_id, _ = _setup(conn)
@@ -368,6 +395,25 @@ def test_handle_builds_the_embedder_once_for_two_runs(
     assert client.failed == []
     assert len(client.outputs) == 2
     assert len(loads) == 1
+
+
+def test_a_changed_revision_builds_a_new_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
+    base = load_config()
+    retrieval = {**base.sections["retrieval"], "revision": "abc123"}
+    pinned = Config(sections={**base.sections, "retrieval": retrieval})
+    loads: list[str] = []
+
+    def counting_load(cfg: Any) -> FakeEmbedder:
+        loads.append(str(cfg.get("retrieval", "revision")))
+        return FakeEmbedder(DIMENSIONS)
+
+    monkeypatch.setattr(scan_match_handler, "load_embedder", counting_load)
+
+    first = scan_match_handler._embedder_for(base)
+    assert scan_match_handler._embedder_for(pinned) is not first
+    assert scan_match_handler._embedder_for(pinned) is scan_match_handler._embedder_for(pinned)
+    assert len(loads) == 2
+    assert loads[1] == "abc123"
 
 
 def test_judge_never_sees_another_users_private_point(db: ScratchDatabase) -> None:

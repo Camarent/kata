@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import sys
+import types
 from typing import Any
 
-from kata_core.config import EXAMPLE_PATH, load_config
-from kata_core.retrieval.embedder import _ModelEmbedder
+import pytest
+from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_core.retrieval.embedder import _ModelEmbedder, load_embedder
 
 
 class StubModel:
@@ -38,3 +41,37 @@ def test_model_embedder_returns_one_float_vector_per_text() -> None:
     embedder = _ModelEmbedder(StubModel(3), "stub-model")
     vectors = embedder.embed(["ab", "abcd"])
     assert vectors == [[2.0, 2.0, 2.0], [4.0, 4.0, 4.0]]
+
+
+def _model_config(revision: str | None) -> Config:
+    retrieval: dict[str, Any] = {"embedder": "model", "model_name": "stub-model", "dimensions": 3}
+    if revision is not None:
+        retrieval["revision"] = revision
+    return Config(sections={"retrieval": retrieval})
+
+
+@pytest.mark.parametrize(
+    ("revision", "expected_kwargs"),
+    [
+        pytest.param("abc123", {"revision": "abc123"}, id="pinned-revision-is-passed"),
+        pytest.param("", {}, id="empty-revision-is-omitted"),
+        pytest.param(None, {}, id="missing-revision-is-omitted"),
+    ],
+)
+def test_load_embedder_passes_the_pinned_revision_only_when_set(
+    monkeypatch: pytest.MonkeyPatch, revision: str | None, expected_kwargs: dict[str, str]
+) -> None:
+    calls: list[tuple[str, dict[str, str]]] = []
+
+    def sentence_transformer(model_id: str, **kwargs: str) -> StubModel:
+        calls.append((model_id, kwargs))
+        return StubModel(3)
+
+    stub = types.ModuleType("sentence_transformers")
+    setattr(stub, "SentenceTransformer", sentence_transformer)
+    monkeypatch.setitem(sys.modules, "sentence_transformers", stub)
+
+    embedder = load_embedder(_model_config(revision))
+
+    assert calls == [("stub-model", expected_kwargs)]
+    assert embedder.name == "model:stub-model"

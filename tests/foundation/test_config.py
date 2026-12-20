@@ -138,6 +138,7 @@ def test_example_has_required_sections() -> None:
     assert set(data["retrieval"]) == {
         "embedder",
         "model_name",
+        "revision",
         "rrf_k",
         "candidate_limit",
         "dimensions",

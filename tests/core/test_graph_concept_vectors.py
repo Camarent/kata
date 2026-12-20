@@ -35,13 +35,32 @@ def _concept(conn: psycopg.Connection[Any], name: str, topic: int) -> int:
     return upsert_concept(conn, name, topic, "m1", "p1")
 
 
+class _CountingEmbedder:
+    """Wraps a FakeEmbedder and counts the embed calls it receives."""
+
+    def __init__(self) -> None:
+        self._inner = _embedder()
+        self.name = self._inner.name
+        self.dimensions = DIMENSIONS
+        self.calls = 0
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        self.calls += 1
+        return self._inner.embed(texts)
+
+
 def _point(
-    conn: psycopg.Connection[Any], concept_id: int, question: str, priority: str = "core"
+    conn: psycopg.Connection[Any],
+    concept_id: int,
+    question: str,
+    priority: str = "core",
+    owner_user_id: int | None = None,
 ) -> int:
     row = conn.execute(
-        "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
-        "VALUES (%s, %s, %s, %s, 'recall', %s) RETURNING id",
-        (concept_id, question, f"answer to {question}", priority, question),
+        "INSERT INTO kg_points "
+        "(concept_id, question, answer, priority, qtype, identity_key, owner_user_id) "
+        "VALUES (%s, %s, %s, %s, 'recall', %s, %s) RETURNING id",
+        (concept_id, question, f"answer to {question}", priority, question, owner_user_id),
     ).fetchone()
     assert row is not None
     return int(row[0])
@@ -68,6 +87,49 @@ def test_concept_text_is_name_then_core_points_in_id_order(db: ScratchDatabase) 
         "Organ\n\nWhat is a tissue?\nanswer to What is a tissue?\n\n"
         "What is an organ?\nanswer to What is an organ?"
     )
+
+
+def test_concept_text_leaves_out_points_owned_by_a_user(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        concept = _concept(conn, "Organ", topic)
+        _point(conn, concept, "What is an organ?")
+        _point(conn, concept, "What is my private note?", owner_user_id=7)
+        text = concept_text(conn, concept)
+    assert text == "Organ\n\nWhat is an organ?\nanswer to What is an organ?"
+
+
+def test_refresh_vector_rejects_an_embedding_of_the_wrong_size(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        concept = _concept(conn, "Organ", topic)
+        _point(conn, concept, "What is an organ?")
+        with pytest.raises(ValueError, match="expected 384, got 10"):
+            refresh_vector(conn, FakeEmbedder(10), concept)
+
+
+def test_nearest_embeds_nothing_and_reuses_the_stored_vector(db: ScratchDatabase) -> None:
+    counting = _CountingEmbedder()
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        organ = _concept(conn, "Organ", topic)
+        tissue = _concept(conn, "Tissue", topic)
+        _point(conn, organ, "What is an organ?")
+        _point(conn, tissue, "What is a tissue?")
+        refresh_vector(conn, counting, organ)
+        refresh_vector(conn, _embedder(), tissue)
+        result = nearest(conn, counting, organ, 5)
+    assert result == [tissue]
+    assert counting.calls == 1
+
+
+def test_nearest_raises_when_the_concept_has_no_stored_vector(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = upsert_topic_path(conn, ["Biology"])
+        organ = _concept(conn, "Organ", topic)
+        _point(conn, organ, "What is an organ?")
+        with pytest.raises(LookupError, match="refresh_vector first"):
+            nearest(conn, _embedder(), organ, 5)
 
 
 def test_text_hash_is_sha256_of_the_utf8_text() -> None:
