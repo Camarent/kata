@@ -307,7 +307,11 @@ export async function extractConceptChunk(
     known: [],
   };
   const out = await extractChunk(client, input, opts);
-  return { blocks: readBlocks(out, index, block), ...readProvenance(out) };
+  const blocks = readBlocks(out, index, block).map((chunkBlock) => ({
+    ...chunkBlock,
+    concepts: chunkBlock.concepts.map((item) => ({ ...item, sources: [pageKey] })),
+  }));
+  return { blocks, ...readProvenance(out) };
 }
 
 /**

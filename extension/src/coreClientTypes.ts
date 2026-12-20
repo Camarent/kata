@@ -39,6 +39,8 @@ export interface ScanConceptItem {
   candidates: ScanConceptCandidate[];
   /** Earlier merges that taught this word's alias; absent on replies from a core that predates merges. */
   alsoKnownAs?: { mergeId: number; label: string }[];
+  /** Page urls the word was found on, filled by the concept scan; absent when the scan did not set it. */
+  sources?: string[];
 }
 
 /**
