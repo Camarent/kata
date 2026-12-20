@@ -147,7 +147,7 @@ describe("typed request", () => {
   });
 
   it("returns undefined for a 204 answer", async () => {
-    const { fetchImpl } = recordingFetch(
+    const { fetchImpl, sent } = recordingFetch(
       () => new Response(null, { status: 204 }),
     );
     const transport = new CoreTransport({
@@ -161,6 +161,8 @@ describe("typed request", () => {
     });
 
     expect(result).toBeUndefined();
+    expect(sent[0]?.method).toBe("DELETE");
+    expect(sent[0]?.url).toBe(`${BASE}/v1/courses/7`);
   });
 
   it("requestStatus returns only the status for a non-2xx answer and does not read its body", async () => {
