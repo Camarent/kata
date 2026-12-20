@@ -17,7 +17,13 @@ from typing import Any
 import pytest
 
 from browser.fake_local_model import MODEL_NAME, fake_local_model
-from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, panel_url
+from browser.panel_page import (
+    PANEL_WAIT_SECONDS,
+    click_retrying_stale,
+    force_scheme,
+    open_panel,
+    panel_url,
+)
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
 from browser.stub_core import (
     GRAPH_CLAIM_ANSWER,
@@ -182,17 +188,10 @@ def _open_signed_in(
 
 def _open_settings_tab(driver: Any) -> None:
     # The header Settings button opens the settings home; the local model form is on the Models page.
-    driver.find_element("css selector", SETTINGS_TAB_SELECTOR).click()
+    click_retrying_stale(driver, SETTINGS_TAB_SELECTOR)
     _wait_until(driver, "return !!document.querySelector('section.settings-home')")
-    # The settings home redraws once the study profile loads and stales a button found before; click again.
-    stale = pytest.importorskip("selenium.common.exceptions").StaleElementReferenceException
-    clicker = pytest.importorskip("selenium.webdriver.support.ui").WebDriverWait(
-        driver, PANEL_WAIT_SECONDS, ignored_exceptions=(stale,)
-    )
-    clicker.until(
-        lambda d: d.find_element("css selector", "section.settings-home wa-button.open-models").click()
-        or True
-    )
+    # The settings home redraws once the study profile loads and stales a button found before.
+    click_retrying_stale(driver, "section.settings-home wa-button.open-models")
     _wait_until(driver, f"return !!document.querySelector('{ADDRESS_SELECTOR}')")
 
 
@@ -285,7 +284,7 @@ def _local_model_ok(driver: Any, browser_name: str, page_server: str) -> Generat
             granted=[model_base],
         )
         _open_settings_tab(driver)
-        driver.find_element("css selector", CHECK_SELECTOR).click()
+        click_retrying_stale(driver, CHECK_SELECTOR)
         wait_text(driver, STATUS_SELECTOR, ANSWERING_TEXT)
         yield
 
@@ -302,7 +301,7 @@ def _local_model_failed(driver: Any, browser_name: str, page_server: str) -> Gen
             granted=[f"http://{LOOPBACK}:{port}"],
         )
         _open_settings_tab(driver)
-        driver.find_element("css selector", CHECK_SELECTOR).click()
+        click_retrying_stale(driver, CHECK_SELECTOR)
         wait_text(driver, STATUS_SELECTOR, OFFLINE_PROBE_TEXT)
         yield
 

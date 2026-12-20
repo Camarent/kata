@@ -5,6 +5,25 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.5.2] - 2026-12-20
+
+### Added
+
+- fill concept item sources with the page url
+
+### Fixed
+
+- wiring scanConcepts expects page sources on concept items
+- revert formatting churn in scan cancel files
+- graph fixtures carry the trust field the schema requires
+- shared click_retrying_stale helper for local-model browser tests
+- drop dead rrow and also-known rules from scanRowsCss
+- topic load failure keeps the graph view
+
+### Changed
+
+- describe state buttons instead of removed I know this button
+
 ## [0.5.1] - 2026-12-19
 
 ### Added

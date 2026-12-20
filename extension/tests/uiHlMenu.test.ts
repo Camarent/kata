@@ -147,6 +147,18 @@ describe("renderHlMenu", () => {
     expect(queryAllDeep(root, '[data-role="also-known-undo"]')).toHaveLength(2);
   });
 
+  it("shows the references line with one label per source", () => {
+    const root = renderHlMenu(optsOf({ item: item({ sources: ["https://example.test/a", "notes/tcp.md"] }) }), vi.fn());
+    const labels = [...queryAllDeep(root, ".concept-tooltip-refs li")].map((li) => li.textContent);
+    expect(labels).toEqual(["https://example.test/a", "tcp.md"]);
+  });
+
+  it("shows no references line when the item has no sources", () => {
+    const root = renderHlMenu(optsOf({ item: item({ sources: [] }) }), vi.fn());
+    expect(queryAllDeep(root, ".concept-tooltip-refs li")).toHaveLength(0);
+    expect(queryDeep(root, ".concept-tooltip-refs")).toBeNull();
+  });
+
   it("Undo calls undoConceptMerge once and hides the label", async () => {
     const opts = optsOf({ item: item({ alsoKnownAs: [{ mergeId: 4, label: "SYN-ACK" }] }) });
     const root = renderHlMenu(opts, vi.fn());

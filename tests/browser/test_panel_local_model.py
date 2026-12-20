@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from browser.fake_local_model import ANSWER_TEXT, MODEL_NAME, fake_local_model
-from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
+from browser.panel_page import PANEL_WAIT_SECONDS, click_retrying_stale, open_panel, panel_url
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
 from browser.stub_core import relay_routes, stub_core
 from browser.waits import page_text, wait_text
@@ -94,18 +94,13 @@ def _open_signed_in_panel(
 
 def _open_settings_tab(driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    stale = pytest.importorskip("selenium.common.exceptions").StaleElementReferenceException
-    # The panel can redraw right after its tabs appear; retry the click when it hits a detached node.
-    clicker = webdriver_support.WebDriverWait(
-        driver, PANEL_WAIT_SECONDS, ignored_exceptions=(stale,)
-    )
-    clicker.until(lambda d: d.find_element("css selector", SETTINGS_TAB_SELECTOR).click() or True)
+    click_retrying_stale(driver, SETTINGS_TAB_SELECTOR)
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     wait.until(
         lambda d: d.execute_script(f"return !!document.querySelector('{SETTINGS_HOME_SELECTOR}')")
     )
     # The local model form lives on the Models page, opened from the settings home button.
-    driver.find_element("css selector", MODELS_BUTTON_SELECTOR).click()
+    click_retrying_stale(driver, MODELS_BUTTON_SELECTOR)
     wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{ADDRESS_SELECTOR}')"))
 
 
@@ -151,7 +146,7 @@ def test_host_with_credentials_is_refused(browser_name: str, driver: Any) -> Non
         host = driver.find_element("css selector", HOST_INPUT_SELECTOR)
         host.clear()
         host.send_keys(BAD_HOST)
-        driver.find_element("css selector", SAVE_SELECTOR).click()
+        click_retrying_stale(driver, SAVE_SELECTOR)
         wait_text(driver, NOTICE_SELECTOR, HOST_REFUSED_TEXT)
         assert HOST_REFUSED_TEXT in page_text(driver, NOTICE_SELECTOR)
 
@@ -180,6 +175,6 @@ def test_failed_job_row_shows_reason(browser_name: str, driver: Any) -> None:
     with stub_core(routes) as core_base:
         _open_signed_in_panel(driver, browser_name, core_base, [])
         _open_settings_tab(driver)
-        driver.find_element("css selector", MODELHOST_STATUS_SELECTOR).click()
+        click_retrying_stale(driver, MODELHOST_STATUS_SELECTOR)
         wait_text(driver, MODELHOST_TEXT_SELECTOR, OFFLINE_JOB_TEXT)
         assert OFFLINE_JOB_TEXT in page_text(driver, MODELHOST_TEXT_SELECTOR)

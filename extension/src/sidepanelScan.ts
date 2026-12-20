@@ -73,22 +73,23 @@ function isChunkEvent(data: unknown): data is ScanChunkEvent {
   return typeof event.chunkId === "number" && typeof event.state === "string";
 }
 
-/** The scan id a `panel:scanCancel` reply names, or undefined when the reply carries none. */
-function cancelledScanId(reply: unknown): string | undefined {
-  if (typeof reply !== "object" || reply === null || !("data" in reply)) return undefined;
+/** The scan ids a `panel:scanCancel` reply names: none when the reply carries none. */
+function cancelledScanIdsOf(reply: unknown): ReadonlyArray<string> {
+  if (typeof reply !== "object" || reply === null || !("data" in reply)) return [];
   const data = reply.data;
-  if (typeof data !== "object" || data === null || !("scanId" in data)) return undefined;
-  return typeof data.scanId === "string" ? data.scanId : undefined;
+  if (typeof data !== "object" || data === null || !("scanIds" in data)) return [];
+  return Array.isArray(data.scanIds) ? data.scanIds.filter((id): id is string => typeof id === "string") : [];
 }
 
 /**
- * True when a progress event may belong to the held (stopped) scan: the ids match, or the event carries no id.
- * A stopped strip with no id (Stop came before its first event and the cancel reply named no run) holds only
- * id-less events: an event that carries an id is a new run's and opens its own strip.
+ * True when a progress event may belong to the held (stopped) scan: an id-less event always does, and an event
+ * with an id does when Stop cancelled that id. An event whose id Stop did not cancel is a new run's and opens its
+ * own strip, so a stopped strip with no id (Stop came before its first event) holds only id-less events until
+ * the cancel reply names the run.
  */
 function belongsToHeldScan(scan: ScanProgress | undefined, message: ScanProgressMessage): boolean {
-  if (scan?.scanId === undefined) return message.scanId === undefined;
-  return message.scanId === undefined || scan.scanId === message.scanId;
+  if (message.scanId === undefined) return true;
+  return scan?.cancelledScanIds?.includes(message.scanId) === true;
 }
 
 /**
@@ -208,7 +209,7 @@ export function scanHandlers(deps: {
    * the job poll timings. Absent in tests that never queue a graph job.
    */
   graph?: {
-    client: () => Pick<CoreClient, "scanGraph" | "jobStatus" | "graphPage"> | null;
+    client: () => Pick<CoreClient, "scanGraph" | "jobStatus" | "graphPage" | "graphTopics"> | null;
     pollMs?: number;
     maxWaitMs?: number;
   };
@@ -258,9 +259,13 @@ export function scanHandlers(deps: {
         throw err;
       });
       if (run !== graphRun) return;
+      // The topic tree is optional: its failure leaves it empty and does not fail the graph view.
+      const topics = client.graphTopics().catch(() => []);
       const graphPage = await client.graphPage(page.pageKey);
+      const graphTopics = await topics;
       if (run !== graphRun) return;
       state.graph = graphPage;
+      state.graphTopics = graphTopics;
     } catch {
       if (run !== graphRun) return;
       state.lastJob = { kind: "scan", outcome: "failed" };
@@ -277,6 +282,7 @@ export function scanHandlers(deps: {
       state.scan = { running: true, chunks: [] };
       // The graph view of an earlier scan goes too: the new scan loads its own.
       state.graph = undefined;
+      state.graphTopics = undefined;
       const run = ++graphRun;
       draw();
       try {
@@ -295,15 +301,23 @@ export function scanHandlers(deps: {
 
     onScanStop() {
       // Stop sets the scan to Stopped in one step: running off and stopped on, in one assignment.
-      if (state.scan !== undefined) state.scan = { ...state.scan, running: false, stopped: true };
+      if (state.scan !== undefined) {
+        const cancelledScanIds = state.scan.scanId === undefined ? [] : [state.scan.scanId];
+        state.scan = { ...state.scan, running: false, stopped: true, cancelledScanIds };
+      }
       draw();
       void (async () => {
-        // The cancel reply names the stopped run: a strip stopped before its first event learns its id here.
-        const scanId = cancelledScanId(await api.runtime.sendMessage({ type: "panel:scanCancel" }));
-        if (scanId !== undefined && state.scan?.stopped === true && state.scan.scanId === undefined) {
-          state.scan = { ...state.scan, scanId };
-          draw();
-        }
+        // The cancel reply names the stopped runs: a strip stopped before its first event learns their ids here.
+        const scanIds = cancelledScanIdsOf(await api.runtime.sendMessage({ type: "panel:scanCancel" }));
+        if (scanIds.length === 0 || state.scan?.stopped !== true) return;
+        const known = state.scan.cancelledScanIds ?? [];
+        const cancelledScanIds = [...new Set([...known, ...scanIds])];
+        state.scan = {
+          ...state.scan,
+          cancelledScanIds,
+          ...(state.scan.scanId === undefined ? { scanId: scanIds[0] } : {}),
+        };
+        draw();
       })();
     },
 

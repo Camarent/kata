@@ -3,6 +3,7 @@ import type { ConceptScanResult } from "../src/conceptScan";
 import type {
   CoreClient,
   GraphPageOut,
+  GraphTopicOut,
   JobStatus,
   ScanGraphInput,
 } from "../src/coreClient";
@@ -57,11 +58,27 @@ const GRAPH_PAGE: GraphPageOut = {
   points: [],
 };
 
+/** The knowledge graph's topic tree: the page's concept 7 under a topic, and an unrelated concept 99 under another. */
+const GRAPH_TOPICS: GraphTopicOut[] = [
+  {
+    id: 1,
+    name: "Systems",
+    concepts: [{ id: 7, name: "Pregel", trust: "high" }],
+    children: [],
+  },
+  {
+    id: 2,
+    name: "Unrelated",
+    concepts: [{ id: 99, name: "Elsewhere", trust: "high" }],
+    children: [],
+  },
+];
+
 function jobStatusOf(status: string): JobStatus {
   return { status, known: null, topic: null };
 }
 
-type GraphClient = Pick<CoreClient, "scanGraph" | "jobStatus" | "graphPage">;
+type GraphClient = Pick<CoreClient, "scanGraph" | "jobStatus" | "graphPage" | "graphTopics">;
 
 /** A fake graph client: scanGraph records its input and returns job 42, jobStatus answers per `statuses`. */
 function graphClient(
@@ -70,6 +87,7 @@ function graphClient(
   scanGraph: ReturnType<typeof vi.fn>;
   jobStatus: ReturnType<typeof vi.fn>;
   graphPage: ReturnType<typeof vi.fn>;
+  graphTopics: ReturnType<typeof vi.fn>;
 } {
   let poll = 0;
   return {
@@ -78,6 +96,7 @@ function graphClient(
       jobStatusOf(statuses[Math.min(poll++, statuses.length - 1)]),
     ),
     graphPage: vi.fn(async (_pageKey: string) => GRAPH_PAGE),
+    graphTopics: vi.fn(async () => GRAPH_TOPICS),
   };
 }
 
@@ -129,6 +148,10 @@ describe("panel scan graph", () => {
     expect(state.graph).toEqual(GRAPH_PAGE);
     const tab = renderScanTab(state, handlers);
     expect(tab.textContent).toContain("Pregel");
+    const topics = tab.querySelectorAll(".graph-topic");
+    expect(topics).toHaveLength(1);
+    expect(topics[0]?.textContent).toContain("Systems");
+    expect(tab.textContent).not.toContain("Elsewhere");
   });
 
   it("a failed rescan shows its banner under the loaded graph, not instead of it", async () => {
@@ -182,6 +205,25 @@ describe("panel scan graph", () => {
     expect(line?.textContent).toContain("Failed");
   });
 
+  it("a failed graphTopics load keeps the loaded graph view and does not fail the job", async () => {
+    const state = stateWith();
+    const client = graphClient(["done"]);
+    client.graphTopics = vi.fn(async () => {
+      throw new Error("topics 500");
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    await scan.onScan();
+    expect(client.graphTopics).toHaveBeenCalled();
+    expect(state.graph).toEqual(GRAPH_PAGE);
+    expect(state.graphTopics).toEqual([]);
+    expect(state.lastJob).not.toEqual({ kind: "scan", outcome: "failed" });
+  });
+
   it("a later scan wins the graph race: the earlier graph job sets neither graph nor failed line", async () => {
     const state = stateWith();
     // Scan A's graph job stays running until released, then fails.
@@ -193,6 +235,7 @@ describe("panel scan graph", () => {
       scanGraph: vi.fn(async (_input: ScanGraphInput) => 42),
       jobStatus: vi.fn(async () => gateA),
       graphPage: vi.fn(async (_pageKey: string) => GRAPH_PAGE),
+      graphTopics: vi.fn(async () => GRAPH_TOPICS),
     };
     const clientB = graphClient(["done"]);
     const graphPageB: GraphPageOut = { ...GRAPH_PAGE, concepts: [{ id: 8, name: "Later", trust: "high" }] };

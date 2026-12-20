@@ -7,6 +7,7 @@
 export interface ScanConceptItem {
   conceptId: number | null;
   state: string | null;
+  sources?: string[];
 }
 
 /**

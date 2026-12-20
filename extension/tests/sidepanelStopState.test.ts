@@ -144,7 +144,7 @@ describe("Stop scan state persists across menu changes", () => {
   it("the cancel reply names the stopped run: its late waiting event stays Stopped, a new run's opens Scanning", async () => {
     // Arrange: Stop came before any event; the cancel reply names the stopped run (scan id A).
     const state = scanningState();
-    const sendMessage = vi.fn(async (): Promise<PanelReply> => ({ ok: true, data: { scanId: "scan-a" } }));
+    const sendMessage = vi.fn(async (): Promise<PanelReply> => ({ ok: true, data: { scanIds: ["scan-a"] } }));
     const handlers = scanHandlers({ api: { runtime: { sendMessage } }, state, draw: () => {} }) as unknown as PanelHandlers;
     handlers.onScanStop?.();
     await vi.waitFor(() => expect(state.scan?.scanId).toBe("scan-a"));
@@ -154,6 +154,25 @@ describe("Stop scan state persists across menu changes", () => {
     expect(stripStateOf(state, handlers)).toBe("Stopped");
     expect(state.scan?.running).toBe(false);
     // Act: a new run (id B) starts and its first chunk waits.
+    applyScanProgress(state, { type: "scan:progress", scanId: "scan-b", chunkId: 0, state: "waiting", index: 0, total: 2 });
+    // Assert: the new run's strip reads Scanning and carries id B.
+    expect(stripStateOf(state, handlers)).toBe("Scanning");
+    expect(state.scan?.scanId).toBe("scan-b");
+  });
+
+  it("a stop whose reply names two runs holds the late events of both and opens a strip for a third", async () => {
+    // Arrange: Stop came before any event; the cancel reply names two cancelled runs (A and C).
+    const state = scanningState();
+    const sendMessage = vi.fn(async (): Promise<PanelReply> => ({ ok: true, data: { scanIds: ["scan-a", "scan-c"] } }));
+    const handlers = scanHandlers({ api: { runtime: { sendMessage } }, state, draw: () => {} }) as unknown as PanelHandlers;
+    handlers.onScanStop?.();
+    await vi.waitFor(() => expect(state.scan?.cancelledScanIds).toEqual(["scan-a", "scan-c"]));
+    state.status = { kind: "idle" };
+    // Act: late waiting events of runs A and C arrive: both stay held.
+    applyScanProgress(state, { type: "scan:progress", scanId: "scan-c", chunkId: 1, state: "waiting", index: 1, total: 2 });
+    applyScanProgress(state, { type: "scan:progress", scanId: "scan-a", chunkId: 1, state: "waiting", index: 1, total: 2 });
+    expect(stripStateOf(state, handlers)).toBe("Stopped");
+    // Act: a run with id B (not cancelled) starts.
     applyScanProgress(state, { type: "scan:progress", scanId: "scan-b", chunkId: 0, state: "waiting", index: 0, total: 2 });
     // Assert: the new run's strip reads Scanning and carries id B.
     expect(stripStateOf(state, handlers)).toBe("Scanning");

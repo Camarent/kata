@@ -155,6 +155,11 @@ export type ModelhostRequest =
 /** Finished output of a modelhost job, its failure, or "pending" when the PC worker has not answered in time. */
 export type ModelhostResult = ModelhostOutput | ModelhostFailure | "pending";
 
+/** Data of the `panel:scanCancel` reply: the ids of the scan runs the cancel stopped, absent when none reported. */
+export interface ScanCancelData {
+  readonly scanIds: ReadonlyArray<string>;
+}
+
 /** Progress of one scan chunk, sent by the background to the extension pages while a scan runs. */
 export interface ScanProgressMessage {
   type: "scan:progress";

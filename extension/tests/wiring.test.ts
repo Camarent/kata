@@ -1266,8 +1266,8 @@ describe("background concept scan and rescan", () => {
           {
             blockId: "b1",
             concepts: [
-              { word: "alpha", conceptId: 10, state: "known" },
-              { word: "gamma", conceptId: 12, state: "unknown" },
+              { word: "alpha", conceptId: 10, state: "known", sources: ["https://ex.test/page?x=1"] },
+              { word: "gamma", conceptId: 12, state: "unknown", sources: ["https://ex.test/page?x=1"] },
             ],
           },
         ],
