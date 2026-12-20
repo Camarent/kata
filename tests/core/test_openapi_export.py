@@ -480,10 +480,6 @@ def test_journal_usage_health_and_jokes_operations_document_error_statuses_and_s
 
 # (method, path, error statuses with a condition, distinctive phrase of a semantics fact)
 SYLLABUS_READER_IMPORT_OPERATIONS: list[tuple[str, str, tuple[int, ...], str]] = [
-    ("post", "/v1/syllabi", (413, 422), "queued in the same transaction"),
-    ("get", "/v1/syllabi", (422,), "newest first"),
-    ("get", "/v1/syllabi/{syllabus_id}", (404,), "belongs to another user"),
-    ("delete", "/v1/syllabi/{syllabus_id}", (404,), "Delete one syllabus of the caller"),
     ("post", "/reader/documents", (400, 409, 413, 415), "Nothing is stored on a refusal"),
     ("get", "/reader/documents/{document_id}", (404,), "404 for other users' documents"),
     ("get", "/reader/documents/{document_id}/file", (404,), "already gone"),

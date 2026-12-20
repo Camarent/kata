@@ -10,11 +10,11 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from kata_core.config import Config
-from support.oidc import bearer_for
+from kata_core.planning.syllabus_store import create_syllabus
+from support.oidc import bearer_and_user, bearer_for
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
-STRUCTURED = "# Lists\nbasics of lists\n# Dicts\nkeys and values"
 ITEM = {"label": "read ch1", "minutes": 20}
 
 
@@ -39,6 +39,15 @@ def _create(
     assert resp.status_code == 201, resp.text
     result: dict[str, Any] = resp.json()
     return result
+
+
+def _seed_module(db: ScratchDatabase, user_id: int) -> int:
+    """Insert a two-module syllabus for `user_id` into the database; return the first module id."""
+    with db.connect() as conn:
+        syllabus = create_syllabus(
+            conn, user_id, "Py", [("Lists", "basics of lists"), ("Dicts", "keys")]
+        )
+    return syllabus.modules[0].id
 
 
 def _journal(db: ScratchDatabase, kind: str) -> list[dict[str, Any]]:
@@ -67,16 +76,13 @@ def test_create_returns_track_with_items_and_journals(
 def test_module_item_takes_title_and_default_minutes(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
-    headers = _token_for(client, db, cfg, "ana")
-    syllabus = client.post(
-        "/v1/syllabi", json={"title": "Py", "text": STRUCTURED}, headers=headers
-    ).json()
-    module = syllabus["modules"][0]
+    uid, headers = bearer_and_user(db, "ana")
+    module_id = _seed_module(db, uid)
 
-    body = _create(client, headers, items=[{"module_id": module["id"]}])
+    body = _create(client, headers, items=[{"module_id": module_id}])
 
     item = body["items"][0]
-    assert item["module_id"] == module["id"]
+    assert item["module_id"] == module_id
     assert item["label"] == "Lists"
     assert item["minutes"] == int(cfg.get("planning", "minutes_learn"))
 
@@ -84,15 +90,13 @@ def test_module_item_takes_title_and_default_minutes(
 def test_foreign_module_is_422_and_stores_nothing(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
-    ana = _token_for(client, db, cfg, "ana")
+    ana_uid, _ = bearer_and_user(db, "ana")
     bob = _token_for(client, db, cfg, "bob")
-    syllabus = client.post(
-        "/v1/syllabi", json={"title": "Py", "text": STRUCTURED}, headers=ana
-    ).json()
+    module_id = _seed_module(db, ana_uid)
     body = {
         "name": "x",
         "deadline": "2030-01-01",
-        "items": [{"module_id": syllabus["modules"][0]["id"]}],
+        "items": [{"module_id": module_id}],
     }
 
     resp = client.post("/v1/tracks", json=body, headers=bob)

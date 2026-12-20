@@ -112,7 +112,6 @@ export interface Schemas {
   MeResponse: { name: string; user_id: number; };
   MessageOut: { body: { [key: string]: unknown; }; created_at: string; id: number; kind: string; };
   MessagesOut: { messages: Schemas["MessageOut"][]; };
-  ModuleOut: { action: string; effort_minutes: number; id: number; position: number; title: string; triage: string; };
   NeutralImage: { data: string; media_type: string; };
   NeutralRequest: { images?: Schemas["NeutralImage"][]; max_tokens: number; system: string; target: "local" | "cloud"; task_class: string; temperature?: number | null; user: string; v: 2; };
   NeutralResult: { engine: "local" | "cloud"; text: string; usage?: Schemas["NeutralUsage"] | null; v: 2; };
@@ -161,10 +160,6 @@ export interface Schemas {
   SourceReadQueuedOut: { job_id: number; };
   SummaryDoneOut: { status: "done"; summary: string; };
   SummaryOut: { summary: string; };
-  SyllabusIn: { text: string; title: string; };
-  SyllabusOut: { created_at: string; id: number; modules: Schemas["ModuleOut"][]; status: string; title: string; };
-  SyllabusPageOut: { items: Schemas["SyllabusSummaryOut"][]; next_before_id: number | null; };
-  SyllabusSummaryOut: { created_at: string; id: number; module_count: number; status: string; title: string; };
   TopicIn: { category: string; label: string; private?: boolean; };
   TopicRef: { category: string; id: number; label: string; };
   TrackIn: { deadline: string; items?: Schemas["ItemIn"][]; name: string; priority?: number; };
@@ -216,7 +211,6 @@ export interface Routes {
   "DELETE /v1/courses/{course_id}": { path: { course_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "DELETE /v1/lists/{list_id}": { path: { list_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "DELETE /v1/lists/{list_id}/concepts/{concept_id}": { path: { list_id: number; concept_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
-  "DELETE /v1/syllabi/{syllabus_id}": { path: { syllabus_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "DELETE /v1/tracks/{track_id}": { path: { track_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "DELETE /v1/tracks/{track_id}/goals/{goal_id}": { path: { track_id: number; goal_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "DELETE /v1/tracks/{track_id}/goals/{goal_id}/concepts/{concept_id}": { path: { track_id: number; goal_id: number; concept_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
@@ -283,8 +277,6 @@ export interface Routes {
   "GET /v1/study/quizzes/{quiz_id}": { path: { quiz_id: number; }; query: Record<string, never>; body: never; response: Schemas["QuizOut"]; status: 200; };
   "GET /v1/study/reports": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ReportOut"][]; status: 200; };
   "GET /v1/study/transcripts/{job_id}": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["OffersOut"]; status: 200; };
-  "GET /v1/syllabi": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["SyllabusPageOut"]; status: 200; };
-  "GET /v1/syllabi/{syllabus_id}": { path: { syllabus_id: number; }; query: Record<string, never>; body: never; response: Schemas["SyllabusOut"]; status: 200; };
   "GET /v1/tracks": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["TrackPageOut"]; status: 200; };
   "GET /v1/tracks/goals": { path: Record<string, never>; query: { track_ids: string; }; body: never; response: Schemas["GoalsBatchOut"]; status: 200; };
   "GET /v1/tracks/{track_id}": { path: { track_id: number; }; query: Record<string, never>; body: never; response: Schemas["TrackOut"]; status: 200; };
@@ -366,7 +358,6 @@ export interface Routes {
   "POST /v1/study/transcripts": { path: Record<string, never>; query: Record<string, never>; body: Schemas["TranscriptIn"]; response: Schemas["TranscriptQueuedOut"]; status: 202; };
   "POST /v1/study/transcripts/offers/{offer_id}/accept": { path: { offer_id: number; }; query: Record<string, never>; body: never; response: Schemas["OfferOut"]; status: 200; };
   "POST /v1/study/transcripts/offers/{offer_id}/dismiss": { path: { offer_id: number; }; query: Record<string, never>; body: never; response: Schemas["OfferOut"]; status: 200; };
-  "POST /v1/syllabi": { path: Record<string, never>; query: Record<string, never>; body: Schemas["SyllabusIn"]; response: Schemas["SyllabusOut"]; status: 201 | 202; };
   "POST /v1/tracks": { path: Record<string, never>; query: Record<string, never>; body: Schemas["TrackIn"]; response: Schemas["TrackOut"]; status: 201; };
   "POST /v1/tracks/{track_id}/decision-points": { path: { track_id: number; }; query: Record<string, never>; body: Schemas["PointIn"]; response: Schemas["PointOut"]; status: 201; };
   "POST /v1/tracks/{track_id}/goals": { path: { track_id: number; }; query: Record<string, never>; body: Schemas["kata_core__api__routes__track_goals__GoalIn"]; response: Schemas["kata_core__api__routes__track_goals__GoalOut"]; status: 201; };

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from kata_core.api.routes.plan import get_now
 from kata_core.config import Config
 from kata_core.knowledge.store import TRAINER_UPDATE_KIND
+from kata_core.planning.syllabus_store import create_syllabus
 from kata_core.storage.concepts import concept_mark_source, create_concept
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.trainer.store import add_item_map, create_course, set_status
@@ -22,7 +23,6 @@ from support.scratch_db import ScratchDatabase
 NOW = datetime.now(UTC)  # the API checks tokens against the real clock
 AT = datetime(2030, 1, 1, tzinfo=UTC)  # the plan clock: fixed, never read from the wall clock
 DEADLINE = "2030-03-01"  # 59 days after AT (the API takes the ISO date as a string)
-STRUCTURED = "# Lists\nbasics of lists\n# Dicts\nkeys and values"
 BUDGET = 70  # minutes a week: capacity 70 * 59 // 7 = 590
 
 
@@ -84,16 +84,16 @@ def test_progress_save_raises_concept_state_with_bounded_step_and_journal(
 def test_syllabus_import_plans_budgeted_track_and_decision_changes_plan(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
-    _, headers = _token_for(client, db, cfg, "ana")
+    uid, headers = _token_for(client, db, cfg, "ana")
     _fixed_clock(client)
 
-    # 1. Syllabus import: one action with effort per module.
-    syllabus = client.post(
-        "/v1/syllabi", json={"title": "Py", "text": STRUCTURED}, headers=headers
-    ).json()
-    modules = syllabus["modules"]
+    # 1. Syllabus with two modules, written straight into the database (no import route).
+    with db.connect() as conn:
+        syllabus = create_syllabus(
+            conn, uid, "Py", [("Lists", "basics of lists"), ("Dicts", "keys and values")]
+        )
+    modules = [{"id": m.id, "title": m.title} for m in syllabus.modules]
     assert [m["title"] for m in modules] == ["Lists", "Dicts"]
-    assert all(m["action"] and isinstance(m["effort_minutes"], int) for m in modules)
 
     # 2. Track from the modules; weekly budget set; the plan fits the budget.
     track_body = {

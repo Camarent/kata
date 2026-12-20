@@ -35,7 +35,7 @@ from kata_core.jobs.queue import (
 )
 from kata_core.jobs.runner import Registry, run_output_hook
 from kata_core.modelhost import spec as modelhost_spec
-from kata_core.planning.job_kinds import SOURCE_READ_KIND, SYLLABUS_EXTRACT_KIND
+from kata_core.planning.job_kinds import SOURCE_READ_KIND
 from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND, QUIZ_GENERATE_KIND
 from kata_core.reader.job_kinds import READER_EXTRACT_KIND
 from kata_core.relay.service import RELAY_CLOUD_KIND, RELAY_KIND
@@ -64,7 +64,6 @@ WORKER_ONLY_KINDS = frozenset(
         RELAY_KIND,
         RELAY_CLOUD_KIND,
         SOURCE_READ_KIND,
-        SYLLABUS_EXTRACT_KIND,
     }
 )
 
