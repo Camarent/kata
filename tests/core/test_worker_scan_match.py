@@ -16,7 +16,7 @@ import pytest
 from kata_core.config import load_config
 from kata_core.graph.concept_vectors import refresh_vector
 from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
-from kata_core.graph.match_apply import apply_answer
+from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer
 from kata_core.graph.merges import canonical_of
 from kata_core.graph.points import upsert_point
 from kata_core.retrieval.embedder import FakeEmbedder
@@ -25,7 +25,7 @@ from support.scratch_db import ScratchDatabase, close_scratch_database, open_scr
 from kata_worker.core_client import CoreError, Job
 from kata_worker.handlers import scan_match as scan_match_handler
 from kata_worker.handlers.scan_match import Judged, run_match
-from kata_worker.match_prompt import PROMPT_VERSION
+from kata_worker.match_prompt import PROMPT_VERSION, MatchSide
 from kata_worker.providers.router import Routed
 
 DIMENSIONS = 384
@@ -40,6 +40,14 @@ def db() -> Iterator[ScratchDatabase]:
     database = open_scratch_database(load_config())
     yield database
     close_scratch_database(database)
+
+
+@pytest.fixture(autouse=True)
+def fresh_embedder_cache() -> Iterator[None]:
+    """Each test starts with no cached embedder, so one test's embedder never serves another."""
+    scan_match_handler.clear_embedder_cache()
+    yield
+    scan_match_handler.clear_embedder_cache()
 
 
 class FakeJudge:
@@ -70,6 +78,17 @@ class FakeClient:
         self.failed.append(job_id)
 
 
+class RecordingJudge:
+    """Records the two sides of each pair and answers new, so no answer is applied."""
+
+    def __init__(self) -> None:
+        self.sides: list[tuple[MatchSide, MatchSide]] = []
+
+    def __call__(self, first: MatchSide, second: MatchSide) -> Judged:
+        self.sides.append((first, second))
+        return Judged("ANSWER: new | confidence: low | reason: unrelated", "fake-engine")
+
+
 class FakeRouter:
     """One canned reply per routed call, as the real router returns for the scan_match task class."""
 
@@ -96,7 +115,13 @@ def _concept(conn: psycopg.Connection[Any], name: str, topic_id: int) -> int:
     return upsert_concept(conn, name, topic_id, MODEL, PROMPT)
 
 
-def _point(conn: psycopg.Connection[Any], user_id: int, concept_id: int, source_id: int) -> None:
+def _point(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    concept_id: int,
+    source_id: int,
+    scope: str = "private",
+) -> None:
     upsert_point(
         conn,
         user_id,
@@ -108,7 +133,7 @@ def _point(conn: psycopg.Connection[Any], user_id: int, concept_id: int, source_
             "level": "core",
             "type": "recall",
             "claim_source": None,
-            "scope": "private",
+            "scope": scope,
         },
         source_id,
         MODEL,
@@ -315,3 +340,57 @@ def test_handle_fails_the_job_on_a_bad_payload() -> None:
 
     assert client.outputs == []
     assert client.failed == [10]
+
+
+def test_handle_builds_the_embedder_once_for_two_runs(
+    db: ScratchDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _refresh_all(conn, mitosis)
+        conn.commit()
+    loads: list[Any] = []
+
+    def counting_load(cfg: Any) -> FakeEmbedder:
+        loads.append(cfg)
+        return FakeEmbedder(DIMENSIONS)
+
+    monkeypatch.setattr(scan_match_handler, "connect", lambda cfg, **kw: db.connect(**kw))
+    monkeypatch.setattr(scan_match_handler, "load_embedder", counting_load)
+    client = FakeClient()
+    job = Job(id=11, payload=json.dumps({"concept_id": mitosis}), kind=scan_match_handler.KIND)
+
+    scan_match_handler.handle(job, FakeRouter(""), client)  # type: ignore[arg-type]  # FakeClient stands in for CoreClient
+    scan_match_handler.handle(job, FakeRouter(""), client)  # type: ignore[arg-type]  # FakeClient stands in for CoreClient
+
+    assert client.failed == []
+    assert len(client.outputs) == 2
+    assert len(loads) == 1
+
+
+def test_judge_never_sees_another_users_private_point(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _point(conn, user_id, division, source_id, scope="public")
+        _refresh_all(conn, mitosis, division)
+        judge = RecordingJudge()
+
+        run_match(conn, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
+
+        assert len(judge.sides) == 1
+        texts = [
+            text for side in judge.sides[0] for text in (side.name, side.description, side.quote)
+        ]
+        assert f"The answer about concept {mitosis}." not in texts
+        assert f"Quote about concept {mitosis}." not in texts
+        assert f"The answer about concept {division}." in texts
+
+
+def test_high_confidence_is_the_threshold_apply_answer_uses() -> None:
+    assert scan_match_handler.CONFIDENCES["high"] >= HIGH_CONFIDENCE
+    assert scan_match_handler.CONFIDENCES["low"] == 0.0

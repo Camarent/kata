@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
 import psycopg
 from kata_core.graph.concept_vectors import nearest, refresh_vector
-from kata_core.graph.match_apply import apply_answer, lookup_name
+from kata_core.graph.concepts import concept_name
+from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer, lookup_name
 from kata_core.graph.merges import canonical_of
 from kata_core.graph.normalise import norm
 from kata_core.retrieval.embedder import Embedder, load_embedder
@@ -35,6 +37,8 @@ from kata_worker.match_prompt import (
 from kata_worker.providers.base import failure_detail, reason_code
 
 if TYPE_CHECKING:
+    from kata_core.config import Config
+
     from kata_worker.core_client import CoreClient, Job
     from kata_worker.providers.router import Router
 
@@ -42,10 +46,14 @@ KIND = "scan.match"
 MATCH_CLASS = "scan_match"
 # The judge's confidence words as the numeric confidence apply_answer takes:
 # high applies now, low queues.
-CONFIDENCES = {"high": 1.0, "low": 0.0}
+CONFIDENCES = {"high": HIGH_CONFIDENCE, "low": 0.0}
 NEW = "new"
 
 log = logging.getLogger(__name__)
+
+# Embedders this process built, keyed by the retrieval settings that choose them. Guarded by the lock.
+_EMBEDDERS: dict[tuple[str, str, int], Embedder] = {}
+_EMBEDDERS_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +96,7 @@ def run_match(
     with conn.transaction():
         refresh_vector(conn, embedder, concept_id)
         canonical = canonical_of(conn, "concept", concept_id)
-        hit = lookup_name(conn, norm(_name(conn, concept_id)))
+        hit = lookup_name(conn, norm(concept_name(conn, concept_id)))
         name_hit = hit is not None and hit != concept_id
         first = None if name_hit else _side(conn, concept_id)
         candidate_ids = () if name_hit else tuple(nearest(conn, embedder, concept_id, k))
@@ -165,7 +173,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
 
     try:
         with connect(cfg, autocommit=True) as conn:
-            run = run_match(conn, load_embedder(cfg), judge, concept_id, k, PROMPT_VERSION)
+            run = run_match(conn, _embedder_for(cfg), judge, concept_id, k, PROMPT_VERSION)
     except Exception as exc:  # noqa: BLE001 - a database or embedder failure fails this job
         log.warning("job %s failed while matching concept %s: %s", job.id, concept_id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
@@ -191,21 +199,39 @@ def _concept_id(job: Job) -> int:
     return value
 
 
-def _name(conn: psycopg.Connection[Any], concept_id: int) -> str:
-    row = conn.execute("SELECT name FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
-    if row is None:
-        raise LookupError(f"no concept with id {concept_id}")
-    return str(row[0])
+def _embedder_for(cfg: Config) -> Embedder:
+    """The embedder for `cfg`: built on first use, then reused while the retrieval settings match."""
+    key = (
+        str(cfg.get("retrieval", "embedder")),
+        str(cfg.get("retrieval", "model_name")),
+        int(cfg.get("retrieval", "dimensions")),
+    )
+    with _EMBEDDERS_LOCK:
+        embedder = _EMBEDDERS.get(key)
+        if embedder is None:
+            embedder = load_embedder(cfg)
+            _EMBEDDERS[key] = embedder
+        return embedder
+
+
+def clear_embedder_cache() -> None:
+    """Forget the embedders this process built, so the next `handle` builds them again. Tests use it."""
+    with _EMBEDDERS_LOCK:
+        _EMBEDDERS.clear()
 
 
 def _side(conn: psycopg.Connection[Any], concept_id: int) -> MatchSide:
-    """One concept as the judge sees it: its name, its first core point's answer and quote."""
+    """One concept as the judge sees it: its name, its first core point's answer and quote.
+
+    Only shared points (owner_user_id NULL) are read: another user's private point never reaches the judge.
+    """
     point = conn.execute(
         "SELECT answer, quote FROM kg_points "
-        "WHERE concept_id = %s AND priority = 'core' AND merged_into IS NULL ORDER BY id LIMIT 1",
+        "WHERE concept_id = %s AND priority = 'core' AND merged_into IS NULL "
+        "AND owner_user_id IS NULL ORDER BY id LIMIT 1",
         (concept_id,),
     ).fetchone()
-    name = _name(conn, concept_id)
+    name = concept_name(conn, concept_id)
     return MatchSide(
         name=name,
         description=str(point[0]) if point is not None else name,

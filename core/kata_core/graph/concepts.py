@@ -137,6 +137,14 @@ def _refresh_model(
     write_version(conn, "concept", concept_id, "update", before, after)
 
 
+def concept_name(conn: psycopg.Connection[Any], concept_id: int) -> str:
+    """The stored name of `concept_id`. Raises LookupError when no concept has that id."""
+    row = conn.execute("SELECT name FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
+    if row is None:
+        raise LookupError(f"concept {concept_id} does not exist")
+    return str(row[0])
+
+
 def add_name(
     conn: psycopg.Connection[Any],
     concept_id: int,

@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 import psycopg
-from kata_core.graph.concepts import add_name, upsert_edge
+from kata_core.graph.concepts import add_name, concept_name, upsert_edge
 from kata_core.graph.merges import canonical_of, merge
 from kata_core.graph.versions import Entity
 
@@ -133,7 +133,7 @@ def _apply(
         return
     if a_canonical == b_canonical:
         return
-    loser_name = _concept_name(conn, b_canonical)
+    loser_name = concept_name(conn, b_canonical)
     merge(
         conn,
         _CONCEPT,
@@ -145,13 +145,6 @@ def _apply(
         prompt_version=prompt_version,
     )
     add_name(conn, a_canonical, loser_name, None, MERGED_NAME_KIND)
-
-
-def _concept_name(conn: psycopg.Connection[Any], concept_id: int) -> str:
-    row = conn.execute("SELECT name FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
-    if row is None:
-        raise LookupError(f"concept {concept_id} does not exist")
-    return str(row[0])
 
 
 def _decide_question(conn: psycopg.Connection[Any], question_id: int, state: str) -> None:
