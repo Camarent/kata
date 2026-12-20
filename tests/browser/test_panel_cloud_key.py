@@ -131,8 +131,13 @@ def _open_signed_in_panel(driver: Any, browser_name: str, core_base: str, local_
 
 def _open_cloud_key_page(driver: Any) -> None:
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    driver.find_element("css selector", SETTINGS_TAB_SELECTOR).click()
-    driver.find_element("css selector", OPEN_CLOUD_KEY_SELECTOR).click()
+    stale = pytest.importorskip("selenium.common.exceptions").StaleElementReferenceException
+    # The settings home redraws once the study profile loads and stales a button found before; click again.
+    clicker = webdriver_support.WebDriverWait(
+        driver, PANEL_WAIT_SECONDS, ignored_exceptions=(stale,)
+    )
+    clicker.until(lambda d: d.find_element("css selector", SETTINGS_TAB_SELECTOR).click() or True)
+    clicker.until(lambda d: d.find_element("css selector", OPEN_CLOUD_KEY_SELECTOR).click() or True)
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     wait.until(
         lambda d: d.execute_script(f"return !!document.querySelector('{CLOUD_KEY_FORM_SELECTOR}')")
