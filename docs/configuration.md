@@ -110,11 +110,11 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `model_chains.summary` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_SUMMARY` |
 | `model_chains.batch` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_BATCH` |
 | `model_chains.scan_classify` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_SCAN_CLASSIFY` |
-| `model_chains.explain` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXPLAIN` |
-| `model_chains.generate_course` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_GENERATE_COURSE` |
+| `model_chains.explain` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_EXPLAIN` |
+| `model_chains.generate_course` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_GENERATE_COURSE` |
 | `model_chains.scan_extract` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_SCAN_EXTRACT` |
-| `model_chains.scan_match` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_SCAN_MATCH` |
-| `model_chains.quiz_generate` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_QUIZ_GENERATE` |
+| `model_chains.scan_match` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_SCAN_MATCH` |
+| `model_chains.quiz_generate` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_QUIZ_GENERATE` |
 | `model_chains.exam_analyse` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXAM_ANALYSE` |
 | `model_chains.vision` | ["mid"] | `KATA_MODEL_CHAINS_VISION` |
 | `model_chains.study_quick` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_STUDY_QUICK` |
