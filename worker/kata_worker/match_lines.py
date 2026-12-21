@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TypedDict
 
-from kata_worker.json_repair import FENCE
+from kata_worker.reply_lines import PIPE, BadLine, require_fields, tagged_lines
 
 TAG = "ANSWER"
 LABELS = ("same", "example_of", "part_of", "requires", "related", "new")
@@ -37,10 +37,6 @@ class MatchParse(TypedDict):
     bad_lines: int
 
 
-class _BadLine(Exception):
-    """Internal: the current line is malformed. The caller counts it and drops the line."""
-
-
 @dataclass
 class _Match:
     """Parser state for one reply: the answers so far and the dropped-line count."""
@@ -49,20 +45,12 @@ class _Match:
     bad_lines: int = 0
 
 
-def _fields(body: str) -> list[str]:
-    """Split a body on `|`, strip each field, and reject any empty field."""
-    parts = [part.strip() for part in body.split("|")]
-    if "" in parts:
-        raise _BadLine
-    return parts
-
-
 def _keyed(part: str, key_name: str) -> str:
     """Split a `key: value` field. The key must be key_name and the value non-empty."""
     key, sep, value = part.partition(":")
     value = value.strip()
     if not sep or key.strip() != key_name or value == "":
-        raise _BadLine
+        raise BadLine
     return value
 
 
@@ -70,27 +58,25 @@ def _label_and_direction(part: str) -> tuple[str, str | None]:
     """Read `<label>` or `<label> <direction>`. A directed label needs a direction; others take none."""
     words = part.split()
     if len(words) not in (1, 2):
-        raise _BadLine
+        raise BadLine
     label = words[0]
     direction = words[1] if len(words) == 2 else None
     if label not in LABELS:
-        raise _BadLine
+        raise BadLine
     if label in DIRECTED:
         if direction not in DIRECTIONS:
-            raise _BadLine
+            raise BadLine
     elif direction is not None:
-        raise _BadLine
+        raise BadLine
     return label, direction
 
 
 def _answer(body: str) -> MatchAnswer:
-    parts = _fields(body)
-    if len(parts) != 3:
-        raise _BadLine
+    parts = require_fields(body, 3, PIPE)
     label, direction = _label_and_direction(parts[0])
     confidence = _keyed(parts[1], CONFIDENCE_KEY)
     if confidence not in CONFIDENCES:
-        raise _BadLine
+        raise BadLine
     reason = _keyed(parts[2], REASON_KEY)
     return MatchAnswer(label=label, direction=direction, confidence=confidence, reason=reason)
 
@@ -98,16 +84,12 @@ def _answer(body: str) -> MatchAnswer:
 def parse_match(text: str) -> MatchParse:
     """Parse the judge's reply. Lines not starting with `ANSWER:` are skipped, not counted."""
     state = _Match()
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith(FENCE):
-            continue
-        tag, sep, body = line.partition(":")
-        if tag.strip() != TAG or not sep:
+    for tag, body in tagged_lines(text):
+        if tag != TAG:
             continue
         try:
             answer = _answer(body)
-        except _BadLine:
+        except BadLine:
             state.bad_lines += 1
             continue
         state.answers.append(answer)

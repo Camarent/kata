@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TypedDict
 
-from kata_worker.json_repair import FENCE
+from kata_worker.reply_lines import PIPE, BadLine, require_fields, split_fields, tagged_lines
 
 Row = dict[str, object]
 
@@ -31,10 +31,6 @@ class ScanParse(TypedDict):
     bad_lines: int
 
 
-class _BadLine(Exception):
-    """Internal: the current line is malformed. The caller counts it and drops the line."""
-
-
 @dataclass
 class _Scan:
     """Parser state carried from one line to the next."""
@@ -45,21 +41,13 @@ class _Scan:
     bad_lines: int = 0
 
 
-def _fields(body: str) -> list[str]:
-    """Split a body on `|`, strip each field, and reject any empty field."""
-    parts = [part.strip() for part in body.split("|")]
-    if "" in parts:
-        raise _BadLine
-    return parts
-
-
 def _keyed(part: str, allowed: tuple[str, ...]) -> tuple[str, str]:
     """Split a `key: value` trailing field. The key must be allowed and the value non-empty."""
     key, sep, value = part.partition(":")
     key = key.strip()
     value = value.strip()
     if not sep or key not in allowed or value == "":
-        raise _BadLine
+        raise BadLine
     return key, value
 
 
@@ -71,30 +59,27 @@ def _scope(value: str) -> str:
 def _topic(body: str, state: _Scan) -> Row:
     path = [segment.strip() for segment in body.split(">")]
     if "" in path:
-        raise _BadLine
+        raise BadLine
     state.topic = path
     state.concept = None
     return {"kind": "topic", "path": path}
 
 
 def _concept(body: str, state: _Scan) -> Row:
-    parts = _fields(body)
-    if len(parts) != 1:
-        raise _BadLine
-    name = parts[0]
+    name = require_fields(body, 1, PIPE)[0]
     state.concept = name
     return {"kind": "concept", "name": name, "topic": state.topic}
 
 
 def _point(body: str, state: _Scan) -> Row:
     if state.concept is None:
-        raise _BadLine
-    parts = _fields(body)
-    if len(parts) < 4:
-        raise _BadLine
+        raise BadLine
+    parts = split_fields(body, PIPE)
+    if len(parts) < 4 or "" in parts:
+        raise BadLine
     question, answer, quote, level = parts[:4]
     if level not in LEVELS:
-        raise _BadLine
+        raise BadLine
     point_type = DEFAULT_TYPE
     claim_source: str | None = None
     scope = DEFAULT_SCOPE
@@ -102,11 +87,11 @@ def _point(body: str, state: _Scan) -> Row:
     for part in parts[4:]:
         key, value = _keyed(part, POINT_KEYS)
         if key in seen:
-            raise _BadLine
+            raise BadLine
         seen.add(key)
         if key == "type":
             if value not in TYPES:
-                raise _BadLine
+                raise BadLine
             point_type = value
         elif key == "claim":
             claim_source = value
@@ -126,9 +111,9 @@ def _point(body: str, state: _Scan) -> Row:
 
 
 def _context(body: str, state: _Scan) -> Row:
-    parts = _fields(body)
-    if len(parts) > 2:
-        raise _BadLine
+    parts = split_fields(body, PIPE)
+    if len(parts) > 2 or "" in parts:
+        raise BadLine
     scope = DEFAULT_SCOPE
     if len(parts) == 2:
         _, value = _keyed(parts[1], CONTEXT_KEYS)
@@ -143,16 +128,13 @@ def _context(body: str, state: _Scan) -> Row:
 
 
 def _mentioned(body: str, _state: _Scan) -> Row:
-    parts = _fields(body)
-    if len(parts) != 1:
-        raise _BadLine
-    return {"kind": "mentioned", "name": parts[0]}
+    return {"kind": "mentioned", "name": require_fields(body, 1, PIPE)[0]}
 
 
 def _edge(body: str, _state: _Scan) -> Row:
-    parts = _fields(body)
-    if len(parts) != 3 or parts[1] not in RELATIONS:
-        raise _BadLine
+    parts = require_fields(body, 3, PIPE)
+    if parts[1] not in RELATIONS:
+        raise BadLine
     return {"kind": "edge", "from": parts[0], "relation": parts[1], "to": parts[2]}
 
 
@@ -169,17 +151,13 @@ HANDLERS: dict[str, Callable[[str, _Scan], Row]] = {
 def parse_scan(text: str) -> ScanParse:
     """Parse the model's line-format output. Unknown or prose lines are skipped, not counted."""
     state = _Scan()
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith(FENCE):
-            continue
-        tag, sep, body = line.partition(":")
-        handler = HANDLERS.get(tag.strip())
-        if handler is None or not sep:
+    for tag, body in tagged_lines(text):
+        handler = HANDLERS.get(tag)
+        if handler is None:
             continue
         try:
             row = handler(body, state)
-        except _BadLine:
+        except BadLine:
             state.bad_lines += 1
             continue
         state.rows.append(row)

@@ -9,7 +9,13 @@ from typing import Any
 
 import pytest
 from kata_worker.config import worker_config
-from kata_worker.model_retry import RETRY_HINT, WRONG_SHAPE_MESSAGE, ask_json
+from kata_worker.model_retry import (
+    LINE_RETRY_HINT,
+    RETRY_HINT,
+    WRONG_SHAPE_MESSAGE,
+    ask_json,
+    ask_lines,
+)
 from kata_worker.providers.base import ProviderAttempt, ProviderError, ReplyParseError
 from kata_worker.providers.client import LOCAL_TARGET
 from kata_worker.providers.router import Routed
@@ -218,3 +224,83 @@ def test_parser_message_with_reply_text_is_replaced_by_the_wrong_shape_message(
 
     assert marker not in str(raised.value)
     assert str(raised.value) == WRONG_SHAPE_MESSAGE
+
+
+def parse_tag_line(text: str) -> str:
+    if not text.startswith("TAG:"):
+        raise ValueError("reply has no TAG line")
+    return text[len("TAG:") :].strip()
+
+
+def test_line_reply_is_parsed_from_the_text_on_first_attempt(config_example: None) -> None:
+    router = ScriptedRouter(["TAG: pasta"])
+
+    result = ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
+
+    assert (result.value, result.engine, result.repaired, result.attempts) == (
+        "pasta",
+        "local",
+        False,
+        1,
+    )
+    assert len(router.calls) == 1
+
+
+def test_line_reply_is_never_repaired(config_example: None) -> None:
+    router = ScriptedRouter(['TAG: pasta {"items": [1'])
+
+    result = ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
+
+    assert (result.value, result.repaired) == ('pasta {"items": [1', False)
+
+
+def test_blank_line_reply_is_retried(config_example: None) -> None:
+    router = ScriptedRouter(["   \n  ", "TAG: pasta"])
+
+    # The parser accepts any text, so only the loop's own blank check can force the retry.
+    result = ask_lines(router, "tag", "SYSTEM", "payload", lambda text: text)
+
+    assert (result.value, result.attempts) == ("TAG: pasta", 2)
+
+
+def test_wrong_line_reply_is_retried_with_the_line_hint(config_example: None) -> None:
+    router = ScriptedRouter(["no tag here", "TAG: pasta"])
+
+    result = ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
+
+    assert result.attempts == 2
+    assert router.calls[0][1] == "SYSTEM"
+    assert router.calls[1][1] == f"SYSTEM\n\n{LINE_RETRY_HINT}"
+
+
+def test_line_retry_sends_a_shrunk_payload_when_shrink_is_given(config_example: None) -> None:
+    router = ScriptedRouter(["broken", "TAG: pasta"])
+
+    ask_lines(
+        router,
+        "scan.extract",
+        "SYSTEM",
+        "block-a\nblock-b",
+        parse_tag_line,
+        shrink=first_half_of_blocks,
+    )
+
+    assert [call[2] for call in router.calls] == ["block-a\nblock-b", "block-a"]
+
+
+def test_line_reply_failing_every_attempt_raises_wrong_shape(config_example: None) -> None:
+    router = ScriptedRouter(["broken", "still broken"])
+
+    with pytest.raises(ReplyParseError) as raised:
+        ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
+
+    assert str(raised.value) == WRONG_SHAPE_MESSAGE
+
+
+def test_line_provider_error_is_raised_at_once(config_example: None) -> None:
+    router = FailingRouter()
+
+    with pytest.raises(ProviderError):
+        ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
+
+    assert router.calls == 1
