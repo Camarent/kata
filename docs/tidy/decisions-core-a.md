@@ -9,7 +9,6 @@ tests/core/test_delivery.py | keep | itself: message queue enqueue, deliver once
 tests/core/test_course_rules.py | keep | itself: pure gap selection rules, no database
 tests/core/test_course_title_unique.py | keep | itself: course titles unique per user after normalisation
 tests/core/test_exam_results_store.py | keep | itself: exam results store (migration 0022)
-tests/core/test_exam_placement.py | keep | itself: placement from a confirmed exam result
 tests/core/test_exam_parse.py | keep | itself: exam result payload parser and its reject rules
 tests/core/test_jokes_sanitise.py | keep | itself: joke sanitiser rules; test_jokes_hostile covers the fetch refusals, not the same rules
 tests/core/test_jokes_sources.py | keep | itself: the two listed joke APIs, https only

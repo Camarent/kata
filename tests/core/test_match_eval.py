@@ -13,7 +13,6 @@ from kata_core.graph.match_eval import (
     Score,
     Side,
     embedder_candidates,
-    embedder_recall_at_k,
     load_pairs,
     score_judge,
 )
@@ -106,26 +105,6 @@ def test_score_judge_gives_precision_and_recall_per_label() -> None:
     assert report.bad_replies == 1
 
 
-def test_recall_at_k_is_one_when_each_related_pair_has_identical_sides() -> None:
-    pairs = [
-        LabelledPair(_side("alpha"), _side("alpha"), "same", None),
-        LabelledPair(_side("beta"), _side("beta"), "related", None),
-        LabelledPair(_side("delta"), _side("delta"), UNRELATED, None),
-    ]
-
-    assert embedder_recall_at_k(pairs, FakeEmbedder(dimensions=64), k=1) == 1.0
-
-
-def test_recall_at_k_counts_a_partner_inside_a_wide_k() -> None:
-    pairs = [
-        LabelledPair(_side("alpha"), _side("alpha"), "same", None),
-        LabelledPair(_side("beta"), _side("gamma"), "related", None),
-        LabelledPair(_side("delta"), _side("epsilon"), "example_of", "a_to_b"),
-    ]
-
-    assert embedder_recall_at_k(pairs, FakeEmbedder(dimensions=64), k=len(pairs)) == 1.0
-
-
 def test_candidates_list_each_related_pair_with_its_own_partner_nearest_first() -> None:
     pairs = [
         LabelledPair(_side("alpha"), _side("alpha"), "same", None),
@@ -140,6 +119,6 @@ def test_candidates_list_each_related_pair_with_its_own_partner_nearest_first() 
     assert all(len(entry.ranked) == 2 for entry in candidates)
 
 
-def test_recall_at_k_rejects_k_below_one() -> None:
+def test_candidates_reject_k_below_one() -> None:
     with pytest.raises(ValueError, match="k must be at least 1"):
-        embedder_recall_at_k([], FakeEmbedder(dimensions=8), k=0)
+        embedder_candidates([], FakeEmbedder(dimensions=8), k=0)

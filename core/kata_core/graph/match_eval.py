@@ -167,13 +167,3 @@ def embedder_candidates(
         )
         lists.append(Candidates(pair_index=index, ranked=tuple(ranked[:k])))
     return lists
-
-
-def embedder_recall_at_k(pairs: Sequence[LabelledPair], embedder: Embedder, k: int) -> float:
-    """Share of related pairs (every label but UNRELATED) whose second side is among the k nearest
-    second sides to the first side, per embedder_candidates."""
-    lists = embedder_candidates(pairs, embedder, k)
-    if not lists:
-        return 0.0
-    hits = sum(1 for entry in lists if entry.pair_index in entry.ranked)
-    return hits / len(lists)

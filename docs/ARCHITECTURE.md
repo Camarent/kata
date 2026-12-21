@@ -67,6 +67,6 @@ How a tag becomes a GitHub release and how the VM takes it: [docs/release.md](re
 ## Known gaps
 - [pyproject.toml](../pyproject.toml) comment says "stdlib only" but dependencies ([pyproject.toml](../pyproject.toml)) are fastapi, psycopg, httpx, uvicorn, PyJWT[crypto]==2.15.1 (OIDC token signature checks).
 - Route ahead of UI: the graph topics and concept routes (`GET /v1/graph/topics`, `GET /v1/graph/concepts/{concept_id}`) and their client methods `graphTopics` and `graphConcept` have no caller yet. Trigger: a graph-management view.
-- The graph merge helpers `undo_merge`, `demote_step` and `promote_step` in the graph merges module have no production caller yet; `merge` is called by the match apply step, and undo goes through the match routes. Trigger: a graph-management view.
+- The graph merge helper `undo_merge` in the graph merges module has no production caller yet; `merge` is called by the match apply step, and undo goes through the match routes. Trigger: a graph-management view.
 
 The kata proxy in [deploy/compose.yaml](../deploy/compose.yaml) publishes on `KATA_PUBLIC_PORT` (default 9443, container port 443); `check_compose` in [scripts/deploy/validate_stack.py](../scripts/deploy/validate_stack.py) enforces it ([tests/scripts/test_validate_stack.py](../tests/scripts/test_validate_stack.py)).

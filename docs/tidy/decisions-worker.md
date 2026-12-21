@@ -9,7 +9,7 @@ tests/worker/test_core_client_relay.py | keep | itself: core client relay calls
 tests/worker/test_core_client_relay_presence.py | keep | itself: relay presence reporting
 tests/worker/test_failure_detail.py | keep | itself: failure detail text for failed jobs
 tests/worker/test_fake_core.py | drop | tests/worker/test_core_client.py: wrong token raises and job claim are pinned through the real client
-tests/worker/test_fake_model.py | drop | only tests the fake; model reply parsing is covered by tests/worker/test_model.py; HTTP 500 handling of the model client has no worker-folder test (gap)
+tests/worker/test_fake_model.py | drop | only tests the fake; model reply parsing is covered by tests/worker/test_handler_tag.py; HTTP 500 handling of the model client has no worker-folder test (gap)
 tests/worker/test_fence_parity.py | keep | itself: fenced block parity with the core parser
 tests/worker/test_handler_course.py | keep | itself: course handler
 tests/worker/test_handler_exam_mode_analyse.py | keep | itself: exam mode analyse handler
@@ -34,7 +34,7 @@ tests/worker/test_loop_concurrency.py | keep | itself: worker loop concurrency l
 tests/worker/test_loop_idle_poll.py | keep | itself: worker loop idle polling
 tests/worker/test_loop_modelhost.py | keep | itself: worker loop with model host
 tests/worker/test_match_lines.py | keep | itself: line matching helper
-tests/worker/test_model.py | keep | itself: model client requests and replies
+tests/worker/test_model.py | keep | tag_fields shape rules
 tests/worker/test_model_retry.py | keep | itself: model client retry rules
 tests/worker/test_modelhost_capabilities.py | keep | itself: model host capability report
 tests/worker/test_modelhost_ctl.py | keep | itself: model host control commands

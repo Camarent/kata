@@ -285,7 +285,9 @@ def test_ok_mode_answers_the_worker_tag_prompt_with_parseable_tag_json(
 
     _, reply = _request(stub, "POST", "/v1/chat/completions", body=body)
 
-    category, topic = _worker_model_module().parse_tag(_message(reply)["content"])
+    category, topic = _worker_model_module().tag_fields(
+        json.loads(_unfence(_message(reply)["content"]))
+    )
     assert (category, topic) == ("stub-category", "stub-topic")
 
 

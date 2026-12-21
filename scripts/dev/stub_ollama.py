@@ -3,7 +3,7 @@
 Routes: GET /api/tags, GET /v1/models and POST /v1/chat/completions. The reply depends on the mode, set
 at start or per request with the X-Stub-Mode header:
   ok         classification or tag reply when the prompt has the marker, else fixed text; the worker's
-             real tag and scan prompts get the fenced JSON replies parse_tag and parse_classification read;
+             real tag and scan prompts get the fenced JSON replies tag_fields and parse_classification read;
              the exam-mode page, analyse and import prompts get the unfenced JSON replies those handlers read back
   length     content cut short with finish_reason 'length', the way a model stops at max_tokens
   garbage    200 with a body that is not JSON
@@ -41,7 +41,7 @@ REASONING_MAX_TOKENS = 64
 CLASSIFY_MARKER = "CLASSIFY"
 TAG_MARKER = "TAGS"
 # Substrings of the worker's real system prompts (kata_worker.model.SYSTEM_PROMPT and
-# kata_worker.handlers.scan_classify.SCAN_SYSTEM_PROMPT); the JSON replies match what parse_tag and
+# kata_worker.handlers.scan_classify.SCAN_SYSTEM_PROMPT); the JSON replies match what tag_fields and
 # parse_classification read back.
 WORKER_TAG_MARKER = '"category"'
 WORKER_SCAN_MARKER = "classify one scanned page"

@@ -1,34 +1,34 @@
-"""parse_tag reads the model's tag reply; it fails loudly on bad replies."""
+"""tag_fields reads the decoded model tag reply; it fails loudly on bad shapes."""
 
 from __future__ import annotations
 
+import json
+
 import pytest
-from kata_worker.model import ModelError, parse_tag
+from kata_worker.model import ModelError, strip_fence, tag_fields
 
 GOOD_REPLY = '{"category": "Networking", "topic": "TCP handshake"}'
 
 
 def test_good_reply_returns_category_and_topic() -> None:
-    assert parse_tag(GOOD_REPLY) == ("Networking", "TCP handshake")
-
-
-def test_reply_missing_closing_brace_is_repaired() -> None:
-    assert parse_tag(GOOD_REPLY[:-1]) == ("Networking", "TCP handshake")
+    assert tag_fields(json.loads(GOOD_REPLY)) == ("Networking", "TCP handshake")
 
 
 def test_fenced_reply_is_unwrapped() -> None:
-    assert parse_tag(f"```json\n{GOOD_REPLY}\n```") == ("Networking", "TCP handshake")
+    assert tag_fields(json.loads(strip_fence(f"```json\n{GOOD_REPLY}\n```"))) == (
+        "Networking",
+        "TCP handshake",
+    )
 
 
 @pytest.mark.parametrize(
-    "reply",
+    "fields",
     [
-        "not json at all",
-        '["Networking", "TCP handshake"]',
-        '{"category": "", "topic": "TCP handshake"}',
-        '{"category": "Networking"}',
+        ["Networking", "TCP handshake"],
+        {"category": "", "topic": "TCP handshake"},
+        {"category": "Networking"},
     ],
 )
-def test_bad_reply_raises_model_error(reply: str) -> None:
+def test_bad_reply_raises_model_error(fields: object) -> None:
     with pytest.raises(ModelError):
-        parse_tag(reply)
+        tag_fields(fields)

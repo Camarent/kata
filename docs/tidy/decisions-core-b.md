@@ -88,7 +88,7 @@ tests/core/test_study_daily_route.py | keep | itself: study daily route
 tests/core/test_study_transcripts.py | keep | itself: study transcripts
 tests/core/test_study_reports.py | keep | itself: study reports
 tests/core/test_study_session.py | keep | itself: study session
-tests/core/test_study_scheduler.py | keep | itself: study scheduler
+tests/core/test_study_scheduler.py | keep | itself: study scheduler; replay kept with reason: it defines the stored point state that tests/core/test_study_store.py checks against, and docs/decisions.md names it
 tests/core/test_study_settings.py | keep | itself: study settings
 tests/core/test_study_route_model.py | keep | itself: study route model
 tests/core/test_study_store.py | keep | itself: study store

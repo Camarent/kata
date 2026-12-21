@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from kata_core.storage.users import create_user, delete_user, get_user, list_users
+from kata_core.storage.users import create_user, delete_user, get_user
 from support.scratch_db import ScratchDatabase
 
 
-def test_user_create_get_list_delete(db: ScratchDatabase) -> None:
+def test_user_create_get_delete(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         uid = create_user(conn, "ana")
         assert get_user(conn, uid) == (uid, "ana")
-        assert list_users(conn) == [(uid, "ana")]
         assert delete_user(conn, uid) is True
         assert get_user(conn, uid) is None
         assert delete_user(conn, uid) is False

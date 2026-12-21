@@ -2,12 +2,10 @@
 
 A merge moves and deletes nothing: it sets `merged_into` on the loser, inserts one `kg_merges` row and
 one `kg_versions` merge row. Undo clears `merged_into`, sets `undone_at` and writes an undo version row.
-Refusals raise ValueError before any write. A demoted process step is a concept merged into its process
-concept; promoting it undoes that merge, so the step's points keep their ids and concept_id.
+Refusals raise ValueError before any write.
 
 `match_apply.apply_answer` is the production caller of merge; the match route is the caller of undo_merge.
-Only demote_step and promote_step have no caller. Only canonical_of is read in production, by the graph
-reads module.
+Only canonical_of is read in production, by the graph reads module.
 """
 
 from __future__ import annotations
@@ -19,7 +17,6 @@ from psycopg import sql
 
 from kata_core.graph.versions import Entity, write_version
 
-_STEP_ENTITY: Entity = "concept"
 _TABLES: dict[str, str] = {"concept": "kg_concepts", "point": "kg_points", "topic": "kg_topics"}
 
 
@@ -149,26 +146,3 @@ def canonical_of(conn: psycopg.Connection[Any], entity: Entity, entity_id: int) 
             raise RuntimeError(f"{entity} merge cycle through {entity} {target}")
         seen.add(target)
         current = target
-
-
-def demote_step(
-    conn: psycopg.Connection[Any],
-    step_concept_id: int,
-    process_concept_id: int,
-    actor_user_id: int | None,
-) -> int:
-    """Merge a process step concept into its process concept and return the kg_merges id."""
-    return merge(conn, _STEP_ENTITY, process_concept_id, step_concept_id, actor_user_id)
-
-
-def promote_step(
-    conn: psycopg.Connection[Any], step_concept_id: int, actor_user_id: int | None
-) -> None:
-    """Undo the active merge of a demoted step concept. Raises LookupError when it has none."""
-    row = conn.execute(
-        "SELECT id FROM kg_merges WHERE entity = %s AND merged_id = %s AND undone_at IS NULL",
-        (_STEP_ENTITY, step_concept_id),
-    ).fetchone()
-    if row is None:
-        raise LookupError(f"concept {step_concept_id} has no active merge to promote")
-    undo_merge(conn, _STEP_ENTITY, int(row[0]), actor_user_id)

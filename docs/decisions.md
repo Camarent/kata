@@ -898,7 +898,7 @@ Every source row records its licence; a source without one is refused. A user do
 
 Dojo course exams run in dojo. Kata only imports results, from dojo and from page exams, and each import waits for a confirm step before any concept is marked Known. Kata does not author exams. No dojo-kit change is needed. The exam rule holds: exams use tier 1 sources only.
 
-Dojo placement experiment: (`placement_known` in [core/kata_core/exams/placement.py](../core/kata_core/exams/placement.py)). A confirmed result writes the placement answer "known" for the confirmed concepts' course items into the progress document, through the progress store. When the course has no stored progress document, the write is skipped. Not yet run against a live dojo; the unit tests cover it.
+Dojo placement experiment (code removed as unused). A confirmed result writes the placement answer "known" for the confirmed concepts' course items into the progress document, through the progress store. When the course has no stored progress document, the write is skipped. Not yet run against a live dojo; the code and its tests were removed.
 
 ## Exam domain mapping is not built. Kata does not map exam domains. An import matches each result to concepts per concept, using the course item ids. Reason: the import needs no domain list, so a second taxonomy waits until the owner needs one.
 

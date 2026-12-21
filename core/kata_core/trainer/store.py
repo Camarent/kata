@@ -6,7 +6,7 @@ answer 404 for both. Child rows are only written after the ownership check passe
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -288,14 +288,3 @@ def add_item_map(
             [(course_id, item_id, concept_id) for item_id, concept_id in items.items()],
         )
     return True
-
-
-def course_item_ids_for_concepts(
-    conn: psycopg.Connection[Any], course_id: int, concept_ids: Sequence[int]
-) -> list[str]:
-    """Return the item ids of `course_id` mapped to any concept in `concept_ids`."""
-    rows = conn.execute(
-        "SELECT item_id FROM course_item_map WHERE course_id = %s AND concept_id = ANY(%s)",
-        (course_id, list(concept_ids)),
-    ).fetchall()
-    return [str(row[0]) for row in rows]

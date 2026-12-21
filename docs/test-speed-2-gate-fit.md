@@ -188,7 +188,6 @@ Each row: file, mode (rule above), measured seconds or `not timed`.
 | tests/core/test_exam_mode_schema.py | integration | not timed |
 | tests/core/test_exam_mode_storage.py | integration | not timed |
 | tests/core/test_exam_parse.py | integration | not timed |
-| tests/core/test_exam_placement.py | integration | not timed |
 | tests/core/test_exam_results_store.py | integration | not timed |
 | tests/core/test_goals_store.py | integration | not timed |
 | tests/core/test_importer.py | integration | not timed |
