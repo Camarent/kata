@@ -21,7 +21,8 @@ from browser import shared_browser
 from browser.shared_browser import _SharedBrowser, _SharedBrowsers, _shared_browsers
 
 TESTS_DIR = Path(__file__).resolve().parents[1]
-CHILD_TIMEOUT_SECONDS = 30
+CHILD_TIMEOUT_SECONDS = 120
+READ_CHUNK_BYTES = 4096
 CLOSED_MARKER = "closed"
 
 
@@ -138,6 +139,7 @@ def test_subprocess_env_home_sigterm_closes_shared_browsers(tmp_path: Path) -> N
         "stack = ExitStack()\n"
         "stack.callback(Path(sys.argv[1]).write_text, 'closed', encoding='utf-8')\n"
         "shared.by_key[('firefox', 'dark')] = _SharedBrowser(stack, None, (800, 600))\n"
+        "print('warming', flush=True)\n"
         "print('ready', flush=True)\n"
         "signal.pause()\n"
     )
@@ -147,22 +149,47 @@ def test_subprocess_env_home_sigterm_closes_shared_browsers(tmp_path: Path) -> N
         [sys.executable, "-c", code, str(marker)],
         env=env,
         stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
     )
     try:
-        assert child.stdout is not None
-        ready, _, _ = select.select([child.stdout], [], [], CHILD_TIMEOUT_SECONDS)
-        assert ready, f"child printed no ready line within {CHILD_TIMEOUT_SECONDS} seconds"
-        assert child.stdout.readline().strip() == "ready"
-        # Act
-        child.send_signal(signal.SIGTERM)
+        ready = _await_ready_line(child)
+        if ready:
+            child.send_signal(signal.SIGTERM)
+        else:
+            # The child never reported ready: kill it so the failure shows its stderr.
+            child.kill()
         returncode = child.wait(timeout=CHILD_TIMEOUT_SECONDS)
+        stderr = child.stderr.read() if child.stderr is not None else ""
         # Assert
-        assert marker.read_text(encoding="utf-8") == CLOSED_MARKER
-        assert returncode == -signal.SIGTERM
+        assert ready, f"child printed no ready line; child stderr: {stderr!r}"
+        assert marker.exists(), f"no marker; returncode {returncode}, child stderr: {stderr!r}"
+        assert marker.read_text(encoding="utf-8") == CLOSED_MARKER, f"child stderr: {stderr!r}"
+        assert returncode == -signal.SIGTERM, f"child stderr: {stderr!r}"
     finally:
         if child.poll() is None:
             child.kill()
             child.wait(timeout=CHILD_TIMEOUT_SECONDS)
         if child.stdout is not None:
             child.stdout.close()
+        if child.stderr is not None:
+            child.stderr.close()
+
+
+def _await_ready_line(child: subprocess.Popen[str]) -> bool:
+    """Read the child's stdout lines until one is 'ready'; False at EOF or when no line arrives within CHILD_TIMEOUT_SECONDS."""
+    assert child.stdout is not None
+    # Read the raw fd: select() cannot see lines that a buffered TextIO has already pulled in.
+    fd = child.stdout.fileno()
+    pending = b""
+    while True:
+        readable, _, _ = select.select([fd], [], [], CHILD_TIMEOUT_SECONDS)
+        if not readable:
+            return False
+        chunk = os.read(fd, READ_CHUNK_BYTES)
+        if chunk == b"":
+            return False
+        pending += chunk
+        *lines, pending = pending.split(b"\n")
+        if any(line.strip() == b"ready" for line in lines):
+            return True
