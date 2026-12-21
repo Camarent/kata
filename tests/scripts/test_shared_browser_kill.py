@@ -163,6 +163,7 @@ def test_subprocess_env_home_sigterm_closes_shared_browsers(tmp_path: Path) -> N
         stderr = child.stderr.read() if child.stderr is not None else ""
         # Assert
         assert ready, f"child printed no ready line; child stderr: {stderr!r}"
+        assert marker.exists(), f"no marker; returncode {returncode}, child stderr: {stderr!r}"
         assert marker.read_text(encoding="utf-8") == CLOSED_MARKER, f"child stderr: {stderr!r}"
         assert returncode == -signal.SIGTERM, f"child stderr: {stderr!r}"
     finally:
