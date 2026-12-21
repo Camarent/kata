@@ -12,13 +12,13 @@ const TITLE = TEXT_CARD_MAIN[7];
 const { stop: STOP, error: ERROR, loading: LOADING } = QUIZ_RUN_TEXT;
 
 /** Most questions the on-page quiz card lists. */
-export const CARD_QUIZ_MAX_QUESTIONS = 5;
+const CARD_QUIZ_MAX_QUESTIONS = 5;
 
 /** Where the on-page quiz stands: `ready` carries the questions to list. */
-export type QuizStatus = { kind: "loading" } | { kind: "error" } | { kind: "ready"; questions: MiniQuestion[] };
+type QuizStatus = { kind: "loading" } | { kind: "error" } | { kind: "ready"; questions: MiniQuestion[] };
 
 /** Callbacks of the quiz card. */
-export interface CardQuizActions {
+interface CardQuizActions {
   onStop(): void;
 }
 

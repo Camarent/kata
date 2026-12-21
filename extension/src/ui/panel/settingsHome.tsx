@@ -22,7 +22,7 @@ export const TEXT_MODELS_PAGE = {
 } as const;
 
 /** About heading of the settings home; the version follows the About line. */
-export const TEXT_SETTINGS_ABOUT = ["About", "Version"] as const;
+const TEXT_SETTINGS_ABOUT = ["About", "Version"] as const;
 
 /** Settings pages reachable from the settings home. */
 export type SettingsPage =

@@ -9,7 +9,7 @@ const QUEUE_KEY = "kata.markQueue";
 const LEGACY_KEY = "kata.pending";
 
 /** The part of CoreClient the queue needs; injected so tests can fake it. */
-export interface MarkSink {
+interface MarkSink {
   setKnown(topicId: number): Promise<unknown>;
   setConceptMark(conceptId: number, state: ConceptMarkState): Promise<unknown>;
 }

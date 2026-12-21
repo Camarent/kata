@@ -34,7 +34,7 @@ export interface DailyApi {
   ): Promise<StudyDailyAnswerOut>;
 }
 
-export interface CardDailyProps {
+interface CardDailyProps {
   readonly api: DailyApi;
   readonly onBack: () => void;
 }

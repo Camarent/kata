@@ -25,7 +25,7 @@ export interface SignInDeps {
 }
 
 /** The sign-in methods of the Backend, built over the shared deps. */
-export type SignInBackend = Pick<Backend, "signIn" | "disconnect">;
+type SignInBackend = Pick<Backend, "signIn" | "disconnect">;
 
 /** Builds sign-in and disconnect: the server is probed, then the browser sign-in saves the session. */
 export function createSignInBackend({

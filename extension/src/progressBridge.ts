@@ -15,7 +15,7 @@ import type { Session } from "./types";
 export type ProgressClient = Pick<CoursesApi, "getProgress" | "putProgress">;
 
 /** The part of TokenStore the bridge needs. */
-export type ProgressTokens = Pick<TokenStore, "loadSession">;
+type ProgressTokens = Pick<TokenStore, "loadSession">;
 
 /** The background progress operations the panel can ask for. */
 export interface ProgressBridge {

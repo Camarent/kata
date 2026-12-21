@@ -3,7 +3,7 @@ import { FINAL_CHUNK_STATES, isScanProgressMessage, scanEnded, startsScan } from
 import type { ScanProgress, ScanStatus } from "./ui/card/cardScan";
 
 /** What the scan progress listener needs from the card host: shared state as getters, repaint as a callback. */
-export interface ProgressDeps {
+interface ProgressDeps {
   isDisposed(): boolean;
   isScanShown(): boolean;
   /** Repaints the shown scan card with the progress status; a joke cloud beside it survives the repaint. */

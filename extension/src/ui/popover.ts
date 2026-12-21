@@ -1,7 +1,7 @@
 import { h, type JSX } from "preact";
 import { mountPreact } from "./jsx/mount";
 
-export interface Popover {
+interface Popover {
   /** The popover box; the caller places it in the page. Starts hidden. */
   readonly element: HTMLElement;
   readonly isOpen: boolean;

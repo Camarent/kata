@@ -38,7 +38,7 @@ export interface ImageMenuActions {
 }
 
 /** The image pin menu card: heading, note, and the state line. The state rows are added by renderImageMenu. */
-export function ImageMenu({ state }: { state: OverlayState }): JSX.Element {
+function ImageMenu({ state }: { state: OverlayState }): JSX.Element {
   return (
     <div class="kata-image-pin-menu">
       <h2>{HEADER}</h2>
@@ -97,13 +97,13 @@ export function renderImageMenu(
 }
 
 /** Callbacks of the image pin button: `onOpen` on hover or press, `onLeave` with the pointer's next target. */
-export interface ImagePinActions {
+interface ImagePinActions {
   onOpen(): void;
   onLeave(next: EventTarget | null): void;
 }
 
 /** The image pin button shown over a page image while the pointer is on the image. */
-export function ImagePin({ title, actions }: { title: string; actions: ImagePinActions }): JSX.Element {
+function ImagePin({ title, actions }: { title: string; actions: ImagePinActions }): JSX.Element {
   return (
     <button
       type="button"

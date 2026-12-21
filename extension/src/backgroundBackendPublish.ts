@@ -5,7 +5,7 @@ import type { Session } from "./types";
 import { COURSES_TAB_TEXT } from "./ui/strings";
 
 /** What the course calls need from the backend: the API, the signed-in session and its client. */
-export interface PublishDeps {
+interface PublishDeps {
   api: ChromeLike;
   requireSession(): Promise<Session>;
   clientFor(session: Session): CoreClient;

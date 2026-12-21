@@ -6,7 +6,7 @@ import { HL_HOVER_MENU_TEXT, HL_WHICH_ONE_TEXT } from "../strings";
 import { userMessage } from "../userMessage";
 import { createShadowHost } from "./shadowHost";
 
-export interface WhichOneOptions {
+interface WhichOneOptions {
   topicId: number;
   word: string;
   candidates: ScanConceptCandidate[];

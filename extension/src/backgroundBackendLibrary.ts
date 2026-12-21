@@ -13,13 +13,13 @@ import { getAddonUsage } from "./coreClientUsage";
 import type { Session } from "./types";
 
 /** What the track and library calls need from the backend: the signed-in session and its client. */
-export interface LibraryDeps {
+interface LibraryDeps {
   requireSession(): Promise<Session>;
   clientFor(session: Session): CoreClient;
 }
 
 /** The track, exam-result, library and joke methods of the Backend, built over the shared deps. */
-export type LibraryBackend = Pick<
+type LibraryBackend = Pick<
   Backend,
   | "tracks"
   | "getTrack"

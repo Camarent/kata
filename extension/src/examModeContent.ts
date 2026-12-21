@@ -1,7 +1,7 @@
 import { EXAM_MODE_KEY, ExamModeFlag } from "./examMode";
 
 /** The content script's view of exam mode: the flag now, and a call on every change in any tab. */
-export interface ContentExamMode {
+interface ContentExamMode {
   isOn(): boolean;
   /** Calls listener after each change of the flag; returns the function that removes it. */
   subscribe(listener: () => void): () => void;

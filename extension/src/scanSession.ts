@@ -5,7 +5,7 @@ import { JobPollTimedOut, pollJob } from "./jobPoll";
 export type ScanClient = Pick<CoreClient, "enqueue" | "jobStatus">;
 
 /** Topic of a tagged block, as returned by the service. */
-export type ScanTopic = NonNullable<CoreJobStatus["topic"]>;
+type ScanTopic = NonNullable<CoreJobStatus["topic"]>;
 
 /** Outcome for one block. `topic` is null and `reason` set when the block failed or timed out. */
 export interface ScanResult {

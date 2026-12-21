@@ -14,7 +14,7 @@ export const PANEL_PAGE = "sidepanel.html";
 const RECORDS_KEY = "panelFallback";
 
 /** One window's fallback: the panel tab, and the page the click came from (null when unknown). */
-export interface FallbackRecord {
+interface FallbackRecord {
   panelTabId: number;
   sourceTabId: number | null;
 }

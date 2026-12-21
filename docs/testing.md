@@ -62,3 +62,5 @@ Timings are a sample from one run and are not updated when test files change.
 ```
 
 The last line is a teardown phase, not a call phase. The list is pytest's output as printed. Pytest truncates long node ids with `...`.
+
+Known gap (follow-up): no worker-folder test covers HTTP 500 handling of the model client. tests/worker/test_fake_model.py was dropped (see docs/test-removal-log.md), and it was the only test that named that path. Add a test in tests/worker/test_model.py to close it.

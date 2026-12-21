@@ -162,7 +162,7 @@ export type Joke = Schemas["JokeOut"];
 export type JokeSource = Schemas["kata_core__api__routes__jokes__SourceOut"];
 
 /** One step of a track's plan (`ItemOut` in docs/openapi.json). */
-export type TrackItem = Schemas["ItemOut"];
+type TrackItem = Schemas["ItemOut"];
 
 /** A learning track (`TrackOut`). `status` is "active", "paused" or "dropped". */
 export type Track = Schemas["TrackOut"];
@@ -235,7 +235,7 @@ export type AllowedSource = Schemas["AllowedSourceOut"];
 export type MiniQuestion = Schemas["QuestionOut"];
 
 /** One concept checked in an exam result (`ExamConceptOut`). */
-export type ExamConcept = Schemas["ExamConceptOut"];
+type ExamConcept = Schemas["ExamConceptOut"];
 
 /** A stored exam result (`ExamOut`). `passed` and `score` are null when the result has none. */
 export type ExamResult = Schemas["ExamOut"];

@@ -30,7 +30,7 @@ export function mergeMarks<T extends ScanConceptItem>(
 }
 
 /** Timer handle as returned by the injected `setTimer`. */
-export type TimerHandle = unknown;
+type TimerHandle = unknown;
 
 /** Injected page observer and timers; `observe` returns the function that stops it. */
 export interface RescanDeps {

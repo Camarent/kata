@@ -1,7 +1,7 @@
 import type { ExamModeSignalIn, ExamModeSignalOutcome } from "./coreClientExamMode";
 
 /** Final outcome of one reading. 'ended' means the core answered 409: the caller clears its exam flag. */
-export type ExamModeSignalResult = "sent" | "dropped" | "ended";
+type ExamModeSignalResult = "sent" | "dropped" | "ended";
 
 /** Reported once per reading, after its final outcome. Carries no response body. */
 export interface ExamModeSignalReport {
@@ -10,7 +10,7 @@ export interface ExamModeSignalReport {
 }
 
 /** Waits `ms` milliseconds. Injected so tests can fake the wait. */
-export type ExamModeDelay = (ms: number) => Promise<void>;
+type ExamModeDelay = (ms: number) => Promise<void>;
 
 /** Sends one reading to the core, with the session id already bound (`postSignal`). */
 export type ExamModeSend = (signal: ExamModeSignalIn) => Promise<ExamModeSignalOutcome>;

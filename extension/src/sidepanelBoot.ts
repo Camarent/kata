@@ -63,7 +63,7 @@ export interface PanelChromeLike {
  * Sets the theme attribute on the page root (the html element `:root`), which the dark token sets in
  * TOKENS_CSS match. `system` leaves the colours to the browser's prefers-color-scheme.
  */
-export function applyPanelTheme(root: HTMLElement, theme: Theme): void {
+function applyPanelTheme(root: HTMLElement, theme: Theme): void {
   root.ownerDocument.documentElement.setAttribute("data-theme", theme);
 }
 

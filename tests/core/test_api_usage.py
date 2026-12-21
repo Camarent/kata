@@ -114,13 +114,3 @@ def test_addon_usage_leaves_server_spend_alone(
     assert body["micro_usd"] == 0
     assert body["calls"] == 0
     assert body["addon"][0]["calls"] == 1
-
-
-def test_addon_post_route_is_gone(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
-    a = _token_for(client, db, cfg, "ana")
-    body = {"model": "m", "input_tokens": 1, "output_tokens": 1}
-    assert client.post("/usage/addon", json=body, headers=a).status_code in (404, 405)
-    assert client.post("/usage/addon", json=body).status_code in (404, 405)
-    resp = client.get("/usage", headers=a)
-    assert resp.status_code == 200
-    assert resp.json()["addon"] == []

@@ -72,12 +72,6 @@ def get_user(conn: psycopg.Connection[Any], user_id: int) -> tuple[int, str] | N
     return None if row is None else (int(row[0]), str(row[1]))
 
 
-def list_users(conn: psycopg.Connection[Any]) -> list[tuple[int, str]]:
-    """Return every (id, name) pair, ordered by id."""
-    rows = conn.execute("SELECT id, name FROM users ORDER BY id").fetchall()
-    return [(int(row[0]), str(row[1])) for row in rows]
-
-
 def delete_user(conn: psycopg.Connection[Any], user_id: int) -> bool:
     """Delete a user. Devices, codes, marks, jobs and private topics cascade. True if a row went."""
     cur = conn.execute("DELETE FROM users WHERE id = %s", (user_id,))

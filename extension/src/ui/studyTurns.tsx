@@ -24,13 +24,13 @@ export interface QuizGrade {
   readonly quote: string;
 }
 
-export interface ExplainBackTurnProps {
+interface ExplainBackTurnProps {
   /** The graded result, or null before the answer is graded. */
   readonly grade: ExplainBackGrade | null;
   readonly submit: TurnSubmit;
 }
 
-export interface QuizTurnProps {
+interface QuizTurnProps {
   readonly question: string;
   /** The graded result, or null before the answer is graded. */
   readonly grade: QuizGrade | null;

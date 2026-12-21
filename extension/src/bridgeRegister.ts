@@ -25,13 +25,13 @@ export interface ScriptingLike {
 }
 
 /** The part of `chrome.runtime` that reports install and browser start. */
-export interface LifecycleLike {
+interface LifecycleLike {
   onInstalled: { addListener(listener: () => void): void };
   onStartup: { addListener(listener: () => void): void };
 }
 
 /** The part of `chrome.permissions` that reports removed origin permissions. */
-export interface PermissionsLike {
+interface PermissionsLike {
   onRemoved: { addListener(listener: (removed: { origins?: string[] }) => void): void };
 }
 

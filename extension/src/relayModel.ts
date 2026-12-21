@@ -17,7 +17,7 @@ export interface ModelCache {
 }
 
 /** The model name to send, and the fallback when the chosen level was not listed (null when it was). */
-export interface ResolvedModel {
+interface ResolvedModel {
   name: string;
   fallback: ModelFallback | null;
 }

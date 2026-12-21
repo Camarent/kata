@@ -97,7 +97,7 @@ export interface CalibrationWiring {
   readonly conceptId: number;
 }
 
-export interface CardAssistantProps {
+interface CardAssistantProps {
   readonly api: AssistantApi;
   /** Read at each call, so the selection is the one shown at click time. */
   readonly context: () => AssistantPageContext;

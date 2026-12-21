@@ -1053,7 +1053,7 @@ export const TEXT_SETTINGS_ALLOWLIST = [
 export const OFF_INVENTORY_SETTINGS_ALLOWLIST = ["Pending", "Trust"] as const;
 
 /** Name attribute of the add-domain input in the allowed sources form; a form field name, not visible copy. */
-export const SETTINGS_DOMAIN_FIELD_NAME = "domain";
+const SETTINGS_DOMAIN_FIELD_NAME = "domain";
 
 export const TEXT_IGNORED_LIST = [
   "Ignored words and topics",

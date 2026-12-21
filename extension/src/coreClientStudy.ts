@@ -7,16 +7,16 @@
 import type { CoreClient } from "./coreClient";
 import type { Schemas } from "./generated/coreApi";
 
-export type StudyAttemptIn = Schemas["AttemptIn"];
-export type StudyAttemptCreated = Schemas["AttemptCreated"];
-export type StudyAttemptOut = Schemas["AttemptOut"];
-export type StudyKnownOut = Schemas["KnownOut"];
-export type StudyProfileIn = Schemas["ProfileIn"];
+type StudyAttemptIn = Schemas["AttemptIn"];
+type StudyAttemptCreated = Schemas["AttemptCreated"];
+type StudyAttemptOut = Schemas["AttemptOut"];
+type StudyKnownOut = Schemas["KnownOut"];
+type StudyProfileIn = Schemas["ProfileIn"];
 export type StudyProfileOut = Schemas["ProfileOut"];
-export type StudyAskOut = Schemas["AskOut"];
+type StudyAskOut = Schemas["AskOut"];
 export type StudyReportIn = Schemas["ReportIn"];
-export type StudyReportOut = Schemas["ReportOut"];
-export type StudyQuizOut = Schemas["QuizOut"];
+type StudyReportOut = Schemas["ReportOut"];
+type StudyQuizOut = Schemas["QuizOut"];
 export type StudyQuizAnswerIn =
   Schemas["kata_core__api__routes__study_quiz__AnswerIn"];
 export type StudyQuizAnswerOut =

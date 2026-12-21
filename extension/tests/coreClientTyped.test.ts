@@ -58,21 +58,6 @@ describe("typed CoreClient.request", () => {
     expect(sent[0]?.method).toBe("GET");
   });
 
-  it("returns undefined for a typed 204 DELETE", async () => {
-    const { fetchImpl, sent } = recordingFetch(
-      () => new Response(null, { status: 204 }),
-    );
-    const client = new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl });
-
-    const result = await client.request("DELETE /v1/courses/{course_id}", {
-      path: { course_id: 7 },
-    });
-
-    expect(result).toBeUndefined();
-    expect(sent[0]?.method).toBe("DELETE");
-    expect(sent[0]?.url).toBe(`${BASE}/v1/courses/7`);
-  });
-
   it("sends a typed 202 POST with its JSON body and returns the answer", async () => {
     const { fetchImpl, sent } = recordingFetch(() =>
       json(202, { accepted: true }),

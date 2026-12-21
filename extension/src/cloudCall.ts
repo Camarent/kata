@@ -7,10 +7,10 @@ import type { NeutralRequest } from "./neutral";
 export type CloudFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 /** Why a cloud call produced no answer. Never carries the key or the provider's error text. */
-export type CloudFailure = "no_key" | "auth" | "timeout" | "model_error" | "refused";
+type CloudFailure = "no_key" | "auth" | "timeout" | "model_error" | "refused";
 
 /** Result of one cloud call: the raw answer body, or the failure reason. */
-export type CloudCallOutcome = { kind: "answer"; body: string } | { kind: "failure"; reason: CloudFailure };
+type CloudCallOutcome = { kind: "answer"; body: string } | { kind: "failure"; reason: CloudFailure };
 
 /** Result of a key test: ok, a rejected key, a refused model name, or no answer from the origin. */
 export type CloudKeyTest = "ok" | "auth" | "model" | "unreachable";
@@ -50,7 +50,7 @@ function anthropicHeaders(apiKey: string): Record<string, string> {
 }
 
 /** Largest max_tokens a relayed request may ask for: twice the shipped provider max_tokens (4096). */
-export const CLOUD_MAX_TOKENS_CAP = 8192;
+const CLOUD_MAX_TOKENS_CAP = 8192;
 
 /** The only top-level keys a relayed request may carry: the keys the worker's messages_payload sends. */
 const ALLOWED_REQUEST_KEYS: ReadonlySet<string> = new Set(["model", "max_tokens", "system", "messages", "temperature"]);

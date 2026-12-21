@@ -22,7 +22,7 @@ export interface IdentityArea {
 }
 
 /** Subset of the crypto API used here (random bytes and SHA-256). */
-export interface CryptoArea {
+interface CryptoArea {
   getRandomValues<T extends ArrayBufferView<ArrayBuffer>>(array: T): T;
   subtle: { digest(algorithm: AlgorithmIdentifier, data: BufferSource): Promise<ArrayBuffer> };
 }

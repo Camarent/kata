@@ -22,14 +22,14 @@ const [
 const [L_PENDING, L_TRUST] = OFF_INVENTORY_SETTINGS_ALLOWLIST;
 
 /** One trusted source: the id goes back to the handlers; tier 1 or 2 picks the label. */
-export type AllowlistTrustedRow = {
+type AllowlistTrustedRow = {
   id: number;
   host: string;
   tier: 1 | 2;
 };
 
 /** One source the user asked for and has not trusted yet. */
-export type AllowlistPendingRow = {
+type AllowlistPendingRow = {
   id: number;
   host: string;
 };

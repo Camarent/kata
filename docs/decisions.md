@@ -2,7 +2,7 @@
 
 ## Legacy routes removed: syllabus import, plan triage, concept definition PUT, planning_budget (2026-12-20)
 
-Owner ruling 2026-12-20: the syllabus import, plan triage (`GET /v1/plan`, budget routes, decision points' plan), and the concept definition PUT route are removed with their code, tests and generated exports. The `planning_budget` table is dropped by migration 0038, with its down file.
+Owner ruling 2026-12-20: the syllabus import, plan triage (`GET /v1/plan`, budget routes, decision points' plan), and the concept definition PUT route are removed with their code, tests and generated exports. The `planning_budget` table is dropped by `0038_drop_planning_budget.sql`, with its down file.
 
 Kept on purpose: the editor extension, the reader sandbox, the journal, the learn link, the study goal and report client functions. The syllabus tables (`syllabus*`) stay, because `tracks_store` module titles and `storage/concept_rank` still read them. `set_concept_definition` stays, because scan and resolve call it. Both are removed only after the marks rebuild.
 
@@ -281,7 +281,9 @@ and [.github/workflows/ci.yml](../.github/workflows/ci.yml) both install from th
 `uv lock` file and no new tool are added: a lock file would be a second list to keep in step
 with the pins. Revisit only if a transitive dependency must be pinned for reproducible installs.
 
-## Embeddings are real[] with cosine in Python, no pgvector yet
+## Embeddings are real[] with cosine in Python, no pgvector yet (past decision, superseded)
+
+Superseded for concept vectors by "concept-matching: pgvector with hnsw". Retrieval entries still use `real[]` and cosine in Python.
 
 Embeddings are stored in a plain `real[]` column ([core/migrations/0003_retrieval.sql](../core/migrations/0003_retrieval.sql)).
 The vector side loads the candidate rows and ranks them by cosine in Python
@@ -407,11 +409,11 @@ Spend is kept in table `usage_daily`, keyed by (user_id, day in UTC). The cap is
 
 ## Routing defaults are local first, cloud by token
 
-Every task class in `[routing]` of [config/kata.example.toml](../config/kata.example.toml) (`tag`, `explain`, `summary`, `batch`, `generate_course`, `extract_syllabus`) lists `local,anthropic`: the local model answers first, the cloud is the second try. `[local_capability]` gives each class a verdict: a local model name (`kata-l` for every class for now) or `cloud-only`. A class marked `cloud-only` is never sent to the local provider; `worker/kata_worker/providers/policy.py` skips it there. The cloud is on when the env var named by `[provider_anthropic] api_key_env` is set and not empty. There is no `cloud_enabled` switch: text leaves the machine only when the token is set and the class is in the cloud provider's `task_classes`. Reason: the local model is the default, and the token is the one switch the owner already controls. Limit: the `kata-l` verdicts are a placeholder until the capability audit sets them; no live cloud call is made by the tests.
+Every task class in `[routing]` of [config/kata.example.toml](../config/kata.example.toml) (`tag`, `explain`, `summary`, `batch`, `generate_course`) lists `local,anthropic`: the local model answers first, the cloud is the second try. `[local_capability]` gives each class a verdict: a local model name (`kata-l` for every class for now) or `cloud-only`. A class marked `cloud-only` is never sent to the local provider; `worker/kata_worker/providers/policy.py` skips it there. The cloud is on when the env var named by `[provider_anthropic] api_key_env` is set and not empty. There is no `cloud_enabled` switch: text leaves the machine only when the token is set and the class is in the cloud provider's `task_classes`. Reason: the local model is the default, and the token is the one switch the owner already controls. Limit: the `kata-l` verdicts are a placeholder until the capability audit sets them; no live cloud call is made by the tests.
 
 ## Needs-cloud jobs are refused with 409 before queueing (superseded)
 
-A job whose class is `cloud-only` in `[local_capability]`, with no cloud token in the environment, is not queued. `core/kata_core/jobs/needs_cloud.py` maps job kinds to task classes (`JOB_KIND_CLASS`; a kind not in it never needs the cloud). The API answers 409 with `detail.code` `needs_cloud` on `POST /v1/jobs` ([core/kata_core/api/routes/jobs.py](../core/kata_core/api/routes/jobs.py)), on `POST /v1/courses` ([core/kata_core/api/routes/courses.py](../core/kata_core/api/routes/courses.py)) and on the syllabus extract route (`core/kata_core/api/routes/syllabi.py`). The check is `refuse_needs_cloud` ([core/kata_core/api/deps.py](../core/kata_core/api/deps.py)). The extension shows a short needs-cloud text for that code ([extension/src/coreClientCourses.ts](../extension/src/coreClientCourses.ts) `courseErrorText`, re-exported by [coreClient.ts](../extension/src/coreClient.ts)). Reason: a job that cannot run should fail at the request, not sit in the queue. Limit: the check reads the token from the core's environment only; a token set on the worker alone does not clear it.
+A job whose class is `cloud-only` in `[local_capability]`, with no cloud token in the environment, is not queued. `core/kata_core/jobs/needs_cloud.py` maps job kinds to task classes (`JOB_KIND_CLASS`; a kind not in it never needs the cloud). The API answers 409 with `detail.code` `needs_cloud` on `POST /v1/jobs` ([core/kata_core/api/routes/jobs.py](../core/kata_core/api/routes/jobs.py)), on `POST /v1/courses` ([core/kata_core/api/routes/courses.py](../core/kata_core/api/routes/courses.py)). The check is `refuse_needs_cloud` ([core/kata_core/api/deps.py](../core/kata_core/api/deps.py)). The extension shows a short needs-cloud text for that code ([extension/src/coreClientCourses.ts](../extension/src/coreClientCourses.ts) `courseErrorText`, re-exported by [coreClient.ts](../extension/src/coreClient.ts)). Reason: a job that cannot run should fail at the request, not sit in the queue. Limit: the check reads the token from the core's environment only; a token set on the worker alone does not clear it.
 
 ## Secret scanner has no bypass
 
@@ -517,7 +519,7 @@ The `editor.save` event carries `payload: { language }` ([editor/src/poster.ts](
 
 ## Job kinds
 
-Migration [core/migrations/0008_job_kind.sql](../core/migrations/0008_job_kind.sql) adds `kind text NOT NULL DEFAULT 'tag'` and `output jsonb` to `jobs`, plus an index on `(kind, status)`; existing rows become `tag`. [core/kata_core/jobs/queue.py](../core/kata_core/jobs/queue.py) gets `enqueue(..., kind='tag')` and `claim_next(..., kinds=('tag',))`. `GET /jobs/next` takes repeated `?kind=`; with no parameter it returns `tag` only, so old workers stay unchanged. Kinds: `tag` (worker), `course.generate` (worker), `syllabus.extract` (worker), `course.build` (core). Worker output goes to `POST /jobs/{id}/output` with body `{"output": {...}}`, a JSON object capped by `[jobs] max_output_bytes`. The caller must hold the lease, the same check as the result route ([core/kata_core/api/routes/jobs.py](../core/kata_core/api/routes/jobs.py)). Core runs the kind's output hook in the same transaction.
+Migration [core/migrations/0008_job_kind.sql](../core/migrations/0008_job_kind.sql) adds `kind text NOT NULL DEFAULT 'tag'` and `output jsonb` to `jobs`, plus an index on `(kind, status)`; existing rows become `tag`. [core/kata_core/jobs/queue.py](../core/kata_core/jobs/queue.py) gets `enqueue(..., kind='tag')` and `claim_next(..., kinds=('tag',))`. `GET /jobs/next` takes repeated `?kind=`; with no parameter it returns `tag` only, so old workers stay unchanged. Kinds: `tag` (worker), `course.generate` (worker), `course.build` (core). Worker output goes to `POST /jobs/{id}/output` with body `{"output": {...}}`, a JSON object capped by `[jobs] max_output_bytes`. The caller must hold the lease, the same check as the result route ([core/kata_core/api/routes/jobs.py](../core/kata_core/api/routes/jobs.py)). Core runs the kind's output hook in the same transaction.
 
 ## Handler registries (open/closed, no central list)
 
@@ -525,7 +527,7 @@ Core [core/kata_core/jobs/runner.py](../core/kata_core/jobs/runner.py) discovers
 
 ## Model text goes through the worker only
 
-Core has no model access. `course.generate` and `syllabus.extract` run in the worker through `Router.route(task_class, ...)` ([worker/kata_worker/providers/router.py](../worker/kata_worker/providers/router.py)), so the secret guard, policy and cost cap apply unchanged. The task classes are `generate_course` and `extract_syllabus`, set in config `[routing]` and in provider `task_classes`. Tests use [tests/fakes/fake_provider.py](../tests/fakes/fake_provider.py) and [tests/fakes/fake_model.py](../tests/fakes/fake_model.py), never a real model or key.
+Core has no model access. `course.generate` runs in the worker through `Router.route(task_class, ...)` ([worker/kata_worker/providers/router.py](../worker/kata_worker/providers/router.py)), so the secret guard, policy and cost cap apply unchanged. The task class is `generate_course`, set in config `[routing]` and in provider `task_classes`. Tests use [tests/fakes/fake_provider.py](../tests/fakes/fake_provider.py) and [tests/fakes/fake_model.py](../tests/fakes/fake_model.py), never a real model or key.
 
 ## Course flow and tables
 
@@ -547,7 +549,9 @@ Table `trainer_progress(course_id PK FK CASCADE, user_id, revision int NOT NULL,
 
 Table `trainer_evidence(id, user_id, course_id FK SET NULL, item_id, concept_id, ok, bad, delta real, created_at, UNIQUE(user_id, course_id, item_id, ok, bad))` is append-only; ON CONFLICT DO NOTHING means a repeated or merged save adds nothing. Per accepted save, each item whose `ok` or `bad` rose versus the previous revision is mapped through `course_item_map`; unmapped items are skipped and counted. Falling counters (reset) write nothing. Table `concept_mastery(user_id, concept_id, score real CHECK 0..1, updated_at, PK)`. Base score when absent comes from concept_marks state (known 0.9, learning 0.5, new or none 0.1, all from config). Step: `delta = clamp(step * (d_ok - d_bad), -max_step, +max_step)`, score clamped to [0,1]; config `[knowledge] trainer_step=0.1, trainer_max_step=0.3`; items applied in item-id order. State: score >= `known_threshold` (0.8) is known; >= `learning_threshold` (0.4) is learning; otherwise new. `concept_marks` gets `source text NOT NULL DEFAULT 'user' CHECK (user|trainer)` in 0010. When the mark is absent or its source is trainer, write the new state (source trainer) when it changes. When the source is user and the trainer disagrees, keep the user mark until `[knowledge] assertion_hold` (3) contrary trainer evidence rows exist since the mark's updated_at, then overwrite it. Every state change by the trainer writes journal `knowledge.trainer_update {concept_id, from, to, score}`: nothing changes silently. Deleting a course keeps evidence and mastery (course_id becomes NULL). The full 7.5 model (weights, decay, other evidence types, recompute) is out of scope.
 
-## Syllabus import and triage
+## Syllabus import and triage (past decision, removed 2026-12-20)
+
+Past design, removed with its routes; see the legacy-routes entry at the top of this file. Kept only as the record of how it worked.
 
 Parser `core/kata_core/importer/syllabus.py` (removed) sat next to skill_list.py, the existing content ingest. It reads markdown headings `#` and `##`; otherwise numbered lines (`1.`, `Module 1:`); otherwise one module. Model help runs only when `[syllabus] model_extract = true` and no structure is found: job `syllabus.extract` (worker). The output hook accepts a module only if its text is a substring of the source (whitespace-normalized) and its title is at most 120 chars; otherwise it falls back to one module. Tables: `syllabus(id, user_id, title, status, created_at)`, `syllabus_module(id, syllabus_id, position, title, body, words)`, `syllabus_module_concept(module_id, concept_id)`. Matching: visible concept labels (word boundary, case-insensitive) in title and body. Triage per module from mastery scores: no concept gives new; all at or above known gives known; any at or above learning gives partly_known; otherwise new. Action: known gives skip; partly_known gives skim if the known share is at least `[planning] skim_share` (0.5), else practice; new gives learn. Effort minutes = action minutes x units, where units = max(1, ceil(words / `words_per_unit` 400)); minutes are skip 0, skim 15, practice 45, learn 90 (`[planning]`).
 
@@ -561,23 +565,23 @@ Table `decision_point(id, user_id, track_id, after_position, due_on date, status
 
 ## API
 
-Courses and progress: `POST /v1/courses` (202 with job id), `GET /v1/courses` (paged), `GET /v1/courses/{id}`, `DELETE /v1/courses/{id}`, and the progress routes. Planning: `POST/GET /v1/syllabi`, `GET/DELETE /v1/syllabi/{id}`, `POST/GET /v1/tracks`, `GET/PATCH/DELETE /v1/tracks/{id}`, `POST /v1/tracks/{id}/decision-points`, `POST /v1/decision-points/{id}/decide`, `GET/PUT /v1/plan/budget`, `GET /v1/plan`. Paging uses `limit` and `before_id`, same as [core/kata_core/api/routes/journal.py](../core/kata_core/api/routes/journal.py). Journal entries for plan changes: `plan.track_changed`, `plan.budget_changed`, `plan.decision`.
+Courses and progress: `POST /v1/courses` (202 with job id), `GET /v1/courses` (paged), `GET /v1/courses/{id}`, `DELETE /v1/courses/{id}`, and the progress routes. Planning: `POST/GET /v1/tracks`, `GET/PATCH/DELETE /v1/tracks/{id}`, `POST /v1/tracks/{id}/decision-points`, `POST /v1/decision-points/{id}/decide`. The syllabus and plan routes (`/v1/syllabi`, `/v1/plan`, `/v1/plan/budget`) were removed (see the legacy-routes entry at the top). Paging uses `limit` and `before_id`, same as [core/kata_core/api/routes/journal.py](../core/kata_core/api/routes/journal.py). Journal entries for plan changes: `plan.track_changed`, `plan.decision`.
 
 ## Feature switches
 
-`[trainer] enabled`, `[syllabus] enabled` and `[planning] enabled` are set to true in the example config. When a feature is off, its routes return 404 `{"detail": "feature disabled: <name>"}` from one dependency, `require_feature`.
+`[trainer] enabled` and `[planning] enabled` are set to true in the example config. When a feature is off, its routes return 404 `{"detail": "feature disabled: <name>"}` from one dependency, `require_feature`.
 
 ## Config keys
 
-Keys in [config/kata.example.toml](../config/kata.example.toml): `[jobs] runner_poll_seconds, max_output_bytes`; `[temperature] generate_course, extract_syllabus`; `[targets] generate_course, extract_syllabus`; `[trainer] enabled, command, timeout_seconds, max_concepts, min_items, max_artifact_bytes, max_progress_bytes, max_courses_per_user`; `[knowledge] trainer_step, trainer_max_step, known_threshold, learning_threshold, assertion_hold, base_known, base_learning, base_new`; `[syllabus] enabled, model_extract, max_bytes`; `[planning] enabled, skim_share, words_per_unit, minutes_skip, minutes_skim, minutes_practice, minutes_learn`; plus `open_link_ttl_seconds` and `open_link_key_file` (see "Open-link tokens are HMAC-SHA256 signed").
+Keys in [config/kata.example.toml](../config/kata.example.toml): `[jobs] runner_poll_seconds, max_output_bytes`; `[temperature] generate_course`; `[targets] generate_course`; `[trainer] enabled, command, timeout_seconds, max_concepts, min_items, max_artifact_bytes, max_progress_bytes, max_courses_per_user`; `[knowledge] trainer_step, trainer_max_step, known_threshold, learning_threshold, assertion_hold, base_known, base_learning, base_new`; `[planning] enabled, skim_share, words_per_unit, minutes_skip, minutes_skim, minutes_practice, minutes_learn`; plus `open_link_ttl_seconds` and `open_link_key_file` (see "Open-link tokens are HMAC-SHA256 signed").
 
 ## Info surfaces
 
 The extension side panel lists, creates and deletes courses. A plan/course read-only view is out of scope.
 
-## No pgvector
+## No pgvector (past decision, superseded)
 
-Postgres runs as the plain `postgres` image without the pgvector extension. Reason: the code does not use it. Embeddings are plain `real[]` ([core/migrations/0003_retrieval.sql](../core/migrations/0003_retrieval.sql)). Revisit only if retrieval moves to a vector index.
+Superseded by the concept-matching entry "pgvector with hnsw": Postgres now needs the pgvector extension for `kg_concept_vectors`. Past reason: the code did not use it, and embeddings were plain `real[]` ([core/migrations/0003_retrieval.sql](../core/migrations/0003_retrieval.sql)).
 
 ## Reverse proxy: Caddy bound to the private network address, one name with paths
 
@@ -785,7 +789,9 @@ The owner wants option B: record the result (date, pass/fail, score) plus option
 
 The floating card has ONE "Summary" button. Its view holds both the knowledge summary and the page text summary, each labelled. The glossary ban on a bare "Summary" applies to text that does not say which view it means.
 
-## Concepts and aliases
+## Concepts and aliases (past decision, superseded)
+
+Superseded in part by "concept-matching: name merging moves to the match job": the scan's resolve step still adds a private alias for a label-variant word; name merging by match runs in the `scan.match` job.
 
 A segment-level term that only combines two concepts is not a concept of its own. SYN and ACK stay separate concepts, because each is one flag and ACK recurs in every later segment. "SYN-ACK" and "Three-way handshake" are one concept, Three-way handshake. "SYN-ACK" is an alias: it highlights on the page and opens that concept. Consequence: SYN-ACK cannot be marked Known alone. Concept extraction merges aliases into one concept. This applies to the prototype sample, the glossary (term Alias) and the backend concept extraction.
 
@@ -819,7 +825,9 @@ Migration [core/migrations/0016_topic_to_concept.sql](../core/migrations/0016_to
 
 Verified in the dojo-kit docs. The default review ladder is 0, 1, 5, 10 and 30 days (5 stages; `DEFAULT_LADDER` in dojo-kit's `srs/mod.rs`, not in this repo; per-unit override via `srs.ladder`). Stages are numbered, not named. A unit counts as learned at stage 4 (dojo-kit's `docs/AUTHORING.md`, not in this repo). The known signal is the placement answer known or again (dojo-kit's ARCHITECTURE.md, `applyPlacement`) and the session setting `knownDistinct`; there is no other known status. No separate exam question pool is documented: `examOnly` units and `poolAspects` topics are different features. Effect on ladder and starting rung: the starting rung at course generation is a dojo stage number, not "3 to 7 days". exam support needs a dojo change or a kata-side exam flow.
 
-## Scan merges aliases into one concept
+## Scan merges aliases into one concept (past decision, superseded)
+
+Superseded by "concept-matching: name merging moves to the match job": merging by match replaces this step.
 
 A word that the page uses for a concept already known under another name is an alias, not a second concept. The extraction step returns the canonical name and the alias words, and merges them into the existing concept of that area and topic. The scan output carries the written word and the concept id. Reason: one concept has one mark, so "SYN-ACK" and "Three-way handshake" cannot disagree about whether the user knows them.
 
@@ -890,7 +898,7 @@ Every source row records its licence; a source without one is refused. A user do
 
 Dojo course exams run in dojo. Kata only imports results, from dojo and from page exams, and each import waits for a confirm step before any concept is marked Known. Kata does not author exams. No dojo-kit change is needed. The exam rule holds: exams use tier 1 sources only.
 
-Dojo placement experiment: (`placement_known` in [core/kata_core/exams/placement.py](../core/kata_core/exams/placement.py)). A confirmed result writes the placement answer "known" for the confirmed concepts' course items into the progress document, through the progress store. When the course has no stored progress document, the write is skipped. Not yet run against a live dojo; the unit tests cover it.
+Dojo placement experiment (code removed as unused). A confirmed result writes the placement answer "known" for the confirmed concepts' course items into the progress document, through the progress store. When the course has no stored progress document, the write is skipped. Not yet run against a live dojo; the code and its tests were removed.
 
 ## Exam domain mapping is not built. Kata does not map exam domains. An import matches each result to concepts per concept, using the course item ids. Reason: the import needs no domain list, so a second taxonomy waits until the owner needs one.
 
@@ -1116,31 +1124,31 @@ The card and panel summary label what the number means (`conceptCountLabel`, `TO
 
 ## concept-matching: embedder model and dimensions (provisional pending owner measurement)
 
-Retrieval embedder is `retrieval.embedder`, default `fake` (hashed token buckets, offline, no model). The `model` choice loads `retrieval.model_name` (`intfloat/multilingual-e5-small`) through sentence_transformers, only when chosen. Width is `retrieval.dimensions` = 384. The model choice and its width stay provisional until the owner measures them on the real model. Reason: CI and dev runs need no model download.
+Retrieval embedder is `retrieval.embedder`, default `fake` (hashed token buckets, offline, no model). The `model` choice loads `retrieval.model_name` (`intfloat/multilingual-e5-small`) through sentence_transformers, only when chosen. Width is set by `retrieval.dimensions`. The model choice and its width stay provisional until the owner measures them on the real model. Reason: CI and dev runs need no model download.
 
 ## concept-matching: pgvector with hnsw
 
-Concept vectors live in `kg_concept_vectors` (migration 0036): one row per concept and embedder, `vector(384)`, with an hnsw index using cosine ops. Vectors from different embedders are never compared (the embedder name is part of the key). Reason: nearest-candidate search for `scan.match` runs in the database, not in Python.
+Concept vectors live in `kg_concept_vectors` (`0036_concept_vectors.sql`): one row per concept and embedder, a fixed-width `vector` column, with an hnsw index using cosine ops. Vectors from different embedders are never compared (the embedder name is part of the key). Reason: nearest-candidate search for `scan.match` runs in the database, not in Python.
 
 ## concept-matching: name table reuses kg_aliases
 
-Names that match resolve through `kg_aliases` (migration 0037), which gains `source_id` and `kind` (`scan` or `match`). No new name table. Reason: one lookup for every name, with its source kept.
+Names that match resolve through `kg_aliases` (`0037_concept_matching.sql`), which gains `source_id` and `kind` (`scan` or `match`). No new name table. Reason: one lookup for every name, with its source kept.
 
 ## concept-matching: same is a merge with undo, other answers are edges
 
-A `same` answer at confidence 0.8 or more merges the two concepts; the merge keeps its quote, model and prompt version and can be undone from the merge list. Any other answer at that confidence becomes an edge in `kg_edges` (status `auto` until the owner confirms). Reason: a merge is hard to see, so it must be reversible; an edge is cheap to keep.
+A `same` answer at confidence `HIGH_CONFIDENCE` or more merges the two concepts; the merge keeps its quote, model and prompt version and can be undone from the merge list. Any other answer at that confidence becomes an edge in `kg_edges` (status `auto` until the owner confirms). Reason: a merge is hard to see, so it must be reversible; an edge is cheap to keep.
 
 ## concept-matching: confidence rule and unsure queue
 
-Confidence at or above `HIGH_CONFIDENCE` (0.8) applies the answer. A lower-confidence answer waits in `kg_match_questions` until the owner accepts or rejects it. Applying the same answer twice changes nothing. The scan merge threshold is `scan.alias_merge_threshold` = 0.95, and when unsure the scan does not merge. Reason: the owner decides the doubtful cases, never the model alone.
+Confidence at or above `HIGH_CONFIDENCE` applies the answer. A lower-confidence answer waits in `kg_match_questions` until the owner accepts or rejects it. Applying the same answer twice changes nothing. The scan merge threshold is `scan.alias_merge_threshold`, and when unsure the scan does not merge. Reason: the owner decides the doubtful cases, never the model alone.
 
 ## concept-matching: task class scan_match
 
 The judge call runs under the routed task class `scan_match`, configured in the provider routing. Reason: its model and budget can be set apart from the scan's classify calls.
 
-## concept-matching: aliases removed from the scan
+## concept-matching: name merging moves to the match job
 
-The scan no longer writes aliases. Name merging moves to the `scan.match` job, which judges the nearest candidates per scanned concept. Reason: a scan that merges names on its own cannot be undone per answer.
+The scan's resolve step still adds a private alias when a word matches a label spelled another way. Name merging by match moves to the `scan.match` job, which judges the nearest candidates per scanned concept. Reason: a scan that merges names on its own cannot be undone per answer.
 
 ## concept-matching: precision and recall pending owner measurement
 
@@ -1148,14 +1156,14 @@ Precision and recall of the match judge and the embedder are not measured yet. T
 
 ## concept-matching: VM rollout order
 
-Lead ops step, not run by this stage. Order: (1) backup with `deploy/ship.sh`; (2) install the pgvector image on the VM (docker mode takes the image; the local dev Postgres 19 already has pgvector); (3) run migration 0036, which creates the `vector` extension and `kg_concept_vectors`; then migration 0037. Rollback of 0036 leaves the extension in place.
+Lead ops step, not run by this stage. Order: (1) backup with `deploy/ship.sh`; (2) install the pgvector image on the VM (docker mode takes the image; the local dev Postgres 19 already has pgvector); (3) run `0036_concept_vectors.sql`, which creates the `vector` extension and `kg_concept_vectors`; then `0037_concept_matching.sql`. Rollback of `0036_concept_vectors.sql` leaves the extension in place.
 
 ## concept-matching: single-user assumption
 
-The product serves one user per database. The match routes (list, accept, reject, undo) are therefore not scoped per user. A multi-user change needs a user column in migration 0037 and route scoping on every match route.
+The product serves one user per database. The match routes (list, accept, reject, undo) are therefore not scoped per user. A multi-user change needs a user column in `0037_concept_matching.sql` and route scoping on every match route.
 
 Open items for the maintainer:
 
 - Flip the retrieval embedder setting from `fake` to `model` (host config model name and pinned revision) after the match_eval script has run.
-- The vector size 384 is fixed by migration 0036.
+- The vector width is fixed by `0036_concept_vectors.sql`.
 - The model loads from the Hugging Face hub at first use, unless it is prefetched into the image with `HF_HUB_OFFLINE=1`.

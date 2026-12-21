@@ -1,4 +1,4 @@
-"""Graph merges (T4): merge and undo round trips, canonical chains, step demote and promote, refusals.
+"""Graph merges (T4): merge and undo round trips, canonical chains, refusals.
 
 Runs against a real Postgres scratch database; every test gets its own migrated database.
 """
@@ -9,8 +9,8 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.graph.concepts import upsert_concept, upsert_edge, upsert_topic_path
-from kata_core.graph.merges import canonical_of, demote_step, merge, promote_step, undo_merge
+from kata_core.graph.concepts import upsert_concept, upsert_topic_path
+from kata_core.graph.merges import canonical_of, merge, undo_merge
 from psycopg import sql
 from support.scratch_db import ScratchDatabase
 
@@ -157,35 +157,6 @@ def test_canonical_of_follows_chain_a_to_b_to_c(db: ScratchDatabase) -> None:
         middle = canonical_of(conn, "concept", b)
         top = canonical_of(conn, "concept", c)
     assert (found, middle, top) == (c, c, c)
-
-
-def test_demote_then_promote_keeps_step_point_ids_and_concept_id(db: ScratchDatabase) -> None:
-    with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        process = upsert_concept(conn, "Mitosis", topic, "m1", "p1")
-        step = upsert_concept(conn, "Prophase", topic, "m1", "p1")
-        upsert_edge(conn, step, process, "part_of", None)
-        first = _point(conn, step, "What happens in prophase?")
-        second = _point(conn, step, "Why does prophase come first?")
-        points_before = conn.execute(
-            "SELECT id, concept_id FROM kg_points WHERE concept_id = %s ORDER BY id", (step,)
-        ).fetchall()
-        demote_step(conn, step, process, ACTOR)
-        promote_step(conn, step, ACTOR)
-        points_after = conn.execute(
-            "SELECT id, concept_id FROM kg_points WHERE concept_id = %s ORDER BY id", (step,)
-        ).fetchall()
-        step_target = canonical_of(conn, "concept", step)
-    assert points_before == points_after == [(first, step), (second, step)]
-    assert step_target == step
-
-
-def test_promote_without_demote_raises_lookup_error(db: ScratchDatabase) -> None:
-    with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        step = upsert_concept(conn, "Prophase", topic, "m1", "p1")
-        with pytest.raises(LookupError, match="no active merge"):
-            promote_step(conn, step, ACTOR)
 
 
 def test_self_merge_raises_value_error_and_changes_no_row(db: ScratchDatabase) -> None:

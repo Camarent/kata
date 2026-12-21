@@ -7,7 +7,7 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import { panelSend } from "./panelSend";
 
 /** Closes the course page: back to the Courses list. The caller passes the panel state and its redraw. */
-export function closeCourse(state: PanelState, draw: () => void): void {
+function closeCourse(state: PanelState, draw: () => void): void {
   state.coursePage = null;
   draw();
 }

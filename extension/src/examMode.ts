@@ -15,7 +15,7 @@ export interface ExamSessionReply {
  * Stored flag value. It holds no question or answer text, ever: only the ids and clock
  * fields needed to decide whether exam mode is still on.
  */
-export type ExamModeValue = ExamSessionReply;
+type ExamModeValue = ExamSessionReply;
 
 /** Subset of chrome.storage.onChanged used here; injected so tests can fake it. */
 export interface StorageChangeSource {

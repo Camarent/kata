@@ -37,11 +37,11 @@ const LOCAL_BUSY_STATUS = 503;
 type RouteEntry = Schemas["RouteEntry"];
 type AdapterFailure = Extract<AdapterOutcome, { kind: "failure" }>;
 
-export type RouteOutcome =
+type RouteOutcome =
   | { kind: "ok"; result: NeutralResult }
   | { kind: "failure"; reason: RelayFailureReason; guard?: SecretGuard };
 
-export interface RouteRun {
+interface RouteRun {
   outcome: RouteOutcome;
   /** One entry per entry that ran and failed, in chain order. */
   attempts: RelayAttempt[];

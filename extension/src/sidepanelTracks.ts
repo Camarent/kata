@@ -22,7 +22,7 @@ import { pickTextFile, type PickedTextFile } from "./sourcePickers";
 import { applyThenReload } from "./panelApply";
 
 /** Steps between the track screens: back to the list, open add-source or quiz from the detail, back to the detail. */
-export function trackScreenNav(
+function trackScreenNav(
   state: PanelState,
   draw: () => void,
 ): {
@@ -60,7 +60,7 @@ export function trackScreenNav(
 }
 
 /** What the create-track form needs from the panel: its state, the panel message sender, the list reload and the back step. */
-export interface TrackCreateDeps {
+interface TrackCreateDeps {
   state: PanelState;
   send: <T>(message: PanelMessage) => Promise<T>;
   loadTracks: () => Promise<void>;
@@ -109,7 +109,7 @@ export function trackCreateHandlers(
 }
 
 /** What the track screen handlers need from the panel: its state, message sender, redraw and the course generate step. */
-export interface TrackHandlerDeps {
+interface TrackHandlerDeps {
   state: PanelState;
   send: <T>(message: PanelMessage) => Promise<T>;
   draw: () => void;
@@ -125,7 +125,7 @@ export interface TrackHandlerDeps {
 }
 
 /** The track screen handlers (quiz run included) and the Tracks tab reload. */
-export type TrackHandlers = Pick<
+type TrackHandlers = Pick<
   PanelHandlers,
   | "trackDetail"
   | "sourceAdd"

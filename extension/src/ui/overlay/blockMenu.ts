@@ -65,14 +65,6 @@ export function iconButton(doc: Document, label: string, path: string, className
   return button;
 }
 
-/** Paragraph with the status line of a non-ready state; empty when the state has none. */
-export function statusParagraph(doc: Document, text: string | null): HTMLElement {
-  const p = doc.createElement("p");
-  p.className = "menu-status";
-  if (text !== null) p.textContent = text;
-  return p;
-}
-
 const BLOCK_MIXED = BLOCK_MENU_TEXT.mixed;
 const BLOCK_TITLE = BLOCK_MENU_TEXT.title;
 const BLOCK_NOT_IN_TEXT = BLOCK_MENU_TEXT.notInText;

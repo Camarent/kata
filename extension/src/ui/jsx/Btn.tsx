@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 
 /** Props of `Btn`: the label is text, never markup; `cls` adds to the `btn` class. */
-export interface BtnProps {
+interface BtnProps {
   readonly label: string;
   readonly onClick: () => void;
   readonly cls?: string;

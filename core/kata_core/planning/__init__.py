@@ -1,1 +1,1 @@
-"""Planning: tracks, budget and allocation (D10 to D12)."""
+"""Planning: tracks (D10 to D12)."""

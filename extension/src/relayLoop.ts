@@ -35,7 +35,7 @@ export interface RelayDeps {
 }
 
 /** Result of one pass: a call was answered, no call waited, or the user is signed out. */
-export type RelayPass = "served" | "idle" | "signed-out";
+type RelayPass = "served" | "idle" | "signed-out";
 
 /**
  * Answers one leased call through the engine chooser: a failure goes to the core as its reason;

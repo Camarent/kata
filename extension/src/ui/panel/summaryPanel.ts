@@ -11,7 +11,7 @@ const [, SERVER_DOWN] = TEXT_CONN_DETAIL;
 type SummaryPanelStatus = "empty" | "loading" | "error" | "offline" | "ready";
 
 /** One topic of the page with its concept count. */
-export interface SummaryTopicView {
+interface SummaryTopicView {
   name: string;
   conceptCount: number;
 }
@@ -25,7 +25,7 @@ interface SummaryPanelProps {
 }
 
 /** Topic list of the ready state: name, concept count and, when onAddTopic is set, the Add-topic wa-button. */
-export function SummaryTopics({
+function SummaryTopics({
   topics,
   onAddTopic,
 }: {

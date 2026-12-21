@@ -14,7 +14,7 @@ import type { Routes } from "./generated/coreApi";
 type SettingsBody = Routes["GET /v1/oidc/extension-settings"]["response"];
 
 /** Path on the core that serves the extension's OIDC settings. */
-export const OIDC_SETTINGS_PATH = "/v1/oidc/extension-settings";
+const OIDC_SETTINGS_PATH = "/v1/oidc/extension-settings";
 
 /** Settings the core hands the extension: the issuer without a trailing slash, and the client id. */
 export interface OidcSettings {

@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from kata_worker.json_repair import ReplyJsonError, parse_model_json
 from kata_worker.json_repair import strip_fence as strip_fence
 
 SYSTEM_PROMPT = (
@@ -32,12 +31,3 @@ def tag_fields(fields: Any) -> tuple[str, str]:
     if not isinstance(topic, str) or not topic.strip():
         raise ModelError("model reply has no topic")
     return category.strip(), topic.strip()
-
-
-def parse_tag(reply: str) -> tuple[str, str]:
-    """Return (category, topic) from a JSON tag reply; raise ModelError when the reply is unusable."""
-    try:
-        fields, _repaired = parse_model_json(reply)
-    except ReplyJsonError as exc:
-        raise ModelError("model reply is not JSON") from exc
-    return tag_fields(fields)

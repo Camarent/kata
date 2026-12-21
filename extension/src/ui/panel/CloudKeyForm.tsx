@@ -8,7 +8,7 @@ import { mountPreact } from "../jsx/mount";
 import { TEXT_CLOUD_KEY } from "../strings";
 
 /** The provider settings the page shows and saves: the kind, its model and base URL, and the engine order. */
-export interface CloudKeySettings {
+interface CloudKeySettings {
   kind: CloudKind;
   model: string;
   baseUrl: string;

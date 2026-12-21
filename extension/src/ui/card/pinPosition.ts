@@ -15,7 +15,7 @@ export interface PinPosition {
 }
 
 /** Width and height in CSS pixels. */
-export interface Size {
+interface Size {
   width: number;
   height: number;
 }

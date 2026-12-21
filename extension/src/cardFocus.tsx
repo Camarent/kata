@@ -2,7 +2,7 @@ import type { ComponentChild } from "preact";
 import { FocusConfirm, isFocusOn } from "./ui/card/focus";
 
 /** What the focus control needs from the card host: shared state as getters, screen changes as callbacks. */
-export interface FocusDeps {
+interface FocusDeps {
   isDisposed(): boolean;
   hasCard(): boolean;
   getPinNewCount(): number | null;
@@ -16,7 +16,7 @@ export interface FocusDeps {
 }
 
 /** The focus mode state of the card host and the actions on it. */
-export interface FocusControl {
+interface FocusControl {
   /** End time of focus mode (epoch ms), null when focus is off. */
   focusEnds(): number | null;
   /** Takes a focus mode end time, then reports the page facts and rearms the expiry timer. */

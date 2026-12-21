@@ -49,7 +49,7 @@ export interface ExamModeSignalIn {
 }
 
 /** Reply body of a signal call: 202 `{position, status}` or 200 `{position, recorded: false}`. */
-export interface ExamModeSignalReply {
+interface ExamModeSignalReply {
   position: number;
   status?: string;
   recorded?: boolean;
@@ -109,7 +109,7 @@ export function postSignal(
 }
 
 /** Reply body of a page call: 202 `{status, queued}`; `queued` is false when the analysis goes to the cloud. */
-export interface ExamModePageReply {
+interface ExamModePageReply {
   status?: string;
   queued?: boolean;
 }
@@ -148,7 +148,7 @@ export function dismissProposal(client: CoreClient, sessionId: number, key: stri
 }
 
 /** One parsed question of an import preview: its text, choices, answer and right or wrong mark, with the matched concepts. */
-export interface ExamImportQuestion {
+interface ExamImportQuestion {
   position: number;
   question: string;
   choices: string[];

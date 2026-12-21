@@ -12,10 +12,10 @@ import type { TrackTreeInput } from "./trackTree";
 export const SOURCE_READ_MAX_CHARS = 30000;
 
 /** The client calls a source read makes: queue the job, then poll it. */
-export type SourceReadClient = Pick<CoreClient, "request" | "jobStatus">;
+type SourceReadClient = Pick<CoreClient, "request" | "jobStatus">;
 
 /** Poll interval and wait limit of one source read, in milliseconds. */
-export interface SourceReadWait {
+interface SourceReadWait {
   pollMs: number;
   maxWaitMs: number;
 }
