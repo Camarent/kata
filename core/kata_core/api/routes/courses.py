@@ -19,7 +19,7 @@ from kata_core.config import MAX_COURSES_UNLIMITED, Config
 from kata_core.jobs.queue import enqueue
 from kata_core.knowledge.mastery import base_score
 from kata_core.learn.client import SECTION
-from kata_core.storage.concepts import gap_concept_rows
+from kata_core.storage.concepts import concept_definition, gap_concept_rows
 from kata_core.trainer import publish, unpublish
 from kata_core.trainer.gaps import GapRuleError, select_gaps
 from kata_core.trainer.job_kinds import COURSE_GENERATE_KIND
@@ -53,6 +53,7 @@ PUBLISH_BUSY_STATES = (
     "building",
 )  # a course mid-publish cannot be regenerated: the publish reads the source the regenerate rewrites
 MISSING_STATE = "missing"  # a course concept no longer visible to the caller (deleted or foreign)
+DESCRIPTION_MAX_CHARS = 200  # cut of a concept definition sent to the course.generate job
 
 router = APIRouter(prefix="/v1/courses", dependencies=[Depends(require_feature("trainer"))])
 
@@ -242,18 +243,23 @@ def _enqueue_generate(
     labels: dict[str, str],
     learning_rung: int,
 ) -> int:
-    """Queue the `course.generate` job of a course; each concept carries its `start_rung`."""
-    payload: dict[str, Any] = {
-        "course_id": course_id,
-        "concepts": [
-            {
-                "id": cid,
-                "label": labels[str(cid)],
-                "start_rung": start_rung(states[str(cid)], learning_rung),
-            }
-            for cid in concept_ids
-        ],
-    }
+    """Queue the `course.generate` job of a course; each concept carries its `start_rung`.
+
+    A concept with a definition also carries `description`, cut to `DESCRIPTION_MAX_CHARS`;
+    the key is left out when the definition is empty.
+    """
+    concepts: list[dict[str, Any]] = []
+    for cid in concept_ids:
+        item: dict[str, Any] = {
+            "id": cid,
+            "label": labels[str(cid)],
+            "start_rung": start_rung(states[str(cid)], learning_rung),
+        }
+        definition = concept_definition(conn, cid)[:DESCRIPTION_MAX_CHARS]
+        if definition:
+            item["description"] = definition
+        concepts.append(item)
+    payload: dict[str, Any] = {"course_id": course_id, "concepts": concepts}
     return enqueue(conn, user_id, json.dumps(payload), kind=COURSE_GENERATE_KIND)
 
 
