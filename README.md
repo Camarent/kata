@@ -7,12 +7,13 @@ Status: early release (0.x). Interfaces may change between releases.
 ## What it does
 
 - Keeps a model of what each learner already knows, per area, topic and concept. Each concept is marked new, learning or known.
-- Organises concepts into areas, topics and concepts. Aliases merge duplicate names, and the API can ignore or delete a concept.
+- Keeps what you read as a knowledge graph of topics, concepts and short question points. A new concept is matched to an existing one by meaning, not by name: close matches are merged (with a reason and an undo), related ones are linked, and unsure ones are asked to you. The API can ignore or delete a concept.
+- Teaches back what you read: a daily session and quizzes with recall, why, apply and compare questions, a spaced-repetition schedule, explain-back, a log of misconceptions, "this is wrong" reports on any question, and a calibration check of how sure you were.
 - Reads the lesson page open in the browser when you click "Scan this page", classifies the page, and shows which parts are new to you. The core asks "Which one?" when the topic is unclear. A rescan after the page changes keeps your marks.
 - Lets you mark each concept on a page as New, Learning or Known with the state buttons, on the scan card and in the side panel. The pressed button shows the current state.
 - Imports a skill list as text to set your marks in bulk.
 - Turns knowledge gaps into short practice courses. A course can be regenerated in place, with a preview of what carries over, and opens in the browser through a signed link. The side panel lists, creates and deletes courses; each user has a course limit and unique course names.
-- Keeps named concept lists and tracks with goals, progress and pace. Plans a syllabus into time-boxed tracks that share one time budget. Course progress is saved back from the course page through the extension.
+- Keeps named concept lists and tracks with goals, progress and pace. Tracks share one time budget.
 - Gives mini quizzes from allowlisted public sources, shows each source's licence, checks answers, and imports exam results after you confirm them.
 - Shows a review tree of areas and topics with new, learning and known counts, a searchable, filterable and sortable concept list, and an "Only this page" filter. Marks made while the core is unreachable wait in a queue and sync later.
 - Shows short jokes from a fixed list of sources in the page card.
