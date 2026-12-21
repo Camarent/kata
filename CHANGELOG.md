@@ -5,6 +5,25 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.2] - 2026-12-21
+
+### Fixed
+
+- export the pinned TEXT_ consts again
+
+### Changed
+
+- cite latency_summary by symbol, drop pinned line
+- fix covering test cell in test-removal-log
+- core.md concept matching bullet, drop bare paths
+- fix read-route, merge-route and match-route claims
+- drop I know this wording from state menu note
+- add decision row for coreTransportTyped vitest file
+- name the Known state button in round-trip test
+- fix worker test decision row for fake model
+- decide keep for each core test file m to z
+- decide keep for each browser test file
+
 ## [0.6.1] - 2026-12-20
 
 ### Added
