@@ -168,7 +168,9 @@ def test_cloud_call_answered_by_addon_and_usage_recorded(
 ) -> None:
     token = enrolled(USER, ADD_ON_LABEL)
     before = _read_usage(live_core, token)
-    with FakeAddon(live_core, token, _messages_body(json.dumps(RELAY_TOPIC))) as addon:
+    with FakeAddon(
+        live_core, token, _messages_body(f"TAG: {RELAY_TOPIC['category']} | {RELAY_TOPIC['topic']}")
+    ) as addon:
         done = _tag_job(live_core, token, LESSON_TEXT)
     assert done["status"] == "done", done
     assert done["topic"]["label"] == RELAY_TOPIC["topic"], done

@@ -7,7 +7,6 @@ and no network. The worker reads the add-on as present after its first poll.
 
 from __future__ import annotations
 
-import json
 import os
 import threading
 import time
@@ -73,7 +72,8 @@ def fresh_poll_times(monkeypatch: pytest.MonkeyPatch) -> None:
 def _result_reply() -> tuple[str, dict[str, Any]]:
     """A contract v2 neutral result of the cloud engine: the topic answer, with usage of the low tier's model."""
     usage = {**CLOUD_USAGE, "model": LOW_MODEL}
-    result = {"v": 2, "engine": "cloud", "text": json.dumps(RELAY_TOPIC), "usage": usage}
+    tag = f"TAG: {RELAY_TOPIC['category']} | {RELAY_TOPIC['topic']}"
+    result = {"v": 2, "engine": "cloud", "text": tag, "usage": usage}
     return ("result", {"result": result})
 
 
