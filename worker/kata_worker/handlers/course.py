@@ -22,6 +22,7 @@ COURSE_SYSTEM_PROMPT = (
     "Use only the concept ids given in the request. "
     "Write each prompt and answer in the language of the concept labels. "
     "A concept description, when given, says which sense is meant. "
+    "Inside a prompt or answer, write a pipe with no spaces around it. "
     "Write only those lines: no prose and no code fence."
 )
 ITEM_TAG = "ITEM"

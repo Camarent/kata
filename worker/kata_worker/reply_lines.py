@@ -14,6 +14,9 @@ from kata_worker.json_repair import FENCE
 PIPE = "|"
 # A pipe with whitespace on both sides. Lookarounds, not `\s+`, so the next pipe keeps its left space.
 DEFAULT_SEPARATOR_PATTERN = re.compile(r"(?<=\s)\|(?=\s)")
+# A pipe with no other pipe right before or after it. The pipe separator, and the fallback of a
+# body with no spaced pipe, split on these, so `a || b` stays one field.
+BARE_PIPE_PATTERN = re.compile(r"(?<!\|)\|(?!\|)")
 
 
 class BadLine(Exception):
@@ -35,14 +38,25 @@ def tagged_lines(text: str) -> Iterator[tuple[str, str]]:
 def split_fields(body: str, separator: str | None = None) -> list[str]:
     """Split a body into stripped fields.
 
-    With no separator, the body splits on a pipe that has whitespace on both sides, so `a || b`
-    stays one field. With a separator, it splits on that text. Empty fields are kept.
+    With no separator, a body that has a pipe with whitespace on both sides splits on those pipes
+    only, so `a || b` stays one field and an unspaced pipe stays in its field; a body with no such
+    pipe splits on each bare pipe, so `a|b|c` gives three fields. With the pipe separator, the body
+    splits on each bare pipe, so `| | name` keeps its empty leading fields. Any other separator
+    splits on that text. Empty fields are kept.
     """
     if separator is None:
-        pieces = DEFAULT_SEPARATOR_PATTERN.split(body)
+        pieces = _split_pipe_body(body)
+    elif separator == PIPE:
+        pieces = BARE_PIPE_PATTERN.split(body)
     else:
         pieces = body.split(separator)
     return [piece.strip() for piece in pieces]
+
+
+def _split_pipe_body(body: str) -> list[str]:
+    if DEFAULT_SEPARATOR_PATTERN.search(body):
+        return DEFAULT_SEPARATOR_PATTERN.split(body)
+    return BARE_PIPE_PATTERN.split(body)
 
 
 def require_fields(body: str, count: int, separator: str | None = None) -> list[str]:

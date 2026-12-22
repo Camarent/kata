@@ -52,11 +52,28 @@ def test_split_fields_with_separator_splits_on_that_text() -> None:
 
 
 def test_split_fields_keeps_empty_fields() -> None:
-    assert split_fields("a||b", "|") == ["a", "", "b"]
+    assert split_fields("a;;b", ";") == ["a", "", "b"]
 
 
 def test_split_fields_default_keeps_empty_middle_field() -> None:
     assert split_fields("a | | b") == ["a", "", "b"]
+
+
+def test_split_fields_keeps_a_bare_pipe_at_the_end_of_the_last_field() -> None:
+    assert split_fields("a | b | c|") == ["a", "b", "c|"]
+
+
+def test_split_fields_keeps_an_unspaced_pipeline_inside_the_middle_field() -> None:
+    assert split_fields("x | cat f|grep y | z") == ["x", "cat f|grep y", "z"]
+
+
+def test_split_fields_bare_pipes_split_with_and_without_separator() -> None:
+    assert split_fields("a|b|c") == ["a", "b", "c"]
+    assert split_fields("a|b|c", "|") == ["a", "b", "c"]
+
+
+def test_split_fields_double_pipe_stays_one_field_with_separator_pipe() -> None:
+    assert split_fields("a || b", "|") == ["a || b"]
 
 
 def test_require_fields_returns_exactly_the_count_of_non_empty_fields() -> None:
