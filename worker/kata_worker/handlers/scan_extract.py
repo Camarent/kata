@@ -85,22 +85,16 @@ def _same_as(name: str | None, confidence: float | None) -> dict[str, Any] | Non
     return {"name": name, "confidence": confidence}
 
 
-def _concept(body: str) -> dict[str, Any] | None:
-    """Read the body of a CONCEPT line; None when it has fewer than three fields or an empty word, name or definition.
+def _optional_fields(fields: list[str]) -> tuple[list[str], list[str], str | None, float | None]:
+    """Split the fields after the head into (definition parts, candidates, same_as name, confidence).
 
-    Fields split on a spaced pipe only, so `a || b` stays in one field. A field after the definition that is
-    not a known label (candidate, same_as, confidence) is part of the definition, joined back with ` | `.
-    An optional field that is not valid is dropped; a bad same_as hint leaves the concept in place without it.
+    A field that is not a known label is a definition part; an empty candidate is dropped.
     """
-    fields = split_fields(body)
-    if len(fields) < CONCEPT_FIELDS:
-        return None
-    word, name, head = fields[:CONCEPT_FIELDS]
-    definition_parts = [head]
+    definition_parts: list[str] = []
     candidates: list[str] = []
     same_as_name: str | None = None
     confidence: float | None = None
-    for field in fields[CONCEPT_FIELDS:]:
+    for field in fields:
         label, sep, value = field.partition(":")
         key = label.strip().lower()
         value = value.strip()
@@ -113,7 +107,22 @@ def _concept(body: str) -> dict[str, Any] | None:
             confidence = _confidence(value)
         elif field:
             definition_parts.append(field)
-    definition = " | ".join(part for part in definition_parts if part)
+    return definition_parts, candidates, same_as_name, confidence
+
+
+def _concept(body: str) -> dict[str, Any] | None:
+    """Read the body of a CONCEPT line; None when it has fewer than three fields or an empty word, name or definition.
+
+    Fields split on a spaced pipe only, so `a || b` stays in one field. A field after the definition that is
+    not a known label (candidate, same_as, confidence) is part of the definition, joined back with ` | `.
+    An optional field that is not valid is dropped; a bad same_as hint leaves the concept in place without it.
+    """
+    fields = split_fields(body)
+    if len(fields) < CONCEPT_FIELDS:
+        return None
+    word, name, head = fields[:CONCEPT_FIELDS]
+    extra_parts, candidates, same_as_name, confidence = _optional_fields(fields[CONCEPT_FIELDS:])
+    definition = " | ".join(part for part in [head, *extra_parts] if part)
     if not (word and name and definition):
         return None
     concept: dict[str, Any] = {
@@ -137,11 +146,13 @@ def parse_extraction(reply: str) -> list[dict[str, Any]]:
 
     A CONCEPT line before any valid BLOCK line, a BLOCK line whose id is not an integer, and a CONCEPT line
     with too few fields are dropped and counted in one log line that holds no reply text.
-    Raise TypeError when the reply has no valid BLOCK line, so ask_lines asks again.
+    Raise TypeError when the reply has no valid BLOCK line, or when it has a CONCEPT line and no block keeps
+    a concept, so ask_lines asks again.
     """
     blocks: dict[int, dict[str, Any]] = {}
     current: dict[str, Any] | None = None
     dropped = 0
+    has_concept_line = False
     for tag, body in tagged_lines(reply):
         if tag == BLOCK_TAG:
             block_id = _block_id(body)
@@ -151,6 +162,7 @@ def parse_extraction(reply: str) -> list[dict[str, Any]]:
                 continue
             current = blocks.setdefault(block_id, {"id": block_id, "concepts": []})
         elif tag == CONCEPT_TAG:
+            has_concept_line = True
             concept = _concept(body)
             if current is None or concept is None:
                 dropped += 1
@@ -162,6 +174,8 @@ def parse_extraction(reply: str) -> list[dict[str, Any]]:
         )
     if not blocks:
         raise TypeError("reply has no valid BLOCK line")
+    if has_concept_line and not any(block["concepts"] for block in blocks.values()):
+        raise TypeError("reply has CONCEPT lines and no block keeps a concept")
     return list(blocks.values())
 
 

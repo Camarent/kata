@@ -225,17 +225,26 @@ def test_pipe_inside_definition_keeps_the_whole_definition(body: str, definition
 def test_concept_with_an_empty_field_is_dropped_and_counted(
     body: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level("WARNING"):
-        blocks = scan_handler.parse_extraction(f"BLOCK: 1\nCONCEPT: {body}")
+    with caplog.at_level("WARNING"), pytest.raises(TypeError):
+        scan_handler.parse_extraction(f"BLOCK: 1\nCONCEPT: {body}")
 
-    assert blocks == [{"id": 1, "concepts": []}]
     assert "1 line(s) dropped" in caplog.text
 
 
-def test_non_integer_block_id_drops_its_concepts() -> None:
-    blocks = scan_handler.parse_extraction("BLOCK: 1\nBLOCK: one\nCONCEPT: a | b | c")
+def test_concept_line_with_two_fields_raises_type_error() -> None:
+    with pytest.raises(TypeError):
+        scan_handler.parse_extraction("BLOCK: 1\nCONCEPT: word | name")
+
+
+def test_block_without_concept_line_returns_empty_concepts() -> None:
+    blocks = scan_handler.parse_extraction("BLOCK: 1")
 
     assert blocks == [{"id": 1, "concepts": []}]
+
+
+def test_non_integer_block_id_drops_its_concepts() -> None:
+    with pytest.raises(TypeError):
+        scan_handler.parse_extraction("BLOCK: 1\nBLOCK: one\nCONCEPT: a | b | c")
 
 
 def test_repeated_block_line_adds_to_the_same_block() -> None:
