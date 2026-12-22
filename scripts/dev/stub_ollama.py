@@ -4,7 +4,8 @@ Routes: GET /api/tags, GET /v1/models and POST /v1/chat/completions. The reply d
 at start or per request with the X-Stub-Mode header:
   ok         classification or tag reply when the prompt has the marker, else fixed text; the worker's
              real tag and scan prompts get the TAG and CLASS lines tag_fields and parse_classification read;
-             the exam-mode page, analyse and import prompts get the unfenced JSON replies those handlers read back
+             the exam-mode page and analyse prompts get the reply lines those handlers read back; the import
+             prompt gets the unfenced JSON reply its handler reads back
   length     content cut short with finish_reason 'length', the way a model stops at max_tokens
   garbage    200 with a body that is not JSON
   reasoning  empty content, a reasoning field and finish_reason 'length' when max_tokens is small
@@ -46,7 +47,7 @@ TAG_MARKER = "TAGS"
 WORKER_TAG_MARKER = "TAG: <category> | <topic>"
 WORKER_SCAN_MARKER = "classify one scanned page"
 # Substrings of the exam-mode worker prompts (kata_worker.handlers.exam_mode_extract.SYSTEM_PROMPT and
-# kata_worker.handlers.exam_mode_analyse.SYSTEM_PROMPT); the unfenced JSON replies match what they read back.
+# kata_worker.handlers.exam_mode_analyse.SYSTEM_PROMPT); the page and analyse replies are lines, the import reply JSON.
 EXAM_PAGE_MARKER = "You read one exam page"
 EXAM_ANALYSE_MARKER = "You analyse one answered exam question"
 EXAM_IMPORT_MARKER = "You read one exam file"
@@ -63,12 +64,8 @@ EXAM_IMPORT_REPLY = json.dumps(
         ],
     }
 )
-EXAM_PAGE_REPLY = json.dumps(
-    {"questions": [{"question": "stub question", "choices": ["stub a", "stub b"], "picked": 0}]}
-)
-EXAM_ANALYSE_REPLY = json.dumps(
-    {"topic": "stub-topic", "concepts": ["stub-concept"], "outcome": "unsure"}
-)
+EXAM_PAGE_REPLY = "Q: stub question\nPICKED: stub a\nCHOICE: stub b"
+EXAM_ANALYSE_REPLY = "TOPIC: stub-topic\nCONCEPT: stub-concept\nOUTCOME: unsure"
 FENCE = "```"
 CLASSIFY_REPLY = f'{FENCE}json\n{{"label": "stub-class"}}\n{FENCE}'
 TAG_REPLY = "TAG: stub-category | stub-topic"

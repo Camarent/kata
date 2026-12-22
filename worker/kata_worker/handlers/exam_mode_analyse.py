@@ -10,44 +10,40 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
-from kata_worker.json_repair import parse_model_json
+from kata_worker.reply_lines import optional_text, tagged_lines
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, ExamAnalysisItem
     from kata_worker.providers.router import Router
 
 EXAM_ANALYSE_CLASS = "exam_analyse"
+TOPIC_LINE = "TOPIC"
+CONCEPT_LINE = "CONCEPT"
+OUTCOME_LINE = "OUTCOME"
 SYSTEM_PROMPT = (
     "You analyse one answered exam question for a student. The user message is JSON with question, "
-    "choices and picked (the index of the choice the student picked, or null). Reply with one JSON "
-    'object only, shaped as {"topic": <text or null>, "concepts": [<text>], "outcome": <text>}. '
-    "The topic is the subject the question tests; the concepts are the ideas a student must know to "
-    'answer it. The outcome is "likely_right", "likely_wrong" or "unsure" for the picked choice. '
-    "Do not wrap the JSON in a code fence."
+    "choices and picked (the index of the choice the student picked, or null). Reply with one line "
+    "TOPIC: <text or null> for the subject the question tests, then one CONCEPT: <text> line per idea "
+    "a student must know to answer it, then one OUTCOME: <likely_right, likely_wrong or unsure> line "
+    "for the picked choice. Reply with these lines only: no prose, no code fence."
 )
 
 log = logging.getLogger(__name__)
 
 
 def parse_reply(reply: str) -> dict[str, Any]:
-    """Read the model reply: an object with a text-or-null `topic`, a list of text `concepts` and a text `outcome`.
+    """Read the reply lines: the first TOPIC line gives the topic (None for null or empty), each CONCEPT line
+    a concept, and the first non-empty OUTCOME line the outcome, lower-cased.
 
-    Raise TypeError on another shape; ReplyJsonError (a ValueError) on text that is not JSON, even after
-    missing closers are added. A code fence around the reply is dropped first. A missing `concepts` key
-    reads as no concepts.
+    Raise TypeError when the reply has no non-empty OUTCOME line. A missing TOPIC line gives a None topic.
     """
-    data, _ = parse_model_json(reply)
-    if not isinstance(data, dict):
-        raise TypeError("reply is not a JSON object")
-    topic = data.get("topic")
-    if topic is not None and not isinstance(topic, str):
-        raise TypeError("topic is neither text nor null")
-    concepts = data.get("concepts", [])
-    if not isinstance(concepts, list) or not all(isinstance(name, str) for name in concepts):
-        raise TypeError("concepts is not a list of text")
-    outcome = data.get("outcome")
-    if not isinstance(outcome, str):
-        raise TypeError("outcome is not text")
+    lines = list(tagged_lines(reply))
+    topic_bodies = [body for tag, body in lines if tag == TOPIC_LINE]
+    topic = optional_text(topic_bodies[0]) if topic_bodies else None
+    concepts = [body for tag, body in lines if tag == CONCEPT_LINE and body]
+    outcome = next((body.lower() for tag, body in lines if tag == OUTCOME_LINE and body), None)
+    if outcome is None:
+        raise TypeError("reply has no OUTCOME line")
     return {"topic": topic, "concepts": concepts, "outcome": outcome}
 
 

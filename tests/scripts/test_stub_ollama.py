@@ -305,6 +305,44 @@ def test_ok_mode_answers_the_worker_scan_prompt_with_a_parseable_class_line(
     }
 
 
+def test_ok_mode_answers_the_exam_page_prompt_with_a_parseable_question_line(
+    make_stub: Callable[..., Any],
+) -> None:
+    parse_page_reply = _worker_module("handlers/exam_mode_extract.py").parse_page_reply
+    stub = make_stub(mode="ok")
+
+    _, body = _request(
+        stub,
+        "POST",
+        "/v1/chat/completions",
+        body=_chat(content="You read one exam page for a student."),
+    )
+
+    assert parse_page_reply(_message(body)["content"]) == [
+        {"question": "stub question", "choices": ["stub a", "stub b"], "picked": 0}
+    ]
+
+
+def test_ok_mode_answers_the_exam_analyse_prompt_with_a_parseable_outcome_line(
+    make_stub: Callable[..., Any],
+) -> None:
+    parse_reply = _worker_module("handlers/exam_mode_analyse.py").parse_reply
+    stub = make_stub(mode="ok")
+
+    _, body = _request(
+        stub,
+        "POST",
+        "/v1/chat/completions",
+        body=_chat(content="You analyse one answered exam question for a student."),
+    )
+
+    assert parse_reply(_message(body)["content"]) == {
+        "topic": "stub-topic",
+        "concepts": ["stub-concept"],
+        "outcome": "unsure",
+    }
+
+
 def test_handled_requests_are_logged_in_order(make_stub: Callable[..., Any]) -> None:
     stub = make_stub(mode="ok")
 

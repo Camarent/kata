@@ -436,7 +436,7 @@ def test_run_once_handles_lane_item_on_a_lane_pass(
             (ticket, topic, list(concepts), outcome)
         ),
     )
-    fake_model.add_reply(json.dumps({"topic": "T", "concepts": ["c"], "outcome": "unsure"}))
+    fake_model.add_reply("TOPIC: T\nCONCEPT: c\nOUTCOME: unsure")
     lane_router = Router(
         {EXAM_ANALYSE_CLASS: "local"},
         {"local": _HttpModelProvider(fake_model.url)},
