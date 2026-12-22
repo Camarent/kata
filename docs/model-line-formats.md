@@ -43,7 +43,7 @@ Most model tasks reply in tagged lines, not JSON. The model writes one `TAG: bod
 
 - Reply: `CONCEPT: <area> | <topic> | <name>` for each concept, or the single line `NONE` when the text teaches no concept. The system prompt asks for this shape.
 - Parser: `parse_concepts`. Area and topic may be empty. A CONCEPT line with a wrong field count is dropped and counted. A CONCEPT line with a blank name is dropped and the rest kept.
-- Job fails when: the reply has neither a CONCEPT line nor the NONE line after the retries, with `parse_error`. A failed piece fails the whole job.
+- Job fails when: the reply has neither a usable CONCEPT line nor the NONE line after the retries, with `parse_error`. A reply whose CONCEPT lines are all dropped, by a wrong field count or a blank name, and has no NONE line is retried the same way. A failed piece fails the whole job.
 - Built output: `{"concepts": [{"area", "topic", "name"}]}`, joined from all pieces, de-duplicated by the triple and cut to 200. The core output hook checks the length and control characters of each field.
 - See [source read](source-read.md).
 
@@ -61,8 +61,9 @@ Most model tasks reply in tagged lines, not JSON. The model writes one `TAG: bod
 - Reply: `ITEM: <concept id> | <prompt> | <answer>`, one line per item. The concept id is a decimal number from the request.
 - Request: the job payload `{"course_id", "concepts": [{"id", "label", "start_rung", "description"}]}`. `description` is the concept's definition, cut to 200 characters, and is left out when the concept has none. It says which sense of the label is meant.
 - Parser: `parse_drafts`.
+- A pipe inside a prompt or answer must have no spaces around it. A line with a spaced pipe there has a wrong field count, so it is dropped; an unspaced pipe (`a|b`) stays in its field.
 - Dropped: a line with a non-integer concept id, a wrong field count or an empty field. Counted in one log line.
-- Job fails when: no usable ITEM line after the retries (`parse_error`), or the route fails.
+- Job fails when: no usable ITEM line after the retries (`parse_error`), or the route fails. A reply with no other usable ITEM line is retried and then fails with `parse_error`.
 - Built output: `{"items": [{"concept_id", "prompt", "answer"}]}`. The core output hook checks that each concept id belongs to the job, and the text lengths.
 
 ### exam analyse (`exam_mode_analyse.py`, one ticket per question)
